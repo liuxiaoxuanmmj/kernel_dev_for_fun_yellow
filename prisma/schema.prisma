@@ -1,14 +1,234 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client"
+  provider = "prisma-client-js"
   output   = "../generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model ApprovalRecord {
+  id         String         @id
+  mrRecordId String
+  approverId String
+  status     ApprovalStatus @default(PENDING)
+  comments   String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime
+
+  @@index([approverId])
+  @@index([mrRecordId])
+  @@index([status])
+}
+
+model AuditLog {
+  id        String   @id
+  userId    String
+  action    String
+  details   String?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([action])
+  @@index([createdAt])
+  @@index([userId])
+}
+
+model BuildTask {
+  id         String      @id
+  mrRecordId String
+  buildType  MRType
+  status     BuildStatus @default(PENDING)
+  buildUrl   String?
+  createdBy  String
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime
+  User       User        @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  MRRecord   MRRecord    @relation(fields: [mrRecordId], references: [id], onDelete: Cascade)
+
+  @@index([buildType])
+  @@index([mrRecordId])
+  @@index([status])
+}
+
+model MRRecord {
+  id                         String          @id
+  arNumbers                  String[]
+  dtsNumbers                 String[]
+  description                String
+  mrUrl                      String
+  mrSubmitter                String
+  mrType                     MRType
+  selfTestResult             String
+  problemType                ProblemType
+  impactFactors              ImpactFactor[]
+  projectId                  String
+  createdBy                  String
+  createdAt                  DateTime        @default(now())
+  updatedAt                  DateTime
+  plannedReviewDate          DateTime?
+  reviewStatus               ReviewStatus    @default(PENDING)
+  reviewType                 String
+  hioneMainReviewStatus      ReviewStatus?
+  hioneMainReviewTime        DateTime?
+  commercial0903ReviewStatus ReviewStatus?
+  commercial0903ReviewTime   DateTime?
+  commercial0510ReviewStatus ReviewStatus?
+  commercial0510ReviewTime   DateTime?
+  commercial1214ReviewStatus ReviewStatus?
+  commercial1214ReviewTime   DateTime?
+  commercial0830ReviewStatus ReviewStatus?
+  commercial0830ReviewTime   DateTime?
+  BuildTask                  BuildTask[]
+  User                       User            @relation(fields: [createdBy], references: [id])
+  Project                    Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  ReviewComment              ReviewComment[]
+  TestResult                 TestResult[]
+
+  @@index([createdBy])
+  @@index([mrType])
+  @@index([projectId])
+  @@index([reviewStatus])
+}
+
+model Project {
+  id            String          @id
+  name          String          @unique
+  description   String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime
+  MRRecord      MRRecord[]
+  ProjectMember ProjectMember[]
+}
+
+model ProjectMember {
+  id        String   @id
+  userId    String
+  projectId String
+  role      String
+  createdAt DateTime @default(now())
+  Project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, projectId])
+  @@index([projectId])
+  @@index([userId])
+}
+
+model ReviewComment {
+  id         String   @id
+  mrRecordId String
+  reviewerId String
+  content    String
+  createdAt  DateTime @default(now())
+  MRRecord   MRRecord @relation(fields: [mrRecordId], references: [id], onDelete: Cascade)
+  User       User     @relation(fields: [reviewerId], references: [id], onDelete: Cascade)
+
+  @@index([mrRecordId])
+  @@index([reviewerId])
+}
+
+model TestResult {
+  id         String     @id
+  mrRecordId String
+  testType   MRType
+  status     TestStatus @default(PENDING)
+  testUrl    String?
+  summary    String?
+  createdBy  String
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime
+  User       User       @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  MRRecord   MRRecord   @relation(fields: [mrRecordId], references: [id], onDelete: Cascade)
+
+  @@index([mrRecordId])
+  @@index([status])
+  @@index([testType])
+}
+
+model User {
+  id            String          @id
+  username      String          @unique
+  password      String
+  email         String?         @unique
+  name          String
+  employeeId    String          @unique
+  role          Role
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime
+  AuditLog      AuditLog[]
+  BuildTask     BuildTask[]
+  MRRecord      MRRecord[]
+  ProjectMember ProjectMember[]
+  ReviewComment ReviewComment[]
+  TestResult    TestResult[]
+
+  @@index([employeeId])
+  @@index([role])
+  @@index([username])
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum BuildStatus {
+  PENDING
+  BUILDING
+  SUCCESS
+  FAILED
+}
+
+enum ImpactFactor {
+  POWER
+  PERFORMANCE
+  SECURITY
+}
+
+enum MRType {
+  HIONE_DEV
+  HIONE_MAIN
+  COMMERCIAL_0903
+  COMMERCIAL_0510
+  COMMERCIAL_1214
+  COMMERCIAL_0830
+}
+
+enum ProblemType {
+  PENETRATION
+  STABILITY
+  PERFORMANCE
+  CONSISTENCY
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED_WITH_MOUSE
+  APPROVED_AND_RELEASED
+  REJECTED
+  ARCHIVED
+}
+
+enum Role {
+  PL
+  XM
+  SE
+  LOCAL_SE
+  DEVELOPER
+  TESTER
+  CHIEF_ARCHITECT
+  BUSINESS_OWNER
+  PRODUCT_PM
+}
+
+enum TestStatus {
+  PENDING
+  TESTING
+  PASSED
+  FAILED
 }
