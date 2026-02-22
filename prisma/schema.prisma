@@ -66,40 +66,46 @@ model BuildTask {
   @@index([status])     // 按构建状态索引，用于快速查询特定状态的构建任务
 }
 
+// 分支表 - 存储所有商用分支和主线分支信息
+model ReviewBranch {
+  id        String         @id @default(uuid()) // 分支ID，自动生成UUID
+  name      String         @unique // 分支名称（如HIONE_MAIN, COMMERCIAL_0903等）
+  type      BranchType     // 分支类型（HIONE或COMMERCIAL）
+  status    BranchStatus   @default(ACTIVE) // 分支状态（活跃或 inactive）
+  createdAt DateTime       @default(now()) // 创建时间
+  updatedAt DateTime       @updatedAt // 更新时间，自动更新
+  ReviewResult ReviewResult[] // 关联的评审结果列表
+
+  // 索引定义
+  @@index([type]) // 按分支类型索引，用于快速查询特定类型的分支
+  @@index([status]) // 按分支状态索引，用于快速查询特定状态的分支
+}
+
 // MR记录表 - 记录合并请求(MR)的详细信息
 model MRRecord {
-  id                         String          @id // MR记录ID
-  arNumbers                  String[]        // AR(变更请求)编号列表
-  dtsNumbers                 String[]        // DTS(缺陷跟踪系统)编号列表
-  description                String          // MR描述
-  mrUrl                      String          // MR的URL地址
-  mrSubmitter                String          // MR提交人
-  mrType                     MRType          // MR类型（对应不同的分支或版本）
-  selfTestResult             String          // 自测结果
-  problemType                ProblemType     // 问题类型
-  impactFactors              ImpactFactor[]  // 影响因素列表
-  projectId                  String          // 所属项目ID
-  createdBy                  String          // 创建人ID
-  createdAt                  DateTime        @default(now()) // 创建时间
-  updatedAt                  DateTime        // 更新时间
-  plannedReviewDate          DateTime?       // 计划评审日期
-  reviewStatus               ReviewStatus    @default(PENDING) // 评审状态
-  reviewType                 String          // 评审类型
-  hioneMainReviewStatus      ReviewStatus?   // HIONE主线评审状态
-  hioneMainReviewTime        DateTime?       // HIONE主线评审时间
-  commercial0903ReviewStatus ReviewStatus?   // 商业版0903分支评审状态
-  commercial0903ReviewTime   DateTime?       // 商业版0903分支评审时间
-  commercial0510ReviewStatus ReviewStatus?   // 商业版0510分支评审状态
-  commercial0510ReviewTime   DateTime?       // 商业版0510分支评审时间
-  commercial1214ReviewStatus ReviewStatus?   // 商业版1214分支评审状态
-  commercial1214ReviewTime   DateTime?       // 商业版1214分支评审时间
-  commercial0830ReviewStatus ReviewStatus?   // 商业版0830分支评审状态
-  commercial0830ReviewTime   DateTime?       // 商业版0830分支评审时间
-  BuildTask                  BuildTask[]     // 关联的构建任务列表
-  User                       User            @relation(fields: [createdBy], references: [id]) // 关联创建人
-  Project                    Project         @relation(fields: [projectId], references: [id], onDelete: Cascade) // 关联所属项目
-  ReviewComment              ReviewComment[] // 关联的评审意见列表
-  TestResult                 TestResult[]    // 关联的测试结果列表
+  id             String          @id // MR记录ID
+  arNumbers      String[]        // AR(变更请求)编号列表
+  dtsNumbers     String[]        // DTS(缺陷跟踪系统)编号列表
+  description    String          // MR描述
+  mrUrl          String          // MR的URL地址
+  mrSubmitter    String          // MR提交人
+  mrType         MRType          // MR类型（对应不同的分支或版本）
+  selfTestResult String          // 自测结果
+  problemType    ProblemType     // 问题类型
+  impactFactors  ImpactFactor[]  // 影响因素列表
+  projectId      String          // 所属项目ID
+  createdBy      String          // 创建人ID
+  createdAt      DateTime        @default(now()) // 创建时间
+  updatedAt      DateTime        @updatedAt // 更新时间，自动更新
+  plannedReviewDate DateTime?    // 计划评审日期
+  reviewStatus   ReviewStatus    @default(PENDING) // 整体评审状态
+  reviewType     String          // 评审类型
+  BuildTask      BuildTask[]     // 关联的构建任务列表
+  User           User            @relation(fields: [createdBy], references: [id]) // 关联创建人
+  Project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade) // 关联所属项目
+  ReviewComment  ReviewComment[] // 关联的评审意见列表
+  ReviewResult   ReviewResult[]  // 关联的评审结果列表
+  TestResult     TestResult[]    // 关联的测试结果列表
 
   // 索引定义
   @@index([createdBy])     // 按创建人ID索引，用于快速查询特定用户创建的MR
@@ -114,7 +120,7 @@ model Project {
   name          String          @unique // 项目名称，唯一约束
   description   String?         // 项目描述
   createdAt     DateTime        @default(now()) // 创建时间
-  updatedAt     DateTime        // 更新时间
+  updatedAt     DateTime        @updatedAt // 更新时间，自动更新
   MRRecord      MRRecord[]      // 关联的MR记录列表
   ProjectMember ProjectMember[] // 关联的项目成员列表
 }
@@ -148,6 +154,25 @@ model ReviewComment {
   // 索引定义
   @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的所有评审意见
   @@index([reviewerId]) // 按评审人ID索引，用于快速查询特定评审人的所有评审意见
+}
+
+// 评审结果表 - 记录每个MR在不同分支上的评审结果
+model ReviewResult {
+  id         String       @id // 评审结果ID
+  mrRecordId String       // 关联的MR记录ID
+  branchId   String       // 关联的分支ID
+  status     ReviewStatus @default(PENDING) // 评审状态
+  reviewTime DateTime?    // 评审时间
+  createdAt  DateTime     @default(now()) // 创建时间
+  updatedAt  DateTime     @updatedAt // 更新时间，自动更新
+  MRRecord   MRRecord     @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
+  ReviewBranch ReviewBranch @relation(fields: [branchId], references: [id], onDelete: Cascade) // 关联分支
+
+  // 约束和索引定义
+  @@unique([mrRecordId, branchId]) // MR和分支的组合唯一约束，确保每个MR在每个分支上只有一条评审结果
+  @@index([branchId]) // 按分支ID索引，用于快速查询特定分支的所有评审结果
+  @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的所有评审结果
+  @@index([status]) // 按评审状态索引，用于快速查询特定状态的评审结果
 }
 
 // 测试结果表 - 记录MR的测试结果
@@ -192,6 +217,18 @@ model User {
   @@index([employeeId]) // 按员工ID索引，用于快速查询特定员工
   @@index([role])       // 按角色索引，用于快速查询特定角色的用户
   @@index([username])   // 按用户名索引，用于快速查询特定用户
+}
+
+// 分支类型枚举
+enum BranchType {
+  HIONE        // HIONE分支
+  COMMERCIAL   // 商业版分支
+}
+
+// 分支状态枚举
+enum BranchStatus {
+  ACTIVE      // 活跃
+  INACTIVE    // 非活跃
 }
 
 // 审批状态枚举
@@ -245,10 +282,10 @@ enum ReviewStatus {
 
 // 系统角色枚举
 enum Role {
-  PL              // 项目主管
-  XM              // 项目负责人
+  PL              // 项目经理
+  XM              // 项目协调人
   SE              // 系统工程师
-  LOCAL_CHIEF_SE  // 属地系统工程师
+  LOCAL_SE        // 属地系统工程师
   DEVELOPER       // 开发人员
   TESTER          // 测试人员
   CHIEF_ARCHITECT // 首席架构师

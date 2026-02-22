@@ -4,6 +4,8 @@ node_modules
 
 # Prisma generated files
 /generated/prisma
+prisma/erd.dot
+prisma/erd.svg
 
 # Build output
 dist
