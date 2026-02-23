@@ -1,4 +1,4 @@
-import { PrismaClient, User, Project, ProjectMember, ReviewBranch, MRRecord, ReviewResult, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
+import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewResult, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
 import { Role, BranchType, BranchStatus, ApprovalStatus, BuildStatus, ImpactFactor, ProblemType, ReviewStatus, TestStatus } from '../generated/prisma';
 
 const prisma = new PrismaClient();
@@ -104,35 +104,6 @@ async function main() {
     projects.push(project);
   }
   console.log(`✓ 已生成 ${projects.length} 条项目数据`);
-
-  // 3. 创建项目成员数据 (每个项目5-10个成员)
-  console.log('📝 生成项目成员数据...');
-  const projectMembers: ProjectMember[] = [];
-  
-  for (const project of projects) {
-    const memberCount = Math.floor(Math.random() * 6) + 5; // 5-10个成员
-    const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
-    const selectedUsers = shuffledUsers.slice(0, memberCount);
-    
-    for (const user of selectedUsers) {
-      const member = await prisma.projectMember.upsert({
-        where: { 
-          userId_projectId: {
-            userId: user.id,
-            projectId: project.id
-          }
-        },
-        update: {},
-        create: {
-          userId: user.id,
-          projectId: project.id,
-          role: generateRandomEnum<Role>(Role),
-        },
-      });
-      projectMembers.push(member);
-    }
-  }
-  console.log(`✓ 已生成 ${projectMembers.length} 条项目成员数据`);
 
   // 4. 创建分支数据 (6条: hione_dev, hione_main, 4个商用分支)
   console.log('📝 生成分支数据...');
@@ -361,7 +332,6 @@ async function main() {
   console.log('数据统计：');
   console.log(`  - 用户: ${users.length} 条`);
   console.log(`  - 项目: ${projects.length} 条`);
-  console.log(`  - 项目成员: ${projectMembers.length} 条`);
   console.log(`  - 分支: ${branches.length} 条`);
   console.log(`  - MR记录: ${mrRecords.length} 条`);
   console.log(`  - 评审结果: ${reviewResults.length} 条`);
@@ -370,7 +340,7 @@ async function main() {
   console.log(`  - 测试结果: ${testResults.length} 条`);
   console.log(`  - 审计日志: ${auditLogs.length} 条`);
   console.log('');
-  console.log('总计:', users.length + projects.length + projectMembers.length + branches.length + 
+  console.log('总计:', users.length + projects.length + branches.length + 
               mrRecords.length + reviewResults.length + approvalRecords.length + 
               buildTasks.length + testResults.length + auditLogs.length, '条数据');
   console.log('');
