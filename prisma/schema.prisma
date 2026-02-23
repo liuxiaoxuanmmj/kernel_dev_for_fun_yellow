@@ -93,7 +93,7 @@ model MRRecord {
   projectId      String          // 所属项目ID
   description    String          // MR描述
   mrUrl          String          // MR的URL地址
-  mrType         BranchType      // MR类型（对应不同的分支或版本）
+  mrType         BranchType[]      // MR类型（对应不同的分支或版本）
   selfTestResult String          // 自测结果
   problemType    ProblemType     // 问题类型
   impactFactors  ImpactFactor[]  // 影响因素列表
@@ -201,7 +201,7 @@ model TestResult {
 
 // 用户表 - 记录系统中的用户信息
 model User {
-  id            String          @id // 用户ID
+  id            String          @id @unique// 用户ID
   username      String          @unique // 用户名，唯一约束
   password      String          // 密码（加密存储）
   email         String?         @unique // 邮箱，唯一约束
