@@ -115,7 +115,6 @@ async function main() {
     const selectedUsers = shuffledUsers.slice(0, memberCount);
     
     for (const user of selectedUsers) {
-      const memberId = generateId('member');
       const member = await prisma.projectMember.upsert({
         where: { 
           userId_projectId: {
@@ -125,7 +124,6 @@ async function main() {
         },
         update: {},
         create: {
-          id: memberId,
           userId: user.id,
           projectId: project.id,
           role: generateRandomEnum<Role>(Role),

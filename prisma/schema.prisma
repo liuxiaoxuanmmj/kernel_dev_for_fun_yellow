@@ -133,7 +133,7 @@ model Project {
 
 // 项目成员表 - 记录项目与用户的关联关系和角色
 model ProjectMember {
-  id        String   @id // 项目成员ID
+  id        BigInt   @id @default(autoincrement()) // 项目成员ID，自增主键
   userId    String   // 用户ID
   projectId BigInt   // 项目ID
   role      String   // 用户在项目中的角色
