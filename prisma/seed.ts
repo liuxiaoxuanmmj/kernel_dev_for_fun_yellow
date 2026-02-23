@@ -130,26 +130,38 @@ async function main() {
   // 5. 创建分支数据 (6条: hione_dev, hione_main, 4个商用分支)
   console.log('📝 生成分支数据...');
   const branches: ReviewBranch[] = [];
+  
+  // 找到产品经理角色的用户
+  const productManagers = users.filter(user => user.role === Role.PRODUCT_PM);
+  
   const branchConfigs = [
-    { name: 'hione_dev', type: BranchType.HIONE_DEV, description: 'HIONE开发分支，用于日常开发和功能迭代' },
-    { name: 'hione_main', type: BranchType.HIONE_MAIN, description: 'HIONE主线分支，用于代码合并和版本发布' },
-    { name: '0903_commercial', type: BranchType.COMMERCIAL, description: '0903商用分支，用于9月3日商用版本' },
-    { name: '0510_commercial', type: BranchType.COMMERCIAL, description: '0510商用分支，用于5月10日商用版本' },
-    { name: '0830_commercial', type: BranchType.COMMERCIAL, description: '0830商用分支，用于8月30日商用版本' },
-    { name: '1214_commercial', type: BranchType.COMMERCIAL, description: '1214商用分支，用于12月14日商用版本' },
+    { name: 'hione_dev', type: BranchType.HIONE_DEV, description: 'HIONE开发分支，用于日常开发和功能迭代', wikiUrl: 'https://wiki.huawei.com/hione/dev' },
+    { name: 'hione_main', type: BranchType.HIONE_MAIN, description: 'HIONE主线分支，用于代码合并和版本发布', wikiUrl: 'https://wiki.huawei.com/hione/main' },
+    { name: '0903_commercial', type: BranchType.COMMERCIAL, description: '0903商用分支，用于9月3日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/0903' },
+    { name: '0510_commercial', type: BranchType.COMMERCIAL, description: '0510商用分支，用于5月10日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/0510' },
+    { name: '0830_commercial', type: BranchType.COMMERCIAL, description: '0830商用分支，用于8月30日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/0830' },
+    { name: '1214_commercial', type: BranchType.COMMERCIAL, description: '1214商用分支，用于12月14日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/1214' },
   ];
   
-  for (const config of branchConfigs) {
+  for (let i = 0; i < branchConfigs.length; i++) {
+    const config = branchConfigs[i];
+    // 为每个分支分配一个产品经理作为PM Owner
+    const pmOwner = productManagers.length > 0 ? productManagers[i % productManagers.length] : null;
+    
     const branch = await prisma.reviewBranch.upsert({
       where: { name: config.name },
       update: {
         description: config.description,
+        pmOwnerId: pmOwner?.id,
+        wikiUrl: config.wikiUrl,
       },
       create: {
         name: config.name,
         type: config.type,
         status: BranchStatus.ACTIVE,
         description: config.description,
+        pmOwnerId: pmOwner?.id,
+        wikiUrl: config.wikiUrl,
       },
     });
     branches.push(branch);

@@ -82,8 +82,11 @@ model ReviewBranch {
   type      BranchType     // 分支类型（HIONE或COMMERCIAL）
   status    BranchStatus   @default(ACTIVE) // 分支状态（活跃或 inactive）
   description String?      // 分支描述，描述分支功能
+  pmOwnerId String?        // 分支PM Owner的员工ID
+  wikiUrl   String?        // 分支wiki URL地址
   createdAt DateTime       @default(now()) // 创建时间
   ReviewResult ReviewResult[] // 关联的评审结果列表
+  User       User?         @relation(fields: [pmOwnerId], references: [id], onDelete: SetNull) // 关联分支PM Owner
 
   // 索引定义
   @@index([type]) // 按分支类型索引，用于快速查询特定类型的分支
@@ -188,6 +191,7 @@ model User {
   Projects      Project[]       // 关联的项目成员列表
   ReviewResult  ReviewResult[]  // 关联的评审结果列表
   TestResult    TestResult[]    // 关联的测试结果列表
+  managedBranches ReviewBranch[] // 关联的分支PM Owner管理的分支列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
