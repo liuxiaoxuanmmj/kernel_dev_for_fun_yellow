@@ -21,18 +21,23 @@ generator erd {
 
 // 审批记录表 - 记录MR的审批历史和状态
 model ApprovalRecord {
-  id         String         @id // 审批记录ID
-  mrRecordId String         // 关联的MR记录ID
-  approverId String         // 审批人ID
-  status     ApprovalStatus @default(PENDING) // 审批状态：待审批、已通过、已拒绝
-  comments   String?        // 审批意见
-  createdAt  DateTime       @default(now()) // 创建时间
-  updatedAt  DateTime       // 更新时间
+  id           String         @id // 审批记录ID
+  mrRecordId   String         // 关联的MR记录ID
+  reviewResultId String?      // 关联的评审结果ID（可选）
+  approverId   String         // 审批人ID
+  status       ApprovalStatus @default(PENDING) // 审批状态：待审批、已通过、已拒绝
+  comments     String?        // 审批意见
+  createdAt    DateTime       @default(now()) // 创建时间
+  
+  // 关联关系
+  MRRecord     MRRecord       @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
+  ReviewResult ReviewResult?  @relation(fields: [reviewResultId], references: [id], onDelete: Cascade) // 关联评审结果（可选）
 
   // 索引定义
-  @@index([approverId]) // 按审批人ID索引，用于快速查询特定审批人的审批记录
-  @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的所有审批记录
-  @@index([status])     // 按审批状态索引，用于快速查询特定状态的审批记录
+  @@index([approverId])     // 按审批人ID索引，用于快速查询特定审批人的审批记录
+  @@index([mrRecordId])     // 按MR记录ID索引，用于快速查询特定MR的所有审批记录
+  @@index([reviewResultId]) // 按评审结果ID索引，用于快速查询特定评审结果的审批记录
+  @@index([status])         // 按审批状态索引，用于快速查询特定状态的审批记录
 }
 
 // 审计日志表 - 记录系统中所有用户操作的审计日志
@@ -56,12 +61,11 @@ model AuditLog {
 model BuildTask {
   id         String      @id // 构建任务ID
   mrRecordId String      // 关联的MR记录ID
-  buildType  BranchType  // 构建类型（对应不同的分支或版本）
+  buildType  BranchType  // 构建类型（对应不同的）分支或版本）
   status     BuildStatus @default(PENDING) // 构建状态：待构建、构建中、成功、失败
   buildUrl   String?     // 构建结果URL
   createdBy  String      // 创建人ID
   createdAt  DateTime    @default(now()) // 创建时间
-  updatedAt  DateTime    // 更新时间
   User       User        @relation(fields: [createdBy], references: [id], onDelete: Cascade) // 关联创建人
   MRRecord   MRRecord    @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
 
@@ -78,12 +82,12 @@ model ReviewBranch {
   type      BranchType     // 分支类型（HIONE或COMMERCIAL）
   status    BranchStatus   @default(ACTIVE) // 分支状态（活跃或 inactive）
   createdAt DateTime       @default(now()) // 创建时间
-  updatedAt DateTime       @updatedAt // 更新时间，自动更新
   ReviewResult ReviewResult[] // 关联的评审结果列表
 
   // 索引定义
   @@index([type]) // 按分支类型索引，用于快速查询特定类型的分支
   @@index([status]) // 按分支状态索引，用于快速查询特定状态的分支
+  @@index([name]) // 按分支名称，用于快速查询特定名称的分支
 }
 
 // MR记录表 - 记录合并请求(MR)的详细信息
@@ -100,7 +104,6 @@ model MRRecord {
   createdBy      String          // MR提交人/创建人ID
 
   createdAt      DateTime        @default(now()) // 创建时间
-  updatedAt      DateTime        @updatedAt // 更新时间，自动更新
   plannedReviewDate DateTime?    // 计划评审日期
   reviewStatus   ReviewStatus    @default(PENDING) // 整体评审状态
   reviewType     String          // 评审类型
@@ -109,6 +112,7 @@ model MRRecord {
   Project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade) // 关联所属项目
   ReviewResult   ReviewResult[]  // 关联的评审结果列表
   TestResult     TestResult[]    // 关联的测试结果列表
+  ApprovalRecord ApprovalRecord[] // 关联的审批记录列表
 
   // 索引定义
   @@index([createdBy])     // 按MR提交人/创建人ID索引，用于快速查询特定用户创建的MR
@@ -123,7 +127,6 @@ model Project {
   name          String          @unique // 项目名称，唯一约束
   description   String?         // 项目描述
   createdAt     DateTime        @default(now()) // 创建时间
-  updatedAt     DateTime        @updatedAt // 更新时间，自动更新
   MRRecord      MRRecord[]      // 关联的MR记录列表
   ProjectMember ProjectMember[] // 关联的项目成员列表
 }
@@ -154,16 +157,16 @@ model ReviewResult {
   reviewTime DateTime?    // 评审时间
   content    String?      // 评审意见内容（可选）
   createdAt  DateTime     @default(now()) // 创建时间
-  updatedAt  DateTime     @updatedAt // 更新时间，自动更新
   MRRecord   MRRecord     @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
   ReviewBranch ReviewBranch? @relation(fields: [branchId], references: [id], onDelete: Cascade) // 关联分支（可选）
   User       User?       @relation(fields: [reviewerId], references: [id], onDelete: Cascade) // 关联评审人（可选）
+  ApprovalRecord ApprovalRecord[] // 关联的审批记录列表
 
   // 约束和索引定义
   @@unique([mrRecordId, branchId]) // MR和分支的组合唯一约束，确保每个MR在每个分支上只有一条评审结果
   @@index([branchId]) // 按分支ID索引，用于快速查询特定分支的所有评审结果
   @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的所有评审结果
-  @@index([reviewerId]) // 按评审人ID索引，用于快速查询特定评审人的所有评审结果
+  @@index([reviewerId]) // 按评审人ID索引，用于快速查询特定评审人的所有评审结果结果
   @@index([status]) // 按评审状态索引，用于快速查询特定状态的评审结果
 }
 
@@ -177,7 +180,6 @@ model TestResult {
   summary    String?    // 测试结果摘要
   createdBy  String     // 创建人ID
   createdAt  DateTime   @default(now()) // 创建时间
-  updatedAt  DateTime   // 更新时间
   User       User       @relation(fields: [createdBy], references: [id], onDelete: Cascade) // 关联创建人
   MRRecord   MRRecord   @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
 

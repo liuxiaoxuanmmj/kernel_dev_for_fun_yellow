@@ -1,0 +1,372 @@
+import { PrismaClient, User, Project, ProjectMember, ReviewBranch, MRRecord, ReviewResult, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
+import { Role, BranchType, BranchStatus, ApprovalStatus, BuildStatus, ImpactFactor, ProblemType, ReviewStatus, TestStatus } from '../generated/prisma';
+
+const prisma = new PrismaClient();
+
+// 生成随机ID
+const generateId = (prefix: string) => `${prefix}_${Math.random().toString(36).substring(2, 15)}`;
+
+// 生成随机字符串
+const generateRandomString = (length: number) => {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let result = '';
+  for (let i = 0; i < length; i++) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
+};
+
+// 生成随机数组
+const generateRandomArray = <T>(array: T[], min: number = 1, max: number = 3): T[] => {
+  const count = Math.floor(Math.random() * (max - min + 1)) + min;
+  const shuffled = [...array].sort(() => 0.5 - Math.random());
+  return shuffled.slice(0, count);
+};
+
+// 生成随机日期
+const generateRandomDate = (start: Date, end: Date) => {
+  return new Date(start.getTime() + Math.random() * (end.getTime() - start.getTime()));
+};
+
+// 生成随机枚举值
+const generateRandomEnum = <T>(enumObj: any): T => {
+  const values = Object.values(enumObj);
+  return values[Math.floor(Math.random() * values.length)] as T;
+};
+
+async function main() {
+  console.log('🌱 开始生成测试数据...');
+
+  // 1. 创建用户数据 (50条)
+  console.log('📝 生成用户数据...');
+  const users: User[] = [];
+  const roles = Object.values(Role);
+  
+  for (let i = 0; i < 50; i++) {
+    const role = roles[i % roles.length];
+    const userId = `user_${String(i + 1).padStart(6, '0')}`;
+    const user = await prisma.user.upsert({
+      where: { id: userId },
+      update: {},
+      create: {
+        id: userId,
+        username: `user_${i + 1}`,
+        password: `password_${generateRandomString(10)}`,
+        email: `user${i + 1}@example.com`,
+        role: role,
+      },
+    });
+    users.push(user);
+  }
+  console.log(`✓ 已生成 ${users.length} 条用户数据`);
+
+  // 2. 创建项目数据 (50条)
+  console.log('📝 生成项目数据...');
+  const projects: Project[] = [];
+  const projectNames = [
+    '内核质量保障项目', '驱动开发项目', '系统优化项目', '性能测试项目',
+    '安全审计项目', '兼容性测试项目', '稳定性测试项目', '功耗优化项目',
+    '内存管理项目', '文件系统项目', '网络协议项目', '设备驱动项目',
+    '虚拟化项目', '容器化项目', '云原生项目', '边缘计算项目',
+    '物联网项目', '嵌入式项目', '实时系统项目', '分布式系统项目',
+  ];
+  
+  for (let i = 0; i < 50; i++) {
+    const projectName = `${projectNames[i % projectNames.length]}_${i + 1}`;
+    const projectId = generateId('project');
+    const project = await prisma.project.upsert({
+      where: { name: projectName },
+      update: {},
+      create: {
+        id: projectId,
+        name: projectName,
+        description: `这是${projectName}的描述信息，用于内核质量服务平台测试`,
+      },
+    });
+    projects.push(project);
+  }
+  console.log(`✓ 已生成 ${projects.length} 条项目数据`);
+
+  // 3. 创建项目成员数据 (每个项目5-10个成员)
+  console.log('📝 生成项目成员数据...');
+  const projectMembers: ProjectMember[] = [];
+  
+  for (const project of projects) {
+    const memberCount = Math.floor(Math.random() * 6) + 5; // 5-10个成员
+    const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
+    const selectedUsers = shuffledUsers.slice(0, memberCount);
+    
+    for (const user of selectedUsers) {
+      const memberId = generateId('member');
+      const member = await prisma.projectMember.upsert({
+        where: { 
+          userId_projectId: {
+            userId: user.id,
+            projectId: project.id
+          }
+        },
+        update: {},
+        create: {
+          id: memberId,
+          userId: user.id,
+          projectId: project.id,
+          role: generateRandomEnum<Role>(Role),
+        },
+      });
+      projectMembers.push(member);
+    }
+  }
+  console.log(`✓ 已生成 ${projectMembers.length} 条项目成员数据`);
+
+  // 4. 创建分支数据 (6条: hione_dev, hione_main, 4个商用分支)
+  console.log('📝 生成分支数据...');
+  const branches: ReviewBranch[] = [];
+  const branchConfigs = [
+    { name: 'hione_dev', type: BranchType.HIONE_DEV },
+    { name: 'hione_main', type: BranchType.HIONE_MAIN },
+    { name: '0903_commercial', type: BranchType.COMMERCIAL },
+    { name: '0510_commercial', type: BranchType.COMMERCIAL },
+    { name: '0830_commercial', type: BranchType.COMMERCIAL },
+    { name: '1214_commercial', type: BranchType.COMMERCIAL },
+  ];
+  
+  for (const config of branchConfigs) {
+    const branchId = generateId('branch');
+    const branch = await prisma.reviewBranch.upsert({
+      where: { name: config.name },
+      update: {},
+      create: {
+        id: branchId,
+        name: config.name,
+        type: config.type,
+        status: BranchStatus.ACTIVE,
+      },
+    });
+    branches.push(branch);
+  }
+  console.log(`✓ 已生成 ${branches.length} 条分支数据`);
+
+  // 5. 创建MR记录数据 (50条)
+  console.log('📝 生成MR记录数据...');
+  const mrRecords: MRRecord[] = [];
+  const problemTypes = Object.values(ProblemType);
+  
+  for (let i = 0; i < 50; i++) {
+    const project = projects[i % projects.length];
+    const user = users[i % users.length];
+    const arNumbers = [`AR${String(i + 1).padStart(6, '0')}`];
+    const dtsNumbers = [`DTS${String(i + 1).padStart(6, '0')}`];
+    const mrId = generateId('mr');
+    
+    const mrRecord = await prisma.mRRecord.upsert({
+      where: { id: mrId },
+      update: {},
+      create: {
+        id: mrId,
+        ar_or_dts_Numbers: [...arNumbers, ...dtsNumbers],
+        projectId: project.id,
+        description: `MR记录${i + 1}的描述信息，包含代码变更和功能说明`,
+        mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${i + 1}`,
+        mrType: generateRandomArray<BranchType>([BranchType.HIONE_DEV, BranchType.HIONE_MAIN, BranchType.COMMERCIAL]),
+        selfTestResult: '自测通过',
+        problemType: problemTypes[i % problemTypes.length],
+        impactFactors: generateRandomArray<ImpactFactor>([ImpactFactor.POWER, ImpactFactor.PERFORMANCE, ImpactFactor.SECURITY]),
+        createdBy: user.id,
+        plannedReviewDate: generateRandomDate(new Date(2024, 0, 1), new Date(2024, 11, 31)),
+        reviewStatus: ReviewStatus.PENDING,
+        reviewType: '代码评审',
+      },
+    });
+    mrRecords.push(mrRecord);
+  }
+  console.log(`✓ 已生成 ${mrRecords.length} 条MR记录数据`);
+
+  // 6. 创建评审结果数据 (每个MR 2-5条评审结果，每个MR在不同分支上)
+  console.log('📝 生成评审结果数据...');
+  const reviewResults: ReviewResult[] = [];
+  const reviewStatuses = Object.values(ReviewStatus);
+  
+  for (const mrRecord of mrRecords) {
+    const resultCount = Math.floor(Math.random() * 4) + 2; // 2-5条评审结果
+    // 为每个MR随机选择不同的分支，确保唯一约束
+    const shuffledBranches = [...branches].sort(() => 0.5 - Math.random());
+    const selectedBranches = shuffledBranches.slice(0, resultCount);
+    
+    for (let i = 0; i < resultCount; i++) {
+      const reviewer = users[Math.floor(Math.random() * users.length)];
+      const branch = selectedBranches[i];
+      const status = reviewStatuses[Math.floor(Math.random() * reviewStatuses.length)];
+      const reviewId = generateId('review');
+      
+      const reviewResult = await prisma.reviewResult.upsert({
+        where: { id: reviewId },
+        update: {},
+        create: {
+          id: reviewId,
+          mrRecordId: mrRecord.id,
+          branchId: branch.id,
+          reviewerId: Math.random() > 0.3 ? reviewer.id : undefined,
+          status: status,
+          reviewTime: status !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
+          content: `评审意见${i + 1}：代码质量良好，建议优化部分性能问题`,
+        },
+      });
+      reviewResults.push(reviewResult);
+    }
+  }
+  console.log(`✓ 已生成 ${reviewResults.length} 条评审结果数据`);
+
+  // 7. 创建审批记录数据 (每个MR 1-3条审批记录)
+  console.log('📝 生成审批记录数据...');
+  const approvalRecords: ApprovalRecord[] = [];
+  const approvalStatuses = Object.values(ApprovalStatus);
+  
+  for (const mrRecord of mrRecords) {
+    const approvalCount = Math.floor(Math.random() * 3) + 1; // 1-3条审批记录
+    
+    for (let i = 0; i < approvalCount; i++) {
+      const approver = users[Math.floor(Math.random() * users.length)];
+      const status = approvalStatuses[Math.floor(Math.random() * approvalStatuses.length)];
+      const reviewResult = reviewResults[Math.floor(Math.random() * reviewResults.length)];
+      const approvalId = generateId('approval');
+      
+      const approvalRecord = await prisma.approvalRecord.upsert({
+        where: { id: approvalId },
+        update: {},
+        create: {
+          id: approvalId,
+          mrRecordId: mrRecord.id,
+          reviewResultId: Math.random() > 0.5 ? reviewResult.id : undefined,
+          approverId: approver.id,
+          status: status,
+          comments: `审批意见${i + 1}：同意合并`,
+        },
+      });
+      approvalRecords.push(approvalRecord);
+    }
+  }
+  console.log(`✓ 已生成 ${approvalRecords.length} 条审批记录数据`);
+
+  // 8. 创建构建任务数据 (每个MR 1-3条构建任务)
+  console.log('📝 生成构建任务数据...');
+  const buildTasks: BuildTask[] = [];
+  const buildStatuses = Object.values(BuildStatus);
+  
+  for (const mrRecord of mrRecords) {
+    const buildCount = Math.floor(Math.random() * 3) + 1; // 1-3条构建任务
+    
+    for (let i = 0; i < buildCount; i++) {
+      const user = users[Math.floor(Math.random() * users.length)];
+      const status = buildStatuses[Math.floor(Math.random() * buildStatuses.length)];
+      const buildType = generateRandomEnum<BranchType>(BranchType);
+      const buildId = generateId('build');
+      
+      const buildTask = await prisma.buildTask.upsert({
+        where: { id: buildId },
+        update: {},
+        create: {
+          id: buildId,
+          mrRecordId: mrRecord.id,
+          buildType: buildType,
+          status: status,
+          buildUrl: status === BuildStatus.SUCCESS ? `https://build.example.com/build/${generateRandomString(10)}` : undefined,
+          createdBy: user.id,
+        },
+      });
+      buildTasks.push(buildTask);
+    }
+  }
+  console.log(`✓ 已生成 ${buildTasks.length} 条构建任务数据`);
+
+  // 9. 创建测试结果数据 (每个MR 1-3条测试结果)
+  console.log('📝 生成测试结果数据...');
+  const testResults: TestResult[] = [];
+  const testStatuses = Object.values(TestStatus);
+  
+  for (const mrRecord of mrRecords) {
+    const testCount = Math.floor(Math.random() * 3) + 1; // 1-3条测试结果
+    
+    for (let i = 0; i < testCount; i++) {
+      const user = users[Math.floor(Math.random() * users.length)];
+      const status = testStatuses[Math.floor(Math.random() * testStatuses.length)];
+      const testType = generateRandomEnum<BranchType>(BranchType);
+      const testId = generateId('test');
+      
+      const testResult = await prisma.testResult.upsert({
+        where: { id: testId },
+        update: {},
+        create: {
+          id: testId,
+          mrRecordId: mrRecord.id,
+          testType: testType,
+          status: status,
+          testUrl: status === TestStatus.PASSED ? `https://test.example.com/test/${generateRandomString(10)}` : undefined,
+          summary: `测试结果摘要${i + 1}：所有测试用例通过`,
+          createdBy: user.id,
+        },
+      });
+      testResults.push(testResult);
+    }
+  }
+  console.log(`✓ 已生成 ${testResults.length} 条测试结果数据`);
+
+  // 10. 创建审计日志数据 (每个用户5-10条审计日志)
+  console.log('📝 生成审计日志数据...');
+  const auditLogs: AuditLog[] = [];
+  const actions = ['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'APPROVE', 'REJECT', 'REVIEW'];
+  
+  for (const user of users) {
+    const logCount = Math.floor(Math.random() * 6) + 5; // 5-10条审计日志
+    
+    for (let i = 0; i < logCount; i++) {
+      const action = actions[Math.floor(Math.random() * actions.length)];
+      const auditId = generateId('audit');
+      
+      const auditLog = await prisma.auditLog.upsert({
+        where: { id: auditId },
+        update: {},
+        create: {
+          id: auditId,
+          userId: user.id,
+          action: action,
+          details: `用户${user.username}执行了${action}操作`,
+          ipAddress: `192.168.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`,
+          userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        },
+      });
+      auditLogs.push(auditLog);
+    }
+  }
+  console.log(`✓ 已生成 ${auditLogs.length} 条审计日志数据`);
+
+  console.log('');
+  console.log('========================================');
+  console.log('🎉 测试数据生成完成！');
+  console.log('========================================');
+  console.log('');
+  console.log('数据统计：');
+  console.log(`  - 用户: ${users.length} 条`);
+  console.log(`  - 项目: ${projects.length} 条`);
+  console.log(`  - 项目成员: ${projectMembers.length} 条`);
+  console.log(`  - 分支: ${branches.length} 条`);
+  console.log(`  - MR记录: ${mrRecords.length} 条`);
+  console.log(`  - 评审结果: ${reviewResults.length} 条`);
+  console.log(`  - 审批记录: ${approvalRecords.length} 条`);
+  console.log(`  - 构建任务: ${buildTasks.length} 条`);
+  console.log(`  - 测试结果: ${testResults.length} 条`);
+  console.log(`  - 审计日志: ${auditLogs.length} 条`);
+  console.log('');
+  console.log('总计:', users.length + projects.length + projectMembers.length + branches.length + 
+              mrRecords.length + reviewResults.length + approvalRecords.length + 
+              buildTasks.length + testResults.length + auditLogs.length, '条数据');
+  console.log('');
+}
+
+main()
+  .catch((e) => {
+    console.error('❌ 生成测试数据失败:', e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
