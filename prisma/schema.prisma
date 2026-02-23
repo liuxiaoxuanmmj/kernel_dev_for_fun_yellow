@@ -23,7 +23,7 @@ generator erd {
 model ApprovalRecord {
   id           BigInt         @id @default(autoincrement()) // 审批记录ID，自增主键
   mrRecordId   BigInt         // 关联的MR记录ID
-  reviewResultId String?      // 关联的评审结果ID（可选）
+  reviewResultId BigInt?      // 关联的评审结果ID（可选）
   approverId   String         // 审批人ID
   status       ApprovalStatus @default(PENDING) // 审批状态：待审批、已通过、已拒绝
   comments     String?        // 审批意见
@@ -77,10 +77,11 @@ model BuildTask {
 
 // 分支表 - 存储所有商用分支和主线分支信息
 model ReviewBranch {
-  id        String         @id @default(uuid()) // 分支ID，自动生成UUID
+  id        BigInt         @id @default(autoincrement()) // 分支ID，自增主键
   name      String         @unique // 分支名称（如HIONE_MAIN, COMMERCIAL_0903等）
   type      BranchType     // 分支类型（HIONE或COMMERCIAL）
   status    BranchStatus   @default(ACTIVE) // 分支状态（活跃或 inactive）
+  description String?      // 分支描述，描述分支功能
   createdAt DateTime       @default(now()) // 创建时间
   ReviewResult ReviewResult[] // 关联的评审结果列表
 
@@ -133,9 +134,9 @@ model Project {
 
 // 评审结果表 - 记录MR的评审结果和评审意见
 model ReviewResult {
-  id         String       @id // 评审结果ID
+  id         BigInt       @id @default(autoincrement()) // 评审结果ID，自增主键
   mrRecordId BigInt       // 关联的MR记录ID
-  branchId   String?      // 关联的分支ID（可选，用于分支评审）
+  branchId   BigInt?      // 关联的分支ID（可选，用于分支评审）
   reviewerId String?      // 评审人ID（可选，用于评审意见）
   status     ReviewStatus @default(PENDING) // 评审状态
   reviewTime DateTime?    // 评审时间

@@ -105,35 +105,58 @@ async function main() {
   }
   console.log(`✓ 已生成 ${projects.length} 条项目数据`);
 
-  // 4. 创建分支数据 (6条: hione_dev, hione_main, 4个商用分支)
+  // 4. 创建User和Project之间的关联关系 (每个项目5-10个成员)
+  console.log('📝 生成用户和项目关联数据...');
+  let projectMemberCount = 0;
+  
+  for (const project of projects) {
+    const memberCount = Math.floor(Math.random() * 6) + 5; // 5-10个成员
+    const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
+    const selectedUsers = shuffledUsers.slice(0, memberCount);
+    
+    // 使用Prisma的update方法建立多对多关系
+    await prisma.project.update({
+      where: { id: project.id },
+      data: {
+        members: {
+          connect: selectedUsers.map(user => ({ id: user.id }))
+        }
+      }
+    });
+    projectMemberCount += selectedUsers.length;
+  }
+  console.log(`✓ 已生成 ${projectMemberCount} 条用户和项目关联数据`);
+
+  // 5. 创建分支数据 (6条: hione_dev, hione_main, 4个商用分支)
   console.log('📝 生成分支数据...');
   const branches: ReviewBranch[] = [];
   const branchConfigs = [
-    { name: 'hione_dev', type: BranchType.HIONE_DEV },
-    { name: 'hione_main', type: BranchType.HIONE_MAIN },
-    { name: '0903_commercial', type: BranchType.COMMERCIAL },
-    { name: '0510_commercial', type: BranchType.COMMERCIAL },
-    { name: '0830_commercial', type: BranchType.COMMERCIAL },
-    { name: '1214_commercial', type: BranchType.COMMERCIAL },
+    { name: 'hione_dev', type: BranchType.HIONE_DEV, description: 'HIONE开发分支，用于日常开发和功能迭代' },
+    { name: 'hione_main', type: BranchType.HIONE_MAIN, description: 'HIONE主线分支，用于代码合并和版本发布' },
+    { name: '0903_commercial', type: BranchType.COMMERCIAL, description: '0903商用分支，用于9月3日商用版本' },
+    { name: '0510_commercial', type: BranchType.COMMERCIAL, description: '0510商用分支，用于5月10日商用版本' },
+    { name: '0830_commercial', type: BranchType.COMMERCIAL, description: '0830商用分支，用于8月30日商用版本' },
+    { name: '1214_commercial', type: BranchType.COMMERCIAL, description: '1214商用分支，用于12月14日商用版本' },
   ];
   
   for (const config of branchConfigs) {
-    const branchId = generateId('branch');
     const branch = await prisma.reviewBranch.upsert({
       where: { name: config.name },
-      update: {},
+      update: {
+        description: config.description,
+      },
       create: {
-        id: branchId,
         name: config.name,
         type: config.type,
         status: BranchStatus.ACTIVE,
+        description: config.description,
       },
     });
     branches.push(branch);
   }
   console.log(`✓ 已生成 ${branches.length} 条分支数据`);
 
-  // 5. 创建MR记录数据 (50条)
+  // 6. 创建MR记录数据 (50条)
   console.log('📝 生成MR记录数据...');
   const mrRecords: MRRecord[] = [];
   const problemTypes = Object.values(ProblemType);
@@ -166,7 +189,7 @@ async function main() {
   }
   console.log(`✓ 已生成 ${mrRecords.length} 条MR记录数据`);
 
-  // 6. 创建评审结果数据 (每个MR 2-5条评审结果，每个MR在不同分支上)
+  // 7. 创建评审结果数据 (每个MR 2-5条评审结果，每个MR在不同分支上)
   console.log('📝 生成评审结果数据...');
   const reviewResults: ReviewResult[] = [];
   const reviewStatuses = Object.values(ReviewStatus);
@@ -181,13 +204,22 @@ async function main() {
       const reviewer = users[Math.floor(Math.random() * users.length)];
       const branch = selectedBranches[i];
       const status = reviewStatuses[Math.floor(Math.random() * reviewStatuses.length)];
-      const reviewId = generateId('review');
       
-      const reviewResult = await prisma.reviewResult.upsert({
-        where: { id: reviewId },
-        update: {},
-        create: {
-          id: reviewId,
+      // 先检查是否已存在该MR在该分支的评审结果
+      const existing = await prisma.reviewResult.findFirst({
+        where: {
+          mrRecordId: mrRecord.id,
+          branchId: branch.id,
+        },
+      });
+      
+      if (existing) {
+        reviewResults.push(existing);
+        continue;
+      }
+      
+      const reviewResult = await prisma.reviewResult.create({
+        data: {
           mrRecordId: mrRecord.id,
           branchId: branch.id,
           reviewerId: Math.random() > 0.3 ? reviewer.id : undefined,
@@ -201,7 +233,7 @@ async function main() {
   }
   console.log(`✓ 已生成 ${reviewResults.length} 条评审结果数据`);
 
-  // 7. 创建审批记录数据 (每个MR 1-3条审批记录)
+  // 8. 创建审批记录数据 (每个MR 1-3条审批记录)
   console.log('📝 生成审批记录数据...');
   const approvalRecords: ApprovalRecord[] = [];
   const approvalStatuses = Object.values(ApprovalStatus);
@@ -232,7 +264,7 @@ async function main() {
   }
   console.log(`✓ 已生成 ${approvalRecords.length} 条审批记录数据`);
 
-  // 8. 创建构建任务数据 (每个MR 1-3条构建任务)
+  // 9. 创建构建任务数据 (每个MR 1-3条构建任务)
   console.log('📝 生成构建任务数据...');
   const buildTasks: BuildTask[] = [];
   const buildStatuses = Object.values(BuildStatus);
@@ -263,7 +295,7 @@ async function main() {
   }
   console.log(`✓ 已生成 ${buildTasks.length} 条构建任务数据`);
 
-  // 9. 创建测试结果数据 (每个MR 1-3条测试结果)
+  // 10. 创建测试结果数据 (每个MR 1-3条测试结果)
   console.log('📝 生成测试结果数据...');
   const testResults: TestResult[] = [];
   const testStatuses = Object.values(TestStatus);
@@ -295,7 +327,7 @@ async function main() {
   }
   console.log(`✓ 已生成 ${testResults.length} 条测试结果数据`);
 
-  // 10. 创建审计日志数据 (每个用户5-10条审计日志)
+  // 11. 创建审计日志数据 (每个用户5-10条审计日志)
   console.log('📝 生成审计日志数据...');
   const auditLogs: AuditLog[] = [];
   const actions = ['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'APPROVE', 'REJECT', 'REVIEW'];
@@ -332,6 +364,7 @@ async function main() {
   console.log('数据统计：');
   console.log(`  - 用户: ${users.length} 条`);
   console.log(`  - 项目: ${projects.length} 条`);
+  console.log(`  - 项目成员关系: ${projectMemberCount} 条`);
   console.log(`  - 分支: ${branches.length} 条`);
   console.log(`  - MR记录: ${mrRecords.length} 条`);
   console.log(`  - 评审结果: ${reviewResults.length} 条`);
@@ -340,7 +373,7 @@ async function main() {
   console.log(`  - 测试结果: ${testResults.length} 条`);
   console.log(`  - 审计日志: ${auditLogs.length} 条`);
   console.log('');
-  console.log('总计:', users.length + projects.length + branches.length + 
+  console.log('总计:', users.length + projects.length + projectMemberCount + branches.length + 
               mrRecords.length + reviewResults.length + approvalRecords.length + 
               buildTasks.length + testResults.length + auditLogs.length, '条数据');
   console.log('');
