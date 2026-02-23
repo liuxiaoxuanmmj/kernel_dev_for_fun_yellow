@@ -107,7 +107,6 @@ model MRRecord {
   BuildTask      BuildTask[]     // 关联的构建任务列表
   User           User            @relation(fields: [createdBy], references: [id]) // 关联MR提交人/创建人
   Project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade) // 关联所属项目
-  ReviewComment  ReviewComment[] // 关联的评审意见列表
   ReviewResult   ReviewResult[]  // 关联的评审结果列表
   TestResult     TestResult[]    // 关联的测试结果列表
 
@@ -145,37 +144,26 @@ model ProjectMember {
   @@index([userId])    // 按用户ID索引，用于快速查询特定用户的所有项目
 }
 
-// 评审意见表 - 记录MR的评审意见
-model ReviewComment {
-  id         String   @id // 评审意见ID
-  mrRecordId String   // 关联的MR记录ID
-  reviewerId String   // 评审人ID
-  content    String   // 评审意见内容
-  createdAt  DateTime @default(now()) // 创建时间
-  MRRecord   MRRecord @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
-  User       User     @relation(fields: [reviewerId], references: [id], onDelete: Cascade) // 关联评审人
-
-  // 索引定义
-  @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的所有评审意见
-  @@index([reviewerId]) // 按评审人ID索引，用于快速查询特定评审人的所有评审意见
-}
-
-// 评审结果表 - 记录每个MR在不同分支上的评审结果
+// 评审结果表 - 记录MR的评审结果和评审意见
 model ReviewResult {
   id         String       @id // 评审结果ID
   mrRecordId String       // 关联的MR记录ID
-  branchId   String       // 关联的分支ID
+  branchId   String?      // 关联的分支ID（可选，用于分支评审）
+  reviewerId String?      // 评审人ID（可选，用于评审意见）
   status     ReviewStatus @default(PENDING) // 评审状态
   reviewTime DateTime?    // 评审时间
+  content    String?      // 评审意见内容（可选）
   createdAt  DateTime     @default(now()) // 创建时间
   updatedAt  DateTime     @updatedAt // 更新时间，自动更新
   MRRecord   MRRecord     @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
-  ReviewBranch ReviewBranch @relation(fields: [branchId], references: [id], onDelete: Cascade) // 关联分支
+  ReviewBranch ReviewBranch? @relation(fields: [branchId], references: [id], onDelete: Cascade) // 关联分支（可选）
+  User       User?       @relation(fields: [reviewerId], references: [id], onDelete: Cascade) // 关联评审人（可选）
 
   // 约束和索引定义
   @@unique([mrRecordId, branchId]) // MR和分支的组合唯一约束，确保每个MR在每个分支上只有一条评审结果
   @@index([branchId]) // 按分支ID索引，用于快速查询特定分支的所有评审结果
   @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的所有评审结果
+  @@index([reviewerId]) // 按评审人ID索引，用于快速查询特定评审人的所有评审结果
   @@index([status]) // 按评审状态索引，用于快速查询特定状态的评审结果
 }
 
@@ -201,24 +189,21 @@ model TestResult {
 
 // 用户表 - 记录系统中的用户信息
 model User {
-  id            String          @id @unique// 用户ID
-  username      String          @unique // 用户名，唯一约束
+  id            String          @id @unique // 员工employeeId ID，唯一约束
+  username      String          // 用户名，唯一约束
   password      String          // 密码（加密存储）
   email         String?         @unique // 邮箱，唯一约束
-  name          String          // 真实姓名
-  employeeId    String          @unique // 员工ID，唯一约束
   role          Role            // 系统角色
   createdAt     DateTime        @default(now()) // 创建时间
-  updatedAt     DateTime        // 更新时间
   AuditLog      AuditLog[]      // 关联的审计日志列表
   BuildTask     BuildTask[]     // 关联的构建任务列表
   MRRecord      MRRecord[]      // 关联的MR记录列表
   ProjectMember ProjectMember[] // 关联的项目成员列表
-  ReviewComment ReviewComment[] // 关联的评审意见列表
+  ReviewResult  ReviewResult[]  // 关联的评审结果列表
   TestResult    TestResult[]    // 关联的测试结果列表
 
   // 索引定义
-  @@index([employeeId]) // 按员工ID索引，用于快速查询特定员工
+  @@index([id]) // 按员工ID索引，用于快速查询特定员工
   @@index([role])       // 按角色索引，用于快速查询特定角色的用户
   @@index([username])   // 按用户名索引，用于快速查询特定用户
 }
