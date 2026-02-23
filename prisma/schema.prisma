@@ -12,6 +12,11 @@ datasource db {
 generator erd {
   provider = "prisma-erd-generator"
   output = "./erd.svg"
+  theme    = "forest"
+  includeRelationFromFields = true // 显示关联字段
+  ignoreEnums = true // 隐藏枚举类型实体
+  tableOnly = false  // true 仅显示表名和关系，隐藏字段细节
+  disableEmoji = false //禁用主键/外键的 Emoji 标记（默认显示 🔑 和 🔄）
 }
 
 // 审批记录表 - 记录MR的审批历史和状态
@@ -51,7 +56,7 @@ model AuditLog {
 model BuildTask {
   id         String      @id // 构建任务ID
   mrRecordId String      // 关联的MR记录ID
-  buildType  MRType      // 构建类型（对应不同的分支或版本）
+  buildType  BranchType  // 构建类型（对应不同的分支或版本）
   status     BuildStatus @default(PENDING) // 构建状态：待构建、构建中、成功、失败
   buildUrl   String?     // 构建结果URL
   createdBy  String      // 创建人ID
@@ -84,34 +89,33 @@ model ReviewBranch {
 // MR记录表 - 记录合并请求(MR)的详细信息
 model MRRecord {
   id             String          @id // MR记录ID
-  arNumbers      String[]        // AR(变更请求)编号列表
-  dtsNumbers     String[]        // DTS(缺陷跟踪系统)编号列表
+  ar_or_dts_Numbers      String[]    // AR(变更请求) 或者 DTS(缺陷跟踪系统) 编号列表
+  projectId      String          // 所属项目ID
   description    String          // MR描述
   mrUrl          String          // MR的URL地址
-  mrSubmitter    String          // MR提交人
-  mrType         MRType          // MR类型（对应不同的分支或版本）
+  mrType         BranchType      // MR类型（对应不同的分支或版本）
   selfTestResult String          // 自测结果
   problemType    ProblemType     // 问题类型
   impactFactors  ImpactFactor[]  // 影响因素列表
-  projectId      String          // 所属项目ID
-  createdBy      String          // 创建人ID
+  createdBy      String          // MR提交人/创建人ID
+
   createdAt      DateTime        @default(now()) // 创建时间
   updatedAt      DateTime        @updatedAt // 更新时间，自动更新
   plannedReviewDate DateTime?    // 计划评审日期
   reviewStatus   ReviewStatus    @default(PENDING) // 整体评审状态
   reviewType     String          // 评审类型
   BuildTask      BuildTask[]     // 关联的构建任务列表
-  User           User            @relation(fields: [createdBy], references: [id]) // 关联创建人
+  User           User            @relation(fields: [createdBy], references: [id]) // 关联MR提交人/创建人
   Project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade) // 关联所属项目
   ReviewComment  ReviewComment[] // 关联的评审意见列表
   ReviewResult   ReviewResult[]  // 关联的评审结果列表
   TestResult     TestResult[]    // 关联的测试结果列表
 
   // 索引定义
-  @@index([createdBy])     // 按创建人ID索引，用于快速查询特定用户创建的MR
+  @@index([createdBy])     // 按MR提交人/创建人ID索引，用于快速查询特定用户创建的MR
   @@index([mrType])        // 按MR类型索引，用于快速查询特定类型的MR
   @@index([projectId])     // 按项目ID索引，用于快速查询特定项目的MR
-  @@index([reviewStatus])  // 按评审状态索引，用于快速查询特定状态的MR
+  @@index([reviewStatus])  // 按评审状态索引，所以快速查询特定状态的MR
 }
 
 // 项目表 - 记录系统中的项目信息
@@ -179,7 +183,7 @@ model ReviewResult {
 model TestResult {
   id         String     @id // 测试结果ID
   mrRecordId String     // 关联的MR记录ID
-  testType   MRType     // 测试类型（对应不同的分支或版本）
+  testType   BranchType // 测试类型（对应不同的分支或版本）
   status     TestStatus @default(PENDING) // 测试状态：待测试、测试中、通过、失败
   testUrl    String?    // 测试结果URL
   summary    String?    // 测试结果摘要
@@ -219,9 +223,10 @@ model User {
   @@index([username])   // 按用户名索引，用于快速查询特定用户
 }
 
-// 分支类型枚举
+// 分支类型枚举 - 归一的分支类型，包含HIONE开发分支、HIONE主线分支和商业版分支
 enum BranchType {
-  HIONE        // HIONE分支
+  HIONE_DEV    // HIONE开发分支
+  HIONE_MAIN   // HIONE主线分支
   COMMERCIAL   // 商业版分支
 }
 
@@ -251,16 +256,6 @@ enum ImpactFactor {
   POWER       // 功耗
   PERFORMANCE // 性能
   SECURITY    // 安全性
-}
-
-// MR类型枚举
-enum MRType {
-  HIONE_DEV        // HIONE开发分支
-  HIONE_MAIN       // HIONE主线分支
-  COMMERCIAL_0903  // 商业版0903分支
-  COMMERCIAL_0510  // 商业版0510分支
-  COMMERCIAL_1214  // 商业版1214分支
-  COMMERCIAL_0830  // 商业版0830分支
 }
 
 // 问题类型枚举
