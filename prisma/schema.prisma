@@ -267,12 +267,12 @@ enum Role {
   PL              // 项目经理
   XM              // 项目协调人
   SE              // 系统工程师
-  LOCAL_SE        // 属地系统工程师
+  LOCAL_CHIEF_SE  // 属地系统工程师
   DEVELOPER       // 开发人员
   TESTER          // 测试人员
   CHIEF_ARCHITECT // 首席架构师
-  BUSINESS_OWNER  // 业务负责人
   PRODUCT_PM      // 产品经理
+  ADMINISTRATOR   // 系统管理员
 }
 
 // 测试状态枚举
