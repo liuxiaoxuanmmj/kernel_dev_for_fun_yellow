@@ -21,8 +21,8 @@ generator erd {
 
 // 审批记录表 - 记录MR的审批历史和状态
 model ApprovalRecord {
-  id           Int            @id @default(autoincrement()) // 审批记录ID，自增主键
-  mrRecordId   Int            // 关联的MR记录ID
+  id           BigInt         @id @default(autoincrement()) // 审批记录ID，自增主键
+  mrRecordId   BigInt         // 关联的MR记录ID
   reviewResultId String?      // 关联的评审结果ID（可选）
   approverId   String         // 审批人ID
   status       ApprovalStatus @default(PENDING) // 审批状态：待审批、已通过、已拒绝
@@ -42,7 +42,7 @@ model ApprovalRecord {
 
 // 审计日志表 - 记录系统中所有用户操作的审计日志
 model AuditLog {
-  id        Int      @id @default(autoincrement()) // 审计日志ID，自增主键
+  id        BigInt   @id @default(autoincrement()) // 审计日志ID，自增主键
   userId    String   // 操作用户ID
   action    String   // 操作类型
   details   String?  // 操作详情
@@ -59,8 +59,8 @@ model AuditLog {
 
 // 构建任务表 - 记录MR的构建任务信息
 model BuildTask {
-  id         Int         @id @default(autoincrement()) // 构建任务ID，自增主键
-  mrRecordId Int         // 关联的MR记录ID
+  id         BigInt     @id @default(autoincrement()) // 构建任务ID，自增主键
+  mrRecordId BigInt     // 关联的MR记录ID
   buildType  BranchType  // 构建类型（对应不同的）分支或版本）
   status     BuildStatus @default(PENDING) // 构建状态：待构建、构建中、成功、失败
   buildUrl   String?     // 构建结果URL
@@ -92,9 +92,9 @@ model ReviewBranch {
 
 // MR记录表 - 记录合并请求(MR)的详细信息
 model MRRecord {
-  id             Int             @id @default(autoincrement()) // MR记录ID，自增主键
+  id             BigInt          @id @default(autoincrement()) // MR记录ID，自增主键
   ar_or_dts_Numbers      String[]    // AR(变更请求) 或者 DTS(缺陷跟踪系统) 编号列表
-  projectId      Int             // 所属项目ID
+  projectId      BigInt          // 所属项目ID
   description    String          // MR描述
   mrUrl          String          // MR的URL地址
   mrType         BranchType[]      // MR类型（对应不同的分支或版本）
@@ -123,7 +123,7 @@ model MRRecord {
 
 // 项目表 - 记录系统中的项目信息
 model Project {
-  id            Int             @id @default(autoincrement()) // 项目ID，自增主键
+  id            BigInt          @id @default(autoincrement()) // 项目ID，自增主键
   name          String          @unique // 项目名称，唯一约束
   description   String?         // 项目描述
   createdAt     DateTime        @default(now()) // 创建时间
@@ -135,7 +135,7 @@ model Project {
 model ProjectMember {
   id        String   @id // 项目成员ID
   userId    String   // 用户ID
-  projectId Int      // 项目ID
+  projectId BigInt   // 项目ID
   role      String   // 用户在项目中的角色
   createdAt DateTime @default(now()) // 创建时间
   Project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade) // 关联项目
@@ -150,7 +150,7 @@ model ProjectMember {
 // 评审结果表 - 记录MR的评审结果和评审意见
 model ReviewResult {
   id         String       @id // 评审结果ID
-  mrRecordId Int          // 关联的MR记录ID
+  mrRecordId BigInt       // 关联的MR记录ID
   branchId   String?      // 关联的分支ID（可选，用于分支评审）
   reviewerId String?      // 评审人ID（可选，用于评审意见）
   status     ReviewStatus @default(PENDING) // 评审状态
@@ -172,8 +172,8 @@ model ReviewResult {
 
 // 测试结果表 - 记录MR的测试结果
 model TestResult {
-  id         Int        @id @default(autoincrement()) // 测试结果ID，自增主键
-  mrRecordId Int        // 关联的MR记录ID
+  id         BigInt     @id @default(autoincrement()) // 测试结果ID，自增主键
+  mrRecordId BigInt     // 关联的MR记录ID
   testType   BranchType // 测试类型（对应不同的分支或版本）
   status     TestStatus @default(PENDING) // 测试状态：待测试、测试中、通过、失败
   testUrl    String?    // 测试结果URL

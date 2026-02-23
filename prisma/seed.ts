@@ -71,8 +71,8 @@ async function main() {
     '物联网项目', '嵌入式项目', '实时系统项目', '分布式系统项目',
   ];
   
-  for (let i = 0; i < 50; i++) {
-    const projectName = `${projectNames[i % projectNames.length]}_${i + 1}`;
+  for (let i = 0; i < 20; i++) {
+    const projectName = `${projectNames[i % projectNames.length]}`;
     const project = await prisma.project.upsert({
       where: { name: projectName },
       update: {},
