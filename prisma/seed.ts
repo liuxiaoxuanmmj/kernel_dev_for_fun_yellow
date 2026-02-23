@@ -42,9 +42,29 @@ async function main() {
   const users: User[] = [];
   const roles = Object.values(Role);
   
+  // 生成符合格式的用户ID
+  const generateUserId = (index: number): string => {
+    const letter = 'A'; // 使用字母A作为前缀
+    const type = index % 3; // 0: 00格式, 1: 30格式, 2: wx格式
+    
+    if (type === 0) {
+      // 格式1: 字母+00+六位整数
+      const number = String(index + 1).padStart(6, '0');
+      return `${letter}00${number}`;
+    } else if (type === 1) {
+      // 格式2: 字母+30+六位整数
+      const number = String(index + 1).padStart(6, '0');
+      return `${letter}30${number}`;
+    } else {
+      // 格式3: 字母+wx+7位整数
+      const number = String(index + 1).padStart(7, '0');
+      return `${letter}wx${number}`;
+    }
+  };
+  
   for (let i = 0; i < 50; i++) {
     const role = roles[i % roles.length];
-    const userId = `user_${String(i + 1).padStart(6, '0')}`;
+    const userId = generateUserId(i);
     const user = await prisma.user.upsert({
       where: { id: userId },
       update: {},
