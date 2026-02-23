@@ -73,12 +73,10 @@ async function main() {
   
   for (let i = 0; i < 50; i++) {
     const projectName = `${projectNames[i % projectNames.length]}_${i + 1}`;
-    const projectId = generateId('project');
     const project = await prisma.project.upsert({
       where: { name: projectName },
       update: {},
       create: {
-        id: projectId,
         name: projectName,
         description: `这是${projectName}的描述信息，用于内核质量服务平台测试`,
       },
@@ -156,13 +154,11 @@ async function main() {
     const user = users[i % users.length];
     const arNumbers = [`AR${String(i + 1).padStart(6, '0')}`];
     const dtsNumbers = [`DTS${String(i + 1).padStart(6, '0')}`];
-    const mrId = generateId('mr');
     
     const mrRecord = await prisma.mRRecord.upsert({
-      where: { id: mrId },
+      where: { id: i + 1 },
       update: {},
       create: {
-        id: mrId,
         ar_or_dts_Numbers: [...arNumbers, ...dtsNumbers],
         projectId: project.id,
         description: `MR记录${i + 1}的描述信息，包含代码变更和功能说明`,
@@ -220,6 +216,7 @@ async function main() {
   console.log('📝 生成审批记录数据...');
   const approvalRecords: ApprovalRecord[] = [];
   const approvalStatuses = Object.values(ApprovalStatus);
+  let approvalIdCounter = 1;
   
   for (const mrRecord of mrRecords) {
     const approvalCount = Math.floor(Math.random() * 3) + 1; // 1-3条审批记录
@@ -228,13 +225,11 @@ async function main() {
       const approver = users[Math.floor(Math.random() * users.length)];
       const status = approvalStatuses[Math.floor(Math.random() * approvalStatuses.length)];
       const reviewResult = reviewResults[Math.floor(Math.random() * reviewResults.length)];
-      const approvalId = generateId('approval');
       
       const approvalRecord = await prisma.approvalRecord.upsert({
-        where: { id: approvalId },
+        where: { id: approvalIdCounter },
         update: {},
         create: {
-          id: approvalId,
           mrRecordId: mrRecord.id,
           reviewResultId: Math.random() > 0.5 ? reviewResult.id : undefined,
           approverId: approver.id,
@@ -243,6 +238,7 @@ async function main() {
         },
       });
       approvalRecords.push(approvalRecord);
+      approvalIdCounter++;
     }
   }
   console.log(`✓ 已生成 ${approvalRecords.length} 条审批记录数据`);
@@ -251,6 +247,7 @@ async function main() {
   console.log('📝 生成构建任务数据...');
   const buildTasks: BuildTask[] = [];
   const buildStatuses = Object.values(BuildStatus);
+  let buildIdCounter = 1;
   
   for (const mrRecord of mrRecords) {
     const buildCount = Math.floor(Math.random() * 3) + 1; // 1-3条构建任务
@@ -259,13 +256,11 @@ async function main() {
       const user = users[Math.floor(Math.random() * users.length)];
       const status = buildStatuses[Math.floor(Math.random() * buildStatuses.length)];
       const buildType = generateRandomEnum<BranchType>(BranchType);
-      const buildId = generateId('build');
       
       const buildTask = await prisma.buildTask.upsert({
-        where: { id: buildId },
+        where: { id: buildIdCounter },
         update: {},
         create: {
-          id: buildId,
           mrRecordId: mrRecord.id,
           buildType: buildType,
           status: status,
@@ -274,6 +269,7 @@ async function main() {
         },
       });
       buildTasks.push(buildTask);
+      buildIdCounter++;
     }
   }
   console.log(`✓ 已生成 ${buildTasks.length} 条构建任务数据`);
@@ -282,6 +278,7 @@ async function main() {
   console.log('📝 生成测试结果数据...');
   const testResults: TestResult[] = [];
   const testStatuses = Object.values(TestStatus);
+  let testIdCounter = 1;
   
   for (const mrRecord of mrRecords) {
     const testCount = Math.floor(Math.random() * 3) + 1; // 1-3条测试结果
@@ -290,13 +287,11 @@ async function main() {
       const user = users[Math.floor(Math.random() * users.length)];
       const status = testStatuses[Math.floor(Math.random() * testStatuses.length)];
       const testType = generateRandomEnum<BranchType>(BranchType);
-      const testId = generateId('test');
       
       const testResult = await prisma.testResult.upsert({
-        where: { id: testId },
+        where: { id: testIdCounter },
         update: {},
         create: {
-          id: testId,
           mrRecordId: mrRecord.id,
           testType: testType,
           status: status,
@@ -306,6 +301,7 @@ async function main() {
         },
       });
       testResults.push(testResult);
+      testIdCounter++;
     }
   }
   console.log(`✓ 已生成 ${testResults.length} 条测试结果数据`);
@@ -314,19 +310,18 @@ async function main() {
   console.log('📝 生成审计日志数据...');
   const auditLogs: AuditLog[] = [];
   const actions = ['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'APPROVE', 'REJECT', 'REVIEW'];
+  let auditIdCounter = 1;
   
   for (const user of users) {
     const logCount = Math.floor(Math.random() * 6) + 5; // 5-10条审计日志
     
     for (let i = 0; i < logCount; i++) {
       const action = actions[Math.floor(Math.random() * actions.length)];
-      const auditId = generateId('audit');
       
       const auditLog = await prisma.auditLog.upsert({
-        where: { id: auditId },
+        where: { id: auditIdCounter },
         update: {},
         create: {
-          id: auditId,
           userId: user.id,
           action: action,
           details: `用户${user.username}执行了${action}操作`,
@@ -335,6 +330,7 @@ async function main() {
         },
       });
       auditLogs.push(auditLog);
+      auditIdCounter++;
     }
   }
   console.log(`✓ 已生成 ${auditLogs.length} 条审计日志数据`);
