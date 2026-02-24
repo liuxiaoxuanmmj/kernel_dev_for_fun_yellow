@@ -15,7 +15,7 @@ export class AuthService {
       where: { username },
     });
 
-    if (user && await bcrypt.compare(password, user.password)) {
+    if (user && (await bcrypt.compare(password, user.password))) {
       const { password, ...result } = user;
       return result;
     }
@@ -30,7 +30,13 @@ export class AuthService {
     };
   }
 
-  async register(data: { username: string; password: string; email: string; id?: string; role?: string }) {
+  async register(data: {
+    username: string;
+    password: string;
+    email: string;
+    id?: string;
+    role?: string;
+  }) {
     const hashedPassword = await bcrypt.hash(data.password, 12);
 
     return this.prisma.user.create({

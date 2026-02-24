@@ -1,0 +1,207 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+
+@Injectable()
+export class MRService {
+  constructor(private prisma: PrismaService) {}
+
+  async create(data: {
+    ar_or_dts_Numbers: string[];
+    projectId: bigint;
+    description: string;
+    mrUrl: string;
+    mrType: string[];
+    selfTestResult: string;
+    problemType: string;
+    impactFactors: string[];
+    createdBy: string;
+    plannedReviewDate?: Date;
+    reviewType: string;
+  }) {
+    return this.prisma.mRRecord.create({
+      data: {
+        ar_or_dts_Numbers: data.ar_or_dts_Numbers,
+        projectId: data.projectId,
+        description: data.description,
+        mrUrl: data.mrUrl,
+        mrType: data.mrType as any,
+        selfTestResult: data.selfTestResult,
+        problemType: data.problemType as any,
+        impactFactors: data.impactFactors as any,
+        createdBy: data.createdBy,
+        plannedReviewDate: data.plannedReviewDate,
+        reviewType: data.reviewType,
+      },
+    });
+  }
+
+  async findAll(filters?: {
+    createdBy?: string;
+    projectId?: bigint;
+    reviewStatus?: string;
+    mrType?: string;
+  }) {
+    const where: any = {};
+
+    if (filters?.createdBy) {
+      where.createdBy = filters.createdBy;
+    }
+
+    if (filters?.projectId) {
+      where.projectId = filters.projectId;
+    }
+
+    if (filters?.reviewStatus) {
+      where.reviewStatus = filters.reviewStatus as any;
+    }
+
+    if (filters?.mrType) {
+      where.mrType = {
+        has: filters.mrType,
+      };
+    }
+
+    return this.prisma.mRRecord.findMany({
+      where,
+      include: {
+        User: true,
+        Project: true,
+        ReviewRecord: true,
+        BuildTask: true,
+        TestResult: true,
+        ApprovalRecord: true,
+      },
+    });
+  }
+
+  async findOne(id: bigint) {
+    const mr = await this.prisma.mRRecord.findUnique({
+      where: { id },
+      include: {
+        User: true,
+        Project: true,
+        ReviewRecord: {
+          include: {
+            User: true,
+            ReviewBranch: true,
+          },
+        },
+        BuildTask: {
+          include: {
+            User: true,
+          },
+        },
+        TestResult: {
+          include: {
+            User: true,
+          },
+        },
+        ApprovalRecord: true,
+      },
+    });
+
+    if (!mr) {
+      throw new NotFoundException('MR record not found');
+    }
+
+    return mr;
+  }
+
+  async update(
+    id: bigint,
+    data: {
+      ar_or_dts_Numbers?: string[];
+      projectId?: bigint;
+      description?: string;
+      mrUrl?: string;
+      mrType?: string[];
+      selfTestResult?: string;
+      problemType?: string;
+      impactFactors?: string[];
+      plannedReviewDate?: Date;
+      reviewStatus?: string;
+      reviewType?: string;
+    },
+  ) {
+    const mr = await this.prisma.mRRecord.findUnique({ where: { id } });
+    if (!mr) {
+      throw new NotFoundException('MR record not found');
+    }
+
+    return this.prisma.mRRecord.update({
+      where: { id },
+      data: {
+        ...data,
+        mrType: data.mrType ? (data.mrType as any) : undefined,
+        problemType: data.problemType ? (data.problemType as any) : undefined,
+        impactFactors: data.impactFactors
+          ? (data.impactFactors as any)
+          : undefined,
+        reviewStatus: data.reviewStatus
+          ? (data.reviewStatus as any)
+          : undefined,
+      },
+    });
+  }
+
+  async remove(id: bigint) {
+    const mr = await this.prisma.mRRecord.findUnique({ where: { id } });
+    if (!mr) {
+      throw new NotFoundException('MR record not found');
+    }
+
+    return this.prisma.mRRecord.delete({
+      where: { id },
+    });
+  }
+
+  async updateReviewStatus(id: bigint, status: string) {
+    const mr = await this.prisma.mRRecord.findUnique({ where: { id } });
+    if (!mr) {
+      throw new NotFoundException('MR record not found');
+    }
+
+    return this.prisma.mRRecord.update({
+      where: { id },
+      data: {
+        reviewStatus: status as any,
+      },
+    });
+  }
+
+  async getMRsByProject(projectId: bigint) {
+    return this.prisma.mRRecord.findMany({
+      where: {
+        projectId,
+      },
+      include: {
+        User: true,
+        Project: true,
+      },
+    });
+  }
+
+  async getMRsByUser(userId: string) {
+    return this.prisma.mRRecord.findMany({
+      where: {
+        createdBy: userId,
+      },
+      include: {
+        User: true,
+        Project: true,
+      },
+    });
+  }
+
+  async getMRsByStatus(status: string) {
+    return this.prisma.mRRecord.findMany({
+      where: {
+        reviewStatus: status as any,
+      },
+      include: {
+        User: true,
+        Project: true,
+      },
+    });
+  }
+}

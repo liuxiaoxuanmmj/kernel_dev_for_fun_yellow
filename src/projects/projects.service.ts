@@ -60,9 +60,9 @@ export class ProjectsService {
       where: { id: projectId },
       data: {
         members: {
-          connect: { id: userId }
-        }
-      }
+          connect: { id: userId },
+        },
+      },
     });
   }
 
@@ -71,20 +71,20 @@ export class ProjectsService {
       where: { id: projectId },
       data: {
         members: {
-          disconnect: { id: userId }
-        }
-      }
+          disconnect: { id: userId },
+        },
+      },
     });
   }
 
   async getMembers(projectId: bigint) {
-    const project = await this.prisma.project.findUnique({ 
+    const project = await this.prisma.project.findUnique({
       where: { id: projectId },
       include: {
-        members: true
-      }
+        members: true,
+      },
     });
-    
+
     if (!project) {
       throw new NotFoundException('Project not found');
     }
@@ -93,13 +93,13 @@ export class ProjectsService {
   }
 
   async getUserProjects(userId: string) {
-    const user = await this.prisma.user.findUnique({ 
+    const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
-        Projects: true
-      }
+        Projects: true,
+      },
     });
-    
+
     if (!user) {
       throw new NotFoundException('User not found');
     }

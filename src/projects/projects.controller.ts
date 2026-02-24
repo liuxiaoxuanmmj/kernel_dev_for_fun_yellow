@@ -1,4 +1,13 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  UseGuards,
+} from '@nestjs/common';
 import { ProjectsService } from './projects.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -23,8 +32,10 @@ export class ProjectsController {
   }
 
   @Put(':id')
-  update(@Param('id') id: string, 
-           @Body() updateProjectDto: { name?: string; description?: string }) {
+  update(
+    @Param('id') id: string,
+    @Body() updateProjectDto: { name?: string; description?: string },
+  ) {
     return this.projectsService.update(BigInt(id), updateProjectDto);
   }
 
@@ -34,14 +45,18 @@ export class ProjectsController {
   }
 
   @Post(':projectId/members')
-  addMember(@Param('projectId') projectId: string,
-            @Body() body: { userId: string }) {
+  addMember(
+    @Param('projectId') projectId: string,
+    @Body() body: { userId: string },
+  ) {
     return this.projectsService.addMember(BigInt(projectId), body.userId);
   }
 
   @Delete(':projectId/members/:userId')
-  removeMember(@Param('projectId') projectId: string,
-              @Param('userId') userId: string) {
+  removeMember(
+    @Param('projectId') projectId: string,
+    @Param('userId') userId: string,
+  ) {
     return this.projectsService.removeMember(BigInt(projectId), userId);
   }
 

@@ -62,7 +62,7 @@ export class UsersService {
     // 简化实现,直接更新用户的role字段
     return this.prisma.user.update({
       where: { id: userId },
-      data: { 
+      data: {
         role: roleId as any,
       },
     });
@@ -71,7 +71,7 @@ export class UsersService {
   async removeRole(userId: string) {
     return this.prisma.user.update({
       where: { id: userId },
-      data: { 
+      data: {
         role: 'DEVELOPER' as any,
       },
     });
