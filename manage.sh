@@ -25,6 +25,10 @@ function start_all() {
   echo "========================================="
   echo ""
 
+  echo "🗑️ 清理旧日志..."
+  > "$BACKEND_DIR/backend.log" 2>/dev/null
+  > "$FRONTEND_DIR/frontend.log" 2>/dev/null
+
   echo "🚀 启动后端服务..."
   cd "$BACKEND_DIR"
   nohup npm run start:dev > backend.log 2>&1 &
@@ -58,7 +62,8 @@ function start_all() {
   echo "  前端: tail -f $FRONTEND_DIR/frontend.log"
   echo ""
   echo "停止所有服务: bash manage.sh stop"
-  echo "查看服务状态: bash manage.sh status"
+  echo "查看服务状态: bash manage
+.sh status"
 }
 
 function stop_service() {
