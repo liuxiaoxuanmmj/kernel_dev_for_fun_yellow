@@ -12,7 +12,7 @@ function DashboardPage() {
               title="用户总数"
               value={50}
               prefix={<UserOutlined />}
-              valueStyle={{ color: '#3f860' }}
+              styles={{ content: { color: '#3f860' } }}
             />
           </Card>
         </Col>
@@ -22,7 +22,7 @@ function DashboardPage() {
               title="项目总数"
               value={20}
               prefix={<ProjectOutlined />}
-              valueStyle={{ color: '#cf1322' }}
+              styles={{ content: { color: '#cf1322' } }}
             />
           </Card>
         </Col>
@@ -32,7 +32,7 @@ function DashboardPage() {
               title="分支总数"
               value={6}
               prefix={<BranchesOutlined />}
-              valueStyle={{ color: '#fa541c' }}
+              styles={{ content: { color: '#fa541c' } }}
             />
           </Card>
         </Col>
@@ -42,7 +42,7 @@ function DashboardPage() {
               title="MR总数"
               value={50}
               prefix={<FileTextOutlined />}
-              valueStyle={{ color: '#faad14' }}
+              styles={{ content: { color: '#faad14' } }}
             />
           </Card>
         </Col>
