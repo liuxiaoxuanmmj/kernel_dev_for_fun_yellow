@@ -8,8 +8,8 @@ import {
   Param,
   UseGuards,
 } from '@nestjs/common';
-import { ProjectsService } from './projects.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ProjectsService } from './projects.service.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 
 @Controller('projects')
 @UseGuards(JwtAuthGuard)

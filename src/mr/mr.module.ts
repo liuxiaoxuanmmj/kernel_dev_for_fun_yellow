@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { MRController } from './mr.controller';
-import { MRService } from './mr.service';
+import { MRController } from './mr.controller.js';
+import { MRService } from './mr.service.js';
 
 @Module({
   controllers: [MRController],

@@ -9,8 +9,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { TestsService } from './tests.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { TestsService } from './tests.service.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 
 @Controller('tests')
 @UseGuards(JwtAuthGuard)

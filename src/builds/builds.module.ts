@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { BuildsController } from './builds.controller';
-import { BuildsService } from './builds.service';
+import { BuildsController } from './builds.controller.js';
+import { BuildsService } from './builds.service.js';
 
 @Module({
   controllers: [BuildsController],
