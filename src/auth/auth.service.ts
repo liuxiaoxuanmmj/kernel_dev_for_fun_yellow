@@ -11,7 +11,7 @@ export class AuthService {
   ) {}
 
   async validateUser(username: string, password: string): Promise<any> {
-    const user = await this.prisma.user.findUnique({
+    const user = await this.prisma.user.findFirst({
       where: { username },
     });
 
@@ -30,19 +30,16 @@ export class AuthService {
     };
   }
 
-  async register(data: { username: string; password: string; email: string; name?: string; employeeId?: string; role?: string }) {
+  async register(data: { username: string; password: string; email: string; id?: string; role?: string }) {
     const hashedPassword = await bcrypt.hash(data.password, 12);
 
     return this.prisma.user.create({
       data: {
-        id: Date.now().toString(), // 生成唯一ID
+        id: data.id || Date.now().toString(), // 生成唯一ID
         username: data.username,
         email: data.email,
         password: hashedPassword,
-        name: data.name || data.username,
-        employeeId: data.employeeId || Date.now().toString(),
         role: (data.role || 'DEVELOPER') as any,
-        updatedAt: new Date(),
       },
     });
   }

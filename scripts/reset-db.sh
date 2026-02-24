@@ -9,12 +9,6 @@ echo "========================================"
 echo "警告：此操作将删除所有数据库数据！"
 echo "========================================"
 echo ""
-read -p "确定要继续吗？(输入 'yes' 继续): " confirm
-
-if [ "$confirm" != "yes" ]; then
-    echo "操作已取消"
-    exit 0
-fi
 
 echo ""
 echo "========================================"
@@ -33,16 +27,10 @@ npx prisma migrate reset --force
 echo "✓ 数据库已重置"
 echo ""
 
-# 2. 生成Prisma Client
-echo "步骤2: 生成Prisma Client..."
+# 2. 生成Prisma Client & 生成ER图
+echo "步骤2: 生成Prisma Client & 生成ER图"
 npx prisma generate
 echo "✓ Prisma Client已生成"
-echo ""
-
-# 3. 生成ER图
-echo "步骤3: 生成ER图..."
-npx prisma-erd
-echo "✓ ER图已生成"
 echo ""
 
 # 4. 运行seed脚本

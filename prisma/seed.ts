@@ -1,4 +1,4 @@
-import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewResult, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
+import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
 import { Role, BranchType, BranchStatus, ApprovalStatus, BuildStatus, ImpactFactor, ProblemType, ReviewStatus, TestStatus } from '../generated/prisma';
 
 const prisma = new PrismaClient();
@@ -203,7 +203,7 @@ async function main() {
 
   // 7. 创建评审结果数据 (每个MR 2-5条评审结果，每个MR在不同分支上)
   console.log('📝 生成评审结果数据...');
-  const reviewResults: ReviewResult[] = [];
+  const reviewRecords: ReviewRecord[] = [];
   const reviewStatuses = Object.values(ReviewStatus);
   
   for (const mrRecord of mrRecords) {
@@ -218,7 +218,7 @@ async function main() {
       const status = reviewStatuses[Math.floor(Math.random() * reviewStatuses.length)];
       
       // 先检查是否已存在该MR在该分支的评审结果
-      const existing = await prisma.reviewResult.findFirst({
+      const existing = await prisma.reviewRecord.findFirst({
         where: {
           mrRecordId: mrRecord.id,
           branchId: branch.id,
@@ -226,11 +226,11 @@ async function main() {
       });
       
       if (existing) {
-        reviewResults.push(existing);
+        reviewRecords.push(existing);
         continue;
       }
       
-      const reviewResult = await prisma.reviewResult.create({
+      const reviewRecord = await prisma.reviewRecord.create({
         data: {
           mrRecordId: mrRecord.id,
           branchId: branch.id,
@@ -240,10 +240,10 @@ async function main() {
           content: `评审意见${i + 1}：代码质量良好，建议优化部分性能问题`,
         },
       });
-      reviewResults.push(reviewResult);
+      reviewRecords.push(reviewRecord);
     }
   }
-  console.log(`✓ 已生成 ${reviewResults.length} 条评审结果数据`);
+  console.log(`✓ 已生成 ${reviewRecords.length} 条评审结果数据`);
 
   // 8. 创建审批记录数据 (每个MR 1-3条审批记录)
   console.log('📝 生成审批记录数据...');
@@ -257,14 +257,14 @@ async function main() {
     for (let i = 0; i < approvalCount; i++) {
       const approver = users[Math.floor(Math.random() * users.length)];
       const status = approvalStatuses[Math.floor(Math.random() * approvalStatuses.length)];
-      const reviewResult = reviewResults[Math.floor(Math.random() * reviewResults.length)];
+      const reviewRecord = reviewRecords[Math.floor(Math.random() * reviewRecords.length)];
       
       const approvalRecord = await prisma.approvalRecord.upsert({
         where: { id: approvalIdCounter },
         update: {},
         create: {
           mrRecordId: mrRecord.id,
-          reviewResultId: Math.random() > 0.5 ? reviewResult.id : undefined,
+          reviewRecordId: Math.random() > 0.5 ? reviewRecord.id : undefined,
           approverId: approver.id,
           status: status,
           comments: `审批意见${i + 1}：同意合并`,
@@ -379,14 +379,14 @@ async function main() {
   console.log(`  - 项目成员关系: ${projectMemberCount} 条`);
   console.log(`  - 分支: ${branches.length} 条`);
   console.log(`  - MR记录: ${mrRecords.length} 条`);
-  console.log(`  - 评审结果: ${reviewResults.length} 条`);
+  console.log(`  - 评审结果: ${reviewRecords.length} 条`);
   console.log(`  - 审批记录: ${approvalRecords.length} 条`);
   console.log(`  - 构建任务: ${buildTasks.length} 条`);
   console.log(`  - 测试结果: ${testResults.length} 条`);
   console.log(`  - 审计日志: ${auditLogs.length} 条`);
   console.log('');
   console.log('总计:', users.length + projects.length + projectMemberCount + branches.length + 
-              mrRecords.length + reviewResults.length + approvalRecords.length + 
+              mrRecords.length + reviewRecords.length + approvalRecords.length + 
               buildTasks.length + testResults.length + auditLogs.length, '条数据');
   console.log('');
 }

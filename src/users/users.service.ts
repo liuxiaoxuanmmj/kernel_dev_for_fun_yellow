@@ -8,14 +8,11 @@ export class UsersService {
   async create(data: any) {
     return this.prisma.user.create({
       data: {
-        id: Date.now().toString(),
+        id: data.id,
         username: data.username,
         email: data.email,
         password: data.password,
-        name: data.name || data.username,
-        employeeId: data.employeeId || Date.now().toString(),
         role: data.role || 'DEVELOPER',
-        updatedAt: new Date(),
       },
     });
   }
@@ -46,7 +43,6 @@ export class UsersService {
       where: { id },
       data: {
         ...data,
-        updatedAt: new Date(),
       },
     });
   }
@@ -68,7 +64,6 @@ export class UsersService {
       where: { id: userId },
       data: { 
         role: roleId as any,
-        updatedAt: new Date(),
       },
     });
   }
@@ -78,7 +73,6 @@ export class UsersService {
       where: { id: userId },
       data: { 
         role: 'DEVELOPER' as any,
-        updatedAt: new Date(),
       },
     });
   }

@@ -21,22 +21,21 @@ generator erd {
 
 // 审批记录表 - 记录MR的审批历史和状态
 model ApprovalRecord {
-  id           BigInt         @id @default(autoincrement()) // 审批记录ID，自增主键
-  mrRecordId   BigInt         // 关联的MR记录ID
-  reviewResultId BigInt?      // 关联的评审结果ID（可选）
-  approverId   String         // 审批人ID
-  status       ApprovalStatus @default(PENDING) // 审批状态：待审批、已通过、已拒绝
-  comments     String?        // 审批意见
-  createdAt    DateTime       @default(now()) // 创建时间
+  id             BigInt         @id @default(autoincrement()) // 审批记录ID，自增主键
+  mrRecordId     BigInt         // 关联的MR记录ID
+  reviewRecordId BigInt?        // 关联的评审记录ID（可选）
+  approverId     String         // 审批人ID
+  status         ApprovalStatus @default(PENDING) // 审批状态：待审批、已通过、已拒绝
+  comments       String?        // 审批意见
+  createdAt      DateTime       @default(now()) // 创建时间
   
   // 关联关系
   MRRecord     MRRecord       @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
-  ReviewResult ReviewResult?  @relation(fields: [reviewResultId], references: [id], onDelete: Cascade) // 关联评审结果（可选）
+  ReviewRecord ReviewRecord?  @relation(fields: [reviewRecordId], references: [id], onDelete: SetNull) // 关联评审记录（可选）
 
   // 索引定义
   @@index([approverId])     // 按审批人ID索引，用于快速查询特定审批人的审批记录
   @@index([mrRecordId])     // 按MR记录ID索引，用于快速查询特定MR的所有审批记录
-  @@index([reviewResultId]) // 按评审结果ID索引，用于快速查询特定评审结果的审批记录
   @@index([status])         // 按审批状态索引，用于快速查询特定状态的审批记录
 }
 
@@ -85,7 +84,7 @@ model ReviewBranch {
   pmOwnerId String?        // 分支PM Owner的员工ID
   wikiUrl   String?        // 分支wiki URL地址
   createdAt DateTime       @default(now()) // 创建时间
-  ReviewResult ReviewResult[] // 关联的评审结果列表
+  ReviewRecord ReviewRecord[] // 关联的评审结果列表
   User       User?         @relation(fields: [pmOwnerId], references: [id], onDelete: SetNull) // 关联分支PM Owner
 
   // 索引定义
@@ -114,7 +113,7 @@ model MRRecord {
   BuildTask      BuildTask[]     // 关联的构建任务列表
   User           User            @relation(fields: [createdBy], references: [id]) // 关联MR提交人/创建人
   Project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade) // 关联所属项目
-  ReviewResult   ReviewResult[]  // 关联的评审结果列表
+  ReviewRecord   ReviewRecord[]  // 关联的评审结果列表
   TestResult     TestResult[]    // 关联的测试结果列表
   ApprovalRecord ApprovalRecord[] // 关联的审批记录列表
 
@@ -136,7 +135,7 @@ model Project {
 }
 
 // 评审结果表 - 记录MR的评审结果和评审意见
-model ReviewResult {
+model ReviewRecord {
   id         BigInt       @id @default(autoincrement()) // 评审结果ID，自增主键
   mrRecordId BigInt       // 关联的MR记录ID
   branchId   BigInt?      // 关联的分支ID（可选，用于分支评审）
@@ -189,7 +188,7 @@ model User {
   BuildTask     BuildTask[]     // 关联的构建任务列表
   MRRecord      MRRecord[]      // 关联的MR记录列表
   Projects      Project[]       // 关联的项目成员列表
-  ReviewResult  ReviewResult[]  // 关联的评审结果列表
+  ReviewRecord  ReviewRecord[]  // 关联的评审结果列表
   TestResult    TestResult[]    // 关联的测试结果列表
   managedBranches ReviewBranch[] // 关联的分支PM Owner管理的分支列表
 
