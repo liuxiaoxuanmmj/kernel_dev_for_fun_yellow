@@ -1,5 +1,5 @@
 import { Card, Row, Col, Statistic } from 'antd'
-import { UserOutlined, ProjectOutlined, BranchSwitchOutlined, FileTextOutlined } from '@ant-design/icons'
+import { UserOutlined, ProjectOutlined, BranchesOutlined, FileTextOutlined } from '@ant-design/icons'
 
 function DashboardPage() {
   return (
@@ -31,7 +31,7 @@ function DashboardPage() {
             <Statistic
               title="分支总数"
               value={6}
-              prefix={<BranchSwitchOutlined />}
+              prefix={<BranchesOutlined />}
               valueStyle={{ color: '#fa541c' }}
             />
           </Card>

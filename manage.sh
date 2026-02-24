@@ -3,24 +3,20 @@
 SCRIPT_DIR="/home/guoxuenan/kernel_dev_for_fun"
 BACKEND_DIR="$SCRIPT_DIR"
 FRONTEND_DIR="$SCRIPT_DIR/frontend"
-PID_FILE="$SCRIPT_DIR/.pids"
+PID_FILE_FILE="$SCRIPT_DIR/.pids"
 
 function start_backend() {
   echo "🚀 启动后端服务..."
   cd "$BACKEND_DIR"
   nohup npm run start:dev > backend.log 2>&1 &
-  BACKEND_PID=$!
-  echo "后端服务PID: $BACKEND_PID"
-  echo $BACKEND_PID
+  echo $!
 }
 
 function start_frontend() {
   echo "🚀 启动前端服务..."
   cd "$FRONTEND_DIR"
   nohup npm run dev > frontend.log 2>&1 &
-  FRONTEND_PID=$!
-  echo "前端服务PID: $FRONTEND_PID"
-  echo $FRONTEND_PID
+  echo $!
 }
 
 function start_all() {
@@ -29,13 +25,22 @@ function start_all() {
   echo "========================================="
   echo ""
 
-  BACKEND_PID=$(start_backend)
+  echo "🚀 启动后端服务..."
+  cd "$BACKEND_DIR"
+  nohup npm run start:dev > backend.log 2>&1 &
+  BACKEND_PID=$!
+  echo "后端服务PID: $BACKEND_PID"
+  
   sleep 5
 
-  FRONTEND_PID=$(start_frontend)
+  echo "🚀 启动前端服务..."
+  cd "$FRONTEND_DIR"
+  nohup npm run dev > frontend.log 2>&1 &
+  FRONTEND_PID=$!
+  echo "前端服务PID: $FRONTEND_PID"
 
-  echo "$BACKEND_PID" > "$PID_FILE"
-  echo "$FRONTEND_PID" >> "$PID_FILE"
+  echo "$BACKEND_PID" > "$PID_FILE_FILE"
+  echo "$FRONTEND_PID" >> "$PID_FILE_FILE"
 
   echo ""
   echo "✅ 服务启动完成！"
@@ -65,11 +70,11 @@ function stop_service() {
     return
   fi
 
-  if ps -p "$PID" > /dev/null; then
+  if ps -p "$PID" > /dev/null 2>&1; then
     echo "停止$SERVICE_NAME进程 (PID: $PID)..."
     kill "$PID"
     sleep 2
-    if ps -p "$PID" > /dev/null; then
+    if ps -p "$PID" > /dev/null 2>&1; then
       echo "强制停止$SERVICE_NAME进程 (PID: $PID)..."
       kill -9 "$PID"
     fi
@@ -84,12 +89,12 @@ function stop_all() {
   echo "========================================="
   echo ""
 
-  if [ ! -f "$PID_FILE" ]; then
+  if [ ! -f "$PID_FILE_FILE" ]; then
     echo "❌ 未找到PID文件，可能服务未启动"
     exit 1
   fi
 
-  PIDS=($(cat "$PID_FILE"))
+  PIDS=($(cat "$PID_FILE_FILE"))
 
   if [ ${#PIDS[@]} -eq 0 ]; then
     echo "❌ PID文件为空"
@@ -104,7 +109,7 @@ function stop_all() {
   stop_service "$BACKEND_PID" "后端"
   stop_service "$FRONTEND_PID" "前端"
 
-  rm -f "$PID_FILE"
+  rm -f "$PID_FILE_FILE"
 
   echo ""
   echo "✅ 所有服务已停止！"
@@ -128,21 +133,19 @@ function restart_all() {
   sleep 3
 
   echo ""
-  echo "🚀 启动所有服务..."
+  echo "🚀️ 启动所有服务..."
   start_all
 }
 
 function show_status() {
-  PID_FILE="$SCRIPT_DIR/.pids"
-
-  if [ ! -f "$PID_FILE" ]; then
+  if [ ! -f "$PID_FILE_FILE" ]; then
     echo "❌ 服务未启动"
     exit 1
   fi
 
-  PIDS=($(cat "$PID_FILE"))
+  PIDS=($(cat "$PID_FILE_FILE"))
 
-  if [ ${#PIDS[@]} -eq 0. ]; then
+  if [ ${#PIDS[@]} -eq 0 ]; then
     echo "❌ 未找到运行中的服务"
     exit 1
   fi
@@ -156,7 +159,7 @@ function show_status() {
   FRONTEND_PID=${PIDS[1]}
 
   echo "后端服务 (PID: $BACKEND_PID):"
-  if ps -p "$BACKEND_PID" > /dev/null; then
+  if ps -p "$BACKEND_PID" > /dev/null 2>&1; then
     echo "  ✅ 运行中"
     echo "  🌐 http://localhost:3000"
   else
@@ -165,7 +168,7 @@ function show_status() {
 
   echo ""
   echo "前端服务 (PID: $FRONTEND_PID):"
-  if ps -p "$FRONTEND_PID" > /dev/null; then
+  if ps -p "$FRONTEND_PID" > /dev/null 2>&1; then
     echo "  ✅ 运行中"
     echo "  🌐 http://localhost:3000"
   else
