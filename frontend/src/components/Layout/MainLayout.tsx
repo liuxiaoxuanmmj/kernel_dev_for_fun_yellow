@@ -1,6 +1,6 @@
 import { Outlet, useNavigate } from 'react-router-dom'
 import { Layout, Menu, Button, Dropdown } from 'antd'
-import { UserOutlined, LogoutOutlined, DashboardOutlined } from '@ant-design/icons'
+import { UserOutlined, LogoutOutlined, DashboardOutlined, ProjectOutlined } from '@ant-design/icons'
 import { useAuth } from '../../contexts/AuthContext'
 
 function MainLayout() {
@@ -22,6 +22,11 @@ function MainLayout() {
       key: 'users',
       icon: <UserOutlined />,
       label: '用户管理',
+    },
+    {
+      key: 'projects',
+      icon: <ProjectOutlined />,
+      label: '项目管理',
     },
   ]
 
