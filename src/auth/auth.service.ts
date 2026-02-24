@@ -49,4 +49,13 @@ export class AuthService {
       },
     });
   }
+
+  async getCurrentUser(user: any) {
+    return {
+      id: user.sub,
+      username: user.username,
+      email: user.email,
+      role: user.role,
+    };
+  }
 }

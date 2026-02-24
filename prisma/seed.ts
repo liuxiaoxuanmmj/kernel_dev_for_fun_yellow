@@ -1,5 +1,6 @@
 import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
 import { Role, BranchType, BranchStatus, ApprovalStatus, BuildStatus, ImpactFactor, ProblemType, ReviewStatus, TestStatus } from '../generated/prisma';
+import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
@@ -78,7 +79,28 @@ async function main() {
     });
     users.push(user);
   }
+  
+  const hashedPassword = await bcrypt.hash('test123456', 12);
+  const testUser = await prisma.user.upsert({
+    where: { id: 'TEST001' },
+    update: {
+      password: hashedPassword,
+    },
+    create: {
+      id: 'TEST001',
+      username: 'testuser',
+      password: hashedPassword,
+      email: 'testuser@example.com',
+      role: Role.ADMINISTRATOR,
+    },
+  });
+  users.push(testUser);
+  
   console.log(`✓ 已生成 ${users.length} 条用户数据`);
+  console.log('📋 测试用户信息：');
+  console.log('   用户名: testuser');
+  console.log('   密码: test123456');
+  console.log('   角色: ADMINISTRATOR');
 
   // 2. 创建项目数据 (50条)
   console.log('📝 生成项目数据...');

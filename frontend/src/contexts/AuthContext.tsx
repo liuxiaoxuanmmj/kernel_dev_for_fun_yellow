@@ -32,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const fetchUserInfo = async () => {
     try {
-      const response = await axios.get('/api/auth/me')
+      const response = await axios.get('/auth/me')
       setUser(response.data.user)
     } catch (error) {
       console.error('Failed to fetch user info:', error)
@@ -43,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (username: string, password: string) => {
     setLoading(true)
     try {
-      const response = await axios.post('/api/auth/login', { username, password })
+      const response = await axios.post('/auth/login', { username, password })
       const { access_token, user } = response.data
       
       setToken(access_token)

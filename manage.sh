@@ -1,6 +1,6 @@
 #!/bin/bash
 
-SCRIPT_DIR="/home/guoxuenan/kernel_dev_for_fun"
+SCRIPT_DIR="$(dirname $(realpath $0))"
 BACKEND_DIR="$SCRIPT_DIR"
 FRONTEND_DIR="$SCRIPT_DIR/frontend"
 PID_FILE_FILE="$SCRIPT_DIR/.pids"

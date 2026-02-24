@@ -3,12 +3,12 @@ import type { User, ApiResponse } from '../types'
 
 export const usersService = {
   async getAll() {
-    const response = await api.get<User[]>('/api/users')
+    const response = await api.get<User[]>('/users')
     return response.data
   },
 
   async getById(id: string) {
-    const response = await api.get<User>(`/api/users/${id}`)
+    const response = await api.get<User>(`/users/${id}`)
     return response.data
   },
 
@@ -18,22 +18,22 @@ export const usersService = {
     password: string
     role: string
   }) {
-    const response = await api.post<User>('/api/users', data)
+    const response = await api.post<User>('/users', data)
     return response.data
   },
 
   async update(id: string, data: Partial<User>) {
-    const response = await api.put<User>(`/api/users/${id}`, data)
+    const response = await api.put<User>(`/users/${id}`, data)
     return response.data
   },
 
   async delete(id: string) {
-    const response = await api.delete<ApiResponse<User>>(`/api/users/${id}`)
+    const response = await api.delete<ApiResponse<User>>(`/users/${id}`)
     return response.data
   },
 
   async assignRole(id: string, role: string) {
-    const response = await api.put.put<User>(`/api/users/${id}/role`, { role })
+    const response = await api.put<User>(`/users/${id}/role`, { role })
     return response.data
   },
 }
