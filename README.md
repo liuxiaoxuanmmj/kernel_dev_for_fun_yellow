@@ -1,98 +1,132 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# OS内核质量服务平台
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+## 项目简介
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+OS内核质量服务平台，提供OS内核业务流程IT化、代码评审、质量管理、质量监控等功能。
 
-## Description
+## 技术栈
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+### 后端
+- **框架**: NestJS
+- **语言**: TypeScript
+- **数据库**: PostgreSQL
+- **ORM**: Prisma
+- **缓存**: Redis
+- **认证**: JWT
 
-## Project setup
+### 前端
+- **框架**: React
+- **语言**: TypeScript
+- **构建工具**: Vite
+- **UI库**: Ant Design
+- **HTTP客户端**: Axios
 
-```bash
-$ npm install
+## 项目结构
+
+```
+kernel_dev_for_fun/
+├── backend/          # 后端代码
+├── frontend/         # 前端代码
+├── docs/            # 项目文档
+├── test/            # 测试脚本
+└── package.json     # 根目录配置
 ```
 
-## Compile and run the project
+详细的项目结构说明请参考 [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md)
+
+## 快速开始
+
+### 1. 安装依赖
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+# 安装根所有依赖
+npm install
 ```
 
-## Run tests
+### 2. 配置环境变量
+
+复制并编辑后端环境变量文件：
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+cp backend/.env.example backend/.env
 ```
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+### 3. 初始化数据库
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+cd backend
+npx prisma generate
+npx prisma migrate dev
+npx prisma db seed
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+### 4. 启动开发服务器
 
-## Resources
+```bash
+# 同时启动后端和前端
+npm run dev
 
-Check out a few resources that may come in handy when working with NestJS:
+# 或者分别启动
+npm run dev:backend   # 后端运行在 http://localhost:3000
+npm run dev:frontend  # 前端运行在 http://localhost:3001
+```
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+## 测试用户
 
-## Support
+系统提供以下测试用户用于开发测试：
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+- **用户名**: `testuser`
+- **密码**: `test123456`
+- **角色**: `ADMINISTRATOR`
 
-## Stay in touch
+## 文档
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+- [项目结构说明](docs/PROJECT_STRUCTURE.md)
+- [架构设计文档](docs/ARCHITECTURE.md)
+- [API接口文档](docs/API.md)
+- [部署文档](docs/DEPLOYMENT.md)
+- [开发计划](DEVELOPMENT_PLAN.md)
 
-## License
+## 开发脚本
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+```bash
+# 开发
+npm run dev              # 同时启动后端和前端
+npm run dev:backend     # 只启动后端
+npm run dev:frontend    # 只启动前端
+
+# 构建
+npm run build           # 构建后端和前端
+npm run build:backend   # 只构建后端
+npm run build:frontend  # 只构建前端
+
+# 测试
+npm run test            # 运行所有测试
+npm run test:backend    # 运行后端测试
+npm run test:frontend   # 运行前端测试
+```
+
+## 测试
+
+运行测试脚本：
+
+```bash
+# 认证测试
+./backend/test/test-auth.sh
+
+# 检查测试用户
+npx ts-node backend/test/check-test-user.ts
+
+# 测试项目查询
+npx ts-node backend/test/test-projects.ts
+```
+
+详细说明请参考 [backend/test/README.md](backend/test/README.md)
+
+## 贡献
+
+欢迎提交Issue和Pull Request！
+
+## 许可证
+
+MIT License

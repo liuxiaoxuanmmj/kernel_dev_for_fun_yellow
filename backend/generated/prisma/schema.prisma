@@ -1,0 +1,272 @@
+// 数据库连接配置
+generator client {
+  provider = "prisma-client-js" // 使用Prisma客户端生成器
+  output   = "../generated/prisma" // 生成客户端的输出路径
+}
+
+datasource db {
+  provider = "postgresql" // 使用PostgreSQL数据库
+  url      = env("DATABASE_URL") // 从环境变量获取数据库连接URL
+}
+
+generator erd {
+  provider = "prisma-erd-generator"
+  output = "./erd.svg"
+  theme    = "forest"
+  includeRelationFromFields = true // 显示关联字段
+  ignoreEnums = true // 隐藏枚举类型实体
+  tableOnly = false  // true 仅显示表名和关系，隐藏字段细节
+  disableEmoji = false //禁用主键/外键的 Emoji 标记（默认显示 🔑 和 🔄）
+}
+
+// 审批记录表 - 记录MR的审批历史和状态
+model ApprovalRecord {
+  id             BigInt         @id @default(autoincrement()) // 审批记录ID，自增主键
+  mrRecordId     BigInt         // 关联的MR记录ID
+  reviewRecordId BigInt?        // 关联的评审记录ID（可选）
+  approverId     String         // 审批人ID
+  status         ApprovalStatus @default(PENDING) // 审批状态：待审批、已通过、已拒绝
+  comments       String?        // 审批意见
+  createdAt      DateTime       @default(now()) // 创建时间
+  
+  // 关联关系
+  MRRecord     MRRecord       @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
+  ReviewRecord ReviewRecord?  @relation(fields: [reviewRecordId], references: [id], onDelete: SetNull) // 关联评审记录（可选）
+
+  // 索引定义
+  @@index([approverId])     // 按审批人ID索引，用于快速查询特定审批人的审批记录
+  @@index([mrRecordId])     // 按MR记录ID索引，用于快速查询特定MR的所有审批记录
+  @@index([status])         // 按审批状态索引，用于快速查询特定状态的审批记录
+}
+
+// 审计日志表 - 记录系统中所有用户操作的审计日志
+model AuditLog {
+  id        BigInt   @id @default(autoincrement()) // 审计日志ID，自增主键
+  userId    String   // 操作用户ID
+  action    String   // 操作类型
+  details   String?  // 操作详情
+  ipAddress String?  // 操作IP地址
+  userAgent String?  // 操作浏览器信息
+  createdAt DateTime @default(now()) // 创建时间
+  User      User     @relation(fields: [userId], references: [id], onDelete: Cascade) // 关联用户表
+
+  // 索引定义
+  @@index([action])     // 按操作类型索引，用于快速查询特定类型的操作日志
+  @@index([createdAt])  // 按创建时间索引，用于按时间范围查询日志
+  @@index([userId])     // 按用户ID索引，用于快速查询特定用户的操作日志
+}
+
+// 构建任务表 - 记录MR的构建任务信息
+model BuildTask {
+  id         BigInt     @id @default(autoincrement()) // 构建任务ID，自增主键
+  mrRecordId BigInt     // 关联的MR记录ID
+  buildType  BranchType  // 构建类型（对应不同的）分支或版本）
+  status     BuildStatus @default(PENDING) // 构建状态：待构建、构建中、成功、失败
+  buildUrl   String?     // 构建结果URL
+  createdBy  String      // 创建人ID
+  createdAt  DateTime    @default(now()) // 创建时间
+  User       User        @relation(fields: [createdBy], references: [id], onDelete: Cascade) // 关联创建人
+  MRRecord   MRRecord    @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
+
+  // 索引定义
+  @@index([buildType])  // 按构建类型索引，用于快速查询特定类型的构建任务
+  @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的构建任务
+  @@index([status])     // 按构建状态索引，用于快速查询特定状态的构建任务
+}
+
+// 分支表 - 存储所有商用分支和主线分支信息
+model ReviewBranch {
+  id        BigInt         @id @default(autoincrement()) // 分支ID，自增主键
+  name      String         @unique // 分支名称（如HIONE_MAIN, COMMERCIAL_0903等）
+  type      BranchType     // 分支类型（HIONE或COMMERCIAL）
+  status    BranchStatus   @default(ACTIVE) // 分支状态（活跃或 inactive）
+  description String?      // 分支描述，描述分支功能
+  pmOwnerId String?        // 分支PM Owner的员工ID
+  wikiUrl   String?        // 分支wiki URL地址
+  createdAt DateTime       @default(now()) // 创建时间
+  ReviewRecord ReviewRecord[] // 关联的评审结果列表
+  User       User?         @relation(fields: [pmOwnerId], references: [id], onDelete: SetNull) // 关联分支PM Owner
+
+  // 索引定义
+  @@index([type]) // 按分支类型索引，用于快速查询特定类型的分支
+  @@index([status]) // 按分支状态索引，用于快速查询特定状态的分支
+  @@index([name]) // 按分支名称，用于快速查询特定名称的分支
+}
+
+// MR记录表 - 记录合并请求(MR)的详细信息
+model MRRecord {
+  id             BigInt          @id @default(autoincrement()) // MR记录ID，自增主键
+  ar_or_dts_Numbers      String[]    // AR(变更请求) 或者 DTS(缺陷跟踪系统) 编号列表
+  projectId      BigInt          // 所属项目ID
+  description    String          // MR描述
+  mrUrl          String          // MR的URL地址
+  mrType         BranchType[]      // MR类型（对应不同的分支或版本）
+  selfTestResult String          // 自测结果
+  problemType    ProblemType     // 问题类型
+  impactFactors  ImpactFactor[]  // 影响因素列表
+  createdBy      String          // MR提交人/创建人ID
+
+  createdAt      DateTime        @default(now()) // 创建时间
+  plannedReviewDate DateTime?    // 计划评审日期
+  reviewStatus   ReviewStatus    @default(PENDING) // 整体评审状态
+  reviewType     String          // 评审类型
+  BuildTask      BuildTask[]     // 关联的构建任务列表
+  User           User            @relation(fields: [createdBy], references: [id]) // 关联MR提交人/创建人
+  Project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade) // 关联所属项目
+  ReviewRecord   ReviewRecord[]  // 关联的评审结果列表
+  TestResult     TestResult[]    // 关联的测试结果列表
+  ApprovalRecord ApprovalRecord[] // 关联的审批记录列表
+
+  // 索引定义
+  @@index([createdBy])     // 按MR提交人/创建人ID索引，用于快速查询特定用户创建的MR
+  @@index([mrType])        // 按MR类型索引，用于快速查询特定类型的MR
+  @@index([projectId])     // 按项目ID索引，用于快速查询特定项目的MR
+  @@index([reviewStatus])  // 按评审状态索引，所以快速查询特定状态的MR
+}
+
+// 项目表 - 记录系统中的项目信息
+model Project {
+  id            BigInt          @id @default(autoincrement()) // 项目ID，自增主键
+  name          String          @unique // 项目名称，唯一约束
+  description   String?         // 项目描述
+  createdAt     DateTime        @default(now()) // 创建时间
+  MRRecord      MRRecord[]      // 关联的MR记录列表
+  members       User[]          // 关联的项目成员列表
+}
+
+// 评审结果表 - 记录MR的评审结果和评审意见
+model ReviewRecord {
+  id         BigInt       @id @default(autoincrement()) // 评审结果ID，自增主键
+  mrRecordId BigInt       // 关联的MR记录ID
+  branchId   BigInt?      // 关联的分支ID（可选，用于分支评审）
+  reviewerId String?      // 评审人ID（可选，用于评审意见）
+  status     ReviewStatus @default(PENDING) // 评审状态
+  reviewTime DateTime?    // 评审时间
+  content    String?      // 评审意见内容（可选）
+  createdAt  DateTime     @default(now()) // 创建时间
+  MRRecord   MRRecord     @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
+  ReviewBranch ReviewBranch? @relation(fields: [branchId], references: [id], onDelete: Cascade) // 关联分支（可选）
+  User       User?       @relation(fields: [reviewerId], references: [id], onDelete: Cascade) // 关联评审人（可选）
+  ApprovalRecord ApprovalRecord[] // 关联的审批记录列表
+
+  // 约束和索引定义
+  @@unique([mrRecordId, branchId]) // MR和分支的组合唯一约束，确保每个MR在每个分支上只有一条评审结果
+  @@index([branchId]) // 按分支ID索引，用于快速查询特定分支的所有评审结果
+  @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的所有评审结果
+  @@index([reviewerId]) // 按评审人ID索引，用于快速查询特定评审人的所有评审结果结果
+  @@index([status]) // 按评审状态索引，用于快速查询特定状态的评审结果
+}
+
+// 测试结果表 - 记录MR的测试结果
+model TestResult {
+  id         BigInt     @id @default(autoincrement()) // 测试结果ID，自增主键
+  mrRecordId BigInt     // 关联的MR记录ID
+  testType   BranchType // 测试类型（对应不同的分支或版本）
+  status     TestStatus @default(PENDING) // 测试状态：待测试、测试中、通过、失败
+  testUrl    String?    // 测试结果URL
+  summary    String?    // 测试结果摘要
+  createdBy  String     // 创建人ID
+  createdAt  DateTime   @default(now()) // 创建时间
+  User       User       @relation(fields: [createdBy], references: [id], onDelete: Cascade) // 关联创建人
+  MRRecord   MRRecord   @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
+
+  // 索引定义
+  @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的所有测试结果
+  @@index([status])     // 按测试状态索引，用于快速查询特定状态的测试结果
+  @@index([testType])   // 按测试类型索引，用于快速查询特定类型的测试结果
+}
+
+// 用户表 - 记录系统中的用户信息
+model User {
+  id            String          @id @unique // 员工employeeId ID，唯一约束
+  username      String          // 用户名，唯一约束
+  password      String          // 密码（加密存储）
+  email         String?         @unique // 邮箱，唯一约束
+  role          Role            // 系统角色
+  createdAt     DateTime        @default(now()) // 创建时间
+  AuditLog      AuditLog[]      // 关联的审计日志列表
+  BuildTask     BuildTask[]     // 关联的构建任务列表
+  MRRecord      MRRecord[]      // 关联的MR记录列表
+  Projects      Project[]       // 关联的项目成员列表
+  ReviewRecord  ReviewRecord[]  // 关联的评审结果列表
+  TestResult    TestResult[]    // 关联的测试结果列表
+  managedBranches ReviewBranch[] // 关联的分支PM Owner管理的分支列表
+
+  // 索引定义
+  @@index([id]) // 按员工ID索引，用于快速查询特定员工
+  @@index([role])       // 按角色索引，用于快速查询特定角色的用户
+  @@index([username])   // 按用户名索引，用于快速查询特定用户
+}
+
+// 分支类型枚举 - 归一的分支类型，包含HIONE开发分支、HIONE主线分支和商业版分支
+enum BranchType {
+  HIONE_DEV    // HIONE开发分支
+  HIONE_MAIN   // HIONE主线分支
+  COMMERCIAL   // 商业版分支
+}
+
+// 分支状态枚举
+enum BranchStatus {
+  ACTIVE      // 活跃
+  INACTIVE    // 非活跃
+}
+
+// 审批状态枚举
+enum ApprovalStatus {
+  PENDING  // 待审批
+  APPROVED // 已通过
+  REJECTED // 已拒绝
+}
+
+// 构建状态枚举
+enum BuildStatus {
+  PENDING  // 待构建
+  BUILDING // 构建中
+  SUCCESS  // 构建成功
+  FAILED   // 构建失败
+}
+
+// 影响因素枚举
+enum ImpactFactor {
+  POWER       // 功耗
+  PERFORMANCE // 性能
+  SECURITY    // 安全性
+}
+
+// 问题类型枚举
+enum ProblemType {
+  PENETRATION  // 渗透测试
+  STABILITY    // 稳定性
+  PERFORMANCE  // 性能
+  CONSISTENCY  // 一致性
+}
+
+// 评审状态枚举
+enum ReviewStatus {
+  PENDING            // 待评审
+  APPROVED_WITH_MOUSE // 已批准（鼠标点击）
+  APPROVED_AND_RELEASED // 已批准并发布
+  REJECTED           // 已拒绝
+  ARCHIVED           // 已归档
+}
+
+// 系统角色枚举
+enum Role {
+  PL              // 项目经理
+  XM              // 项目协调人
+  SE              // 系统工程师
+  LOCAL_CHIEF_SE  // 属地系统工程师
+  DEVELOPER       // 开发人员
+  TESTER          // 测试人员
+  CHIEF_ARCHITECT // 首席架构师
+  PRODUCT_PM      // 产品经理
+  ADMINISTRATOR   // 系统管理员
+}
+
+// 测试状态枚举
+enum TestStatus {
+  PENDING  // 待测试
+  TESTING  // 测试中
+  PASSED   // 测试通过
+  FAILED   // 测试失败
+}
