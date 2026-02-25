@@ -35,6 +35,16 @@ const generateRandomEnum = <T>(enumObj: any): T => {
   return values[Math.floor(Math.random() * values.length)] as T;
 };
 
+// 生成64位十六进制数字
+const generate64HexDigits = (): string => {
+  const hexChars = '0123456789abcdef';
+  let result = '';
+  for (let i = 0; i < 64; i++) {
+    result += hexChars.charAt(Math.floor(Math.random() * hexChars.length));
+  }
+  return result;
+};
+
 async function main() {
   console.log('🌱 开始生成测试数据...');
 
@@ -208,7 +218,7 @@ async function main() {
         ar_or_dts_Numbers: [...arNumbers, ...dtsNumbers],
         projectId: project.id,
         description: `MR记录${i + 1}的描述信息，包含代码变更和功能说明`,
-        mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${i + 1}`,
+        mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`,
         mrType: generateRandomArray<BranchType>([BranchType.HIONE_DEV, BranchType.HIONE_MAIN, BranchType.COMMERCIAL]),
         selfTestResult: '自测通过',
         problemType: problemTypes[i % problemTypes.length],
