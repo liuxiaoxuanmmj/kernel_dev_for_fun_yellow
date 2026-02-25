@@ -12,6 +12,7 @@ tests/
 ├── results/               # 测试结果目录（自动创建）
 │   ├── auth-login.out    # 登录测试结果
 │   ├── api-projects.out  # API项目测试结果
+│   ├── api-mr-create.out # API新增MR测试结果
 │   ├── database-user.out # 数据库用户测试结果
 │   ├── database-projects.out # 数据库项目测试结果
 │   ├── ALL.out           # 所有测试汇总结果
@@ -19,10 +20,11 @@ tests/
 ├── auth/
 │   └── auth-login.sh     # 用户登录功能测试
 ├── api/
-│   └── api-projects.sh   # API项目接口测试
+│   ├── api-projects.sh   # API项目接口测试
+│   └── api-mr-create.sh  # API新增MR功能测试
 └── database/
-    ├── database-user.ts   # 数据库用户验证测试
-    └── database-projects.ts # 数据库项目查询测试
+     ├── database-user.ts   # 数据库用户验证测试
+     └── database-projects.ts # 数据库项目查询测试
 ```
 
 ## 使用方法
@@ -74,6 +76,27 @@ cd /home/guoxuenan/kernel_dev_for_fun
 **预期结果：**
 - 登录成功
 - 项目接口返回200状态码
+
+#### API新增MR功能测试 (api/api-mr-create.sh)
+**测试内容：**
+- 登录获取Token
+- 获取项目列表（用于获取项目ID）
+- 创建新的MR记录
+- 查询刚创建的MR记录
+- 获取用户MR列表验证
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/api-mr-create.sh
+```
+
+**预期结果：**
+- 登录成功
+- 成功获取项目ID
+- 新增MR记录成功（返回201状态码）
+- 查询MR记录成功
+- 获取用户MR列表成功
 
 ### 数据库测试 (database/)
 
