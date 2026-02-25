@@ -3,9 +3,9 @@ node_modules
 .env
 
 # Prisma generated files
-/generated/prisma
-prisma/erd.dot
-prisma/erd.svg
+backend/generated/prisma
+backend/prisma/erd.dot
+backend/prisma/erd.svg
 
 # Build output
 dist

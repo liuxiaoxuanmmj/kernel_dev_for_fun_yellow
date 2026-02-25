@@ -21,27 +21,31 @@ if [ ! -f "package.json" ]; then
     exit 1
 fi
 
+cd $(dirname $(realpath $0))/../backend
+SCHEMA_PATH=./prisma/schema.prisma
+#SCHEMA_PATH=$(dirname $(realpath $0))/../backend/prisma/schema.prisma
+
 # 1. 重置数据库
 echo "步骤1: 重置数据库..."
-npx prisma migrate reset --force
+npx prisma migrate reset --force --schema $SCHEMA_PATH
 echo "✓ 数据库已重置"
 echo ""
 
 # 2. 生成Prisma Client & 生成ER图
 echo "步骤2: 生成Prisma Client & 生成ER图"
-npx prisma generate
+npx prisma generate  --schema $SCHEMA_PATH
 echo "✓ Prisma Client已生成"
 echo ""
 
 # 4. 运行seed脚本
 echo "步骤4: 运行seed脚本..."
-npx prisma db seed
+npx prisma db seed --schema $SCHEMA_PATH
 echo "✓ Seed脚本已执行"
 echo ""
 
 # 5. 检查迁移状态
 echo "步骤5: 检查迁移状态..."
-npx prisma migrate status
+npx prisma migrate status --schema $SCHEMA_PATH
 echo ""
 
 echo "========================================"
