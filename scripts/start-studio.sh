@@ -24,4 +24,4 @@ fi
 # 启动Prisma Studio
 echo "🚀 正在启动 Prisma Studio (端口: $PORT)..."
 npx prisma generate
-npx prisma studio --schema $(realpath $0)/../../prisma/schema.prisma --port $PORT
+npx prisma studio --schema $(dirname $(realpath $0))/../backend/prisma/schema.prisma --port $PORT
