@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react'
-import axios from 'axios'
+import api from '../services/api'
 
 interface User {
   id: string
@@ -25,14 +25,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (token) {
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
+      api.defaults.headers.common['Authorization'] = `Bearer ${token}`
       fetchUserInfo()
     }
   }, [token])
 
   const fetchUserInfo = async () => {
     try {
-      const response = await axios.get('/auth/me')
+      const response = await api.get('/auth/me')
       setUser(response.data.user)
     } catch (error) {
       console.error('Failed to fetch user info:', error)
@@ -43,13 +43,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (username: string, password: string) => {
     setLoading(true)
     try {
-      const response = await axios.post('/auth/login', { username, password })
+      const response = await api.post('/auth/login', { username, password })
       const { access_token, user } = response.data
       
       setToken(access_token)
       setUser(user)
       localStorage.setItem('token', access_token)
-      axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`
     } catch (error) {
       console.error('Login failed:', error)
       throw error
@@ -62,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
     setToken(null)
     localStorage.removeItem('token')
-    delete axios.defaults.headers.common['Authorization']
+    delete api.defaults.headers.common['Authorization']
   }
 
   return (
