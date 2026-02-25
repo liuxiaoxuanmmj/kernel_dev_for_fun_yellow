@@ -34,7 +34,7 @@ cd /home/guoxuenan/kernel_dev_for_fun
 
 ### API接口测试 (api/)
 
-#### 测试用例 02: API项目接口测试 (api/02-api-projects.sh)
+#### 测试用例 02: API项目接口测试 (api/api-projects.sh)
 
 **测试内容：**
 - 登录获取Token
@@ -43,7 +43,7 @@ cd /home/guoxuenan/kernel_dev_for_fun
 **使用方法：**
 ```bash
 cd /home/guoxuenan/kernel_dev_for_fun
-./tests/api/02-api-projects.sh
+./tests/api/api-projects.sh
 ```
 
 **预期结果：**
@@ -52,7 +52,7 @@ cd /home/guoxuenan/kernel_dev_for_fun
 
 ### 数据库测试 (database/)
 
-#### 测试用例 03: 数据库用户验证了测试 (database/03-database-user.ts)
+#### 测试用例 03: 数据库用户验证测试 (database/03-database-user.ts)
 
 **测试内容：**
 - 查询数据库中的测试用户
@@ -93,12 +93,44 @@ cd /home/guoxuenan/kernel_dev_for_fun
 ./tests/run-all-tests.sh
 ```
 
-该脚本会：
-1. 依次执行所有测试用例
-2. 记录每个测试用例的执行结果
-3. 生成清晰的测试执行报告
-4. 显示通过和失败的测试用例数量
-5. 列出所有失败的测试用例名称
+### 执行特定目录的测试用例
+
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+
+# 只执行认证测试
+./tests/run-all-tests.sh auth
+
+# 只执行API测试
+./tests/run-all-tests.sh api
+
+# 只执行数据库测试
+./tests/run-all-tests.sh database
+
+# 执行多个目录的测试
+./tests/run-all-tests.sh auth api
+```
+
+### 脚本特性
+
+`run-all-tests.sh` 脚本具有以下特性：
+
+1. **自动识别测试类型**
+   - `.sh` 后缀的文件使用 `bash` 执行
+   - `.ts` 后缀的文件使用 `npx ts-node` 执行
+
+2. **灵活的执行方式**
+   - 无参数：执行所有测试目录下的所有测试用例
+   - 带参数：执行指定目录下的测试用例（支持多个目录）
+
+3. **自动扫描测试文件**
+   - 自动扫描指定目录下的所有 `.sh` 和 `.ts` 文件
+   - 按文件名顺序执行测试用例
+
+4. **清晰的测试报告**
+   - 显示总测试用例数
+   - 显示通过和失败的测试用例数量
+   - 列出所有失败的测试用例名称
 
 **测试报告示例：**
 ```
@@ -112,6 +144,62 @@ cd /home/guoxuenan/kernel_dev_for_fun
 =========================================
 测试执行结果: 全部通过 ✓
 =========================================
+```
+
+## 公共函数和工具
+
+### Shell脚本公共函数 (common.sh)
+
+所有 `.sh` 测试脚本都可以使用以下公共函数：
+
+- `print_header(title)`: 打印测试标题
+- `print_step(step, description)`: 打印测试步骤
+- `print_success(message)`: 打印成功消息
+- `print_failure(message)`: 打印失败消息
+- `print_test_passed(test_name)`: 打印测试通过
+- `print_test_failed(test_name)`: 打印测试失败
+- `print_test_info()`: 打印测试用户信息
+- `login_and_get_token()`: 登录并获取Token
+- `extract_token(response)`: 从响应中提取Token
+- `check_login_success(response)`: 检查登录是否成功
+- `api_request(method, endpoint, token, data)`: 发送API请求
+- `api_request_with_status(method, endpoint, token, data)`: 发送API请求并获取状态码
+- `extract_http_code(response)`: 提取HTTP状态码
+- `extract_response_body(response)`: 提取响应体
+
+公共变量：
+- `TEST_USERNAME`: 测试用户名
+- `TEST_PASSWORD`: 测试密码
+- `TEST_ROLE`: 测试用户角色
+- `API_BASE_URL`: API基础URL
+
+### TypeScript公共函数 (common.ts)
+
+所有 `.ts` 测试脚本都可以使用以下公共函数和类：
+
+**函数：**
+- `printHeader(title)`: 打印测试标题
+- `printStep(step, description)`: 打印测试步骤
+- `printSuccess(message)`: 打印成功消息
+- `printFailure(message)`: 打印失败消息
+- `printTestPassed(testName)`: 打印测试通过
+- `printTestFailed(testName)`: 打印测试失败
+- `printTestInfo()`: 打印测试用户信息
+- `withPrisma(callback)`: 使用Prisma客户端执行操作
+
+**常量：**
+- `TEST_USERNAME`: 测试用户名
+- `TEST_PASSWORD`: 测试密码
+- `TEST_ROLE`: 测试用户角色
+- `TEST_USER_ID`: 测试用户ID
+
+**TestRunner类：**
+```typescript
+const runner = new TestRunner('测试用例名称');
+
+runner.step('步骤描述');
+runner.assert(条件, '成功消息', '失败消息');
+runner.finish();
 ```
 
 ## 测试用例编号规则
@@ -186,10 +274,13 @@ cd /home/guoxuenan/kernel_dev_for_fun
 3. 在测试用例中包含清晰的步骤说明
 4. 使用统一的输出格式（✓ 表示通过，✗ 表示失败）
 5. 使用正确的退出码（0表示成功，1表示失败）
-6. 在 `run-all-tests.sh` 中添加对应的执行逻辑
+6. 使用公共函数和工具避免代码重复
 7. 更新本文档，添加新测试用例的说明
+
+**注意：** 添加新的测试用例后，无需修改 `run-all-tests.sh` 脚本，它会自动扫描并执行新添加的测试用例。
 
 ## 版本历史
 
 - **v1.0** (2026-02-25): 初始版本，包含4个基础测试用例
 - **v1.1** (2026-02-25): 重构测试用例，增加分类目录结构
+- **v2.0** (2026-02-25): 进一步重构，增加公共函数和自动扫描功能

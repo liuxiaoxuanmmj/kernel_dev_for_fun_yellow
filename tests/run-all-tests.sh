@@ -1,80 +1,101 @@
 #!/bin/bash
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TESTS_DIR="$SCRIPT_DIR"
+
 echo "========================================="
-echo "OS内核质量服务平台 - 全量测试执行"
+echo "OS内核质量服务平台 - 测试执行"
 echo "========================================="
 echo ""
 
-TOTAL_TESTS=4
+TOTAL_TESTS=0
 PASSED_TESTS=0
 FAILED_TESTS=0
-FAILED_TEST_NAMES=()
+FAILED_TESTS_LIST=()
 
-echo "开始执行测试用例..."
-echo "========================================="
-echo ""
+function run_test() {
+  local test_file="$1"
+  local test_name=$(basename "$test_file")
+  local test_dir=$(dirname "$test_file")
+  
+  echo "========================================="
+  echo "执行测试: $test_name"
+  echo "========================================="
+  
+  ((TOTAL_TESTS++))
+  
+  cd "$test_dir"
+  
+  if [[ "$test_name" == *.sh ]]; then
+    bash "$test_name"
+    local test_result=$?
+  elif [[ "$test_name" == *.ts ]]; then
+    npx ts-node "$test_name"
+    local test_result=$?
+  else
+    echo "警告: 未知的测试文件类型: $test_name"
+    local test_result=1
+  fi
+  
+  cd "$TESTS_DIR"
+  
+  if [ $test_result -eq 0 ]; then
+    ((PASSED_TESTS++))
+    echo "✓ $test_name 通过"
+  else
+    ((FAILED_TESTS++))
+    FAILED_TESTS_LIST+=("$test_name")
+    echo "✗ $test_name 失败"
+  fi
+  echo ""
+}
 
-echo "========================================="
-echo "执行测试用例 01: 用户登录功能测试"
-echo "========================================="
-bash /home/guoxuenan/kernel_dev_for_fun/tests/auth/01-auth-login.sh
-TEST_RESULT=$?
-if [ $TEST_RESULT -eq 0 ]; then
-  ((PASSED_TESTS++))
-  echo "✓ 测试用例 01 通过"
+function run_tests_in_directory() {
+  local dir="$1"
+  
+  if [ ! -d "$dir" ]; then
+    echo "错误: 目录 $dir 不存在"
+    return 1
+  fi
+  
+  echo "扫描目录: $dir"
+  echo ""
+  
+  for file in "$dir"/*.sh "$dir"/*.ts; do
+    if [ -f "$file" ]; then
+      run_test "$file"
+    fi
+  done
+}
+
+function run_all_tests() {
+  echo "扫描所有测试目录..."
+  echo ""
+  
+  for dir in "$TESTS_DIR"/*/; do
+    if [ -d "$dir" ]; then
+      run_tests_in_directory "$dir"
+    fi
+  done
+}
+
+if [ $# -eq 0 ]; then
+  echo "执行所有测试用例..."
+  echo ""
+  run_all_tests
 else
-  ((FAILED_TESTS++))
-  FAILED_TEST_NAMES+=("测试用例 01: 用户登录功能测试")
-  echo "✗ 测试用例 01 失败"
+  echo "执行指定目录的测试用例: $@"
+  echo ""
+  
+  for dir in "$@"; do
+    local full_path="$TESTS_DIR/$dir"
+    if [ -d "$full_path" ]; then
+      run_tests_in_directory "$full_path"
+    else
+      echo "警告: 目录 $dir 不存在，跳过"
+    fi
+  done
 fi
-echo ""
-
-echo "========================================="
-echo "执行测试用例 02: API项目接口测试"
-echo "========================================="
-bash /home/guoxuenan/kernel_dev_for_fun/tests/api/02-api-projects.sh
-TEST_RESULT=$?
-if [ $TEST_RESULT -eq 0 ]; then
-  ((PASSED_TESTS++))
-  echo "✓ 测试用例 02 通过"
-else
-  ((FAILED_TESTS++))
-  FAILED_TEST_NAMES+=("测试用例 02: API项目接口测试")
-  echo "✗ 测试用例 02 失败"
-fi
-echo ""
-
-echo "========================================="
-echo "执行测试用例 03: 数据库用户验证测试"
-echo "========================================="
-cd /home/guoxuenan/kernel_dev_for_fun/tests/database
-npx ts-node 03-database-user.ts
-TEST_RESULT=$?
-if [ $TEST_RESULT -eq 0 ]; then
-  ((PASSED_TESTS++))
-  echo "✓ 测试用例 03 通过"
-else
-  ((FAILED_TESTS++))
-  FAILED_TEST_NAMES+=("测试用例 03: 数据库用户验证测试")
-  echo "✗ 测试用例 03 失败"
-fi
-echo ""
-
-echo "========================================="
-echo "执行测试用例 04: 数据库项目查询测试"
-echo "========================================="
-cd /home/guoxuenan/kernel_dev_for_fun/tests/database
-npx ts-node 04-database-projects.ts
-TEST_RESULT=$?
-if [ $TEST_RESULT -eq 0 ]; then
-  ((PASSED_TESTS++))
-  echo "✓ 测试用例 04 通过"
-else
-  ((FAILED_TESTS++))
-  FAILED_TEST_NAMES+=("测试用例 04: 数据库项目查询测试")
-  echo "✗ 测试用例 04 失败"
-fi
-echo ""
 
 echo "========================================="
 echo "测试执行报告"
@@ -86,7 +107,7 @@ echo ""
 
 if [ $FAILED_TESTS -gt 0 ]; then
   echo "失败的测试用例:"
-  for test_name in "${FAILED_TEST_NAMES[@]}"; do
+  for test_name in "${FAILED_TESTS_LIST[@]}"; do
     echo "  ✗ $test_name"
   done
   echo ""
