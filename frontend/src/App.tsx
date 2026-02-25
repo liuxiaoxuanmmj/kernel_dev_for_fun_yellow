@@ -6,6 +6,12 @@ import LoginPage from './pages/Login'
 import DashboardPage from './pages/Dashboard'
 import UsersPage from './pages/Users'
 import ProjectsPage from './pages/Projects'
+import BranchesPage from './pages/Branches'
+import MRPage from './pages/MR'
+import ReviewsPage from './pages/Reviews'
+import ApprovalsPage from './pages/Approvals'
+import BuildsPage from './pages/Builds'
+import TestsPage from './pages/Tests'
 
 function App() {
   return (
@@ -13,12 +19,18 @@ function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/login" element={<LoginPage />} />
+            <Route path="/login" element={<LoginPage />} /> 
             <Route path="/" element={<MainLayout />}>
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="users" element={<UsersPage />} />
               <Route path="projects" element={<ProjectsPage />} />
+              <Route path="branches" element={<BranchesPage />} />
+              <Route path="mr" element={<MRPage />} />
+              <Route path="reviews" element={<ReviewsPage />} />
+              <Route path="approvals" element={<ApprovalsPage />} />
+              <Route path="builds" element={<BuildsPage />} />
+              <Route path="tests" element={<TestsPage />} />
             </Route>
           </Routes>
         </BrowserRouter>

@@ -1,6 +1,6 @@
 import { Outlet, useNavigate } from 'react-router-dom'
 import { Layout, Menu, Button, Dropdown } from 'antd'
-import { UserOutlined, LogoutOutlined, DashboardOutlined, ProjectOutlined } from '@ant-design/icons'
+import { UserOutlined, LogoutOutlined, DashboardOutlined, ProjectOutlined, TeamOutlined, FileTextOutlined, CheckCircleOutlined, BuildOutlined, ExperimentOutlined } from '@ant-design/icons'
 import { useAuth } from '../../contexts/AuthContext'
 
 function MainLayout() {
@@ -27,6 +27,36 @@ function MainLayout() {
       key: 'projects',
       icon: <ProjectOutlined />,
       label: '项目管理',
+    },
+    {
+      key: 'branches',
+      icon: <TeamOutlined />,
+      label: '分支管理',
+    },
+    {
+      key: 'mr',
+      icon: <FileTextOutlined />,
+      label: 'MR管理',
+    },
+    {
+      key: 'reviews',
+      icon: <CheckCircleOutlined />,
+      label: '评审管理',
+    },
+    {
+      key: 'approvals',
+      icon: <CheckCircleOutlined />,
+      label: '审批管理',
+    },
+    {
+      key: 'builds',
+      icon: <BuildOutlined />,
+      label: '构建管理',
+    },
+    {
+      key: 'tests',
+      icon: <ExperimentOutlined />,
+      label: '测试管理',
     },
   ]
 

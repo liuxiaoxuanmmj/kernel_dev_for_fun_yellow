@@ -1,7 +1,7 @@
 #!/bin/bash
 
 SCRIPT_DIR="$(dirname $(realpath $0))"
-BACKEND_DIR="$SCRIPT_DIR"
+BACKEND_DIR="$SCRIPT_DIR/backend"
 FRONTEND_DIR="$SCRIPT_DIR/frontend"
 PID_FILE_FILE="$SCRIPT_DIR/.pids"
 

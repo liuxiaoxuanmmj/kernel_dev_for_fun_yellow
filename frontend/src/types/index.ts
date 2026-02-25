@@ -1,8 +1,26 @@
+export type Role = 'PL' | 'XM' | 'SE' | 'LOCAL_CHIEF_SE' | 'DEVELOPER' | 'TESTER' | 'CHIEF_ARCHITECT' | 'PRODUCT_PM' | 'ADMINISTRATOR'
+
+export type BranchType = 'HIONE_DEV' | 'HIONE_MAIN' | 'COMMERCIAL'
+
+export type BranchStatus = 'ACTIVE' | 'INACTIVE'
+
+export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+export type BuildStatus = 'PENDING' | 'BUILDING' | 'SUCCESS' | 'FAILED'
+
+export type ImpactFactor = 'POWER' | 'PERFORMANCE' | 'SECURITY'
+
+export type ProblemType = 'PENETRATION' | 'STSTABILITY' | 'PERFORMANCE' | 'CONSISTENCY'
+
+export type ReviewStatus = 'PENDING' | 'APPROVED_WITH_MOUSE' | 'APPROVED_AND_RELEASED' | 'REJECTED' | 'ARCHIVED'
+
+export type TestStatus = 'PENDING' | 'TESTING' | 'PASSED' | 'FAILED'
+
 export interface User {
   id: string
   username: string
-  email: string
-  role: string
+  email?: string
+  role: Role
   createdAt?: string
   updatedAt?: string
 }
@@ -11,18 +29,18 @@ export interface Project {
   id: string
   name: string
   description?: string
-  owner?: User
-  members?: User[]
   createdAt?: string
   updatedAt?: string
+  members?: User[]
 }
 
 export interface Branch {
   id: string
   name: string
-  type: string
-  status: string
+  type: BranchType
+  status: BranchStatus
   description?: string
+  pmOwnerId?: string
   pmOwner?: User
   wikiUrl?: string
   createdAt?: string
@@ -36,14 +54,15 @@ export interface MR {
   project?: Project
   description: string
   mrUrl: string
-  mrType: string[]
+  mrType: BranchType[]
   selfTestResult: string
-  problemType: string
-  impactFactors: string[]
-  createdBy: User
+  problemType: ProblemType
+  impactFactors: ImpactFactor[]
+  createdBy: string
+  creator?: User
   plannedReviewDate?: string
   reviewType: string
-  reviewStatus: string
+  reviewStatus: ReviewStatus
   createdAt?: string
   updatedAt?: string
 }
@@ -56,7 +75,7 @@ export interface Review {
   branch?: Branch
   reviewerId?: string
   reviewer?: User
-  status: string
+  status: ReviewStatus
   reviewTime?: string
   content?: string
   createdAt?: string
@@ -71,7 +90,7 @@ export interface Approval {
   reviewRecord?: Review
   approverId: string
   approver?: User
-  status: string
+  status: ApprovalStatus
   comments?: string
   createdAt?: string
   updatedAt?: string
@@ -81,10 +100,11 @@ export interface Build {
   id: string
   mrRecordId: string
   mrRecord?: MR
-  buildType: string
-  status: string
+  buildType: BranchType
+  status: BuildStatus
   buildUrl?: string
-  createdBy: User
+  createdBy: string
+  creator?: User
   createdAt?: string
   updatedAt?: string
 }
@@ -93,11 +113,12 @@ export interface Test {
   id: string
   mrRecordId: string
   mrRecord?: MR
-  testType: string
-  status: string
+  testType: BranchType
+  status: TestStatus
   testUrl?: string
   summary?: string
-  createdBy: User
+  createdBy: string
+  creator?: User
   createdAt?: string
   updatedAt?: string
 }
@@ -112,4 +133,15 @@ export interface PaginatedResponse<T> {
   total: number
   page: number
   pageSize: number
+}
+
+export interface DashboardStats {
+  totalUsers: number
+  totalProjects: number
+  totalBranches: number
+  totalMRs: number
+  pendingReviews: number
+  pendingApprovals: number
+  buildingCount: number
+  testingCount: number
 }
