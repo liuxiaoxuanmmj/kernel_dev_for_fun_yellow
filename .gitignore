@@ -25,6 +25,7 @@ yarn-debug.log*
 yarn-error.log*
 
 # Testing
+tests/results
 coverage
 .nyc_output
 

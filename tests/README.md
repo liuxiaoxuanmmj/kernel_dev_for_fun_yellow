@@ -1,6 +1,31 @@
 # 测试用例说明文档 - OS内核质量服务平台
 
 本目录包含用于测试OS内核质量服务平台的测试用例。
+## 目录结构
+
+```
+tests/
+├── common.sh              # Bash测试公共函数
+├── common.ts              # TypeScript测试公共函数
+├── run-all-tests.sh       # 运行所有测试用例
+├── analyze-results.sh     # 分析测试结果
+├── results/               # 测试结果目录（自动创建）
+│   ├── auth-login.out    # 登录测试结果
+│   ├── api-projects.out  # API项目测试结果
+│   ├── database-user.out # 数据库用户测试结果
+│   ├── database-projects.out # 数据库项目测试结果
+│   ├── ALL.out           # 所有测试汇总结果
+│   └── ANALYSIS_REPORT.out # 测试结果分析报告
+├── auth/
+│   └── auth-login.sh     # 用户登录功能测试
+├── api/
+│   └── api-projects.sh   # API项目接口测试
+└── database/
+    ├── database-user.ts   # 数据库用户验证测试
+    └── database-projects.ts # 数据库项目查询测试
+```
+
+## 使用方法
 
 ## 测试用户信息
 
