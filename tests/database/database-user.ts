@@ -1,4 +1,4 @@
-import { PrismaClient } from '../../backend/generated/prisma';
+import { PrismaClient } from '../../backend/generated/prisma/index.js';
 import * as bcrypt from 'bcryptjs';
 import {
   TestRunner,
@@ -20,6 +20,8 @@ async function main() {
     if (!testUser) {
       runner.fail('步骤1失败: 测试用户不存在！');
       runner.finish();
+      await prisma.$disconnect();
+      process.exit(1);
     }
     
     console.log('  ID:', testUser.id);

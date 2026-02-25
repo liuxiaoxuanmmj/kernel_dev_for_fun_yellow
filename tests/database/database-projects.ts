@@ -1,4 +1,4 @@
-import { PrismaClient } from '../../backend/generated/prisma';
+import { PrismaClient } from '../../backend/generated/prisma/index.js';
 import { TestRunner } from '../common';
 
 async function main() {
