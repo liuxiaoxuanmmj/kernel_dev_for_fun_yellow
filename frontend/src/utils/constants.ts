@@ -66,9 +66,9 @@ export const IMPACT_FACTOR_OPTIONS: { label: string; value: ImpactFactor }[] = [
 
 export const STATUS_COLORS: Record<string, string> = {
   PENDING: 'blue',
-  APPROVED: 'green',
-  APPROVED_WITH_MOUSE: 'green',
-  APPROVED_AND_RELEASED: 'green',
+  APPOVED: 'green',
+  APPOVED_WITH_MOUSE: 'green',
+  APPOVED_AND_RELEASED: 'green',
   REJECTED: 'red',
   ARCHIVED: 'default',
   BUILDING: 'orange',
