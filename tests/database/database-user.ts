@@ -7,7 +7,7 @@ import {
 } from '../common';
 
 async function main() {
-  const runner = new TestRunner('测试用例 03: 数据库用户验证测试');
+  const runner = new TestRunner('测试用例: 数据库用户验证测试');
   
   const prisma = new PrismaClient();
   

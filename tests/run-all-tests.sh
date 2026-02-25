@@ -87,12 +87,12 @@ else
   echo "执行指定目录的测试用例: $@"
   echo ""
   
-  for dir in "$@"; do
-    local full_path="$TESTS_DIR/$dir"
+  for dir_name in "$@"; do
+    full_path="$TESTS_DIR/$dir_name"
     if [ -d "$full_path" ]; then
       run_tests_in_directory "$full_path"
     else
-      echo "警告: 目录 $dir 不存在，跳过"
+      echo "警告: 目录 $dir_name 不存在，跳过"
     fi
   done
 fi

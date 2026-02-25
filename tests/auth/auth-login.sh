@@ -2,7 +2,7 @@
 
 source "$(dirname "$0")/../common.sh"
 
-print_header "测试用例 01: 用户登录功能测试"
+print_header "测试用例: 用户登录功能测试"
 print_test_info
 
 print_step 1 "测试登录接口..."
@@ -25,7 +25,7 @@ if check_login_success "$LOGIN_RESPONSE"; then
     print_success "步骤2通过: 获取用户信息成功！"
   else
     print_failure "步骤2失败: 获取用户信息失败！"
-    print_test_failed "测试用例 01"
+    print_test_failed "用户登录功能测试"
     exit 1
   fi
   
@@ -39,15 +39,15 @@ if check_login_success "$LOGIN_RESPONSE"; then
     print_success "步骤3通过: 访问项目列表成功！"
   else
     print_failure "步骤3失败: 访问项目列表失败！"
-    print_test_failed "测试用例 01"
+    print_test_failed "用户登录功能测试"
     exit 1
   fi
   
-  print_test_passed "测试用例 01"
+  print_test_passed "用户登录功能测试"
   exit 0
   
 else
-  print_failure "步骤1失败: 登录失败！"
-  print_test_failed "测试用例 01"
+  print_failure "步骤1失败: 登录失败！！"
+  print_test_failed "用户登录功能测试"
   exit 1
 fi

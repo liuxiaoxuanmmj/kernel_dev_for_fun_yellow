@@ -14,7 +14,7 @@
 
 ### 认证测试 (auth/)
 
-#### 测试用例 01: 用户登录功能测试 (auth/01-auth-login.sh)
+#### 用户登录功能测试 (auth/auth-login.sh)
 
 **测试内容：**
 - 测试登录接口
@@ -24,7 +24,7 @@
 **使用方法：**
 ```bash
 cd /home/guoxuenan/kernel_dev_for_fun
-./tests/auth/01-auth-login.sh
+./tests/auth/auth-login.sh
 ```
 
 **预期结果：**
@@ -34,7 +34,7 @@ cd /home/guoxuenan/kernel_dev_for_fun
 
 ### API接口测试 (api/)
 
-#### 测试用例 02: API项目接口测试 (api/api-projects.sh)
+#### API项目接口测试 (api/api-projects.sh)
 
 **测试内容：**
 - 登录获取Token
@@ -52,7 +52,7 @@ cd /home/guoxuenan/kernel_dev_for_fun
 
 ### 数据库测试 (database/)
 
-#### 测试用例 03: 数据库用户验证测试 (database/03-database-user.ts)
+#### 数据库用户验证测试 (database/database-user.ts)
 
 **测试内容：**
 - 查询数据库中的测试用户
@@ -61,14 +61,14 @@ cd /home/guoxuenan/kernel_dev_for_fun
 **使用方法：**
 ```bash
 cd /home/guoxuenan/kernel_dev_for_fun/tests/database
-npx ts-node 03-database-user.ts
+npx ts-node database-user.ts
 ```
 
 **预期结果：**
 - 成功查询到测试用户
 - 密码验证通过
 
-#### 测试用例 04: 数据库项目查询测试 (database/04-database-projects.ts)
+#### 数据库项目查询测试 (database/database-projects.ts)
 
 **测试内容：**
 - 查询数据库中的项目数据
@@ -77,7 +77,7 @@ npx ts-node 03-database-user.ts
 **使用方法：**
 ```bash
 cd /home/guoxuenan/kernel_dev_for_fun/tests/database
-npx ts-node 04-database-projects.ts
+npx ts-node database-projects.ts
 ```
 
 **预期结果：**
@@ -202,16 +202,6 @@ runner.assert(条件, '成功消息', '失败消息');
 runner.finish();
 ```
 
-## 测试用例编号规则
-
-测试用例采用两位数编号，格式为 `NN-测试名称.扩展名`：
-
-- `01-`: 认证相关测试
-- `02-`: API接口测试
-- `03-`: 数据库用户相关测试
-- `04-`: 数据库项目相关测试
-- `05-`: 其他功能测试（预留）
-
 ## 测试结果判断
 
 每个测试用例都遵循以下结果判断标准：
@@ -269,7 +259,7 @@ runner.finish();
 
 如需添加新的测试用例，请遵循以下规范：
 
-1. 使用两位数编号（如 `05-xxx.sh` 或 `05-xxx.ts`）
+1. 使用有意义的文件名（如 `user-api.sh` 或 `project-query.ts`）
 2. 将测试用例放置在对应的分类目录中（auth/、api/、database/）
 3. 在测试用例中包含清晰的步骤说明
 4. 使用统一的输出格式（✓ 表示通过，✗ 表示失败）
@@ -284,3 +274,4 @@ runner.finish();
 - **v1.0** (2026-02-25): 初始版本，包含4个基础测试用例
 - **v1.1** (2026-02-25): 重构测试用例，增加分类目录结构
 - **v2.0** (2026-02-25): 进一步重构，增加公共函数和自动扫描功能
+- **v2.1** (2026-02-25): 去掉测试用例编号，简化命名

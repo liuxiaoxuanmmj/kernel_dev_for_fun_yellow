@@ -2,7 +2,7 @@ import { PrismaClient } from '../../backend/generated/prisma';
 import { TestRunner } from '../common';
 
 async function main() {
-  const runner = new TestRunner('测试用例 04: 数据库项目查询测试');
+  const runner = new TestRunner('测试用例: 数据库项目查询测试');
   
   const prisma = new PrismaClient();
   
