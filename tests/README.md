@@ -176,6 +176,30 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 新密码登录成功
 - 测试数据清理成功
 
+#### API项目MR数量和详情测试 (api/api-project-mr-count.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取项目列表
+- 提取第一个项目ID
+- 获取项目的MR列表
+- 验证MR数量
+- 验证MR详情数据完整性
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/api-project-mr-count.sh
+```
+
+**预期结果：**
+- 登录成功
+- 成功获取项目列表
+- 成功提取项目ID
+- 成功获取项目MR列表
+- MR数量验证通过
+- MR详情数据完整性验证通过
+
 #### 特定用户编辑测试 (api/specific-user-edit.sh)
 
 **测试内容：**
