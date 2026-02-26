@@ -81,7 +81,7 @@ function ProjectsPage() {
       title: '负责人',
       dataIndex: 'owner',
       key: 'owner',
-      render: (owner: any) => owner?.username || '-',
+      render: (owner: any) => owner ? `${owner.username} (${owner.id})` : '-',
     },
     {
       title: '成员数量',
@@ -163,6 +163,12 @@ function ProjectsPage() {
             name="description"
           >
             <Input.TextArea placeholder="请输入项目描述" rows={4} />
+          </Form.Item>
+          <Form.Item
+            label="负责人工号"
+            name="ownerId"
+          >
+            <Input placeholder="请输入负责人工号" />
           </Form.Item>
           <Form.Item>
             <Button type="primary" htmlType="submit" block loading={loading}>

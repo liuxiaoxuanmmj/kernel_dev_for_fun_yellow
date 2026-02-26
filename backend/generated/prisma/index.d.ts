@@ -1834,6 +1834,7 @@ export namespace Prisma {
     BuildTask: number
     MRRecord: number
     Projects: number
+    ownedProjects: number
     ReviewRecord: number
     TestResult: number
     managedBranches: number
@@ -1844,6 +1845,7 @@ export namespace Prisma {
     BuildTask?: boolean | UserCountOutputTypeCountBuildTaskArgs
     MRRecord?: boolean | UserCountOutputTypeCountMRRecordArgs
     Projects?: boolean | UserCountOutputTypeCountProjectsArgs
+    ownedProjects?: boolean | UserCountOutputTypeCountOwnedProjectsArgs
     ReviewRecord?: boolean | UserCountOutputTypeCountReviewRecordArgs
     TestResult?: boolean | UserCountOutputTypeCountTestResultArgs
     managedBranches?: boolean | UserCountOutputTypeCountManagedBranchesArgs
@@ -1890,6 +1892,14 @@ export namespace Prisma {
    * UserCountOutputType without action
    */
   export type UserCountOutputTypeCountProjectsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: ProjectWhereInput
+  }
+
+
+  /**
+   * UserCountOutputType without action
+   */
+  export type UserCountOutputTypeCountOwnedProjectsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: ProjectWhereInput
   }
 
@@ -7090,6 +7100,7 @@ export namespace Prisma {
     id: bigint | null
     name: string | null
     description: string | null
+    ownerId: string | null
     createdAt: Date | null
   }
 
@@ -7097,6 +7108,7 @@ export namespace Prisma {
     id: bigint | null
     name: string | null
     description: string | null
+    ownerId: string | null
     createdAt: Date | null
   }
 
@@ -7104,6 +7116,7 @@ export namespace Prisma {
     id: number
     name: number
     description: number
+    ownerId: number
     createdAt: number
     _all: number
   }
@@ -7121,6 +7134,7 @@ export namespace Prisma {
     id?: true
     name?: true
     description?: true
+    ownerId?: true
     createdAt?: true
   }
 
@@ -7128,6 +7142,7 @@ export namespace Prisma {
     id?: true
     name?: true
     description?: true
+    ownerId?: true
     createdAt?: true
   }
 
@@ -7135,6 +7150,7 @@ export namespace Prisma {
     id?: true
     name?: true
     description?: true
+    ownerId?: true
     createdAt?: true
     _all?: true
   }
@@ -7229,6 +7245,7 @@ export namespace Prisma {
     id: bigint
     name: string
     description: string | null
+    ownerId: string | null
     createdAt: Date
     _count: ProjectCountAggregateOutputType | null
     _avg: ProjectAvgAggregateOutputType | null
@@ -7255,9 +7272,11 @@ export namespace Prisma {
     id?: boolean
     name?: boolean
     description?: boolean
+    ownerId?: boolean
     createdAt?: boolean
     MRRecord?: boolean | Project$MRRecordArgs<ExtArgs>
     members?: boolean | Project$membersArgs<ExtArgs>
+    owner?: boolean | Project$ownerArgs<ExtArgs>
     _count?: boolean | ProjectCountOutputTypeDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["project"]>
 
@@ -7265,12 +7284,14 @@ export namespace Prisma {
     id?: boolean
     name?: boolean
     description?: boolean
+    ownerId?: boolean
     createdAt?: boolean
   }
 
   export type ProjectInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     MRRecord?: boolean | Project$MRRecordArgs<ExtArgs>
     members?: boolean | Project$membersArgs<ExtArgs>
+    owner?: boolean | Project$ownerArgs<ExtArgs>
     _count?: boolean | ProjectCountOutputTypeDefaultArgs<ExtArgs>
   }
 
@@ -7280,11 +7301,13 @@ export namespace Prisma {
     objects: {
       MRRecord: Prisma.$MRRecordPayload<ExtArgs>[]
       members: Prisma.$UserPayload<ExtArgs>[]
+      owner: Prisma.$UserPayload<ExtArgs> | null
     }
     scalars: $Extensions.GetPayloadResult<{
       id: bigint
       name: string
       description: string | null
+      ownerId: string | null
       createdAt: Date
     }, ExtArgs["result"]["project"]>
     composites: {}
@@ -7655,6 +7678,8 @@ export namespace Prisma {
 
     members<T extends Project$membersArgs<ExtArgs> = {}>(args?: Subset<T, Project$membersArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, 'findMany'> | Null>;
 
+    owner<T extends Project$ownerArgs<ExtArgs> = {}>(args?: Subset<T, Project$ownerArgs<ExtArgs>>): Prisma__UserClient<$Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, 'findUniqueOrThrow'> | null, null, ExtArgs>;
+
     /**
      * Attaches callbacks for the resolution and/or rejection of the Promise.
      * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -7686,6 +7711,7 @@ export namespace Prisma {
     readonly id: FieldRef<"Project", 'BigInt'>
     readonly name: FieldRef<"Project", 'String'>
     readonly description: FieldRef<"Project", 'String'>
+    readonly ownerId: FieldRef<"Project", 'String'>
     readonly createdAt: FieldRef<"Project", 'DateTime'>
   }
     
@@ -8037,6 +8063,22 @@ export namespace Prisma {
     take?: number
     skip?: number
     distinct?: UserScalarFieldEnum | UserScalarFieldEnum[]
+  }
+
+
+  /**
+   * Project.owner
+   */
+  export type Project$ownerArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the User
+     */
+    select?: UserSelect<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well.
+     */
+    include?: UserInclude<ExtArgs> | null
+    where?: UserWhereInput
   }
 
 
@@ -10289,6 +10331,7 @@ export namespace Prisma {
     BuildTask?: boolean | User$BuildTaskArgs<ExtArgs>
     MRRecord?: boolean | User$MRRecordArgs<ExtArgs>
     Projects?: boolean | User$ProjectsArgs<ExtArgs>
+    ownedProjects?: boolean | User$ownedProjectsArgs<ExtArgs>
     ReviewRecord?: boolean | User$ReviewRecordArgs<ExtArgs>
     TestResult?: boolean | User$TestResultArgs<ExtArgs>
     managedBranches?: boolean | User$managedBranchesArgs<ExtArgs>
@@ -10309,6 +10352,7 @@ export namespace Prisma {
     BuildTask?: boolean | User$BuildTaskArgs<ExtArgs>
     MRRecord?: boolean | User$MRRecordArgs<ExtArgs>
     Projects?: boolean | User$ProjectsArgs<ExtArgs>
+    ownedProjects?: boolean | User$ownedProjectsArgs<ExtArgs>
     ReviewRecord?: boolean | User$ReviewRecordArgs<ExtArgs>
     TestResult?: boolean | User$TestResultArgs<ExtArgs>
     managedBranches?: boolean | User$managedBranchesArgs<ExtArgs>
@@ -10323,6 +10367,7 @@ export namespace Prisma {
       BuildTask: Prisma.$BuildTaskPayload<ExtArgs>[]
       MRRecord: Prisma.$MRRecordPayload<ExtArgs>[]
       Projects: Prisma.$ProjectPayload<ExtArgs>[]
+      ownedProjects: Prisma.$ProjectPayload<ExtArgs>[]
       ReviewRecord: Prisma.$ReviewRecordPayload<ExtArgs>[]
       TestResult: Prisma.$TestResultPayload<ExtArgs>[]
       managedBranches: Prisma.$ReviewBranchPayload<ExtArgs>[]
@@ -10706,6 +10751,8 @@ export namespace Prisma {
     MRRecord<T extends User$MRRecordArgs<ExtArgs> = {}>(args?: Subset<T, User$MRRecordArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$MRRecordPayload<ExtArgs>, T, 'findMany'> | Null>;
 
     Projects<T extends User$ProjectsArgs<ExtArgs> = {}>(args?: Subset<T, User$ProjectsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ProjectPayload<ExtArgs>, T, 'findMany'> | Null>;
+
+    ownedProjects<T extends User$ownedProjectsArgs<ExtArgs> = {}>(args?: Subset<T, User$ownedProjectsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ProjectPayload<ExtArgs>, T, 'findMany'> | Null>;
 
     ReviewRecord<T extends User$ReviewRecordArgs<ExtArgs> = {}>(args?: Subset<T, User$ReviewRecordArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ReviewRecordPayload<ExtArgs>, T, 'findMany'> | Null>;
 
@@ -11143,6 +11190,27 @@ export namespace Prisma {
 
 
   /**
+   * User.ownedProjects
+   */
+  export type User$ownedProjectsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the Project
+     */
+    select?: ProjectSelect<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well.
+     */
+    include?: ProjectInclude<ExtArgs> | null
+    where?: ProjectWhereInput
+    orderBy?: ProjectOrderByWithRelationInput | ProjectOrderByWithRelationInput[]
+    cursor?: ProjectWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: ProjectScalarFieldEnum | ProjectScalarFieldEnum[]
+  }
+
+
+  /**
    * User.ReviewRecord
    */
   export type User$ReviewRecordArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -11312,6 +11380,7 @@ export namespace Prisma {
     id: 'id',
     name: 'name',
     description: 'description',
+    ownerId: 'ownerId',
     createdAt: 'createdAt'
   };
 
@@ -11992,18 +12061,22 @@ export namespace Prisma {
     id?: BigIntFilter<"Project"> | bigint | number
     name?: StringFilter<"Project"> | string
     description?: StringNullableFilter<"Project"> | string | null
+    ownerId?: StringNullableFilter<"Project"> | string | null
     createdAt?: DateTimeFilter<"Project"> | Date | string
     MRRecord?: MRRecordListRelationFilter
     members?: UserListRelationFilter
+    owner?: XOR<UserNullableRelationFilter, UserWhereInput> | null
   }
 
   export type ProjectOrderByWithRelationInput = {
     id?: SortOrder
     name?: SortOrder
     description?: SortOrderInput | SortOrder
+    ownerId?: SortOrderInput | SortOrder
     createdAt?: SortOrder
     MRRecord?: MRRecordOrderByRelationAggregateInput
     members?: UserOrderByRelationAggregateInput
+    owner?: UserOrderByWithRelationInput
   }
 
   export type ProjectWhereUniqueInput = Prisma.AtLeast<{
@@ -12013,15 +12086,18 @@ export namespace Prisma {
     OR?: ProjectWhereInput[]
     NOT?: ProjectWhereInput | ProjectWhereInput[]
     description?: StringNullableFilter<"Project"> | string | null
+    ownerId?: StringNullableFilter<"Project"> | string | null
     createdAt?: DateTimeFilter<"Project"> | Date | string
     MRRecord?: MRRecordListRelationFilter
     members?: UserListRelationFilter
+    owner?: XOR<UserNullableRelationFilter, UserWhereInput> | null
   }, "id" | "name">
 
   export type ProjectOrderByWithAggregationInput = {
     id?: SortOrder
     name?: SortOrder
     description?: SortOrderInput | SortOrder
+    ownerId?: SortOrderInput | SortOrder
     createdAt?: SortOrder
     _count?: ProjectCountOrderByAggregateInput
     _avg?: ProjectAvgOrderByAggregateInput
@@ -12037,6 +12113,7 @@ export namespace Prisma {
     id?: BigIntWithAggregatesFilter<"Project"> | bigint | number
     name?: StringWithAggregatesFilter<"Project"> | string
     description?: StringNullableWithAggregatesFilter<"Project"> | string | null
+    ownerId?: StringNullableWithAggregatesFilter<"Project"> | string | null
     createdAt?: DateTimeWithAggregatesFilter<"Project"> | Date | string
   }
 
@@ -12211,6 +12288,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskListRelationFilter
     MRRecord?: MRRecordListRelationFilter
     Projects?: ProjectListRelationFilter
+    ownedProjects?: ProjectListRelationFilter
     ReviewRecord?: ReviewRecordListRelationFilter
     TestResult?: TestResultListRelationFilter
     managedBranches?: ReviewBranchListRelationFilter
@@ -12227,6 +12305,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskOrderByRelationAggregateInput
     MRRecord?: MRRecordOrderByRelationAggregateInput
     Projects?: ProjectOrderByRelationAggregateInput
+    ownedProjects?: ProjectOrderByRelationAggregateInput
     ReviewRecord?: ReviewRecordOrderByRelationAggregateInput
     TestResult?: TestResultOrderByRelationAggregateInput
     managedBranches?: ReviewBranchOrderByRelationAggregateInput
@@ -12246,6 +12325,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskListRelationFilter
     MRRecord?: MRRecordListRelationFilter
     Projects?: ProjectListRelationFilter
+    ownedProjects?: ProjectListRelationFilter
     ReviewRecord?: ReviewRecordListRelationFilter
     TestResult?: TestResultListRelationFilter
     managedBranches?: ReviewBranchListRelationFilter
@@ -12700,12 +12780,14 @@ export namespace Prisma {
     createdAt?: Date | string
     MRRecord?: MRRecordCreateNestedManyWithoutProjectInput
     members?: UserCreateNestedManyWithoutProjectsInput
+    owner?: UserCreateNestedOneWithoutOwnedProjectsInput
   }
 
   export type ProjectUncheckedCreateInput = {
     id?: bigint | number
     name: string
     description?: string | null
+    ownerId?: string | null
     createdAt?: Date | string
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutProjectInput
     members?: UserUncheckedCreateNestedManyWithoutProjectsInput
@@ -12718,12 +12800,14 @@ export namespace Prisma {
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     MRRecord?: MRRecordUpdateManyWithoutProjectNestedInput
     members?: UserUpdateManyWithoutProjectsNestedInput
+    owner?: UserUpdateOneWithoutOwnedProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateInput = {
     id?: BigIntFieldUpdateOperationsInput | bigint | number
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null
+    ownerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     MRRecord?: MRRecordUncheckedUpdateManyWithoutProjectNestedInput
     members?: UserUncheckedUpdateManyWithoutProjectsNestedInput
@@ -12733,6 +12817,7 @@ export namespace Prisma {
     id?: bigint | number
     name: string
     description?: string | null
+    ownerId?: string | null
     createdAt?: Date | string
   }
 
@@ -12747,6 +12832,7 @@ export namespace Prisma {
     id?: BigIntFieldUpdateOperationsInput | bigint | number
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null
+    ownerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -12914,6 +13000,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordCreateNestedManyWithoutUserInput
     Projects?: ProjectCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordCreateNestedManyWithoutUserInput
     TestResult?: TestResultCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchCreateNestedManyWithoutUserInput
@@ -12930,6 +13017,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUncheckedCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutUserInput
     Projects?: ProjectUncheckedCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectUncheckedCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordUncheckedCreateNestedManyWithoutUserInput
     TestResult?: TestResultUncheckedCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchUncheckedCreateNestedManyWithoutUserInput
@@ -12946,6 +13034,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUpdateManyWithoutUserNestedInput
     Projects?: ProjectUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUpdateManyWithoutUserNestedInput
@@ -12962,6 +13051,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUncheckedUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUncheckedUpdateManyWithoutUserNestedInput
     Projects?: ProjectUncheckedUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUncheckedUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUncheckedUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUncheckedUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUncheckedUpdateManyWithoutUserNestedInput
@@ -13600,6 +13690,7 @@ export namespace Prisma {
     id?: SortOrder
     name?: SortOrder
     description?: SortOrder
+    ownerId?: SortOrder
     createdAt?: SortOrder
   }
 
@@ -13611,6 +13702,7 @@ export namespace Prisma {
     id?: SortOrder
     name?: SortOrder
     description?: SortOrder
+    ownerId?: SortOrder
     createdAt?: SortOrder
   }
 
@@ -13618,6 +13710,7 @@ export namespace Prisma {
     id?: SortOrder
     name?: SortOrder
     description?: SortOrder
+    ownerId?: SortOrder
     createdAt?: SortOrder
   }
 
@@ -14236,6 +14329,12 @@ export namespace Prisma {
     connect?: UserWhereUniqueInput | UserWhereUniqueInput[]
   }
 
+  export type UserCreateNestedOneWithoutOwnedProjectsInput = {
+    create?: XOR<UserCreateWithoutOwnedProjectsInput, UserUncheckedCreateWithoutOwnedProjectsInput>
+    connectOrCreate?: UserCreateOrConnectWithoutOwnedProjectsInput
+    connect?: UserWhereUniqueInput
+  }
+
   export type MRRecordUncheckedCreateNestedManyWithoutProjectInput = {
     create?: XOR<MRRecordCreateWithoutProjectInput, MRRecordUncheckedCreateWithoutProjectInput> | MRRecordCreateWithoutProjectInput[] | MRRecordUncheckedCreateWithoutProjectInput[]
     connectOrCreate?: MRRecordCreateOrConnectWithoutProjectInput | MRRecordCreateOrConnectWithoutProjectInput[]
@@ -14274,6 +14373,16 @@ export namespace Prisma {
     update?: UserUpdateWithWhereUniqueWithoutProjectsInput | UserUpdateWithWhereUniqueWithoutProjectsInput[]
     updateMany?: UserUpdateManyWithWhereWithoutProjectsInput | UserUpdateManyWithWhereWithoutProjectsInput[]
     deleteMany?: UserScalarWhereInput | UserScalarWhereInput[]
+  }
+
+  export type UserUpdateOneWithoutOwnedProjectsNestedInput = {
+    create?: XOR<UserCreateWithoutOwnedProjectsInput, UserUncheckedCreateWithoutOwnedProjectsInput>
+    connectOrCreate?: UserCreateOrConnectWithoutOwnedProjectsInput
+    upsert?: UserUpsertWithoutOwnedProjectsInput
+    disconnect?: UserWhereInput | boolean
+    delete?: UserWhereInput | boolean
+    connect?: UserWhereUniqueInput
+    update?: XOR<XOR<UserUpdateToOneWithWhereWithoutOwnedProjectsInput, UserUpdateWithoutOwnedProjectsInput>, UserUncheckedUpdateWithoutOwnedProjectsInput>
   }
 
   export type MRRecordUncheckedUpdateManyWithoutProjectNestedInput = {
@@ -14450,6 +14559,13 @@ export namespace Prisma {
     connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
   }
 
+  export type ProjectCreateNestedManyWithoutOwnerInput = {
+    create?: XOR<ProjectCreateWithoutOwnerInput, ProjectUncheckedCreateWithoutOwnerInput> | ProjectCreateWithoutOwnerInput[] | ProjectUncheckedCreateWithoutOwnerInput[]
+    connectOrCreate?: ProjectCreateOrConnectWithoutOwnerInput | ProjectCreateOrConnectWithoutOwnerInput[]
+    createMany?: ProjectCreateManyOwnerInputEnvelope
+    connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+  }
+
   export type ReviewRecordCreateNestedManyWithoutUserInput = {
     create?: XOR<ReviewRecordCreateWithoutUserInput, ReviewRecordUncheckedCreateWithoutUserInput> | ReviewRecordCreateWithoutUserInput[] | ReviewRecordUncheckedCreateWithoutUserInput[]
     connectOrCreate?: ReviewRecordCreateOrConnectWithoutUserInput | ReviewRecordCreateOrConnectWithoutUserInput[]
@@ -14495,6 +14611,13 @@ export namespace Prisma {
   export type ProjectUncheckedCreateNestedManyWithoutMembersInput = {
     create?: XOR<ProjectCreateWithoutMembersInput, ProjectUncheckedCreateWithoutMembersInput> | ProjectCreateWithoutMembersInput[] | ProjectUncheckedCreateWithoutMembersInput[]
     connectOrCreate?: ProjectCreateOrConnectWithoutMembersInput | ProjectCreateOrConnectWithoutMembersInput[]
+    connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+  }
+
+  export type ProjectUncheckedCreateNestedManyWithoutOwnerInput = {
+    create?: XOR<ProjectCreateWithoutOwnerInput, ProjectUncheckedCreateWithoutOwnerInput> | ProjectCreateWithoutOwnerInput[] | ProjectUncheckedCreateWithoutOwnerInput[]
+    connectOrCreate?: ProjectCreateOrConnectWithoutOwnerInput | ProjectCreateOrConnectWithoutOwnerInput[]
+    createMany?: ProjectCreateManyOwnerInputEnvelope
     connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
   }
 
@@ -14575,6 +14698,20 @@ export namespace Prisma {
     connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
     update?: ProjectUpdateWithWhereUniqueWithoutMembersInput | ProjectUpdateWithWhereUniqueWithoutMembersInput[]
     updateMany?: ProjectUpdateManyWithWhereWithoutMembersInput | ProjectUpdateManyWithWhereWithoutMembersInput[]
+    deleteMany?: ProjectScalarWhereInput | ProjectScalarWhereInput[]
+  }
+
+  export type ProjectUpdateManyWithoutOwnerNestedInput = {
+    create?: XOR<ProjectCreateWithoutOwnerInput, ProjectUncheckedCreateWithoutOwnerInput> | ProjectCreateWithoutOwnerInput[] | ProjectUncheckedCreateWithoutOwnerInput[]
+    connectOrCreate?: ProjectCreateOrConnectWithoutOwnerInput | ProjectCreateOrConnectWithoutOwnerInput[]
+    upsert?: ProjectUpsertWithWhereUniqueWithoutOwnerInput | ProjectUpsertWithWhereUniqueWithoutOwnerInput[]
+    createMany?: ProjectCreateManyOwnerInputEnvelope
+    set?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    disconnect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    delete?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    update?: ProjectUpdateWithWhereUniqueWithoutOwnerInput | ProjectUpdateWithWhereUniqueWithoutOwnerInput[]
+    updateMany?: ProjectUpdateManyWithWhereWithoutOwnerInput | ProjectUpdateManyWithWhereWithoutOwnerInput[]
     deleteMany?: ProjectScalarWhereInput | ProjectScalarWhereInput[]
   }
 
@@ -14672,6 +14809,20 @@ export namespace Prisma {
     connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
     update?: ProjectUpdateWithWhereUniqueWithoutMembersInput | ProjectUpdateWithWhereUniqueWithoutMembersInput[]
     updateMany?: ProjectUpdateManyWithWhereWithoutMembersInput | ProjectUpdateManyWithWhereWithoutMembersInput[]
+    deleteMany?: ProjectScalarWhereInput | ProjectScalarWhereInput[]
+  }
+
+  export type ProjectUncheckedUpdateManyWithoutOwnerNestedInput = {
+    create?: XOR<ProjectCreateWithoutOwnerInput, ProjectUncheckedCreateWithoutOwnerInput> | ProjectCreateWithoutOwnerInput[] | ProjectUncheckedCreateWithoutOwnerInput[]
+    connectOrCreate?: ProjectCreateOrConnectWithoutOwnerInput | ProjectCreateOrConnectWithoutOwnerInput[]
+    upsert?: ProjectUpsertWithWhereUniqueWithoutOwnerInput | ProjectUpsertWithWhereUniqueWithoutOwnerInput[]
+    createMany?: ProjectCreateManyOwnerInputEnvelope
+    set?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    disconnect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    delete?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    update?: ProjectUpdateWithWhereUniqueWithoutOwnerInput | ProjectUpdateWithWhereUniqueWithoutOwnerInput[]
+    updateMany?: ProjectUpdateManyWithWhereWithoutOwnerInput | ProjectUpdateManyWithWhereWithoutOwnerInput[]
     deleteMany?: ProjectScalarWhereInput | ProjectScalarWhereInput[]
   }
 
@@ -15229,6 +15380,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordCreateNestedManyWithoutUserInput
     Projects?: ProjectCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordCreateNestedManyWithoutUserInput
     TestResult?: TestResultCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchCreateNestedManyWithoutUserInput
@@ -15244,6 +15396,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUncheckedCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutUserInput
     Projects?: ProjectUncheckedCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectUncheckedCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordUncheckedCreateNestedManyWithoutUserInput
     TestResult?: TestResultUncheckedCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchUncheckedCreateNestedManyWithoutUserInput
@@ -15275,6 +15428,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUpdateManyWithoutUserNestedInput
     Projects?: ProjectUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUpdateManyWithoutUserNestedInput
@@ -15290,6 +15444,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUncheckedUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUncheckedUpdateManyWithoutUserNestedInput
     Projects?: ProjectUncheckedUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUncheckedUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUncheckedUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUncheckedUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUncheckedUpdateManyWithoutUserNestedInput
@@ -15305,6 +15460,7 @@ export namespace Prisma {
     AuditLog?: AuditLogCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordCreateNestedManyWithoutUserInput
     Projects?: ProjectCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordCreateNestedManyWithoutUserInput
     TestResult?: TestResultCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchCreateNestedManyWithoutUserInput
@@ -15320,6 +15476,7 @@ export namespace Prisma {
     AuditLog?: AuditLogUncheckedCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutUserInput
     Projects?: ProjectUncheckedCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectUncheckedCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordUncheckedCreateNestedManyWithoutUserInput
     TestResult?: TestResultUncheckedCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchUncheckedCreateNestedManyWithoutUserInput
@@ -15396,6 +15553,7 @@ export namespace Prisma {
     AuditLog?: AuditLogUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUpdateManyWithoutUserNestedInput
     Projects?: ProjectUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUpdateManyWithoutUserNestedInput
@@ -15411,6 +15569,7 @@ export namespace Prisma {
     AuditLog?: AuditLogUncheckedUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUncheckedUpdateManyWithoutUserNestedInput
     Projects?: ProjectUncheckedUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUncheckedUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUncheckedUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUncheckedUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUncheckedUpdateManyWithoutUserNestedInput
@@ -15510,6 +15669,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordCreateNestedManyWithoutUserInput
     Projects?: ProjectCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordCreateNestedManyWithoutUserInput
     TestResult?: TestResultCreateNestedManyWithoutUserInput
   }
@@ -15525,6 +15685,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUncheckedCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutUserInput
     Projects?: ProjectUncheckedCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectUncheckedCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordUncheckedCreateNestedManyWithoutUserInput
     TestResult?: TestResultUncheckedCreateNestedManyWithoutUserInput
   }
@@ -15586,6 +15747,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUpdateManyWithoutUserNestedInput
     Projects?: ProjectUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUpdateManyWithoutUserNestedInput
   }
@@ -15601,6 +15763,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUncheckedUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUncheckedUpdateManyWithoutUserNestedInput
     Projects?: ProjectUncheckedUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUncheckedUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUncheckedUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUncheckedUpdateManyWithoutUserNestedInput
   }
@@ -15643,6 +15806,7 @@ export namespace Prisma {
     AuditLog?: AuditLogCreateNestedManyWithoutUserInput
     BuildTask?: BuildTaskCreateNestedManyWithoutUserInput
     Projects?: ProjectCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordCreateNestedManyWithoutUserInput
     TestResult?: TestResultCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchCreateNestedManyWithoutUserInput
@@ -15658,6 +15822,7 @@ export namespace Prisma {
     AuditLog?: AuditLogUncheckedCreateNestedManyWithoutUserInput
     BuildTask?: BuildTaskUncheckedCreateNestedManyWithoutUserInput
     Projects?: ProjectUncheckedCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectUncheckedCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordUncheckedCreateNestedManyWithoutUserInput
     TestResult?: TestResultUncheckedCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchUncheckedCreateNestedManyWithoutUserInput
@@ -15674,12 +15839,14 @@ export namespace Prisma {
     description?: string | null
     createdAt?: Date | string
     members?: UserCreateNestedManyWithoutProjectsInput
+    owner?: UserCreateNestedOneWithoutOwnedProjectsInput
   }
 
   export type ProjectUncheckedCreateWithoutMRRecordInput = {
     id?: bigint | number
     name: string
     description?: string | null
+    ownerId?: string | null
     createdAt?: Date | string
     members?: UserUncheckedCreateNestedManyWithoutProjectsInput
   }
@@ -15829,6 +15996,7 @@ export namespace Prisma {
     AuditLog?: AuditLogUpdateManyWithoutUserNestedInput
     BuildTask?: BuildTaskUpdateManyWithoutUserNestedInput
     Projects?: ProjectUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUpdateManyWithoutUserNestedInput
@@ -15844,6 +16012,7 @@ export namespace Prisma {
     AuditLog?: AuditLogUncheckedUpdateManyWithoutUserNestedInput
     BuildTask?: BuildTaskUncheckedUpdateManyWithoutUserNestedInput
     Projects?: ProjectUncheckedUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUncheckedUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUncheckedUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUncheckedUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUncheckedUpdateManyWithoutUserNestedInput
@@ -15866,12 +16035,14 @@ export namespace Prisma {
     description?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     members?: UserUpdateManyWithoutProjectsNestedInput
+    owner?: UserUpdateOneWithoutOwnedProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateWithoutMRRecordInput = {
     id?: BigIntFieldUpdateOperationsInput | bigint | number
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null
+    ownerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     members?: UserUncheckedUpdateManyWithoutProjectsNestedInput
   }
@@ -16011,6 +16182,7 @@ export namespace Prisma {
     AuditLog?: AuditLogCreateNestedManyWithoutUserInput
     BuildTask?: BuildTaskCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordCreateNestedManyWithoutUserInput
+    ownedProjects?: ProjectCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordCreateNestedManyWithoutUserInput
     TestResult?: TestResultCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchCreateNestedManyWithoutUserInput
@@ -16026,6 +16198,7 @@ export namespace Prisma {
     AuditLog?: AuditLogUncheckedCreateNestedManyWithoutUserInput
     BuildTask?: BuildTaskUncheckedCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutUserInput
+    ownedProjects?: ProjectUncheckedCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordUncheckedCreateNestedManyWithoutUserInput
     TestResult?: TestResultUncheckedCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchUncheckedCreateNestedManyWithoutUserInput
@@ -16034,6 +16207,43 @@ export namespace Prisma {
   export type UserCreateOrConnectWithoutProjectsInput = {
     where: UserWhereUniqueInput
     create: XOR<UserCreateWithoutProjectsInput, UserUncheckedCreateWithoutProjectsInput>
+  }
+
+  export type UserCreateWithoutOwnedProjectsInput = {
+    id: string
+    username: string
+    password: string
+    email?: string | null
+    role: $Enums.Role
+    createdAt?: Date | string
+    AuditLog?: AuditLogCreateNestedManyWithoutUserInput
+    BuildTask?: BuildTaskCreateNestedManyWithoutUserInput
+    MRRecord?: MRRecordCreateNestedManyWithoutUserInput
+    Projects?: ProjectCreateNestedManyWithoutMembersInput
+    ReviewRecord?: ReviewRecordCreateNestedManyWithoutUserInput
+    TestResult?: TestResultCreateNestedManyWithoutUserInput
+    managedBranches?: ReviewBranchCreateNestedManyWithoutUserInput
+  }
+
+  export type UserUncheckedCreateWithoutOwnedProjectsInput = {
+    id: string
+    username: string
+    password: string
+    email?: string | null
+    role: $Enums.Role
+    createdAt?: Date | string
+    AuditLog?: AuditLogUncheckedCreateNestedManyWithoutUserInput
+    BuildTask?: BuildTaskUncheckedCreateNestedManyWithoutUserInput
+    MRRecord?: MRRecordUncheckedCreateNestedManyWithoutUserInput
+    Projects?: ProjectUncheckedCreateNestedManyWithoutMembersInput
+    ReviewRecord?: ReviewRecordUncheckedCreateNestedManyWithoutUserInput
+    TestResult?: TestResultUncheckedCreateNestedManyWithoutUserInput
+    managedBranches?: ReviewBranchUncheckedCreateNestedManyWithoutUserInput
+  }
+
+  export type UserCreateOrConnectWithoutOwnedProjectsInput = {
+    where: UserWhereUniqueInput
+    create: XOR<UserCreateWithoutOwnedProjectsInput, UserUncheckedCreateWithoutOwnedProjectsInput>
   }
 
   export type MRRecordUpsertWithWhereUniqueWithoutProjectInput = {
@@ -16098,6 +16308,49 @@ export namespace Prisma {
     email?: StringNullableFilter<"User"> | string | null
     role?: EnumRoleFilter<"User"> | $Enums.Role
     createdAt?: DateTimeFilter<"User"> | Date | string
+  }
+
+  export type UserUpsertWithoutOwnedProjectsInput = {
+    update: XOR<UserUpdateWithoutOwnedProjectsInput, UserUncheckedUpdateWithoutOwnedProjectsInput>
+    create: XOR<UserCreateWithoutOwnedProjectsInput, UserUncheckedCreateWithoutOwnedProjectsInput>
+    where?: UserWhereInput
+  }
+
+  export type UserUpdateToOneWithWhereWithoutOwnedProjectsInput = {
+    where?: UserWhereInput
+    data: XOR<UserUpdateWithoutOwnedProjectsInput, UserUncheckedUpdateWithoutOwnedProjectsInput>
+  }
+
+  export type UserUpdateWithoutOwnedProjectsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    username?: StringFieldUpdateOperationsInput | string
+    password?: StringFieldUpdateOperationsInput | string
+    email?: NullableStringFieldUpdateOperationsInput | string | null
+    role?: EnumRoleFieldUpdateOperationsInput | $Enums.Role
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    AuditLog?: AuditLogUpdateManyWithoutUserNestedInput
+    BuildTask?: BuildTaskUpdateManyWithoutUserNestedInput
+    MRRecord?: MRRecordUpdateManyWithoutUserNestedInput
+    Projects?: ProjectUpdateManyWithoutMembersNestedInput
+    ReviewRecord?: ReviewRecordUpdateManyWithoutUserNestedInput
+    TestResult?: TestResultUpdateManyWithoutUserNestedInput
+    managedBranches?: ReviewBranchUpdateManyWithoutUserNestedInput
+  }
+
+  export type UserUncheckedUpdateWithoutOwnedProjectsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    username?: StringFieldUpdateOperationsInput | string
+    password?: StringFieldUpdateOperationsInput | string
+    email?: NullableStringFieldUpdateOperationsInput | string | null
+    role?: EnumRoleFieldUpdateOperationsInput | $Enums.Role
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    AuditLog?: AuditLogUncheckedUpdateManyWithoutUserNestedInput
+    BuildTask?: BuildTaskUncheckedUpdateManyWithoutUserNestedInput
+    MRRecord?: MRRecordUncheckedUpdateManyWithoutUserNestedInput
+    Projects?: ProjectUncheckedUpdateManyWithoutMembersNestedInput
+    ReviewRecord?: ReviewRecordUncheckedUpdateManyWithoutUserNestedInput
+    TestResult?: TestResultUncheckedUpdateManyWithoutUserNestedInput
+    managedBranches?: ReviewBranchUncheckedUpdateManyWithoutUserNestedInput
   }
 
   export type MRRecordCreateWithoutReviewRecordInput = {
@@ -16183,6 +16436,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordCreateNestedManyWithoutUserInput
     Projects?: ProjectCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectCreateNestedManyWithoutOwnerInput
     TestResult?: TestResultCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchCreateNestedManyWithoutUserInput
   }
@@ -16198,6 +16452,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUncheckedCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutUserInput
     Projects?: ProjectUncheckedCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectUncheckedCreateNestedManyWithoutOwnerInput
     TestResult?: TestResultUncheckedCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchUncheckedCreateNestedManyWithoutUserInput
   }
@@ -16341,6 +16596,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUpdateManyWithoutUserNestedInput
     Projects?: ProjectUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUpdateManyWithoutOwnerNestedInput
     TestResult?: TestResultUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUpdateManyWithoutUserNestedInput
   }
@@ -16356,6 +16612,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUncheckedUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUncheckedUpdateManyWithoutUserNestedInput
     Projects?: ProjectUncheckedUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUncheckedUpdateManyWithoutOwnerNestedInput
     TestResult?: TestResultUncheckedUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUncheckedUpdateManyWithoutUserNestedInput
   }
@@ -16387,6 +16644,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordCreateNestedManyWithoutUserInput
     Projects?: ProjectCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchCreateNestedManyWithoutUserInput
   }
@@ -16402,6 +16660,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUncheckedCreateNestedManyWithoutUserInput
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutUserInput
     Projects?: ProjectUncheckedCreateNestedManyWithoutMembersInput
+    ownedProjects?: ProjectUncheckedCreateNestedManyWithoutOwnerInput
     ReviewRecord?: ReviewRecordUncheckedCreateNestedManyWithoutUserInput
     managedBranches?: ReviewBranchUncheckedCreateNestedManyWithoutUserInput
   }
@@ -16478,6 +16737,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUpdateManyWithoutUserNestedInput
     Projects?: ProjectUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUpdateManyWithoutUserNestedInput
   }
@@ -16493,6 +16753,7 @@ export namespace Prisma {
     BuildTask?: BuildTaskUncheckedUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUncheckedUpdateManyWithoutUserNestedInput
     Projects?: ProjectUncheckedUpdateManyWithoutMembersNestedInput
+    ownedProjects?: ProjectUncheckedUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUncheckedUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUncheckedUpdateManyWithoutUserNestedInput
   }
@@ -16660,12 +16921,14 @@ export namespace Prisma {
     description?: string | null
     createdAt?: Date | string
     MRRecord?: MRRecordCreateNestedManyWithoutProjectInput
+    owner?: UserCreateNestedOneWithoutOwnedProjectsInput
   }
 
   export type ProjectUncheckedCreateWithoutMembersInput = {
     id?: bigint | number
     name: string
     description?: string | null
+    ownerId?: string | null
     createdAt?: Date | string
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutProjectInput
   }
@@ -16673,6 +16936,34 @@ export namespace Prisma {
   export type ProjectCreateOrConnectWithoutMembersInput = {
     where: ProjectWhereUniqueInput
     create: XOR<ProjectCreateWithoutMembersInput, ProjectUncheckedCreateWithoutMembersInput>
+  }
+
+  export type ProjectCreateWithoutOwnerInput = {
+    id?: bigint | number
+    name: string
+    description?: string | null
+    createdAt?: Date | string
+    MRRecord?: MRRecordCreateNestedManyWithoutProjectInput
+    members?: UserCreateNestedManyWithoutProjectsInput
+  }
+
+  export type ProjectUncheckedCreateWithoutOwnerInput = {
+    id?: bigint | number
+    name: string
+    description?: string | null
+    createdAt?: Date | string
+    MRRecord?: MRRecordUncheckedCreateNestedManyWithoutProjectInput
+    members?: UserUncheckedCreateNestedManyWithoutProjectsInput
+  }
+
+  export type ProjectCreateOrConnectWithoutOwnerInput = {
+    where: ProjectWhereUniqueInput
+    create: XOR<ProjectCreateWithoutOwnerInput, ProjectUncheckedCreateWithoutOwnerInput>
+  }
+
+  export type ProjectCreateManyOwnerInputEnvelope = {
+    data: ProjectCreateManyOwnerInput | ProjectCreateManyOwnerInput[]
+    skipDuplicates?: boolean
   }
 
   export type ReviewRecordCreateWithoutUserInput = {
@@ -16853,7 +17144,24 @@ export namespace Prisma {
     id?: BigIntFilter<"Project"> | bigint | number
     name?: StringFilter<"Project"> | string
     description?: StringNullableFilter<"Project"> | string | null
+    ownerId?: StringNullableFilter<"Project"> | string | null
     createdAt?: DateTimeFilter<"Project"> | Date | string
+  }
+
+  export type ProjectUpsertWithWhereUniqueWithoutOwnerInput = {
+    where: ProjectWhereUniqueInput
+    update: XOR<ProjectUpdateWithoutOwnerInput, ProjectUncheckedUpdateWithoutOwnerInput>
+    create: XOR<ProjectCreateWithoutOwnerInput, ProjectUncheckedCreateWithoutOwnerInput>
+  }
+
+  export type ProjectUpdateWithWhereUniqueWithoutOwnerInput = {
+    where: ProjectWhereUniqueInput
+    data: XOR<ProjectUpdateWithoutOwnerInput, ProjectUncheckedUpdateWithoutOwnerInput>
+  }
+
+  export type ProjectUpdateManyWithWhereWithoutOwnerInput = {
+    where: ProjectScalarWhereInput
+    data: XOR<ProjectUpdateManyMutationInput, ProjectUncheckedUpdateManyWithoutOwnerInput>
   }
 
   export type ReviewRecordUpsertWithWhereUniqueWithoutUserInput = {
@@ -17196,6 +17504,7 @@ export namespace Prisma {
     AuditLog?: AuditLogUpdateManyWithoutUserNestedInput
     BuildTask?: BuildTaskUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUpdateManyWithoutUserNestedInput
+    ownedProjects?: ProjectUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUpdateManyWithoutUserNestedInput
@@ -17211,6 +17520,7 @@ export namespace Prisma {
     AuditLog?: AuditLogUncheckedUpdateManyWithoutUserNestedInput
     BuildTask?: BuildTaskUncheckedUpdateManyWithoutUserNestedInput
     MRRecord?: MRRecordUncheckedUpdateManyWithoutUserNestedInput
+    ownedProjects?: ProjectUncheckedUpdateManyWithoutOwnerNestedInput
     ReviewRecord?: ReviewRecordUncheckedUpdateManyWithoutUserNestedInput
     TestResult?: TestResultUncheckedUpdateManyWithoutUserNestedInput
     managedBranches?: ReviewBranchUncheckedUpdateManyWithoutUserNestedInput
@@ -17293,6 +17603,13 @@ export namespace Prisma {
     plannedReviewDate?: Date | string | null
     reviewStatus?: $Enums.ReviewStatus
     reviewType: string
+  }
+
+  export type ProjectCreateManyOwnerInput = {
+    id?: bigint | number
+    name: string
+    description?: string | null
+    createdAt?: Date | string
   }
 
   export type ReviewRecordCreateManyUserInput = {
@@ -17441,17 +17758,45 @@ export namespace Prisma {
     description?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     MRRecord?: MRRecordUpdateManyWithoutProjectNestedInput
+    owner?: UserUpdateOneWithoutOwnedProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateWithoutMembersInput = {
     id?: BigIntFieldUpdateOperationsInput | bigint | number
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null
+    ownerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     MRRecord?: MRRecordUncheckedUpdateManyWithoutProjectNestedInput
   }
 
   export type ProjectUncheckedUpdateManyWithoutMembersInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    name?: StringFieldUpdateOperationsInput | string
+    description?: NullableStringFieldUpdateOperationsInput | string | null
+    ownerId?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type ProjectUpdateWithoutOwnerInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    name?: StringFieldUpdateOperationsInput | string
+    description?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    MRRecord?: MRRecordUpdateManyWithoutProjectNestedInput
+    members?: UserUpdateManyWithoutProjectsNestedInput
+  }
+
+  export type ProjectUncheckedUpdateWithoutOwnerInput = {
+    id?: BigIntFieldUpdateOperationsInput | bigint | number
+    name?: StringFieldUpdateOperationsInput | string
+    description?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    MRRecord?: MRRecordUncheckedUpdateManyWithoutProjectNestedInput
+    members?: UserUncheckedUpdateManyWithoutProjectsNestedInput
+  }
+
+  export type ProjectUncheckedUpdateManyWithoutOwnerInput = {
     id?: BigIntFieldUpdateOperationsInput | bigint | number
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null

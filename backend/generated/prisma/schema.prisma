@@ -129,9 +129,11 @@ model Project {
   id            BigInt          @id @default(autoincrement()) // 项目ID，自增主键
   name          String          @unique // 项目名称，唯一约束
   description   String?         // 项目描述
+  ownerId       String?         // 负责人ID
   createdAt     DateTime        @default(now()) // 创建时间
   MRRecord      MRRecord[]      // 关联的MR记录列表
-  members       User[]          // 关联的项目成员列表
+  members       User[]          @relation("ProjectMembers") // 关联的项目成员列表
+  owner         User?           @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull) // 关联负责人
 }
 
 // 评审结果表 - 记录MR的评审结果和评审意见
@@ -187,7 +189,8 @@ model User {
   AuditLog      AuditLog[]      // 关联的审计日志列表
   BuildTask     BuildTask[]     // 关联的构建任务列表
   MRRecord      MRRecord[]      // 关联的MR记录列表
-  Projects      Project[]       // 关联的项目成员列表
+  Projects      Project[]       @relation("ProjectMembers") // 关联的项目成员列表
+  ownedProjects Project[]       @relation("ProjectOwner") // 关联的项目负责人列表
   ReviewRecord  ReviewRecord[]  // 关联的评审结果列表
   TestResult    TestResult[]    // 关联的测试结果列表
   managedBranches ReviewBranch[] // 关联的分支PM Owner管理的分支列表

@@ -10,7 +10,9 @@
 - 项目必须采用Git进行代码管理
 - 项目开发生成的数据库表格需要有详细的设计说明和注释
 ## 4. 项目测试
+- 每次如果修改prisma/schema.prisma 文件，需要同步修改seed.ts 文件，并且执行$HOME/kernel_dev_for_fun/scripts/reset-db.sh 脚本，运行无错之后需要执行全量测试用例，确保所有测试用例都能通过
 - 每次新增功能或修改功能后，都需要编写对应的测试用例，需要覆盖所有新增功能，参考$HOME/kernel_dev_for_fun/.trae/rules/test_rules.md中的要求执行
+- 全量测试用例执行脚本路径：$HOME/kernel_dev_for_fun/tests/run-all-tests.sh
 
 ## 5. 项目代码管理
 - 每完成一项功能之后，将相关代码和文档归档到项目仓库，并且生成一笔commit提交，包括但不限于：代码变更记录、测试用例、 文档

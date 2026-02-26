@@ -135,12 +135,16 @@ async function main() {
   
   for (let i = 0; i < 20; i++) {
     const projectName = `${projectNames[i % projectNames.length]}`;
+    const owner = users[Math.floor(Math.random() * users.length)];
     const project = await prisma.project.upsert({
       where: { name: projectName },
-      update: {},
+      update: {
+        ownerId: owner.id,
+      },
       create: {
         name: projectName,
         description: `这是${projectName}的描述信息，用于内核质量服务平台测试`,
+        ownerId: owner.id,
       },
     });
     projects.push(project);

@@ -29,6 +29,8 @@ export interface Project {
   id: string
   name: string
   description?: string
+  ownerId?: string
+  owner?: User
   createdAt?: string
   updatedAt?: string
   members?: User[]

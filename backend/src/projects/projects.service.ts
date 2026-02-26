@@ -10,17 +10,31 @@ export class ProjectsService {
       data: {
         name: data.name,
         description: data.description,
+        ownerId: data.ownerId,
+      },
+      include: {
+        owner: true,
+        members: true,
       },
     });
   }
 
   async findAll() {
-    return this.prisma.project.findMany();
+    return this.prisma.project.findMany({
+      include: {
+        owner: true,
+        members: true,
+      },
+    });
   }
 
   async findOne(id: bigint) {
     const project = await this.prisma.project.findUnique({
       where: { id },
+      include: {
+        owner: true,
+        members: true,
+      },
     });
 
     if (!project) {
@@ -40,6 +54,10 @@ export class ProjectsService {
       where: { id },
       data: {
         ...data,
+      },
+      include: {
+        owner: true,
+        members: true,
       },
     });
   }
