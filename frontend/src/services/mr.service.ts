@@ -37,4 +37,9 @@ export const mrService = {
     const response = await api.delete<ApiResponse<MR>>(`/mr/${id}`)
     return response.data
   },
+
+  async getMRsByProject(projectId: string) {
+    const response = await api.get<MR[]>(`/mr/project/${projectId}`)
+    return response.data
+  },
 }

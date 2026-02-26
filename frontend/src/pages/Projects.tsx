@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react'
-import { Table, Button, Modal, Form, Input, message, Space, Tag, Popconfirm, Card, List, Typography } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, ProjectOutlined, UserOutlined, DownOutlined, UpOutlined } from '@ant-design/icons'
+import { Table, Button, Modal, Form, Input, message, Space, 
+  Popconfirm, Card, List, Typography } from 'antd'
+import { PlusOutlined, EditOutlined, DeleteOutlined, 
+  ProjectOutlined, UserOutlined, DownOutlined, UpOutlined } from '@ant-design/icons'
 import { projectsService } from '../services/projects.service'
+import { mrService } from '../services/mr.service'
 import type { Project, MR } from '../types'
 
 function ProjectsPage() {
@@ -58,41 +61,17 @@ function ProjectsPage() {
 
   const fetchProjectMRs = async (projectId: string) => {
     try {
-      // 这里需要调用后端API获取项目的MR列表
-      // 暂时模拟数据
-      const mrs: MR[] = [
-        {
-          id: '1',
-          arOrDtsNumbers: ['AR000001'],
-          projectId: projectId,
-          description: '测试MR 1',
-          mrUrl: 'https://example.com/mr/1',
-          mrType: ['HIONE_DEV'],
-          selfTestResult: '自测通过',
-          problemType: 'STSTABILITY',
-          impactFactors: ['PERFORMANCE'],
-          createdBy: 'TEST001',
-          reviewType: '代码评审',
-          reviewStatus: 'PENDING'
-        },
-        {
-          id: '2',
-          arOrDtsNumbers: ['AR000002'],
-          projectId: projectId,
-          description: '测试MR 2',
-          mrUrl: 'https://example.com/mr/2',
-          mrType: ['HIONE_MAIN'],
-          selfTestResult: '自测通过',
-          problemType: 'PERFORMANCE',
-          impactFactors: ['POWER'],
-          createdBy: 'TEST001',
-          reviewType: '代码评审',
-          reviewStatus: 'APPROVED'
-        }
-      ]
+      const mrs = await mrService.getMRsByProject(projectId)
+      
+      const sortedMrs = mrs.sort((a, b) => {
+        const aDate = new Date(a.createdAt || '').getTime()
+        const bDate = new Date(b.createdAt || '').getTime()
+        return bDate - aDate
+      })
+      
       setProjectMRs(prev => ({
         ...prev,
-        [projectId]: mrs
+        [projectId]: sortedMrs
       }))
     } catch (error) {
       message.error('获取MR列表失败')
@@ -197,7 +176,7 @@ function ProjectsPage() {
       },
       sortOrder: sortedInfo.field === 'mrCount' ? sortedInfo.order : null,
       render: (_: any, record: Project) => {
-        const mrCount = projectMRs[record.id]?.length || 2 // 暂时使用模拟数据
+        const mrCount = projectMRs[record.id]?.length || 0
         return (
           <Button 
             type="link" 
@@ -213,7 +192,7 @@ function ProjectsPage() {
       dataIndex: 'updatedAt',
       key: 'updatedAt',
       sorter: true,
-      sortOrder: sortedInfo.field === 'updatedAt' ? sortedInfo.order : 'descend',
+      sortOrder: sortedInfo.field === 'updatedAt' ? sortedInfo.order : null,
       render: (updatedAt: string) => {
         if (!updatedAt) return '-'
         const date = new Date(updatedAt)
@@ -270,33 +249,70 @@ function ProjectsPage() {
           showSizeChanger: true,
           showTotal: (total) => `共 ${total} 条`,
         }}
-        onSort={(pagination, filters, sorter) => {
+        onChange={(pagination, filters, sorter) => {
           setSortedInfo({
-            order: sorter.order,
-            field: sorter.field,
+            order: Array.isArray(sorter) ? sorter[0]?.order : sorter.order,
+            field: Array.isArray(sorter) ? sorter[0]?.field : sorter.field,
           })
         }}
         expandable={{
           expandedRowRender: (record: Project) => {
             const mrs = projectMRs[record.id] || []
+            
+            if (mrs.length === 0) {
+              return null
+            }
+            
+            const calculateDaysAgo = (createdAt: string) => {
+              const created = new Date(createdAt)
+              const now = new Date()
+              const diffTime = now.getTime() - created.getTime()
+              const days = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+              return days
+            }
+            
             return (
-              <Card style={{ margin: '16px 0' }} title="关联MR明细">
+              <div style={{ padding: '16px 0' }}>
+                <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>
+                  关联MR明细 ({mrs.length}条)
+                </div>
                 <List
                   dataSource={mrs}
-                  renderItem={(mr) => (
-                    <List.Item>
-                      <List.Item.Meta
-                        title={
-                          <Typography.Link href={mr.mrUrl} target="_blank">
-                            {mr.description}
-                          </Typography.Link>
-                        }
-                        description={`AR/DTS: ${mr.arOrDtsNumbers.join(', ')} | 状态: ${mr.reviewStatus} | 类型: ${mr.mrType.join(', ')}`}
-                      />
-                    </List.Item>
-                  )}
+                  renderItem={(mr) => {
+                    const daysAgo = mr.createdAt ? calculateDaysAgo(mr.createdAt) : 0
+                    
+                    return (
+                      <List.Item
+                        style={{
+                          padding: '8px 0',
+                          borderBottom: '1px solid #f0f0f0',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>
+                              <Typography.Link href={mr.mrUrl} target="_blank" style={{ color: '#1890ff' }}>
+                                {mr.description}
+                              </Typography.Link>
+                            </div>
+                            <div style={{ fontSize: '12px', color: '#666' }}>
+                              <div>单号: {mr.arOrDtsNumbers.join(', ')}</div>
+                              <div>类型: {mr.mrType.join(', ')}</div>
+                              <div>状态: {mr.reviewStatus}</div>
+                              {mr.createdAt && (
+                                <div>创建时间: {new Date(mr.createdAt).toLocaleString()}</div>
+                              )}
+                              {daysAgo > 0 && (
+                                <div style={{ color: '#faad14' }}>创建时长: {daysAgo}天前</div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </List.Item>
+                    )
+                  }}
                 />
-              </Card>
+              </div>
             )
           },
           expandedRowKeys,
