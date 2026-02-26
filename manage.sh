@@ -5,18 +5,12 @@ BACKEND_DIR="$SCRIPT_DIR/backend"
 FRONTEND_DIR="$SCRIPT_DIR/frontend"
 PID_FILE_FILE="$SCRIPT_DIR/.pids"
 
-function start_backend() {
-  echo "🚀 启动后端服务..."
+function init_env() {
   cd "$BACKEND_DIR"
-  nohup npm run start:dev > backend.log 2>&1 &
-  echo $!
-}
+  cp env.example .env
 
-function start_frontend() {
-  echo "🚀 启动前端服务..."
   cd "$FRONTEND_DIR"
-  nohup npm run dev > frontend.log 2>&1 &
-  echo $!
+  cp env.example .env
 }
 
 function start_all() {
@@ -51,7 +45,7 @@ function start_all() {
   echo ""
   echo "========================================="
   echo "  后端服务: http://localhost:3000"
-  echo "  前端服务: http://localhost:3000"
+  echo "  前端服务: http://localhost:3001"
   echo "========================================="
   echo ""
   echo "后端日志: $BACKEND_DIR/backend.log"
@@ -197,6 +191,7 @@ function show_help() {
   echo "用法: bash manage.sh [命令]"
   echo ""
   echo "命令:"
+  echo "  init     初始化前后端服务环境变量"
   echo "  start    启动后端和前端服务"
   echo "  stop     停止所有服务"
   echo "  restart  重启所有服务"
@@ -212,6 +207,9 @@ function show_help() {
 }
 
 case "$1" in
+  init)
+    init_env
+    ;;
   start)
     start_all
     ;;
