@@ -7102,6 +7102,7 @@ export namespace Prisma {
     description: string | null
     ownerId: string | null
     createdAt: Date | null
+    updatedAt: Date | null
   }
 
   export type ProjectMaxAggregateOutputType = {
@@ -7110,6 +7111,7 @@ export namespace Prisma {
     description: string | null
     ownerId: string | null
     createdAt: Date | null
+    updatedAt: Date | null
   }
 
   export type ProjectCountAggregateOutputType = {
@@ -7118,6 +7120,7 @@ export namespace Prisma {
     description: number
     ownerId: number
     createdAt: number
+    updatedAt: number
     _all: number
   }
 
@@ -7136,6 +7139,7 @@ export namespace Prisma {
     description?: true
     ownerId?: true
     createdAt?: true
+    updatedAt?: true
   }
 
   export type ProjectMaxAggregateInputType = {
@@ -7144,6 +7148,7 @@ export namespace Prisma {
     description?: true
     ownerId?: true
     createdAt?: true
+    updatedAt?: true
   }
 
   export type ProjectCountAggregateInputType = {
@@ -7152,6 +7157,7 @@ export namespace Prisma {
     description?: true
     ownerId?: true
     createdAt?: true
+    updatedAt?: true
     _all?: true
   }
 
@@ -7247,6 +7253,7 @@ export namespace Prisma {
     description: string | null
     ownerId: string | null
     createdAt: Date
+    updatedAt: Date
     _count: ProjectCountAggregateOutputType | null
     _avg: ProjectAvgAggregateOutputType | null
     _sum: ProjectSumAggregateOutputType | null
@@ -7274,6 +7281,7 @@ export namespace Prisma {
     description?: boolean
     ownerId?: boolean
     createdAt?: boolean
+    updatedAt?: boolean
     MRRecord?: boolean | Project$MRRecordArgs<ExtArgs>
     members?: boolean | Project$membersArgs<ExtArgs>
     owner?: boolean | Project$ownerArgs<ExtArgs>
@@ -7286,6 +7294,7 @@ export namespace Prisma {
     description?: boolean
     ownerId?: boolean
     createdAt?: boolean
+    updatedAt?: boolean
   }
 
   export type ProjectInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -7309,6 +7318,7 @@ export namespace Prisma {
       description: string | null
       ownerId: string | null
       createdAt: Date
+      updatedAt: Date
     }, ExtArgs["result"]["project"]>
     composites: {}
   }
@@ -7713,6 +7723,7 @@ export namespace Prisma {
     readonly description: FieldRef<"Project", 'String'>
     readonly ownerId: FieldRef<"Project", 'String'>
     readonly createdAt: FieldRef<"Project", 'DateTime'>
+    readonly updatedAt: FieldRef<"Project", 'DateTime'>
   }
     
 
@@ -11381,7 +11392,8 @@ export namespace Prisma {
     name: 'name',
     description: 'description',
     ownerId: 'ownerId',
-    createdAt: 'createdAt'
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt'
   };
 
   export type ProjectScalarFieldEnum = (typeof ProjectScalarFieldEnum)[keyof typeof ProjectScalarFieldEnum]
@@ -12063,6 +12075,7 @@ export namespace Prisma {
     description?: StringNullableFilter<"Project"> | string | null
     ownerId?: StringNullableFilter<"Project"> | string | null
     createdAt?: DateTimeFilter<"Project"> | Date | string
+    updatedAt?: DateTimeFilter<"Project"> | Date | string
     MRRecord?: MRRecordListRelationFilter
     members?: UserListRelationFilter
     owner?: XOR<UserNullableRelationFilter, UserWhereInput> | null
@@ -12074,6 +12087,7 @@ export namespace Prisma {
     description?: SortOrderInput | SortOrder
     ownerId?: SortOrderInput | SortOrder
     createdAt?: SortOrder
+    updatedAt?: SortOrder
     MRRecord?: MRRecordOrderByRelationAggregateInput
     members?: UserOrderByRelationAggregateInput
     owner?: UserOrderByWithRelationInput
@@ -12088,6 +12102,7 @@ export namespace Prisma {
     description?: StringNullableFilter<"Project"> | string | null
     ownerId?: StringNullableFilter<"Project"> | string | null
     createdAt?: DateTimeFilter<"Project"> | Date | string
+    updatedAt?: DateTimeFilter<"Project"> | Date | string
     MRRecord?: MRRecordListRelationFilter
     members?: UserListRelationFilter
     owner?: XOR<UserNullableRelationFilter, UserWhereInput> | null
@@ -12099,6 +12114,7 @@ export namespace Prisma {
     description?: SortOrderInput | SortOrder
     ownerId?: SortOrderInput | SortOrder
     createdAt?: SortOrder
+    updatedAt?: SortOrder
     _count?: ProjectCountOrderByAggregateInput
     _avg?: ProjectAvgOrderByAggregateInput
     _max?: ProjectMaxOrderByAggregateInput
@@ -12115,6 +12131,7 @@ export namespace Prisma {
     description?: StringNullableWithAggregatesFilter<"Project"> | string | null
     ownerId?: StringNullableWithAggregatesFilter<"Project"> | string | null
     createdAt?: DateTimeWithAggregatesFilter<"Project"> | Date | string
+    updatedAt?: DateTimeWithAggregatesFilter<"Project"> | Date | string
   }
 
   export type ReviewRecordWhereInput = {
@@ -12778,6 +12795,7 @@ export namespace Prisma {
     name: string
     description?: string | null
     createdAt?: Date | string
+    updatedAt?: Date | string
     MRRecord?: MRRecordCreateNestedManyWithoutProjectInput
     members?: UserCreateNestedManyWithoutProjectsInput
     owner?: UserCreateNestedOneWithoutOwnedProjectsInput
@@ -12789,6 +12807,7 @@ export namespace Prisma {
     description?: string | null
     ownerId?: string | null
     createdAt?: Date | string
+    updatedAt?: Date | string
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutProjectInput
     members?: UserUncheckedCreateNestedManyWithoutProjectsInput
   }
@@ -12798,6 +12817,7 @@ export namespace Prisma {
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     MRRecord?: MRRecordUpdateManyWithoutProjectNestedInput
     members?: UserUpdateManyWithoutProjectsNestedInput
     owner?: UserUpdateOneWithoutOwnedProjectsNestedInput
@@ -12809,6 +12829,7 @@ export namespace Prisma {
     description?: NullableStringFieldUpdateOperationsInput | string | null
     ownerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     MRRecord?: MRRecordUncheckedUpdateManyWithoutProjectNestedInput
     members?: UserUncheckedUpdateManyWithoutProjectsNestedInput
   }
@@ -12819,6 +12840,7 @@ export namespace Prisma {
     description?: string | null
     ownerId?: string | null
     createdAt?: Date | string
+    updatedAt?: Date | string
   }
 
   export type ProjectUpdateManyMutationInput = {
@@ -12826,6 +12848,7 @@ export namespace Prisma {
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
   export type ProjectUncheckedUpdateManyInput = {
@@ -12834,6 +12857,7 @@ export namespace Prisma {
     description?: NullableStringFieldUpdateOperationsInput | string | null
     ownerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
   export type ReviewRecordCreateInput = {
@@ -13692,6 +13716,7 @@ export namespace Prisma {
     description?: SortOrder
     ownerId?: SortOrder
     createdAt?: SortOrder
+    updatedAt?: SortOrder
   }
 
   export type ProjectAvgOrderByAggregateInput = {
@@ -13704,6 +13729,7 @@ export namespace Prisma {
     description?: SortOrder
     ownerId?: SortOrder
     createdAt?: SortOrder
+    updatedAt?: SortOrder
   }
 
   export type ProjectMinOrderByAggregateInput = {
@@ -13712,6 +13738,7 @@ export namespace Prisma {
     description?: SortOrder
     ownerId?: SortOrder
     createdAt?: SortOrder
+    updatedAt?: SortOrder
   }
 
   export type ProjectSumOrderByAggregateInput = {
@@ -15838,6 +15865,7 @@ export namespace Prisma {
     name: string
     description?: string | null
     createdAt?: Date | string
+    updatedAt?: Date | string
     members?: UserCreateNestedManyWithoutProjectsInput
     owner?: UserCreateNestedOneWithoutOwnedProjectsInput
   }
@@ -15848,6 +15876,7 @@ export namespace Prisma {
     description?: string | null
     ownerId?: string | null
     createdAt?: Date | string
+    updatedAt?: Date | string
     members?: UserUncheckedCreateNestedManyWithoutProjectsInput
   }
 
@@ -16034,6 +16063,7 @@ export namespace Prisma {
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     members?: UserUpdateManyWithoutProjectsNestedInput
     owner?: UserUpdateOneWithoutOwnedProjectsNestedInput
   }
@@ -16044,6 +16074,7 @@ export namespace Prisma {
     description?: NullableStringFieldUpdateOperationsInput | string | null
     ownerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     members?: UserUncheckedUpdateManyWithoutProjectsNestedInput
   }
 
@@ -16920,6 +16951,7 @@ export namespace Prisma {
     name: string
     description?: string | null
     createdAt?: Date | string
+    updatedAt?: Date | string
     MRRecord?: MRRecordCreateNestedManyWithoutProjectInput
     owner?: UserCreateNestedOneWithoutOwnedProjectsInput
   }
@@ -16930,6 +16962,7 @@ export namespace Prisma {
     description?: string | null
     ownerId?: string | null
     createdAt?: Date | string
+    updatedAt?: Date | string
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutProjectInput
   }
 
@@ -16943,6 +16976,7 @@ export namespace Prisma {
     name: string
     description?: string | null
     createdAt?: Date | string
+    updatedAt?: Date | string
     MRRecord?: MRRecordCreateNestedManyWithoutProjectInput
     members?: UserCreateNestedManyWithoutProjectsInput
   }
@@ -16952,6 +16986,7 @@ export namespace Prisma {
     name: string
     description?: string | null
     createdAt?: Date | string
+    updatedAt?: Date | string
     MRRecord?: MRRecordUncheckedCreateNestedManyWithoutProjectInput
     members?: UserUncheckedCreateNestedManyWithoutProjectsInput
   }
@@ -17146,6 +17181,7 @@ export namespace Prisma {
     description?: StringNullableFilter<"Project"> | string | null
     ownerId?: StringNullableFilter<"Project"> | string | null
     createdAt?: DateTimeFilter<"Project"> | Date | string
+    updatedAt?: DateTimeFilter<"Project"> | Date | string
   }
 
   export type ProjectUpsertWithWhereUniqueWithoutOwnerInput = {
@@ -17610,6 +17646,7 @@ export namespace Prisma {
     name: string
     description?: string | null
     createdAt?: Date | string
+    updatedAt?: Date | string
   }
 
   export type ReviewRecordCreateManyUserInput = {
@@ -17757,6 +17794,7 @@ export namespace Prisma {
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     MRRecord?: MRRecordUpdateManyWithoutProjectNestedInput
     owner?: UserUpdateOneWithoutOwnedProjectsNestedInput
   }
@@ -17767,6 +17805,7 @@ export namespace Prisma {
     description?: NullableStringFieldUpdateOperationsInput | string | null
     ownerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     MRRecord?: MRRecordUncheckedUpdateManyWithoutProjectNestedInput
   }
 
@@ -17776,6 +17815,7 @@ export namespace Prisma {
     description?: NullableStringFieldUpdateOperationsInput | string | null
     ownerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
   export type ProjectUpdateWithoutOwnerInput = {
@@ -17783,6 +17823,7 @@ export namespace Prisma {
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     MRRecord?: MRRecordUpdateManyWithoutProjectNestedInput
     members?: UserUpdateManyWithoutProjectsNestedInput
   }
@@ -17792,6 +17833,7 @@ export namespace Prisma {
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     MRRecord?: MRRecordUncheckedUpdateManyWithoutProjectNestedInput
     members?: UserUncheckedUpdateManyWithoutProjectsNestedInput
   }
@@ -17801,6 +17843,7 @@ export namespace Prisma {
     name?: StringFieldUpdateOperationsInput | string
     description?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
   export type ReviewRecordUpdateWithoutUserInput = {

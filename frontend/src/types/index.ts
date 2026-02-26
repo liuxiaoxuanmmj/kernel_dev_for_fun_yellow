@@ -34,6 +34,7 @@ export interface Project {
   createdAt?: string
   updatedAt?: string
   members?: User[]
+  mrCount?: number
 }
 
 export interface Branch {
