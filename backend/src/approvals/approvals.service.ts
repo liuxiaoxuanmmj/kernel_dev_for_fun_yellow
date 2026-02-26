@@ -62,6 +62,7 @@ export class ApprovalsService {
             ReviewBranch: true,
           },
         },
+        User: true, // 添加审批人用户信息关联
       },
     });
   }
@@ -82,6 +83,7 @@ export class ApprovalsService {
             ReviewBranch: true,
           },
         },
+        User: true, // 添加审批人用户信息关联
       },
     });
 

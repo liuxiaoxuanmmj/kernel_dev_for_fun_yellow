@@ -90,15 +90,15 @@ function ApprovalsPage() {
   const columns = [
     {
       title: 'MR',
-      dataIndex: 'mrRecord',
-      key: 'mrRecord',
+      dataIndex: 'MRRecord',
+      key: 'MRRecord',
       render: (mr: MR) => mr ? `MR-${mr.id.slice(-6)}` : '-',
     },
     {
       title: '审批人',
-      dataIndex: 'approver',
-      key: 'approver',
-      render: (approver: any) => approver?.username || '-',
+      dataIndex: 'User',
+      key: 'User',
+      render: (user: any) => user?.username || '-',
     },
     {
       title: '状态',
@@ -186,8 +186,8 @@ function ApprovalsPage() {
       <Modal title="审批详情" open={detailVisible} onCancel={() => setDetailVisible(false)} footer={null} width={600}>
         {viewingApproval && (
           <div>
-            <p><strong>MR：</strong>{viewingApproval.mrRecord ? `MR-${viewingApproval.mrRecord.id.slice(-6)}` : '-'}</p>
-            <p><strong>审批人：</strong>{viewingApproval.approver?.username || '-'}</p>
+            <p><strong>MR：</strong>{viewingApproval.MRRecord ? `MR-${viewingApproval.MRRecord.id.slice(-6)}` : '-'}</p>
+            <p><strong>审批人：</strong>{viewingApproval.User?.username || '-'}</p>
             <p><strong>状态：</strong><Tag color={getStatusColor(viewingApproval.status)}>{formatApprovalStatus(viewingApproval.status)}</Tag></p>
             <p><strong>审批意见：</strong>{viewingApproval.comments || '-'}</p>
             <p><strong>创建时间：</strong>{formatDate(viewingApproval.createdAt)}</p>
