@@ -3,6 +3,7 @@ import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconf
 import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined } from '@ant-design/icons'
 import { usersService } from '../services/users.service'
 import type { User } from '../types'
+import { ROLE_OPTIONS, getRoleLabel, getRoleColor } from '../utils/roleMapping'
 
 function UsersPage() {
   const [users, setUsers] = useState<User[]>([])
@@ -52,7 +53,13 @@ function UsersPage() {
   const handleSubmit = async (values: any) => {
     try {
       if (editingUser) {
-        await usersService.update(editingUser.id, values)
+        const updateData: any = {}
+        if (values.username) updateData.username = values.username
+        if (values.email) updateData.email = values.email
+        if (values.password && values.password.trim() !== '') updateData.password = values.password
+        if (values.role) updateData.role = values.role
+        
+        await usersService.update(editingUser.id, updateData)
         message.success('更新成功')
       } else {
         await usersService.create(values)
@@ -60,12 +67,19 @@ function UsersPage() {
       }
       setModalVisible(false)
       fetchUsers()
-    } catch (error) {
-      message.error('操作失败')
+    } catch (error: any) {
+      console.error('操作失败:', error)
+      const errorMessage = error?.response?.data?.message || error?.message || '操作失败，请稍后重试'
+      message.error(errorMessage)
     }
   }
 
   const columns = [
+    {
+      title: '工号',
+      dataIndex: 'id',
+      key: 'id',
+    },
     {
       title: '用户名',
       dataIndex: 'username',
@@ -81,8 +95,7 @@ function UsersPage() {
       dataIndex: 'role',
       key: 'role',
       render: (role: string) => {
-        const color = role === 'ADMIN' ? 'red' : role === 'PM' ? 'blue' : 'green'
-        return <Tag color={color}>{role}</Tag>
+        return <Tag color={getRoleColor(role as any)}>{getRoleLabel(role as any)}</Tag>
       },
     },
     {
@@ -148,6 +161,13 @@ function UsersPage() {
           onFinish={handleSubmit}
         >
           <Form.Item
+            label="工号"
+            name="id"
+            rules={[{ required: true, message: '请输入工号' }]}
+          >
+            <Input placeholder="请输入工号" disabled={!!editingUser} />
+          </Form.Item>
+          <Form.Item
             label="用户名"
             name="username"
             rules={[{ required: true, message: '请输入用户名' }]}
@@ -169,7 +189,7 @@ function UsersPage() {
             name="password"
             rules={editingUser ? [] : [{ required: true, message: '请输入密码' }]}
           >
-            <Input.Password placeholder="请输入密码" />
+            <Input.Password placeholder={editingUser ? '留空则不修改密码' : '请输入密码'} />
           </Form.Item>
           <Form.Item
             label="角色"
@@ -177,10 +197,11 @@ function UsersPage() {
             rules={[{ required: true, message: '请选择角色' }]}
           >
             <Select placeholder="请选择角色">
-              <Select.Option value="ADMIN">管理员</Select.Option>
-              <Select.Option value="PM">项目经理</Select.Option>
-              <Select.Option value="DEVELOPER">开发者</Select.Option>
-              <Select.Option value="REVIEWER">评审员</Select.Option>
+              {ROLE_OPTIONS.map(option => (
+                <Select.Option key={option.value} value={option.value}>
+                  {option.label}
+                </Select.Option>
+              ))}
             </Select>
           </Form.Item>
           <Form.Item>

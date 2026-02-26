@@ -1,6 +1,7 @@
 # 测试用例说明文档 - OS内核质量服务平台
 
 本目录包含用于测试OS内核质量服务平台的测试用例。
+新增测试用例必须放置在tests/目录下面
 ## 目录结构
 
 ```
@@ -13,6 +14,8 @@ tests/
 │   ├── auth-login.out    # 登录测试结果
 │   ├── api-projects.out  # API项目测试结果
 │   ├── api-mr-create.out # API新增MR测试结果
+│   ├── api-user-create.out # API用户新增测试结果
+│   ├── api-user-update.out # API用户更新测试结果
 │   ├── database-user.out # 数据库用户测试结果
 │   ├── database-projects.out # 数据库项目测试结果
 │   ├── ALL.out           # 所有测试汇总结果
@@ -21,7 +24,9 @@ tests/
 │   └── auth-login.sh     # 用户登录功能测试
 ├── api/
 │   ├── api-projects.sh   # API项目接口测试
-│   └── api-mr-create.sh  # API新增MR功能测试
+│   ├── api-mr-create.sh  # API新增MR功能测试
+│   ├── api-user-create.sh # API用户新增功能测试
+│   └── api-user-update.sh # API用户更新功能测试
 └── database/
      ├── database-user.ts   # 数据库用户验证测试
      └── database-projects.ts # 数据库项目查询测试
@@ -97,6 +102,99 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 新增MR记录成功（返回201状态码）
 - 查询MR记录成功
 - 获取用户MR列表成功
+
+#### API用户新增功能测试 (api/api-user-create.sh)
+
+**测试内容：**
+- 登录获取Token
+- 新增用户（指定用户id、用户名、邮箱、密码、角色）
+- 验证用户创建成功
+- 使用新用户登录验证
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/api-user-create.sh
+```
+
+**预期结果：**
+- 登录成功
+- 用户新增成功
+- 用户信息验证成功
+- 新用户登录成功
+- 测试数据清理成功
+
+#### API用户更新功能测试 (api/api-user-update.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建测试用户
+- 修改用户密码
+- 使用新密码登录验证
+- 修改用户角色
+- 验证角色修改成功
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/api-user-update.sh
+```
+
+**预期结果：**
+- 登录成功
+- 密码修改成功
+- 新密码登录成功
+- 角色修改成功
+- 角色验证成功
+- 测试数据清理成功
+
+#### 前端用户编辑测试 (api/frontend-user-edit.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建测试用户
+- 测试编辑用户（不传密码，模拟前端留空）
+- 测试编辑用户（传空密码，模拟前端清空密码）
+- 测试编辑用户（传有效密码）
+- 测试使用新密码登录
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/frontend-user-edit.sh
+```
+
+**预期结果：**
+- 登录成功
+- 测试用户创建成功
+- 编辑用户成功（不传密码）
+- 编辑用户成功（传空密码）
+- 编辑用户成功（传有效密码）
+- 新密码登录成功
+- 测试数据清理成功
+
+#### 特定用户编辑测试 (api/specific-user-edit.sh)
+
+**测试内容：**
+- 登录获取Token
+- 检查用户是否存在（不存在则创建）
+- 测试编辑用户（使用PATCH方法）
+- 测试前端使用的PATCH方法（模拟前端请求）
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/specific-user-edit.sh
+```
+
+**预期结果：**
+- 登录成功
+- 用户存在或创建成功
+- 编辑用户成功（使用PATCH方法）
+- 前端编辑用户成功
 
 ### 数据库测试 (database/)
 

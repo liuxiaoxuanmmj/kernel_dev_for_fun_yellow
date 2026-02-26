@@ -23,7 +23,7 @@ export const usersService = {
   },
 
   async update(id: string, data: Partial<User>) {
-    const response = await api.put<User>(`/users/${id}`, data)
+    const response = await api.patch<User>(`/users/${id}`, data)
     return response.data
   },
 

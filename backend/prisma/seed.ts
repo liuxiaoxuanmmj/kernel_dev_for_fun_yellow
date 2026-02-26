@@ -4,6 +4,16 @@ import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
+const surnames = '王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤';
+const nameChars = '子梓宇雨涵轩萱欣昕怡辰晨昊浩皓豪明铭鸣佳嘉家俊君钧思诗文雯博柏瑞睿若诺语羽钰煜泽哲者晓小筱雪学勋寻安然冉苒妍言彦岩婷廷悦越月乐依伊艺奕逸毅彤桐童菲飞妃凡帆梵宁凝琳霖麟灵玲凌希曦熙溪惜夕汐泓鸿虹弘';
+
+function randomChineseName(length: 1 | 2 = 2): string {
+  const surname = surnames[Math.floor(Math.random() * surnames.length)];
+  const name1 = nameChars[Math.floor(Math.random() * nameChars.length)];
+  const name2 = length === 2 ? nameChars[Math.floor(Math.random() * nameChars.length)] : '';
+  return surname + name1 + name2;
+}
+
 // 生成随机ID
 const generateId = (prefix: string) => `${prefix}_${Math.random().toString(36).substring(2, 15)}`;
 
@@ -81,7 +91,7 @@ async function main() {
       update: {},
       create: {
         id: userId,
-        username: `user_${i + 1}`,
+        username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         email: `user${i + 1}@example.com`,
         role: role,
@@ -119,8 +129,8 @@ async function main() {
     '内核质量保障项目', '驱动开发项目', '系统优化项目', '性能测试项目',
     '安全审计项目', '兼容性测试项目', '稳定性测试项目', '功耗优化项目',
     '内存管理项目', '文件系统项目', '网络协议项目', '设备驱动项目',
-    '虚拟化项目', '容器化项目', '云原生项目', '边缘计算项目',
-    '物联网项目', '嵌入式项目', '实时系统项目', '分布式系统项目',
+    '虚拟化项目', '容器化项目', '大云山项目', '穿戴内存优化项目',
+    '物联网项目', '嵌入式项目', '8G内存哟话项目', '分布式文件项目',
   ];
   
   for (let i = 0; i < 20; i++) {

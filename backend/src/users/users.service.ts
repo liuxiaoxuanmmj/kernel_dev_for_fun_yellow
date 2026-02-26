@@ -1,17 +1,20 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class UsersService {
   constructor(private prisma: PrismaService) {}
 
   async create(data: any) {
+    const hashedPassword = await bcrypt.hash(data.password, 12);
+    
     return this.prisma.user.create({
       data: {
         id: data.id,
         username: data.username,
         email: data.email,
-        password: data.password,
+        password: hashedPassword,
         role: data.role || 'DEVELOPER',
       },
     });
@@ -39,11 +42,24 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
+    const updateData: any = {};
+    
+    if (data.username !== undefined) {
+      updateData.username = data.username;
+    }
+    if (data.email !== undefined) {
+      updateData.email = data.email;
+    }
+    if (data.password !== undefined && data.password !== '') {
+      updateData.password = await bcrypt.hash(data.password, 12);
+    }
+    if (data.role !== undefined) {
+      updateData.role = data.role;
+    }
+
     return this.prisma.user.update({
       where: { id },
-      data: {
-        ...data,
-      },
+      data: updateData,
     });
   }
 
