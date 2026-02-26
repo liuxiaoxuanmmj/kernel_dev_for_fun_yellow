@@ -327,38 +327,58 @@ function ProjectsPage() {
                 <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>
                   关联MR明细 ({mrs.length}条)
                 </div>
-                <List
+                <Table
                   dataSource={displayMrs}
-                  renderItem={(mr) => {
-                    const daysAgo = mr.createdAt ? calculateDaysAgo(mr.createdAt) : '0'
-                    const creatorName = mr.creator?.username || mr.createdBy || '-'
-                    
-                    return (
-                      <List.Item
-                        style={{
-                          padding: '8px 0',
-                          borderBottom: '1px solid #f0f0f0',
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>
-                              <Typography.Link href={mr.mrUrl} target="_blank" style={{ color: '#1890ff' }}>
-                                {mr.description}
-                              </Typography.Link>
-                            </div>
-                            <div style={{ fontSize: '12px', color: '#666' }}>
-                              <div>单号: {mr.arOrDtsNumbers.join(', ')}</div>
-                              <div>类型: {mr.mrType.join(', ')}</div>
-                              <div>状态: {mr.reviewStatus}</div>
-                              <div>创建人: {creatorName}</div>
-                              <div>创建时长: {daysAgo}天前</div>
-                            </div>
-                          </div>
-                        </div>
-                      </List.Item>
-                    )
-                  }}
+                  columns={[
+                    {
+                      title: 'MR描述',
+                      dataIndex: 'description',
+                      key: 'description',
+                      render: (text: string, record: MR) => (
+                        <Typography.Link href={record.mrUrl} target="_blank" style={{ color: '#1890ff' }}>
+                          {text}
+                        </Typography.Link>
+                      )
+                    },
+                    {
+                      title: '单号',
+                      dataIndex: 'arOrDtsNumbers',
+                      key: 'arOrDtsNumbers',
+                      render: (numbers: string[]) => numbers.join(', ')
+                    },
+                    {
+                      title: '类型',
+                      dataIndex: 'mrType',
+                      key: 'mrType',
+                      render: (types: string[]) => types.join(', ')
+                    },
+                    {
+                      title: '状态',
+                      dataIndex: 'reviewStatus',
+                      key: 'reviewStatus'
+                    },
+                    {
+                      title: '创建人',
+                      dataIndex: 'createdBy',
+                      key: 'createdBy',
+                      render: (createdBy: string, record: MR) => {
+                        const creatorName = record.creator?.username || createdBy || '-'
+                        return creatorName
+                      }
+                    },
+                    {
+                      title: '创建时长',
+                      dataIndex: 'createdAt',
+                      key: 'createdAt',
+                      render: (createdAt: string) => {
+                        const daysAgo = createdAt ? calculateDaysAgo(createdAt) : '0'
+                        return `${daysAgo}天前`
+                      }
+                    }
+                  ]}
+                  pagination={false}
+                  size="small"
+                  rowKey="id"
                 />
                 {sortedMrs.length > pagination.pageSize && (
                   <div style={{ marginTop: '16px', textAlign: 'center' }}>
