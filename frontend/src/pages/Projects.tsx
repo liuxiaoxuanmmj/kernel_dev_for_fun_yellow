@@ -292,9 +292,19 @@ function ProjectsPage() {
               const created = new Date(createdAt)
               const now = new Date()
               const diffTime = now.getTime() - created.getTime()
-              const days = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+              const days = (diffTime / (1000 * 60 * 60 * 24)).toFixed(1)
               return days
             }
+            
+            const sortedMrs = [...mrs].sort((a, b) => {
+              const aDate = new Date(a.createdAt || '').getTime()
+              const bDate = new Date(b.createdAt || '').getTime()
+              return bDate - aDate
+            })
+            
+            const startIndex = (mrPagination.current - 1) * mrPagination.pageSize
+            const endIndex = startIndex + mrPagination.pageSize
+            const displayMrs = sortedMrs.slice(startIndex, endIndex)
             
             return (
               <div style={{ padding: '16px 0' }}>
@@ -302,9 +312,10 @@ function ProjectsPage() {
                   关联MR明细 ({mrs.length}条)
                 </div>
                 <List
-                  dataSource={mrs}
+                  dataSource={displayMrs}
                   renderItem={(mr) => {
-                    const daysAgo = mr.createdAt ? calculateDaysAgo(mr.createdAt) : 0
+                    const daysAgo = mr.createdAt ? calculateDaysAgo(mr.createdAt) : '0'
+                    const creatorName = mr.creator?.username || mr.createdBy || '-'
                     
                     return (
                       <List.Item
@@ -324,12 +335,8 @@ function ProjectsPage() {
                               <div>单号: {mr.arOrDtsNumbers.join(', ')}</div>
                               <div>类型: {mr.mrType.join(', ')}</div>
                               <div>状态: {mr.reviewStatus}</div>
-                              {mr.createdAt && (
-                                <div>创建时间: {new Date(mr.createdAt).toLocaleString()}</div>
-                              )}
-                              {daysAgo > 0 && (
-                                <div style={{ color: '#faad14' }}>创建时长: {daysAgo}天前</div>
-                              )}
+                              <div>创建人: {creatorName}</div>
+                              <div>创建时长: {daysAgo}天前</div>
                             </div>
                           </div>
                         </div>
@@ -337,6 +344,20 @@ function ProjectsPage() {
                     )
                   }}
                 />
+                {sortedMrs.length > mrPagination.pageSize && (
+                  <div style={{ marginTop: '16px', textAlign: 'center' }}>
+                    <Pagination
+                      current={mrPagination.current}
+                      pageSize={mrPagination.pageSize}
+                      total={sortedMrs.length}
+                      onChange={(page, pageSize) => {
+                        setMrPagination({ current: page, pageSize: pageSize || 10 })
+                      }}
+                      showSizeChanger
+                      showTotal={(total) => `共 ${total} 条`}
+                    />
+                  </div>
+                )}
               </div>
             )
           },
