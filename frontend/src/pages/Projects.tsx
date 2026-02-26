@@ -29,6 +29,23 @@ function ProjectsPage() {
       setLoading(true)
       let data = await projectsService.getAll()
       
+      // 为每个项目获取MR数量
+      const projectMRCounts: Record<string, number> = {}
+      for (const project of data) {
+        try {
+          const mrs = await mrService.getMRsByProject(project.id)
+          projectMRCounts[project.id] = mrs.length
+        } catch (error) {
+          projectMRCounts[project.id] = 0
+        }
+      }
+      
+      // 将MR数量添加到项目数据中
+      data = data.map(project => ({
+        ...project,
+        mrCount: projectMRCounts[project.id] || 0
+      }))
+      
       // 根据排序信息对项目进行排序
       if (sortedInfo.field) {
         data = data.sort((a, b) => {
@@ -176,7 +193,7 @@ function ProjectsPage() {
       },
       sortOrder: sortedInfo.field === 'mrCount' ? sortedInfo.order : null,
       render: (_: any, record: Project) => {
-        const mrCount = projectMRs[record.id]?.length || 0
+        const mrCount = record.mrCount || 0
         return (
           <Button 
             type="link" 
