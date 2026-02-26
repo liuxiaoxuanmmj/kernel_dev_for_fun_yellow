@@ -9,6 +9,8 @@
 - 每次进行命令行操作，都先执行wsl -d Ubuntu-22.04 进入ubuntu22.04环境 ，然后执行相关命令，不要直接组装好所有命令
 - 项目必须采用Git进行代码管理
 - 项目开发生成的数据库表格需要有详细的设计说明和注释
+- 每次开发必须要进行项目测试，参考test_rules.md中的测试规则
+- 前后台服务拉起推荐使用 $HOME/kernel_dev_for_fun/manage.sh start/stop/restart 
 ## 4. 项目测试
 - 每次如果修改prisma/schema.prisma 文件，需要同步修改seed.ts 文件，并且执行$HOME/kernel_dev_for_fun/scripts/reset-db.sh 脚本，运行无错之后需要执行全量测试用例，确保所有测试用例都能通过
 - 每次新增功能或修改功能后，都需要编写对应的测试用例，需要覆盖所有新增功能，参考$HOME/kernel_dev_for_fun/.trae/rules/test_rules.md中的要求执行
