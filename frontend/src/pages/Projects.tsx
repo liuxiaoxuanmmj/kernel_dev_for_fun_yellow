@@ -114,6 +114,7 @@ function ProjectsPage() {
         await fetchProjectMRs(projectId)
       }
       
+      // 初始化分页状态
       if (!mrPagination[projectId]) {
         setMrPagination(prev => ({
           ...prev,
@@ -121,7 +122,10 @@ function ProjectsPage() {
         }))
       }
       
-      setExpandedRowKeys([...expandedRowKeys, projectId])
+      // 延迟设置展开状态，确保数据加载完成
+      setTimeout(() => {
+        setExpandedRowKeys(prev => [...prev, projectId])
+      }, 100)
     }
   }
 
