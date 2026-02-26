@@ -109,12 +109,18 @@ function ProjectsPage() {
     if (isExpanded) {
       setExpandedRowKeys(expandedRowKeys.filter(id => id !== projectId))
     } else {
+      // 只有在没有MR数据时才获取
+      if (!projectMRs[projectId] || projectMRs[projectId].length === 0) {
+        await fetchProjectMRs(projectId)
+      }
+      
       if (!mrPagination[projectId]) {
         setMrPagination(prev => ({
           ...prev,
           [projectId]: { current: 1, pageSize: 10 }
         }))
       }
+      
       setExpandedRowKeys([...expandedRowKeys, projectId])
     }
   }
