@@ -5,6 +5,19 @@ import { PrismaService } from '../prisma/prisma.service.js';
 export class MRService {
   constructor(private prisma: PrismaService) {}
 
+  private transformMRData(mr: any): any {
+    if (!mr) return mr;
+    
+    return {
+      ...mr,
+      arOrDtsNumbers: mr.ar_or_dts_Numbers || [],
+    };
+  }
+
+  private transformMRList(mrs: any[]): any[] {
+    return mrs.map(mr => this.transformMRData(mr));
+  }
+
   async create(data: {
     ar_or_dts_Numbers: string[];
     projectId: bigint;
@@ -42,7 +55,6 @@ export class MRService {
     mrType?: string;
   }) {
     const where: any = {};
-
     if (filters?.createdBy) {
       where.createdBy = filters.createdBy;
     }
@@ -54,14 +66,12 @@ export class MRService {
     if (filters?.reviewStatus) {
       where.reviewStatus = filters.reviewStatus as any;
     }
-
     if (filters?.mrType) {
       where.mrType = {
         has: filters.mrType,
       };
     }
-
-    return this.prisma.mRRecord.findMany({
+    const mrs = await this.prisma.mRRecord.findMany({
       where,
       include: {
         User: true,
@@ -72,6 +82,7 @@ export class MRService {
         ApprovalRecord: true,
       },
     });
+    return this.transformMRList(mrs);
   }
 
   async findOne(id: bigint) {
@@ -103,8 +114,7 @@ export class MRService {
     if (!mr) {
       throw new NotFoundException('MR record not found');
     }
-
-    return mr;
+    return this.transformMRData(mr);
   }
 
   async update(
@@ -170,7 +180,7 @@ export class MRService {
   }
 
   async getMRsByProject(projectId: bigint) {
-    return this.prisma.mRRecord.findMany({
+    const mrs = await this.prisma.mRRecord.findMany({
       where: {
         projectId,
       },
@@ -179,10 +189,11 @@ export class MRService {
         Project: true,
       },
     });
+    return this.transformMRList(mrs);
   }
 
   async getMRsByUser(userId: string) {
-    return this.prisma.mRRecord.findMany({
+    const mrs = await this.prisma.mRRecord.findMany({
       where: {
         createdBy: userId,
       },
@@ -191,10 +202,11 @@ export class MRService {
         Project: true,
       },
     });
+    return this.transformMRList(mrs);
   }
 
   async getMRsByStatus(status: string) {
-    return this.prisma.mRRecord.findMany({
+    const mrs = await this.prisma.mRRecord.findMany({
       where: {
         reviewStatus: status as any,
       },
@@ -203,5 +215,6 @@ export class MRService {
         Project: true,
       },
     });
+    return this.transformMRList(mrs);
   }
 }
