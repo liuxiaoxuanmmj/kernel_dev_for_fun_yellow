@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ProjectsPage from './Projects';
 import { projectsService } from '../services/projects.service';
+import { mrService } from '../services/mr.service';
 import { Modal } from 'antd';
 
 // 模拟antd组件
@@ -96,6 +97,13 @@ jest.mock('../services/projects.service', () => ({
   },
 }));
 
+// 模拟MR服务
+jest.mock('../services/mr.service', () => ({
+  mrService: {
+    getMRsByProject: jest.fn(),
+  },
+}));
+
 // 模拟图标
 jest.mock('@ant-design/icons', () => ({
   PlusOutlined: jest.fn(() => <span data-testid="plus-icon">+</span>),
@@ -126,8 +134,47 @@ describe('ProjectsPage', () => {
     },
   ];
 
+  const mockMRs = [
+    {
+      id: 'mr1',
+      arOrDtsNumbers: ['AR001'],
+      projectId: '1',
+      description: 'MR Description 1',
+      mrUrl: 'http://example.com/mr1',
+      mrType: ['HIONE_DEV'],
+      selfTestResult: 'PASS',
+      problemType: 'PENETRATION',
+      impactFactors: ['POWER'],
+      createdBy: 'TEST001',
+      reviewType: 'CODE_REVIEW',
+      reviewStatus: 'PENDING',
+      createdAt: '2026-02-26T08:00:00Z',
+    },
+    {
+      id: 'mr2',
+      arOrDtsNumbers: ['AR002'],
+      projectId: '1',
+      description: 'MR Description 2',
+      mrUrl: 'http://example.com/mr2',
+      mrType: ['HIONE_MAIN'],
+      selfTestResult: 'PASS',
+      problemType: 'STSTABILITY',
+      impactFactors: ['PERFORMANCE'],
+      createdBy: 'TEST001',
+      reviewType: 'CODE_REVIEW',
+      reviewStatus: 'APPROVED_WITH_MOUSE',
+      createdAt: '2026-02-26T09:00:00Z',
+    },
+  ];
+
   beforeEach(() => {
     (projectsService.getAll as jest.Mock).mockResolvedValue(mockProjects);
+    (mrService.getMRsByProject as jest.Mock).mockImplementation((projectId: string) => {
+      if (projectId === '1') {
+        return Promise.resolve(mockMRs);
+      }
+      return Promise.resolve([]);
+    });
   });
 
   afterEach(() => {
@@ -215,6 +262,120 @@ describe('ProjectsPage', () => {
       // 验证模态框打开
       await waitFor(() => {
         expect(screen.getByTestId('modal')).toBeInTheDocument();
+      });
+    }
+  });
+
+  it('should display MR count for each project', async () => {
+    render(<ProjectsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('table')).toBeInTheDocument();
+    });
+
+    // 等待MR数据加载完成
+    await waitFor(() => {
+      const mrCountCell = screen.getByTestId('cell-1-mrCount');
+      expect(mrCountCell).toBeInTheDocument();
+    });
+
+    // 验证项目1的MR数量为2
+    const mrCountCell = screen.getByTestId('cell-1-mrCount');
+    expect(mrCountCell.textContent).toContain('2');
+
+    // 验证项目2的MR数量为0
+    const mrCountCell2 = screen.getByTestId('cell-2-mrCount');
+    expect(mrCountCell2.textContent).toContain('0');
+  });
+
+  it('should expand row to show MR details when MR count button is clicked', async () => {
+    render(<ProjectsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('table')).toBeInTheDocument();
+    });
+
+    // 等待MR数据加载完成
+    await waitFor(() => {
+      const mrCountCell = screen.getByTestId('cell-1-mrCount');
+      expect(mrCountCell).toBeInTheDocument();
+    });
+
+    // 点击项目1的MR数量按钮
+    const mrCountCell = screen.getByTestId('cell-1-mrCount');
+    const mrCountButton = mrCountCell.querySelector('button');
+    if (mrCountButton) {
+      fireEvent.click(mrCountButton);
+
+      // 验证展开行显示
+      await waitFor(() => {
+        expect(screen.getByTestId('expanded-rows')).toBeInTheDocument();
+      });
+
+      // 验证MR详情显示
+      const expandedRow = screen.getByTestId('expanded-row-1');
+      expect(expandedRow).toBeInTheDocument();
+      expect(expandedRow.textContent).toContain('关联MR明细');
+      expect(expandedRow.textContent).toContain('2条');
+    }
+  });
+
+  it('should not show empty expanded row when project has no MRs', async () => {
+    render(<ProjectsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('table')).toBeInTheDocument();
+    });
+
+    // 等待MR数据加载完成
+    await waitFor(() => {
+      const mrCountCell = screen.getByTestId('cell-2-mrCount');
+      expect(mrCountCell).toBeInTheDocument();
+    });
+
+    // 点击项目2的MR数量按钮（项目2没有MR）
+    const mrCountCell = screen.getByTestId('cell-2-mrCount');
+    const mrCountButton = mrCountCell.querySelector('button');
+    if (mrCountButton) {
+      fireEvent.click(mrCountButton);
+
+      // 验证展开行不显示（因为MR数量为0）
+      await waitFor(() => {
+        const expandedRows = screen.queryByTestId('expanded-rows');
+        expect(expandedRows).not.toBeInTheDocument();
+      }, { timeout: 1000 });
+    }
+  });
+
+  it('should collapse row when MR count button is clicked again', async () => {
+    render(<ProjectsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('table')).toBeInTheDocument();
+    });
+
+    // 等待MR数据加载完成
+    await waitFor(() => {
+      const mrCountCell = screen.getByTestId('cell-1-mrCount');
+      expect(mrCountCell).toBeInTheDocument();
+    });
+
+    // 第一次点击展开
+    const mrCountCell = screen.getByTestId('cell-1-mrCount');
+    const mrCountButton = mrCountCell.querySelector('button');
+    if (mrCountButton) {
+      fireEvent.click(mrCountButton);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('expanded-rows')).toBeInTheDocument();
+      });
+
+      // 第二次点击收起
+      fireEvent.click(mrCountButton);
+
+      await waitFor(() => {
+        const expandedRows = screen.queryByTestId('expanded-rows');
+        expect(expandedRows).not.toBeInTheDocument();
       });
     }
   });

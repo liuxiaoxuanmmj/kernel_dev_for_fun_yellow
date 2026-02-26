@@ -29,21 +29,29 @@ function ProjectsPage() {
       setLoading(true)
       let data = await projectsService.getAll()
       
-      // 为每个项目获取MR数量
-      const projectMRCounts: Record<string, number> = {}
+      // 为每个项目获取MR数据
+      const projectMRData: Record<string, MR[]> = {}
       for (const project of data) {
         try {
           const mrs = await mrService.getMRsByProject(project.id)
-          projectMRCounts[project.id] = mrs.length
+          const sortedMrs = mrs.sort((a, b) => {
+            const aDate = new Date(a.createdAt || '').getTime()
+            const bDate = new Date(b.createdAt || '').getTime()
+            return bDate - aDate
+          })
+          projectMRData[project.id] = sortedMrs
         } catch (error) {
-          projectMRCounts[project.id] = 0
+          projectMRData[project.id] = []
         }
       }
+      
+      // 将MR数据存储到状态中
+      setProjectMRs(projectMRData)
       
       // 将MR数量添加到项目数据中
       data = data.map(project => ({
         ...project,
-        mrCount: projectMRCounts[project.id] || 0
+        mrCount: projectMRData[project.id]?.length || 0
       }))
       
       // 根据排序信息对项目进行排序
