@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Table, Button, Modal, Form, Input, message, Space, 
-  Popconfirm, Card, List, Typography } from 'antd'
+  Popconfirm, Card, List, Typography, Pagination } from 'antd'
 import { PlusOutlined, EditOutlined, DeleteOutlined, 
   ProjectOutlined, UserOutlined, DownOutlined, UpOutlined } from '@ant-design/icons'
 import { projectsService } from '../services/projects.service'
