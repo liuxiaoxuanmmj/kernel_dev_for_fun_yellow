@@ -40,6 +40,9 @@ kernel_dev_for_fun/
 
 ```bash
 # 安装根所有依赖
+cd kernel_dev_for_fun/backend
+npm install
+cd kernel_dev_for_fun/frontend
 npm install
 ```
 
@@ -48,7 +51,7 @@ npm install
 复制并编辑后端环境变量文件：
 
 ```bash
-cp backend/.env.example backend/.env
+./manage.sh init
 ```
 
 ### 3. 初始化数据库
@@ -58,11 +61,16 @@ cd backend
 npx prisma generate
 npx prisma migrate dev
 npx prisma db seed
+#----也可以是用一键式脚本-----
+./scripts/reset-db.sh
 ```
 
 ### 4. 启动开发服务器
 
 ```bash
+# 推荐使用一键式脚本
+./manage.sh start
+
 # 同时启动后端和前端
 npm run dev
 
@@ -108,21 +116,15 @@ npm run test:frontend   # 运行前端测试
 
 ## 测试
 
+测试用例目录 tests, 测试结果目录 tests/results
 运行测试脚本：
 
 ```bash
-# 认证测试
-./backend/test/test-auth.sh
-
-# 检查测试用户
-npx ts-node backend/test/check-test-user.ts
-
-# 测试项目查询
-npx ts-node backend/test/test-projects.ts
+# 检查测试用户一键式运行测试用例
+./tests/run-all-tests.sh auth
 ```
 
 详细说明请参考 [backend/test/README.md](backend/test/README.md)
-
 ## 贡献
 
 欢迎提交Issue和Pull Request！
