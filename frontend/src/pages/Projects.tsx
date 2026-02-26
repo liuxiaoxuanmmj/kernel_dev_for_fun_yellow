@@ -19,6 +19,7 @@ function ProjectsPage() {
   })
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
   const [projectMRs, setProjectMRs] = useState<Record<string, MR[]>>({})
+  const [mrPagination, setMrPagination] = useState<Record<string, { current: number, pageSize: number }>>({})
 
   useEffect(() => {
     fetchProjects()
@@ -108,8 +109,12 @@ function ProjectsPage() {
     if (isExpanded) {
       setExpandedRowKeys(expandedRowKeys.filter(id => id !== projectId))
     } else {
-      // 先获取MR数据，然后展开
-      await fetchProjectMRs(projectId)
+      if (!mrPagination[projectId]) {
+        setMrPagination(prev => ({
+          ...prev,
+          [projectId]: { current: 1, pageSize: 10 }
+        }))
+      }
       setExpandedRowKeys([...expandedRowKeys, projectId])
     }
   }
@@ -302,8 +307,9 @@ function ProjectsPage() {
               return bDate - aDate
             })
             
-            const startIndex = (mrPagination.current - 1) * mrPagination.pageSize
-            const endIndex = startIndex + mrPagination.pageSize
+            const pagination = mrPagination[record.id] || { current: 1, pageSize: 10 }
+            const startIndex = (pagination.current - 1) * pagination.pageSize
+            const endIndex = startIndex + pagination.pageSize
             const displayMrs = sortedMrs.slice(startIndex, endIndex)
             
             return (
@@ -344,14 +350,17 @@ function ProjectsPage() {
                     )
                   }}
                 />
-                {sortedMrs.length > mrPagination.pageSize && (
+                {sortedMrs.length > pagination.pageSize && (
                   <div style={{ marginTop: '16px', textAlign: 'center' }}>
                     <Pagination
-                      current={mrPagination.current}
-                      pageSize={mrPagination.pageSize}
+                      current={pagination.current}
+                      pageSize={pagination.pageSize}
                       total={sortedMrs.length}
                       onChange={(page, pageSize) => {
-                        setMrPagination({ current: page, pageSize: pageSize || 10 })
+                        setMrPagination(prev => ({
+                          ...prev,
+                          [record.id]: { current: page, pageSize: pageSize || 10 }
+                        }))
                       }}
                       showSizeChanger
                       showTotal={(total) => `共 ${total} 条`}
