@@ -96,15 +96,17 @@ function ApprovalsPage() {
       title: '审批人',
       dataIndex: 'User',
       key: 'User',
-      render: (user: any) => {
+      render: (user: any, record: Approval) => {
         console.log('审批人数据:', user) // 调试：查看审批人数据
         if (!user) {
           console.log('审批人为null，使用approverId作为备选')
-          // 如果User为null，尝试从当前审批记录中获取approverId
-          const currentApproval = approvals.find(a => a.User === user)
-          return currentApproval?.approverId || '-'
+          // 如果User为null，使用审批记录中的approverId
+          return record?.approverId || '-'
         }
-        return user?.username || user?.id || '-'
+        // 显示格式：姓名(工号)
+        const username = user?.username || '未知'
+        const userId = user?.id || ''
+        return userId ? `${username}(${userId})` : username
       },
     },
     {
@@ -194,7 +196,7 @@ function ApprovalsPage() {
         {viewingApproval && (
           <div>
             <p><strong>MR：</strong>{viewingApproval.MRRecord ? `MR-${viewingApproval.MRRecord.id.slice(-6)}` : '-'}</p>
-            <p><strong>审批人：</strong>{viewingApproval.User ? viewingApproval.User.username : (viewingApproval.approverId || '-')}</p>
+            <p><strong>审批人：</strong>{viewingApproval.User ? `${viewingApproval.User.username}(${viewingApproval.User.id})` : (viewingApproval.approverId || '-')}</p>
             <p><strong>状态：</strong><Tag color={getStatusColor(viewingApproval.status)}>{formatApprovalStatus(viewingApproval.status)}</Tag></p>
             <p><strong>审批意见：</strong>{viewingApproval.comments || '-'}</p>
             <p><strong>创建时间：</strong>{formatDate(viewingApproval.createdAt)}</p>
