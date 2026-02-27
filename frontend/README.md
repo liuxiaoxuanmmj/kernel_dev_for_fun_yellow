@@ -86,3 +86,23 @@ VITE_API_URL=http://localhost:3000
 - [ ] API服务层
 - [ ] 类型定义
 - [ ] 权限控制
+
+## 测试
+
+```bash
+# 运行测试
+npm run test
+
+# 运行测试并生成覆盖率报告
+npm run test:cov
+```
+
+测试用例目录 `src/**/*.test.tsx`
+
+## 贡献
+
+欢迎提交Issue和Pull Request！
+
+## 许可证
+
+MIT License
