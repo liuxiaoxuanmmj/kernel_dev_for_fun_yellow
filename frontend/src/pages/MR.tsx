@@ -5,7 +5,7 @@ import { mrService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
 import type { MR, Project } from '../types'
 import { BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, PROBLEM_TYPE_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
-import { formatDate, getStatusColor, formatBranchType, formatProblemType, formatImpactFactors, formatArOrDtsNumbers } from '../utils/formatters'
+import { formatDate, formatDateOnly, getStatusColor, formatBranchType, formatProblemType, formatImpactFactors, formatArOrDtsNumbers } from '../utils/formatters'
 
 function MRPage() {
   const [mrs, setMRs] = useState<MR[]>([])

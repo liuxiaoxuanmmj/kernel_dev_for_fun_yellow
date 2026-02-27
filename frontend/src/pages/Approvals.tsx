@@ -106,17 +106,17 @@ function ApprovalsPage() {
   const columns = [
     {
       title: 'MR',
-      dataIndex: 'MRRecord',
-      key: 'MRRecord',
+      dataIndex: 'mrRecord',
+      key: 'mrRecord',
       render: (mr: MR) => {
-        console.log('MR数据:', mr) // 调试：查看MR数据
+        console.log('MR数据:', mr)
         return mr ? `MR-${mr.id.slice(-6)}` : '-'
       },
     },
     {
       title: '审批人',
-      dataIndex: 'User',
-      key: 'User',
+      dataIndex: 'approver',
+      key: 'approver',
       render: (user: any, record: Approval) => {
         const approverId = record?.approverId
         let displayUser = user
@@ -226,9 +226,9 @@ function ApprovalsPage() {
       <Modal title="审批详情" open={detailVisible} onCancel={() => setDetailVisible(false)} footer={null} width={600}>
         {viewingApproval && (
           <div>
-            <p><strong>MR：</strong>{viewingApproval.MRRecord ? `MR-${viewingApproval.MRRecord.id.slice(-6)}` : '-'}</p>
+            <p><strong>MR：</strong>{viewingApproval.mrRecord ? `MR-${viewingApproval.mrRecord.id.slice(-6)}` : '-'}</p>
             <p><strong>审批人：</strong>{(() => {
-              const user = viewingApproval?.User
+              const user = viewingApproval?.approver
               const approverId = viewingApproval?.approverId
               
               if (user) {

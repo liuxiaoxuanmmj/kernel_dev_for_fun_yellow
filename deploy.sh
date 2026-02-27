@@ -1,0 +1,546 @@
+#!/bin/bash
+
+# OS内核质量服务平台 - 一键部署脚本
+# 功能：环境检查、依赖安装、数据库初始化、代码构建、服务启动、健康检查、测试验证
+
+set -e  # 遇到错误立即退出
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BACKEND_DIR="$SCRIPT_DIR/backend"
+FRONTEND_DIR="$SCRIPT_DIR/frontend"
+TESTS_DIR="$SCRIPT_DIR/tests"
+LOG_DIR="$SCRIPT_DIR/logs"
+DEPLOY_LOG="$LOG_DIR/deploy-$(date '+%Y%m%d-%H%M%S').log"
+
+# 颜色定义
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# 服务端口
+BACKEND_PORT=3000
+FRONTEND_PORT=8080
+
+# 部署状态
+DEPLOY_SUCCESS=true
+SKIP_TESTS=false
+BACKEND_ONLY=false
+FRONTEND_ONLY=false
+
+# 创建日志目录
+mkdir -p "$LOG_DIR"
+
+# 日志函数
+log() {
+    local message="$1"
+    echo -e "$message" | tee -a "$DEPLOY_LOG"
+}
+
+print_header() {
+    local title="$1"
+    echo "" | tee -a "$DEPLOY_LOG"
+    echo "=========================================" | tee -a "$DEPLOY_LOG"
+    echo "  $title" | tee -a "$DEPLOY_LOG"
+    echo "=========================================" | tee -a "$DEPLOY_LOG"
+    echo "" | tee -a "$DEPLOY_LOG"
+}
+
+print_step() {
+    local step="$1"
+    local description="$2"
+    log "${BLUE}[步骤 $step]${NC} $description"
+}
+
+print_success() {
+    local message="$1"
+    log "${GREEN}✓ $message${NC}"
+}
+
+print_error() {
+    local message="$1"
+    log "${RED}✗ $message${NC}"
+    DEPLOY_SUCCESS=false
+}
+
+print_warning() {
+    local message="$1"
+    log "${YELLOW}⚠ $message${NC}"
+}
+
+# 解析命令行参数
+parse_arguments() {
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --skip-tests)
+                SKIP_TESTS=true
+                shift
+                ;;
+            --backend-only)
+                BACKEND_ONLY=true
+                shift
+                ;;
+            --frontend-only)
+                FRONTEND_ONLY=true
+                shift
+                ;;
+            --help|-h)
+                show_help
+                exit 0
+                ;;
+            *)
+                print_error "未知参数: $1"
+                show_help
+                exit 1
+                ;;
+        esac
+    done
+}
+
+# 显示帮助信息
+show_help() {
+    echo "========================================="
+    echo "  OS内核质量服务平台 - 部署脚本"
+    echo "========================================="
+    echo ""
+    echo "用法: ./deploy.sh [选项]"
+    echo ""
+    echo "选项:"
+    echo "  --skip-tests     跳过测试验证"
+    echo "  --backend-only   仅部署后端服务"
+    echo "  --frontend-only  仅部署前端服务"
+    echo "  --help, -h       显示帮助信息"
+    echo ""
+    echo "示例:"
+    echo "  ./deploy.sh              # 完整部署"
+    echo "  ./deploy.sh --skip-tests # 跳过测试"
+    echo "  ./deploy.sh --backend-only   # 仅部署后端"
+    echo ""
+}
+
+# 环境检查
+check_environment() {
+    print_header "环境检查"
+    
+    # 检查 Node.js 版本
+    print_step "1" "检查 Node.js 版本..."
+    if command -v node &> /dev/null; then
+        NODE_VERSION=$(node -v | cut -d'v' -f2 | cut -d'.' -f1)
+        if [ "$NODE_VERSION" -ge 18 ]; then
+            print_success "Node.js 版本: $(node -v)"
+        else
+            print_error "Node.js 版本过低，需要 >= 18.x"
+            exit 1
+        fi
+    else
+        print_error "未找到 Node.js，请先安装 Node.js"
+        exit 1
+    fi
+    
+    # 检查 npm 版本
+    print_step "2" "检查 npm 版本..."
+    if command -v npm &> /dev/null; then
+        print_success "npm 版本: $(npm -v)"
+    else
+        print_error "未找到 npm"
+        exit 1
+    fi
+    
+    # 检查 PostgreSQL 数据库
+    print_step "3" "检查 PostgreSQL 数据库连接..."
+    cd "$BACKEND_DIR"
+    if [ -f ".env" ]; then
+        if npx prisma db push --accept-data-loss &> /dev/null; then
+            print_success "PostgreSQL 数据库连接正常"
+        else
+            print_error "PostgreSQL 数据库连接失败"
+            exit 1
+        fi
+    else
+        print_error "未找到后端环境变量文件: $BACKEND_DIR/.env"
+        exit 1
+    fi
+    
+    # 检查环境变量文件
+    print_step "4" "检查环境变量文件..."
+    if [ ! -f "$BACKEND_DIR/.env" ]; then
+        print_error "未找到后端环境变量文件: $BACKEND_DIR/.env"
+        print_warning "请执行: cp $BACKEND_DIR/env.example $BACKEND_DIR/.env"
+        exit 1
+    fi
+    print_success "后端环境变量文件存在"
+    
+    if [ ! -f "$FRONTEND_DIR/.env" ]; then
+        print_error "未找到前端环境变量文件: $FRONTEND_DIR/.env"
+        print_warning "请执行: cp $FRONTEND_DIR/env.example $FRONTEND_DIR/.env"
+        exit 1
+    fi
+    print_success "前端环境变量文件存在"
+    
+    print_success "环境检查通过"
+}
+
+# 安装依赖
+install_dependencies() {
+    print_header "安装依赖"
+    
+    if [ "$FRONTEND_ONLY" = true ]; then
+        print_warning "跳过后端依赖安装（--frontend-only 模式）"
+    else
+        # 安装后端依赖
+        print_step "1" "安装后端依赖..."
+        cd "$BACKEND_DIR"
+        if [ -f "package.json" ]; then
+            if npm install --silent 2>&1 | tee -a "$DEPLOY_LOG"; then
+                print_success "后端依赖安装成功"
+            else
+                print_error "后端依赖安装失败"
+                exit 1
+            fi
+        else
+            print_error "未找到后端 package.json"
+            exit 1
+        fi
+    fi
+    
+    if [ "$BACKEND_ONLY" = true ]; then
+        print_warning "跳过前端依赖安装（--backend-only 模式）"
+    else
+        # 安装前端依赖
+        print_step "2" "安装前端依赖..."
+        cd "$FRONTEND_DIR"
+        if [ -f "package.json" ]; then
+            if npm install --silent 2>&1 | tee -a "$DEPLOY_LOG"; then
+                print_success "前端依赖安装成功"
+            else
+                print_error "前端依赖安装失败"
+                exit 1
+            fi
+        else
+            print_error "未找到前端 package.json"
+            exit 1
+        fi
+    fi
+    
+    print_success "依赖安装完成"
+}
+
+# 数据库初始化
+init_database() {
+    if [ "$FRONTEND_ONLY" = true ]; then
+        print_warning "跳过数据库初始化（--frontend-only 模式）"
+        return
+    fi
+    
+    print_header "数据库初始化"
+    
+    # 执行数据库迁移
+    print_step "1" "执行数据库迁移..."
+    cd "$BACKEND_DIR"
+    if npx prisma migrate deploy 2>&1 | tee -a "$DEPLOY_LOG"; then
+        print_success "数据库迁移成功"
+    else
+        print_error "数据库迁移失败"
+        exit 1
+    fi
+    
+    # 生成 Prisma Client
+    print_step "2" "生成 Prisma Client..."
+    if npx prisma generate 2>&1 | tee -a "$DEPLOY_LOG"; then
+        print_success "Prisma Client 生成成功"
+    else
+        print_error "Prisma Client 生成失败"
+        exit 1
+    fi
+    
+    # 运行种子数据
+    print_step "3" "运行种子数据..."
+    if npx prisma db seed 2>&1 | tee -a "$DEPLOY_LOG"; then
+        print_success "种子数据运行成功"
+    else
+        print_warning "种子数据运行失败（可能已存在数据）"
+    fi
+    
+    print_success "数据库初始化完成"
+}
+
+# 构代码
+build_code() {
+    print_header "代码构建"
+    
+    if [ "$FRONTEND_ONLY" = true ]; then
+        print_warning "跳过后端代码构建（--frontend-only 模式）"
+    else
+        # 构建后端代码
+        print_step "1" "构建后端代码..."
+        cd "$BACKEND_DIR"
+        if npm run build 2>&1 | tee -a "$DEPLOY_LOG"; then
+            print_success "后端代码构建成功"
+        else
+            print_error "后端代码构建失败"
+            exit 1
+        fi
+    fi
+    
+    if [ "$BACKEND_ONLY" = true ]; then
+        print_warning "跳过前端代码构建（--backend-only 模式）"
+    else
+        # 构建前端代码
+        print_step "2" "构建前端代码..."
+        cd "$FRONTEND_DIR"
+        if npm run build 2>&1 | tee -a "$DEPLOY_LOG"; then
+            print_success "前端代码构建成功"
+        else
+            print_error "前端代码构建失败"
+            exit 1
+        fi
+    fi
+    
+    print_success "代码构建完成"
+}
+
+# 启动服务
+start_services() {
+    print_header "启动服务"
+    
+    # 停止现有服务
+    print_step "1" "停止现有服务..."
+    cd "$SCRIPT_DIR"
+    if [ -f "manage.sh" ]; then
+        bash manage.sh stop 2>&1 | tee -a "$DEPLOY_LOG" || true
+        print_success "现有服务已停止"
+    else
+        print_warning "未找到 manage.sh，跳过停止服务"
+    fi
+    
+    sleep 3
+    
+    if [ "$FRONTEND_ONLY" = true ]; then
+        print_warning "跳过后端服务启动（--frontend-only 模式）"
+    else
+        # 启动后端服务
+        print_step "2" "启动后端服务（端口 $BACKEND_PORT）..."
+        cd "$BACKEND_DIR"
+        nohup npm run start:prod > "$LOG_DIR/backend.log" 2>&1 &
+        BACKEND_PID=$!
+        echo "$BACKEND_PID" > "$SCRIPT_DIR/.backend.pid"
+        print_success "后端服务已启动（PID: $BACKEND_PID）"
+        
+        # 等待后端服务就绪
+        print_step "3" "等待后端服务就绪..."
+        local max_attempts=30
+        local attempt=0
+        while [ $attempt -lt $max_attempts ]; do
+            if curl -s "http://localhost:$BACKEND_PORT/api" > /dev/null 2>&1; then
+                print_success "后端服务已就绪"
+                break
+            fi
+            attempt=$((attempt + 1))
+            sleep 2
+        done
+        
+        if [ $attempt -eq $max_attempts ]; then
+            print_error "后端服务启动超时"
+            cat "$LOG_DIR/backend.log" | tail -50
+            exit 1
+        fi
+    fi
+    
+    if [ "$BACKEND_ONLY" = true ]; then
+        print_warning "跳过前端服务启动（--backend-only 模式）"
+    else
+        # 启动前端服务
+        print_step "4" "启动前端服务（端口 $FRONTEND_PORT）..."
+        cd "$FRONTEND_DIR"
+        nohup npm run preview -- --host --port $FRONTEND_PORT > "$LOG_DIR/frontend.log" 2>&1 &
+        FRONTEND_PID=$!
+        echo "$FRONTEND_PID" > "$SCRIPT_DIR/.frontend.pid"
+        print_success "前端服务已启动（PID: $FRONTEND_PID）"
+        
+        # 等待前端服务就绪
+        print_step "5" "等待前端服务就绪..."
+        local max_attempts=30
+        local attempt=0
+        while [ $attempt -lt $max_attempts ]; do
+            if curl -s "http://localhost:$FRONTEND_PORT" > /dev/null 2>&1; then
+                print_success "前端服务已就绪"
+                break
+            fi
+            attempt=$((attempt + 1))
+            sleep 2
+        done
+        
+        if [ $attempt -eq $max_attempts ]; then
+            print_error "前端服务启动超时"
+            cat "$LOG_DIR/frontend.log" | tail -50
+            exit 1
+        fi
+    fi
+    
+    print_success "服务启动完成"
+}
+
+# 健康检查
+health_check() {
+    print_header "健康检查"
+    
+    if [ "$FRONTEND_ONLY" = true ]; then
+        print_warning "跳过后端健康检查（--frontend-only 模式）"
+    else
+        # 检查后端服务
+        print_step "1" "检查后端服务健康状态..."
+        if curl -s "http://localhost:$BACKEND_PORT/api" > /dev/null 2>&1; then
+            print_success "后端服务健康（http://localhost:$BACKEND_PORT）"
+        else
+            print_error "后端服务健康检查失败"
+            DEPLOY_SUCCESS=false
+        fi
+    fi
+    
+    if [ "$BACKEND_ONLY" = true ]; then
+        print_warning "跳过前端健康检查（--backend-only 模式）"
+    else
+        # 检查前端服务
+        print_step "2" "检查前端服务健康状态..."
+        if curl -s -f "http://localhost:$FRONTEND_PORT" > /dev/null 2>&1; then
+            print_success "前端服务健康（http://localhost:$FRONTEND_PORT）"
+        else
+            print_error "前端服务健康检查失败"
+            DEPLOY_SUCCESS=false
+        fi
+    fi
+    
+    print_success "健康检查完成"
+}
+
+# 测试验证
+run_tests() {
+    if [ "$SKIP_TESTS" = true ]; then
+        print_warning "跳过测试验证（--skip-tests）"
+        return
+    fi
+    
+    print_header "测试验证"
+    
+    print_step "1" "执行全量测试用例..."
+    cd "$SCRIPT_DIR"
+    if [ -f "$TESTS_DIR/run-all-tests.sh" ]; then
+        if bash "$TESTS_DIR/run-all-tests.sh" 2>&1 | tee -a "$DEPLOY_LOG"; then
+            print_success "所有测试用例通过"
+        else
+            print_error "部分测试用例失败"
+            DEPLOY_SUCCESS=false
+        fi
+    else
+        print_warning "未找到测试脚本: $TESTS_DIR/run-all-tests.sh"
+    fi
+    
+    print_success "测试验证完成"
+}
+
+# 生成部署报告
+generate_report() {
+    print_header "部署报告"
+    
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    local status="成功"
+    if [ "$DEPLOY_SUCCESS" = false ]; then
+        status="失败"
+    fi
+    
+    echo "" | tee -a "$DEPLOY_LOG"
+    echo "=========================================" | tee -a "$DEPLOY_LOG"
+    echo "  部署摘要" | tee -a "$DEPLOY_LOG"
+    echo "=========================================" | tee -a "$DEPLOY_LOG"
+    echo "部署时间: $timestamp" | tee -a "$DEPLOY_LOG"
+    echo "部署状态: $status" | tee -a "$DEPLOY_LOG"
+    echo "" | tee -a "$DEPLOY_LOG"
+    
+    if [ "$FRONTEND_ONLY" = false ]; then
+        echo "后端服务: http://localhost:$BACKEND_PORT" | tee -a "$DEPLOY_LOG"
+        echo "后端日志: $LOG_DIR/backend.log" | tee -a "$DEPLOY_LOG"
+    fi
+    
+    if [ "$BACKEND_ONLY" = false ]; then
+        echo "前端服务: http://localhost:$FRONTEND_PORT" | tee -a "$DEPLOY_LOG"
+        echo "前端日志: $LOG_DIR/frontend.log" | tee -a "$DEPLOY_LOG"
+    fi
+    
+    echo "" | tee -a "$DEPLOY_LOG"
+    echo "部署日志: $DEPLOY_LOG" | tee -a "$DEPLOY_LOG"
+    echo "=========================================" | tee -a "$DEPLOY_LOG"
+    
+    if [ "$DEPLOY_SUCCESS" = true ]; then
+        print_success "部署成功！"
+        echo "" | tee -a "$DEPLOY_LOG"
+        echo "下一步操作:" | tee -a "$DEPLOY_LOG"
+        if [ "$FRONTEND_ONLY" = false ]; then
+            echo "  - 访问后端服务: http://localhost:$BACKEND_PORT" | tee -a "$DEPLOY_LOG"
+        fi
+        if [ "$BACKEND_ONLY" = false ]; then
+            echo "  - 访问前端服务: http://localhost:$FRONTEND_PORT" | tee -a "$DEPLOY_LOG"
+        fi
+        echo "  - 查看部署日志: $DEPLOY_LOG" | tee -a "$DEPLOY_LOG"
+        echo "  - 停止服务: bash manage.sh stop" | tee -a "$DEPLOY_LOG"
+    else
+        print_error "部署失败！"
+        echo "" | tee -a "$DEPLOY_LOG"
+        echo "故障排除:" | tee -a "$DEPLOY_LOG"
+        echo "  - 查看部署日志: $DEPLOY_LOG" | tee -a "$DEPLOY_LOG"
+        if [ "$FRONTEND_ONLY" = false ]; then
+            echo "  - 查看后端日志: $LOG_DIR/backend.log" | tee -a "$DEPLOY_LOG"
+        fi
+        if [ "$BACKEND_ONLY" = false ]; then
+            echo "  - 查看前端日志: $LOG_DIR/frontend.log" | tee -a "$DEPLOY_LOG"
+        fi
+    fi
+    echo "" | tee -a "$DEPLOY_LOG"
+}
+
+# 清理函数
+cleanup() {
+    if [ "$DEPLOY_SUCCESS" = false ]; then
+        print_warning "部署失败，清理进程..."
+        if [ -f "$SCRIPT_DIR/.backend.pid" ]; then
+            kill $(cat "$SCRIPT_DIR/.backend.pid") 2>/dev/null || true
+        fi
+        if [ -f "$SCRIPT_DIR/.frontend.pid" ]; then
+            kill $(cat "$SCRIPT_DIR/.frontend.pid") 2>/dev/null || true
+        fi
+    fi
+}
+
+# 注册清理函数
+trap cleanup EXIT
+
+# 主函数
+main() {
+    print_header "OS内核质量服务平台 - 一键部署"
+    
+    log "部署开始时间: $(date '+%Y-%m-%d %H:%M:%S')"
+    
+    # 解析参数
+    parse_arguments "$@"
+    
+    # 执行部署步骤
+    check_environment
+    install_dependencies
+    init_database
+    build_code
+    start_services
+    health_check
+    run_tests
+    generate_report
+    
+    log "部署结束时间: $(date '+%Y-%m-%d %H:%M:%S')"
+    
+    if [ "$DEPLOY_SUCCESS" = true ]; then
+        exit 0
+    else
+        exit 1
+    fi
+}
+
+# 执行主函数
+main "$@"

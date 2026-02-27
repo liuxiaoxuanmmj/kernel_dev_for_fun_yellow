@@ -91,20 +91,20 @@ function ReviewsPage() {
   const columns = [
     {
       title: 'MR',
-      dataIndex: 'MRRecord',
-      key: 'MRRecord',
+      dataIndex: 'mrRecord',
+      key: 'mrRecord',
       render: (mr: MR) => mr ? `MR-${mr.id.slice(-6)}` : '-',
     },
     {
       title: '分支',
-      dataIndex: 'ReviewBranch',
-      key: 'ReviewBranch',
+      dataIndex: 'branch',
+      key: 'branch',
       render: (branch: Branch) => branch?.name || '-',
     },
     {
       title: '评审人',
-      dataIndex: 'User',
-      key: 'User',
+      dataIndex: 'reviewer',
+      key: 'reviewer',
       render: (user: any) => user?.username || '-',
     },
     {
@@ -203,9 +203,9 @@ function ReviewsPage() {
       <Modal title="评审详情" open={detailVisible} onCancel={() => setDetailVisible(false)} footer={null} width={600}>
         {viewingReview && (
           <div>
-            <p><strong>MR：</strong>{viewingReview.MRRecord ? `MR-${viewingReview.MRRecord.id.slice(-6)}` : '-'}</p>
-            <p><strong>分支：</strong>{viewingReview.ReviewBranch?.name || '-'}</p>
-            <p><strong>评审人：</strong>{viewingReview.User?.username || '-'}</p>
+            <p><strong>MR：</strong>{viewingReview.mrRecord ? `MR-${viewingReview.mrRecord.id.slice(-6)}` : '-'}</p>
+            <p><strong>分支：</strong>{viewingReview.branch?.name || '-'}</p>
+            <p><strong>评审人：</strong>{viewingReview.reviewer?.username || '-'}</p>
             <p><strong>状态：</strong><Tag color={getStatusColor(viewingReview.status)}>{formatReviewStatus(viewingReview.status)}</Tag></p>
             <p><strong>评审意见：</strong>{viewingReview.content || '-'}</p>
             <p><strong>评审时间：</strong>{formatDate(viewingReview.reviewTime)}</p>

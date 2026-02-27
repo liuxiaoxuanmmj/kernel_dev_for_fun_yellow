@@ -10,7 +10,7 @@ export type BuildStatus = 'PENDING' | 'BUILDING' | 'SUCCESS' | 'FAILED'
 
 export type ImpactFactor = 'POWER' | 'PERFORMANCE' | 'SECURITY'
 
-export type ProblemType = 'PENETRATION' | 'STSTABILITY' | 'PERFORMANCE' | 'CONSISTENCY'
+export type ProblemType = 'PENETRATION' | 'STABILITY' | 'PERFORMANCE' | 'CONSISTENCY'
 
 export type ReviewStatus = 'PENDING' | 'APPROVED_WITH_MOUSE' | 'APPROVED_AND_RELEASED' | 'REJECTED' | 'ARCHIVED'
 
