@@ -26,9 +26,36 @@ OS内核质量服务平台，提供OS内核业务流程IT化、代码评审、�
 ```
 kernel_dev_for_fun/
 ├── backend/          # 后端代码
+│   ├── src/          # 后端源代码
+│   │   ├── auth/     # 认证模块
+│   │   ├── users/    # 用户模块
+│   │   ├── projects/ # 项目模块
+│   │   ├── branches/ # 分支模块
+│   │   ├── mr/       # MR模块
+│   │   ├── reviews/  # 评审模块
+│   │   ├── approvals/ # 审批模块
+│   │   ├── builds/   # 构建模块
+│   │   ├── tests/    # 测试模块
+│   │   ├── redis/    # Redis模块
+│   │   ├── prisma/   # Prisma模块
+│   │   └── common/   # 公共模块
+│   ├── prisma/       # Prisma配置
+│   ├── generated/    # 生成的文件
+│   └── dist/         # 构建输出
 ├── frontend/         # 前端代码
+│   ├── src/          # 前端源代码
+│   │   ├── components/ # 通用组件
+│   │   ├── pages/     # 页面组件
+│   │   └── contexts/  # React Context
+│   ├── public/       # 静态资源
+│   └── dist/         # 构建输出
 ├── docs/            # 项目文档
+│   ├── PROJECT_STRUCTURE.md
+│   ├── ARCHITECTURE.md
+│   ├── API.md
+│   └── DEPLOYMENT.md
 ├── test/            # 测试脚本
+├── scripts/         # 辅助脚本
 └── package.json     # 根目录配置
 ```
 
@@ -95,6 +122,83 @@ npm run dev:frontend  # 前端运行在 http://localhost:3001
 - [部署文档](docs/DEPLOYMENT.md)
 - [开发计划](DEVELOPMENT_PLAN.md)
 
+## 部署
+
+### 环境要求
+
+- Node.js 18+
+- PostgreSQL 13+
+- Redis 6+
+
+### 部署步骤
+
+1. **克隆代码**
+
+```bash
+git clone <repository-url>
+cd kernel_dev_for_fun
+```
+
+2. **安装依赖**
+
+```bash
+# 安装后端依赖
+cd backend
+npm install
+
+# 安装前端依赖
+cd ../frontend
+npm install
+```
+
+3. **配置环境变量**
+
+```bash
+# 配置后端环境变量
+cd ../backend
+cp env.example .env
+# 编辑 .env 文件，配置数据库连接等信息
+
+# 配置前端环境变量
+cd ../frontend
+cp .env.example .env
+# 编辑 .env 文件，配置API地址等信息
+```
+
+4. **构建项目**
+
+```bash
+# 构建后端
+cd ../backend
+npm run build
+
+# 构建前端
+cd ../frontend
+npm run build
+```
+
+5. **初始化数据库**
+
+```bash
+cd ../backend
+npx prisma generate
+npx prisma migrate deploy
+npx prisma db seed
+```
+
+6. **启动服务**
+
+```bash
+# 启动后端服务
+cd backend
+npm run start:prod
+
+# 启动前端服务（可使用nginx等反向代理）
+# 将前端构建产物部署到web服务器
+```
+
+详细的部署说明请参考 [部署文档](docs/DEPLOYMENT.md)
+
 ## 开发脚本
 
 ```bash
@@ -116,13 +220,35 @@ npm run test:frontend   # 运行前端测试
 
 ## 测试
 
-测试用例目录 tests, 测试结果目录 tests/results
-运行测试脚本：
+### 测试目录结构
+
+- `tests/` - 测试脚本和配置
+- `backend/src/**/*.spec.ts` - 后端单元测试
+- `frontend/src/**/*.test.tsx` - 前端单元测试
+
+### 运行测试
 
 ```bash
+# 运行所有测试
+npm run test
+
+# 运行后端测试
+npm run test:backend
+
+# 运行前端测试
+npm run test:frontend
+
+# 运行测试并生成覆盖率报告
+npm run test:backend -- --coverage
+npm run test:frontend -- --coverage
+
 # 检查测试用户一键式运行测试用例
 ./tests/run-all-tests.sh auth
 ```
+
+### 测试结果
+
+测试结果目录：`tests/results`
 
 详细说明请参考 [backend/test/README.md](backend/test/README.md)
 ## 贡献
