@@ -7,14 +7,45 @@ import { ROLE_OPTIONS, getRoleLabel, getRoleColor } from '../utils/roleMapping'
 
 function UsersPage() {
   const [users, setUsers] = useState<User[]>([])
+  const [filteredUsers, setFilteredUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
   const [editingUser, setEditingUser] = useState<User | null>(null)
   const [form] = Form.useForm()
+  const [filters, setFilters] = useState({
+    id: '',
+    username: '',
+    role: ''
+  })
 
   useEffect(() => {
     fetchUsers()
   }, [])
+
+  useEffect(() => {
+    // 应用筛选逻辑
+    let filtered = users
+    
+    if (filters.id) {
+      filtered = filtered.filter(user => 
+        user.id.toLowerCase().includes(filters.id.toLowerCase())
+      )
+    }
+    
+    if (filters.username) {
+      filtered = filtered.filter(user => 
+        user.username.toLowerCase().includes(filters.username.toLowerCase())
+      )
+    }
+    
+    if (filters.role) {
+      filtered = filtered.filter(user => 
+        user.role === filters.role
+      )
+    }
+    
+    setFilteredUsers(filtered)
+  }, [users, filters])
 
   const fetchUsers = async () => {
     try {
@@ -79,11 +110,91 @@ function UsersPage() {
       title: '工号',
       dataIndex: 'id',
       key: 'id',
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Input
+            placeholder="搜索工号"
+            value={selectedKeys[0]}
+            onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
+            onPressEnter={() => {
+              confirm()
+              setFilters({...filters, id: selectedKeys[0] || ''})
+            }}
+            style={{ marginBottom: 8, display: 'block' }}
+          />
+          <Space>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm()
+                setFilters({...filters, id: selectedKeys[0] || ''})
+              }}
+              icon={<span>🔍</span>}
+              size="small"
+              style={{ width: 90 }}
+            >
+              搜索
+            </Button>
+            <Button
+              onClick={() => {
+                clearFilters()
+                setFilters({...filters, id: ''})
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+          </Space>
+        </div>
+      ),
+      filterIcon: (filtered: boolean) => <span style={{ color: filtered ? '#1890ff' : undefined }}>🔍</span>,
+      onFilter: (value: string, record: User) => record.id.toLowerCase().includes(value.toLowerCase()),
     },
     {
       title: '用户名',
       dataIndex: 'username',
       key: 'username',
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Input
+            placeholder="搜索用户名"
+            value={selectedKeys[0]}
+            onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
+            onPressEnter={() => {
+              confirm()
+              setFilters({...filters, username: selectedKeys[0] || ''})
+            }}
+            style={{ marginBottom: 8, display: 'block' }}
+          />
+          <Space>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm()
+                setFilters({...filters, username: selectedKeys[0] || ''})
+              }}
+              icon={<span>🔍</span>}
+              size="small"
+              style={{ width: 90 }}
+            >
+              搜索
+            </Button>
+            <Button
+              onClick={() => {
+                clearFilters()
+                setFilters({...filters, username: ''})
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+          </Space>
+        </div>
+      ),
+      filterIcon: (filtered: boolean) => <span style={{ color: filtered ? '#1890ff' : undefined }}>🔍</span>,
+      onFilter: (value: string, record: User) => record.username.toLowerCase().includes(value.toLowerCase()),
     },
     {
       title: '邮箱',
@@ -94,6 +205,11 @@ function UsersPage() {
       title: '角色',
       dataIndex: 'role',
       key: 'role',
+      filters: ROLE_OPTIONS.map(role => ({
+        text: role.label,
+        value: role.value,
+      })),
+      onFilter: (value: string, record: User) => record.role === value,
       render: (role: string) => {
         return <Tag color={getRoleColor(role as any)}>{getRoleLabel(role as any)}</Tag>
       },
@@ -140,7 +256,7 @@ function UsersPage() {
       </div>
       <Table
         columns={columns}
-        dataSource={users}
+        dataSource={filteredUsers}
         rowKey="id"
         loading={loading}
         pagination={{
