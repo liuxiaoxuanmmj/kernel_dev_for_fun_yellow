@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm } from 'antd'
+import { Table, Button, Modal, Form, Input, message, Space, Tag, Popconfirm } from 'antd'
 import { CheckOutlined, CloseOutlined, EyeOutlined } from '@ant-design/icons'
 import { approvalsService } from '../services/approvals.service'
 import { mrService } from '../services/mr.service'
@@ -28,14 +28,8 @@ function ApprovalsPage() {
     try {
       setLoading(true)
       const data = await approvalsService.getAll()
-      let filtered = data
-      if (filterMR) {
-        filtered = filtered.filter(a => a.mrRecordId === filterMR)
-      }
-      if (filterStatus) {
-        filtered = filtered.filter(a => a.status === filterStatus)
-      }
-      setApprovals(filtered)
+      console.log('审批数据:', data) // 调试：查看完整的审批数据结构
+      setApprovals(data)
     } catch (error) {
       message.error('获取审批列表失败')
     } finally {
@@ -53,6 +47,7 @@ function ApprovalsPage() {
   }
 
   const handleView = (approval: Approval) => {
+    console.log('查看审批详情:', approval) // 调试：查看单个审批数据
     setViewingApproval(approval)
     setDetailVisible(true)
   }
@@ -92,13 +87,25 @@ function ApprovalsPage() {
       title: 'MR',
       dataIndex: 'MRRecord',
       key: 'MRRecord',
-      render: (mr: MR) => mr ? `MR-${mr.id.slice(-6)}` : '-',
+      render: (mr: MR) => {
+        console.log('MR数据:', mr) // 调试：查看MR数据
+        return mr ? `MR-${mr.id.slice(-6)}` : '-'
+      },
     },
     {
       title: '审批人',
       dataIndex: 'User',
       key: 'User',
-      render: (user: any) => user?.username || '-',
+      render: (user: any) => {
+        console.log('审批人数据:', user) // 调试：查看审批人数据
+        if (!user) {
+          console.log('审批人为null，使用approverId作为备选')
+          // 如果User为null，尝试从当前审批记录中获取approverId
+          const currentApproval = approvals.find(a => a.User === user)
+          return currentApproval?.approverId || '-'
+        }
+        return user?.username || user?.id || '-'
+      },
     },
     {
       title: '状态',
@@ -187,7 +194,7 @@ function ApprovalsPage() {
         {viewingApproval && (
           <div>
             <p><strong>MR：</strong>{viewingApproval.MRRecord ? `MR-${viewingApproval.MRRecord.id.slice(-6)}` : '-'}</p>
-            <p><strong>审批人：</strong>{viewingApproval.User?.username || '-'}</p>
+            <p><strong>审批人：</strong>{viewingApproval.User ? viewingApproval.User.username : (viewingApproval.approverId || '-')}</p>
             <p><strong>状态：</strong><Tag color={getStatusColor(viewingApproval.status)}>{formatApprovalStatus(viewingApproval.status)}</Tag></p>
             <p><strong>审批意见：</strong>{viewingApproval.comments || '-'}</p>
             <p><strong>创建时间：</strong>{formatDate(viewingApproval.createdAt)}</p>
