@@ -3,13 +3,16 @@ import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconf
 import { CheckOutlined, CloseOutlined, EyeOutlined } from '@ant-design/icons'
 import { approvalsService } from '../services/approvals.service'
 import { mrService } from '../services/mr.service'
-import type { Approval, MR } from '../types'
+import { usersService } from '../services/users.service'
+import type { Approval, MR, User } from '../types'
 import { APPROVAL_STATUS_OPTIONS } from '../utils/constants'
 import { formatDate, getStatusColor, formatApprovalStatus } from '../utils/formatters'
 
 function ApprovalsPage() {
   const [approvals, setApprovals] = useState<Approval[]>([])
   const [mrs, setMRs] = useState<MR[]>([])
+  const [users, setUsers] = useState<User[]>([])
+  const [userMap, setUserMap] = useState<Record<string, User>>({})
   const [loading, setLoading] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
   const [detailVisible, setDetailVisible] = useState(false)
@@ -22,6 +25,7 @@ function ApprovalsPage() {
   useEffect(() => {
     fetchApprovals()
     fetchMRs()
+    fetchUsers() // 添加获取用户数据
   }, [])
 
   const fetchApprovals = async () => {
@@ -43,6 +47,23 @@ function ApprovalsPage() {
       setMRs(data)
     } catch (error) {
       message.error('获取MR列表失败')
+    }
+  }
+
+  const fetchUsers = async () => {
+    try {
+      const data = await usersService.getAll()
+      console.log('用户数据:', data) // 调试：查看用户数据
+      setUsers(data)
+      // 建立用户映射表
+      const map: Record<string, User> = {}
+      data.forEach(user => {
+        map[user.id] = user
+      })
+      setUserMap(map)
+      console.log('用户映射表:', map) // 调试：查看映射表
+    } catch (error) {
+      console.error('获取用户列表失败:', error)
     }
   }
 
@@ -97,22 +118,26 @@ function ApprovalsPage() {
       dataIndex: 'User',
       key: 'User',
       render: (user: any, record: Approval) => {
-        console.log('当前审批记录:', record) // 增强调试：查看完整记录
-        console.log('User数据:', user) // 调试：查看审批人数据
-        console.log('approverId:', record?.approverId) // 调试：查看approverId
+        const approverId = record?.approverId
+        let displayUser = user
         
-        if (!user) {
-          console.log('User为null，使用approverId作为备选:', record?.approverId)
-          // 如果User为null，使用审批记录中的approverId
-          return record?.approverId || '-'
+        // 如果User为null，尝试从用户映射中获取
+        if (!displayUser && approverId && userMap[approverId]) {
+          displayUser = userMap[approverId]
+          console.log(`从用户映射获取审批人: ${approverId} ->`, displayUser)
         }
         
-        // 显示格式：姓名(工号)
-        const username = user?.username || '未知'
-        const userId = user?.id || ''
-        const displayText = userId ? `${username}(${userId})` : username
-        console.log('显示文本:', displayText)
-        return displayText
+        if (displayUser) {
+          const username = displayUser.username || '未知'
+          const userId = displayUser.id || ''
+          const displayText = userId ? `${username}(${userId})` : username
+          console.log('显示文本:', displayText)
+          return displayText
+        }
+        
+        // 如果都没有，显示approverId
+        console.log('显示approverId:', approverId || '-')
+        return approverId || '-'
       },
     },
     {
@@ -202,7 +227,23 @@ function ApprovalsPage() {
         {viewingApproval && (
           <div>
             <p><strong>MR：</strong>{viewingApproval.MRRecord ? `MR-${viewingApproval.MRRecord.id.slice(-6)}` : '-'}</p>
-            <p><strong>审批人：</strong>{viewingApproval.User ? `${viewingApproval.User.username}(${viewingApproval.User.id})` : (viewingApproval.approverId || '-')}</p>
+            <p><strong>审批人：</strong>{(() => {
+              const user = viewingApproval?.User
+              const approverId = viewingApproval?.approverId
+              
+              if (user) {
+                return `${user.username}(${user.id})`
+              }
+              
+              // 如果User为null，尝试从用户映射中获取
+              if (approverId && userMap[approverId]) {
+                const mappedUser = userMap[approverId]
+                return `${mappedUser.username}(${mappedUser.id})`
+              }
+              
+              // 如果都没有，显示approverId
+              return approverId || '-'
+            })()}</p>
             <p><strong>状态：</strong><Tag color={getStatusColor(viewingApproval.status)}>{formatApprovalStatus(viewingApproval.status)}</Tag></p>
             <p><strong>审批意见：</strong>{viewingApproval.comments || '-'}</p>
             <p><strong>创建时间：</strong>{formatDate(viewingApproval.createdAt)}</p>
