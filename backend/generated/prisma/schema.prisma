@@ -131,6 +131,7 @@ model Project {
   description   String?         // 项目描述
   ownerId       String?         // 负责人ID
   createdAt     DateTime        @default(now()) // 创建时间
+  updatedAt     DateTime        @updatedAt // 更新时间
   MRRecord      MRRecord[]      // 关联的MR记录列表
   members       User[]          @relation("ProjectMembers") // 关联的项目成员列表
   owner         User?           @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull) // 关联负责人
