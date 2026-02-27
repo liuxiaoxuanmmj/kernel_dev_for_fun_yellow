@@ -97,16 +97,22 @@ function ApprovalsPage() {
       dataIndex: 'User',
       key: 'User',
       render: (user: any, record: Approval) => {
-        console.log('审批人数据:', user) // 调试：查看审批人数据
+        console.log('当前审批记录:', record) // 增强调试：查看完整记录
+        console.log('User数据:', user) // 调试：查看审批人数据
+        console.log('approverId:', record?.approverId) // 调试：查看approverId
+        
         if (!user) {
-          console.log('审批人为null，使用approverId作为备选')
+          console.log('User为null，使用approverId作为备选:', record?.approverId)
           // 如果User为null，使用审批记录中的approverId
           return record?.approverId || '-'
         }
+        
         // 显示格式：姓名(工号)
         const username = user?.username || '未知'
         const userId = user?.id || ''
-        return userId ? `${username}(${userId})` : username
+        const displayText = userId ? `${username}(${userId})` : username
+        console.log('显示文本:', displayText)
+        return displayText
       },
     },
     {
