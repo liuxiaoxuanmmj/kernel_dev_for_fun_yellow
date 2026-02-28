@@ -130,7 +130,7 @@ echo "- 后端API返回数据完整，包含所有必要字段"
 echo "- 前端应该能够正确展开并显示MR详情列表"
 echo "- 分页功能应该正常工作"
 echo ""
-echo "💡 提示：请在浏览器中访问 http://localhost:3007/projects 页面"
+echo "💡 提示：请在浏览器中访问 http://localhost:8080/projects 页面"
 echo "💡 找到项目 '$TARGET_PROJECT_NAME'，点击MR数量按钮验证展开功能"
 echo "💡 验证分页组件是否正常显示，以及MR详情是否正确展示"
 

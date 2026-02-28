@@ -306,10 +306,10 @@ function MRPage() {
         {viewingMR && (
           <div>
             <p><strong>MR编号：</strong>MR-{viewingMR.id}</p>
-            <p><strong>项目：</strong>{() => {
+            <p><strong>项目：</strong>{(() => {
               const project = projects.find(p => p.id === viewingMR.projectId)
               return project?.name || '-'  
-            }}()</p>
+            })()}</p>
             <p><strong>AR/DTS编号：</strong>{formatArOrDtsNumbers(viewingMR.arOrDtsNumbers)}</p>
             <p><strong>描述：</strong>{viewingMR.description}</p>
             <p><strong>MR URL：</strong><a href={viewingMR.mrUrl} target="_blank" rel="noopener noreferrer">{viewingMR.mrUrl}</a></p>
