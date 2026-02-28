@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import { STATUS_COLORS, ROLE_OPTIONS, BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, APPROVAL_STATUS_OPTIONS, BUILD_STATUS_OPTIONS, TEST_STATUS_OPTIONS, PROBLEM_TYPE_OPTIONS, IMPACT_FACTOR_OPTIONS } from './constants'
+import { STATUS_COLORS, ROLE_OPTIONS, BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, APPROVAL_STATUS_OPTIONS, BUILD_STATUS_OPTIONS, TEST_STATUS_OPTIONS } from './constants'
 
 export function formatDate(date: string | Date | undefined): string {
   if (!date) return '-'
@@ -62,21 +62,6 @@ export function formatBuildStatus(status: string): string {
 export function formatTestStatus(status: string): string {
   const option = TEST_STATUS_OPTIONS.find(opt => opt.value === status)
   return option?.label || formatStatus(status)
-}
-
-export function formatProblemType(type: string): string {
-  const option = PROBLEM_TYPE_OPTIONS.find(opt => opt.value === type)
-  return option?.label || type
-}
-
-export function formatImpactFactor(factor: string): string {
-  const option = IMPACT_FACTOR_OPTIONS.find(opt => opt.value === factor)
-  return option?.label || factor
-}
-
-export function formatImpactFactors(factors: string[]): string {
-  if (!factors || factors.length === 0) return '-'
-  return factors.map(formatImpactFactor).join(', ')
 }
 
 export function formatArOrDtsNumbers(numbers: string[]): string {

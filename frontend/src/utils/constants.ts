@@ -1,4 +1,4 @@
-import type { Role, BranchType, BranchStatus, ReviewStatus, ApprovalStatus, BuildStatus, TestStatus, ProblemType, ImpactFactor } from '../types'
+import type { Role, BranchType, BranchStatus, ReviewStatus, ApprovalStatus, BuildStatus, TestStatus } from '../types'
 
 export const ROLE_OPTIONS: { label: string; value: Role }[] = [
   { label: '项目经理 (PL)', value: 'PL' },
@@ -51,18 +51,9 @@ export const TEST_STATUS_OPTIONS: { label: string; value: TestStatus }[] = [
   { label: '测试失败', value: 'FAILED' },
 ]
 
-export const PROBLEM_TYPE_OPTIONS: { label: string; value: ProblemType }[] = [
-  { label: '渗透测试', value: 'PENETRATION' },
-  { label: '稳定性', value: 'STABILITY' },
-  { label: '性能', value: 'PERFORMANCE' },
-  { label: '一致性', value: 'CONSISTENCY' },
-]
 
-export const IMPACT_FACTOR_OPTIONS: { label: string; value: ImpactFactor }[] = [
-  { label: '功耗', value: 'POWER' },
-  { label: '性能', value: 'PERFORMANCE' },
-  { label: '安全性', value: 'SECURITY' },
-]
+
+
 
 export const STATUS_COLORS: Record<string, string> = {
   PENDING: 'blue',

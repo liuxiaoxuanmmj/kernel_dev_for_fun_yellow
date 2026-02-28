@@ -1,15 +1,18 @@
 import { useState, useEffect } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Checkbox } from 'antd'
+import { useAuth } from '../contexts/AuthContext'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Checkbox, Radio, Row, Col } from 'antd'
 import { PlusOutlined, DeleteOutlined, EyeOutlined, LinkOutlined } from '@ant-design/icons'
-import { mrService } from '../services/mr.service'
+import { mrService, mrTypeService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
-import type { MR, Project } from '../types'
-import { BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, PROBLEM_TYPE_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
-import { formatDate, formatDateOnly, getStatusColor, formatBranchType, formatProblemType, formatImpactFactors, formatArOrDtsNumbers } from '../utils/formatters'
+import type { MR, Project, MRType, BranchType, ProblemTypeOption } from '../types'
+import { BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS } from '../utils/constants'
+import { formatDate, formatDateOnly, getStatusColor, formatBranchType, formatArOrDtsNumbers } from '../utils/formatters'
 
 function MRPage() {
+  const { user } = useAuth()
   const [mrs, setMRs] = useState<MR[]>([])
   const [projects, setProjects] = useState<Project[]>([])
+  const [mrTypes, setMrTypes] = useState<MRType[]>([])
   const [loading, setLoading] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
   const [detailVisible, setDetailVisible] = useState(false)
@@ -21,6 +24,7 @@ function MRPage() {
   useEffect(() => {
     fetchMRs()
     fetchProjects()
+    fetchMRTypes()
   }, [])
 
   const fetchMRs = async () => {
@@ -51,6 +55,15 @@ function MRPage() {
     }
   }
 
+  const fetchMRTypes = async () => {
+    try {
+      const data = await mrTypeService.getAll()
+      setMrTypes(data)
+    } catch (error) {
+      message.error('获取MR类型列表失败')
+    }
+  }
+
   const handleAdd = () => {
     (form as any).resetFields()
     setModalVisible(true)
@@ -76,8 +89,9 @@ function MRPage() {
       const submitData = {
         ...values,
         arOrDtsNumbers: values.arOrDtsNumbers?.split(',').map((s: string) => s.trim()).filter((s: string) => s) || [],
+        branchType: values.branchType || [],
         mrType: values.mrType || [],
-        impactFactors: values.impactFactors || [],
+        createdBy: user?.id,
       }
       await mrService.create(submitData)
       message.success('创建成功')
@@ -93,13 +107,16 @@ function MRPage() {
       title: 'MR编号',
       dataIndex: 'id',
       key: 'id',
-      render: (id: string) => `MR-${id.slice(-6)}`,
+      render: (id: string) => `MR-${id}`,
     },
     {
       title: '项目',
-      dataIndex: 'project',
-      key: 'project',
-      render: (project: Project) => project?.name || '-',
+      dataIndex: 'projectId',
+      key: 'projectId',
+      render: (projectId: string) => {
+        const project = projects.find(p => p.id === projectId)
+        return project?.name || '-'
+      },
     },
     {
       title: '描述',
@@ -108,16 +125,28 @@ function MRPage() {
       ellipsis: true,
     },
     {
-      title: 'MR类型',
-      dataIndex: 'mrType',
-      key: 'mrType',
+      title: '分支类型',
+      dataIndex: 'branchType',
+      key: 'branchType',
       render: (types: string[]) => types?.map(t => <Tag key={t} color="blue">{formatBranchType(t)}</Tag>) || '-',
+    },
+    {
+      title: 'MR类型',
+      dataIndex: 'mrTypes',
+      key: 'mrTypes',
+      render: (types: any[]) => types?.map(t => <Tag key={t.mrType.id} color="green">{t.mrType.name}</Tag>) || '-',
     },
     {
       title: '问题类型',
       dataIndex: 'problemType',
       key: 'problemType',
-      render: (type: string) => <Tag color="orange">{formatProblemType(type)}</Tag>,
+      render: (type: string) => <Tag color="orange">{type || '-'}</Tag>,
+    },
+    {
+      title: '是否渗透问题',
+      dataIndex: 'isPenetrationProblem',
+      key: 'isPenetrationProblem',
+      render: (isPenetration: boolean) => <Tag color={isPenetration ? 'red' : 'green'}>{isPenetration ? '是' : '否'}</Tag>,
     },
     {
       title: '状态',
@@ -134,8 +163,9 @@ function MRPage() {
     {
       title: '操作',
       key: 'action',
+      width: 200,
       render: (_: any, record: MR) => (
-        <Space>
+        <Space size="small">
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
             查看
           </Button>
@@ -182,46 +212,88 @@ function MRPage() {
           showSizeChanger: true,
           showTotal: (total) => `共 ${total} 条`,
         }}
+        scroll={{
+          x: 1200,
+          y: 600,
+        }}
       />
       <Modal title="新增MR" open={modalVisible} onCancel={() => setModalVisible(false)} footer={null} width={800}>
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
-          <Form.Item label="项目" name="projectId" rules={[{ required: true, message: '请选择项目' }]}>
-            <Select placeholder="请选择项目">
-              {projects.map(p => (
-                <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>
-              ))}
-            </Select>
-          </Form.Item>
-          <Form.Item label="AR/DTS编号" name="arOrDtsNumbers" rules={[{ required: true, message: '请输入AR/DTS编号' }]}>
-            <Input placeholder="请输入AR/DTS编号，多个用逗号分隔" />
-          </Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item label="项目" name="projectId" rules={[{ required: true, message: '请选择项目' }]}>
+                <Select placeholder="请选择项目">
+                  {projects.map(p => (
+                    <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="AR/DTS编号" name="arOrDtsNumbers">
+                <Input placeholder="请输入AR/DTS编号，用英文逗号分割" />
+              </Form.Item>
+            </Col>
+          </Row>
           <Form.Item label="描述" name="description" rules={[{ required: true, message: '请输入描述' }]}>
             <Input.TextArea placeholder="请输入MR描述" rows={3} />
           </Form.Item>
           <Form.Item label="MR URL" name="mrUrl" rules={[{ required: true, message: '请输入MR URL' }]}>
-            <Input placeholder="请输入MR URL" />
+            <Input placeholder="请输入带change_id的MR链接" />
           </Form.Item>
-          <Form.Item label="MR类型" name="mrType">
-            <Checkbox.Group options={BRANCH_TYPE_OPTIONS.map(opt => ({ label: opt.label, value: opt.value }))} />
-          </Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item label="分支类型" name="branchType" rules={[{ required: true, message: '请选择分支类型' }]}>
+                <Checkbox.Group options={BRANCH_TYPE_OPTIONS.map(opt => ({ label: opt.label, value: opt.value }))} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="MR类型" name="mrType" rules={[{ required: true, message: '请选择MR类型' }]}>
+                <Select placeholder="请选择MR类型" mode="multiple">
+                  {mrTypes.map(type => (
+                    <Select.Option key={type.id} value={type.id}>{type.name}</Select.Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
           <Form.Item label="自测结果" name="selfTestResult" rules={[{ required: true, message: '请输入自测结果' }]}>
             <Input.TextArea placeholder="请输入自测结果" rows={2} />
           </Form.Item>
-          <Form.Item label="问题类型" name="problemType" rules={[{ required: true, message: '请选择问题类型' }]}>
-            <Select placeholder="请选择问题类型">
-              {PROBLEM_TYPE_OPTIONS.map(opt => (
-                <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-              ))}
-            </Select>
-          </Form.Item>
-          <Form.Item label="影响因素" name="impactFactors">
-            <Checkbox.Group options={IMPACT_FACTOR_OPTIONS.map(opt => ({ label: opt.label, value: opt.value }))} />
-          </Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item label="问题类型" name="problemType">
+                <Select placeholder="请选择问题类型">
+                  <Select.Option value="2Cbeta">2Cbeta</Select.Option>
+                  <Select.Option value="weekly必解">weekly必解</Select.Option>
+                  <Select.Option value="主干">主干</Select.Option>
+                  <Select.Option value="其他">其他</Select.Option>
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="是否渗透问题" name="isPenetrationProblem" rules={[{ required: true, message: '请选择是否渗透问题' }]}>
+                <Radio.Group>
+                  <Radio value={true}>是</Radio>
+                  <Radio value={false}>否</Radio>
+                </Radio.Group>
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item label="性能影响" name="performanceImpact">
+                <Input.TextArea placeholder="请输入性能影响" rows={2} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="功耗影响" name="powerImpact">
+                <Input.TextArea placeholder="请输入功耗影响" rows={2} />
+              </Form.Item>
+            </Col>
+          </Row>
           <Form.Item label="计划评审日期" name="plannedReviewDate">
             <DatePicker style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item label="评审类型" name="reviewType" rules={[{ required: true, message: '请输入评审类型' }]}>
-            <Input placeholder="请输入评审类型" />
           </Form.Item>
           <Form.Item>
             <Button type="primary" htmlType="submit" block loading={loading}>
@@ -233,17 +305,22 @@ function MRPage() {
       <Modal title="MR详情" open={detailVisible} onCancel={() => setDetailVisible(false)} footer={null} width={800}>
         {viewingMR && (
           <div>
-            <p><strong>MR编号：</strong>MR-{viewingMR.id.slice(-6)}</p>
-            <p><strong>项目：</strong>{viewingMR.project?.name || '-'}</p>
+            <p><strong>MR编号：</strong>MR-{viewingMR.id}</p>
+            <p><strong>项目：</strong>{() => {
+              const project = projects.find(p => p.id === viewingMR.projectId)
+              return project?.name || '-'  
+            }}()</p>
             <p><strong>AR/DTS编号：</strong>{formatArOrDtsNumbers(viewingMR.arOrDtsNumbers)}</p>
             <p><strong>描述：</strong>{viewingMR.description}</p>
             <p><strong>MR URL：</strong><a href={viewingMR.mrUrl} target="_blank" rel="noopener noreferrer">{viewingMR.mrUrl}</a></p>
-            <p><strong>MR类型：</strong>{viewingMR.mrType?.map(t => formatBranchType(t)).join(', ') || '-'}</p>
+            <p><strong>分支类型：</strong>{viewingMR.branchType?.map(t => formatBranchType(t)).join(', ') || '-'}</p>
+            <p><strong>MR类型：</strong>{viewingMR.mrTypes?.map(t => t.mrType.name).join(', ') || '-'}</p>
             <p><strong>自测结果：</strong>{viewingMR.selfTestResult}</p>
-            <p><strong>问题类型：</strong>{formatProblemType(viewingMR.problemType)}</p>
-            <p><strong>影响因素：</strong>{formatImpactFactors(viewingMR.impactFactors)}</p>
+            <p><strong>问题类型：</strong>{viewingMR.problemType || '-'}</p>
+            <p><strong>是否渗透问题：</strong>{viewingMR.isPenetrationProblem ? '是' : '否'}</p>
+            <p><strong>性能影响：</strong>{viewingMR.performanceImpact || '-'}</p>
+            <p><strong>功耗影响：</strong>{viewingMR.powerImpact || '-'}</p>
             <p><strong>计划评审日期：</strong>{formatDateOnly(viewingMR.plannedReviewDate)}</p>
-            <p><strong>评审类型：</strong>{viewingMR.reviewType}</p>
             <p><strong>状态：</strong><Tag color={getStatusColor(viewingMR.reviewStatus)}>{viewingMR.reviewStatus}</Tag></p>
             <p><strong>创建时间：</strong>{formatDate(viewingMR.createdAt)}</p>
           </div>

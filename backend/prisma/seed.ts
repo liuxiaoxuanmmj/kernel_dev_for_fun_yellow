@@ -1,5 +1,5 @@
-import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
-import { Role, BranchType, BranchStatus, ApprovalStatus, BuildStatus, ImpactFactor, ProblemType, ReviewStatus, TestStatus } from '../generated/prisma';
+import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog, MRType } from '../generated/prisma';
+import { Role, BranchType, BranchStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -214,10 +214,27 @@ async function main() {
   }
   console.log(`✓ 已生成 ${branches.length} 条分支数据`);
 
-  // 6. 创建MR记录数据 (50条)
+  // 6. 创建MR类型数据
+  console.log('📝 生成MR类型数据...');
+  const mrTypes: MRType[] = [];
+  const mrTypeNames = ['bugfix', 'dfx', 'feature', '功能补齐', '其他'];
+  
+  for (const name of mrTypeNames) {
+    const mrType = await prisma.mRType.upsert({
+      where: { name },
+      update: {},
+      create: {
+        name,
+      },
+    });
+    mrTypes.push(mrType);
+  }
+  console.log(`✓ 已生成 ${mrTypes.length} 条MR类型数据`);
+
+  // 7. 创建MR记录数据 (50条)
   console.log('📝 生成MR记录数据...');
   const mrRecords: MRRecord[] = [];
-  const problemTypes = Object.values(ProblemType);
+  const problemTypeOptions = ['2Cbeta', 'weekly必解', '主干', '其他'];
   
   for (let i = 0; i < 50; i++) {
     const project = projects[i % projects.length];
@@ -225,29 +242,69 @@ async function main() {
     const arNumbers = [`AR${String(i + 1).padStart(6, '0')}`];
     const dtsNumbers = [`DTS${String(i + 1).padStart(6, '0')}`];
     
+    // 生成分支类型，确保商业版分支和HIONE分支互斥
+    const branchTypes: BranchType[] = [];
+    const includeCommercial = Math.random() > 0.5;
+    if (includeCommercial) {
+      branchTypes.push(BranchType.COMMERCIAL);
+    } else {
+      const hioneTypes = [BranchType.HIONE_DEV, BranchType.HIONE_MAIN];
+      branchTypes.push(hioneTypes[Math.floor(Math.random() * hioneTypes.length)]);
+    }
+    
     const mrRecord = await prisma.mRRecord.upsert({
       where: { id: i + 1 },
-      update: {},
+      update: {
+        arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
+        branchType: branchTypes,
+        problemType: problemTypeOptions[i % problemTypeOptions.length],
+        isPenetrationProblem: Math.random() > 0.5,
+        performanceImpact: Math.random() > 0.5 ? '无明显性能影响' : undefined,
+        powerImpact: Math.random() > 0.5 ? '无明显功耗影响' : undefined,
+      },
       create: {
-        ar_or_dts_Numbers: [...arNumbers, ...dtsNumbers],
+        arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
         projectId: project.id,
         description: `MR记录${i + 1}的描述信息，包含代码变更和功能说明`,
         mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`,
-        mrType: generateRandomArray<BranchType>([BranchType.HIONE_DEV, BranchType.HIONE_MAIN, BranchType.COMMERCIAL]),
+        branchType: branchTypes,
         selfTestResult: '自测通过',
-        problemType: problemTypes[i % problemTypes.length],
-        impactFactors: generateRandomArray<ImpactFactor>([ImpactFactor.POWER, ImpactFactor.PERFORMANCE, ImpactFactor.SECURITY]),
+        problemType: problemTypeOptions[i % problemTypeOptions.length],
         createdBy: user.id,
+        isPenetrationProblem: Math.random() > 0.5,
+        performanceImpact: Math.random() > 0.5 ? '无明显性能影响' : undefined,
+        powerImpact: Math.random() > 0.5 ? '无明显功耗影响' : undefined,
         plannedReviewDate: generateRandomDate(new Date(2024, 0, 1), new Date(2024, 11, 31)),
         reviewStatus: ReviewStatus.PENDING,
-        reviewType: '代码评审',
       },
     });
+    
+    // 为每个MR记录关联1-2个MR类型
+    const mrTypeCount = Math.floor(Math.random() * 2) + 1;
+    const selectedMrTypes = [...mrTypes].sort(() => 0.5 - Math.random()).slice(0, mrTypeCount);
+    
+    // 先删除现有的关联
+    await prisma.mRTypeRelation.deleteMany({
+      where: {
+        mrRecordId: mrRecord.id,
+      },
+    });
+    
+    // 创建新的关联
+    for (const selectedMrType of selectedMrTypes) {
+      await prisma.mRTypeRelation.create({
+        data: {
+          mrRecordId: mrRecord.id,
+          mrTypeId: selectedMrType.id,
+        },
+      });
+    }
+    
     mrRecords.push(mrRecord);
   }
   console.log(`✓ 已生成 ${mrRecords.length} 条MR记录数据`);
 
-  // 7. 创建评审结果数据 (每个MR 2-5条评审结果，每个MR在不同分支上)
+  // 8. 创建评审结果数据 (每个MR 2-5条评审结果，每个MR在不同分支上)
   console.log('📝 生成评审结果数据...');
   const reviewRecords: ReviewRecord[] = [];
   const reviewStatuses = Object.values(ReviewStatus);
@@ -287,11 +344,10 @@ async function main() {
         },
       });
       reviewRecords.push(reviewRecord);
-    }
-  }
+    }}
   console.log(`✓ 已生成 ${reviewRecords.length} 条评审结果数据`);
 
-  // 8. 创建审批记录数据 (每个MR 1-3条审批记录)
+  // 9. 创建审批记录数据 (每个MR 1-3条审批记录)
   console.log('📝 生成审批记录数据...');
   const approvalRecords: ApprovalRecord[] = [];
   const approvalStatuses = Object.values(ApprovalStatus);
@@ -322,7 +378,7 @@ async function main() {
   }
   console.log(`✓ 已生成 ${approvalRecords.length} 条审批记录数据`);
 
-  // 9. 创建构建任务数据 (每个MR 1-3条构建任务)
+  // 10. 创建构建任务数据 (每个MR 1-3条构建任务)
   console.log('📝 生成构建任务数据...');
   const buildTasks: BuildTask[] = [];
   const buildStatuses = Object.values(BuildStatus);
@@ -353,7 +409,7 @@ async function main() {
   }
   console.log(`✓ 已生成 ${buildTasks.length} 条构建任务数据`);
 
-  // 10. 创建测试结果数据 (每个MR 1-3条测试结果)
+  // 11. 创建测试结果数据 (每个MR 1-3条测试结果)
   console.log('📝 生成测试结果数据...');
   const testResults: TestResult[] = [];
   const testStatuses = Object.values(TestStatus);
@@ -385,7 +441,7 @@ async function main() {
   }
   console.log(`✓ 已生成 ${testResults.length} 条测试结果数据`);
 
-  // 11. 创建审计日志数据 (每个用户5-10条审计日志)
+  // 12. 创建审计日志数据 (每个用户5-10条审计日志)
   console.log('📝 生成审计日志数据...');
   const auditLogs: AuditLog[] = [];
   const actions = ['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'APPROVE', 'REJECT', 'REVIEW'];

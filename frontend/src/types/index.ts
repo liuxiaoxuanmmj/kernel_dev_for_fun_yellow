@@ -11,6 +11,7 @@ export type BuildStatus = 'PENDING' | 'BUILDING' | 'SUCCESS' | 'FAILED'
 export type ImpactFactor = 'POWER' | 'PERFORMANCE' | 'SECURITY'
 
 export type ProblemType = 'PENETRATION' | 'STABILITY' | 'PERFORMANCE' | 'CONSISTENCY'
+export type ProblemTypeOption = '2Cbeta' | 'weekly必解' | '主干' | '其他'
 
 export type ReviewStatus = 'PENDING' | 'APPROVED_WITH_MOUSE' | 'APPROVED_AND_RELEASED' | 'REJECTED' | 'ARCHIVED'
 
@@ -50,6 +51,18 @@ export interface Branch {
   updatedAt?: string
 }
 
+export interface MRType {
+  id: string
+  name: string
+}
+
+export interface MRTypeRelation {
+  id: string
+  mrRecordId: string
+  mrTypeId: string
+  mrType: MRType
+}
+
 export interface MR {
   id: string
   arOrDtsNumbers: string[]
@@ -57,17 +70,19 @@ export interface MR {
   project?: Project
   description: string
   mrUrl: string
-  mrType: BranchType[]
+  branchType: BranchType[]
   selfTestResult: string
-  problemType: ProblemType
-  impactFactors: ImpactFactor[]
+  problemType?: ProblemTypeOption
   createdBy: string
   creator?: User
+  isPenetrationProblem: boolean
+  performanceImpact?: string
+  powerImpact?: string
   plannedReviewDate?: string
-  reviewType: string
   reviewStatus: ReviewStatus
   createdAt?: string
   updatedAt?: string
+  mrTypes?: MRTypeRelation[]
 }
 
 export interface Review {

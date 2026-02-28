@@ -1,5 +1,5 @@
 import api from './api'
-import type { MR, ApiResponse } from '../types'
+import type { MR, ApiResponse, MRType } from '../types'
 
 export const mrService = {
   async getAll() {
@@ -17,12 +17,15 @@ export const mrService = {
     projectId: string
     description: string
     mrUrl: string
+    branchType: string[]
     mrType: string[]
     selfTestResult: string
-    problemType: string
-    impactFactors: string[]
+    problemType?: string
+    isPenetrationProblem: boolean
+    performanceImpact?: string
+    powerImpact?: string
     plannedReviewDate?: string
-    reviewType: string
+    createdBy: string
   }) {
     const response = await api.post<MR>('/mr', data)
     return response.data
@@ -40,6 +43,18 @@ export const mrService = {
 
   async getMRsByProject(projectId: string) {
     const response = await api.get<MR[]>(`/mr/project/${projectId}`)
+    return response.data
+  },
+}
+
+export const mrTypeService = {
+  async getAll() {
+    const response = await api.get<MRType[]>('/mr-types')
+    return response.data
+  },
+
+  async create(name: string) {
+    const response = await api.post<MRType>('/mr-types', { name })
     return response.data
   },
 }

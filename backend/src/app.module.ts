@@ -9,6 +9,7 @@ import { UsersModule } from './users/users.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { BranchesModule } from './branches/branches.module.js';
 import { MRModule } from './mr/mr.module.js';
+import { MRTypeModule } from './mr-type/mr-type.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
 import { BuildsModule } from './builds/builds.module.js';
@@ -24,6 +25,7 @@ import { TestsModule } from './tests/tests.module.js';
     ProjectsModule,
     BranchesModule,
     MRModule,
+    MRTypeModule,
     ReviewsModule,
     ApprovalsModule,
     BuildsModule,
