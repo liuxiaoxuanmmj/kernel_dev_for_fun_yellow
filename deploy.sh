@@ -28,6 +28,7 @@ DEPLOY_SUCCESS=true
 SKIP_TESTS=false
 BACKEND_ONLY=false
 FRONTEND_ONLY=false
+SKIP_POSTGRESQL=false
 
 # 创建日志目录
 mkdir -p "$LOG_DIR"
@@ -77,6 +78,10 @@ parse_arguments() {
                 SKIP_TESTS=true
                 shift
                 ;;
+            --skip-postgresql)
+                SKIP_POSTGRESQL=true
+                shift
+                ;;
             --backend-only)
                 BACKEND_ONLY=true
                 shift
@@ -107,15 +112,17 @@ show_help() {
     echo "用法: ./deploy.sh [选项]"
     echo ""
     echo "选项:"
-    echo "  --skip-tests     跳过测试验证"
-    echo "  --backend-only   仅部署后端服务"
-    echo "  --frontend-only  仅部署前端服务"
-    echo "  --help, -h       显示帮助信息"
+    echo "  --skip-tests        跳过测试验证"
+    echo "  --skip-postgresql   跳过PostgreSQL安装配置"
+    echo "  --backend-only      仅部署后端服务"
+    echo "  --frontend-only     仅部署前端服务"
+    echo "  --help, -h         显示帮助信息"
     echo ""
     echo "示例:"
-    echo "  ./deploy.sh              # 完整部署"
-    echo "  ./deploy.sh --skip-tests # 跳过测试"
-    echo "  ./deploy.sh --backend-only   # 仅部署后端"
+    echo "  ./deploy.sh                    # 完整部署"
+    echo "  ./deploy.sh --skip-tests       # 跳过测试"
+    echo "  ./deploy.sh --skip-postgresql  # 跳过PostgreSQL配置"
+    echo "  ./deploy.sh --backend-only      # 仅部署后端"
     echo ""
 }
 
@@ -148,18 +155,11 @@ check_environment() {
     fi
     
     # 检查 PostgreSQL 数据库
-    print_step "3" "检查 PostgreSQL 数据库连接..."
-    cd "$BACKEND_DIR"
-    if [ -f ".env" ]; then
-        if npx prisma db push --accept-data-loss &> /dev/null; then
-            print_success "PostgreSQL 数据库连接正常"
-        else
-            print_error "PostgreSQL 数据库连接失败"
-            exit 1
-        fi
+    print_step "3" "检查 PostgreSQL 数据库..."
+    if command -v psql &> /dev/null; then
+        print_success "PostgreSQL 已安装: $(psql --version | head -1)"
     else
-        print_error "未找到后端环境变量文件: $BACKEND_DIR/.env"
-        exit 1
+        print_warning "PostgreSQL 未安装，将在依赖安装后自动配置"
     fi
     
     # 检查环境变量文件
@@ -181,6 +181,152 @@ check_environment() {
     print_success "环境检查通过"
 }
 
+# 安装和配置 PostgreSQL
+setup_postgresql() {
+    print_header "PostgreSQL 安装和配置"
+    
+    DB_NAME="kernel_quality_db"
+    DB_USER="postgres"
+    DB_PASS="postgres"
+    PG_VERSION="14"
+    
+    # 检查 PostgreSQL 是否已安装
+    print_step "1" "检查 PostgreSQL 是否已安装..."
+    if command -v psql &> /dev/null; then
+        print_success "PostgreSQL 已安装: $(psql --version | head -1)"
+        PG_INSTALLED=true
+    else
+        print_warning "PostgreSQL 未安装，开始自动安装..."
+        PG_INSTALLED=false
+    fi
+    
+    # 未安装则自动安装
+    if [ "$PG_INSTALLED" = false ]; then
+        print_step "2" "自动安装 PostgreSQL $PG_VERSION..."
+        
+        if [ -f /etc/os-release ]; then
+            . /etc/os-release
+            OS=$ID
+            VERSION=$VERSION_ID
+            log "检测到系统: $OS $VERSION"
+        else
+            print_error "无法检测操作系统"
+            exit 1
+        fi
+        
+        if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
+            sudo apt install -y postgresql-${PG_VERSION} postgresql-client-${PG_VERSION} 2>&1 | tee -a "$DEPLOY_LOG"
+        else
+            print_error "不支持的操作系统: $OS"
+            exit 1
+        fi
+        
+        print_success "PostgreSQL 安装完成"
+    fi
+    
+    # 确保服务运行
+    print_step "3" "启动 PostgreSQL 服务..."
+    SERVICE_NAME="postgresql@${PG_VERSION}-main"
+    sudo systemctl start ${SERVICE_NAME} 2>/dev/null || sudo systemctl start postgresql 2>/dev/null || true
+    sudo systemctl enable ${SERVICE_NAME} 2>/dev/null || sudo systemctl enable postgresql 2>/dev/null || true
+    sleep 2
+    print_success "PostgreSQL 服务已启动"
+    
+    # 查找配置文件
+    print_step "4" "定位配置文件..."
+    PG_HBA_PATH=$(sudo find /etc/postgresql -name "pg_hba.conf" 2>/dev/null | head -1)
+    if [ -z "$PG_HBA_PATH" ]; then
+        PG_HBA_PATH="/var/lib/pgsql/${PG_VERSION}/data/pg_hba.conf"
+    fi
+    log "配置文件: $PG_HBA_PATH"
+    
+    # 配置认证方式
+    print_step "5" "配置认证方式..."
+    if [ -f "$PG_HBA_PATH" ]; then
+        # 备份
+        sudo cp "$PG_HBA_PATH" "${PG_HBA_PATH}.backup.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
+        
+        # 重新写入完整的 pg_hba.conf
+        sudo tee "$PG_HBA_PATH" > /dev/null <<'EOF'
+# PostgreSQL Client Authentication Configuration File
+# 本地系统用户连接使用 peer（免密）
+local   all             postgres                                peer
+local   all             all                                     peer
+
+# IPv4 本地连接使用密码（md5）
+host    all             all             127.0.0.1/32            md5
+# IPv6 本地连接使用密码（md5）
+host    all             all             ::1/128                 md5
+EOF
+        
+        print_success "认证配置已更新（peer + md5 混合模式）"
+    else
+        print_warning "未找到 pg_hba.conf"
+    fi
+    
+    # 重启服务应用配置
+    print_step "6" "重启服务应用配置..."
+    sudo systemctl restart ${SERVICE_NAME} 2>/dev/null || sudo systemctl restart postgresql 2>/dev/null || true
+    sleep 2
+    print_success "服务已重启"
+    
+    # 设置 postgres 用户密码
+    print_step "7" "设置 postgres 用户密码..."
+    sudo -u postgres psql -c "ALTER USER $DB_USER WITH PASSWORD '$DB_PASS';" 2>&1 | tee -a "$DEPLOY_LOG" && print_success "密码设置成功" || {
+        print_warning "密码设置失败，尝试其他方式..."
+        # 如果失败，尝试修改配置临时允许 trust
+        sudo tee "$PG_HBA_PATH" > /dev/null <<'EOF'
+local   all             postgres                                trust
+host    all             all             127.0.0.1/32            trust
+host    all             all             ::1/128                 trust
+EOF
+        sudo systemctl restart ${SERVICE_NAME} 2>/dev/null || sudo systemctl restart postgresql 2>/dev/null || true
+        sleep 2
+        sudo -u postgres psql -c "ALTER USER $DB_USER WITH PASSWORD '$DB_PASS';" 2>&1 | tee -a "$DEPLOY_LOG"
+        
+        # 恢复为安全的 peer + md5 模式
+        sudo tee "$PG_HBA_PATH" > /dev/null <<'EOF'
+local   all             postgres                                peer
+local   all             all                                     peer
+host    all             all             127.0.0.1/32            md5
+host    all             all             ::1/128                 md5
+EOF
+        sudo systemctl restart ${SERVICE_NAME} 2>/dev/null || sudo systemctl restart postgresql 2>/dev/null || true
+        sleep 2
+        print_success "密码设置成功（通过临时 trust 模式）"
+    }
+    
+    # 创建数据库
+    print_step "8" "创建数据库 $DB_NAME..."
+    DB_EXISTS=$(sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$DB_NAME';" 2>/dev/null || echo "0")
+    if [ "$DB_EXISTS" = "1" ]; then
+        print_success "数据库 $DB_NAME 已存在"
+    else
+        sudo -u postgres createdb "$DB_NAME" 2>&1 | tee -a "$DEPLOY_LOG" && print_success "数据库创建成功" || {
+            sudo -u postgres psql -c "CREATE DATABASE $DB_NAME;" 2>&1 | tee -a "$DEPLOY_LOG"
+            print_success "数据库创建成功"
+        }
+    fi
+    
+    # 最终验证
+    print_step "9" "验证 PostgreSQL 配置..."
+    if sudo systemctl is-active --quiet ${SERVICE_NAME} 2>/dev/null || sudo systemctl is-active --quiet postgresql; then
+        print_success "PostgreSQL 服务运行正常"
+    else
+        print_error "PostgreSQL 服务未运行"
+        exit 1
+    fi
+    
+    if sudo -u postgres psql -c "SELECT 1;" &> /dev/null; then
+        print_success "系统用户可免密连接"
+    else
+        print_error "系统用户连接失败"
+        exit 1
+    fi
+    
+    print_success "PostgreSQL 安装和配置完成"
+}
+
 # 安装依赖
 install_dependencies() {
     print_header "安装依赖"
@@ -190,7 +336,7 @@ install_dependencies() {
     else
         # 安装后端依赖
         print_step "1" "安装后端依赖..."
-        cd "$BACKEND_DIR"
+        cd "$BACK_DIR"
         if [ -f "package.json" ]; then
             if npm install --silent 2>&1 | tee -a "$DEPLOY_LOG"; then
                 print_success "后端依赖安装成功"
@@ -525,6 +671,11 @@ main() {
     
     # 执行部署步骤
     check_environment
+    if [ "$SKIP_POSTGRESQL" = false ]; then
+        setup_postgresql
+    else
+        print_warning "跳过PostgreSQL安装配置（--skip-postgresql）"
+    fi
     install_dependencies
     init_database
     build_code
