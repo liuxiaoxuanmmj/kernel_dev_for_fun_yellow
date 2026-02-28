@@ -28,11 +28,11 @@ model ApprovalRecord {
   status         ApprovalStatus @default(PENDING) // 审批状态：待审批、已通过、已拒绝
   comments       String?        // 审批意见
   createdAt      DateTime       @default(now()) // 创建时间
-  
+
   // 关联关系
   MRRecord     MRRecord       @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
   ReviewRecord ReviewRecord?  @relation(fields: [reviewRecordId], references: [id], onDelete: SetNull) // 关联评审记录（可选）
-  User         User           @relation(fields: [approverId], references: [id], onDelete: Cascade) // 关联审批人
+  approver     User           @relation(fields: [approverId], references: [id], onDelete: Cascade) // 关联审批人
 
   // 索引定义
   @@index([approverId])     // 按审批人ID索引，用于快速查询特定审批人的审批记录
@@ -94,33 +94,53 @@ model ReviewBranch {
   @@index([name]) // 按分支名称，用于快速查询特定名称的分支
 }
 
+// MR类型表 - 存储MR类型信息
+model MRType {
+  id   BigInt @id @default(autoincrement()) // MR类型ID，自增主键
+  name String @unique // MR类型名称，唯一约束
+  mrRecords MRTypeRelation[] // 关联的MR类型关系列表
+}
+
+// MR类型关联表 - 处理MRRecord和MRType的多对多关系
+model MRTypeRelation {
+  id         BigInt   @id @default(autoincrement()) // 关联ID，自增主键
+  mrRecordId BigInt   // MR记录ID
+  mrTypeId   BigInt   // MR类型ID
+  mrRecord   MRRecord @relation(fields: [mrRecordId], references: [id], onDelete: Cascade)
+  mrType     MRType   @relation(fields: [mrTypeId], references: [id], onDelete: Cascade)
+  
+  @@unique([mrRecordId, mrTypeId]) // 确保每个MR记录和MR类型的组合唯一
+}
+
 // MR记录表 - 记录合并请求(MR)的详细信息
 model MRRecord {
   id             BigInt          @id @default(autoincrement()) // MR记录ID，自增主键
-  ar_or_dts_Numbers      String[]    // AR(变更请求) 或者 DTS(缺陷跟踪系统) 编号列表
+  arOrDtsNumbers String[]    // AR(变更请求) 或者 DTS(缺陷跟踪系统) 编号列表
   projectId      BigInt          // 所属项目ID
   description    String          // MR描述
   mrUrl          String          // MR的URL地址
-  mrType         BranchType[]      // MR类型（对应不同的分支或版本）
+  branchType     BranchType[]      // 分支类型（对应不同的分支或版本）
   selfTestResult String          // 自测结果
-  problemType    ProblemType     // 问题类型
-  impactFactors  ImpactFactor[]  // 影响因素列表
+  problemType    String?         // 问题类型
   createdBy      String          // MR提交人/创建人ID
+  isPenetrationProblem Boolean   // 是否渗透问题
+  performanceImpact String?      // 性能影响
+  powerImpact      String?      // 功耗影响
 
   createdAt      DateTime        @default(now()) // 创建时间
   plannedReviewDate DateTime?    // 计划评审日期
   reviewStatus   ReviewStatus    @default(PENDING) // 整体评审状态
-  reviewType     String          // 评审类型
   BuildTask      BuildTask[]     // 关联的构建任务列表
   User           User            @relation(fields: [createdBy], references: [id]) // 关联MR提交人/创建人
   Project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade) // 关联所属项目
   ReviewRecord   ReviewRecord[]  // 关联的评审结果列表
   TestResult     TestResult[]    // 关联的测试结果列表
   ApprovalRecord ApprovalRecord[] // 关联的审批记录列表
+  mrTypes       MRTypeRelation[] // 关联的MR类型关系列表
 
   // 索引定义
   @@index([createdBy])     // 按MR提交人/创建人ID索引，用于快速查询特定用户创建的MR
-  @@index([mrType])        // 按MR类型索引，用于快速查询特定类型的MR
+  @@index([branchType])    // 按分支类型索引，用于快速查询特定类型的MR
   @@index([projectId])     // 按项目ID索引，用于快速查询特定项目的MR
   @@index([reviewStatus])  // 按评审状态索引，所以快速查询特定状态的MR
 }

@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   UseGuards,
+  Request,
 } from '@nestjs/common';
 import { MRService } from './mr.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -21,18 +22,20 @@ export class MRController {
   create(
     @Body()
     createMRDto: {
-      ar_or_dts_Numbers: string[];
+      arOrDtsNumbers: string[];
       projectId: string;
       description: string;
       mrUrl: string;
+      branchType: string[];
       mrType: string[];
       selfTestResult: string;
-      problemType: string;
-      impactFactors: string[];
-      createdBy: string;
+      problemType?: string;
+      isPenetrationProblem: boolean;
+      performanceImpact?: string;
+      powerImpact?: string;
       plannedReviewDate?: string;
-      reviewType: string;
     },
+    @Request() req,
   ) {
     return this.mrService.create({
       ...createMRDto,
@@ -40,6 +43,7 @@ export class MRController {
       plannedReviewDate: createMRDto.plannedReviewDate
         ? new Date(createMRDto.plannedReviewDate)
         : undefined,
+      createdBy: req.user.userId,
     });
   }
 
@@ -48,13 +52,13 @@ export class MRController {
     @Query('createdBy') createdBy?: string,
     @Query('projectId') projectId?: string,
     @Query('reviewStatus') reviewStatus?: string,
-    @Query('mrType') mrType?: string,
+    @Query('branchType') branchType?: string,
   ) {
     return this.mrService.findAll({
       createdBy,
       projectId: projectId ? BigInt(projectId) : undefined,
       reviewStatus,
-      mrType,
+      branchType,
     });
   }
 
@@ -83,17 +87,19 @@ export class MRController {
     @Param('id') id: string,
     @Body()
     updateMRDto: {
-      ar_or_dts_Numbers?: string[];
+      arOrDtsNumbers?: string[];
       projectId?: string;
       description?: string;
       mrUrl?: string;
+      branchType?: string[];
       mrType?: string[];
       selfTestResult?: string;
       problemType?: string;
-      impactFactors?: string[];
+      isPenetrationProblem?: boolean;
+      performanceImpact?: string;
+      powerImpact?: string;
       plannedReviewDate?: string;
       reviewStatus?: string;
-      reviewType?: string;
     },
   ) {
     return this.mrService.update(BigInt(id), {
