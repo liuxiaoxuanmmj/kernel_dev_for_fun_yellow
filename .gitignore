@@ -5,8 +5,6 @@ node_modules
 # Prisma generated files
 backend/generated/prisma
 backend/prisma/erd.dot
-backend/prisma/erd.svg
-backend/prisma/migrations/
 
 # Build output
 dist
@@ -35,3 +33,5 @@ coverage
 *.swo
 *~
 .pids
+*.tsbuildinfo
+*.patch
