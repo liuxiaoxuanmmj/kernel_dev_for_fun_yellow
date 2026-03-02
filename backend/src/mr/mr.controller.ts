@@ -30,9 +30,10 @@ export class MRController {
       mrType: string[];
       selfTestResult: string;
       problemType?: string;
-      isPenetrationProblem: boolean;
+      impactFactors: string[];
       performanceImpact?: string;
       powerImpact?: string;
+      securityImpact?: string;
       plannedReviewDate?: string;
     },
     @Request() req,
@@ -95,9 +96,10 @@ export class MRController {
       mrType?: string[];
       selfTestResult?: string;
       problemType?: string;
-      isPenetrationProblem?: boolean;
+      impactFactors?: string[];
       performanceImpact?: string;
       powerImpact?: string;
+      securityImpact?: string;
       plannedReviewDate?: string;
       reviewStatus?: string;
     },

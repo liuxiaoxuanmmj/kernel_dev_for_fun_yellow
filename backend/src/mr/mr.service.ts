@@ -28,9 +28,10 @@ export class MRService {
     selfTestResult: string;
     problemType?: string;
     createdBy: string;
-    isPenetrationProblem: boolean;
+    impactFactors?: string[];
     performanceImpact?: string;
     powerImpact?: string;
+    securityImpact?: string;
     plannedReviewDate?: Date;
   }) {
     // 校验MR链接是否包含change_id=
@@ -38,12 +39,7 @@ export class MRService {
       throw new Error('MR链接必须包含change_id=');
     }
 
-    // 校验分支类型互斥性（商业版分支和HIONE分支不能同时选择）
-    const hasCommercial = data.branchType.includes('COMMERCIAL');
-    const hasHione = data.branchType.some(type => type.includes('HIONE'));
-    if (hasCommercial && hasHione) {
-      throw new Error('商业版分支和HIONE分支不能同时选择');
-    }
+
 
     // 创建MR记录
     const mrRecord = await this.prisma.mRRecord.create({
@@ -56,9 +52,10 @@ export class MRService {
         selfTestResult: data.selfTestResult,
         problemType: data.problemType,
         createdBy: data.createdBy,
-        isPenetrationProblem: data.isPenetrationProblem,
+        impactFactors: data.impactFactors as any,
         performanceImpact: data.performanceImpact,
         powerImpact: data.powerImpact,
+        securityImpact: data.securityImpact,
         plannedReviewDate: data.plannedReviewDate,
       },
     });
@@ -168,9 +165,10 @@ export class MRService {
       mrType?: string[];
       selfTestResult?: string;
       problemType?: string;
-      isPenetrationProblem?: boolean;
+      impactFactors?: string[];
       performanceImpact?: string;
       powerImpact?: string;
+      securityImpact?: string;
       plannedReviewDate?: Date;
       reviewStatus?: string;
     },
@@ -185,14 +183,7 @@ export class MRService {
       throw new Error('MR链接必须包含change_id=');
     }
 
-    // 校验分支类型互斥性（商业版分支和HIONE分支不能同时选择）
-    if (data.branchType) {
-      const hasCommercial = data.branchType.includes('COMMERCIAL');
-      const hasHione = data.branchType.some(type => type.includes('HIONE'));
-      if (hasCommercial && hasHione) {
-        throw new Error('商业版分支和HIONE分支不能同时选择');
-      }
-    }
+
 
     // 更新MR记录
     const updatedMr = await this.prisma.mRRecord.update({
@@ -200,6 +191,7 @@ export class MRService {
       data: {
         ...data,
         branchType: data.branchType ? (data.branchType as any) : undefined,
+        impactFactors: data.impactFactors ? (data.impactFactors as any) : undefined,
         reviewStatus: data.reviewStatus
           ? (data.reviewStatus as any)
           : undefined,
