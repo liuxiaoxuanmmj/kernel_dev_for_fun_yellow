@@ -39,17 +39,17 @@ echo ""
 print_step 3 "创建新MR记录..."
 MR_DATA=$(cat <<EOF
 {
-  "ar_or_dts_Numbers": ["AR999999"],
+  "arOrDtsNumbers": ["AR999999"],
   "projectId": "$PROJECT_ID",
   "description": "测试新增MR记录的描述信息",
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test123",
-  "mrType": ["HIONE_DEV"],
+  "branchType": ["HIONE_DEV"],
+  "mrType": ["1"],
   "selfTestResult": "自测通过",
   "problemType": "PERFORMANCE",
-  "impactFactors": ["PERFORMANCE"],
+  "isPenetrationProblem": false,
   "createdBy": "$TEST_USER_ID",
-  "plannedReviewDate": "2024-12-31",
-  "reviewType": "代码评审"
+  "plannedReviewDate": "2024-12-31"
 }
 EOF
 )

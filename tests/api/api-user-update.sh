@@ -8,8 +8,8 @@ print_test_info
 
 API_BASE_URL="http://localhost:3000/api"
 TEST_USER_ID="test_$(date +%s)"
-TEST_USERNAME="test_(date +%s)"
-TEST_EMAIL="testupdate@example.com"
+TEST_USERNAME="test_$(date +%s)"
+TEST_EMAIL="testupdate_$(date +%s)@example.com"
 TEST_PASSWORD="original_password"
 NEW_PASSWORD="new_password_123"
 NEW_ROLE="TESTER"
