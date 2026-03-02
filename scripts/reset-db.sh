@@ -27,7 +27,7 @@ SCHEMA_PATH=./prisma/schema.prisma
 
 # 1. 重置数据库
 echo "步骤1: 重置数据库..."
-npx prisma migrate reset --force --schema $SCHEMA_PATH
+npx prisma migrate reset --force --skip-seed --schema $SCHEMA_PATH
 echo "✓ 数据库已重置"
 echo ""
 
