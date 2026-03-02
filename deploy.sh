@@ -29,6 +29,9 @@ SKIP_TESTS=false
 BACKEND_ONLY=false
 FRONTEND_ONLY=false
 SKIP_POSTGRESQL=false
+RESTART_ONLY=false
+STOP_ONLY=false
+STATUS_ONLY=false
 
 # 创建日志目录
 mkdir -p "$LOG_DIR"
@@ -90,6 +93,18 @@ parse_arguments() {
                 FRONTEND_ONLY=true
                 shift
                 ;;
+            --restart)
+                RESTART_ONLY=true
+                shift
+                ;;
+            --stop)
+                STOP_ONLY=true
+                shift
+                ;;
+            --status)
+                STATUS_ONLY=true
+                shift
+                ;;
             --help|-h)
                 show_help
                 exit 0
@@ -116,13 +131,19 @@ show_help() {
     echo "  --skip-postgresql   跳过PostgreSQL安装配置"
     echo "  --backend-only      仅部署后端服务"
     echo "  --frontend-only     仅部署前端服务"
+    echo "  --restart           仅重启前后端服务（不重新构建）"
+    echo "  --stop              停止所有服务"
+    echo "  --status            查看服务运行状态"
     echo "  --help, -h         显示帮助信息"
     echo ""
     echo "示例:"
     echo "  ./deploy.sh                    # 完整部署"
     echo "  ./deploy.sh --skip-tests       # 跳过测试"
     echo "  ./deploy.sh --skip-postgresql  # 跳过PostgreSQL配置"
-    echo "  ./deploy.sh --backend-only      # 仅部署后端"
+    echo "  ./deploy.sh --backend-only     # 仅部署后端"
+    echo "  ./deploy.sh --restart          # 仅重启服务"
+    echo "  ./deploy.sh --stop             # 停止服务"
+    echo "  ./deploy.sh --status           # 查看状态"
     echo ""
 }
 
@@ -336,7 +357,7 @@ install_dependencies() {
     else
         # 安装后端依赖
         print_step "1" "安装后端依赖..."
-        cd "$BACK_DIR"
+        cd "$BACKEND_DIR"
         if [ -f "package.json" ]; then
             if npm install --silent 2>&1 | tee -a "$DEPLOY_LOG"; then
                 print_success "后端依赖安装成功"
@@ -442,8 +463,252 @@ build_code() {
             exit 1
         fi
     fi
-    
+
     print_success "代码构建完成"
+}
+
+# 停止服务
+stop_services() {
+    print_header "停止服务"
+
+    local backend_stopped=false
+    local frontend_stopped=false
+
+    # 停止后端服务
+    if [ -f "$SCRIPT_DIR/.backend.pid" ]; then
+        local backend_pid=$(cat "$SCRIPT_DIR/.backend.pid")
+        if kill -0 "$backend_pid" 2>/dev/null; then
+            print_step "1" "停止后端服务（PID: $backend_pid）..."
+            kill "$backend_pid" 2>/dev/null || true
+            # 等待进程结束
+            local count=0
+            while kill -0 "$backend_pid" 2>/dev/null && [ $count -lt 10 ]; do
+                sleep 1
+                count=$((count + 1))
+            done
+            if kill -0 "$backend_pid" 2>/dev/null; then
+                kill -9 "$backend_pid" 2>/dev/null || true
+            fi
+            print_success "后端服务已停止"
+            backend_stopped=true
+        else
+            print_warning "后端服务进程不存在（PID: $backend_pid）"
+        fi
+        rm -f "$SCRIPT_DIR/.backend.pid"
+    else
+        print_warning "未找到后端服务 PID 文件"
+    fi
+
+    # 额外检查端口占用并清理
+    if lsof -i :$BACKEND_PORT > /dev/null 2>&1; then
+        print_step "2" "清理后端端口占用（端口 $BACKEND_PORT）..."
+        local port_pids=$(lsof -t -i :$BACKEND_PORT 2>/dev/null)
+        for pid in $port_pids; do
+            kill -9 "$pid" 2>/dev/null || true
+        done
+        print_success "后端端口已清理"
+    fi
+
+    # 停止前端服务
+    if [ -f "$SCRIPT_DIR/.frontend.pid" ]; then
+        local frontend_pid=$(cat "$SCRIPT_DIR/.frontend.pid")
+        if kill -0 "$frontend_pid" 2>/dev/null; then
+            print_step "3" "停止前端服务（PID: $frontend_pid）..."
+            kill "$frontend_pid" 2>/dev/null || true
+            # 等待进程结束
+            local count=0
+            while kill -0 "$frontend_pid" 2>/dev/null && [ $count -lt 10 ]; do
+                sleep 1
+                count=$((count + 1))
+            done
+            if kill -0 "$frontend_pid" 2>/dev/null; then
+                kill -9 "$frontend_pid" 2>/dev/null || true
+            fi
+            print_success "前端服务已停止"
+            frontend_stopped=true
+        else
+            print_warning "前端服务进程不存在（PID: $frontend_pid）"
+        fi
+        rm -f "$SCRIPT_DIR/.frontend.pid"
+    else
+        print_warning "未找到前端服务 PID 文件"
+    fi
+
+    # 额外检查端口占用并清理
+    if lsof -i :$FRONTEND_PORT > /dev/null 2>&1; then
+        print_step "4" "清理前端端口占用（端口 $FRONTEND_PORT）..."
+        local port_pids=$(lsof -t -i :$FRONTEND_PORT 2>/dev/null)
+        for pid in $port_pids; do
+            kill -9 "$pid" 2>/dev/null || true
+        done
+        print_success "前端端口已清理"
+    fi
+
+    if [ "$backend_stopped" = true ] || [ "$frontend_stopped" = true ]; then
+        print_success "服务停止完成"
+    else
+        print_warning "没有运行中的服务需要停止"
+    fi
+}
+
+# 查看服务状态
+check_status() {
+    print_header "服务状态"
+
+    # 检查后端服务
+    print_step "1" "检查后端服务状态..."
+    if [ -f "$SCRIPT_DIR/.backend.pid" ]; then
+        local backend_pid=$(cat "$SCRIPT_DIR/.backend.pid")
+        if kill -0 "$backend_pid" 2>/dev/null; then
+            log "${GREEN}✓ 后端服务运行中${NC} (PID: $backend_pid, 端口: $BACKEND_PORT)"
+
+            # 检查健康状态
+            if curl -s "http://localhost:$BACKEND_PORT/api" > /dev/null 2>&1; then
+                log "  ${GREEN}→ 健康检查: 正常${NC}"
+            else
+                log "  ${YELLOW}→ 健康检查: 无响应${NC}"
+            fi
+        else
+            log "${RED}✗ 后端服务已停止${NC} (PID 文件存在但进程不存在)"
+        fi
+    else
+        log "${YELLOW}○ 后端服务未运行${NC} (无 PID 文件)"
+    fi
+
+    # 检查前端服务
+    print_step "2" "检查前端服务状态..."
+    if [ -f "$SCRIPT_DIR/.frontend.pid" ]; then
+        local frontend_pid=$(cat "$SCRIPT_DIR/.frontend.pid")
+        if kill -0 "$frontend_pid" 2>/dev/null; then
+            log "${GREEN}✓ 前端服务运行中${NC} (PID: $frontend_pid, 端口: $FRONTEND_PORT)"
+
+            # 检查健康状态
+            if curl -s -f "http://localhost:$FRONTEND_PORT" > /dev/null 2>&1; then
+                log "  ${GREEN}→ 健康检查: 正常${NC}"
+            else
+                log "  ${YELLOW}→ 健康检查: 无响应${NC}"
+            fi
+        else
+            log "${RED}✗ 前端服务已停止${NC} (PID 文件存在但进程不存在)"
+        fi
+    else
+        log "${YELLOW}○ 前端服务未运行${NC} (无 PID 文件)"
+    fi
+
+    # 检查端口占用
+    print_step "3" "检查端口占用..."
+    if lsof -i :$BACKEND_PORT > /dev/null 2>&1; then
+        log "${BLUE}→ 端口 $BACKEND_PORT 被占用${NC}"
+    else
+        log "  端口 $BACKEND_PORT 空闲"
+    fi
+
+    if lsof -i :$FRONTEND_PORT > /dev/null 2>&1; then
+        log "${BLUE}→ 端口 $FRONTEND_PORT 被占用${NC}"
+    else
+        log "  端口 $FRONTEND_PORT 空闲"
+    fi
+
+    print_success "状态检查完成"
+}
+
+# 重启服务（不重新构建）
+restart_services() {
+    print_header "重启服务"
+
+    log "${BLUE}仅重启服务，不重新构建代码...${NC}"
+
+    # 停止服务
+    stop_services
+
+    sleep 2
+
+    # 启动后端服务
+    if [ "$FRONTEND_ONLY" = false ]; then
+        print_step "1" "启动后端服务（端口 $BACKEND_PORT）..."
+        cd "$BACKEND_DIR"
+
+        # 检查是否已构建
+        if [ ! -d "dist" ]; then
+            print_error "后端未构建，请先执行完整部署: ./deploy.sh --backend-only"
+            exit 1
+        fi
+
+        nohup npm run start:prod > "$LOG_DIR/backend.log" 2>&1 &
+        BACKEND_PID=$!
+        echo "$BACKEND_PID" > "$SCRIPT_DIR/.backend.pid"
+        print_success "后端服务已启动（PID: $BACKEND_PID）"
+
+        # 等待后端服务就绪
+        print_step "2" "等待后端服务就绪..."
+        local max_attempts=30
+        local attempt=0
+        while [ $attempt -lt $max_attempts ]; do
+            if curl -s "http://localhost:$BACKEND_PORT/api" > /dev/null 2>&1; then
+                print_success "后端服务已就绪"
+                break
+            fi
+            attempt=$((attempt + 1))
+            sleep 2
+        done
+
+        if [ $attempt -eq $max_attempts ]; then
+            print_error "后端服务启动超时"
+            cat "$LOG_DIR/backend.log" | tail -50
+            exit 1
+        fi
+    fi
+
+    # 启动前端服务
+    if [ "$BACKEND_ONLY" = false ]; then
+        print_step "3" "启动前端服务（端口 $FRONTEND_PORT）..."
+        cd "$FRONTEND_DIR"
+
+        # 检查是否已构建
+        if [ ! -d "dist" ]; then
+            print_error "前端未构建，请先执行完整部署: ./deploy.sh --frontend-only"
+            exit 1
+        fi
+
+        nohup npm run preview -- --host --port $FRONTEND_PORT > "$LOG_DIR/frontend.log" 2>&1 &
+        FRONTEND_PID=$!
+        echo "$FRONTEND_PID" > "$SCRIPT_DIR/.frontend.pid"
+        print_success "前端服务已启动（PID: $FRONTEND_PID）"
+
+        # 等待前端服务就绪
+        print_step "4" "等待前端服务就绪..."
+        local max_attempts=30
+        local attempt=0
+        while [ $attempt -lt $max_attempts ]; do
+            if curl -s "http://localhost:$FRONTEND_PORT" > /dev/null 2>&1; then
+                print_success "前端服务已就绪"
+                break
+            fi
+            attempt=$((attempt + 1))
+            sleep 2
+        done
+
+        if [ $attempt -eq $max_attempts ]; then
+            print_error "前端服务启动超时"
+            cat "$LOG_DIR/frontend.log" | tail -50
+            exit 1
+        fi
+    fi
+
+    print_success "服务重启完成"
+
+    # 显示访问信息
+    echo ""
+    log "${GREEN}=========================================${NC}"
+    log "${GREEN}  服务已成功重启${NC}"
+    log "${GREEN}=========================================${NC}"
+    if [ "$FRONTEND_ONLY" = false ]; then
+        log "后端服务: http://localhost:$BACKEND_PORT"
+    fi
+    if [ "$BACKEND_ONLY" = false ]; then
+        log "前端服务: http://localhost:$FRONTEND_PORT"
+    fi
+    log "${GREEN}=========================================${NC}"
 }
 
 # 启动服务
@@ -663,12 +928,30 @@ trap cleanup EXIT
 # 主函数
 main() {
     print_header "OS内核质量服务平台 - 一键部署"
-    
+
     log "部署开始时间: $(date '+%Y-%m-%d %H:%M:%S')"
-    
+
     # 解析参数
     parse_arguments "$@"
-    
+
+    # 处理特殊操作模式
+    if [ "$STATUS_ONLY" = true ]; then
+        check_status
+        exit 0
+    fi
+
+    if [ "$STOP_ONLY" = true ]; then
+        stop_services
+        log "停止服务完成时间: $(date '+%Y-%m-%d %H:%M:%S')"
+        exit 0
+    fi
+
+    if [ "$RESTART_ONLY" = true ]; then
+        restart_services
+        log "重启服务完成时间: $(date '+%Y-%m-%d %H:%M:%S')"
+        exit 0
+    fi
+
     # 执行部署步骤
     check_environment
     if [ "$SKIP_POSTGRESQL" = false ]; then
@@ -683,9 +966,9 @@ main() {
     health_check
     run_tests
     generate_report
-    
+
     log "部署结束时间: $(date '+%Y-%m-%d %H:%M:%S')"
-    
+
     if [ "$DEPLOY_SUCCESS" = true ]; then
         exit 0
     else

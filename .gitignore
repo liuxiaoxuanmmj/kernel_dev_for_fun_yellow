@@ -35,3 +35,7 @@ coverage
 .pids
 *.tsbuildinfo
 *.patch
+
+.backend.pid
+.frontend.pid
+logs/
