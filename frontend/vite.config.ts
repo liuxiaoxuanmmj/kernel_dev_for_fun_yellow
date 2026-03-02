@@ -4,7 +4,8 @@ import path from 'path'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd())
-  
+  const isDev = mode === 'development'
+
   return {
     plugins: [react()],
     resolve: {
@@ -16,10 +17,24 @@ export default defineConfig(({ mode }) => {
       port: 3001,
       proxy: {
         '/api': {
-          target: env.VITE_API_URL || 'http://localhost:3000',
+          target: env.VITE_API_URL_DEV || 'http://localhost:3000',
           changeOrigin: true,
         },
       },
+    },
+    preview: {
+      port: 8080,
+      host: true,
+      proxy: {
+        '/api': {
+          target: 'http://localhost:3000',
+          changeOrigin: true,
+        },
+      },
+    },
+    build: {
+      outDir: 'dist',
+      sourcemap: false,
     },
   }
 })

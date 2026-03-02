@@ -22,6 +22,7 @@ NC='\033[0m' # No Color
 # 服务端口
 BACKEND_PORT=3000
 FRONTEND_PORT=8080
+NGINX_PORT=80
 
 # 部署状态
 DEPLOY_SUCCESS=true
@@ -32,6 +33,8 @@ SKIP_POSTGRESQL=false
 RESTART_ONLY=false
 STOP_ONLY=false
 STATUS_ONLY=false
+CLEAN_ONLY=false
+USE_NGINX=false
 
 # 创建日志目录
 mkdir -p "$LOG_DIR"
@@ -105,6 +108,14 @@ parse_arguments() {
                 STATUS_ONLY=true
                 shift
                 ;;
+            --clean)
+                CLEAN_ONLY=true
+                shift
+                ;;
+            --nginx)
+                USE_NGINX=true
+                shift
+                ;;
             --help|-h)
                 show_help
                 exit 0
@@ -134,16 +145,20 @@ show_help() {
     echo "  --restart           仅重启前后端服务（不重新构建）"
     echo "  --stop              停止所有服务"
     echo "  --status            查看服务运行状态"
-    echo "  --help, -h         显示帮助信息"
+    echo "  --clean             清理编译结果（dist、node_modules等）"
+    echo "  --nginx             使用 Nginx 部署（生产环境推荐）"
+    echo "  --help, -h          显示帮助信息"
     echo ""
     echo "示例:"
-    echo "  ./deploy.sh                    # 完整部署"
+    echo "  ./deploy.sh                    # 完整部署（开发模式）"
+    echo "  ./deploy.sh --nginx            # 完整部署（生产模式，使用 Nginx）"
     echo "  ./deploy.sh --skip-tests       # 跳过测试"
     echo "  ./deploy.sh --skip-postgresql  # 跳过PostgreSQL配置"
     echo "  ./deploy.sh --backend-only     # 仅部署后端"
     echo "  ./deploy.sh --restart          # 仅重启服务"
     echo "  ./deploy.sh --stop             # 停止服务"
     echo "  ./deploy.sh --status           # 查看状态"
+    echo "  ./deploy.sh --clean            # 清理编译结果"
     echo ""
 }
 
@@ -465,6 +480,207 @@ build_code() {
     fi
 
     print_success "代码构建完成"
+}
+
+# 清理编译结果
+clean_build() {
+    print_header "清理编译结果"
+
+    local cleaned=false
+
+    # 清理后端编译结果
+    if [ "$FRONTEND_ONLY" = false ]; then
+        print_step "1" "清理后端编译结果..."
+        cd "$BACKEND_DIR"
+
+        # 清理 dist 目录
+        if [ -d "dist" ]; then
+            rm -rf dist
+            print_success "已删除: $BACKEND_DIR/dist"
+            cleaned=true
+        else
+            print_warning "后端 dist 目录不存在"
+        fi
+
+        # 清理 node_modules 目录
+        if [ -d "node_modules" ]; then
+            rm -rf node_modules
+            print_success "已删除: $BACKEND_DIR/node_modules"
+            cleaned=true
+        else
+            print_warning "后端 node_modules 目录不存在"
+        fi
+
+        # 清理 .prisma 缓存
+        if [ -d "node_modules/.prisma" ]; then
+            rm -rf node_modules/.prisma
+            print_success "已删除: $BACKEND_DIR/node_modules/.prisma"
+        fi
+
+        # 清理日志文件
+        if [ -f "$LOG_DIR/backend.log" ]; then
+            rm -f "$LOG_DIR/backend.log"
+            print_success "已删除: $LOG_DIR/backend.log"
+        fi
+    fi
+
+    # 清理前端编译结果
+    if [ "$BACKEND_ONLY" = false ]; then
+        print_step "2" "清理前端编译结果..."
+        cd "$FRONTEND_DIR"
+
+        # 清理 dist 目录
+        if [ -d "dist" ]; then
+            rm -rf dist
+            print_success "已删除: $FRONTEND_DIR/dist"
+            cleaned=true
+        else
+            print_warning "前端 dist 目录不存在"
+        fi
+
+        # 清理 node_modules 目录
+        if [ -d "node_modules" ]; then
+            rm -rf node_modules
+            print_success "已删除: $FRONTEND_DIR/node_modules"
+            cleaned=true
+        else
+            print_warning "前端 node_modules 目录不存在"
+        fi
+
+        # 清理缓存目录
+        if [ -d ".vite" ]; then
+            rm -rf .vite
+            print_success "已删除: $FRONTEND_DIR/.vite"
+        fi
+
+        # 清理日志文件
+        if [ -f "$LOG_DIR/frontend.log" ]; then
+            rm -f "$LOG_DIR/frontend.log"
+            print_success "已删除: $LOG_DIR/frontend.log"
+        fi
+    fi
+
+    # 清理 PID 文件
+    print_step "3" "清理 PID 文件..."
+    if [ -f "$SCRIPT_DIR/.backend.pid" ]; then
+        rm -f "$SCRIPT_DIR/.backend.pid"
+        print_success "已删除: $SCRIPT_DIR/.backend.pid"
+    fi
+    if [ -f "$SCRIPT_DIR/.frontend.pid" ]; then
+        rm -f "$SCRIPT_DIR/.frontend.pid"
+        print_success "已删除: $SCRIPT_DIR/.frontend.pid"
+    fi
+
+    # 显示磁盘空间释放情况
+    print_step "4" "检查磁盘空间..."
+    local available_space=$(df -h "$SCRIPT_DIR" | awk 'NR==2 {print $4}')
+    log "当前可用磁盘空间: $available_space"
+
+    if [ "$cleaned" = true ]; then
+        print_success "编译结果清理完成"
+        echo ""
+        log "${GREEN}=========================================${NC}"
+        log "${GREEN}  清理完成${NC}"
+        log "${GREEN}=========================================${NC}"
+        log "已清理的目录:"
+        if [ "$FRONTEND_ONLY" = false ]; then
+            log "  - 后端: dist, node_modules"
+        fi
+        if [ "$BACKEND_ONLY" = false ]; then
+            log "  - 前端: dist, node_modules"
+        fi
+        log ""
+        log "下一步: 执行 ./deploy.sh 重新构建项目"
+        log "${GREEN}=========================================${NC}"
+    else
+        print_warning "没有需要清理的文件"
+    fi
+}
+
+# 配置 Nginx
+setup_nginx() {
+    print_header "Nginx 配置"
+
+    NGINX_CONF_DIR="$SCRIPT_DIR/nginx"
+    NGINX_CONF_FILE="$NGINX_CONF_DIR/nginx.conf"
+
+    # 检查 Nginx 是否安装
+    print_step "1" "检查 Nginx 是否安装..."
+    if ! command -v nginx &> /dev/null; then
+        print_warning "Nginx 未安装，开始自动安装..."
+        if [ -f /etc/os-release ]; then
+            . /etc/os-release
+            OS=$ID
+            if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
+                sudo apt update
+                sudo apt install -y nginx 2>&1 | tee -a "$DEPLOY_LOG"
+            else
+                print_error "不支持的操作系统: $OS，请手动安装 Nginx"
+                exit 1
+            fi
+        fi
+        print_success "Nginx 安装完成"
+    else
+        print_success "Nginx 已安装: $(nginx -v 2>&1)"
+    fi
+
+    # 检查配置文件是否存在
+    print_step "2" "检查 Nginx 配置文件..."
+    if [ ! -f "$NGINX_CONF_FILE" ]; then
+        print_error "未找到 Nginx 配置文件: $NGINX_CONF_FILE"
+        exit 1
+    fi
+    print_success "Nginx 配置文件存在"
+
+    # 更新配置文件中的路径
+    print_step "3" "更新 Nginx 配置..."
+    local temp_conf="/tmp/kernel-quality-nginx.conf"
+
+    # 替换配置文件中的路径
+    sed "s|$SCRIPT_DIR|$SCRIPT_DIR|g" "$NGINX_CONF_FILE" > "$temp_conf"
+
+    # 复制配置文件到 Nginx 配置目录
+    print_step "4" "部署 Nginx 配置..."
+    if [ -d /etc/nginx/sites-available ]; then
+        # Debian/Ubuntu 风格
+        sudo cp "$temp_conf" /etc/nginx/sites-available/kernel-quality
+        sudo ln -sf /etc/nginx/sites-available/kernel-quality /etc/nginx/sites-enabled/kernel-quality
+        # 移除默认站点
+        sudo rm -f /etc/nginx/sites-enabled/default
+    elif [ -d /etc/nginx/conf.d ]; then
+        # CentOS/RHEL 风格
+        sudo cp "$temp_conf" /etc/nginx/conf.d/kernel-quality.conf
+        # 移除默认配置
+        sudo rm -f /etc/nginx/conf.d/default.conf 2>/dev/null || true
+    else
+        # 直接使用主配置
+        sudo cp "$temp_conf" /etc/nginx/nginx.conf
+    fi
+
+    rm -f "$temp_conf"
+    print_success "Nginx 配置已部署"
+
+    # 测试 Nginx 配置
+    print_step "5" "测试 Nginx 配置..."
+    if sudo nginx -t 2>&1 | tee -a "$DEPLOY_LOG"; then
+        print_success "Nginx 配置测试通过"
+    else
+        print_error "Nginx 配置测试失败"
+        exit 1
+    fi
+
+    # 启动/重启 Nginx
+    print_step "6" "启动 Nginx 服务..."
+    if sudo systemctl is-active --quiet nginx; then
+        sudo systemctl reload nginx 2>&1 | tee -a "$DEPLOY_LOG"
+        print_success "Nginx 配置已重载"
+    else
+        sudo systemctl start nginx 2>&1 | tee -a "$DEPLOY_LOG"
+        sudo systemctl enable nginx 2>&1 | tee -a "$DEPLOY_LOG"
+        print_success "Nginx 服务已启动"
+    fi
+
+    print_success "Nginx 配置完成"
 }
 
 # 停止服务
@@ -946,6 +1162,15 @@ main() {
         exit 0
     fi
 
+    if [ "$CLEAN_ONLY" = true ]; then
+        # 先停止服务再清理
+        stop_services
+        echo ""
+        clean_build
+        log "清理完成时间: $(date '+%Y-%m-%d %H:%M:%S')"
+        exit 0
+    fi
+
     if [ "$RESTART_ONLY" = true ]; then
         restart_services
         log "重启服务完成时间: $(date '+%Y-%m-%d %H:%M:%S')"
@@ -962,7 +1187,48 @@ main() {
     install_dependencies
     init_database
     build_code
-    start_services
+
+      # 根据部署模式选择启动方式
+      if [ "$USE_NGINX" = true ]; then
+          # Nginx 模式：只启动后端，前端由 Nginx 提供静态文件服务
+          print_warning "Nginx 模式：前端将由 Nginx 提供静态文件服务"
+
+          # 启动后端服务
+          if [ "$FRONTEND_ONLY" = false ]; then
+              print_step "Nginx" "启动后端服务..."
+              cd "$BACKEND_DIR"
+              nohup npm run start:prod > "$LOG_DIR/backend.log" 2>&1 &
+              BACKEND_PID=$!
+              echo "$BACKEND_PID" > "$SCRIPT_DIR/.backend.pid"
+              print_success "后端服务已启动（PID: $BACKEND_PID）"
+
+              # 等待后端服务就绪
+              print_step "Nginx" "等待后端服务就绪..."
+              local max_attempts=30
+              local attempt=0
+              while [ $attempt -lt $max_attempts ]; do
+                  if curl -s "http://localhost:$BACKEND_PORT/api" > /dev/null 2>&1; then
+                      print_success "后端服务已就绪"
+                      break
+                  fi
+                  attempt=$((attempt + 1))
+                  sleep 2
+              done
+
+              if [ $attempt -eq $max_attempts ]; then
+                  print_error "后端服务启动超时"
+                  cat "$LOG_DIR/backend.log" | tail -50
+                  exit 1
+              fi
+          fi
+
+          # 配置并启动 Nginx
+          setup_nginx
+      else
+          # 开发模式：使用 Vite preview 提供前端服务
+          start_services
+      fi
+
     health_check
     run_tests
     generate_report

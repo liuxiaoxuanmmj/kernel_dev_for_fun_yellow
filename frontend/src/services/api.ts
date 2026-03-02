@@ -1,6 +1,15 @@
 import axios from 'axios'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
+// 根据环境自动选择 API 地址
+// 开发环境使用 VITE_API_URL_DEV，生产环境使用 VITE_API_URL_PROD
+const getBaseURL = () => {
+  if (import.meta.env.DEV) {
+    return import.meta.env.VITE_API_URL_DEV || 'http://localhost:3000/api'
+  }
+  return import.meta.env.VITE_API_URL_PROD || '/api'
+}
+
+const API_BASE_URL = getBaseURL()
 
 const api = axios.create({
   baseURL: API_BASE_URL,
