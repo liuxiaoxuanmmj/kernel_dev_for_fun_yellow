@@ -1,4 +1,4 @@
-import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog, MRType } from '../generated/prisma';
+import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog, MRType, MRTypeRelation } from '../generated/prisma';
 import { Role, BranchType, BranchStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
@@ -258,9 +258,10 @@ async function main() {
         arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
         branchType: branchTypes,
         problemType: problemTypeOptions[i % problemTypeOptions.length],
-        isPenetrationProblem: Math.random() > 0.5,
+        impactFactors: Math.random() > 0.5 ? ['PERFORMANCE'] : ['POWER'],
         performanceImpact: Math.random() > 0.5 ? '无明显性能影响' : undefined,
         powerImpact: Math.random() > 0.5 ? '无明显功耗影响' : undefined,
+        securityImpact: Math.random() > 0.5 ? '无明显安全影响' : undefined,
       },
       create: {
         arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
@@ -271,9 +272,10 @@ async function main() {
         selfTestResult: '自测通过',
         problemType: problemTypeOptions[i % problemTypeOptions.length],
         createdBy: user.id,
-        isPenetrationProblem: Math.random() > 0.5,
+        impactFactors: Math.random() > 0.5 ? ['PERFORMANCE'] : ['POWER'],
         performanceImpact: Math.random() > 0.5 ? '无明显性能影响' : undefined,
         powerImpact: Math.random() > 0.5 ? '无明显功耗影响' : undefined,
+        securityImpact: Math.random() > 0.5 ? '无明显安全影响' : undefined,
         plannedReviewDate: generateRandomDate(new Date(2024, 0, 1), new Date(2024, 11, 31)),
         reviewStatus: ReviewStatus.PENDING,
       },

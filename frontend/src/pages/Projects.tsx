@@ -344,7 +344,10 @@ function ProjectsPage() {
                       title: '单号',
                       dataIndex: 'arOrDtsNumbers',
                       key: 'arOrDtsNumbers',
-                      render: (numbers: string[]) => numbers.join(', ')
+                      render: (numbers: string[]) => {
+                        if (!numbers || numbers.length === 0) return '-';
+                        return numbers.join(', ');
+                      }
                     },
                     {
                       title: '类型',

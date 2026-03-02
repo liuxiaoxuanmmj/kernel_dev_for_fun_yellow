@@ -75,9 +75,10 @@ export interface MR {
   problemType?: ProblemTypeOption
   createdBy: string
   creator?: User
-  isPenetrationProblem: boolean
+  impactFactors: string[]
   performanceImpact?: string
   powerImpact?: string
+  securityImpact?: string
   plannedReviewDate?: string
   reviewStatus: ReviewStatus
   createdAt?: string
