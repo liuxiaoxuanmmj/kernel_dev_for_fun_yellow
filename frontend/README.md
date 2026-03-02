@@ -43,7 +43,7 @@ npm install
 npm run dev
 ```
 
-前端将在 http://localhost:3000 运行
+前端将在 http://localhost:3001 运行（开发模式）
 
 ## 生产构建
 
@@ -63,7 +63,7 @@ npm run build
 
 ## API配置
 
-前端通过Vite代理将 `/api` 请求转发到后端 `http://localhost:3000`
+前端通过Vite代理将 `/api` 请求转发到后端API地址
 
 ## 环境变量
 
@@ -71,7 +71,12 @@ npm run build
 
 ```env.env
 VITE_API_URL=http://localhost:3000
+VITE_FRONTEND_URL=http://localhost:8080
 ```
+
+说明：
+- `VITE_API_URL`: 后端API地址（默认：http://localhost:3000）
+- `VITE_FRONTEND_URL`: 前端服务地址（默认：http://localhost:8080，生产环境）
 
 ## 下一步开发
 

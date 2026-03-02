@@ -1,6 +1,9 @@
 import { Card, Row, Col, Statistic } from 'antd'
 import { UserOutlined, ProjectOutlined, BranchesOutlined, FileTextOutlined } from '@ant-design/icons'
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
+const FRONTEND_URL = import.meta.env.VITE_FRONTEND_URL || 'http://localhost:3001'
+
 function DashboardPage() {
   return (
     <div>
@@ -49,8 +52,8 @@ function DashboardPage() {
       </Row>
       <Card title="系统状态" style={{ marginTop: 24 }}>
         <p>系统运行正常</p>
-        <p>后端服务：http://localhost:3000</p>
-        <p>前端服务：http://localhost:3000</p>
+        <p>后端服务：{API_URL}</p>
+        <p>前端服务：{FRONTEND_URL}</p>
       </Card>
     </div>
   )
