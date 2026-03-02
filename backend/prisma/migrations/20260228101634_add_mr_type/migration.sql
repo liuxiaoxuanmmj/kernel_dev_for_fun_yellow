@@ -52,9 +52,6 @@ CREATE UNIQUE INDEX "MRTypeRelation_mrRecordId_mrTypeId_key" ON "MRTypeRelation"
 CREATE INDEX "MRRecord_branchType_idx" ON "MRRecord"("branchType");
 
 -- AddForeignKey
-ALTER TABLE "ApprovalRecord" ADD CONSTRAINT "ApprovalRecord_approverId_fkey" FOREIGN KEY ("approverId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "MRTypeRelation" ADD CONSTRAINT "MRTypeRelation_mrRecordId_fkey" FOREIGN KEY ("mrRecordId") REFERENCES "MRRecord"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey

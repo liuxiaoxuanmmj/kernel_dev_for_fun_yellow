@@ -32,7 +32,7 @@ model ApprovalRecord {
   // 关联关系
   MRRecord     MRRecord       @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
   ReviewRecord ReviewRecord?  @relation(fields: [reviewRecordId], references: [id], onDelete: SetNull) // 关联评审记录（可选）
-  approver     User           @relation(fields: [approverId], references: [id], onDelete: Cascade) // 关联审批人
+  User         User           @relation(fields: [approverId], references: [id], onDelete: Cascade) // 关联审批人
 
   // 索引定义
   @@index([approverId])     // 按审批人ID索引，用于快速查询特定审批人的审批记录
@@ -123,9 +123,10 @@ model MRRecord {
   selfTestResult String          // 自测结果
   problemType    String?         // 问题类型
   createdBy      String          // MR提交人/创建人ID
-  isPenetrationProblem Boolean   // 是否渗透问题
+  impactFactors  ImpactFactor[]  // 影响因素列表
   performanceImpact String?      // 性能影响
   powerImpact      String?      // 功耗影响
+  securityImpact   String?      // 安全性影响
 
   createdAt      DateTime        @default(now()) // 创建时间
   plannedReviewDate DateTime?    // 计划评审日期

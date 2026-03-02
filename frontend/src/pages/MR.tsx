@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Checkbox, Radio, Row, Col } from 'antd'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Radio, Row, Col, Tooltip } from 'antd'
 import { PlusOutlined, DeleteOutlined, EyeOutlined, LinkOutlined } from '@ant-design/icons'
 import { mrService, mrTypeService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
 import type { MR, Project, MRType, BranchType, ProblemTypeOption } from '../types'
-import { BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS } from '../utils/constants'
+import { BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
 import { formatDate, formatDateOnly, getStatusColor, formatBranchType, formatArOrDtsNumbers } from '../utils/formatters'
 
 function MRPage() {
@@ -20,6 +20,7 @@ function MRPage() {
   const [filterProject, setFilterProject] = useState<string | undefined>()
   const [filterStatus, setFilterStatus] = useState<string | undefined>()
   const [form] = Form.useForm()
+  const [impactFactors, setImpactFactors] = useState<string[]>([])
 
   useEffect(() => {
     fetchMRs()
@@ -66,6 +67,7 @@ function MRPage() {
 
   const handleAdd = () => {
     (form as any).resetFields()
+    setImpactFactors([])
     setModalVisible(true)
   }
 
@@ -91,6 +93,7 @@ function MRPage() {
         arOrDtsNumbers: values.arOrDtsNumbers?.split(',').map((s: string) => s.trim()).filter((s: string) => s) || [],
         branchType: values.branchType || [],
         mrType: values.mrType || [],
+        impactFactors: values.impactFactors || [],
         createdBy: user?.id,
       }
       await mrService.create(submitData)
@@ -143,10 +146,18 @@ function MRPage() {
       render: (type: string) => <Tag color="orange">{type || '-'}</Tag>,
     },
     {
-      title: '是否渗透问题',
-      dataIndex: 'isPenetrationProblem',
-      key: 'isPenetrationProblem',
-      render: (isPenetration: boolean) => <Tag color={isPenetration ? 'red' : 'green'}>{isPenetration ? '是' : '否'}</Tag>,
+      title: '影响因素',
+      dataIndex: 'impactFactors',
+      key: 'impactFactors',
+      render: (factors: string[], record: MR) => factors?.map(f => {
+        const label = f === 'POWER' ? '功耗' : f === 'PERFORMANCE' ? '性能' : '安全性';
+        const tooltip = f === 'POWER' ? record.powerImpact : f === 'PERFORMANCE' ? record.performanceImpact : record.securityImpact;
+        return (
+          <Tooltip key={f} title={tooltip || '无详细信息'}>
+            <Tag color="purple">{label}</Tag>
+          </Tooltip>
+        );
+      }) || '-',
     },
     {
       title: '状态',
@@ -163,7 +174,7 @@ function MRPage() {
     {
       title: '操作',
       key: 'action',
-      width: 200,
+      width: 300,
       render: (_: any, record: MR) => (
         <Space size="small">
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
@@ -213,7 +224,7 @@ function MRPage() {
           showTotal: (total) => `共 ${total} 条`,
         }}
         scroll={{
-          x: 1200,
+          x: 1500,
           y: 600,
         }}
       />
@@ -244,7 +255,11 @@ function MRPage() {
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item label="分支类型" name="branchType" rules={[{ required: true, message: '请选择分支类型' }]}>
-                <Checkbox.Group options={BRANCH_TYPE_OPTIONS.map(opt => ({ label: opt.label, value: opt.value }))} />
+                <Select placeholder="请选择分支类型" mode="multiple">
+                  {BRANCH_TYPE_OPTIONS.map(opt => (
+                    <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+                  ))}
+                </Select>
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -272,26 +287,34 @@ function MRPage() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="是否渗透问题" name="isPenetrationProblem" rules={[{ required: true, message: '请选择是否渗透问题' }]}>
-                <Radio.Group>
-                  <Radio value={true}>是</Radio>
-                  <Radio value={false}>否</Radio>
-                </Radio.Group>
+              <Form.Item label="影响因素" name="impactFactors">
+                <Select 
+                  placeholder="请选择影响因素" 
+                  mode="multiple"
+                  onChange={(values) => setImpactFactors(values)}
+                >
+                  {IMPACT_FACTOR_OPTIONS.map(opt => (
+                    <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+                  ))}
+                </Select>
               </Form.Item>
             </Col>
           </Row>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="性能影响" name="performanceImpact">
-                <Input.TextArea placeholder="请输入性能影响" rows={2} />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="功耗影响" name="powerImpact">
-                <Input.TextArea placeholder="请输入功耗影响" rows={2} />
-              </Form.Item>
-            </Col>
-          </Row>
+          {impactFactors.includes('PERFORMANCE') && (
+            <Form.Item label="性能影响" name="performanceImpact">
+              <Input.TextArea placeholder="请输入性能影响" rows={2} />
+            </Form.Item>
+          )}
+          {impactFactors.includes('POWER') && (
+            <Form.Item label="功耗影响" name="powerImpact">
+              <Input.TextArea placeholder="请输入功耗影响" rows={2} />
+            </Form.Item>
+          )}
+          {impactFactors.includes('SECURITY') && (
+            <Form.Item label="安全性影响" name="securityImpact">
+              <Input.TextArea placeholder="请输入安全性影响" rows={2} />
+            </Form.Item>
+          )}
           <Form.Item label="计划评审日期" name="plannedReviewDate">
             <DatePicker style={{ width: '100%' }} />
           </Form.Item>
@@ -317,9 +340,10 @@ function MRPage() {
             <p><strong>MR类型：</strong>{viewingMR.mrTypes?.map(t => t.mrType.name).join(', ') || '-'}</p>
             <p><strong>自测结果：</strong>{viewingMR.selfTestResult}</p>
             <p><strong>问题类型：</strong>{viewingMR.problemType || '-'}</p>
-            <p><strong>是否渗透问题：</strong>{viewingMR.isPenetrationProblem ? '是' : '否'}</p>
+            <p><strong>影响因素：</strong>{viewingMR.impactFactors?.map(f => f === 'POWER' ? '功耗' : f === 'PERFORMANCE' ? '性能' : '安全性').join(', ') || '-'}</p>
             <p><strong>性能影响：</strong>{viewingMR.performanceImpact || '-'}</p>
             <p><strong>功耗影响：</strong>{viewingMR.powerImpact || '-'}</p>
+            <p><strong>安全性影响：</strong>{viewingMR.securityImpact || '-'}</p>
             <p><strong>计划评审日期：</strong>{formatDateOnly(viewingMR.plannedReviewDate)}</p>
             <p><strong>状态：</strong><Tag color={getStatusColor(viewingMR.reviewStatus)}>{viewingMR.reviewStatus}</Tag></p>
             <p><strong>创建时间：</strong>{formatDate(viewingMR.createdAt)}</p>

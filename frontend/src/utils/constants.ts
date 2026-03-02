@@ -51,6 +51,12 @@ export const TEST_STATUS_OPTIONS: { label: string; value: TestStatus }[] = [
   { label: '测试失败', value: 'FAILED' },
 ]
 
+export const IMPACT_FACTOR_OPTIONS: { label: string; value: string }[] = [
+  { label: '功耗', value: 'POWER' },
+  { label: '性能', value: 'PERFORMANCE' },
+  { label: '安全性', value: 'SECURITY' },
+]
+
 
 
 
