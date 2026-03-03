@@ -1,4 +1,4 @@
-import { Outlet, useNavigate } from 'react-router-dom'
+import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Layout, Menu, Button, Dropdown } from 'antd'
 import { UserOutlined, LogoutOutlined, DashboardOutlined, ProjectOutlined, TeamOutlined, FileTextOutlined, CheckCircleOutlined, BuildOutlined, ExperimentOutlined } from '@ant-design/icons'
 import { useAuth } from '../../contexts/AuthContext'
@@ -6,10 +6,20 @@ import { useAuth } from '../../contexts/AuthContext'
 function MainLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   const handleLogout = () => {
     logout()
     navigate('/login')
+  }
+
+  // 根据当前路径获取选中的菜单key
+  const getSelectedKey = () => {
+    const pathname = location.pathname
+    // 移除路径开头的斜杠
+    const key = pathname.substring(1)
+    // 如果路径为空，默认选中dashboard
+    return key || 'dashboard'
   }
 
   const menuItems = [
@@ -36,7 +46,7 @@ function MainLayout() {
     {
       key: 'mr',
       icon: <FileTextOutlined />,
-      label: 'MR管理',
+      label: '创建评审',
     },
     {
       key: 'reviews',
@@ -85,7 +95,7 @@ function MainLayout() {
         <Layout.Sider width={200} style={{ background: '#fff' }}>
           <Menu
             mode="inline"
-            defaultSelectedKeys={['dashboard']}
+            selectedKeys={[getSelectedKey()]}
             style={{ height: '100%', borderRight: 0 }}
             items={menuItems}
             onClick={({ key }) => navigate(`/${key}`)}

@@ -2,8 +2,17 @@ import api from './api'
 import type { Review, ApiResponse } from '../types'
 
 export const reviewsService = {
-  async getAll() {
-    const response = await api.get<Review[]>('/reviews')
+  async getAll(filters?: {
+    mrRecordId?: string
+    branchId?: string
+    status?: string
+    mrType?: string
+    problemType?: string
+    impactFactor?: string
+    startDate?: string
+    endDate?: string
+  }) {
+    const response = await api.get<Review[]>('/reviews', { params: filters })
     return response.data
   },
 

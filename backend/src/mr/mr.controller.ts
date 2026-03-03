@@ -27,7 +27,7 @@ export class MRController {
       description: string;
       mrUrl: string;
       branchType: string[];
-      mrType: string[];
+      mrTypes: string[];
       selfTestResult: string;
       problemType?: string;
       impactFactors: string[];
@@ -54,12 +54,22 @@ export class MRController {
     @Query('projectId') projectId?: string,
     @Query('reviewStatus') reviewStatus?: string,
     @Query('branchType') branchType?: string,
+    @Query('mrType') mrType?: string,
+    @Query('problemType') problemType?: string,
+    @Query('impactFactor') impactFactor?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
   ) {
     return this.mrService.findAll({
       createdBy,
       projectId: projectId ? BigInt(projectId) : undefined,
       reviewStatus,
       branchType,
+      mrType,
+      problemType,
+      impactFactor,
+      startDate: startDate ? new Date(startDate) : undefined,
+      endDate: endDate ? new Date(endDate) : undefined,
     });
   }
 
@@ -93,7 +103,7 @@ export class MRController {
       description?: string;
       mrUrl?: string;
       branchType?: string[];
-      mrType?: string[];
+      mrTypes?: string[];
       selfTestResult?: string;
       problemType?: string;
       impactFactors?: string[];

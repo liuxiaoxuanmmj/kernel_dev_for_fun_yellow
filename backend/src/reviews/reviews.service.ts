@@ -30,6 +30,11 @@ export class ReviewsService {
     branchId?: bigint;
     reviewerId?: string;
     status?: string;
+    mrType?: string;
+    problemType?: string;
+    impactFactor?: string;
+    startDate?: Date;
+    endDate?: Date;
   }) {
     const where: any = {};
 
@@ -48,6 +53,17 @@ export class ReviewsService {
     if (filters?.status) {
       where.status = filters.status as any;
     }
+
+    // 添加MR记录相关的筛选条件
+    where.MRRecord = {
+      AND: [
+        filters?.mrType ? { mrTypes: { has: filters.mrType } } : {},
+        filters?.problemType ? { problemType: filters.problemType } : {},
+        filters?.impactFactor ? { impactFactors: { has: filters.impactFactor } } : {},
+        filters?.startDate ? { plannedReviewDate: { gte: filters.startDate } } : {},
+        filters?.endDate ? { plannedReviewDate: { lte: filters.endDate } } : {},
+      ].filter(Boolean),
+    };
 
     return this.prisma.reviewRecord.findMany({
       where,

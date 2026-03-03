@@ -10,6 +10,8 @@ export type BuildStatus = 'PENDING' | 'BUILDING' | 'SUCCESS' | 'FAILED'
 
 export type ImpactFactor = 'POWER' | 'PERFORMANCE' | 'SECURITY'
 
+export type MRType = 'PERFORMANCE_OPTIMIZATION' | 'POWER_OPTIMIZATION' | 'FEATURE_COMPLETION' | 'BUGFIX' | 'OTHER'
+
 export type ProblemType = 'PENETRATION' | 'STABILITY' | 'PERFORMANCE' | 'CONSISTENCY'
 export type ProblemTypeOption = '2Cbeta' | 'weekly必解' | '主干' | '其他'
 
@@ -51,18 +53,6 @@ export interface Branch {
   updatedAt?: string
 }
 
-export interface MRType {
-  id: string
-  name: string
-}
-
-export interface MRTypeRelation {
-  id: string
-  mrRecordId: string
-  mrTypeId: string
-  mrType: MRType
-}
-
 export interface MR {
   id: string
   arOrDtsNumbers: string[]
@@ -76,6 +66,7 @@ export interface MR {
   createdBy: string
   creator?: User
   impactFactors: string[]
+  mrTypes: MRType[]
   performanceImpact?: string
   powerImpact?: string
   securityImpact?: string
@@ -83,7 +74,6 @@ export interface MR {
   reviewStatus: ReviewStatus
   createdAt?: string
   updatedAt?: string
-  mrTypes?: MRTypeRelation[]
 }
 
 export interface Review {

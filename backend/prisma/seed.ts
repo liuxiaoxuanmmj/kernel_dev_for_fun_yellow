@@ -1,4 +1,4 @@
-import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog, MRType, MRTypeRelation } from '../generated/prisma';
+import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
 import { Role, BranchType, BranchStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
@@ -214,22 +214,7 @@ async function main() {
   }
   console.log(`✓ 已生成 ${branches.length} 条分支数据`);
 
-  // 6. 创建MR类型数据
-  console.log('📝 生成MR类型数据...');
-  const mrTypes: MRType[] = [];
-  const mrTypeNames = ['bugfix', 'dfx', 'feature', '功能补齐', '其他'];
-  
-  for (const name of mrTypeNames) {
-    const mrType = await prisma.mRType.upsert({
-      where: { name },
-      update: {},
-      create: {
-        name,
-      },
-    });
-    mrTypes.push(mrType);
-  }
-  console.log(`✓ 已生成 ${mrTypes.length} 条MR类型数据`);
+
 
   // 7. 创建MR记录数据 (50条)
   console.log('📝 生成MR记录数据...');
@@ -252,6 +237,11 @@ async function main() {
       branchTypes.push(hioneTypes[Math.floor(Math.random() * hioneTypes.length)]);
     }
     
+    // 随机生成MR类型
+    const mrTypeOptions = ['PERFORMANCE_OPTIMIZATION', 'POWER_OPTIMIZATION', 'FEATURE_COMPLETION', 'BUGFIX', 'OTHER'];
+    const mrTypeCount = Math.floor(Math.random() * 2) + 1;
+    const selectedMrTypes = generateRandomArray(mrTypeOptions, 1, 2) as any[];
+    
     const mrRecord = await prisma.mRRecord.upsert({
       where: { id: i + 1 },
       update: {
@@ -259,6 +249,7 @@ async function main() {
         branchType: branchTypes,
         problemType: problemTypeOptions[i % problemTypeOptions.length],
         impactFactors: Math.random() > 0.5 ? ['PERFORMANCE'] : ['POWER'],
+        mrTypes: selectedMrTypes,
         performanceImpact: Math.random() > 0.5 ? '无明显性能影响' : undefined,
         powerImpact: Math.random() > 0.5 ? '无明显功耗影响' : undefined,
         securityImpact: Math.random() > 0.5 ? '无明显安全影响' : undefined,
@@ -273,6 +264,7 @@ async function main() {
         problemType: problemTypeOptions[i % problemTypeOptions.length],
         createdBy: user.id,
         impactFactors: Math.random() > 0.5 ? ['PERFORMANCE'] : ['POWER'],
+        mrTypes: selectedMrTypes,
         performanceImpact: Math.random() > 0.5 ? '无明显性能影响' : undefined,
         powerImpact: Math.random() > 0.5 ? '无明显功耗影响' : undefined,
         securityImpact: Math.random() > 0.5 ? '无明显安全影响' : undefined,
@@ -280,27 +272,6 @@ async function main() {
         reviewStatus: ReviewStatus.PENDING,
       },
     });
-    
-    // 为每个MR记录关联1-2个MR类型
-    const mrTypeCount = Math.floor(Math.random() * 2) + 1;
-    const selectedMrTypes = [...mrTypes].sort(() => 0.5 - Math.random()).slice(0, mrTypeCount);
-    
-    // 先删除现有的关联
-    await prisma.mRTypeRelation.deleteMany({
-      where: {
-        mrRecordId: mrRecord.id,
-      },
-    });
-    
-    // 创建新的关联
-    for (const selectedMrType of selectedMrTypes) {
-      await prisma.mRTypeRelation.create({
-        data: {
-          mrRecordId: mrRecord.id,
-          mrTypeId: selectedMrType.id,
-        },
-      });
-    }
     
     mrRecords.push(mrRecord);
   }

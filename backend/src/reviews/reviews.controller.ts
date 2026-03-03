@@ -47,12 +47,22 @@ export class ReviewsController {
     @Query('branchId') branchId?: string,
     @Query('reviewerId') reviewerId?: string,
     @Query('status') status?: string,
+    @Query('mrType') mrType?: string,
+    @Query('problemType') problemType?: string,
+    @Query('impactFactor') impactFactor?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
   ) {
     return this.reviewsService.findAll({
       mrRecordId: mrRecordId ? BigInt(mrRecordId) : undefined,
       branchId: branchId ? BigInt(branchId) : undefined,
       reviewerId,
       status,
+      mrType,
+      problemType,
+      impactFactor,
+      startDate: startDate ? new Date(startDate) : undefined,
+      endDate: endDate ? new Date(endDate) : undefined,
     });
   }
 
