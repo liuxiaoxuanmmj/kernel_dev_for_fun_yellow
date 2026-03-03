@@ -94,23 +94,7 @@ model ReviewBranch {
   @@index([name]) // 按分支名称，用于快速查询特定名称的分支
 }
 
-// MR类型表 - 存储MR类型信息
-model MRType {
-  id   BigInt @id @default(autoincrement()) // MR类型ID，自增主键
-  name String @unique // MR类型名称，唯一约束
-  mrRecords MRTypeRelation[] // 关联的MR类型关系列表
-}
 
-// MR类型关联表 - 处理MRRecord和MRType的多对多关系
-model MRTypeRelation {
-  id         BigInt   @id @default(autoincrement()) // 关联ID，自增主键
-  mrRecordId BigInt   // MR记录ID
-  mrTypeId   BigInt   // MR类型ID
-  mrRecord   MRRecord @relation(fields: [mrRecordId], references: [id], onDelete: Cascade)
-  mrType     MRType   @relation(fields: [mrTypeId], references: [id], onDelete: Cascade)
-  
-  @@unique([mrRecordId, mrTypeId]) // 确保每个MR记录和MR类型的组合唯一
-}
 
 // MR记录表 - 记录合并请求(MR)的详细信息
 model MRRecord {
@@ -137,7 +121,7 @@ model MRRecord {
   ReviewRecord   ReviewRecord[]  // 关联的评审结果列表
   TestResult     TestResult[]    // 关联的测试结果列表
   ApprovalRecord ApprovalRecord[] // 关联的审批记录列表
-  mrTypes       MRTypeRelation[] // 关联的MR类型关系列表
+  mrTypes       MrType[] // MR类型枚举数组
 
   // 索引定义
   @@index([createdBy])     // 按MR提交人/创建人ID索引，用于快速查询特定用户创建的MR
@@ -223,6 +207,15 @@ model User {
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
   @@index([role])       // 按角色索引，用于快速查询特定角色的用户
   @@index([username])   // 按用户名索引，用于快速查询特定用户
+}
+
+// MR类型枚举
+enum MrType {
+  PERFORMANCE_OPTIMIZATION // 性能优化
+  POWER_OPTIMIZATION // 功耗优化
+  FEATURE_COMPLETION // 功能补齐
+  BUGFIX // bugfix
+  OTHER // 其他
 }
 
 // 分支类型枚举 - 归一的分支类型，包含HIONE开发分支、HIONE主线分支和商业版分支

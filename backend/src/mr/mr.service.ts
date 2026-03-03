@@ -24,7 +24,7 @@ export class MRService {
     description: string;
     mrUrl: string;
     branchType: string[];
-    mrType: string[];
+    mrTypes: string[];
     selfTestResult: string;
     problemType?: string;
     createdBy: string;
@@ -39,8 +39,6 @@ export class MRService {
       throw new Error('MR链接必须包含change_id=');
     }
 
-
-
     // 创建MR记录
     const mrRecord = await this.prisma.mRRecord.create({
       data: {
@@ -49,6 +47,7 @@ export class MRService {
         description: data.description,
         mrUrl: data.mrUrl,
         branchType: data.branchType as any,
+        mrTypes: data.mrTypes as any,
         selfTestResult: data.selfTestResult,
         problemType: data.problemType,
         createdBy: data.createdBy,
@@ -60,18 +59,6 @@ export class MRService {
       },
     });
 
-    // 关联MR类型
-    if (data.mrType && data.mrType.length > 0) {
-      for (const mrTypeId of data.mrType) {
-        await this.prisma.mRTypeRelation.create({
-          data: {
-            mrRecordId: mrRecord.id,
-            mrTypeId: BigInt(mrTypeId),
-          },
-        });
-      }
-    }
-
     return mrRecord;
   }
 
@@ -80,6 +67,11 @@ export class MRService {
     projectId?: bigint;
     reviewStatus?: string;
     branchType?: string;
+    mrType?: string;
+    problemType?: string;
+    impactFactor?: string;
+    startDate?: Date;
+    endDate?: Date;
   }) {
     const where: any = {};
     if (filters?.createdBy) {
@@ -98,6 +90,28 @@ export class MRService {
         has: filters.branchType,
       };
     }
+    if (filters?.mrType) {
+      where.mrTypes = {
+        has: filters.mrType,
+      };
+    }
+    if (filters?.problemType) {
+      where.problemType = filters.problemType;
+    }
+    if (filters?.impactFactor) {
+      where.impactFactors = {
+        has: filters.impactFactor,
+      };
+    }
+    if (filters?.startDate || filters?.endDate) {
+      where.plannedReviewDate = {};
+      if (filters?.startDate) {
+        where.plannedReviewDate.gte = filters.startDate;
+      }
+      if (filters?.endDate) {
+        where.plannedReviewDate.lte = filters.endDate;
+      }
+    }
     const mrs = await this.prisma.mRRecord.findMany({
       where,
       include: {
@@ -107,12 +121,10 @@ export class MRService {
         BuildTask: true,
         TestResult: true,
         ApprovalRecord: true,
-        mrTypes: {
-          include: {
-            mrType: true,
-          },
-        },
       },
+      orderBy: {
+        id: 'asc'
+      }
     });
     return this.transformMRList(mrs);
   }
@@ -140,11 +152,6 @@ export class MRService {
           },
         },
         ApprovalRecord: true,
-        mrTypes: {
-          include: {
-            mrType: true,
-          },
-        },
       },
     });
 
@@ -162,7 +169,7 @@ export class MRService {
       description?: string;
       mrUrl?: string;
       branchType?: string[];
-      mrType?: string[];
+      mrTypes?: string[];
       selfTestResult?: string;
       problemType?: string;
       impactFactors?: string[];
@@ -183,38 +190,30 @@ export class MRService {
       throw new Error('MR链接必须包含change_id=');
     }
 
-
-
     // 更新MR记录
     const updatedMr = await this.prisma.mRRecord.update({
       where: { id },
       data: {
-        ...data,
+        // 单独处理projectId，使用关联字段更新
+        ...(data.projectId && { Project: { connect: { id: data.projectId } } }),
+        // 其他字段
+        arOrDtsNumbers: data.arOrDtsNumbers,
+        description: data.description,
+        mrUrl: data.mrUrl,
         branchType: data.branchType ? (data.branchType as any) : undefined,
+        mrTypes: data.mrTypes ? (data.mrTypes as any) : undefined,
+        selfTestResult: data.selfTestResult,
+        problemType: data.problemType,
         impactFactors: data.impactFactors ? (data.impactFactors as any) : undefined,
+        performanceImpact: data.performanceImpact,
+        powerImpact: data.powerImpact,
+        securityImpact: data.securityImpact,
+        plannedReviewDate: data.plannedReviewDate,
         reviewStatus: data.reviewStatus
           ? (data.reviewStatus as any)
           : undefined,
       },
     });
-
-    // 更新MR类型关联
-    if (data.mrType) {
-      // 删除现有的关联
-      await this.prisma.mRTypeRelation.deleteMany({
-        where: { mrRecordId: id },
-      });
-
-      // 创建新的关联
-      for (const mrTypeId of data.mrType) {
-        await this.prisma.mRTypeRelation.create({
-          data: {
-            mrRecordId: id,
-            mrTypeId: BigInt(mrTypeId),
-          },
-        });
-      }
-    }
 
     return updatedMr;
   }
@@ -252,12 +251,10 @@ export class MRService {
       include: {
         User: true,
         Project: true,
-        mrTypes: {
-          include: {
-            mrType: true,
-          },
-        },
       },
+      orderBy: {
+        id: 'asc'
+      }
     });
     return this.transformMRList(mrs);
   }
@@ -270,12 +267,10 @@ export class MRService {
       include: {
         User: true,
         Project: true,
-        mrTypes: {
-          include: {
-            mrType: true,
-          },
-        },
       },
+      orderBy: {
+        id: 'asc'
+      }
     });
     return this.transformMRList(mrs);
   }
@@ -288,12 +283,10 @@ export class MRService {
       include: {
         User: true,
         Project: true,
-        mrTypes: {
-          include: {
-            mrType: true,
-          },
-        },
       },
+      orderBy: {
+        id: 'asc'
+      }
     });
     return this.transformMRList(mrs);
   }

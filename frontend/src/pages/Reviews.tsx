@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm } from 'antd'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Row, Col } from 'antd'
 import { PlusOutlined, EyeOutlined } from '@ant-design/icons'
+import dayjs from 'dayjs'
 import { reviewsService } from '../services/reviews.service'
 import { mrService } from '../services/mr.service'
 import { branchesService } from '../services/branches.service'
-import type { Review, MR, Branch } from '../types'
-import { REVIEW_STATUS_OPTIONS } from '../utils/constants'
+import type { Review, MR, Branch, MRType } from '../types'
+import { REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
 import { formatDate, getStatusColor, formatReviewStatus } from '../utils/formatters'
 
 function ReviewsPage() {
@@ -23,6 +24,9 @@ function ReviewsPage() {
 
   useEffect(() => {
     fetchReviews()
+  }, [filterMR, filterBranch, filterStatus])
+
+  useEffect(() => {
     fetchMRs()
     fetchBranches()
   }, [])
@@ -30,18 +34,12 @@ function ReviewsPage() {
   const fetchReviews = async () => {
     try {
       setLoading(true)
-      const data = await reviewsService.getAll()
-      let filtered = data
-      if (filterMR) {
-        filtered = filtered.filter(r => r.mrRecordId === filterMR)
-      }
-      if (filterBranch) {
-        filtered = filtered.filter(r => r.branchId === filterBranch)
-      }
-      if (filterStatus) {
-        filtered = filtered.filter(r => r.status === filterStatus)
-      }
-      setReviews(filtered)
+      const data = await reviewsService.getAll({
+        mrRecordId: filterMR,
+        branchId: filterBranch,
+        status: filterStatus,
+      })
+      setReviews(data)
     } catch (error) {
       message.error('获取评审列表失败')
     } finally {
@@ -177,7 +175,7 @@ function ReviewsPage() {
       <Modal title="新增评审" open={modalVisible} onCancel={() => setModalVisible(false)} footer={null} width={600}>
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
           <Form.Item label="MR" name="mrRecordId" rules={[{ required: true, message: '请选择MR' }]}>
-            <Select placeholder="请选择MR">
+            <Select placeholder="请选择MR" allowClear>
               {mrs.map(m => (
                 <Select.Option key={m.id} value={m.id}>MR-{m.id.slice(-6)} - {m.description}</Select.Option>
               ))}
@@ -191,7 +189,7 @@ function ReviewsPage() {
             </Select>
           </Form.Item>
           <Form.Item label="评审意见" name="content">
-            <Input.TextArea placeholder="请输入评审意见" rows={4} />
+            <Input.TextArea placeholder="请输入评审意见" rows={4} allowClear />
           </Form.Item>
           <Form.Item>
             <Button type="primary" htmlType="submit" block loading={loading}>

@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Radio, Row, Col, Tooltip } from 'antd'
-import { PlusOutlined, DeleteOutlined, EyeOutlined, LinkOutlined } from '@ant-design/icons'
-import { mrService, mrTypeService } from '../services/mr.service'
+import { PlusOutlined, DeleteOutlined, EyeOutlined, EditOutlined } from '@ant-design/icons'
+import dayjs from 'dayjs'
+import { mrService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
-import type { MR, Project, MRType, BranchType, ProblemTypeOption } from '../types'
+import { usersService } from '../services/users.service'
+import type { MR, Project, BranchType, ProblemTypeOption, User, MRType } from '../types'
 import { BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
 import { formatDate, formatDateOnly, getStatusColor, formatBranchType, formatArOrDtsNumbers } from '../utils/formatters'
 
@@ -12,38 +14,97 @@ function MRPage() {
   const { user } = useAuth()
   const [mrs, setMRs] = useState<MR[]>([])
   const [projects, setProjects] = useState<Project[]>([])
-  const [mrTypes, setMrTypes] = useState<MRType[]>([])
+  const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
   const [detailVisible, setDetailVisible] = useState(false)
+  const [editVisible, setEditVisible] = useState(false)
   const [viewingMR, setViewingMR] = useState<MR | null>(null)
+  const [editingMR, setEditingMR] = useState<MR | null>(null)
   const [filterProject, setFilterProject] = useState<string | undefined>()
-  const [filterStatus, setFilterStatus] = useState<string | undefined>()
+  const [filterReviewStatus, setFilterReviewStatus] = useState<string | undefined>()
+  const [filterMRType, setFilterMRType] = useState<string | undefined>()
+  const [filterProblemType, setFilterProblemType] = useState<string | undefined>()
+  const [filterImpactFactor, setFilterImpactFactor] = useState<string | undefined>()
+  const [filterStartDate, setFilterStartDate] = useState<dayjs.Dayjs | null>(null)
+  const [filterEndDate, setFilterEndDate] = useState<dayjs.Dayjs | null>(null)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const [form] = Form.useForm()
   const [impactFactors, setImpactFactors] = useState<string[]>([])
 
+  // 问题类型选项
+  const PROBLEM_TYPE_OPTIONS = [
+    { value: '2Cbeta', label: '2Cbeta' },
+    { value: 'weekly必解', label: 'weekly必解' },
+    { value: '主干', label: '主干' },
+    { value: '其他', label: '其他' },
+  ]
+
+  // MR类型选项
+  const MR_TYPE_OPTIONS = [
+    { value: 'PERFORMANCE_OPTIMIZATION', label: '性能优化' },
+    { value: 'POWER_OPTIMIZATION', label: '功耗优化' },
+    { value: 'FEATURE_COMPLETION', label: '功能补齐' },
+    { value: 'BUGFIX', label: 'bugfix' },
+    { value: 'OTHER', label: '其他' },
+  ]
+
   useEffect(() => {
     fetchMRs()
+  }, [filterProject, filterReviewStatus, filterMRType, filterProblemType, filterImpactFactor, filterStartDate, filterEndDate])
+
+  useEffect(() => {
     fetchProjects()
-    fetchMRTypes()
+    fetchUsers()
   }, [])
 
   const fetchMRs = async () => {
     try {
       setLoading(true)
-      const data = await mrService.getAll()
-      let filtered = data
-      if (filterProject) {
-        filtered = filtered.filter(m => m.projectId === filterProject)
-      }
-      if (filterStatus) {
-        filtered = filtered.filter(m => m.reviewStatus === filterStatus)
-      }
-      setMRs(filtered)
+      const data = await mrService.getAll({
+        projectId: filterProject,
+        reviewStatus: filterReviewStatus,
+        mrType: filterMRType,
+        problemType: filterProblemType,
+        impactFactor: filterImpactFactor,
+        startDate: filterStartDate?.toISOString(),
+        endDate: filterEndDate?.toISOString(),
+      })
+      setMRs(data)
+      // 重置到第一页
+      setCurrentPage(1)
     } catch (error) {
       message.error('获取MR列表失败')
     } finally {
       setLoading(false)
+    }
+  }
+
+  // 处理分页变化
+  const handlePaginationChange = (page: number, size: number) => {
+    if (size !== pageSize) {
+      // 当页大小变化时，重置到第一页
+      setCurrentPage(1)
+    } else {
+      setCurrentPage(page)
+    }
+    setPageSize(size)
+  }
+
+  // 计算分页数据
+  const getPaginatedData = () => {
+    const startIndex = (currentPage - 1) * pageSize
+    const endIndex = startIndex + pageSize
+    return mrs.slice(startIndex, endIndex)
+  }
+
+  const fetchUsers = async () => {
+    try {
+      const data = await usersService.getAll()
+      setUsers(data)
+    } catch (error) {
+      message.error('获取用户列表失败')
     }
   }
 
@@ -56,18 +117,12 @@ function MRPage() {
     }
   }
 
-  const fetchMRTypes = async () => {
-    try {
-      const data = await mrTypeService.getAll()
-      setMrTypes(data)
-    } catch (error) {
-      message.error('获取MR类型列表失败')
-    }
-  }
+
 
   const handleAdd = () => {
     (form as any).resetFields()
     setImpactFactors([])
+    setEditingMR(null)
     setModalVisible(true)
   }
 
@@ -76,11 +131,33 @@ function MRPage() {
     setDetailVisible(true)
   }
 
+  const handleEdit = (mr: MR) => {
+    setEditingMR(mr);
+    (form as any).setFieldsValue({
+      projectId: mr.projectId,
+      arOrDtsNumbers: mr.arOrDtsNumbers?.join(', ') || '',
+      description: mr.description,
+      mrUrl: mr.mrUrl,
+      branchType: mr.branchType,
+      mrTypes: mr.mrTypes || [],
+      selfTestResult: mr.selfTestResult,
+      problemType: mr.problemType,
+      impactFactors: mr.impactFactors || [],
+      performanceImpact: mr.performanceImpact,
+      powerImpact: mr.powerImpact,
+      securityImpact: mr.securityImpact,
+      plannedReviewDate: mr.plannedReviewDate ? dayjs(mr.plannedReviewDate) : null,
+    });
+    setImpactFactors(mr.impactFactors || []);
+    setEditVisible(true);
+  }
+
   const handleDelete = async (id: string) => {
     try {
       await mrService.delete(id)
       message.success('删除成功')
       fetchMRs()
+      setEditVisible(false)
     } catch (error) {
       message.error('删除失败')
     }
@@ -92,13 +169,19 @@ function MRPage() {
         ...values,
         arOrDtsNumbers: values.arOrDtsNumbers?.split(',').map((s: string) => s.trim()).filter((s: string) => s) || [],
         branchType: values.branchType || [],
-        mrType: values.mrType || [],
+        mrTypes: values.mrTypes || [],
         impactFactors: values.impactFactors || [],
         createdBy: user?.id,
       }
-      await mrService.create(submitData)
-      message.success('创建成功')
-      setModalVisible(false)
+      if (editingMR) {
+        await mrService.update(editingMR.id, submitData)
+        message.success('编辑成功')
+        setEditVisible(false)
+      } else {
+        await mrService.create(submitData)
+        message.success('创建成功')
+        setModalVisible(false)
+      }
       fetchMRs()
     } catch (error) {
       message.error('操作失败')
@@ -106,12 +189,6 @@ function MRPage() {
   }
 
   const columns = [
-    {
-      title: 'MR编号',
-      dataIndex: 'id',
-      key: 'id',
-      render: (id: string) => `MR-${id}`,
-    },
     {
       title: '项目',
       dataIndex: 'projectId',
@@ -126,6 +203,11 @@ function MRPage() {
       dataIndex: 'description',
       key: 'description',
       ellipsis: true,
+      render: (description: string, record: MR) => (
+        <a href={record.mrUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#1890ff' }}>
+          {description}
+        </a>
+      ),
     },
     {
       title: '分支类型',
@@ -137,7 +219,13 @@ function MRPage() {
       title: 'MR类型',
       dataIndex: 'mrTypes',
       key: 'mrTypes',
-      render: (types: any[]) => types?.map(t => <Tag key={t.mrType.id} color="green">{t.mrType.name}</Tag>) || '-',
+      render: (types: string[]) => {
+        if (!types || types.length === 0) return '-';
+        return types.map(type => {
+          const option = MR_TYPE_OPTIONS.find(opt => opt.value === type);
+          return <Tag key={type} color="green">{option?.label || type}</Tag>;
+        });
+      },
     },
     {
       title: '问题类型',
@@ -146,24 +234,31 @@ function MRPage() {
       render: (type: string) => <Tag color="orange">{type || '-'}</Tag>,
     },
     {
-      title: '影响因素',
-      dataIndex: 'impactFactors',
-      key: 'impactFactors',
-      render: (factors: string[], record: MR) => factors?.map(f => {
-        const label = f === 'POWER' ? '功耗' : f === 'PERFORMANCE' ? '性能' : '安全性';
-        const tooltip = f === 'POWER' ? record.powerImpact : f === 'PERFORMANCE' ? record.performanceImpact : record.securityImpact;
-        return (
-          <Tooltip key={f} title={tooltip || '无详细信息'}>
-            <Tag color="purple">{label}</Tag>
-          </Tooltip>
-        );
-      }) || '-',
-    },
-    {
       title: '状态',
       dataIndex: 'reviewStatus',
       key: 'reviewStatus',
       render: (status: string) => <Tag color={getStatusColor(status)}>{status}</Tag>,
+    },
+    {
+      title: '创建人',
+      dataIndex: 'createdBy',
+      key: 'createdBy',
+      render: (createdBy: string, record: MR) => {
+        // 从用户列表中查找对应的用户
+        const creator = users.find(u => u.id === createdBy);
+        // 如果找到用户，显示"用户名 ID"格式
+        if (creator?.username) {
+          return `${creator.username} ${createdBy}`;
+        }
+        // 如果没有找到用户，显示创建人ID
+        return createdBy || '-';
+      },
+    },
+    {
+      title: '计划评审日期',
+      dataIndex: 'plannedReviewDate',
+      key: 'plannedReviewDate',
+      render: (date: string) => formatDateOnly(date),
     },
     {
       title: '创建时间',
@@ -174,20 +269,15 @@ function MRPage() {
     {
       title: '操作',
       key: 'action',
-      width: 300,
+      width: 200,
       render: (_: any, record: MR) => (
         <Space size="small">
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
             查看
           </Button>
-          <Button type="link" icon={<LinkOutlined />} href={record.mrUrl} target="_blank" rel="noopener noreferrer">
-            MR链接
+          <Button type="link" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
+            编辑
           </Button>
-          <Popconfirm title="确认删除" description="确定要删除这个MR吗？" onConfirm={() => handleDelete(record.id)} okText="确定" cancelText="取消">
-            <Button type="link" danger icon={<DeleteOutlined />}>
-              删除
-            </Button>
-          </Popconfirm>
         </Space>
       ),
     },
@@ -195,45 +285,92 @@ function MRPage() {
 
   return (
     <div>
-      <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>MR管理</h1>
-        <Space>
-          <Select placeholder="筛选项目" style={{ width: 200 }} allowClear onChange={setFilterProject}>
-            {projects.map(p => (
-              <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>
-            ))}
-          </Select>
-          <Select placeholder="筛选状态" style={{ width: 150 }} allowClear onChange={setFilterStatus}>
-            {REVIEW_STATUS_OPTIONS.map(opt => (
-              <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-            ))}
-          </Select>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
-            新增MR
-          </Button>
-        </Space>
+      <div style={{ marginBottom: 16 }}>
+        <h1>创建评审</h1>
+        <Row gutter={8} style={{ marginBottom: 16 }} align="middle">
+          <Col span={3}>
+            <Select placeholder="项目" style={{ width: '100%' }} allowClear onChange={setFilterProject}>
+              {projects.map(p => (
+                <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>
+              ))}
+            </Select>
+          </Col>
+          <Col span={3}>
+            <Select placeholder="状态" style={{ width: '100%' }} allowClear onChange={setFilterReviewStatus}>
+              {REVIEW_STATUS_OPTIONS.map(opt => (
+                <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+              ))}
+            </Select>
+          </Col>
+          <Col span={3}>
+            <Select placeholder="MR类型" style={{ width: '100%' }} allowClear onChange={setFilterMRType}>
+              {MR_TYPE_OPTIONS.map(opt => (
+                <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+              ))}
+            </Select>
+          </Col>
+          <Col span={3}>
+            <Select placeholder="问题类型" style={{ width: '100%' }} allowClear onChange={setFilterProblemType}>
+              {PROBLEM_TYPE_OPTIONS.map(opt => (
+                <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+              ))}
+            </Select>
+          </Col>
+          <Col span={3}>
+            <Select placeholder="影响因素" style={{ width: '100%' }} allowClear onChange={setFilterImpactFactor}>
+              {IMPACT_FACTOR_OPTIONS.map(opt => (
+                <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+              ))}
+            </Select>
+          </Col>
+          <Col span={3}>
+            <DatePicker
+              placeholder="计划评审开始日期"
+              style={{ width: '100%' }}
+              allowClear
+              onChange={setFilterStartDate}
+            />
+          </Col>
+          <Col span={3}>
+            <DatePicker
+              placeholder="计划评审结束日期"
+              style={{ width: '100%' }}
+              allowClear
+              onChange={setFilterEndDate}
+            />
+          </Col>
+          <Col span={3}>
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd} style={{ width: '100%' }}>
+              新增评审
+            </Button>
+          </Col>
+        </Row>
       </div>
       <Table
         columns={columns}
-        dataSource={mrs}
+        dataSource={getPaginatedData()}
         rowKey="id"
         loading={loading}
         pagination={{
-          pageSize: 10,
+          current: currentPage,
+          pageSize: pageSize,
+          total: mrs.length,
           showSizeChanger: true,
+          pageSizeOptions: ['10', '20', '50', '100'],
           showTotal: (total) => `共 ${total} 条`,
+          onChange: handlePaginationChange,
         }}
         scroll={{
           x: 1500,
           y: 600,
         }}
       />
-      <Modal title="新增MR" open={modalVisible} onCancel={() => setModalVisible(false)} footer={null} width={800}>
+      <Modal title="新增评审" open={modalVisible} onCancel={() => setModalVisible(false)} footer={null} width={800}>
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item label="项目" name="projectId" rules={[{ required: true, message: '请选择项目' }]}>
-                <Select placeholder="请选择项目">
+                <Select placeholder="请选择项目" allowClear>
                   {projects.map(p => (
                     <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>
                   ))}
@@ -242,20 +379,20 @@ function MRPage() {
             </Col>
             <Col span={12}>
               <Form.Item label="AR/DTS编号" name="arOrDtsNumbers">
-                <Input placeholder="请输入AR/DTS编号，用英文逗号分割" />
+                <Input placeholder="请输入AR/DTS编号，用英文逗号分割" allowClear />
               </Form.Item>
             </Col>
           </Row>
           <Form.Item label="描述" name="description" rules={[{ required: true, message: '请输入描述' }]}>
-            <Input.TextArea placeholder="请输入MR描述" rows={3} />
+            <Input.TextArea placeholder="请输入MR描述" rows={3} allowClear />
           </Form.Item>
           <Form.Item label="MR URL" name="mrUrl" rules={[{ required: true, message: '请输入MR URL' }]}>
-            <Input placeholder="请输入带change_id的MR链接" />
+            <Input placeholder="请输入带change_id的MR链接" allowClear />
           </Form.Item>
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item label="分支类型" name="branchType" rules={[{ required: true, message: '请选择分支类型' }]}>
-                <Select placeholder="请选择分支类型" mode="multiple">
+                <Select placeholder="请选择分支类型" mode="multiple" allowClear>
                   {BRANCH_TYPE_OPTIONS.map(opt => (
                     <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
                   ))}
@@ -263,22 +400,22 @@ function MRPage() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="MR类型" name="mrType" rules={[{ required: true, message: '请选择MR类型' }]}>
-                <Select placeholder="请选择MR类型" mode="multiple">
-                  {mrTypes.map(type => (
-                    <Select.Option key={type.id} value={type.id}>{type.name}</Select.Option>
+              <Form.Item label="MR类型" name="mrTypes" rules={[{ required: true, message: '请选择MR类型' }]}>
+                <Select placeholder="请选择MR类型" mode="multiple" allowClear>
+                  {MR_TYPE_OPTIONS.map(option => (
+                    <Select.Option key={option.value} value={option.value}>{option.label}</Select.Option>
                   ))}
                 </Select>
               </Form.Item>
             </Col>
           </Row>
           <Form.Item label="自测结果" name="selfTestResult" rules={[{ required: true, message: '请输入自测结果' }]}>
-            <Input.TextArea placeholder="请输入自测结果" rows={2} />
+            <Input.TextArea placeholder="请输入自测结果" rows={2} allowClear />
           </Form.Item>
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item label="问题类型" name="problemType">
-                <Select placeholder="请选择问题类型">
+                <Select placeholder="请选择问题类型" allowClear>
                   <Select.Option value="2Cbeta">2Cbeta</Select.Option>
                   <Select.Option value="weekly必解">weekly必解</Select.Option>
                   <Select.Option value="主干">主干</Select.Option>
@@ -292,6 +429,7 @@ function MRPage() {
                   placeholder="请选择影响因素" 
                   mode="multiple"
                   onChange={(values) => setImpactFactors(values)}
+                  allowClear
                 >
                   {IMPACT_FACTOR_OPTIONS.map(opt => (
                     <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
@@ -302,27 +440,140 @@ function MRPage() {
           </Row>
           {impactFactors.includes('PERFORMANCE') && (
             <Form.Item label="性能影响" name="performanceImpact">
-              <Input.TextArea placeholder="请输入性能影响" rows={2} />
+              <Input.TextArea placeholder="请输入性能影响" rows={2} allowClear />
             </Form.Item>
           )}
           {impactFactors.includes('POWER') && (
             <Form.Item label="功耗影响" name="powerImpact">
-              <Input.TextArea placeholder="请输入功耗影响" rows={2} />
+              <Input.TextArea placeholder="请输入功耗影响" rows={2} allowClear />
             </Form.Item>
           )}
           {impactFactors.includes('SECURITY') && (
             <Form.Item label="安全性影响" name="securityImpact">
-              <Input.TextArea placeholder="请输入安全性影响" rows={2} />
+              <Input.TextArea placeholder="请输入安全性影响" rows={2} allowClear />
             </Form.Item>
           )}
           <Form.Item label="计划评审日期" name="plannedReviewDate">
-            <DatePicker style={{ width: '100%' }} />
+            <DatePicker style={{ width: '100%' }} allowClear />
           </Form.Item>
           <Form.Item>
             <Button type="primary" htmlType="submit" block loading={loading}>
               创建
             </Button>
           </Form.Item>
+        </Form>
+      </Modal>
+      <Modal title="编辑评审" open={editVisible} onCancel={() => setEditVisible(false)} footer={null} width={800}>
+        <Form form={form} layout="vertical" onFinish={handleSubmit}>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item label="项目" name="projectId" rules={[{ required: true, message: '请选择项目' }]}>
+                <Select placeholder="请选择项目" allowClear>
+                  {projects.map(p => (
+                    <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="AR/DTS编号" name="arOrDtsNumbers">
+                <Input placeholder="请输入AR/DTS编号，用英文逗号分割" allowClear />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item label="描述" name="description" rules={[{ required: true, message: '请输入描述' }]}>
+            <Input.TextArea placeholder="请输入MR描述" rows={3} allowClear />
+          </Form.Item>
+          <Form.Item label="MR URL" name="mrUrl" rules={[{ required: true, message: '请输入MR URL' }]}>
+            <Input placeholder="请输入带change_id的MR链接" allowClear />
+          </Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item label="分支类型" name="branchType" rules={[{ required: true, message: '请选择分支类型' }]}>
+                <Select placeholder="请选择分支类型" mode="multiple" allowClear>
+                  {BRANCH_TYPE_OPTIONS.map(opt => (
+                    <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="MR类型" name="mrTypes" rules={[{ required: true, message: '请选择MR类型' }]}>
+                <Select placeholder="请选择MR类型" mode="multiple" allowClear>
+                  {MR_TYPE_OPTIONS.map(option => (
+                    <Select.Option key={option.value} value={option.value}>{option.label}</Select.Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item label="自测结果" name="selfTestResult" rules={[{ required: true, message: '请输入自测结果' }]}>
+            <Input.TextArea placeholder="请输入自测结果" rows={2} allowClear />
+          </Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item label="问题类型" name="problemType">
+                <Select placeholder="请选择问题类型" allowClear>
+                  <Select.Option value="2Cbeta">2Cbeta</Select.Option>
+                  <Select.Option value="weekly必解">weekly必解</Select.Option>
+                  <Select.Option value="主干">主干</Select.Option>
+                  <Select.Option value="其他">其他</Select.Option>
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="影响因素" name="impactFactors">
+                <Select 
+                  placeholder="请选择影响因素" 
+                  mode="multiple"
+                  onChange={(values) => setImpactFactors(values)}
+                  allowClear
+                >
+                  {IMPACT_FACTOR_OPTIONS.map(opt => (
+                    <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+          {impactFactors.includes('PERFORMANCE') && (
+            <Form.Item label="性能影响" name="performanceImpact">
+              <Input.TextArea placeholder="请输入性能影响" rows={2} allowClear />
+            </Form.Item>
+          )}
+          {impactFactors.includes('POWER') && (
+            <Form.Item label="功耗影响" name="powerImpact">
+              <Input.TextArea placeholder="请输入功耗影响" rows={2} allowClear />
+            </Form.Item>
+          )}
+          {impactFactors.includes('SECURITY') && (
+            <Form.Item label="安全性影响" name="securityImpact">
+              <Input.TextArea placeholder="请输入安全性影响" rows={2} allowClear />
+            </Form.Item>
+          )}
+          <Form.Item label="计划评审日期" name="plannedReviewDate">
+            <DatePicker style={{ width: '100%' }} allowClear />
+          </Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item>
+                <Button type="primary" htmlType="submit" block loading={loading}>
+                  保存
+                </Button>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              {editingMR && (
+                <Form.Item>
+                  <Popconfirm title="确认删除" description="确定要删除这个MR吗？" onConfirm={() => handleDelete(editingMR.id)} okText="确定" cancelText="取消">
+                    <Button danger block>
+                      删除
+                    </Button>
+                  </Popconfirm>
+                </Form.Item>
+              )}
+            </Col>
+          </Row>
         </Form>
       </Modal>
       <Modal title="MR详情" open={detailVisible} onCancel={() => setDetailVisible(false)} footer={null} width={800}>
@@ -337,7 +588,10 @@ function MRPage() {
             <p><strong>描述：</strong>{viewingMR.description}</p>
             <p><strong>MR URL：</strong><a href={viewingMR.mrUrl} target="_blank" rel="noopener noreferrer">{viewingMR.mrUrl}</a></p>
             <p><strong>分支类型：</strong>{viewingMR.branchType?.map(t => formatBranchType(t)).join(', ') || '-'}</p>
-            <p><strong>MR类型：</strong>{viewingMR.mrTypes?.map(t => t.mrType.name).join(', ') || '-'}</p>
+            <p><strong>MR类型：</strong>{viewingMR.mrTypes?.map(type => {
+              const option = MR_TYPE_OPTIONS.find(opt => opt.value === type);
+              return option?.label || type;
+            }).join(', ') || '-'}</p>
             <p><strong>自测结果：</strong>{viewingMR.selfTestResult}</p>
             <p><strong>问题类型：</strong>{viewingMR.problemType || '-'}</p>
             <p><strong>影响因素：</strong>{viewingMR.impactFactors?.map(f => f === 'POWER' ? '功耗' : f === 'PERFORMANCE' ? '性能' : '安全性').join(', ') || '-'}</p>
