@@ -1,19 +1,33 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Form, Input, Button, message, Tabs } from 'antd';
-import { UserOutlined, LockOutlined } from '@ant-design/icons';
+import { UserOutlined, LockOutlined, SunOutlined, MoonOutlined } from '@ant-design/icons';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import './Login.css';
 
-// 导入华为Logo
 import huaweiLogo from '../../public/huawei-logo.svg';
 
 function LoginPage() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
-  // 默认显示企业登录页签
   const [activeTab, setActiveTab] = useState('enterprise');
+  const [darkMode, setDarkMode] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    const savedMode = localStorage.getItem('loginDarkMode');
+    if (savedMode) {
+      setDarkMode(savedMode === 'true');
+    }
+    setTimeout(() => setMounted(true), 100);
+  }, []);
+
+  const toggleDarkMode = () => {
+    const newMode = !darkMode;
+    setDarkMode(newMode);
+    localStorage.setItem('loginDarkMode', String(newMode));
+  };
 
   const onFinish = async (values: { username: string; password: string }) => {
     try {
@@ -63,15 +77,23 @@ function LoginPage() {
 
               <div className="enterprise-features">
                 <div className="feature-item">
-                  <span className="feature-icon">🔐</span>
+                  <svg className="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
                   <span className="feature-text">安全可靠的企业认证</span>
                 </div>
                 <div className="feature-item">
-                  <span className="feature-icon">⚡</span>
+                  <svg className="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                  </svg>
                   <span className="feature-text">一键快速登录</span>
                 </div>
                 <div className="feature-item">
-                  <span className="feature-icon">🏢</span>
+                  <svg className="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                    <polyline points="9 22 9 12 15 12 15 22"/>
+                  </svg>
                   <span className="feature-text">企业账号统一管理</span>
                 </div>
               </div>
@@ -101,7 +123,7 @@ function LoginPage() {
             rules={[{ required: true, message: '请输入用户名' }]}
           >
             <Input 
-              prefix={<UserOutlined style={{ color: '#bfbfbf' }} />} 
+              prefix={<UserOutlined style={{ color: darkMode ? '#94a3b8' : '#64748b' }} />} 
               placeholder="用户名" 
               size="large"
               className="login-input"
@@ -112,7 +134,7 @@ function LoginPage() {
             rules={[{ required: true, message: '请输入密码' }]}
           >
             <Input.Password 
-              prefix={<LockOutlined style={{ color: '#bfbfbf' }} />} 
+              prefix={<LockOutlined style={{ color: darkMode ? '#94a3b8' : '#64748b' }} />} 
               placeholder="密码" 
               size="large"
               className="login-input"
@@ -136,26 +158,41 @@ function LoginPage() {
   ];
 
   return (
-    <div className="login-container">
-      <div className="login-background">
-        <div className="login-content">
-          <div className="login-header">
-            <h1 className="login-title">OS内核质量服务平台</h1>
-            <p className="login-subtitle">Kernel Quality Service Platform</p>
-          </div>
+    <div className={`login-container ${darkMode ? 'dark' : 'light'}`}>
+      <div className="animated-background">
+        <div className="gradient-orb orb-1"></div>
+        <div className="gradient-orb orb-2"></div>
+        <div className="gradient-orb orb-3"></div>
+        <div className="grid-overlay"></div>
+      </div>
 
-          <div className="login-card">
-            <Tabs 
-              activeKey={activeTab} 
-              onChange={setActiveTab}
-              items={tabItems}
-              className="login-tabs"
-              centered
-            />
+      <button 
+        className="theme-toggle"
+        onClick={toggleDarkMode}
+        aria-label="切换主题"
+      >
+        {darkMode ? <SunOutlined /> : <MoonOutlined />}
+      </button>
 
-            <div className="login-footer">
-              <span className="footer-text">© 2024 OS内核质量服务平台</span>
-            </div>
+      <div className={`login-content ${mounted ? 'mounted' : ''}`}>
+        <div className="login-header">
+          <h1 className="login-title">OS内核质量服务平台</h1>
+          <p className="login-subtitle">Kernel Quality Service Platform</p>
+        </div>
+
+        <div className="glass-card">
+          <div className="card-glow"></div>
+          
+          <Tabs 
+            activeKey={activeTab} 
+            onChange={setActiveTab}
+            items={tabItems}
+            className="login-tabs"
+            centered
+          />
+
+          <div className="login-footer">
+            <span className="footer-text">© 2024 OS内核质量服务平台</span>
           </div>
         </div>
       </div>
