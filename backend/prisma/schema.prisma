@@ -255,10 +255,10 @@ enum ImpactFactor {
 
 // 问题类型枚举
 enum ProblemType {
-  PENETRATION  // 渗透测试
-  STABILITY    // 稳定性
-  PERFORMANCE  // 性能
-  CONSISTENCY  // 一致性
+  TWO_C_BETA    // 2Cbeta
+  WEEKLY_MUST_FIX // weekly必解
+  MAIN_BRANCH   // 主干
+  OTHER         // 其他
 }
 
 // 评审状态枚举

@@ -8,9 +8,18 @@ export class MRService {
   private transformMRData(mr: any): any {
     if (!mr) return mr;
     
+    // 映射问题类型：数据库值 -> 前端值
+    const problemTypeMap: Record<string, string> = {
+      TWO_C_BETA: '2Cbeta',
+      WEEKLY_MUST_FIX: 'weekly必解',
+      MAIN_BRANCH: '主干',
+      OTHER: '其他'
+    };
+    
     return {
       ...mr,
       arOrDtsNumbers: mr.arOrDtsNumbers || [],
+      problemType: mr.problemType ? problemTypeMap[mr.problemType] || mr.problemType : undefined,
     };
   }
 
@@ -39,6 +48,23 @@ export class MRService {
       throw new Error('MR链接必须包含change_id=');
     }
 
+    // 映射问题类型：前端值 -> 数据库值
+    const frontendToDbProblemTypeMap: Record<string, string> = {
+      '2Cbeta': 'TWO_C_BETA',
+      'weekly必解': 'WEEKLY_MUST_FIX',
+      '主干': 'MAIN_BRANCH',
+      '其他': 'OTHER'
+    };
+
+    let dbProblemType;
+    if (data.problemType === null) {
+      dbProblemType = null;
+    } else if (data.problemType) {
+      dbProblemType = frontendToDbProblemTypeMap[data.problemType] || data.problemType;
+    } else {
+      dbProblemType = undefined;
+    }
+
     // 创建MR记录
     const mrRecord = await this.prisma.mRRecord.create({
       data: {
@@ -49,7 +75,7 @@ export class MRService {
         branchType: data.branchType as any,
         mrTypes: data.mrTypes as any,
         selfTestResult: data.selfTestResult,
-        problemType: data.problemType,
+        problemType: dbProblemType,
         createdBy: data.createdBy,
         impactFactors: data.impactFactors as any,
         performanceImpact: data.performanceImpact,
@@ -59,7 +85,7 @@ export class MRService {
       },
     });
 
-    return mrRecord;
+    return this.transformMRData(mrRecord);
   }
 
   async findAll(filters?: {
@@ -96,7 +122,14 @@ export class MRService {
       };
     }
     if (filters?.problemType) {
-      where.problemType = filters.problemType;
+      // 映射问题类型：前端值 -> 数据库值
+      const frontendToDbProblemTypeMap: Record<string, string> = {
+        '2Cbeta': 'TWO_C_BETA',
+        'weekly必解': 'WEEKLY_MUST_FIX',
+        '主干': 'MAIN_BRANCH',
+        '其他': 'OTHER'
+      };
+      where.problemType = frontendToDbProblemTypeMap[filters.problemType] || filters.problemType;
     }
     if (filters?.impactFactor) {
       where.impactFactors = {
@@ -171,12 +204,12 @@ export class MRService {
       branchType?: string[];
       mrTypes?: string[];
       selfTestResult?: string;
-      problemType?: string;
+      problemType?: string | null;
       impactFactors?: string[];
-      performanceImpact?: string;
-      powerImpact?: string;
-      securityImpact?: string;
-      plannedReviewDate?: Date;
+      performanceImpact?: string | null;
+      powerImpact?: string | null;
+      securityImpact?: string | null;
+      plannedReviewDate?: Date | null;
       reviewStatus?: string;
     },
     userId: string,
@@ -196,6 +229,23 @@ export class MRService {
       throw new Error('MR链接必须包含change_id=');
     }
 
+    // 映射问题类型：前端值 -> 数据库值
+    const frontendToDbProblemTypeMap: Record<string, string> = {
+      '2Cbeta': 'TWO_C_BETA',
+      'weekly必解': 'WEEKLY_MUST_FIX',
+      '主干': 'MAIN_BRANCH',
+      '其他': 'OTHER'
+    };
+
+    let dbProblemType;
+    if (data.problemType === null) {
+      dbProblemType = null;
+    } else if (data.problemType) {
+      dbProblemType = frontendToDbProblemTypeMap[data.problemType] || data.problemType;
+    } else {
+      dbProblemType = undefined;
+    }
+
     // 更新MR记录
     const updatedMr = await this.prisma.mRRecord.update({
       where: { id },
@@ -209,7 +259,7 @@ export class MRService {
         branchType: data.branchType ? (data.branchType as any) : undefined,
         mrTypes: data.mrTypes ? (data.mrTypes as any) : undefined,
         selfTestResult: data.selfTestResult,
-        problemType: data.problemType,
+        problemType: dbProblemType,
         impactFactors: data.impactFactors ? (data.impactFactors as any) : undefined,
         performanceImpact: data.performanceImpact,
         powerImpact: data.powerImpact,
@@ -221,7 +271,7 @@ export class MRService {
       },
     });
 
-    return updatedMr;
+    return this.transformMRData(updatedMr);
   }
 
   async remove(id: bigint, userId: string) {
