@@ -425,12 +425,195 @@ runner.finish();
 - 测试结果（通过/失败）
 - 错误信息（如果失败）
 
+### 前端测试 (frontend/)
+
+#### 任务下发模块测试
+
+**测试内容：**
+- 获取本地设备列表
+- 获取远程设备列表
+- 获取测试用例前缀
+- 获取测试用例套件
+- 获取任务列表
+- 提交任务
+- 获取任务详情
+- 获取任务状态
+
+##### 获取本地设备列表测试 (frontend/task-dispatch-local-devices.sh)
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/frontend/task-dispatch-local-devices.sh
+```
+
+**预期结果：**
+- 登录成功
+- 获取本地设备列表成功
+- 返回数据包含success、devices、ip_address字段
+
+##### 获取远程设备列表测试 (frontend/task-dispatch-remote-devices.sh)
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/frontend/task-dispatch-remote-devices.sh
+```
+
+**预期结果：**
+- 登录成功
+- 获取远程设备列表成功
+- 返回数据包含forwarders、total、online字段
+
+##### 获取测试用例前缀测试 (frontend/task-dispatch-testcase-prefixes.sh)
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/frontend/task-dispatch-testcase-prefixes.sh
+```
+
+**预期结果：**
+- 登录成功
+- 获取测试用例前缀列表成功
+- 返回数据包含prefixes、total字段
+
+##### 获取测试用例套件测试 (frontend/task-dispatch-testcase-suites.sh)
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/frontend/task-dispatch-testcase-suites.sh
+```
+
+**预期结果：**
+- 登录成功
+- 获取套件列表成功
+- 返回数据包含prefix、suites、total字段
+
+##### 获取任务列表测试 (frontend/task-dispatch-tasks-list.sh)
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/frontend/task-dispatch-tasks-list.sh
+```
+
+**预期结果：**
+- 登录成功
+- 获取任务列表成功
+- 返回数据包含tasks、total字段
+
+##### 提交任务测试 (frontend/task-dispatch-submit-task.sh)
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/frontend/task-dispatch-submit-task.sh
+```
+
+**预期结果：**
+- 登录成功
+- 提交任务成功
+- 返回数据包含task_id、device_id、status字段
+
+##### 获取任务详情测试 (frontend/task-dispatch-task-detail.sh)
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/frontend/task-dispatch-task-detail.sh
+```
+
+**预期结果：**
+- 登录成功
+- 获取任务详情成功
+- 返回数据包含task_id、device_id、test_cases、status字段
+
+##### 获取任务状态测试 (frontend/task-dispatch-task-status.sh)
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/frontend/task-dispatch-task-status.sh
+```
+
+**预期结果：**
+- 登录成功
+- 获取任务状态成功
+- 返回数据包含status字段
+
+#### Playwright前端UI测试 (frontend/tests/)
+
+任务下发、任务列表、任务详情模块的前端UI测试使用Playwright框架进行自动化测试。
+
+**测试内容：**
+
+##### 任务下发页面测试 (task-dispatch.spec.ts)
+- 页面标题显示正确
+- 设备类型切换按钮功能
+- 本地设备和远程设备切换
+- 刷新按钮功能
+- 测试用例类型卡片显示（10种测试类型）
+- 测试用例选择模态框
+- 测试用例树形结构展开
+- 测试用例懒加载
+- 测试用例选择功能
+- 已选内容面板
+- 提交任务按钮
+- 任务列表显示
+- 导航功能
+- 页面布局结构
+
+##### 任务列表页面测试 (task-list.spec.ts)
+- 页面标题显示正确
+- 任务表格列显示
+- 测试类型中文名称显示
+- 任务状态颜色显示
+- 任务详情导航
+- 刷新按钮功能
+- 过滤控件显示
+- 状态过滤功能
+- 任务ID搜索功能
+- 搜索输入框清空
+- 表格样式验证
+- 分页功能
+- 空任务列表处理
+
+##### 任务详情页面测试 (task-detail.spec.ts)
+- 页面标题显示正确
+- 任务基本信息显示
+- 任务ID、设备ID显示
+- 任务状态标签显示
+- 测试用例执行情况显示
+- 测试用例表格列显示
+- 返回按钮功能
+- 刷新按钮功能
+- 导航返回功能
+- 网格布局验证
+- 创建时间显示
+- 测试用例数量显示
+- 测试用例状态标签
+- 分页功能
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun/frontend
+npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/task-detail.spec.ts --reporter=list
+```
+
+**预期结果：**
+- 所有66个测试用例通过
+- 页面元素正确渲染
+- 按钮交互功能正常
+- 导航功能正常
+
 ## 扩展测试用例
 
 如需添加新的测试用例，请遵循以下规范：
 
 1. 使用有意义的文件名（如 `user-api.sh` 或 `project-query.ts`）
-2. 将测试用例放置在对应的分类目录中（auth/、api/、database/）
+2. 将测试用例放置在对应的分类目录中（auth/、api/、database/、frontend/）
 3. 在测试用例中包含清晰的步骤说明
 4. 使用统一的输出格式（✓ 表示通过，✗ 表示失败）
 5. 使用正确的退出码（0表示成功，1表示失败）
@@ -445,3 +628,6 @@ runner.finish();
 - **v1.1** (2026-02-25): 重构测试用例，增加分类目录结构
 - **v2.0** (2026-02-25): 进一步重构，增加公共函数和自动扫描功能
 - **v2.1** (2026-02-25): 去掉测试用例编号，简化命名
+- **v2.2** (2026-03-05): 新增任务下发模块前端测试用例（8个）
+- **v2.3** (2026-03-05): 新增Playwright前端UI测试用例（13个）
+- **v2.4** (2026-03-06): 扩展Playwright前端UI测试用例，新增任务列表和任务详情页面测试，总计66个测试用例
