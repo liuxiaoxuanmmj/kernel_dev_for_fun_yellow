@@ -52,7 +52,7 @@ export class AuthService {
 
   async getCurrentUser(user: any) {
     return {
-      id: user.sub,
+      id: user.userId,
       username: user.username,
       email: user.email,
       role: user.role,

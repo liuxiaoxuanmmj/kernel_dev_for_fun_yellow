@@ -179,10 +179,16 @@ export class MRService {
       plannedReviewDate?: Date;
       reviewStatus?: string;
     },
+    userId: string,
   ) {
     const mr = await this.prisma.mRRecord.findUnique({ where: { id } });
     if (!mr) {
       throw new NotFoundException('MR record not found');
+    }
+
+    // 权限校验：只有创建人可以编辑
+    if (mr.createdBy !== userId) {
+      throw new Error('Permission denied: only the creator can edit this MR');
     }
 
     // 校验MR链接是否包含change_id=
@@ -218,10 +224,15 @@ export class MRService {
     return updatedMr;
   }
 
-  async remove(id: bigint) {
+  async remove(id: bigint, userId: string) {
     const mr = await this.prisma.mRRecord.findUnique({ where: { id } });
     if (!mr) {
       throw new NotFoundException('MR record not found');
+    }
+
+    // 权限校验：只有创建人可以删除
+    if (mr.createdBy !== userId) {
+      throw new Error('Permission denied: only the creator can delete this MR');
     }
 
     return this.prisma.mRRecord.delete({

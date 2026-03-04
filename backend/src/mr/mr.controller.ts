@@ -113,6 +113,7 @@ export class MRController {
       plannedReviewDate?: string;
       reviewStatus?: string;
     },
+    @Request() req,
   ) {
     return this.mrService.update(BigInt(id), {
       ...updateMRDto,
@@ -122,7 +123,7 @@ export class MRController {
       plannedReviewDate: updateMRDto.plannedReviewDate
         ? new Date(updateMRDto.plannedReviewDate)
         : undefined,
-    });
+    }, req.user.userId);
   }
 
   @Put(':id/status')
@@ -134,7 +135,7 @@ export class MRController {
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.mrService.remove(BigInt(id));
+  remove(@Param('id') id: string, @Request() req) {
+    return this.mrService.remove(BigInt(id), req.user.userId);
   }
 }

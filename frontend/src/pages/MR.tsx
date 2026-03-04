@@ -275,9 +275,11 @@ function MRPage() {
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
             查看
           </Button>
-          <Button type="link" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
-            编辑
-          </Button>
+          {user?.id === record.createdBy && (
+            <Button type="link" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
+              编辑
+            </Button>
+          )}
         </Space>
       ),
     },
@@ -563,7 +565,7 @@ function MRPage() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              {editingMR && (
+              {editingMR && user?.id === editingMR.createdBy && (
                 <Form.Item>
                   <Popconfirm title="确认删除" description="确定要删除这个MR吗？" onConfirm={() => handleDelete(editingMR.id)} okText="确定" cancelText="取消">
                     <Button danger block>
