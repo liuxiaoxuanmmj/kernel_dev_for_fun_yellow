@@ -9,7 +9,12 @@ import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
 global.document = dom.window.document;
 global.window = dom.window as any;
-global.navigator = dom.window.navigator as any;
+// 使用 Object.defineProperty 来设置 navigator，因为它是只读属性
+Object.defineProperty(global, 'navigator', {
+  value: dom.window.navigator,
+  writable: true,
+  configurable: true
+});
 
 // 模拟数据
 const approvalsMockData = [
