@@ -33,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const fetchUserInfo = async () => {
     try {
       const response = await api.get('/auth/me')
-      setUser(response.data.user)
+      setUser(response.data)
     } catch (error) {
       console.error('Failed to fetch user info:', error)
       logout()

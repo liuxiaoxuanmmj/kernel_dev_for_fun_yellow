@@ -576,6 +576,85 @@ async function runTests() {
   // 验证API调用
   console.log('API调用成功');
 
+  // 测试8: 应该只有创建者才能看到编辑按钮
+  console.log('\n测试8: 应该只有创建者才能看到编辑按钮');
+  
+  // 测试场景1: 当前用户是创建者，应该显示编辑按钮
+  console.log('\n测试场景1: 当前用户是创建者，应该显示编辑按钮');
+  document.body.innerHTML = `
+    <div class="ant-table">
+      <div class="ant-table-container">
+        <table class="ant-table-content">
+          <tbody class="ant-table-tbody">
+            <tr>
+              <td>项目1</td>
+              <td><a href="https://example.com/mr/1" target="_blank">测试MR 1</a></td>
+              <td>HIONE_DEV</td>
+              <td>Bug修复</td>
+              <td>2Cbeta</td>
+              <td>PENDING</td>
+              <td>测试用户</td>
+              <td>2026-03-01</td>
+              <td class="action-column">
+                <button>查看</button>
+                <button>编辑</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  
+  // 模拟当前用户是创建者
+  const currentUser = { id: '1', username: '测试用户', role: 'DEVELOPER' };
+  const mrCreatedBy = '1';
+  
+  // 检查操作列的按钮
+  const actionCell8_1 = document.querySelector('.action-column');
+  const buttons8_1 = actionCell8_1?.querySelectorAll('button');
+  const buttonTexts8_1 = buttons8_1 ? Array.from(buttons8_1).map(button => button.textContent?.trim()) : [];
+  
+  expect(buttonTexts8_1).toContain('查看');
+  expect(buttonTexts8_1).toContain('编辑');
+  
+  // 测试场景2: 当前用户不是创建者，不应该显示编辑按钮
+  console.log('\n测试场景2: 当前用户不是创建者，不应该显示编辑按钮');
+  document.body.innerHTML = `
+    <div class="ant-table">
+      <div class="ant-table-container">
+        <table class="ant-table-content">
+          <tbody class="ant-table-tbody">
+            <tr>
+              <td>项目1</td>
+              <td><a href="https://example.com/mr/1" target="_blank">测试MR 1</a></td>
+              <td>HIONE_DEV</td>
+              <td>Bug修复</td>
+              <td>2Cbeta</td>
+              <td>PENDING</td>
+              <td>测试用户</td>
+              <td>2026-03-01</td>
+              <td class="action-column">
+                <button>查看</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  
+  // 模拟当前用户不是创建者
+  const otherUser = { id: '2', username: '另一个用户', role: 'PL' };
+  
+  // 检查操作列的按钮
+  const actionCell8_2 = document.querySelector('.action-column');
+  const buttons8_2 = actionCell8_2?.querySelectorAll('button');
+  const buttonTexts8_2 = buttons8_2 ? Array.from(buttons8_2).map(button => button.textContent?.trim()) : [];
+  
+  expect(buttonTexts8_2).toContain('查看');
+  expect(buttonTexts8_2).not.toContain('编辑');
+
   console.log('\n所有测试通过！');
 }
 

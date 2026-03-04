@@ -17,6 +17,92 @@ PASSED_TESTS=0
 FAILED_TESTS=0
 FAILED_TESTS_LIST=()
 
+function parse_jest_json() {
+  local json_file=$1
+  local output_file=$2
+  local test_type=$3
+  
+  echo "测试用例源码路径: $test_type 单元测试" > "$output_file"
+  echo "测试用例过程如下" >> "$output_file"
+  
+  if [ -f "$json_file" ]; then
+    if command -v jq &> /dev/null; then
+      local passed=$(jq '.numPassedTests' "$json_file")
+      local failed=$(jq '.numFailedTests' "$json_file")
+      local total=$(jq '.numTotalTests' "$json_file")
+      
+      echo "测试总数: $total" >> "$output_file"
+      echo "通过: $passed" >> "$output_file"
+      echo "失败: $failed" >> "$output_file"
+      
+      if [ "$failed" -gt 0 ]; then
+        echo "" >> "$output_file"
+        echo "失败的测试用例:" >> "$output_file"
+        jq '.testResults[].assertionResults[] | select(.status=="failed") | "  - " + .title' "$json_file" >> "$output_file"
+      fi
+    else
+      echo "（无法解析JSON，需要安装jq）" >> "$output_file"
+      cat "$json_file" >> "$output_file"
+    fi
+  else
+    echo "测试执行失败，无输出文件" >> "$output_file"
+  fi
+}
+
+function run_frontend_unit_tests() {
+  echo "========================================="
+  echo "执行前端单元测试"
+  echo "========================================="
+  
+  ((TOTAL_TESTS++))
+  
+  cd "$SCRIPT_DIR/../frontend"
+  
+  npm run test -- --json > "$RESULTS_DIR/frontend_unit_tests.json" 2>&1
+  local test_result=$?
+  
+  parse_jest_json "$RESULTS_DIR/frontend_unit_tests.json" "$RESULTS_DIR/frontend_unit_tests.out" "前端"
+  
+  cd "$TESTS_DIR"
+  
+  if [ $test_result -eq 0 ]; then
+    ((PASSED_TESTS++))
+    echo "✓ 前端单元测试 通过"
+  else
+    ((FAILED_TESTS++))
+    FAILED_TESTS_LIST+=('frontend_unit_tests')
+    echo "✗ 前端单元测试 失败"
+  fi
+  echo ""
+}
+
+function run_backend_unit_tests() {
+  echo "========================================="
+  echo "执行后端单元测试"
+  echo "========================================="
+  
+  ((TOTAL_TESTS++))
+  
+  cd "$SCRIPT_DIR/../backend"
+  
+  npm run test -- --json > "$RESULTS_DIR/backend_unit_tests.json" 2>&1
+  local test_result=$?
+  
+  parse_jest_json "$RESULTS_DIR/backend_unit_tests.json" "$RESULTS_DIR/backend_unit_tests.out" "后端"
+  
+  cd "$TESTS_DIR"
+  
+  if [ $test_result -eq 0 ]; then
+    ((PASSED_TESTS++))
+    echo "✓ 后端单元测试 通过"
+  else
+    ((FAILED_TESTS++))
+    FAILED_TESTS_LIST+=('backend_unit_tests')
+    echo "✗ 后端单元测试 失败"
+  fi
+  echo ""
+}
+
 function run_test() {
   local test_file="$1"
   local test_name=$(basename "$test_file")
@@ -52,7 +138,7 @@ function run_test() {
     echo "✓ $test_name 通过"
   else
     ((FAILED_TESTS++))
-    FAILED_TESTS_LIST+=("$test_name")
+    FAILED_TESTS_LIST+=($test_name)
     echo "✗ $test_name 失败"
   fi
   echo ""
@@ -106,12 +192,17 @@ function generate_summary() {
   echo "测试汇总已保存到: $summary_file"
 }
 
+# 执行单元测试
+run_frontend_unit_tests
+run_backend_unit_tests
+
+# 执行集成测试
 if [ $# -eq 0 ]; then
-  echo "执行所有测试用例..."
+  echo "执行所有集成测试用例..."
   echo ""
   run_tests
 else
-  echo "执行指定目录的测试用例: $@"
+  echo "执行指定目录的集成测试用例: $@"
   echo ""
   
   for dir_name in "$@"; do
