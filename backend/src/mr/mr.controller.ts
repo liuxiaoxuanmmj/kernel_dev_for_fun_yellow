@@ -105,12 +105,12 @@ export class MRController {
       branchType?: string[];
       mrTypes?: string[];
       selfTestResult?: string;
-      problemType?: string;
+      problemType?: string | null;
       impactFactors?: string[];
-      performanceImpact?: string;
-      powerImpact?: string;
-      securityImpact?: string;
-      plannedReviewDate?: string;
+      performanceImpact?: string | null;
+      powerImpact?: string | null;
+      securityImpact?: string | null;
+      plannedReviewDate?: string | null;
       reviewStatus?: string;
     },
     @Request() req,
@@ -122,7 +122,7 @@ export class MRController {
         : undefined,
       plannedReviewDate: updateMRDto.plannedReviewDate
         ? new Date(updateMRDto.plannedReviewDate)
-        : undefined,
+        : null,
     }, req.user.userId);
   }
 

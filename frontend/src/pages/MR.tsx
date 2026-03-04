@@ -165,16 +165,27 @@ function MRPage() {
 
   const handleSubmit = async (values: any) => {
     try {
+      const formImpactFactors = values.impactFactors || []
       const submitData = {
         ...values,
         arOrDtsNumbers: values.arOrDtsNumbers?.split(',').map((s: string) => s.trim()).filter((s: string) => s) || [],
         branchType: values.branchType || [],
         mrTypes: values.mrTypes || [],
-        impactFactors: values.impactFactors || [],
+        impactFactors: formImpactFactors,
+        problemType: values.problemType === undefined ? null : values.problemType,
+        plannedReviewDate: values.plannedReviewDate ? values.plannedReviewDate.toISOString() : null,
+        performanceImpact: formImpactFactors.includes('PERFORMANCE') ? values.performanceImpact : null,
+        powerImpact: formImpactFactors.includes('POWER') ? values.powerImpact : null,
+        securityImpact: formImpactFactors.includes('SECURITY') ? values.securityImpact : null,
         createdBy: user?.id,
       }
       if (editingMR) {
-        await mrService.update(editingMR.id, submitData)
+        const updateData = {
+          ...submitData,
+          projectId: submitData.projectId?.toString(),
+          plannedReviewDate: submitData.plannedReviewDate
+        }
+        await mrService.update(editingMR.id, updateData)
         message.success('编辑成功')
         setEditVisible(false)
       } else {
@@ -183,8 +194,9 @@ function MRPage() {
         setModalVisible(false)
       }
       fetchMRs()
-    } catch (error) {
-      message.error('操作失败')
+    } catch (error: any) {
+      const errorMessage = error.response?.data?.message || error.message || '操作失败'
+      message.error(errorMessage)
     }
   }
 
@@ -388,7 +400,7 @@ function MRPage() {
           <Form.Item label="描述" name="description" rules={[{ required: true, message: '请输入描述' }]}>
             <Input.TextArea placeholder="请输入MR描述" rows={3} allowClear />
           </Form.Item>
-          <Form.Item label="MR URL" name="mrUrl" rules={[{ required: true, message: '请输入MR URL' }]}>
+          <Form.Item label="MR URL" name="mrUrl" rules={[{ required: true, message: '请输入MR URL' }, { pattern: /change_id=/, message: '请填写带change_id的链接' }]}>
             <Input placeholder="请输入带change_id的MR链接" allowClear />
           </Form.Item>
           <Row gutter={16}>
@@ -486,7 +498,7 @@ function MRPage() {
           <Form.Item label="描述" name="description" rules={[{ required: true, message: '请输入描述' }]}>
             <Input.TextArea placeholder="请输入MR描述" rows={3} allowClear />
           </Form.Item>
-          <Form.Item label="MR URL" name="mrUrl" rules={[{ required: true, message: '请输入MR URL' }]}>
+          <Form.Item label="MR URL" name="mrUrl" rules={[{ required: true, message: '请输入MR URL' }, { pattern: /change_id=/, message: '请填写带change_id的链接' }]}>
             <Input placeholder="请输入带change_id的MR链接" allowClear />
           </Form.Item>
           <Row gutter={16}>
