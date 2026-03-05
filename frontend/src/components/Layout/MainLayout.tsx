@@ -1,111 +1,294 @@
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { Layout, Menu, Button, Dropdown } from 'antd'
-import { UserOutlined, LogoutOutlined, DashboardOutlined, ProjectOutlined, TeamOutlined, FileTextOutlined, CheckCircleOutlined, BuildOutlined, ExperimentOutlined } from '@ant-design/icons'
+import { useState, useEffect } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import { getRoleLabel } from '../../utils/roleMapping'
+import './MainLayout.css'
 
 function MainLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const [collapsed, setCollapsed] = useState(false)
+  const [darkMode, setDarkMode] = useState(false)
+  const [showUserMenu, setShowUserMenu] = useState(false)
+
+  useEffect(() => {
+    const savedMode = localStorage.getItem('loginDarkMode')
+    if (savedMode) {
+      setDarkMode(savedMode === 'true')
+    }
+
+    const handleStorageChange = () => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode) {
+        setDarkMode(mode === 'true')
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    
+    const interval = setInterval(() => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode && (mode === 'true') !== darkMode) {
+        setDarkMode(mode === 'true')
+      }
+    }, 500)
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange)
+      clearInterval(interval)
+    }
+  }, [darkMode])
+
+  const toggleDarkMode = () => {
+    const newMode = !darkMode
+    setDarkMode(newMode)
+    localStorage.setItem('loginDarkMode', String(newMode))
+  }
 
   const handleLogout = () => {
     logout()
     navigate('/login')
+    setShowUserMenu(false)
   }
 
-  // 根据当前路径获取选中的菜单key
-  const getSelectedKey = () => {
-    const pathname = location.pathname
-    // 移除路径开头的斜杠
-    const key = pathname.substring(1)
-    // 如果路径为空，默认选中dashboard
-    return key || 'dashboard'
+  const getCurrentKey = () => {
+    const path = location.pathname
+    return path === '/' ? 'dashboard' : path.slice(1)
   }
 
   const menuItems = [
     {
       key: 'dashboard',
-      icon: <DashboardOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="3" width="7" height="7"/>
+          <rect x="14" y="3" width="7" height="7"/>
+          <rect x="14" y="14" width="7" height="7"/>
+          <rect x="3" y="14" width="7" height="7"/>
+        </svg>
+      ),
       label: '仪表盘',
     },
     {
       key: 'users',
-      icon: <UserOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+      ),
       label: '用户管理',
     },
     {
       key: 'projects',
-      icon: <ProjectOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+        </svg>
+      ),
       label: '项目管理',
     },
     {
       key: 'branches',
-      icon: <TeamOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <line x1="6" y1="3" x2="6" y2="15"/>
+          <circle cx="18" cy="6" r="3"/>
+          <circle cx="6" cy="18" r="3"/>
+          <path d="M18 9a9 9 0 0 1-9 9"/>
+        </svg>
+      ),
       label: '分支管理',
     },
     {
       key: 'mr',
-      icon: <FileTextOutlined />,
-      label: '创建评审',
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+        </svg>
+      ),
+      label: 'MR管理',
     },
     {
       key: 'reviews',
-      icon: <CheckCircleOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+          <polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+      ),
       label: '评审管理',
     },
     {
       key: 'approvals',
-      icon: <CheckCircleOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M9 11l3 3L22 4"/>
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+        </svg>
+      ),
       label: '审批管理',
     },
     {
       key: 'builds',
-      icon: <BuildOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="2" y="6" width="20" height="12" rx="2"/>
+          <path d="M12 12h.01"/>
+          <path d="M17 12h.01"/>
+          <path d="M7 12h.01"/>
+        </svg>
+      ),
       label: '构建管理',
     },
     {
       key: 'tests',
-      icon: <ExperimentOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+        </svg>
+      ),
       label: '测试管理',
     },
   ]
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Layout.Header style={{ padding: '0 24px', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ fontSize: '20px', fontWeight: 'bold' }}>
-          OS内核质量服务平台
+    <div className={`main-layout ${darkMode ? 'dark' : 'light'}`}>
+      <header className="layout-header">
+        <div className="header-left">
+          <button 
+            className="collapse-button"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label="切换菜单"
+          >
+            {collapsed ? (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
+                <polyline points="9 18 15 12 9 6"/>
+              </svg>
+            )}
+          </button>
+          <div className="logo-text">
+            OS内核质量服务平台
+          </div>
+          <div className="search-container">
+            <input
+              className="search-input"
+              placeholder="搜索功能、项目、用户..."
+              type="text"
+            />
+          </div>
         </div>
-        <Dropdown menu={{
-          items: [
-            {
-              key: 'logout',
-              icon: <LogoutOutlined />,
-              label: '退出登录',
-              onClick: handleLogout,
-            },
-          ],
-        }}>
-          <Button type="text" icon={<UserOutlined />}>
-            {user?.username || '用户'}
-          </Button>
-        </Dropdown>
-      </Layout.Header>
-      <Layout>
-        <Layout.Sider width={200} style={{ background: '#fff' }}>
-          <Menu
-            mode="inline"
-            selectedKeys={[getSelectedKey()]}
-            style={{ height: '100%', borderRight: 0 }}
-            items={menuItems}
-            onClick={({ key }) => navigate(`/${key}`)}
-          />
-        </Layout.Sider>
-        <Layout.Content style={{ padding: '24px', background: '#f0f2f5' }}>
-          <Outlet />
-        </Layout.Content>
-      </Layout>
-    </Layout>
+        <div className="header-right">
+          <div className="theme-toggle-container">
+            {darkMode ? (
+              <svg className="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="5"/>
+                <line x1="12" y1="1" x2="12" y2="3"/>
+                <line x1="12" y1="21" x2="12" y2="23"/>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+                <line x1="1" y1="12" x2="3" y2="12"/>
+                <line x1="21" y1="12" x2="23" y2="12"/>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+              </svg>
+            ) : (
+              <svg className="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+              </svg>
+            )}
+            <button
+              onClick={toggleDarkMode}
+              style={{
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: '12px',
+                fontWeight: '500',
+                transition: 'color 0.3s ease-out',
+                color: darkMode ? '#a78bfa' : '#667eea'
+              }}
+            >
+              {darkMode ? '深色' : '浅色'}
+            </button>
+          </div>
+          <div style={{ position: 'relative' }}>
+            <button 
+              className="user-dropdown-button"
+              onClick={() => setShowUserMenu(!showUserMenu)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
+              {user?.username || '用户'}
+            </button>
+            {showUserMenu && (
+              <div className="user-dropdown-menu">
+                <div className="user-info-card">
+                  <div className="user-avatar">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="32" height="32">
+                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                      <circle cx="12" cy="7" r="4"/>
+                    </svg>
+                  </div>
+                  <div className="user-details">
+                    <div className="user-name">{user?.displayName || user?.username || '用户'}</div>
+                    <div className="user-role">{user ? getRoleLabel(user.role as any) : '游客'}</div>
+                    {user?.email && <div className="user-email">{user.email}</div>}
+                  </div>
+                </div>
+                <div className="dropdown-divider" />
+                <button className="dropdown-item" onClick={handleLogout}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                    <polyline points="16 17 21 12 16 7"/>
+                    <line x1="21" y1="12" x2="9" y2="12"/>
+                  </svg>
+                  <span>退出登录</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+      
+      <div style={{ display: 'flex', minHeight: 'calc(100vh - 64px)' }}>
+        <aside 
+          className="layout-sider"
+          style={{ width: collapsed ? '80px' : '200px' }}
+        >
+          <nav style={{ padding: '8px 0' }}>
+            {menuItems.map(item => (
+              <div
+                key={item.key}
+                className={`menu-item ${getCurrentKey() === item.key ? 'active' : ''}`}
+                onClick={() => navigate(`/${item.key}`)}
+              >
+                {item.icon}
+                {!collapsed && <span className="menu-label">{item.label}</span>}
+              </div>
+            ))}
+          </nav>
+        </aside>
+        
+        <main className="layout-content" style={{ flex: 1 }}>
+          <div className="content-wrapper">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
   )
 }
 
