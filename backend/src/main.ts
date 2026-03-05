@@ -9,6 +9,21 @@ import { HttpExceptionFilter } from './common/http-exception.filter.js';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // 添加session支持（OAuth需要）
+  const session = require('express-session');
+  app.use(
+    session({
+      secret: process.env.JWT_SECRET || 'oauth-session-secret',
+      resave: false,
+      saveUninitialized: false,
+      cookie: {
+        maxAge: 60000 * 60 * 24, // 24小时
+        httpOnly: true,
+        secure: false, // 开发环境设为false，生产环境设为true
+      },
+    }),
+  );
+
   // CORS 配置
   const corsOrigins = process.env.CORS_ORIGINS
     ? process.env.CORS_ORIGINS.split(',')

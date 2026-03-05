@@ -56,4 +56,22 @@ export class AuthController {
       res.redirect(`${frontendUrl}/login?error=oauth_failed`);
     }
   }
+
+  // 为OAuth用户设置密码
+  @UseGuards(JwtAuthGuard)
+  @Post('set-password')
+  async setPassword(
+    @Request() req,
+    @Body() body: { password: string },
+  ) {
+    return this.authService.setPassword(req.user.userId, body.password);
+  }
+
+  // 检查用户是否已设置密码
+  @UseGuards(JwtAuthGuard)
+  @Get('has-password')
+  async hasPassword(@Request() req) {
+    const hasPassword = await this.authService.hasPassword(req.user.userId);
+    return { hasPassword };
+  }
 }

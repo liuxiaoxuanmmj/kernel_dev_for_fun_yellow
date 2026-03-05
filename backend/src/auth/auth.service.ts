@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -19,10 +19,22 @@ export class AuthService {
       where: { username },
     });
 
-    if (user && user.password && (await bcrypt.compare(password, user.password))) {
+    // 检查用户是否存在且有密码
+    if (!user) {
+      return null;
+    }
+
+    // 如果用户没有密码（纯OAuth用户），提示用户使用OAuth登录
+    if (!user.password) {
+      throw new UnauthorizedException('该账号未设置密码，请使用企业账号登录');
+    }
+
+    // 验证密码
+    if (await bcrypt.compare(password, user.password)) {
       const { password, accessToken, refreshToken, ...result } = user;
       return result;
     }
+    
     return null;
   }
 
@@ -45,7 +57,7 @@ export class AuthService {
 
     return this.prisma.user.create({
       data: {
-        id: data.id || Date.now().toString(), // 生成唯一ID
+        id: data.id || Date.now().toString(),
         username: data.username,
         email: data.email,
         password: hashedPassword,
@@ -94,7 +106,7 @@ export class AuthService {
     accessToken: string,
     refreshToken?: string,
   ): Promise<any> {
-    const oauthProvider = 'internal'; // 内网OAuth提供商
+    const oauthProvider = 'internal';
     const oauthId = userInfo.sub || userInfo.id || userInfo.username;
     
     // 根据OAuth ID查找用户
@@ -115,7 +127,7 @@ export class AuthService {
       });
 
       if (existingUser) {
-        // 如果用户名已存在，关联OAuth信息
+        // 如果用户名已存在，关联OAuth信息（保留原有密码）
         user = await this.prisma.user.update({
           where: { id: existingUser.id },
           data: {
@@ -127,10 +139,11 @@ export class AuthService {
             email: userInfo.email,
             avatar: userInfo.picture || userInfo.avatar,
             department: userInfo.department || userInfo.org,
+            // 不修改password，保留原有密码
           },
         });
       } else {
-        // 创建新用户
+        // 创建新用户（OAuth用户，无密码）
         user = await this.prisma.user.create({
           data: {
             id: oauthId,
@@ -144,12 +157,12 @@ export class AuthService {
             avatar: userInfo.picture || userInfo.avatar,
             department: userInfo.department || userInfo.org,
             role: 'DEVELOPER',
-            password: null, // OAuth用户没有密码
+            password: null, // OAuth用户初始无密码
           },
         });
       }
     } else {
-      // 更新token
+      // 更新token和用户信息
       user = await this.prisma.user.update({
         where: { id: user.id },
         data: {
@@ -159,11 +172,45 @@ export class AuthService {
           email: userInfo.email,
           avatar: userInfo.picture || userInfo.avatar,
           department: userInfo.department || userInfo.org,
+          // 不修改password，保留原有密码
         },
       });
     }
     
     const { password, accessToken: at, refreshToken: rt, ...result } = user;
     return result;
+  }
+
+  // 为OAuth用户设置密码
+  async setPassword(userId: string, password: string): Promise<any> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      throw new BadRequestException('用户不存在');
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+
+    const updatedUser = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        password: hashedPassword,
+      },
+    });
+
+    const { password: pwd, accessToken, refreshToken, ...result } = updatedUser;
+    return result;
+  }
+
+  // 检查用户是否已设置密码
+  async hasPassword(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { password: true },
+    });
+
+    return !!user?.password;
   }
 }
