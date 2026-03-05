@@ -4,7 +4,7 @@
  */
 
 // 模拟浏览器环境
-import { JSDOM } from 'jsdom';
+import { JSDOM } from '../../frontend/node_modules/jsdom';
 
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
 global.document = dom.window.document;

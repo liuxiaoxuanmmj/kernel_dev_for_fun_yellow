@@ -1,5 +1,5 @@
 import { PrismaClient } from '../../backend/generated/prisma/index.js';
-import * as bcrypt from 'bcryptjs';
+import bcrypt = require('../../backend/node_modules/bcryptjs');
 import {
   TestRunner,
   TEST_USER_ID,

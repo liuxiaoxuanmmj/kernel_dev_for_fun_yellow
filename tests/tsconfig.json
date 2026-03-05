@@ -8,7 +8,13 @@
     "baseUrl": "./",
     "skipLibCheck": true,
     "strictNullChecks": false,
-    "noImplicitAny": false
+    "noImplicitAny": false,
+    "types": ["node", "jest"],
+    "typeRoots": ["../backend/node_modules/@types", "../frontend/node_modules/@types", "./node_modules/@types"],
+    "paths": {
+      "bcryptjs": ["../backend/node_modules/bcryptjs"],
+      "jsdom": ["../frontend/node_modules/jsdom"]
+    }
   },
   "include": ["**/*.ts"],
   "exclude": ["node_modules", "results"]

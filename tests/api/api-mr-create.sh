@@ -41,7 +41,7 @@ MR_DATA=$(cat <<EOF
 {
   "arOrDtsNumbers": ["AR999999"],
   "projectId": "$PROJECT_ID",
-  "description": "测试新增MR记录的描述信息",
+  "description": "Test new MR record description",
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test123",
   "branchType": ["HIONE_DEV"],
   "mrType": ["1"],
@@ -85,7 +85,7 @@ echo "HTTP状态码: $GET_HTTP_CODE"
 if [ "$GET_HTTP_CODE" = "200" ]; then
   print_success "步骤4通过: 查询MR记录成功！"
   
-  if echo "$GET_RESPONSE_BODY" | grep -q "测试新增MR记录的描述信息"; then
+  if echo "$GET_RESPONSE_BODY" | grep -q "Test new MR record description"; then
     print_success "步骤4验证通过: MR记录内容正确！"
   else
     print_failure "步骤4验证失败: MR记录内容不匹配！"
