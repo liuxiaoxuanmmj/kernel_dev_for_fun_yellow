@@ -1,234 +1,366 @@
 #!/bin/bash
 
-SCRIPT_DIR="$(dirname $(realpath $0))"
-BACKEND_DIR="$SCRIPT_DIR/backend"
-FRONTEND_DIR="$SCRIPT_DIR/frontend"
-PID_FILE_FILE="$SCRIPT_DIR/.pids"
+# 颜色定义
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
 
-function init_env() {
-  cd "$BACKEND_DIR"
-  cp env.example .env
+# 项目根目录
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-  cd "$FRONTEND_DIR"
-  cp env.example .env
+# 日志函数
+log_info() {
+    echo -e "${BLUE}[INFO]${NC} $1"
 }
 
-function start_all() {
-  echo "========================================="
-  echo "  启动OS内核质量服务平台"
-  echo "========================================="
-  echo ""
-
-  echo "🗑️ 清理旧日志..."
-  > "$BACKEND_DIR/backend.log" 2>/dev/null
-  > "$FRONTEND_DIR/frontend.log" 2>/dev/null
-
-  echo "🚀 启动后端服务..."
-  cd "$BACKEND_DIR"
-  nohup npm run start:dev > backend.log 2>&1 &
-  BACKEND_PID=$!
-  echo "后端服务PID: $BACKEND_PID"
-  
-  sleep 5
-
-  echo "🚀 启动前端服务..."
-  cd "$FRONTEND_DIR"
-  nohup npm run dev > frontend.log 2>&1 &
-  FRONTEND_PID=$!
-  echo "前端服务PID: $FRONTEND_PID"
-
-  echo "$BACKEND_PID" > "$PID_FILE_FILE"
-  echo "$FRONTEND_PID" >> "$PID_FILE_FILE"
-
-  echo ""
-  echo "✅ 服务启动完成！"
-  echo ""
-  echo "========================================="
-  echo "  后端服务: http://localhost:3000"
-  echo "  前端服务: http://localhost:3001"
-  echo "========================================="
-  echo ""
-  echo "后端日志: $BACKEND_DIR/backend.log"
-  echo "前端日志: $FRONTEND_DIR/frontend.log"
-  echo ""
-  echo "查看日志:"
-  echo "  后端: tail -f $BACKEND_DIR/backend.log"
-  echo "  前端: tail -f $FRONTEND_DIR/frontend.log"
-  echo ""
-  echo "停止所有服务: bash manage.sh stop"
-  echo "查看服务状态: bash manage
-.sh status"
+log_success() {
+    echo -e "${GREEN}[SUCCESS]${NC} $1"
 }
 
-function stop_service() {
-  local PID=$1
-  local SERVICE_NAME=$2
+log_warning() {
+    echo -e "${YELLOW}[WARNING]${NC} $1"
+}
 
-  if [ -z "$PID" ]; then
-    echo "❌ $SERVICE_NAME PID为空"
-    return
-  fi
+log_error() {
+    echo -e "${RED}[ERROR]${NC} $1"
+}
 
-  if ps -p "$PID" > /dev/null 2>&1; then
-    echo "停止$SERVICE_NAME进程 (PID: $PID)..."
-    kill "$PID"
-    sleep 2
-    if ps -p "$PID" > /dev/null 2>&1; then
-      echo "强制停止$SERVICE_NAME进程 (PID: $PID)..."
-      kill -9 "$PID"
+# 杀掉占用端口的进程
+kill_port_process() {
+    local port=$1
+    local service_name=$2
+    
+    log_info "检查端口 $port 是否被占用..."
+    
+    # 使用多种方式确保进程被杀掉
+    # 方法1: 使用fuser
+    if bash -c "fuser -k $port/tcp 2>/dev/null"; then
+        log_success "已杀掉占用端口 $port 的进程 (fuser)"
     fi
-  else
-    echo "$SERVICE_NAME进程 (PID: $PID) 已不存在"
-  fi
+    
+    # 方法2: 使用lsof
+    local pid=$(bash -c "lsof -ti :$port 2>/dev/null" || true)
+    if [ ! -z "$pid" ]; then
+        log_info "发现进程 PID: $pid 占用端口 $port"
+        bash -c "kill -9 $pid 2>/dev/null" || true
+        log_success "已杀掉进程 PID: $pid (lsof)"
+    fi
+    
+    # 方法3: 使用netstat查找进程
+    local netstat_pid=$(bash -c "netstat -tulpn 2>/dev/null | grep :$port | awk '{print \$7}' | cut -d'/' -f1" || true)
+    if [ ! -z "$netstat_pid" ] && [ "$netstat_pid" != "-" ]; then
+        log_info "发现进程 PID: $netstat_pid 占用端口 $port (netstat)"
+        bash -c "kill -9 $netstat_pid 2>/dev/null" || true
+        log_success "已杀掉进程 PID: $netstat_pid (netstat)"
+    fi
+    
+    # 等待端口释放
+    sleep 2
+    
+    # 验证端口是否已释放
+    local check_pid=$(bash -c "lsof -ti :$port 2>/dev/null" || true)
+    if [ -z "$check_pid" ]; then
+        log_success "端口 $port 已释放"
+    else
+        log_warning "端口 $port 仍被占用，尝试强制清理..."
+        bash -c "kill -9 $check_pid 2>/dev/null" || true
+        sleep 1
+    fi
 }
 
-function stop_all() {
-  echo "========================================="
-  echo "  停止OS内核质量服务平台"
-  echo "========================================="
-  echo ""
-
-  if [ ! -f "$PID_FILE_FILE" ]; then
-    echo "❌ 未找到PID文件，可能服务未启动"
-    exit 1
-  fi
-
-  PIDS=($(cat "$PID_FILE_FILE"))
-
-  if [ ${#PIDS[@]} -eq 0 ]; then
-    echo "❌ PID文件为空"
-    exit 1
-  fi
-
-  echo "🛑 停止服务..."
-
-  BACKEND_PID=${PIDS[0]}
-  FRONTEND_PID=${PIDS[1]}
-
-  stop_service "$BACKEND_PID" "后端"
-  stop_service "$FRONTEND_PID" "前端"
-
-  rm -f "$PID_FILE_FILE"
-
-  echo ""
-  echo "✅ 所有服务已停止！"
-  echo ""
-  echo "清理日志文件（可选）:"
-  echo "  rm -f $BACKEND_DIR/backend.log"
-  echo "  rm -f $FRONTEND_DIR/frontend.log"
+# 停止所有服务
+stop_services() {
+    log_info "停止所有服务..."
+    
+    # 杀掉后端进程
+    kill_port_process 3000 "后端"
+    
+    # 杀掉前端进程
+    kill_port_process 3001 "前端"
+    
+    # 杀掉Mock OAuth进程
+    kill_port_process 3456 "Mock OAuth"
+    
+    log_success "所有服务已停止"
 }
 
-function restart_all() {
-  echo "========================================="
-  echo "  重启OS内核质量服务平台"
-  echo "========================================="
-  echo ""
-
-  echo "🛑 停止所有服务..."
-  stop_all
-
-  echo ""
-  echo "⏳ 等待3秒..."
-  sleep 3
-
-  echo ""
-  echo "🚀️ 启动所有服务..."
-  start_all
+# 清理编译结果
+clean_build() {
+    log_info "清理编译结果..."
+    
+    # 清理后端
+    if [ -d "$PROJECT_ROOT/backend/dist" ]; then
+        rm -rf "$PROJECT_ROOT/backend/dist"
+        log_success "后端编译结果已清理"
+    fi
+    
+    # 清理前端
+    if [ -d "$PROJECT_ROOT/frontend/dist" ]; then
+        rm -rf "$PROJECT_ROOT/frontend/dist"
+        log_success "前端编译结果已清理"
+    fi
+    
+    # 清理前端缓存
+    if [ -d "$PROJECT_ROOT/frontend/node_modules/.vite" ]; then
+        rm -rf "$PROJECT_ROOT/frontend/node_modules/.vite"
+        log_success "前端Vite缓存已清理"
+    fi
 }
 
-function show_status() {
-  if [ ! -f "$PID_FILE_FILE" ]; then
-    echo "❌ 服务未启动"
-    exit 1
-  fi
-
-  PIDS=($(cat "$PID_FILE_FILE"))
-
-  if [ ${#PIDS[@]} -eq 0 ]; then
-    echo "❌ 未找到运行中的服务"
-    exit 1
-  fi
-
-  echo "========================================="
-  echo "  服务状态"
-  echo "========================================="
-  echo ""
-
-  BACKEND_PID=${PIDS[0]}
-  FRONTEND_PID=${PIDS[1]}
-
-  echo "后端服务 (PID: $BACKEND_PID):"
-  if ps -p "$BACKEND_PID" > /dev/null 2>&1; then
-    echo "  ✅ 运行中"
-    echo "  🌐 http://localhost:3000"
-  else
-    echo "  ❌ 未运行"
-  fi
-
-  echo ""
-  echo "前端服务 (PID: $FRONTEND_PID):"
-  if ps -p "$FRONTEND_PID" > /dev/null 2>&1; then
-    echo "  ✅ 运行中"
-    echo "  🌐 http://localhost:3000"
-  else
-    echo "  ❌ 未运行"
-  fi
-
-  echo ""
-  echo "========================================="
-  echo "  日志查看"
-  echo "========================================="
-  echo ""
-  echo "后端日志: tail -f $BACKEND_DIR/backend.log"
-  echo "前端日志: tail -f $FRONTEND_DIR/frontend.log"
+# 构建后端
+build_backend() {
+    log_info "构建后端..."
+    cd "$PROJECT_ROOT"
+    
+    if bash -c "cd backend && npm run build"; then
+        log_success "后端构建成功"
+    else
+        log_error "后端构建失败"
+        exit 1
+    fi
 }
 
-function show_help() {
-  echo "========================================="
-  echo "  OS内核质量服务平台 - 服务管理脚本"
-  echo "========================================="
-  echo ""
-  echo "用法: bash manage.sh [命令]"
-  echo ""
-  echo "命令:"
-  echo "  init     初始化前后端服务环境变量"
-  echo "  start    启动后端和前端服务"
-  echo "  stop     停止所有服务"
-  echo "  restart  重启所有服务"
-  echo "  status   查看服务状态"
-  echo "  help     显示帮助信息"
-  echo ""
-  echo "示例:"
-  echo "  bash manage.sh start     # 启动所有服务"
-  echo "  bash manage.sh stop      # 停止所有服务"
-  echo "  bash manage.sh restart   # 重启所有服务"
-  echo "  bash manage.sh status    # 查看服务状态"
-  echo ""
+# 构建前端
+build_frontend() {
+    log_info "构建前端..."
+    cd "$PROJECT_ROOT"
+    
+    if bash -c "cd frontend && npm run build"; then
+        log_success "前端构建成功"
+    else
+        log_error "前端构建失败"
+        exit 1
+    fi
 }
 
-case "$1" in
-  init)
-    init_env
-    ;;
-  start)
-    start_all
-    ;;
-  stop)
-    stop_all
-    ;;
-  restart)
-    restart_all
-    ;;
-  status)
-    show_status
-    ;;
-  help|--help|-h)
-    show_help
-    ;;
-  *)
-    echo "❌ 未知命令: $1"
+# 启动Mock OAuth服务器
+start_mock_oauth() {
+    log_info "启动Mock OAuth服务器..."
+    
+    # 确保端口未被占用
+    kill_port_process 3456 "Mock OAuth"
+    
+    # 启动Mock OAuth
+    cd "$PROJECT_ROOT"
+    bash -c "cd /home/guoxuenan/kernel_dev_for_fun && nohup node mock-oauth-server.js > mock-oauth.log 2>&1 &"
+    sleep 1
+    
+    # 验证启动
+    if curl -s http://localhost:3456/authorize > /dev/null 2>&1; then
+        log_success "Mock OAuth服务器启动成功 (端口: 3456)"
+    else
+        log_warning "Mock OAuth服务器启动中，请稍候..."
+    fi
+}
+
+# 启动后端服务
+start_backend() {
+    log_info "启动后端服务..."
+    
+    # 确保端口未被占用
+    kill_port_process 3000 "后端"
+    
+    # 启动后端
+    cd "$PROJECT_ROOT"
+    bash -c "cd /home/guoxuenan/kernel_dev_for_fun/backend && nohup npm run start:dev > $PROJECT_ROOT/backend/backend.log 2>&1 &"
+    
+    log_info "等待后端启动（2秒）..."
+    sleep 2
+    
+    # 验证启动
+    if curl -s http://localhost:3000/api > /dev/null 2>&1; then
+        log_success "后端服务启动成功 (端口: 3000)"
+    else
+        log_warning "后端服务启动中，请稍候..."
+    fi
+}
+
+# 启动前端服务
+start_frontend() {
+    log_info "启动前端服务..."
+    
+    # 确保端口未被占用
+    kill_port_process 3001 "前端"
+    
+    # 启动前端
+    cd "$PROJECT_ROOT"
+    bash -c "cd /home/guoxuenan/kernel_dev_for_fun/frontend && nohup npm run dev > $PROJECT_ROOT/frontend/frontend.log 2>&1 &"
+    
+    log_info "等待前端启动（2秒）..."
+    sleep 2
+    
+    # 验证启动
+    if curl -s http://localhost:3001 > /dev/null 2>&1; then
+        log_success "前端服务启动成功 (端口: 3001)"
+    else
+        log_warning "前端服务启动中，请稍候..."
+    fi
+}
+
+# 显示服务状态
+show_status() {
     echo ""
-    show_help
-    exit 1
-    ;;
-esac
+    log_info "服务状态:"
+    echo "========================================="
+    
+    # Mock OAuth
+    if curl -s http://localhost:3456/authorize > /dev/null 2>&1; then
+        echo -e "Mock OAuth:  ${GREEN}运行中${NC} (http://localhost:3456)"
+    else
+        echo -e "Mock OAuth:  ${RED}未运行${NC}"
+    fi
+    
+    # 后端
+    if curl -s http://localhost:3000/api > /dev/null 2>&1; then
+        echo -e "后端服务:   ${GREEN}运行中${NC} (http://localhost:3000)"
+    else
+        echo -e "后端服务:   ${RED}未运行${NC}"
+    fi
+    
+    # 前端
+    if curl -s http://localhost:3001 > /dev/null 2>&1; then
+        echo -e "前端服务:   ${GREEN}运行中${NC} (http://localhost:3001)"
+    else
+        echo -e "前端服务:   ${RED}未运行${NC}"
+    fi
+    
+    echo "========================================="
+    echo ""
+    log_info "访问地址:"
+    echo "  - 前端应用: http://localhost:3001"
+    echo "  - 后端API:  http://localhost:3000/api"
+    echo "  - Mock OAuth: http://localhost:3456"
+    echo ""
+    log_info "日志文件:"
+    echo "  - 后端日志: tail -f backend.log"
+    echo "  - 前端日志: tail -f frontend.log"
+    echo "  - Mock OAuth日志: tail -f mock-oauth.log"
+    echo ""
+}
+
+# 启动所有服务
+start_all() {
+    log_info "========================================="
+    log_info "启动所有服务"
+    log_info "========================================="
+    echo ""
+    
+    start_mock_oauth
+    echo ""
+    start_backend
+    echo ""
+    start_frontend
+    echo ""
+    
+    show_status
+}
+
+# 重启所有服务（包含清理和重新构建）
+restart_all() {
+    log_info "========================================="
+    log_info "重启所有服务（包含清理和重新构建）"
+    log_info "========================================="
+    echo ""
+    
+    # 1. 停止所有服务（会自动杀掉占用端口的进程）
+    stop_services
+    echo ""
+    
+    # 2. 清理编译结果
+    clean_build
+    echo ""
+    
+    # 3. 重新构建
+    build_backend
+    echo ""
+    build_frontend
+    echo ""
+    
+    # 4. 启动所有服务（会自动杀掉占用端口的进程）
+    start_mock_oauth
+    echo ""
+    start_backend
+    echo ""
+    start_frontend
+    echo ""
+    
+    show_status
+}
+
+# 查看日志
+view_logs() {
+    local service=$1
+    
+    case $service in
+        backend)
+            log_info "查看后端日志..."
+            tail -f "$PROJECT_ROOT/backend/backend.log"
+            ;;
+        frontend)
+            log_info "查看前端日志..."
+            tail -f "$PROJECT_ROOT/frontend/frontend.log"
+            ;;
+        mock)
+            log_info "查看Mock OAuth日志..."
+            tail -f "$PROJECT_ROOT/mock-oauth.log"
+            ;;
+        all)
+            log_info "查看所有日志..."
+            tail -f "$PROJECT_ROOT/backend/backend.log" "$PROJECT_ROOT/frontend/frontend.log" "$PROJECT_ROOT/mock-oauth.log"
+            ;;
+        *)
+            log_error "未知服务: $service"
+            echo "用法: $0 logs [backend|frontend|mock|all]"
+            exit 1
+            ;;
+    esac
+}
+
+# 主函数
+main() {
+    local command=$1
+    
+    case $command in
+        start)
+            start_all
+            ;;
+        stop)
+            stop_services
+            show_status
+            ;;
+        restart)
+            restart_all
+            ;;
+        status)
+            show_status
+            ;;
+        logs)
+            view_logs $2
+            ;;
+        build)
+            clean_build
+            build_backend
+            build_frontend
+            ;;
+        clean)
+            clean_build
+            ;;
+        *)
+            echo "用法: $0 {start|stop|restart|status|logs|build|clean}"
+            echo ""
+            echo "命令说明:"
+            echo "  start   - 启动所有服务"
+            echo "  stop    - 停止所有服务"
+            echo "  restart - 重启所有服务（包含清理和重新构建）"
+            echo "  status  - 查看服务状态"
+            echo "  logs    - 查看日志 (backend|frontend|mock|all)"
+            echo "  build   - 清理并重新构建前后端"
+            echo "  clean   - 清理编译结果"
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"
