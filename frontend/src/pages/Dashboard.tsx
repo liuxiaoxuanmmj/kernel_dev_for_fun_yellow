@@ -1,198 +1,233 @@
 import React from 'react'
-import { Card, Row, Col, Statistic, Typography, Divider, Progress } from 'antd'
-import { 
-  UserOutlined, 
-  ProjectOutlined, 
-  BranchesOutlined, 
-  FileTextOutlined, 
-  CheckCircleOutlined, 
-  BuildOutlined, 
-  ExperimentOutlined,
-  DashboardOutlined
-} from '@ant-design/icons'
 import { useState, useEffect } from 'react'
-
-const { Title, Text, Paragraph } = Typography
+import './Dashboard.css'
 
 function DashboardPage() {
-  const [animate, setAnimate] = useState(false)
+  const [darkMode, setDarkMode] = useState(false)
 
   useEffect(() => {
-    setTimeout(() => setAnimate(true), 100)
-  }, [])
+    const savedMode = localStorage.getItem('loginDarkMode')
+    if (savedMode) {
+      setDarkMode(savedMode === 'true')
+    }
+
+    const handleStorageChange = () => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode) {
+        setDarkMode(mode === 'true')
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    
+    const interval = setInterval(() => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode && (mode === 'true') !== darkMode) {
+        setDarkMode(mode === 'true')
+      }
+    }, 500)
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange)
+      clearInterval(interval)
+    }
+  }, [darkMode])
 
   const statCards = [
     {
       title: '用户总数',
       value: 50,
-      prefix: <UserOutlined />,
-      color: '#1890ff',
-      gradient: 'linear-gradient(135deg, #1890ff 0%, #096dd9 100%)'
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+      ),
+      gradient: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      color: '#667eea'
     },
     {
       title: '项目总数',
       value: 20,
-      prefix: <ProjectOutlined />,
-      color: '#52c41a',
-      gradient: 'linear-gradient(135deg, #52c41a 0%, #389e0d 100%)'
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+        </svg>
+      ),
+      gradient: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
+      color: '#22c55e'
     },
     {
       title: '分支总数',
       value: 6,
-      prefix: <BranchesOutlined />,
-      color: '#fa541c',
-      gradient: 'linear-gradient(135deg, #fa541c 0%, #d4380d 100%)'
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <line x1="6" y1="3" x2="6" y2="15"/>
+          <circle cx="18" cy="6" r="3"/>
+          <circle cx="6" cy="18" r="3"/>
+          <path d="M18 9a9 9 0 0 1-9 9"/>
+        </svg>
+      ),
+      gradient: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
+      color: '#f97316'
     },
     {
       title: 'MR总数',
       value: 50,
-      prefix: <FileTextOutlined />,
-      color: '#faad14',
-      gradient: 'linear-gradient(135deg, #faad14 0%, #d48806 100%)'
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+          <polyline points="10 9 9 9 8 9"/>
+        </svg>
+      ),
+      gradient: 'linear-gradient(135deg, #eab308 0%, #ca8a04 100%)',
+      color: '#eab308'
     },
     {
       title: '评审总数',
       value: 32,
-      prefix: <CheckCircleOutlined />,
-      color: '#722ed1',
-      gradient: 'linear-gradient(135deg, #722ed1 0%, #531dab 100%)'
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+          <polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+      ),
+      gradient: 'linear-gradient(135deg, #a855f7 0%, #9333ea 100%)',
+      color: '#a855f7'
     },
     {
       title: '构建总数',
       value: 45,
-      prefix: <BuildOutlined />,
-      color: '#eb2f96',
-      gradient: 'linear-gradient(135deg, #eb2f96 0%, #c41d7f 100%)'
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="2" y="6" width="20" height="12" rx="2"/>
+          <path d="M12 12h.01"/>
+          <path d="M17 12h.01"/>
+          <path d="M7 12h.01"/>
+        </svg>
+      ),
+      gradient: 'linear-gradient(135deg, #ec4899 0%, #db2777 100%)',
+      color: '#ec4899'
     },
     {
       title: '测试总数',
       value: 67,
-      prefix: <ExperimentOutlined />,
-      color: '#fa8c16',
-      gradient: 'linear-gradient(135deg, #fa8c16 0%, #d46b08 100%)'
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+        </svg>
+      ),
+      gradient: 'linear-gradient(135deg, #fb923c 0%, #f97316 100%)',
+      color: '#fb923c'
     },
     {
       title: '审批总数',
       value: 28,
-      prefix: <CheckCircleOutlined />,
-      color: '#13c2c2',
-      gradient: 'linear-gradient(135deg, #13c2c2 0%, #08979c 100%)'
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M9 11l3 3L22 4"/>
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+        </svg>
+      ),
+      gradient: 'linear-gradient(135deg, #06b6d4 0%, #0891b2 100%)',
+      color: '#06b6d4'
     }
   ]
 
   const systemStatus = [
-    { name: '后端服务', status: '正常', progress: 100, color: '#52c41a' },
-    { name: '前端服务', status: '正常', progress: 100, color: '#1890ff' },
-    { name: '数据库', status: '正常', progress: 100, color: '#722ed1' },
-    { name: 'Redis', status: '正常', progress: 100, color: '#faad14' }
+    { name: '后端服务', status: '正常', progress: 100, color: '#22c55e' },
+    { name: '前端服务', status: '正常', progress: 100, color: '#667eea' },
+    { name: '数据库', status: '正常', progress: 100, color: '#a855f7' },
+    { name: 'Redis', status: '正常', progress: 100, color: '#eab308' }
   ]
 
   return (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'center', marginBottom: '32px', gap: '12px' }}>
-        <DashboardOutlined style={{ fontSize: '24px', color: '#1890ff' }} />
-        <Title level={2} style={{ margin: 0, color: '#001529' }}>仪表盘</Title>
+    <div className={`dashboard-container ${darkMode ? 'dark' : 'light'}`}>
+      <div className="dashboard-header">
+        <svg className="dashboard-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="3" width="7" height="7"/>
+          <rect x="14" y="3" width="7" height="7"/>
+          <rect x="14" y="14" width="7" height="7"/>
+          <rect x="3" y="14" width="7" height="7"/>
+        </svg>
+        <h1 className="dashboard-title">仪表盘</h1>
       </div>
       
-      <Row gutter={[16, 16]}>
+      <div className="stats-grid">
         {statCards.map((card, index) => (
-          <Col xs={24} sm={12} md={8} lg={6} key={index}>
-            <Card
-              style={{
-                borderRadius: '12px',
-                border: 'none',
-                boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)',
-                transition: 'all 0.3s ease',
-                transform: animate ? 'translateY(0)' : 'translateY(20px)',
-                opacity: animate ? 1 : 0,
-                animationDelay: `${index * 0.1}s`
-              }}
-              hoverable
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <Text style={{ fontSize: '14px', color: '#666', fontWeight: '500' }}>
-                  {card.title}
-                </Text>
-                <div
-                  style={{
-                    width: '48px',
-                    height: '48px',
-                    borderRadius: '12px',
-                    background: card.gradient,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: `0 4px 12px rgba(${parseInt(card.color.slice(1, 3), 16)}, ${parseInt(card.color.slice(3, 5), 16)}, ${parseInt(card.color.slice(5, 7), 16)}, 0.3)`
-                  }}
-                >
-                  {React.cloneElement(card.prefix, { style: { fontSize: '20px', color: '#fff' } })}
-                </div>
+          <div key={index} className="stat-card">
+            <div className="stat-card-header">
+              <span className="stat-card-title">{card.title}</span>
+              <div 
+                className="stat-card-icon"
+                style={{ 
+                  background: card.gradient,
+                  boxShadow: `0 4px 12px ${card.color}40`
+                }}
+              >
+                {card.icon}
               </div>
-              <Statistic
-                value={card.value}
-                styles={{ content: { color: card.color, fontSize: '32px', fontWeight: 'bold' } }}
-                formatter={(value) => <span>{value}</span>}
-              />
-            </Card>
-          </Col>
-        ))}
-      </Row>
-
-      <Divider style={{ margin: '32px 0' }} />
-
-      <Card
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <CheckCircleOutlined style={{ color: '#1890ff' }} />
-            <Text style={{ fontSize: '18px', fontWeight: '600', color: '#001529' }}>系统状态</Text>
+            </div>
+            <p className="stat-card-value" style={{ color: card.color }}>
+              {card.value}
+            </p>
           </div>
-        }
-        style={{
-          borderRadius: '12px',
-          border: 'none',
-          boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)'
-        }}
-      >
-        <Row gutter={[16, 16]}>
+        ))}
+      </div>
+
+      <hr className="divider" />
+
+      <div className="status-card">
+        <div className="status-card-header">
+          <svg className="status-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+            <polyline points="22 4 12 14.01 9 11.01"/>
+          </svg>
+          <h2 className="status-card-title">系统状态</h2>
+        </div>
+
+        <div className="status-grid">
           {systemStatus.map((item, index) => (
-            <Col xs={24} md={12} key={index}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <Text style={{ fontSize: '14px', color: '#666' }}>{item.name}</Text>
-                <Text 
-                  style={{ 
-                    fontSize: '14px', 
-                    color: item.color,
-                    fontWeight: '500'
-                  }}
+            <div key={index} className="status-item">
+              <div className="status-item-header">
+                <span className="status-item-name">{item.name}</span>
+                <span 
+                  className="status-item-status"
+                  style={{ color: item.color }}
                 >
                   {item.status}
-                </Text>
+                </span>
               </div>
-              <Progress 
-                percent={item.progress} 
-                strokeColor={item.color}
-                size={8}
-                showInfo={false}
-                style={{ marginBottom: '16px' }}
-              />
-            </Col>
+              <div className="status-progress">
+                <div 
+                  className="status-progress-bar"
+                  style={{ 
+                    width: `${item.progress}%`,
+                    background: item.color
+                  }}
+                />
+              </div>
+            </div>
           ))}
-        </Row>
-        
-        <Divider style={{ margin: '24px 0' }} />
-        
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <Paragraph style={{ margin: 0, fontSize: '14px', color: '#666' }}>
-            <Text strong style={{ color: '#001529' }}>后端服务：</Text> http://localhost:3000
-          </Paragraph>
-          <Paragraph style={{ margin: 0, fontSize: '14px', color: '#666' }}>
-            <Text strong style={{ color: '#001529' }}>前端服务：</Text> http://localhost:5173
-          </Paragraph>
-          <Paragraph style={{ margin: 0, fontSize: '14px', color: '#666' }}>
-            <Text strong style={{ color: '#001529' }}>系统状态：</Text> 运行正常
-          </Paragraph>
         </div>
-      </Card>
+        
+        <div className="info-section">
+          <p className="info-item">
+            <span className="info-label">后端服务：</span> http://localhost:3000
+          </p>
+          <p className="info-item">
+            <span className="info-label">前端服务：</span> http://localhost:3001
+          </p>
+          <p className="info-item">
+            <span className="info-label">系统状态：</span> 运行正常
+          </p>
+        </div>
+      </div>
     </div>
   )
 }

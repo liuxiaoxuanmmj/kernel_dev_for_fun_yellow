@@ -1,26 +1,8 @@
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { Layout, Menu, Button, Dropdown, theme, Switch, Space, Input } from 'antd'
-import { 
-  DashboardOutlined, 
-  UserOutlined, 
-  ProjectOutlined, 
-  BranchesOutlined, 
-  FileTextOutlined, 
-  CheckCircleOutlined, 
-  BuildOutlined, 
-  ExperimentOutlined, 
-  LogoutOutlined,
-  MenuFoldOutlined,
-  MenuUnfoldOutlined,
-  SunOutlined,
-  MoonOutlined,
-  SearchOutlined
-} from '@ant-design/icons'
+import { useState, useEffect } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { getRoleLabel } from '../../utils/roleMapping'
-import { useState, useEffect } from 'react'
-
-const { Search } = Input
+import './MainLayout.css'
 
 function MainLayout() {
   const { user, logout } = useAuth()
@@ -28,24 +10,46 @@ function MainLayout() {
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
   const [darkMode, setDarkMode] = useState(false)
-  
-  const { token } = theme.useToken()
+  const [showUserMenu, setShowUserMenu] = useState(false)
 
   useEffect(() => {
-    if (darkMode) {
-      document.body.classList.add('dark-mode')
-    } else {
-      document.body.classList.remove('dark-mode')
+    const savedMode = localStorage.getItem('loginDarkMode')
+    if (savedMode) {
+      setDarkMode(savedMode === 'true')
+    }
+
+    const handleStorageChange = () => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode) {
+        setDarkMode(mode === 'true')
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    
+    const interval = setInterval(() => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode && (mode === 'true') !== darkMode) {
+        setDarkMode(mode === 'true')
+      }
+    }, 500)
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange)
+      clearInterval(interval)
     }
   }, [darkMode])
+
+  const toggleDarkMode = () => {
+    const newMode = !darkMode
+    setDarkMode(newMode)
+    localStorage.setItem('loginDarkMode', String(newMode))
+  }
 
   const handleLogout = () => {
     logout()
     navigate('/login')
-  }
-
-  const toggleDarkMode = () => {
-    setDarkMode(!darkMode)
+    setShowUserMenu(false)
   }
 
   const getCurrentKey = () => {
@@ -56,390 +60,235 @@ function MainLayout() {
   const menuItems = [
     {
       key: 'dashboard',
-      icon: <DashboardOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="3" width="7" height="7"/>
+          <rect x="14" y="3" width="7" height="7"/>
+          <rect x="14" y="14" width="7" height="7"/>
+          <rect x="3" y="14" width="7" height="7"/>
+        </svg>
+      ),
       label: '仪表盘',
     },
     {
       key: 'users',
-      icon: <UserOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+      ),
       label: '用户管理',
     },
     {
       key: 'projects',
-      icon: <ProjectOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+        </svg>
+      ),
       label: '项目管理',
     },
     {
       key: 'branches',
-      icon: <BranchesOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <line x1="6" y1="3" x2="6" y2="15"/>
+          <circle cx="18" cy="6" r="3"/>
+          <circle cx="6" cy="18" r="3"/>
+          <path d="M18 9a9 9 0 0 1-9 9"/>
+        </svg>
+      ),
       label: '分支管理',
     },
     {
       key: 'mr',
-      icon: <FileTextOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+        </svg>
+      ),
       label: 'MR管理',
     },
     {
       key: 'reviews',
-      icon: <CheckCircleOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+          <polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+      ),
       label: '评审管理',
     },
     {
       key: 'approvals',
-      icon: <CheckCircleOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M9 11l3 3L22 4"/>
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+        </svg>
+      ),
       label: '审批管理',
     },
     {
       key: 'builds',
-      icon: <BuildOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="2" y="6" width="20" height="12" rx="2"/>
+          <path d="M12 12h.01"/>
+          <path d="M17 12h.01"/>
+          <path d="M7 12h.01"/>
+        </svg>
+      ),
       label: '构建管理',
     },
     {
       key: 'tests',
-      icon: <ExperimentOutlined />,
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+        </svg>
+      ),
       label: '测试管理',
     },
   ]
 
   return (
-    <Layout style={{ 
-      minHeight: '100vh', 
-      backgroundColor: darkMode ? '#1a1a1a' : '#f8f9fa',
-      transition: 'all 0.5s ease'
-    }}>
-      <Layout.Header 
-        style={{
-          padding: '0 24px', 
-          background: darkMode ? '#2a2a2a' : '#ffffff',
-          display: 'flex', 
-          alignItems: 'center', 
-          justifyContent: 'space-between',
-          boxShadow: darkMode ? '0 2px 8px rgba(0, 0, 0, 0.3)' : '0 2px 8px rgba(0, 0, 0, 0.08)',
-          position: 'sticky',
-          top: 0,
-          zIndex: 100,
-          transition: 'all 0.5s ease'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flex: 1 }}>
-          <Button 
-            type="text" 
-            icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} 
+    <div className={`main-layout ${darkMode ? 'dark' : 'light'}`}>
+      <header className="layout-header">
+        <div className="header-left">
+          <button 
+            className="collapse-button"
             onClick={() => setCollapsed(!collapsed)}
-            style={{ 
-              color: darkMode ? '#f0f0f0' : '#1890ff',
-              transition: 'all 0.3s ease'
-            }}
-          />
-          <div style={{ 
-            fontSize: '20px', 
-            fontWeight: 'bold', 
-            color: darkMode ? '#1890ff' : '#1890ff',
-            letterSpacing: '1px',
-            transition: 'all 0.3s ease',
-            minWidth: '200px'
-          }}>
+            aria-label="切换菜单"
+          >
+            {collapsed ? (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
+                <polyline points="9 18 15 12 9 6"/>
+              </svg>
+            )}
+          </button>
+          <div className="logo-text">
             OS内核质量服务平台
           </div>
-          <div style={{ flex: 1, maxWidth: '400px' }}>
-            <Search
+          <div className="search-container">
+            <input
+              className="search-input"
               placeholder="搜索功能、项目、用户..."
-              prefix={<SearchOutlined style={{ color: darkMode ? '#b0b0b0' : '#999' }} />}
-              style={{
-                width: '100%',
-                borderRadius: '8px',
-                backgroundColor: darkMode ? '#333' : '#f0f0f0',
-                border: `1px solid ${darkMode ? '#444' : '#e0e0e0'}`,
-                transition: 'all 0.3s ease',
-                color: darkMode ? '#f0f0f0' : '#333'
-              }}
-              allowClear
+              type="text"
             />
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          {user && (
-            <div style={{
-              padding: '8px 12px',
-              borderRadius: '8px',
-              backgroundColor: darkMode ? '#333' : '#f0f0f0',
-              border: `1px solid ${darkMode ? '#444' : '#e0e0e0'}`,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}>
-              <UserOutlined style={{ color: darkMode ? '#b0b0b0' : '#999' }} />
-              <span style={{ 
-                color: darkMode ? '#f0f0f0' : '#333',
-                fontSize: '14px',
-                fontWeight: '500'
-              }}>
-                {getRoleLabel(user.role as any)}
-              </span>
-            </div>
-          )}
-          <Space align="center">
-            {darkMode ? <MoonOutlined style={{ color: '#f0f0f0' }} /> : <SunOutlined style={{ color: '#333' }} />}
-            <Switch 
-              checked={darkMode} 
-              onChange={toggleDarkMode}
-              checkedChildren="深色" 
-              unCheckedChildren="浅色"
+        <div className="header-right">
+          <div className="theme-toggle-container">
+            {darkMode ? (
+              <svg className="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="5"/>
+                <line x1="12" y1="1" x2="12" y2="3"/>
+                <line x1="12" y1="21" x2="12" y2="23"/>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+                <line x1="1" y1="12" x2="3" y2="12"/>
+                <line x1="21" y1="12" x2="23" y2="12"/>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+              </svg>
+            ) : (
+              <svg className="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+              </svg>
+            )}
+            <button
+              onClick={toggleDarkMode}
               style={{
-                backgroundColor: darkMode ? '#333' : '#1890ff',
-                '&:hover': {
-                  backgroundColor: darkMode ? '#444' : '#40a9ff'
-                }
-              }}
-            />
-          </Space>
-          <Dropdown 
-            menu={{
-              items: [
-                {
-                  key: 'logout',
-                  icon: <LogoutOutlined />,
-                  label: '退出登录',
-                  onClick: handleLogout,
-                },
-              ],
-            }}
-            trigger={['click']}
-          >
-            <Button 
-              type="primary" 
-              icon={<UserOutlined />}
-              style={{ 
-                background: 'linear-gradient(135deg, #1890ff 0%, #096dd9 100%)',
+                background: 'none',
                 border: 'none',
-                transition: 'all 0.3s ease',
-                boxShadow: '0 4px 12px rgba(24, 144, 255, 0.4)',
-                '&:hover': {
-                  background: 'linear-gradient(135deg, #40a9ff 0%, #1890ff 100%)',
-                  boxShadow: '0 6px 16px rgba(24, 144, 255, 0.6)'
-                }
+                cursor: 'pointer',
+                fontSize: '12px',
+                fontWeight: '500',
+                transition: 'color 0.3s ease-out',
+                color: darkMode ? '#a78bfa' : '#667eea'
               }}
             >
+              {darkMode ? '深色' : '浅色'}
+            </button>
+          </div>
+          <div style={{ position: 'relative' }}>
+            <button 
+              className="user-dropdown-button"
+              onClick={() => setShowUserMenu(!showUserMenu)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
               {user?.username || '用户'}
-            </Button>
-          </Dropdown>
+            </button>
+            {showUserMenu && (
+              <div className="user-dropdown-menu">
+                <div className="user-info-card">
+                  <div className="user-avatar">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="32" height="32">
+                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                      <circle cx="12" cy="7" r="4"/>
+                    </svg>
+                  </div>
+                  <div className="user-details">
+                    <div className="user-name">{user?.displayName || user?.username || '用户'}</div>
+                    <div className="user-role">{user ? getRoleLabel(user.role as any) : '游客'}</div>
+                    {user?.email && <div className="user-email">{user.email}</div>}
+                  </div>
+                </div>
+                <div className="dropdown-divider" />
+                <button className="dropdown-item" onClick={handleLogout}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                    <polyline points="16 17 21 12 16 7"/>
+                    <line x1="21" y1="12" x2="9" y2="12"/>
+                  </svg>
+                  <span>退出登录</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-      </Layout.Header>
-      <Layout>
-        <Layout.Sider 
-          width={200} 
-          collapsedWidth={80}
-          collapsed={collapsed}
-          style={{
-            background: darkMode ? '#2a2a2a' : '#ffffff',
-            transition: 'all 0.5s ease',
-            boxShadow: darkMode ? '2px 0 8px rgba(0, 0, 0, 0.3)' : '2px 0 8px rgba(0, 0, 0, 0.08)',
-            borderRight: `1px solid ${darkMode ? '#444' : '#e8e8e8'}`
-          }}
+      </header>
+      
+      <div style={{ display: 'flex', minHeight: 'calc(100vh - 64px)' }}>
+        <aside 
+          className="layout-sider"
+          style={{ width: collapsed ? '80px' : '200px' }}
         >
-          <Menu
-            mode="inline"
-            selectedKeys={[getCurrentKey()]}
-            style={{ 
-              height: '100%', 
-              borderRight: 0,
-              background: 'transparent',
-              transition: 'all 0.3s ease'
-            }}
-            items={menuItems.map(item => ({
-              ...item,
-              label: <span style={{ 
-                color: darkMode ? '#f0f0f0' : '#333', 
-                transition: 'all 0.3s ease'
-              }}>{item.label}</span>,
-              style: {
-                margin: '4px 8px',
-                borderRadius: '8px',
-                transition: 'all 0.3s ease',
-                position: 'relative',
-                overflow: 'hidden',
-                width: 'calc(100% - 16px)'
-              },
-              className: getCurrentKey() === item.key ? 'ant-menu-item-selected' : ''
-            }))}
-            onClick={({ key }) => navigate(`/${key}`)}
-            theme={darkMode ? 'dark' : 'light'}
-          />
-        </Layout.Sider>
-        <Layout.Content 
-          style={{
-            padding: '24px',
-            background: darkMode ? '#1a1a1a' : '#f8f9fa',
-            minHeight: 'calc(100vh - 64px)',
-            transition: 'all 0.5s ease'
-          }}
-        >
-          <div 
-            style={{
-              background: darkMode ? '#2a2a2a' : '#ffffff',
-              borderRadius: '12px',
-              padding: '24px',
-              boxShadow: darkMode ? '0 4px 16px rgba(0, 0, 0, 0.3)' : '0 2px 8px rgba(0, 0, 0, 0.08)',
-              minHeight: 'calc(100vh - 112px)',
-              transition: 'all 0.5s ease',
-              animation: 'fadeIn 0.5s ease'
-            }}
-          >
+          <nav style={{ padding: '8px 0' }}>
+            {menuItems.map(item => (
+              <div
+                key={item.key}
+                className={`menu-item ${getCurrentKey() === item.key ? 'active' : ''}`}
+                onClick={() => navigate(`/${item.key}`)}
+              >
+                {item.icon}
+                {!collapsed && <span className="menu-label">{item.label}</span>}
+              </div>
+            ))}
+          </nav>
+        </aside>
+        
+        <main className="layout-content" style={{ flex: 1 }}>
+          <div className="content-wrapper">
             <Outlet />
           </div>
-        </Layout.Content>
-      </Layout>
-
-      <style dangerouslySetInnerHTML={{
-        __html: `
-          @keyframes fadeIn {
-            from {
-              opacity: 0;
-              transform: translateY(10px);
-            }
-            to {
-              opacity: 1;
-              transform: translateY(0);
-            }
-          }
-
-          .dark-mode {
-            background-color: #1a1a1a;
-            color: #f0f0f0;
-          }
-
-          .dark-mode .ant-layout-content {
-            background-color: #1a1a1a !important;
-          }
-
-          .dark-mode .ant-card {
-            background-color: #2a2a2a !important;
-            color: #f0f0f0 !important;
-          }
-
-          .dark-mode .ant-table {
-            background-color: #2a2a2a !important;
-          }
-
-          .dark-mode .ant-table-thead > tr > th {
-            background-color: #333 !important;
-            color: #f0f0f0 !important;
-            border-bottom: 1px solid #444 !important;
-          }
-
-          .dark-mode .ant-table-tbody > tr > td {
-            background-color: #2a2a2a !important;
-            color: #f0f0f0 !important;
-            border-bottom: 1px solid #444 !important;
-          }
-
-          .dark-mode .ant-table-tbody > tr:hover > td {
-            background-color: #333 !important;
-          }
-
-          .dark-mode .ant-menu-item-selected {
-            background-color: rgba(24, 144, 255, 0.2) !important;
-          }
-
-          .dark-mode .ant-menu-item-selected .anticon {
-            color: #1890ff !important;
-          }
-
-          .dark-mode .ant-menu-item-selected span {
-            color: #1890ff !important;
-          }
-
-          .dark-mode .ant-btn-primary {
-            background: linear-gradient(135deg, #1890ff 0%, #096dd9 100%) !important;
-          }
-
-          .dark-mode .ant-modal-content {
-            background-color: #2a2a2a !important;
-            color: #f0f0f0 !important;
-          }
-
-          .dark-mode .ant-modal-header {
-            background-color: #333 !important;
-            color: #f0f0f0 !important;
-          }
-
-          .dark-mode .ant-form-item-label > label {
-            color: #f0f0f0 !important;
-          }
-
-          .dark-mode .ant-input {
-            background-color: #333 !important;
-            color: #f0f0f0 !important;
-            border-color: #444 !important;
-          }
-
-          .dark-mode .ant-select-selector {
-            background-color: #333 !important;
-            color: #f0f0f0 !important;
-            border-color: #444 !important;
-          }
-
-          .dark-mode .ant-select-item {
-            color: #f0f0f0 !important;
-          }
-
-          .dark-mode .ant-select-item-option-selected {
-            background-color: rgba(24, 144, 255, 0.2) !important;
-          }
-
-          .dark-mode .ant-message-notice-content {
-            background-color: #2a2a2a !important;
-            border-color: #444 !important;
-            color: #f0f0f0 !important;
-          }
-
-          .ant-menu-item {
-            transition: all 0.3s ease !important;
-            position: relative !important;
-            overflow: hidden !important;
-          }
-
-          .ant-menu-item::before {
-            content: '' !important;
-            position: absolute !important;
-            top: 0 !important;
-            left: -100% !important;
-            width: 100% !important;
-            height: 100% !important;
-            background: linear-gradient(90deg, transparent, rgba(24, 144, 255, 0.1), transparent) !important;
-            transition: left 0.5s ease !important;
-            z-index: 0 !important;
-          }
-
-          .ant-menu-item:hover::before {
-            left: 100% !important;
-          }
-
-          .ant-menu-item:hover {
-            transform: translateX(4px) !important;
-            background-color: rgba(24, 144, 255, 0.05) !important;
-          }
-
-          .dark-mode .ant-menu-item:hover {
-            background-color: rgba(24, 144, 255, 0.1) !important;
-          }
-
-          .ant-menu-item-selected {
-            transform: translateX(4px) !important;
-          }
-
-          .ant-menu-item span {
-            position: relative !important;
-            z-index: 1 !important;
-          }
-
-          .ant-menu-item .anticon {
-            position: relative !important;
-            z-index: 1 !important;
-          }
-        `
-      }} />
-    </Layout>
+        </main>
+      </div>
+    </div>
   )
 }
 

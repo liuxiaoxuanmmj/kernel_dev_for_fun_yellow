@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined } from '@ant-design/icons'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Dropdown } from 'antd'
+import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, SearchOutlined, TeamOutlined, DownloadOutlined } from '@ant-design/icons'
 import { usersService } from '../services/users.service'
 import type { User } from '../types'
 import { ROLE_OPTIONS, getRoleLabel, getRoleColor } from '../utils/roleMapping'
+import './Users.css'
 
 function UsersPage() {
   const [users, setUsers] = useState<User[]>([])
@@ -17,13 +18,44 @@ function UsersPage() {
     username: '',
     role: ''
   })
+  const [darkMode, setDarkMode] = useState(false)
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const [batchRoleModalVisible, setBatchRoleModalVisible] = useState(false)
+  const [batchRoleForm] = Form.useForm()
 
   useEffect(() => {
     fetchUsers()
   }, [])
 
   useEffect(() => {
-    // 应用筛选逻辑
+    const savedMode = localStorage.getItem('loginDarkMode')
+    if (savedMode) {
+      setDarkMode(savedMode === 'true')
+    }
+
+    const handleStorageChange = () => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode) {
+        setDarkMode(mode === 'true')
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    
+    const interval = setInterval(() => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode && (mode === 'true') !== darkMode) {
+        setDarkMode(mode === 'true')
+      }
+    }, 500)
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange)
+      clearInterval(interval)
+    }
+  }, [darkMode])
+
+  useEffect(() => {
     let filtered = users
     
     if (filters.id) {
@@ -105,11 +137,71 @@ function UsersPage() {
     }
   }
 
+  const handleBatchRoleChange = () => {
+    batchRoleForm.resetFields()
+    setBatchRoleModalVisible(true)
+  }
+
+  const handleBatchRoleSubmit = async (values: any) => {
+    try {
+      const updatePromises = selectedRowKeys.map(id => 
+        usersService.update(id as string, { role: values.role })
+      )
+      await Promise.all(updatePromises)
+      message.success(`成功修改 ${selectedRowKeys.length} 个用户的角色`)
+      setSelectedRowKeys([])
+      setBatchRoleModalVisible(false)
+      fetchUsers()
+    } catch (error) {
+      message.error('批量修改角色失败')
+    }
+  }
+
+  const handleExport = () => {
+    try {
+      const dataToExport = selectedRowKeys.length > 0 
+        ? filteredUsers.filter(user => selectedRowKeys.includes(user.id))
+        : filteredUsers
+      
+      if (dataToExport.length === 0) {
+        message.warning('没有数据可导出')
+        return
+      }
+
+      const csvContent = [
+        ['工号', '用户名', '邮箱', '角色', '创建时间'].join(','),
+        ...dataToExport.map(user => [
+          user.id,
+          user.username,
+          user.email || '',
+          getRoleLabel(user.role as any),
+          user.createdAt || ''
+        ].join(','))
+      ].join('\n')
+
+      const BOM = '\uFEFF'
+      const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' })
+      const link = document.createElement('a')
+      const url = URL.createObjectURL(blob)
+      link.setAttribute('href', url)
+      link.setAttribute('download', `用户列表_${new Date().toISOString().split('T')[0]}.csv`)
+      link.style.visibility = 'hidden'
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      
+      message.success(`成功导出 ${dataToExport.length} 条用户数据`)
+    } catch (error) {
+      message.error('导出失败')
+    }
+  }
+
   const columns = [
     {
       title: '工号',
       dataIndex: 'id',
       key: 'id',
+      width: 150,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
           <Input
@@ -129,7 +221,7 @@ function UsersPage() {
                 confirm()
                 setFilters({...filters, id: selectedKeys[0] || ''})
               }}
-              icon={<span>🔍</span>}
+              icon={<SearchOutlined />}
               size="small"
               style={{ width: 90 }}
             >
@@ -148,13 +240,16 @@ function UsersPage() {
           </Space>
         </div>
       ),
-      filterIcon: (filtered: boolean) => <span style={{ color: filtered ? '#1890ff' : undefined }}>🔍</span>,
+      filterIcon: (filtered: boolean) => (
+        <SearchOutlined style={{ color: filtered ? '#2563eb' : undefined }} />
+      ),
       onFilter: (value: string, record: User) => record.id.toLowerCase().includes(value.toLowerCase()),
     },
     {
       title: '用户名',
       dataIndex: 'username',
       key: 'username',
+      width: 150,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
           <Input
@@ -174,7 +269,7 @@ function UsersPage() {
                 confirm()
                 setFilters({...filters, username: selectedKeys[0] || ''})
               }}
-              icon={<span>🔍</span>}
+              icon={<SearchOutlined />}
               size="small"
               style={{ width: 90 }}
             >
@@ -193,18 +288,22 @@ function UsersPage() {
           </Space>
         </div>
       ),
-      filterIcon: (filtered: boolean) => <span style={{ color: filtered ? '#1890ff' : undefined }}>🔍</span>,
+      filterIcon: (filtered: boolean) => (
+        <SearchOutlined style={{ color: filtered ? '#2563eb' : undefined }} />
+      ),
       onFilter: (value: string, record: User) => record.username.toLowerCase().includes(value.toLowerCase()),
     },
     {
       title: '邮箱',
       dataIndex: 'email',
       key: 'email',
+      width: 200,
     },
     {
       title: '角色',
       dataIndex: 'role',
       key: 'role',
+      width: 120,
       filters: ROLE_OPTIONS.map(role => ({
         text: role.label,
         value: role.value,
@@ -217,6 +316,7 @@ function UsersPage() {
     {
       title: '操作',
       key: 'action',
+      width: 180,
       render: (_: any, record: User) => (
         <Space>
           <Button
@@ -246,30 +346,113 @@ function UsersPage() {
     },
   ]
 
+  const rowSelection = {
+    selectedRowKeys,
+    onChange: (newSelectedRowKeys: React.Key[]) => {
+      setSelectedRowKeys(newSelectedRowKeys)
+    },
+  }
+
+  const renderSkeleton = () => (
+    <div className="skeleton-wrapper">
+      {[...Array(5)].map((_, index) => (
+        <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
+          <div className="skeleton-cell" style={{ width: '15%' }} />
+          <div className="skeleton-cell" style={{ width: '15%' }} />
+          <div className="skeleton-cell" style={{ width: '25%' }} />
+          <div className="skeleton-cell" style={{ width: '15%' }} />
+          <div className="skeleton-cell" style={{ width: '20%' }} />
+        </div>
+      ))}
+    </div>
+  )
+
+  const renderEmptyState = () => (
+    <div className="empty-state">
+      <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+        <circle cx="9" cy="7" r="4"/>
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+      </svg>
+      <h3 className="empty-state-title">暂无用户数据</h3>
+      <p className="empty-state-description">系统中还没有用户，点击下方按钮创建第一个用户</p>
+      <button className="empty-state-btn" onClick={handleAdd}>
+        <PlusOutlined />
+        <span>新增用户</span>
+      </button>
+    </div>
+  )
+
   return (
-    <div>
-      <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>用户管理</h1>
-        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
-          新增用户
-        </Button>
+    <div className={`users-container ${darkMode ? 'dark' : 'light'}`}>
+      <div className="users-header">
+        <div className="users-header-left">
+          <svg className="users-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+          <h1 className="users-title">用户管理</h1>
+        </div>
+        <div className="users-header-actions">
+          {selectedRowKeys.length > 0 && (
+            <div className="batch-actions">
+              <div className="selection-info">
+                <TeamOutlined />
+                <span>已选择 {selectedRowKeys.length} 项</span>
+              </div>
+              <button 
+                className="batch-action-btn" 
+                onClick={handleBatchRoleChange}
+              >
+                <EditOutlined />
+                <span>修改角色</span>
+              </button>
+            </div>
+          )}
+          <button className="batch-action-btn" onClick={handleExport}>
+            <DownloadOutlined />
+            <span>导出数据</span>
+          </button>
+          <button className="add-user-btn" onClick={handleAdd}>
+            <PlusOutlined />
+            <span>新增用户</span>
+          </button>
+        </div>
       </div>
-      <Table
-        columns={columns}
-        dataSource={filteredUsers}
-        rowKey="id"
-        loading={loading}
-        pagination={{
-          pageSize: 10,
-          showSizeChanger: true,
-          showTotal: (total) => `共 ${total} 条`,
-        }}
-      />
+      
+      <div className="users-table-wrapper">
+        {loading ? (
+          renderSkeleton()
+        ) : filteredUsers.length === 0 && users.length === 0 ? (
+          renderEmptyState()
+        ) : (
+          <Table
+            className="users-table"
+            columns={columns}
+            dataSource={filteredUsers}
+            rowKey="id"
+            loading={false}
+            rowSelection={rowSelection}
+            pagination={{
+              pageSize: 10,
+              showSizeChanger: true,
+              showTotal: (total) => `共 ${total} 条`,
+              pageSizeOptions: ['10', '20', '50', '100'],
+            }}
+          />
+        )}
+      </div>
+
       <Modal
+        className="users-modal"
         title={editingUser ? '编辑用户' : '新增用户'}
         open={modalVisible}
         onCancel={() => setModalVisible(false)}
         footer={null}
+        width={520}
       >
         <Form
           form={form}
@@ -320,9 +503,47 @@ function UsersPage() {
               ))}
             </Select>
           </Form.Item>
-          <Form.Item>
+          <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
             <Button type="primary" htmlType="submit" block loading={loading}>
               {editingUser ? '更新' : '创建'}
+            </Button>
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        className="users-modal"
+        title="批量修改角色"
+        open={batchRoleModalVisible}
+        onCancel={() => setBatchRoleModalVisible(false)}
+        footer={null}
+        width={420}
+      >
+        <Form
+          form={batchRoleForm}
+          layout="vertical"
+          onFinish={handleBatchRoleSubmit}
+        >
+          <div className="selection-info" style={{ marginBottom: 16 }}>
+            <TeamOutlined />
+            <span>已选择 {selectedRowKeys.length} 个用户</span>
+          </div>
+          <Form.Item
+            label="新角色"
+            name="role"
+            rules={[{ required: true, message: '请选择角色' }]}
+          >
+            <Select placeholder="请选择角色">
+              {ROLE_OPTIONS.map(option => (
+                <Select.Option key={option.value} value={option.value}>
+                  {option.label}
+                </Select.Option>
+              ))}
+            </Select>
+          </Form.Item>
+          <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
+            <Button type="primary" htmlType="submit" block>
+              确认修改
             </Button>
           </Form.Item>
         </Form>
