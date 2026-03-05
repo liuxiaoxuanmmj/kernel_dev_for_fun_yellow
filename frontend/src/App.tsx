@@ -3,6 +3,7 @@ import { ConfigProvider } from './contexts/ConfigContext'
 import { AuthProvider } from './contexts/AuthContext'
 import MainLayout from './components/Layout/MainLayout'
 import LoginPage from './pages/Login'
+import OAuthCallback from './pages/OAuthCallback'
 import DashboardPage from './pages/Dashboard'
 import UsersPage from './pages/Users'
 import ProjectsPage from './pages/Projects'
@@ -19,7 +20,8 @@ function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/login" element={<LoginPage />} /> 
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/auth/callback" element={<OAuthCallback />} />
             <Route path="/" element={<MainLayout />}>
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="dashboard" element={<DashboardPage />} />

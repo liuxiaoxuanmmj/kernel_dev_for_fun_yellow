@@ -187,26 +187,41 @@ model TestResult {
 
 // 用户表 - 记录系统中的用户信息
 model User {
-  id            String          @id @unique // 员工employeeId ID，唯一约束
-  username      String          // 用户名，唯一约束
-  password      String          // 密码（加密存储）
-  email         String?         @unique // 邮箱，唯一约束
-  role          Role            // 系统角色
-  createdAt     DateTime        @default(now()) // 创建时间
-  ApprovalRecord ApprovalRecord[] // 关联的审批记录列表
-  AuditLog      AuditLog[]      // 关联的审计日志列表
-  BuildTask     BuildTask[]     // 关联的构建任务列表
-  MRRecord      MRRecord[]      // 关联的MR记录列表
-  Projects      Project[]       @relation("ProjectMembers") // 关联的项目成员列表
-  ownedProjects Project[]       @relation("ProjectOwner") // 关联的项目负责人列表
-  ReviewRecord  ReviewRecord[]  // 关联的评审结果列表
-  TestResult    TestResult[]    // 关联的测试结果列表
-  managedBranches ReviewBranch[] // 关联的分支PM Owner管理的分支列表
+  id                String          @id @unique // 员工employeeId ID，唯一约束
+  username          String          // 用户名，唯一约束
+  password          String?         // 密码（加密存储），OAuth用户可能没有密码
+  email             String?         @unique // 邮箱，唯一约束
+  role              Role            @default(DEVELOPER) // 系统角色
+  
+  // OAuth 相关字段
+  oauthProvider     String?         // OAuth提供商名称
+  oauthId           String?         // OAuth用户ID
+  accessToken       String?         // OAuth访问令牌（加密存储）
+  refreshToken      String?         // OAuth刷新令牌（加密存储）
+  tokenExpiresAt    DateTime?       // Token过期时间
+  
+  // 用户信息
+  displayName       String?         // 显示名称
+  avatar            String?         // 头像URL
+  department        String?         // 部门
+  
+  createdAt         DateTime        @default(now()) // 创建时间
+  updatedAt         DateTime        @updatedAt // 更新时间
+  ApprovalRecord    ApprovalRecord[] // 关联的审批记录列表
+  AuditLog          AuditLog[]      // 关联的审计日志列表
+  BuildTask         BuildTask[]     // 关联的构建任务列表
+  MRRecord          MRRecord[]      // 关联的MR记录列表
+  Projects          Project[]       @relation("ProjectMembers") // 关联的项目成员列表
+  ownedProjects     Project[]       @relation("ProjectOwner") // 关联的项目负责人列表
+  ReviewRecord      ReviewRecord[]  // 关联的评审结果列表
+  TestResult        TestResult[]    // 关联的测试结果列表
+  managedBranches   ReviewBranch[]  // 关联的分支PM Owner管理的分支列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
   @@index([role])       // 按角色索引，用于快速查询特定角色的用户
   @@index([username])   // 按用户名索引，用于快速查询特定用户
+  @@index([oauthProvider, oauthId]) // OAuth联合索引
 }
 
 // MR类型枚举

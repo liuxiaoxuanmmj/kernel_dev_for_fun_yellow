@@ -1,11 +1,17 @@
-import { Controller, Post, Body, UseGuards, Request, Get } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Request, Get, Res, Query } from '@nestjs/common';
+import type { Response } from 'express';
+import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service.js';
 import { LocalAuthGuard } from './guards/local-auth.guard.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { OAuthAuthGuard } from './guards/oauth-auth.guard.js';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @UseGuards(LocalAuthGuard)
   @Post('login')
@@ -24,5 +30,30 @@ export class AuthController {
   @Get('me')
   async getCurrentUser(@Request() req) {
     return this.authService.getCurrentUser(req.user);
+  }
+
+  // OAuth 登录入口
+  @Get('oauth')
+  @UseGuards(OAuthAuthGuard)
+  async oauthLogin() {
+    // Guard 会自动重定向到 OAuth 授权页面
+  }
+
+  // OAuth 回调端点
+  @Get('oauth/callback')
+  @UseGuards(OAuthAuthGuard)
+  async oauthCallback(@Request() req, @Res() res: Response) {
+    try {
+      const user = req.user;
+      const { access_token } = await this.authService.login(user);
+      
+      // 重定向到前端，携带token
+      const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
+      res.redirect(`${frontendUrl}/auth/callback?token=${access_token}`);
+    } catch (error) {
+      console.error('OAuth callback error:', error);
+      const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
+      res.redirect(`${frontendUrl}/login?error=oauth_failed`);
+    }
   }
 }

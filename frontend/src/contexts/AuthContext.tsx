@@ -6,6 +6,9 @@ interface User {
   username: string
   email: string
   role: string
+  displayName?: string
+  avatar?: string
+  department?: string
 }
 
 interface AuthContextType {
@@ -13,6 +16,7 @@ interface AuthContextType {
   token: string | null
   login: (username: string, password: string) => Promise<void>
   logout: () => void
+  setToken: (token: string) => void
   loading: boolean
 }
 
@@ -65,8 +69,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     delete api.defaults.headers.common['Authorization']
   }
 
+  const handleSetToken = (newToken: string) => {
+    setToken(newToken)
+    localStorage.setItem('token', newToken)
+    api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`
+  }
+
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, loading }}>
+    <AuthContext.Provider value={{ user, token, login, logout, setToken: handleSetToken, loading }}>
       {children}
     </AuthContext.Provider>
   )
