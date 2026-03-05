@@ -1,30 +1,152 @@
-const { OAuth2Server } = require('oauth2-mock-server');
+const express = require('express');
+const cors = require('cors');
+const crypto = require('crypto');
 
-async function startServer() {
-  console.log('Starting Mock OAuth Server on port 3456...');
-  
-  const server = new OAuth2Server();
-  
-  // 配置Mock服务器
-  server.issuer.url = 'http://localhost:3456';
-  
-  try {
-    await server.start(3456, 'localhost');
-    console.log('Mock OAuth Server is running on http://localhost:3456');
-    console.log('');
-    console.log('Endpoints:');
-    console.log('  - Authorization: http://localhost:3456/authorize');
-    console.log('  - Token: http://localhost:3456/token');
-    console.log('  - UserInfo: http://localhost:3456/userinfo');
-    console.log('');
-    console.log('Test URL:');
-    console.log('  http://localhost:3456/authorize?response_type=code&client_id=mock-client-id&redirect_uri=http://localhost:3000/api/auth/oauth/callback&scope=openid%20profile%20email');
-    console.log('');
-    console.log('Press Ctrl+C to stop');
-  } catch (error) {
-    console.error('Failed to start server:', error);
-    process.exit(1);
+const app = express();
+const PORT = 3456;
+
+// 中间件
+app.use(cors());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// 存储授权码和token
+const authCodes = new Map();
+const accessTokens = new Map();
+
+// 授权端点
+app.get('/authorize', (req, res) => {
+  const { response_type, client_id, redirect_uri, scope, state } = req.query;
+
+  console.log('Authorization request:', { response_type, client_id, redirect_uri, scope, state });
+
+  // 生成授权码
+  const code = crypto.randomBytes(16).toString('hex');
+  authCodes.set(code, {
+    client_id,
+    redirect_uri,
+    scope,
+    expires_at: Date.now() + 60000 // 1分钟过期
+  });
+
+  // 重定向回客户端
+  const redirectUrl = `${redirect_uri}?code=${code}&state=${state || ''}`;
+  console.log('Redirecting to:', redirectUrl);
+  res.redirect(redirectUrl);
+});
+
+// Token端点
+app.post('/token', (req, res) => {
+  const { grant_type, code, redirect_uri, client_id, client_secret } = req.body;
+
+  console.log('Token request:', { grant_type, code, redirect_uri, client_id });
+
+  // 验证授权码
+  const authCode = authCodes.get(code);
+  if (!authCode) {
+    return res.status(400).json({ error: 'invalid_grant', error_description: 'Invalid authorization code' });
   }
-}
 
-startServer();
+  // 检查授权码是否过期
+  if (Date.now() > authCode.expires_at) {
+    authCodes.delete(code);
+    return res.status(400).json({ error: 'invalid_grant', error_description: 'Authorization code expired' });
+  }
+
+  // 验证client_id和redirect_uri
+  if (authCode.client_id !== client_id || authCode.redirect_uri !== redirect_uri) {
+    return res.status(400).json({ error: 'invalid_client', error_description: 'Client mismatch' });
+  }
+
+  // 删除已使用的授权码
+  authCodes.delete(code);
+
+  // 生成access token
+  const accessToken = crypto.randomBytes(32).toString('hex');
+  const refreshToken = crypto.randomBytes(32).toString('hex');
+
+  accessTokens.set(accessToken, {
+    client_id,
+    scope: authCode.scope,
+    expires_at: Date.now() + 3600000 // 1小时过期
+  });
+
+  // 返回token
+  const response = {
+    access_token: accessToken,
+    token_type: 'Bearer',
+    expires_in: 3600,
+    refresh_token: refreshToken,
+    scope: authCode.scope
+  };
+
+  console.log('Token response:', response);
+  res.json(response);
+});
+
+// 用户信息端点
+app.get('/userinfo', (req, res) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'invalid_token', error_description: 'Missing or invalid authorization header' });
+  }
+
+  const accessToken = authHeader.substring(7);
+  const tokenInfo = accessTokens.get(accessToken);
+
+  if (!tokenInfo) {
+    return res.status(401).json({ error: 'invalid_token', error_description: 'Invalid access token' });
+  }
+
+  // 检查token是否过期
+  if (Date.now() > tokenInfo.expires_at) {
+    accessTokens.delete(accessToken);
+    return res.status(401).json({ error: 'invalid_token', error_description: 'Access token expired' });
+  }
+
+  // 返回用户信息
+  const userInfo = {
+    sub: 'mock-user-123',
+    username: 'mock-user',
+    email: 'mock-user@example.com',
+    name: 'Mock User',
+    preferred_username: 'mock-user',
+    email_verified: true
+  };
+
+  console.log('Userinfo response:', userInfo);
+  res.json(userInfo);
+});
+
+// 健康检查
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', service: 'mock-oauth-server' });
+});
+
+// 启动服务器
+app.listen(PORT, () => {
+  console.log('');
+  console.log('✅ Mock OAuth Server is running on http://localhost:' + PORT);
+  console.log('');
+  console.log('Endpoints:');
+  console.log('  - Authorization: http://localhost:' + PORT + '/authorize');
+  console.log('  - Token:         http://localhost:' + PORT + '/token');
+  console.log('  - UserInfo:      http://localhost:' + PORT + '/userinfo');
+  console.log('  - Health:        http://localhost:' + PORT + '/health');
+  console.log('');
+  console.log('Test URL:');
+  console.log('  http://localhost:' + PORT + '/authorize?response_type=code&client_id=mock-client-id&redirect_uri=http://localhost:3000/api/auth/oauth/callback&scope=openid%20profile%20email');
+  console.log('');
+  console.log('Press Ctrl+C to stop');
+});
+
+// 处理进程信号
+process.on('SIGINT', () => {
+  console.log('\nShutting down Mock OAuth Server...');
+  process.exit(0);
+});
+
+process.on('SIGTERM', () => {
+  console.log('\nShutting down Mock OAuth Server...');
+  process.exit(0);
+});

@@ -144,7 +144,7 @@ start_mock_oauth() {
     
     # 启动Mock OAuth
     cd "$PROJECT_ROOT"
-    bash -c "cd /home/guoxuenan/kernel_dev_for_fun && nohup node mock-oauth-server.js > mock-oauth.log 2>&1 &"
+    bash -c "cd /home/guoxuenan/kernel_dev_for_fun && nohup node scripts/mock-oauth-server.js > mock-oauth.log 2>&1 &"
     sleep 1
     
     # 验证启动
@@ -166,8 +166,8 @@ start_backend() {
     cd "$PROJECT_ROOT"
     bash -c "cd /home/guoxuenan/kernel_dev_for_fun/backend && nohup npm run start:dev > $PROJECT_ROOT/backend/backend.log 2>&1 &"
     
-    log_info "等待后端启动（2秒）..."
-    sleep 2
+    log_info "等待后端启动（3秒）..."
+    sleep 3
     
     # 验证启动
     if curl -s http://localhost:3000/api > /dev/null 2>&1; then
