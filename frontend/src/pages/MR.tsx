@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Radio, Row, Col, Tooltip } from 'antd'
-import { PlusOutlined, DeleteOutlined, EyeOutlined, EditOutlined } from '@ant-design/icons'
+import { PlusOutlined, DeleteOutlined, EyeOutlined, EditOutlined, FilterOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { mrService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
@@ -9,6 +9,7 @@ import { usersService } from '../services/users.service'
 import type { MR, Project, BranchType, ProblemTypeOption, User, MRType } from '../types'
 import { BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
 import { formatDate, formatDateOnly, getStatusColor, formatBranchType, formatArOrDtsNumbers } from '../utils/formatters'
+import './MR.css'
 
 function MRPage() {
   const { user } = useAuth()
@@ -32,8 +33,8 @@ function MRPage() {
   const [pageSize, setPageSize] = useState(10)
   const [form] = Form.useForm()
   const [impactFactors, setImpactFactors] = useState<string[]>([])
+  const [darkMode, setDarkMode] = useState(false)
 
-  // 问题类型选项
   const PROBLEM_TYPE_OPTIONS = [
     { value: '2Cbeta', label: '2Cbeta' },
     { value: 'weekly必解', label: 'weekly必解' },
@@ -41,7 +42,6 @@ function MRPage() {
     { value: '其他', label: '其他' },
   ]
 
-  // MR类型选项
   const MR_TYPE_OPTIONS = [
     { value: 'PERFORMANCE_OPTIMIZATION', label: '性能优化' },
     { value: 'POWER_OPTIMIZATION', label: '功耗优化' },
@@ -59,6 +59,34 @@ function MRPage() {
     fetchUsers()
   }, [])
 
+  useEffect(() => {
+    const savedMode = localStorage.getItem('loginDarkMode')
+    if (savedMode) {
+      setDarkMode(savedMode === 'true')
+    }
+
+    const handleStorageChange = () => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode) {
+        setDarkMode(mode === 'true')
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    
+    const interval = setInterval(() => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode && (mode === 'true') !== darkMode) {
+        setDarkMode(mode === 'true')
+      }
+    }, 500)
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange)
+      clearInterval(interval)
+    }
+  }, [darkMode])
+
   const fetchMRs = async () => {
     try {
       setLoading(true)
@@ -72,7 +100,6 @@ function MRPage() {
         endDate: filterEndDate?.toISOString(),
       })
       setMRs(data)
-      // 重置到第一页
       setCurrentPage(1)
     } catch (error) {
       message.error('获取MR列表失败')
@@ -81,10 +108,8 @@ function MRPage() {
     }
   }
 
-  // 处理分页变化
   const handlePaginationChange = (page: number, size: number) => {
     if (size !== pageSize) {
-      // 当页大小变化时，重置到第一页
       setCurrentPage(1)
     } else {
       setCurrentPage(page)
@@ -92,7 +117,6 @@ function MRPage() {
     setPageSize(size)
   }
 
-  // 计算分页数据
   const getPaginatedData = () => {
     const startIndex = (currentPage - 1) * pageSize
     const endIndex = startIndex + pageSize
@@ -116,8 +140,6 @@ function MRPage() {
       message.error('获取项目列表失败')
     }
   }
-
-
 
   const handleAdd = () => {
     (form as any).resetFields()
@@ -205,7 +227,7 @@ function MRPage() {
       title: '项目',
       dataIndex: 'projectId',
       key: 'projectId',
-      width: 150,
+      width: '10%',
       render: (projectId: string) => {
         const project = projects.find(p => p.id === projectId)
         return project?.name || '-'
@@ -216,9 +238,9 @@ function MRPage() {
       dataIndex: 'description',
       key: 'description',
       ellipsis: true,
-      width: 200,
+      width: '14%',
       render: (description: string, record: MR) => (
-        <a href={record.mrUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#1890ff' }}>
+        <a href={record.mrUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb' }}>
           {description}
         </a>
       ),
@@ -227,14 +249,14 @@ function MRPage() {
       title: '分支类型',
       dataIndex: 'branchType',
       key: 'branchType',
-      width: 150,
+      width: '10%',
       render: (types: string[]) => types?.map(t => <Tag key={t} color="blue">{formatBranchType(t)}</Tag>) || '-',
     },
     {
       title: 'MR类型',
       dataIndex: 'mrTypes',
       key: 'mrTypes',
-      width: 150,
+      width: '10%',
       render: (types: string[]) => {
         if (!types || types.length === 0) return '-';
         return types.map(type => {
@@ -247,21 +269,21 @@ function MRPage() {
       title: '问题类型',
       dataIndex: 'problemType',
       key: 'problemType',
-      width: 120,
+      width: '8%',
       render: (type: string) => <Tag color="orange">{type || '-'}</Tag>,
     },
     {
       title: '状态',
       dataIndex: 'reviewStatus',
       key: 'reviewStatus',
-      width: 120,
+      width: '8%',
       render: (status: string) => <Tag color={getStatusColor(status)}>{status}</Tag>,
     },
     {
       title: '创建人',
       dataIndex: 'createdBy',
       key: 'createdBy',
-      width: 150,
+      width: '10%',
       render: (createdBy: string, record: MR) => {
         const creator = users.find(u => u.id === createdBy);
         if (creator?.username) {
@@ -274,20 +296,20 @@ function MRPage() {
       title: '计划评审日期',
       dataIndex: 'plannedReviewDate',
       key: 'plannedReviewDate',
-      width: 150,
+      width: '10%',
       render: (date: string) => formatDateOnly(date),
     },
     {
       title: '创建时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: 180,
+      width: '12%',
       render: (date: string) => formatDate(date),
     },
     {
       title: '操作',
       key: 'action',
-      width: 150,
+      width: '8%',
       render: (_: any, record: MR) => (
         <Space size="small">
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
@@ -303,88 +325,152 @@ function MRPage() {
     },
   ]
 
+  const renderSkeleton = () => (
+    <div className="skeleton-wrapper">
+      {[...Array(5)].map((_, index) => (
+        <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
+          <div className="skeleton-cell" style={{ width: '12%' }} />
+          <div className="skeleton-cell" style={{ width: '15%' }} />
+          <div className="skeleton-cell" style={{ width: '12%' }} />
+          <div className="skeleton-cell" style={{ width: '12%' }} />
+          <div className="skeleton-cell" style={{ width: '10%' }} />
+          <div className="skeleton-cell" style={{ width: '10%' }} />
+          <div className="skeleton-cell" style={{ width: '12%' }} />
+          <div className="skeleton-cell" style={{ width: '12%' }} />
+          <div className="skeleton-cell" style={{ width: '15%' }} />
+        </div>
+      ))}
+    </div>
+  )
+
+  const renderEmptyState = () => (
+    <div className="empty-state">
+      <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
+      </svg>
+      <h3 className="empty-state-title">暂无评审记录</h3>
+      <p className="empty-state-description">系统中还没有评审记录，点击下方按钮创建第一个评审</p>
+      <button className="empty-state-btn" onClick={handleAdd}>
+        <PlusOutlined />
+        <span>新增评审</span>
+      </button>
+    </div>
+  )
+
   return (
-    <div>
-      <div style={{ marginBottom: 16 }}>
-        <h1>创建评审</h1>
-        <Row gutter={8} style={{ marginBottom: 16 }} align="middle">
-          <Col span={3}>
+    <div className={`mr-container ${darkMode ? 'dark' : 'light'}`}>
+      <div className="mr-header">
+        <div className="mr-header-left">
+          <svg className="mr-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
+          </svg>
+          <h1 className="mr-title">创建评审</h1>
+        </div>
+        <div className="mr-header-actions">
+          <button className="add-mr-btn" onClick={handleAdd}>
+            <PlusOutlined />
+            <span>新增评审</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="filter-wrapper">
+        <div className="filter-title">
+          <FilterOutlined className="filter-icon" />
+          <span>筛选条件</span>
+        </div>
+        <div className="filter-row">
+          <div className="filter-item">
             <Select placeholder="项目" style={{ width: '100%' }} allowClear onChange={setFilterProject}>
               {projects.map(p => (
                 <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>
               ))}
             </Select>
-          </Col>
-          <Col span={3}>
+          </div>
+          <div className="filter-item">
             <Select placeholder="状态" style={{ width: '100%' }} allowClear onChange={setFilterReviewStatus}>
               {REVIEW_STATUS_OPTIONS.map(opt => (
                 <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
               ))}
             </Select>
-          </Col>
-          <Col span={3}>
+          </div>
+          <div className="filter-item">
             <Select placeholder="MR类型" style={{ width: '100%' }} allowClear onChange={setFilterMRType}>
               {MR_TYPE_OPTIONS.map(opt => (
                 <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
               ))}
             </Select>
-          </Col>
-          <Col span={3}>
+          </div>
+          <div className="filter-item">
             <Select placeholder="问题类型" style={{ width: '100%' }} allowClear onChange={setFilterProblemType}>
               {PROBLEM_TYPE_OPTIONS.map(opt => (
                 <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
               ))}
             </Select>
-          </Col>
-          <Col span={3}>
+          </div>
+          <div className="filter-item">
             <Select placeholder="影响因素" style={{ width: '100%' }} allowClear onChange={setFilterImpactFactor}>
               {IMPACT_FACTOR_OPTIONS.map(opt => (
                 <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
               ))}
             </Select>
-          </Col>
-          <Col span={3}>
+          </div>
+          <div className="filter-item">
             <DatePicker
               placeholder="计划评审开始日期"
               style={{ width: '100%' }}
               allowClear
               onChange={setFilterStartDate}
             />
-          </Col>
-          <Col span={3}>
+          </div>
+          <div className="filter-item">
             <DatePicker
               placeholder="计划评审结束日期"
               style={{ width: '100%' }}
               allowClear
               onChange={setFilterEndDate}
             />
-          </Col>
-          <Col span={3}>
-            <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd} style={{ width: '100%' }}>
-              新增评审
-            </Button>
-          </Col>
-        </Row>
+          </div>
+        </div>
       </div>
-      <Table
-        columns={columns}
-        dataSource={getPaginatedData()}
-        rowKey="id"
-        loading={loading}
-        pagination={{
-          current: currentPage,
-          pageSize: pageSize,
-          total: mrs.length,
-          showSizeChanger: true,
-          pageSizeOptions: ['10', '20', '50', '100'],
-          showTotal: (total) => `共 ${total} 条`,
-          onChange: handlePaginationChange,
-        }}
-        scroll={{
-          y: 600,
-        }}
-      />
-      <Modal title="新增评审" open={modalVisible} onCancel={() => setModalVisible(false)} footer={null} width={800}>
+
+      <div className="mr-table-wrapper">
+        {loading ? (
+          renderSkeleton()
+        ) : mrs.length === 0 ? (
+          renderEmptyState()
+        ) : (
+          <Table
+            className="mr-table"
+            columns={columns}
+            dataSource={getPaginatedData()}
+            rowKey="id"
+            loading={false}
+            pagination={{
+              current: currentPage,
+              pageSize: pageSize,
+              total: mrs.length,
+              showSizeChanger: true,
+              pageSizeOptions: ['10', '20', '50', '100'],
+              showTotal: (total) => `共 ${total} 条`,
+              onChange: handlePaginationChange,
+            }}
+            scroll={{
+              x: '100%',
+              y: 600,
+            }}
+          />
+        )}
+      </div>
+
+      <Modal
+        className="mr-modal"
+        title="新增评审"
+        open={modalVisible}
+        onCancel={() => setModalVisible(false)}
+        footer={null}
+        width={800}
+      >
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
           <Row gutter={16}>
             <Col span={12}>
@@ -482,7 +568,15 @@ function MRPage() {
           </Form.Item>
         </Form>
       </Modal>
-      <Modal title="编辑评审" open={editVisible} onCancel={() => setEditVisible(false)} footer={null} width={800}>
+
+      <Modal
+        className="mr-modal"
+        title="编辑评审"
+        open={editVisible}
+        onCancel={() => setEditVisible(false)}
+        footer={null}
+        width={800}
+      >
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
           <Row gutter={16}>
             <Col span={12}>
@@ -595,31 +689,99 @@ function MRPage() {
           </Row>
         </Form>
       </Modal>
-      <Modal title="MR详情" open={detailVisible} onCancel={() => setDetailVisible(false)} footer={null} width={800}>
+
+      <Modal
+        className="mr-modal"
+        title="MR详情"
+        open={detailVisible}
+        onCancel={() => setDetailVisible(false)}
+        footer={null}
+        width={800}
+      >
         {viewingMR && (
-          <div>
-            <p><strong>MR编号：</strong>MR-{viewingMR.id}</p>
-            <p><strong>项目：</strong>{(() => {
-              const project = projects.find(p => p.id === viewingMR.projectId)
-              return project?.name || '-'  
-            })()}</p>
-            <p><strong>AR/DTS编号：</strong>{formatArOrDtsNumbers(viewingMR.arOrDtsNumbers)}</p>
-            <p><strong>描述：</strong>{viewingMR.description}</p>
-            <p><strong>MR URL：</strong><a href={viewingMR.mrUrl} target="_blank" rel="noopener noreferrer">{viewingMR.mrUrl}</a></p>
-            <p><strong>分支类型：</strong>{viewingMR.branchType?.map(t => formatBranchType(t)).join(', ') || '-'}</p>
-            <p><strong>MR类型：</strong>{viewingMR.mrTypes?.map(type => {
-              const option = MR_TYPE_OPTIONS.find(opt => opt.value === type);
-              return option?.label || type;
-            }).join(', ') || '-'}</p>
-            <p><strong>自测结果：</strong>{viewingMR.selfTestResult}</p>
-            <p><strong>问题类型：</strong>{viewingMR.problemType || '-'}</p>
-            <p><strong>影响因素：</strong>{viewingMR.impactFactors?.map(f => f === 'POWER' ? '功耗' : f === 'PERFORMANCE' ? '性能' : '安全性').join(', ') || '-'}</p>
-            <p><strong>性能影响：</strong>{viewingMR.performanceImpact || '-'}</p>
-            <p><strong>功耗影响：</strong>{viewingMR.powerImpact || '-'}</p>
-            <p><strong>安全性影响：</strong>{viewingMR.securityImpact || '-'}</p>
-            <p><strong>计划评审日期：</strong>{formatDateOnly(viewingMR.plannedReviewDate)}</p>
-            <p><strong>状态：</strong><Tag color={getStatusColor(viewingMR.reviewStatus)}>{viewingMR.reviewStatus}</Tag></p>
-            <p><strong>创建时间：</strong>{formatDate(viewingMR.createdAt)}</p>
+          <div className="mr-detail">
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">MR编号</div>
+              <div className="mr-detail-value">MR-{viewingMR.id}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">项目</div>
+              <div className="mr-detail-value">
+                {(() => {
+                  const project = projects.find(p => p.id === viewingMR.projectId)
+                  return project?.name || '-'  
+                })()}
+              </div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">AR/DTS编号</div>
+              <div className="mr-detail-value">{formatArOrDtsNumbers(viewingMR.arOrDtsNumbers)}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">描述</div>
+              <div className="mr-detail-value">{viewingMR.description}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">MR URL</div>
+              <div className="mr-detail-value">
+                <a href={viewingMR.mrUrl} target="_blank" rel="noopener noreferrer" className="mr-detail-link">
+                  {viewingMR.mrUrl}
+                </a>
+              </div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">分支类型</div>
+              <div className="mr-detail-value">{viewingMR.branchType?.map(t => formatBranchType(t)).join(', ') || '-'}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">MR类型</div>
+              <div className="mr-detail-value">
+                {viewingMR.mrTypes?.map(type => {
+                  const option = MR_TYPE_OPTIONS.find(opt => opt.value === type);
+                  return option?.label || type;
+                }).join(', ') || '-'}
+              </div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">自测结果</div>
+              <div className="mr-detail-value">{viewingMR.selfTestResult}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">问题类型</div>
+              <div className="mr-detail-value">{viewingMR.problemType || '-'}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">影响因素</div>
+              <div className="mr-detail-value">
+                {viewingMR.impactFactors?.map(f => f === 'POWER' ? '功耗' : f === 'PERFORMANCE' ? '性能' : '安全性').join(', ') || '-'}
+              </div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">性能影响</div>
+              <div className="mr-detail-value">{viewingMR.performanceImpact || '-'}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">功耗影响</div>
+              <div className="mr-detail-value">{viewingMR.powerImpact || '-'}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">安全性影响</div>
+              <div className="mr-detail-value">{viewingMR.securityImpact || '-'}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">计划评审日期</div>
+              <div className="mr-detail-value">{formatDateOnly(viewingMR.plannedReviewDate)}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">状态</div>
+              <div className="mr-detail-value">
+                <Tag color={getStatusColor(viewingMR.reviewStatus)}>{viewingMR.reviewStatus}</Tag>
+              </div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">创建时间</div>
+              <div className="mr-detail-value">{formatDate(viewingMR.createdAt)}</div>
+            </div>
           </div>
         )}
       </Modal>

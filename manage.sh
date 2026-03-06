@@ -245,7 +245,13 @@ start_all() {
     log_info "========================================="
     log_info "启动所有服务"
     log_info "========================================="
-    echo ""
+    echo ""# 验证启动
+    	if curl -s http://localhost:3001 > /dev/null 2>&1; then
+	log_success "前端服务启动成功 (端口: 3001)"
+    else
+        log_warning "前端服务启动中，请稍候..."
+    fi
+
     
     start_mock_oauth
     echo ""
