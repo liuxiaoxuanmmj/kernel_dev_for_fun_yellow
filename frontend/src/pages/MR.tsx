@@ -205,6 +205,7 @@ function MRPage() {
       title: '项目',
       dataIndex: 'projectId',
       key: 'projectId',
+      width: 150,
       render: (projectId: string) => {
         const project = projects.find(p => p.id === projectId)
         return project?.name || '-'
@@ -215,6 +216,7 @@ function MRPage() {
       dataIndex: 'description',
       key: 'description',
       ellipsis: true,
+      width: 200,
       render: (description: string, record: MR) => (
         <a href={record.mrUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#1890ff' }}>
           {description}
@@ -225,12 +227,14 @@ function MRPage() {
       title: '分支类型',
       dataIndex: 'branchType',
       key: 'branchType',
+      width: 150,
       render: (types: string[]) => types?.map(t => <Tag key={t} color="blue">{formatBranchType(t)}</Tag>) || '-',
     },
     {
       title: 'MR类型',
       dataIndex: 'mrTypes',
       key: 'mrTypes',
+      width: 150,
       render: (types: string[]) => {
         if (!types || types.length === 0) return '-';
         return types.map(type => {
@@ -243,26 +247,26 @@ function MRPage() {
       title: '问题类型',
       dataIndex: 'problemType',
       key: 'problemType',
+      width: 120,
       render: (type: string) => <Tag color="orange">{type || '-'}</Tag>,
     },
     {
       title: '状态',
       dataIndex: 'reviewStatus',
       key: 'reviewStatus',
+      width: 120,
       render: (status: string) => <Tag color={getStatusColor(status)}>{status}</Tag>,
     },
     {
       title: '创建人',
       dataIndex: 'createdBy',
       key: 'createdBy',
+      width: 150,
       render: (createdBy: string, record: MR) => {
-        // 从用户列表中查找对应的用户
         const creator = users.find(u => u.id === createdBy);
-        // 如果找到用户，显示"用户名 ID"格式
         if (creator?.username) {
           return `${creator.username} ${createdBy}`;
         }
-        // 如果没有找到用户，显示创建人ID
         return createdBy || '-';
       },
     },
@@ -270,18 +274,20 @@ function MRPage() {
       title: '计划评审日期',
       dataIndex: 'plannedReviewDate',
       key: 'plannedReviewDate',
+      width: 150,
       render: (date: string) => formatDateOnly(date),
     },
     {
       title: '创建时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
+      width: 180,
       render: (date: string) => formatDate(date),
     },
     {
       title: '操作',
       key: 'action',
-      width: 200,
+      width: 150,
       render: (_: any, record: MR) => (
         <Space size="small">
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
@@ -375,7 +381,6 @@ function MRPage() {
           onChange: handlePaginationChange,
         }}
         scroll={{
-          x: 1500,
           y: 600,
         }}
       />
