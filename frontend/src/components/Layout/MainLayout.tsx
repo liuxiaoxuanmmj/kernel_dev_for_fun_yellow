@@ -265,7 +265,7 @@ function MainLayout() {
       
       <div style={{ display: 'flex', minHeight: 'calc(100vh - 64px)' }}>
         <aside 
-          className="layout-sider"
+          className={`layout-sider ${collapsed ? 'collapsed' : ''}`}
           style={{ width: collapsed ? '80px' : '200px' }}
         >
           <nav style={{ padding: '8px 0' }}>
@@ -276,7 +276,7 @@ function MainLayout() {
                 onClick={() => navigate(`/${item.key}`)}
               >
                 {item.icon}
-                {!collapsed && <span className="menu-label">{item.label}</span>}
+                <span className="menu-label">{item.label}</span>
               </div>
             ))}
           </nav>
