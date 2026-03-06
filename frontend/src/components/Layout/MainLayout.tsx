@@ -113,7 +113,7 @@ function MainLayout() {
           <line x1="16" y1="17" x2="8" y2="17"/>
         </svg>
       ),
-      label: 'MR管理',
+      label: '创建评审',
     },
     {
       key: 'reviews',

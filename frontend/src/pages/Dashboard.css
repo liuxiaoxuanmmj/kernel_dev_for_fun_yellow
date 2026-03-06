@@ -40,11 +40,11 @@
 }
 
 .light .dashboard-header-icon {
-  color: #667eea;
+  color: #2563eb;
 }
 
 .dark .dashboard-header-icon {
-  color: #a78bfa;
+  color: #3b82f6;
 }
 
 .dashboard-title {
@@ -177,6 +177,16 @@
   transition: transform 0.3s ease-out;
 }
 
+.light .stat-card-icon {
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+}
+
+.dark .stat-card-icon {
+  background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+}
+
 .stat-card:hover .stat-card-icon {
   transform: scale(1.1);
 }
@@ -194,6 +204,14 @@
   position: relative;
   z-index: 1;
   transition: color 0.3s ease-out;
+}
+
+.light .stat-card-value {
+  color: #2563eb;
+}
+
+.dark .stat-card-value {
+  color: #3b82f6;
 }
 
 .divider {
@@ -247,11 +265,11 @@
 }
 
 .light .status-card-icon {
-  color: #667eea;
+  color: #2563eb;
 }
 
 .dark .status-card-icon {
-  color: #a78bfa;
+  color: #3b82f6;
 }
 
 .status-card-title {
@@ -326,6 +344,7 @@
 .status-item-status {
   font-size: 14px;
   font-weight: 500;
+  color: #22c55e;
 }
 
 .status-progress {
@@ -347,6 +366,7 @@
   height: 100%;
   border-radius: 4px;
   transition: width 0.6s ease-out;
+  background: #22c55e;
 }
 
 .info-section {
