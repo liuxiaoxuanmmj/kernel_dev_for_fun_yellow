@@ -17,7 +17,7 @@ export class OAuthStrategy extends PassportStrategy(Strategy, 'oauth') {
       clientID: configService.get<string>('OAUTH_CLIENT_ID') || '',
       clientSecret: configService.get<string>('OAUTH_CLIENT_SECRET') || '',
       callbackURL: configService.get<string>('OAUTH_CALLBACK_URL') || '',
-      scope: configService.get<string>('OAUTH_SCOPE')?.split(' ') || ['openid', 'profile', 'email'],
+      scope: configService.get<string>('OAUTH_SCOPE')?.split(' ') || ['base.profile'],
       state: true, // 启用 state 参数防止 CSRF
     });
   }

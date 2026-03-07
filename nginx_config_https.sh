@@ -294,7 +294,7 @@ server {
 
     # 前端静态文件
     location / {
-        root /home/guoxuenan/kernel_dev_for_fun/frontend/dist;
+        root PROJECT_ROOT/frontend/dist;
         index index.html;
         try_files \$uri \$uri/ /index.html;
     }
@@ -353,7 +353,7 @@ deploy_nginx_config() {
     show_progress "6" "部署Nginx配置..."
 
     # 写入配置文件
-    echo "$config_content" > "$config_path"
+    echo "$config_content" | sed "s#PROJECT_ROOT#$(dirname $(realpath $0))#g" > "$config_path"
 
     # 创建符号链接
     if [ -L "$enabled_link" ]; then

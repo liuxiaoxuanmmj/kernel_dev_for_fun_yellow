@@ -240,6 +240,16 @@ show_status() {
     echo ""
 }
 
+init_env() {
+    log_info "========================================="
+    log_info "初始化环境变量文件"
+    log_info "========================================="
+    cd $PROJECT_ROOT/backend/
+    cp env.example .env
+    cd $PROJECT_ROOT/frontend/
+    cp env.example .env
+}
+
 # 启动所有服务
 start_all() {
     log_info "========================================="
@@ -329,6 +339,9 @@ main() {
     local command=$1
     
     case $command in
+        init)
+            init_env
+            ;;
         start)
             start_all
             ;;

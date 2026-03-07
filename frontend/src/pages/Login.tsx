@@ -43,7 +43,7 @@ function LoginPage() {
   };
 
   const handleOAuthLogin = () => {
-    const apiBaseUrl = import.meta.env.VITE_API_URL_DEV || 'http://localhost:3000/api';
+    const apiBaseUrl = import.meta.env.VITE_API_URL_PROD || 'http://localhost:3000/api';
     window.location.href = `${apiBaseUrl}/auth/oauth`;
   };
 
