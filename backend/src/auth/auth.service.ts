@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -7,6 +7,8 @@ import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
@@ -77,26 +79,54 @@ export class AuthService {
 
   // OAuth 相关方法
   async getOAuthUserInfo(accessToken: string): Promise<any> {
+    this.logger.log('=== getOAuthUserInfo Debug ===');
+
     const userInfoUrl = this.configService.get<string>('OAUTH_USER_INFO_URL');
-    
+    this.logger.log(`User Info URL: ${userInfoUrl}`);
+
     if (!userInfoUrl) {
+      this.logger.error('OAUTH_USER_INFO_URL is not configured');
       throw new Error('OAUTH_USER_INFO_URL is not configured');
     }
 
+    // 打印 access_token 信息（脱敏处理）
+    this.logger.log(`Access Token provided: ${accessToken ? 'yes' : 'no'}`);
+    if (accessToken) {
+      this.logger.log(`Access Token length: ${accessToken.length}`);
+      this.logger.log(`Access Token preview: ${accessToken.substring(0, 20)}...${accessToken.substring(accessToken.length - 10)}`);
+    }
+
     try {
+      this.logger.log('Sending request to OAuth provider...');
       const response = await fetch(userInfoUrl, {
         headers: {
           'Authorization': `Bearer ${accessToken}`,
         },
       });
-      
+
+      this.logger.log(`Response status: ${response.status} ${response.statusText}`);
+      this.logger.log(`Response headers: ${JSON.stringify(Object.fromEntries(response.headers))}`);
+
       if (!response.ok) {
-        throw new UnauthorizedException('Failed to get user info from OAuth provider');
+        const errorText = await response.text();
+        this.logger.error(`Failed to get user info. Status: ${response.status}`);
+        this.logger.error(`Error response body: ${errorText}`);
+        throw new UnauthorizedException(`Failed to get user info from OAuth provider: ${response.status} - ${errorText}`);
       }
-      
-      return response.json();
+
+      const userInfo = await response.json();
+      this.logger.log('Successfully retrieved user info');
+      this.logger.log(`User info keys: ${Object.keys(userInfo).join(', ')}`);
+      this.logger.log('=== End of getOAuthUserInfo ===');
+
+      return userInfo;
     } catch (error) {
-      console.error('Error fetching OAuth user info:', error);
+      this.logger.error('Error fetching OAuth user info:', error);
+      this.logger.error(`Error type: ${error?.constructor?.name}`);
+      this.logger.error(`Error message: ${error?.message}`);
+      if (error?.stack) {
+        this.logger.error(`Error stack: ${error.stack}`);
+      }
       throw new UnauthorizedException('Failed to get user info from OAuth provider');
     }
   }
@@ -106,27 +136,39 @@ export class AuthService {
     accessToken: string,
     refreshToken?: string,
   ): Promise<any> {
+    this.logger.log('=== findOrCreateOAuthUser Debug ===');
+    this.logger.log(`userInfo received: ${JSON.stringify(userInfo)}`);
+    this.logger.log(`accessToken provided: ${accessToken ? 'yes' : 'no'}`);
+    this.logger.log(`refreshToken provided: ${refreshToken ? 'yes' : 'no'}`);
+
     const oauthProvider = 'internal';
     const oauthId = userInfo.sub || userInfo.id || userInfo.username;
-    
+    this.logger.log(`OAuth Provider: ${oauthProvider}, OAuth ID: ${oauthId}`);
+
     // 根据OAuth ID查找用户
+    this.logger.log('Searching for existing user by OAuth ID...');
     let user = await this.prisma.user.findFirst({
       where: {
         oauthProvider,
         oauthId,
       },
     });
-    
+
     // 如果用户不存在，创建新用户
     if (!user) {
+      this.logger.log('User not found, creating new user...');
       // 检查用户名是否已存在
+      const username = userInfo.username || userInfo.preferred_username || userInfo.name;
+      this.logger.log(`Checking if username exists: ${username}`);
+
       const existingUser = await this.prisma.user.findFirst({
         where: {
-          username: userInfo.username || userInfo.preferred_username || userInfo.name,
+          username,
         },
       });
 
       if (existingUser) {
+        this.logger.log(`Username already exists (ID: ${existingUser.id}), linking OAuth account...`);
         // 如果用户名已存在，关联OAuth信息（保留原有密码）
         user = await this.prisma.user.update({
           where: { id: existingUser.id },
@@ -142,7 +184,9 @@ export class AuthService {
             // 不修改password，保留原有密码
           },
         });
+        this.logger.log(`OAuth account linked to existing user: ${user.id}`);
       } else {
+        this.logger.log('Creating new OAuth user...');
         // 创建新用户（OAuth用户，无密码）
         user = await this.prisma.user.create({
           data: {
@@ -160,8 +204,10 @@ export class AuthService {
             password: null, // OAuth用户初始无密码
           },
         });
+        this.logger.log(`New OAuth user created: ${user.id}`);
       }
     } else {
+      this.logger.log(`Existing user found (ID: ${user.id}), updating tokens and info...`);
       // 更新token和用户信息
       user = await this.prisma.user.update({
         where: { id: user.id },
@@ -175,9 +221,12 @@ export class AuthService {
           // 不修改password，保留原有密码
         },
       });
+      this.logger.log(`User updated: ${user.id}`);
     }
-    
+
     const { password, accessToken: at, refreshToken: rt, ...result } = user;
+    this.logger.log(`Returning user: ${result.id}, username: ${result.username}`);
+    this.logger.log('=== End of findOrCreateOAuthUser ===');
     return result;
   }
 
