@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { message, Spin } from 'antd';
 import { useAuth } from '../contexts/AuthContext';
@@ -7,8 +7,15 @@ function OAuthCallback() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { setToken } = useAuth();
+  const hasProcessed = useRef(false);
 
   useEffect(() => {
+    // 防止在 React StrictMode 下重复执行
+    if (hasProcessed.current) {
+      return;
+    }
+    hasProcessed.current = true;
+
     const token = searchParams.get('token');
     const error = searchParams.get('error');
 
