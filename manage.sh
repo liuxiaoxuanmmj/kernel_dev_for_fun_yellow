@@ -179,21 +179,22 @@ start_backend() {
 
 # 启动前端服务
 start_frontend() {
-    log_info "启动前端服务..."
+    local port=${1:-3001}  # 默认端口为3001
+    log_info "启动前端服务 (端口: $port)..."
     
     # 确保端口未被占用
-    kill_port_process 3001 "前端"
+    kill_port_process $port "前端"
     
     # 启动前端
     cd "$PROJECT_ROOT"
-    bash -c "cd $PROJECT_ROOT/frontend && nohup npm run dev > $PROJECT_ROOT/frontend/frontend.log 2>&1 &"
+    bash -c "cd $PROJECT_ROOT/frontend && nohup npm run dev -- --port $port > $PROJECT_ROOT/frontend/frontend.log 2>&1 &"
     
     log_info "等待前端启动（2秒）..."
     sleep 2
     
     # 验证启动
-    if curl -s http://localhost:3001 > /dev/null 2>&1; then
-        log_success "前端服务启动成功 (端口: 3001)"
+    if curl -s http://localhost:$port > /dev/null 2>&1; then
+        log_success "前端服务启动成功 (端口: $port)"
     else
         log_warning "前端服务启动中，请稍候..."
     fi
@@ -250,6 +251,66 @@ init_env() {
     cp env.example .env
 }
 
+# 重启前端服务
+restart_frontend() {
+    log_info "========================================="
+    log_info "重启前端服务"
+    log_info "========================================="
+    echo ""
+
+    # 停止前端服务
+    kill_port_process 3001 "前端"
+
+    # 清理前端编译结果
+    if [ -d "$PROJECT_ROOT/frontend/dist" ]; then
+        rm -rf "$PROJECT_ROOT/frontend/dist"
+        log_success "前端编译结果已清理"
+    fi
+
+    # 清理前端缓存
+    if [ -d "$PROJECT_ROOT/frontend/node_modules/.vite" ]; then
+        rm -rf "$PROJECT_ROOT/frontend/node_modules/.vite"
+        log_success "前端Vite缓存已清理"
+    fi
+
+    # 重新构建前端
+    build_frontend
+    echo ""
+
+    # 启动前端服务
+    start_frontend $port
+    echo ""
+
+    show_status $port
+}
+
+# 重启后端服务
+restart_backend() {
+    log_info "========================================="
+    log_info "重启后端服务"
+    log_info "========================================="
+    echo ""
+
+    # 停止后端服务
+    kill_port_process 3000 "后端"
+
+    # 清理后端编译结果
+    if [ -d "$PROJECT_ROOT/backend/dist" ]; then
+        rm -rf "$PROJECT_ROOT/backend/dist"
+        log_success "后端编译结果已清理"
+    fi
+
+    # 重新构建后端
+    build_backend
+    echo ""
+
+    # 启动后端服务
+    start_backend
+    echo ""
+
+    show_status
+}
+
 # 启动所有服务
 start_all() {
     log_info "========================================="
@@ -262,15 +323,15 @@ start_all() {
         log_warning "前端服务启动中，请稍候..."
     fi
 
-    
+
     start_mock_oauth
     echo ""
     start_backend
     echo ""
-    start_frontend
+    start_frontend $frontend_port
     echo ""
-    
-    show_status
+
+    show_status $frontend_port
 }
 
 # 重启所有服务（包含清理和重新构建）
@@ -299,10 +360,10 @@ restart_all() {
     echo ""
     start_backend
     echo ""
-    start_frontend
+    start_frontend $frontend_port
     echo ""
     
-    show_status
+    show_status $frontend_port
 }
 
 # 查看日志
@@ -337,23 +398,30 @@ view_logs() {
 # 主函数
 main() {
     local command=$1
+    local port=$2
     
     case $command in
         init)
             init_env
             ;;
         start)
-            start_all
+            start_all $port
             ;;
         stop)
             stop_services
             show_status
             ;;
         restart)
-            restart_all
+            restart_all $port
+            ;;
+        front)
+            restart_frontend $port
+            ;;
+        backend)
+            restart_backend
             ;;
         status)
-            show_status
+            show_status $port
             ;;
         logs)
             view_logs $2
@@ -366,17 +434,29 @@ main() {
         clean)
             clean_build
             ;;
+        mock)
+            start_mock_oauth
+            ;;
         *)
-            echo "用法: $0 {start|stop|restart|status|logs|build|clean}"
+            echo "用法: $0 {init|start|stop|restart|front|backend|status|logs|build|clean|mock} [port]"
             echo ""
             echo "命令说明:"
-            echo "  start   - 启动所有服务"
+            echo "  init    - 初始化环境变量" 
+            echo "  start   - 启动所有服务 (可选: 指定前端端口，默认3001)"
             echo "  stop    - 停止所有服务"
-            echo "  restart - 重启所有服务（包含清理和重新构建）"
-            echo "  status  - 查看服务状态"
+            echo "  restart - 重启所有服务（包含清理和重新构建）(可选: 指定前端端口，默认3001)"
+            echo "  front   - 重启前端服务（包含清理和重新构建）(可选: 指定端口，默认3001)"
+            echo "  backend - 重启后端服务（包含清理和重新构建）"
+            echo "  status  - 查看服务状态 (可选: 指定前端端口，默认3001)"
             echo "  logs    - 查看日志 (backend|frontend|mock|all)"
             echo "  build   - 清理并重新构建前后端"
             echo "  clean   - 清理编译结果"
+            echo "  mock    - 重启 Mock OAuth 服务器"
+            echo ""
+            echo "示例:"
+            echo "  $0 start        # 启动所有服务，前端使用默认端口3001"
+            echo "  $0 start 3002   # 启动所有服务，前端使用端口3002"
+            echo "  $0 front 3003   # 重启前端服务，使用端口3003"
             exit 1
             ;;
     esac

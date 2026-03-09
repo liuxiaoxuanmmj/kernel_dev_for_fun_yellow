@@ -84,14 +84,26 @@ app.post('/token', (req, res) => {
   res.json(response);
 });
 
-// 用户信息端点
-app.get('/userinfo', (req, res) => {
+// 用户信息端点 - POST 方式（华为 OAuth 兼容）
+app.post('/userinfo', (req, res) => {
+  console.log('=== POST /userinfo endpoint called ===');
+  console.log('Request body:', req.body);
+
+  // 华为 OAuth 将 access_token 放在请求体中
+  const { access_token, client_id } = req.body;
+
+  // 也支持标准的 Authorization header 方式
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  let accessToken = access_token;
+
+  if (!accessToken && authHeader && authHeader.startsWith('Bearer ')) {
+    accessToken = authHeader.substring(7);
+  }
+
+  if (!accessToken) {
     return res.status(401).json({ error: 'invalid_token', error_description: 'Missing or invalid authorization header' });
   }
 
-  const accessToken = authHeader.substring(7);
   const tokenInfo = accessTokens.get(accessToken);
 
   if (!tokenInfo) {
@@ -106,15 +118,12 @@ app.get('/userinfo', (req, res) => {
 
   // 返回用户信息
   const userInfo = {
-    sub: 'mock-user-123',
-    username: 'mock-user',
-    email: 'mock-user@example.com',
-    name: 'Mock User',
-    preferred_username: 'mock-user',
-    email_verified: true
+    employeeNumber: 'EMP001',
+    displayNameCn: 'Mock_测试用户',
+    email: 'mock-user@example.com'
   };
 
-  console.log('Userinfo response:', userInfo);
+  console.log('Userinfo response (POST):', userInfo);
   res.json(userInfo);
 });
 
@@ -123,10 +132,16 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'mock-oauth-server' });
 });
 
+// 调试：打印所有请求
+app.use((req, res, next) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  next();
+});
+
 // 启动服务器
 app.listen(PORT, () => {
   console.log('');
-  console.log('✅ Mock OAuth Server is running on http://localhost:' + PORT);
+  console.log('✅ Mock OAuth Server v2.0 (with POST /userinfo) is running on http://localhost:' + PORT);
   console.log('');
   console.log('Endpoints:');
   console.log('  - Authorization: http://localhost:' + PORT + '/authorize');
