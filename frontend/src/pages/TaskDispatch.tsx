@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message } from 'antd'
+import type { TreeDataNode } from 'antd'
 import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import devicesService, { LocalDevice, RemoteDevice } from '../services/devices.service'
@@ -711,7 +712,7 @@ const TaskDispatchPage = () => {
                   }}
                   checkedKeys={selectedTestCases.map(tc => `case-${tc.test_case_id}`)}
                   treeData={
-                    treeLoading ? [{ title: '加载中...', key: 'loading', disabled: true }] :
+                    (treeLoading ? [{ title: '加载中...', key: 'loading', isLeaf: true }] :
                     (prefixesByType[selectedTestCaseType] || []).map((prefix: any) => {
                       const prefixKey = `prefix::${prefix.name}`
                       const isPrefixExpanded = expandedKeys.includes(prefixKey)
@@ -738,7 +739,7 @@ const TaskDispatchPage = () => {
                           }
                         }) : [],
                       }
-                    })
+                    })) as TreeDataNode[]
                   }
                 />
               </div>

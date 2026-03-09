@@ -14,7 +14,7 @@ function TaskDetailPage() {
   const [testCaseStatuses, setTestCaseStatuses] = useState<TestCaseStatus[]>([])
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
-  const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null)
+  const pollingIntervalRef = useRef<number | null>(null)
   const isMountedRef = useRef<boolean>(true)
 
   const getStatusColor = (status: string) => {
