@@ -74,11 +74,22 @@ export class AuthService {
   }
 
   async getCurrentUser(user: any) {
+    // 从数据库获取完整的用户信息
+    const fullUser = await this.prisma.user.findUnique({
+      where: { id: user.userId },
+    });
+
+    if (!fullUser) {
+      throw new UnauthorizedException('用户不存在');
+    }
+
     return {
-      id: user.userId,
-      username: user.username,
-      email: user.email,
-      role: user.role,
+      id: fullUser.id,
+      username: fullUser.username,
+      email: fullUser.email,
+      role: fullUser.role,
+      displayName: fullUser.displayName,
+      department: fullUser.department,
     };
   }
 
@@ -266,6 +277,62 @@ export class AuthService {
     });
 
     return !!user?.password;
+  }
+
+  // 修改密码
+  async changePassword(
+    userId: string,
+    oldPassword: string | undefined,
+    newPassword: string,
+  ): Promise<any> {
+    this.logger.log(`Changing password for user: ${userId}`);
+
+    // 获取用户信息
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      throw new BadRequestException('用户不存在');
+    }
+
+    // 如果用户已有密码，必须验证旧密码
+    if (user.password) {
+      if (!oldPassword) {
+        throw new BadRequestException('请输入原密码');
+      }
+      const isOldPasswordValid = await bcrypt.compare(oldPassword, user.password);
+      if (!isOldPasswordValid) {
+        throw new UnauthorizedException('原密码错误');
+      }
+    } else {
+      // 用户没有密码（OAuth用户首次设置密码），不需要验证原密码
+      this.logger.log(`User ${userId} is setting password for the first time (OAuth user)`);
+    }
+
+    // 验证新密码长度
+    if (newPassword.length < 6) {
+      throw new BadRequestException('新密码长度至少6位');
+    }
+
+    // 加密新密码
+    const hashedPassword = await bcrypt.hash(newPassword, 12);
+
+    // 更新密码
+    const updatedUser = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        password: hashedPassword,
+      },
+    });
+
+    this.logger.log(`Password ${user.password ? 'changed' : 'set'} successfully for user: ${userId}`);
+
+    const { password, accessToken, refreshToken, ...result } = updatedUser;
+    return {
+      message: user.password ? '密码修改成功' : '密码设置成功',
+      user: result,
+    };
   }
 
   // 清理用户的 OAuth token

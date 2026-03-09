@@ -532,14 +532,46 @@
   padding: 12px;
   border-radius: 12px;
   transition: all 0.3s ease-out;
+  cursor: pointer;
+  position: relative;
+}
+
+.user-info-card:hover {
+  transform: translateY(-2px);
 }
 
 .light .user-info-card {
   background: rgba(102, 126, 234, 0.05);
 }
 
+.light .user-info-card:hover {
+  background: rgba(102, 126, 234, 0.12);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.15);
+}
+
 .dark .user-info-card {
   background: rgba(167, 139, 250, 0.05);
+}
+
+.dark .user-info-card:hover {
+  background: rgba(167, 139, 250, 0.12);
+  box-shadow: 0 4px 12px rgba(167, 139, 250, 0.15);
+}
+
+.user-info-card::after {
+  content: '点击查看详情';
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: #94a3b8;
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+
+.user-info-card:hover::after {
+  opacity: 1;
 }
 
 .user-avatar {

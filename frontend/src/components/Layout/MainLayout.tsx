@@ -2,6 +2,7 @@ import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { getRoleLabel } from '../../utils/roleMapping'
+import UserProfile from '../../pages/UserProfile'
 import './MainLayout.css'
 
 function MainLayout() {
@@ -11,6 +12,7 @@ function MainLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const [darkMode, setDarkMode] = useState(false)
   const [showUserMenu, setShowUserMenu] = useState(false)
+  const [showUserProfile, setShowUserProfile] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -75,6 +77,11 @@ function MainLayout() {
       navigate('/login')
     }
     setShowUserMenu(false)
+  }
+
+  const handleUserCardClick = () => {
+    setShowUserMenu(false)
+    setShowUserProfile(true)
   }
 
   const getCurrentKey = () => {
@@ -315,7 +322,11 @@ function MainLayout() {
             </button>
             {showUserMenu && (
               <div className="user-dropdown-menu">
-                <div className="user-info-card">
+                <div 
+                  className="user-info-card" 
+                  onClick={handleUserCardClick}
+                  style={{ cursor: 'pointer' }}
+                >
                   <div className="user-avatar">
                     {user?.id ? (
                       <img 
@@ -388,6 +399,12 @@ function MainLayout() {
           </div>
         </main>
       </div>
+
+      {/* 用户详情弹窗 */}
+      <UserProfile 
+        visible={showUserProfile} 
+        onClose={() => setShowUserProfile(false)} 
+      />
     </div>
   )
 }

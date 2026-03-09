@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards, Request, Get, Res, Query } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Request, Get, Res, Query, Put } from '@nestjs/common';
 import type { Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service.js';
@@ -73,6 +73,20 @@ export class AuthController {
   async hasPassword(@Request() req) {
     const hasPassword = await this.authService.hasPassword(req.user.userId);
     return { hasPassword };
+  }
+
+  // 修改密码
+  @UseGuards(JwtAuthGuard)
+  @Put('password')
+  async changePassword(
+    @Request() req,
+    @Body() body: { oldPassword?: string; newPassword: string },
+  ) {
+    return this.authService.changePassword(
+      req.user.userId,
+      body.oldPassword,
+      body.newPassword,
+    );
   }
 
   // 获取 OAuth 退出地址
