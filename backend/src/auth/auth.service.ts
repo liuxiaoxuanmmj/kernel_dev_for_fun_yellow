@@ -82,6 +82,7 @@ export class AuthService {
     this.logger.log('=== getOAuthUserInfo Debug ===');
 
     const userInfoUrl = this.configService.get<string>('OAUTH_USER_INFO_URL');
+    const clientId = this.configService.get<string>('OAUTH_CLIENT_ID');
     this.logger.log(`User Info URL: ${userInfoUrl}`);
 
     if (!userInfoUrl) {
@@ -97,11 +98,27 @@ export class AuthService {
     }
 
     try {
-      this.logger.log('Sending request to OAuth provider...');
+      this.logger.log('Sending POST request to OAuth provider...');
+
+      // 华为 OAuth 要求使用 POST 请求，参数放在请求体中
+      const requestBody = {
+        client_id: clientId || '',
+        access_token: accessToken,
+        scope: 'base.profile',
+      };
+
+      this.logger.log(`Request body: ${JSON.stringify({
+        client_id: requestBody.client_id,
+        access_token: `${accessToken.substring(0, 20)}...`,
+        scope: requestBody.scope
+      })}`);
+
       const response = await fetch(userInfoUrl, {
+        method: 'POST',
         headers: {
-          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
         },
+        body: JSON.stringify(requestBody),
       });
 
       this.logger.log(`Response status: ${response.status} ${response.statusText}`);
