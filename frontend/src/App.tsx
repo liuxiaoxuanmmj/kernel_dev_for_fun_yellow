@@ -13,6 +13,9 @@ import ReviewsPage from './pages/Reviews'
 import ApprovalsPage from './pages/Approvals'
 import BuildsPage from './pages/Builds'
 import TestsPage from './pages/Tests'
+import TaskDispatchPage from './pages/TaskDispatch'
+import TaskDetailPage from './pages/TaskDetail'
+import TaskListPage from './pages/TaskList'
 
 function App() {
   return (
@@ -33,6 +36,9 @@ function App() {
               <Route path="approvals" element={<ApprovalsPage />} />
               <Route path="builds" element={<BuildsPage />} />
               <Route path="tests" element={<TestsPage />} />
+              <Route path="task-dispatch" element={<TaskDispatchPage />} />
+              <Route path="tasks" element={<TaskListPage />} />
+              <Route path="task-detail/:taskId" element={<TaskDetailPage />} />
             </Route>
           </Routes>
         </BrowserRouter>
