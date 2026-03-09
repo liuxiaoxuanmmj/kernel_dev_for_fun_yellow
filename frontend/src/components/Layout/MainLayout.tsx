@@ -64,9 +64,16 @@ function MainLayout() {
     localStorage.setItem('loginDarkMode', String(newMode))
   }
 
-  const handleLogout = () => {
-    logout()
-    navigate('/login')
+  const handleLogout = async () => {
+    try {
+      await logout()
+      // logout() 函数内部已经处理了跳转到登录页面
+      // 所以这里不需要再调用 navigate('/login')
+    } catch (error) {
+      console.error('Logout failed:', error)
+      // 即使出错,也跳转到登录页面
+      navigate('/login')
+    }
     setShowUserMenu(false)
   }
 

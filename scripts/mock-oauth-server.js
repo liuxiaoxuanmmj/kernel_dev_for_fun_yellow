@@ -127,6 +127,97 @@ app.post('/userinfo', (req, res) => {
   res.json(userInfo);
 });
 
+// Token 失效端点（华为 OAuth 兼容，同时支持 logout 功能）
+app.post('/revoke', (req, res) => {
+  console.log('=== POST /revoke endpoint called ===');
+  console.log('Query params:', req.query);
+
+  const { client_id, client_secret, token, token_type } = req.query;
+
+  console.log(`Revoking token - client_id: ${client_id}, token_type: ${token_type}`);
+
+  // 验证 client_id（如果提供了的话）
+  if (client_id && client_id !== 'mock-client-id') {
+    return res.status(400).json({ error: 'invalid_client', error_description: 'Invalid client_id' });
+  }
+
+  // 删除指定的 token
+  if (token && accessTokens.has(token)) {
+    accessTokens.delete(token);
+    console.log('Token revoked successfully:', token.substring(0, 20) + '...');
+  }
+
+  // 清理所有过期的授权码
+  for (const [code, authCode] of authCodes.entries()) {
+    if (Date.now() > authCode.expires_at) {
+      authCodes.delete(code);
+      console.log('Expired auth code deleted:', code.substring(0, 20) + '...');
+    }
+  }
+
+  // 清理所有过期的 access token
+  for (const [tokenKey, tokenInfo] of accessTokens.entries()) {
+    if (Date.now() > tokenInfo.expires_at) {
+      accessTokens.delete(tokenKey);
+      console.log('Expired access token deleted:', tokenKey.substring(0, 20) + '...');
+    }
+  }
+
+  // 返回成功响应
+  const response = {
+    status: 'success',
+    message: 'Token revoked successfully'
+  };
+
+  console.log('Revoke response:', response);
+  return res.json(response);
+});
+
+// Logout 端点（重定向到 revoke）
+app.get('/logout', (req, res) => {
+  console.log('=== GET /logout endpoint called (redirecting to revoke) ===');
+
+  // 支持通过 token 参数或 Authorization header 传递 token
+  const { token } = req.query;
+  const authHeader = req.headers.authorization;
+  let accessToken = token;
+
+  if (!accessToken && authHeader && authHeader.startsWith('Bearer ')) {
+    accessToken = authHeader.substring(7);
+  }
+
+  // 清理 access token
+  if (accessToken && accessTokens.has(accessToken)) {
+    accessTokens.delete(accessToken);
+    console.log('Access token deleted:', accessToken.substring(0, 20) + '...');
+  }
+
+  // 清理所有过期的授权码
+  for (const [code, authCode] of authCodes.entries()) {
+    if (Date.now() > authCode.expires_at) {
+      authCodes.delete(code);
+      console.log('Expired auth code deleted:', code.substring(0, 20) + '...');
+    }
+  }
+
+  // 清理所有过期的 access token
+  for (const [tokenKey, tokenInfo] of accessTokens.entries()) {
+    if (Date.now() > tokenInfo.expires_at) {
+      accessTokens.delete(tokenKey);
+      console.log('Expired access token deleted:', tokenKey.substring(0, 20) + '...');
+    }
+  }
+
+  // 返回成功响应
+  const response = {
+    status: 'success',
+    message: 'User logged out successfully'
+  };
+
+  console.log('Logout response:', response);
+  res.json(response);
+});
+
 // 健康检查
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'mock-oauth-server' });
@@ -147,6 +238,8 @@ app.listen(PORT, () => {
   console.log('  - Authorization: http://localhost:' + PORT + '/authorize');
   console.log('  - Token:         http://localhost:' + PORT + '/token');
   console.log('  - UserInfo:      http://localhost:' + PORT + '/userinfo');
+  console.log('  - Logout:        http://localhost:' + PORT + '/logout');
+  console.log('  - Revoke:        http://localhost:' + PORT + '/revoke');
   console.log('  - Health:        http://localhost:' + PORT + '/health');
   console.log('');
   console.log('Test URL:');

@@ -267,4 +267,69 @@ export class AuthService {
 
     return !!user?.password;
   }
+
+  // 清理用户的 OAuth token
+  async clearOAuthTokens(userId: string): Promise<void> {
+    this.logger.log(`Clearing OAuth tokens for user: ${userId}`);
+
+    // 获取用户当前的 OAuth token
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        accessToken: true,
+        refreshToken: true,
+      },
+    });
+
+    if (!user) {
+      this.logger.warn(`User not found: ${userId}`);
+      return;
+    }
+
+    // 如果用户有 access token，调用 OAuth provider 的 token 失效接口
+    if (user.accessToken) {
+      try {
+        const revokeUrl = this.configService.get<string>('OAUTH_REVOKE_URL');
+        const clientId = this.configService.get<string>('OAUTH_CLIENT_ID');
+        const clientSecret = this.configService.get<string>('OAUTH_CLIENT_SECRET');
+
+        if (revokeUrl) {
+          // 解密 token
+          const accessToken = this.encryptionUtil.decrypt(user.accessToken);
+
+          // 调用华为 OAuth token 失效接口
+          const revokeUrlWithParams = `${revokeUrl}?client_id=${clientId}&client_secret=${clientSecret}&token=${accessToken}&token_type=accessToken`;
+
+          this.logger.log(`Revoking OAuth token at: ${revokeUrl}`);
+
+          const response = await fetch(revokeUrlWithParams, {
+            method: 'POST',
+          });
+
+          if (!response.ok) {
+            this.logger.error(`Failed to revoke OAuth token. Status: ${response.status}`);
+            const errorText = await response.text();
+            this.logger.error(`Error response: ${errorText}`);
+          } else {
+            this.logger.log('OAuth token revoked successfully');
+          }
+        }
+      } catch (error) {
+        this.logger.error('Error revoking OAuth token:', error);
+        // 即使调用失败，也继续清理数据库中的 token
+      }
+    }
+
+    // 清理数据库中的 token
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        accessToken: null,
+        refreshToken: null,
+        tokenExpiresAt: null,
+      },
+    });
+
+    this.logger.log(`OAuth tokens cleared for user: ${userId}`);
+  }
 }

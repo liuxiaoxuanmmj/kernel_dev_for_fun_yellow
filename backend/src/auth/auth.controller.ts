@@ -74,4 +74,25 @@ export class AuthController {
     const hasPassword = await this.authService.hasPassword(req.user.userId);
     return { hasPassword };
   }
+
+  // 获取 OAuth 退出地址
+  @Get('oauth/logout')
+  async getOAuthLogout() {
+    return {
+      logoutUrl: this.configService.get<string>('OAUTH_LOGOUT') || null,
+    };
+  }
+
+  // OAuth 退出登录（统一接口：revoke token + 返回 logout URL）
+  @UseGuards(JwtAuthGuard)
+  @Post('oauth/revoke')
+  async oauthRevoke(@Request() req) {
+    // 1. 调用 revoke 接口使 token 失效并清理数据库
+    await this.authService.clearOAuthTokens(req.user.userId);
+
+    // 2. 返回 logout URL 供前端重定向
+    return {
+      logoutUrl: this.configService.get<string>('OAUTH_LOGOUT') || null,
+    };
+  }
 }

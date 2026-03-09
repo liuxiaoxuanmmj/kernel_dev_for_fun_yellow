@@ -15,7 +15,7 @@ interface AuthContextType {
   user: User | null
   token: string | null
   login: (username: string, password: string) => Promise<void>
-  logout: () => void
+  logout: () => Promise<void>
   setToken: (token: string) => void
   loading: boolean
 }
@@ -62,11 +62,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const logout = () => {
+  const logout = async () => {
+    // 清理本地状态
     setUser(null)
     setToken(null)
     localStorage.removeItem('token')
     delete api.defaults.headers.common['Authorization']
+
+    try {
+      // 调用统一的 OAuth revoke 接口
+      // 该接口会：
+      // 1. 调用华为 OAuth 的 /revoke 接口使 token 失效
+      // 2. 清理数据库中的 OAuth token
+      // 3. 返回 logout URL 供前端重定向
+      const response = await api.post('/auth/oauth/revoke')
+      const { logoutUrl } = response.data
+
+      if (logoutUrl) {
+        // 重定向到 OAuth 退出地址，退出后再跳转回登录页面
+        const loginUrl = '/login'
+        window.location.href = `${logoutUrl}?redirect_uri=${encodeURIComponent(window.location.origin + loginUrl)}`
+      } else {
+        // 如果没有配置 OAuth 退出地址，直接跳转到登录页面
+        window.location.href = '/login'
+      }
+    } catch (error) {
+      console.error('Failed to logout:', error)
+      // 出错时也跳转到登录页面
+      window.location.href = '/login'
+    }
   }
 
   const handleSetToken = (newToken: string) => {
