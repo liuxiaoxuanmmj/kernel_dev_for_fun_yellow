@@ -279,7 +279,35 @@ function MainLayout() {
               className="user-dropdown-button"
               onClick={() => setShowUserMenu(!showUserMenu)}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+              {user?.id ? (
+                <img 
+                  src={`http://w3.huawei.com/w3lab/rest/yellowpage/face/${user.id}/120`}
+                  alt={user?.displayName || user?.username || '用户头像'}
+                  style={{
+                    width: '20px',
+                    height: '20px',
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    border: '1.5px solid rgba(255, 255, 255, 0.9)',
+                    boxShadow: '0 1px 4px rgba(0, 0, 0, 0.1)'
+                  }}
+                  onError={(e) => {
+                    // 如果头像加载失败，显示默认图标
+                    const target = e.target as HTMLImageElement;
+                    target.style.display = 'none';
+                    target.nextElementSibling?.setAttribute('style', 'display: block');
+                  }}
+                />
+              ) : null}
+              <svg 
+                viewBox="0 0 24 24" 
+                fill="none" 
+                stroke="currentColor" 
+                strokeWidth="2" 
+                width="16" 
+                height="16"
+                style={{ display: user?.id ? 'none' : 'block' }}
+              >
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
                 <circle cx="12" cy="7" r="4"/>
               </svg>
@@ -289,7 +317,27 @@ function MainLayout() {
               <div className="user-dropdown-menu">
                 <div className="user-info-card">
                   <div className="user-avatar">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="32" height="32">
+                    {user?.id ? (
+                      <img 
+                        src={`http://w3.huawei.com/w3lab/rest/yellowpage/face/${user.id}/120`}
+                        alt={user?.displayName || user?.username || '用户头像'}
+                        onError={(e) => {
+                          // 如果头像加载失败，显示默认图标
+                          const target = e.target as HTMLImageElement;
+                          target.style.display = 'none';
+                          target.nextElementSibling?.setAttribute('style', 'display: block');
+                        }}
+                      />
+                    ) : null}
+                    <svg 
+                      viewBox="0 0 24 24" 
+                      fill="none" 
+                      stroke="currentColor" 
+                      strokeWidth="2" 
+                      width="32" 
+                      height="32"
+                      style={{ display: user?.id ? 'none' : 'block' }}
+                    >
                       <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
                       <circle cx="12" cy="7" r="4"/>
                     </svg>

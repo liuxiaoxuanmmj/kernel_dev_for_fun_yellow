@@ -9,6 +9,7 @@ interface User {
   displayName?: string
   avatar?: string
   department?: string
+  employeeNumber?: string
 }
 
 interface AuthContextType {

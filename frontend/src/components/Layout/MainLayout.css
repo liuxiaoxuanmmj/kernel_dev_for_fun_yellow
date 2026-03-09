@@ -551,20 +551,33 @@
   justify-content: center;
   flex-shrink: 0;
   transition: all 0.3s ease-out;
+  position: relative;
+  overflow: hidden;
 }
 
 .light .user-avatar {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
+  border: 2px solid rgba(255, 255, 255, 0.8);
 }
 
 .dark .user-avatar {
   background: linear-gradient(135deg, #a78bfa 0%, #8b5cf6 100%);
-  box-shadow: 0 4px 12px rgba(167, 139, 250, 0.3);
+  box-shadow: 0 2px 8px rgba(167, 139, 250, 0.2);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+}
+
+.user-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .user-avatar svg {
   color: #ffffff;
+  position: relative;
+  z-index: 1;
 }
 
 .user-details {
