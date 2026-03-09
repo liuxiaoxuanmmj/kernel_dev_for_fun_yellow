@@ -1,5 +1,5 @@
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { getRoleLabel } from '../../utils/roleMapping'
 import './MainLayout.css'
@@ -11,6 +11,7 @@ function MainLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const [darkMode, setDarkMode] = useState(false)
   const [showUserMenu, setShowUserMenu] = useState(false)
+  const userMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
@@ -39,6 +40,23 @@ function MainLayout() {
       clearInterval(interval)
     }
   }, [darkMode])
+
+  // 点击外部关闭用户菜单
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setShowUserMenu(false)
+      }
+    }
+
+    if (showUserMenu) {
+      document.addEventListener('mousedown', handleClickOutside)
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [showUserMenu])
 
   const toggleDarkMode = () => {
     const newMode = !darkMode
@@ -222,7 +240,7 @@ function MainLayout() {
               {darkMode ? '深色' : '浅色'}
             </button>
           </div>
-          <div style={{ position: 'relative' }}>
+          <div ref={userMenuRef} style={{ position: 'relative' }}>
             <button 
               className="user-dropdown-button"
               onClick={() => setShowUserMenu(!showUserMenu)}
