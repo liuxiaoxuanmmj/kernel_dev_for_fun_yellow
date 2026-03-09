@@ -16,9 +16,14 @@ export class AuthService {
     private encryptionUtil: EncryptionUtil,
   ) {}
 
-  async validateUser(username: string, password: string): Promise<any> {
+  async validateUser(identifier: string, password: string): Promise<any> {
+    // 判断输入类型：email或id
+    const whereClause = identifier.includes('@')
+      ? { email: identifier }
+      : { id: identifier };
+
     const user = await this.prisma.user.findFirst({
-      where: { username },
+      where: whereClause,
     });
 
     // 检查用户是否存在且有密码
@@ -36,7 +41,7 @@ export class AuthService {
       const { password, accessToken, refreshToken, ...result } = user;
       return result;
     }
-    
+
     return null;
   }
 
@@ -158,91 +163,74 @@ export class AuthService {
     this.logger.log(`accessToken provided: ${accessToken ? 'yes' : 'no'}`);
     this.logger.log(`refreshToken provided: ${refreshToken ? 'yes' : 'no'}`);
 
-    const oauthProvider = 'internal';
-    const oauthId = userInfo.sub || userInfo.id || userInfo.username;
-    this.logger.log(`OAuth Provider: ${oauthProvider}, OAuth ID: ${oauthId}`);
+    // 检查必要字段是否存在
+    if (!userInfo.employeeNumber || !userInfo.email) {
+      this.logger.error('OAuth user info missing required fields: employeeNumber or email');
+      throw new BadRequestException('OAuth用户信息不完整，无法完成登录');
+    }
 
-    // 根据OAuth ID查找用户
-    this.logger.log('Searching for existing user by OAuth ID...');
+    const oauthProvider = 'internal';
+    // 使用employeeNumber作为唯一标识
+    const oauthId = userInfo.employeeNumber;
+    // 字段映射：displayNameCn -> username, email -> email, employeeNumber -> id
+    const username = userInfo.displayNameCn || userInfo.username || userInfo.preferred_username || userInfo.name;
+    const email = userInfo.email;
+
+    this.logger.log(`OAuth Provider: ${oauthProvider}, OAuth ID: ${oauthId}`);
+    this.logger.log(`Field mapping: displayNameCn=${userInfo.displayNameCn} -> username=${username}, email=${email}, employeeNumber=${userInfo.employeeNumber} -> id=${oauthId}`);
+
+    // 根据id查找用户
+    this.logger.log('Searching for existing user by id (employeeNumber)...');
     let user = await this.prisma.user.findFirst({
       where: {
-        oauthProvider,
-        oauthId,
+        id: oauthId,
       },
     });
 
     // 如果用户不存在，创建新用户
     if (!user) {
       this.logger.log('User not found, creating new user...');
-      // 检查用户名是否已存在
-      const username = userInfo.username || userInfo.preferred_username || userInfo.name;
-      this.logger.log(`Checking if username exists: ${username}`);
 
-      const existingUser = await this.prisma.user.findFirst({
-        where: {
-          username,
+      this.logger.log('Creating new OAuth user...');
+      // 创建新用户（OAuth用户，无密码）
+      user = await this.prisma.user.create({
+        data: {
+          id: oauthId, // employeeNumber映射到id
+          username: username, // displayNameCn映射到username
+          email: email, // email映射到email
+          displayName: userInfo.name || userInfo.display_name || userInfo.nickname,
+          oauthProvider,
+          oauthId,
+          accessToken: this.encryptionUtil.encrypt(accessToken),
+          refreshToken: refreshToken ? this.encryptionUtil.encrypt(refreshToken) : null,
+          avatar: userInfo.picture || userInfo.avatar,
+          department: userInfo.department || userInfo.org,
+          role: 'DEVELOPER',
+          password: null, // OAuth用户初始无密码
         },
       });
-
-      if (existingUser) {
-        this.logger.log(`Username already exists (ID: ${existingUser.id}), linking OAuth account...`);
-        // 如果用户名已存在，关联OAuth信息（保留原有密码）
-        user = await this.prisma.user.update({
-          where: { id: existingUser.id },
-          data: {
-            oauthProvider,
-            oauthId,
-            accessToken: this.encryptionUtil.encrypt(accessToken),
-            refreshToken: refreshToken ? this.encryptionUtil.encrypt(refreshToken) : null,
-            displayName: userInfo.name || userInfo.display_name || userInfo.nickname,
-            email: userInfo.email,
-            avatar: userInfo.picture || userInfo.avatar,
-            department: userInfo.department || userInfo.org,
-            // 不修改password，保留原有密码
-          },
-        });
-        this.logger.log(`OAuth account linked to existing user: ${user.id}`);
-      } else {
-        this.logger.log('Creating new OAuth user...');
-        // 创建新用户（OAuth用户，无密码）
-        user = await this.prisma.user.create({
-          data: {
-            id: oauthId,
-            username: userInfo.username || userInfo.preferred_username || userInfo.name,
-            email: userInfo.email,
-            displayName: userInfo.name || userInfo.display_name || userInfo.nickname,
-            oauthProvider,
-            oauthId,
-            accessToken: this.encryptionUtil.encrypt(accessToken),
-            refreshToken: refreshToken ? this.encryptionUtil.encrypt(refreshToken) : null,
-            avatar: userInfo.picture || userInfo.avatar,
-            department: userInfo.department || userInfo.org,
-            role: 'DEVELOPER',
-            password: null, // OAuth用户初始无密码
-          },
-        });
-        this.logger.log(`New OAuth user created: ${user.id}`);
-      }
+      this.logger.log(`New OAuth user created: ${user.id}, username: ${user.username}, email: ${user.email}`);
     } else {
       this.logger.log(`Existing user found (ID: ${user.id}), updating tokens and info...`);
       // 更新token和用户信息
       user = await this.prisma.user.update({
         where: { id: user.id },
         data: {
+          username: username, // 更新username为最新的displayNameCn
+          email: email, // 更新email
           accessToken: this.encryptionUtil.encrypt(accessToken),
           refreshToken: refreshToken ? this.encryptionUtil.encrypt(refreshToken) : null,
           displayName: userInfo.name || userInfo.display_name || userInfo.nickname,
-          email: userInfo.email,
           avatar: userInfo.picture || userInfo.avatar,
           department: userInfo.department || userInfo.org,
           // 不修改password，保留原有密码
         },
       });
-      this.logger.log(`User updated: ${user.id}`);
+      this.logger.log(`User updated: ${user.id}, username: ${user.username}, email: ${user.email}`);
     }
 
     const { password, accessToken: at, refreshToken: rt, ...result } = user;
-    this.logger.log(`Returning user: ${result.id}, username: ${result.username}`);
+    this.logger.log(`Returning user: ${result.id}, username: ${result.username}, email: ${result.email}`);
     this.logger.log('=== End of findOrCreateOAuthUser ===');
     return result;
   }

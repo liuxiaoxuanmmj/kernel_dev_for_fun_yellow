@@ -107,8 +107,8 @@ async function main() {
       password: hashedPassword,
     },
     create: {
-      id: 'TEST001',
-      username: 'testuser',
+      id: 'testuser',
+      username: '测试账号',
       password: hashedPassword,
       email: 'testuser@example.com',
       role: Role.ADMINISTRATOR,
