@@ -63,14 +63,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = async () => {
-    // 清理本地状态
-    setUser(null)
-    setToken(null)
-    localStorage.removeItem('token')
-    delete api.defaults.headers.common['Authorization']
-
     try {
-      // 调用统一的 OAuth revoke 接口
+      // 先调用后端的退出接口,此时 JWT token 还在
       // 该接口会：
       // 1. 调用华为 OAuth 的 /revoke 接口使 token 失效
       // 2. 清理数据库中的 OAuth token
@@ -78,17 +72,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await api.post('/auth/oauth/revoke')
       const { logoutUrl } = response.data
 
+      // 调用成功后,再清理本地状态
+      setUser(null)
+      setToken(null)
+      localStorage.removeItem('token')
+      delete api.defaults.headers.common['Authorization']
+
       if (logoutUrl) {
-        // 重定向到 OAuth 退出地址，退出后再跳转回登录页面
-        const loginUrl = '/login'
-        window.location.href = `${logoutUrl}?redirect_uri=${encodeURIComponent(window.location.origin + loginUrl)}`
+        // 后端已经构建了完整的 logout URL (包含 clientId 和 redirect 参数)
+        // 直接重定向到该地址
+        window.location.href = logoutUrl
       } else {
         // 如果没有配置 OAuth 退出地址，直接跳转到登录页面
         window.location.href = '/login'
       }
     } catch (error) {
       console.error('Failed to logout:', error)
-      // 出错时也跳转到登录页面
+
+      // 出错时也要清理本地状态
+      setUser(null)
+      setToken(null)
+      localStorage.removeItem('token')
+      delete api.defaults.headers.common['Authorization']
+
+      // 然后跳转到登录页面
       window.location.href = '/login'
     }
   }

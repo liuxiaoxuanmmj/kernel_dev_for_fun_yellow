@@ -173,12 +173,18 @@ app.post('/revoke', (req, res) => {
   return res.json(response);
 });
 
-// Logout 端点（重定向到 revoke）
+// Logout 端点（华为 OAuth 兼容）
+// 请求方式: 重定向
+// 请求URI: /saaslogin1/oauth2/logout?clientId=&redirect=
 app.get('/logout', (req, res) => {
-  console.log('=== GET /logout endpoint called (redirecting to revoke) ===');
+  console.log('=== GET /logout endpoint called ===');
+  console.log('Query params:', req.query);
 
-  // 支持通过 token 参数或 Authorization header 传递 token
-  const { token } = req.query;
+  // 华为 OAuth logout 参数
+  const { clientId, redirect } = req.query;
+
+  // 也支持标准的 token 和 redirect_uri 参数
+  const { token, redirect_uri } = req.query;
   const authHeader = req.headers.authorization;
   let accessToken = token;
 
@@ -208,7 +214,16 @@ app.get('/logout', (req, res) => {
     }
   }
 
-  // 返回成功响应
+  // 确定重定向地址
+  // 优先使用华为 OAuth 的 redirect 参数,其次使用标准的 redirect_uri 参数
+  const redirectUrl = redirect || redirect_uri;
+
+  if (redirectUrl) {
+    console.log('Redirecting to:', redirectUrl);
+    return res.redirect(redirectUrl);
+  }
+
+  // 如果没有提供重定向地址,返回成功响应
   const response = {
     status: 'success',
     message: 'User logged out successfully'

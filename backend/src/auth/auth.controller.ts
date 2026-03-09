@@ -90,9 +90,25 @@ export class AuthController {
     // 1. 调用 revoke 接口使 token 失效并清理数据库
     await this.authService.clearOAuthTokens(req.user.userId);
 
-    // 2. 返回 logout URL 供前端重定向
+    // 2. 构建完整的 logout URL
+    const logoutBaseUrl = this.configService.get<string>('OAUTH_LOGOUT');
+    const clientId = this.configService.get<string>('OAUTH_CLIENT_ID');
+    const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
+
+    let logoutUrl: string | null = null;
+    if (logoutBaseUrl) {
+      // 构建华为 OAuth 格式的 logout URL
+      // 格式: /saaslogin1/oauth2/logout?clientId=&redirect=
+      const redirectUrl = `${frontendUrl}/login`;
+      const logoutUrlObj = new URL(logoutBaseUrl);
+      logoutUrlObj.searchParams.set('clientId', clientId || '');
+      logoutUrlObj.searchParams.set('redirect', redirectUrl);
+      logoutUrl = logoutUrlObj.toString();
+    }
+
+    // 3. 返回 logout URL 供前端重定向
     return {
-      logoutUrl: this.configService.get<string>('OAUTH_LOGOUT') || null,
+      logoutUrl,
     };
   }
 }
