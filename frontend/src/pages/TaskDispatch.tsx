@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import devicesService, { LocalDevice, RemoteDevice } from '../services/devices.service'
 import testCasesService from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
+import './TaskDispatch.css'
 
 const TaskDispatchPage = () => {
   const navigate = useNavigate()
@@ -37,6 +38,36 @@ const TaskDispatchPage = () => {
   const [flashModalVisible, setFlashModalVisible] = useState<boolean>(false)
   const [enableFlash, setEnableFlash] = useState<boolean>(false)
   const [imageUrl, setImageUrl] = useState<string>('')
+
+  const [darkMode, setDarkMode] = useState(false)
+
+  useEffect(() => {
+    const savedMode = localStorage.getItem('loginDarkMode')
+    if (savedMode) {
+      setDarkMode(savedMode === 'true')
+    }
+
+    const handleStorageChange = () => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode) {
+        setDarkMode(mode === 'true')
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    
+    const interval = setInterval(() => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode && (mode === 'true') !== darkMode) {
+        setDarkMode(mode === 'true')
+      }
+    }, 500)
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange)
+      clearInterval(interval)
+    }
+  }, [darkMode])
 
   const fetchDevices = async () => {
     setLoading(true)
@@ -231,23 +262,13 @@ const TaskDispatchPage = () => {
       render: (_: any, record: LocalDevice) => {
         const isSelected = selectedDevice?.device_id === record.device_id
         return isSelected ? (
-          <Button 
-            type="default" 
-            size="small" 
-            danger
-            onClick={() => setSelectedDevice(null)}
-          >
+          <button className="select-btn danger-btn" onClick={() => setSelectedDevice(null)}>
             取消选择
-          </Button>
+          </button>
         ) : (
-          <Button 
-            type="primary" 
-            size="small" 
-            disabled={record.status !== 'online'} 
-            onClick={() => setSelectedDevice(record)}
-          >
+          <button className="select-btn" disabled={record.status !== 'online'} onClick={() => setSelectedDevice(record)}>
             选择
-          </Button>
+          </button>
         )
       }
     }
@@ -264,29 +285,19 @@ const TaskDispatchPage = () => {
       render: (_: any, record: RemoteDevice) => {
         const isSelected = selectedDevice?.device_id === record.device_id
         return isSelected ? (
-          <Button 
-            type="default" 
-            size="small" 
-            danger
-            onClick={() => {
-              setSelectedDevice(null)
-              setDeviceModalVisible(false)
-            }}
-          >
+          <button className="select-btn danger-btn" onClick={() => {
+            setSelectedDevice(null)
+            setDeviceModalVisible(false)
+          }}>
             取消选择
-          </Button>
+          </button>
         ) : (
-          <Button 
-            type="primary" 
-            size="small" 
-            disabled={record.status !== 'online'} 
-            onClick={() => {
-              setSelectedDevice(record)
-              setDeviceModalVisible(false)
-            }}
-          >
+          <button className="select-btn" disabled={record.status !== 'online'} onClick={() => {
+            setSelectedDevice(record)
+            setDeviceModalVisible(false)
+          }}>
             选择
-          </Button>
+          </button>
         )
       }
     }
@@ -308,7 +319,6 @@ const TaskDispatchPage = () => {
 
   const getSelectedDeviceInfo = () => {
     if (!selectedDevice) return null
-    // 使用 forwarder_id 判断是否为远程设备
     if ('forwarder_id' in selectedDevice && selectedDevice.forwarder_id) {
       return {
         name: selectedDevice.device_id,
@@ -331,29 +341,59 @@ const TaskDispatchPage = () => {
 
   const ipGroups = Object.keys(groupedDevices)
 
+  const testCaseTypes = [
+    { key: 'hm-test', title: '底层功能测试', desc: 'hm-test仓库对应的cida用例' },
+    { key: 'hulk', title: '数据一致性压测', desc: '检查文件系统数据一致性的压测' },
+    { key: 'long-run', title: '底层长稳压测', desc: '底层用例集成长时运行' },
+    { key: 'micro-perf', title: '微观性能测试', desc: '底层基础接口性能用例' },
+    { key: 'system-func', title: '整机功能测试', desc: '整机系统基础功能验证' },
+    { key: 'system-stability', title: '整机稳定性压测', desc: '整机系统稳定性验证' },
+    { key: 'system-perf', title: '整机性能测试', desc: '长时重载，动态性能等性能指标看护' },
+    { key: 'compatibility', title: '兼容性测试', desc: 'XTS，APP兼容性' },
+    { key: 'fuzzing', title: '模糊测试', desc: 'syzkaller等ai生成测试' },
+    { key: 'module', title: '模块专项测试', desc: '内存，文件系统等基础模块专项测试' },
+  ]
+
+  const getTestCaseTypeName = (key: string) => {
+    const found = testCaseTypes.find(t => t.key === key)
+    return found?.title || '测试用例'
+  }
+
   return (
-    <div style={{ display: 'flex', gap: 8, maxWidth: 1600, margin: '0 auto' }}>
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <Card 
-            title={
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <MobileOutlined />
+    <div className={`task-dispatch-container ${darkMode ? 'dark' : 'light'}`}>
+      <div className="dispatch-header">
+        <div className="dispatch-header-left">
+          <svg className="dispatch-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+          </svg>
+          <h1 className="dispatch-title">任务下发</h1>
+        </div>
+      </div>
+
+      <div className="dispatch-content">
+        <div className="dispatch-main">
+          <div className="glass-card" style={{ animationDelay: '0.1s' }}>
+            <div className="card-header">
+              <h3 className="card-title">
+                <MobileOutlined className="card-title-icon" />
                 <span>设备选择</span>
-              </div>
-            }
-            extra={
-              <Button type="primary" icon={<ReloadOutlined />} onClick={fetchDevices} loading={loading} size="small">
-                刷新
-              </Button>
-            }
-            bodyStyle={{ padding: 12 }}
-          >
-            <Radio.Group value={deviceType} onChange={(e) => setDeviceType(e.target.value)} style={{ marginBottom: 8 }}>
+              </h3>
+              <button className="refresh-btn" onClick={fetchDevices}>
+                <ReloadOutlined spin={loading} />
+                <span>刷新</span>
+              </button>
+            </div>
+
+            <Radio.Group 
+              value={deviceType} 
+              onChange={(e) => setDeviceType(e.target.value)} 
+              className="device-type-radio"
+            >
               <Radio.Button value="local"><MobileOutlined /> 本地设备</Radio.Button>
               <Radio.Button value="remote"><CloudServerOutlined /> 远程设备</Radio.Button>
             </Radio.Group>
 
-            {error && <Alert message={error} type="error" showIcon style={{ marginBottom: 8 }} />}
+            {error && <Alert message={error} type="error" showIcon style={{ marginBottom: 16 }} />}
 
             <Spin spinning={loading}>
               {deviceType === 'local' ? (
@@ -366,32 +406,18 @@ const TaskDispatchPage = () => {
                 ipGroups.length === 0 ? (
                   <Empty description="暂无远程设备" />
                 ) : (
-                  <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <div className="device-grid">
                     {ipGroups.map(ip => {
                       const devices = groupedDevices[ip]
                       const onlineCount = devices.filter(d => d.status === 'online').length
                       return (
                         <div
                           key={ip}
-                          style={{
-                            width: 200,
-                            height: 100,
-                            backgroundColor: selectedDevice?.ip_address === ip ? '#e6f7ff' : '#f0f2f5',
-                            borderRadius: 8,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            justifyContent: 'center',
-                            alignItems: 'center',
-                            cursor: 'pointer',
-                            border: `2px solid ${selectedDevice?.ip_address === ip ? '#1890ff' : '#d9d9d9'}`,
-                            transition: 'all 0.3s'
-                          }}
+                          className={`device-card ${selectedDevice?.ip_address === ip ? 'selected' : ''}`}
                           onClick={() => openDeviceModal(ip)}
                         >
-                          <h3 style={{ margin: 0 }}>{ip}</h3>
-                          <p style={{ color: '#666', marginTop: 8, marginBottom: 0 }}>
-                            {onlineCount}/{devices.length} 在线
-                          </p>
+                          <h3 className="device-card-ip">{ip}</h3>
+                          <p className="device-card-status">{onlineCount}/{devices.length} 在线</p>
                         </div>
                       )
                     })}
@@ -399,516 +425,134 @@ const TaskDispatchPage = () => {
                 )
               )}
             </Spin>
+          </div>
 
-            <Modal
-              title={`设备列表 - ${selectedIpGroup}`}
-              open={deviceModalVisible}
-              onCancel={() => setDeviceModalVisible(false)}
-              footer={[
-                <Button key="cancel" onClick={() => setDeviceModalVisible(false)}>
-                  取消
-                </Button>
-              ]}
-              width={900}
-            >
-              <Table 
-                columns={remoteDeviceColumns} 
-                dataSource={groupedDevices[selectedIpGroup] || []} 
-                rowKey="device_id" 
-                pagination={false} 
-                size="small"
-              />
-            </Modal>
-
-
-          </Card>
-
-          <Card 
-            title={
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="glass-card" style={{ animationDelay: '0.2s' }}>
+            <div className="card-header">
+              <h3 className="card-title">
+                <UnorderedListOutlined className="card-title-icon" />
                 <span>测试用例选择</span>
-              </div>
-            }
-          >
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-              <div
-                style={{
-                  width: 280,
-                  height: 120,
-                  backgroundColor: selectedTestCaseType === 'hm-test' ? '#e6f7ff' : '#f0f2f5',
-                  borderRadius: 8,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  border: `2px solid ${selectedTestCaseType === 'hm-test' ? '#1890ff' : '#d9d9d9'}`,
-                  transition: 'all 0.3s'
-                }}
-                onClick={() => openTestCaseModal('hm-test')}
-              >
-                <h3 style={{ margin: 0 }}>底层功能测试</h3>
-                <p style={{ color: '#666', marginTop: 8, marginBottom: 0 }}>hm-test仓库对应的cida用例</p>
-              </div>
-              
-              <div
-                style={{
-                  width: 280,
-                  height: 120,
-                  backgroundColor: selectedTestCaseType === 'hulk' ? '#e6f7ff' : '#f0f2f5',
-                  borderRadius: 8,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  border: `2px solid ${selectedTestCaseType === 'hulk' ? '#1890ff' : '#d9d9d9'}`,
-                  transition: 'all 0.3s'
-                }}
-                onClick={() => openTestCaseModal('hulk')}
-              >
-                <h3 style={{ margin: 0 }}>数据一致性压测</h3>
-                <p style={{ color: '#666', marginTop: 8, marginBottom: 0 }}>检查文件系统数据一致性的压测</p>
-              </div>
-              
-              <div
-                style={{
-                  width: 280,
-                  height: 120,
-                  backgroundColor: selectedTestCaseType === 'long-run' ? '#e6f7ff' : '#f0f2f5',
-                  borderRadius: 8,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  border: `2px solid ${selectedTestCaseType === 'long-run' ? '#1890ff' : '#d9d9d9'}`,
-                  transition: 'all 0.3s'
-                }}
-                onClick={() => openTestCaseModal('long-run')}
-              >
-                <h3 style={{ margin: 0 }}>底层长稳压测</h3>
-                <p style={{ color: '#666', marginTop: 8, marginBottom: 0 }}>底层用例集成长时运行</p>
-              </div>
-              
-              <div
-                style={{
-                  width: 280,
-                  height: 120,
-                  backgroundColor: selectedTestCaseType === 'micro-perf' ? '#e6f7ff' : '#f0f2f5',
-                  borderRadius: 8,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  border: `2px solid ${selectedTestCaseType === 'micro-perf' ? '#1890ff' : '#d9d9d9'}`,
-                  transition: 'all 0.3s'
-                }}
-                onClick={() => openTestCaseModal('micro-perf')}
-              >
-                <h3 style={{ margin: 0 }}>微观性能测试</h3>
-                <p style={{ color: '#666', marginTop: 8, marginBottom: 0 }}>底层基础接口性能用例</p>
-              </div>
-              
-              <div
-                style={{
-                  width: 280,
-                  height: 120,
-                  backgroundColor: selectedTestCaseType === 'system-func' ? '#e6f7ff' : '#f0f2f5',
-                  borderRadius: 8,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  border: `2px solid ${selectedTestCaseType === 'system-func' ? '#1890ff' : '#d9d9d9'}`,
-                  transition: 'all 0.3s'
-                }}
-                onClick={() => openTestCaseModal('system-func')}
-              >
-                <h3 style={{ margin: 0 }}>整机功能测试</h3>
-                <p style={{ color: '#666', marginTop: 8, marginBottom: 0 }}>整机系统基础功能验证</p>
-              </div>
-              
-              <div
-                style={{
-                  width: 280,
-                  height: 120,
-                  backgroundColor: selectedTestCaseType === 'system-stability' ? '#e6f7ff' : '#f0f2f5',
-                  borderRadius: 8,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  border: `2px solid ${selectedTestCaseType === 'system-stability' ? '#1890ff' : '#d9d9d9'}`,
-                  transition: 'all 0.3s'
-                }}
-                onClick={() => openTestCaseModal('system-stability')}
-              >
-                <h3 style={{ margin: 0 }}>整机稳定性压测</h3>
-                <p style={{ color: '#666', marginTop: 8, marginBottom: 0 }}>整机系统稳定性验证</p>
-              </div>
-              
-              <div
-                style={{
-                  width: 280,
-                  height: 120,
-                  backgroundColor: selectedTestCaseType === 'system-perf' ? '#e6f7ff' : '#f0f2f5',
-                  borderRadius: 8,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  border: `2px solid ${selectedTestCaseType === 'system-perf' ? '#1890ff' : '#d9d9d9'}`,
-                  transition: 'all 0.3s'
-                }}
-                onClick={() => openTestCaseModal('system-perf')}
-              >
-                <h3 style={{ margin: 0 }}>整机性能测试</h3>
-                <p style={{ color: '#666', marginTop: 8, marginBottom: 0 }}>长时重载，动态性能等性能指标看护</p>
-              </div>
-              
-              <div
-                style={{
-                  width: 280,
-                  height: 120,
-                  backgroundColor: selectedTestCaseType === 'compatibility' ? '#e6f7ff' : '#f0f2f5',
-                  borderRadius: 8,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  border: `2px solid ${selectedTestCaseType === 'compatibility' ? '#1890ff' : '#d9d9d9'}`,
-                  transition: 'all 0.3s'
-                }}
-                onClick={() => openTestCaseModal('compatibility')}
-              >
-                <h3 style={{ margin: 0 }}>兼容性测试</h3>
-                <p style={{ color: '#666', marginTop: 8, marginBottom: 0 }}>XTS，APP兼容性</p>
-              </div>
-              
-              <div
-                style={{
-                  width: 280,
-                  height: 120,
-                  backgroundColor: selectedTestCaseType === 'fuzzing' ? '#e6f7ff' : '#f0f2f5',
-                  borderRadius: 8,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  border: `2px solid ${selectedTestCaseType === 'fuzzing' ? '#1890ff' : '#d9d9d9'}`,
-                  transition: 'all 0.3s'
-                }}
-                onClick={() => openTestCaseModal('fuzzing')}
-              >
-                <h3 style={{ margin: 0 }}>模糊测试</h3>
-                <p style={{ color: '#666', marginTop: 8, marginBottom: 0 }}>syzkaller等ai生成测试</p>
-              </div>
-              
-              <div
-                style={{
-                  width: 280,
-                  height: 120,
-                  backgroundColor: selectedTestCaseType === 'module' ? '#e6f7ff' : '#f0f2f5',
-                  borderRadius: 8,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  border: `2px solid ${selectedTestCaseType === 'module' ? '#1890ff' : '#d9d9d9'}`,
-                  transition: 'all 0.3s'
-                }}
-                onClick={() => openTestCaseModal('module')}
-              >
-                <h3 style={{ margin: 0 }}>模块专项测试</h3>
-                <p style={{ color: '#666', marginTop: 8, marginBottom: 0 }}>内存，文件系统等基础模块专项测试</p>
-              </div>
+              </h3>
             </div>
 
-            <Modal
-              title={{
-                'hm-test': '底层功能测试',
-                'hulk': '数据一致性压测',
-                'long-run': '底层长稳压测',
-                'micro-perf': '微观性能测试',
-                'system-func': '整机功能测试',
-                'system-stability': '整机稳定性压测',
-                'system-perf': '整机性能测试',
-                'compatibility': '兼容性测试',
-                'fuzzing': '模糊测试',
-                'module': '模块专项测试'
-              }[selectedTestCaseType] || '测试用例'}
-              open={modalVisible}
-              onCancel={() => setModalVisible(false)}
-              footer={[
-                <Button key="ok" type="primary" onClick={() => setModalVisible(false)}>
-                  确定
-                </Button>
-              ]}
-              width={800}
-            >
-              <div style={{ maxHeight: 500, overflow: 'auto' }}>
-                <Tree
-                  checkable
-                  blockNode
-                  onExpand={async (keys: string[], info: any) => {
-                    if (info.expanded) {
-                      setExpandedKeys(keys as string[])
-                      const key = info.node.key
-                      if (key.startsWith('prefix::')) {
-                        const prefixName = key.replace('prefix::', '')
-                        if (!suitesByPrefix[`${selectedTestCaseType}-${prefixName}`]) {
-                          await fetchSuitesForPrefix(selectedTestCaseType, prefixName)
-                        }
-                      } else if (key.startsWith('suite::')) {
-                        const parts = key.replace('suite::', '').split('::')
-                        const prefixName = parts[0]
-                        const suiteName = parts[1]
-                        if (!casesBySuite[`${selectedTestCaseType}-${prefixName}-${suiteName}`]) {
-                          await fetchCasesForSuite(selectedTestCaseType, prefixName, suiteName)
-                        }
-                      }
-                    } else {
-                      // 收起节点时，同时移除其下所有子节点的展开状态
-                      const collapsedKey = info.node.key
-                      const newKeys = keys.filter(k => {
-                        // 如果收起的是前缀节点，移除该前缀下所有测试套的展开状态
-                        if (collapsedKey.startsWith('prefix::')) {
-                          const prefixName = collapsedKey.replace('prefix::', '')
-                          return !k.startsWith(`suite::${prefixName}::`)
-                        }
-                        // 如果收起的是测试套节点，移除该测试套下所有用例的展开状态（用例是叶子节点，不需要处理）
-                        return true
-                      })
-                      setExpandedKeys(newKeys as string[])
-                    }
-                  }}
-                  expandedKeys={expandedKeys}
-                  autoExpandParent={false}
-                  onCheck={(checkedKeys: any) => {
-                    const checked = checkedKeys as string[]
-                    const testCaseKeys = checked.filter(key => key.startsWith('case-'))
-                    
-                    const newSelected: any[] = []
-                    Object.entries(casesBySuite).forEach(([storageKey, cases]) => {
-                      cases.forEach((testCase: any, idx: number) => {
-                        const caseKey = `case-${testCase.test_case_id || testCase.id || `${testCase.prefix}-${testCase.suiteName}-${idx}`}`
-                        if (testCaseKeys.includes(caseKey)) {
-                          newSelected.push({
-                            ...testCase,
-                            test_case_id: testCase.test_case_id || testCase.id || `${testCase.prefix}-${testCase.suiteName}-${idx}`
-                          })
-                        }
-                      })
-                    })
-                    setSelectedTestCases(newSelected)
-                  }}
-                  checkedKeys={selectedTestCases.map(tc => `case-${tc.test_case_id}`)}
-                  treeData={
-                    (treeLoading ? [{ title: '加载中...', key: 'loading', isLeaf: true }] :
-                    (prefixesByType[selectedTestCaseType] || []).map((prefix: any) => {
-                      const prefixKey = `prefix::${prefix.name}`
-                      const isPrefixExpanded = expandedKeys.includes(prefixKey)
-                      const suites = suitesByPrefix[`${selectedTestCaseType}-${prefix.name}`]
-                      const hasSuites = suites && suites.length > 0
-                      return {
-                        title: prefix.name,
-                        key: prefixKey,
-                        isLeaf: false,
-                        children: hasSuites ? suites.map((suite: any) => {
-                          const suiteKey = `suite::${prefix.name}::${suite.name}`
-                          const isSuiteExpanded = expandedKeys.includes(suiteKey)
-                          const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`]
-                          const hasCases = cases && cases.length > 0
-                          return {
-                            title: `${suite.name} (${suite.case_count || 0})`,
-                            key: suiteKey,
-                            isLeaf: false,
-                            children: hasCases ? cases.map((testCase: any, idx: number) => ({
-                              title: testCase.name,
-                              key: `case-${testCase.test_case_id || testCase.id || `${prefix.name}-${suite.name}-${idx}`}`,
-                              isLeaf: true,
-                            })) : [],
-                          }
-                        }) : [],
-                      }
-                    })) as TreeDataNode[]
-                  }
-                />
-              </div>
-            </Modal>
-
-            <Modal
-              title="远程设备任务选项"
-              open={flashModalVisible}
-              onCancel={() => {
-                setFlashModalVisible(false)
-                setEnableFlash(false)
-                setImageUrl('')
-              }}
-              onOk={submitTask}
-              okText="提交任务"
-              cancelText="取消"
-              confirmLoading={taskSubmitting}
-            >
-              <div style={{ marginBottom: 16 }}>
-                <Checkbox 
-                  checked={enableFlash} 
-                  onChange={(e) => setEnableFlash(e.target.checked)}
+            <div className="testcase-grid">
+              {testCaseTypes.map(type => (
+                <div
+                  key={type.key}
+                  className={`testcase-card ${selectedTestCaseType === type.key ? 'selected' : ''}`}
+                  onClick={() => openTestCaseModal(type.key)}
                 >
-                  是否刷机
-                </Checkbox>
-              </div>
-              
-              {enableFlash && (
-                <div style={{ marginTop: 16 }}>
-                  <div style={{ marginBottom: 8, fontWeight: 500 }}>刷机链接</div>
-                  <Input
-                    placeholder="请输入刷机镜像链接"
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                  />
+                  <h3 className="testcase-card-title">{type.title}</h3>
+                  <p className="testcase-card-desc">{type.desc}</p>
                 </div>
-              )}
-            </Modal>
-          </Card>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <div style={{ width: 320, flexShrink: 0 }}>
-          <Card 
-            title={
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div className="dispatch-sidebar">
+          <div className="glass-card sticky-card" style={{ animationDelay: '0.3s' }}>
+            <div className="card-header">
+              <h3 className="card-title">
+                <CheckCircleOutlined className="card-title-icon" />
                 <span>已选内容</span>
                 {selectedTestCases.length > 0 && (
                   <Badge count={selectedTestCases.length} style={{ backgroundColor: '#52c41a' }} />
                 )}
-              </div>
-            }
-            style={{ position: 'sticky', top: 24 }}
-          >
-            <div style={{ marginBottom: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <span style={{ fontWeight: 500 }}>已选设备</span>
+              </h3>
+            </div>
+
+            <div className="selected-section">
+              <div className="selected-section-header">
+                <span className="selected-section-title">已选设备</span>
               </div>
               {selectedDeviceInfo ? (
-                <div style={{ padding: 12, background: '#f6ffed', borderRadius: 6, border: '1px solid #b7eb8f', position: 'relative' }}>
-                  <div style={{ fontWeight: 500 }}>{selectedDeviceInfo.name}</div>
-                  <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>型号: {selectedDeviceInfo.model || '-'}</div>
-                  <div style={{ fontSize: 12, color: '#666' }}>IP: {selectedDeviceInfo.ip}</div>
-                  <div style={{ fontSize: 12, color: '#666' }}>类型: {selectedDeviceInfo.type}</div>
-                  <Button 
-                    type="default" 
-                    size="small" 
-                    danger
-                    onClick={() => setSelectedDevice(null)}
-                    style={{ position: 'absolute', top: 12, right: 12, backgroundColor: '#fff', border: '1px solid #ff4d4f', color: '#ff4d4f' }}
-                  >
+                <div className="selected-device-info">
+                  <div className="selected-device-name">{selectedDeviceInfo.name}</div>
+                  <div className="selected-device-detail">型号: {selectedDeviceInfo.model || '-'}</div>
+                  <div className="selected-device-detail">IP: {selectedDeviceInfo.ip}</div>
+                  <div className="selected-device-detail">类型: {selectedDeviceInfo.type}</div>
+                  <button className="cancel-select-btn" onClick={() => setSelectedDevice(null)}>
                     取消选择
-                  </Button>
+                  </button>
                 </div>
               ) : (
-                <div style={{ padding: 12, background: '#f5f5f5', borderRadius: 6, textAlign: 'center', color: '#999' }}>
-                  未选择设备
-                </div>
+                <div className="empty-selection">未选择设备</div>
               )}
             </div>
 
-            <Divider style={{ margin: '8px 0' }} />
+            <div className="divider" />
 
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <span style={{ fontWeight: 500 }}>已选测试用例</span>
+            <div className="selected-section">
+              <div className="selected-section-header">
+                <span className="selected-section-title">已选测试用例</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Badge count={selectedTestCases.length} style={{ backgroundColor: selectedTestCases.length > 0 ? '#52c41a' : '#d9d9d9' }} />
                   {selectedTestCases.length > 0 && (
-                    <Button type="text" size="small" danger onClick={() => setSelectedTestCases([])}>
+                    <button className="testcase-item-delete" onClick={() => setSelectedTestCases([])}>
                       清除全部
-                    </Button>
+                    </button>
                   )}
                 </div>
               </div>
               {selectedTestCases.length > 0 ? (
-                <List
-                  size="small"
-                  dataSource={selectedTestCases}
-                  renderItem={(item) => (
-                    <List.Item style={{ padding: '8px 0' }}>
-                      <div style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        <div style={{ fontSize: 12, fontWeight: 500 }}>{item.name}</div>
-                        <div style={{ fontSize: 11, color: '#666' }}>{item.suiteName}</div>
+                <div className="selected-testcases-list">
+                  {selectedTestCases.map((item) => (
+                    <div key={item.test_case_id} className="testcase-item">
+                      <div className="testcase-item-info">
+                        <div className="testcase-item-name">{item.name}</div>
+                        <div className="testcase-item-suite">{item.suiteName}</div>
                       </div>
-                      <Button 
-                        type="text" 
-                        size="small" 
-                        danger 
+                      <button 
+                        className="testcase-item-delete"
                         onClick={() => setSelectedTestCases(selectedTestCases.filter(tc => tc.test_case_id !== item.test_case_id))}
                       >
                         删除
-                      </Button>
-                    </List.Item>
-                  )}
-                  style={{ maxHeight: 300, overflow: 'auto' }}
-                />
-              ) : (
-                <div style={{ padding: 12, background: '#f5f5f5', borderRadius: 6, textAlign: 'center', color: '#999' }}>
-                  未选择测试用例
+                      </button>
+                    </div>
+                  ))}
                 </div>
+              ) : (
+                <div className="empty-selection">未选择测试用例</div>
               )}
             </div>
 
-            <Divider style={{ margin: '8px 0' }} />
+            <div className="divider" />
 
-            <Button
-              type="primary"
-              icon={<SendOutlined />}
+            <button
+              className="submit-btn"
               onClick={handleTaskSubmit}
-              loading={taskSubmitting}
               disabled={!selectedDevice || selectedTestCases.length === 0}
-              block
-              size="large"
             >
-              提交任务
-            </Button>
-          </Card>
+              <SendOutlined />
+              <span>提交任务</span>
+            </button>
+          </div>
 
-          <Card 
-            title={
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="glass-card" style={{ animationDelay: '0.4s' }}>
+            <div className="card-header">
+              <h3 className="card-title">
+                <ClockCircleOutlined className="card-title-icon" />
                 <span>任务列表</span>
-              </div>
-            }
-            extra={
-              <Button 
-                type="link" 
-                size="small" 
-                icon={<UnorderedListOutlined />}
-                onClick={() => navigate('/tasks')}
-              >
-                查看全部
-              </Button>
-            }
-            style={{ position: 'sticky', top: 24 }}
-          >
+              </h3>
+              <button className="view-all-btn" onClick={() => navigate('/tasks')}>
+                <UnorderedListOutlined />
+                <span>查看全部</span>
+              </button>
+            </div>
+
             <Spin spinning={tasksLoading}>
               {tasks.length > 0 ? (
-                <List
-                  size="small"
-                  dataSource={tasks.slice(0, 5)}
-                  renderItem={(task) => (
-                    <List.Item 
-                      style={{ padding: '8px 0', cursor: 'pointer' }}
+                <div style={{ maxHeight: 200, overflow: 'auto' }}>
+                  {tasks.slice(0, 5).map((task) => (
+                    <div 
+                      key={task.task_id} 
+                      className="task-list-item"
                       onClick={() => navigate(`/task-detail/${task.task_id}`)}
                     >
-                      <div style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        <div style={{ fontSize: 12, fontWeight: 500 }}>{task.task_id}</div>
-                        <div style={{ fontSize: 11, color: '#666' }}>{task.device_id}</div>
+                      <div className="task-list-item-info">
+                        <div className="task-list-item-id">{task.task_id}</div>
+                        <div className="task-list-item-device">{task.device_id}</div>
                       </div>
                       <Tag color={
                         task.status === 'completed' ? 'success' :
@@ -919,19 +563,173 @@ const TaskDispatchPage = () => {
                          task.status === 'running' ? '运行中' :
                          task.status === 'failed' ? '失败' : '待执行'}
                       </Tag>
-                    </List.Item>
-                  )}
-                  style={{ maxHeight: 200, overflow: 'auto' }}
-                />
-              ) : (
-                <div style={{ padding: 12, background: '#f5f5f5', borderRadius: 6, textAlign: 'center', color: '#999' }}>
-                  暂无任务
+                    </div>
+                  ))}
                 </div>
+              ) : (
+                <div className="empty-selection">暂无任务</div>
               )}
             </Spin>
-          </Card>
+          </div>
         </div>
       </div>
+
+      <Modal
+        className="dispatch-modal"
+        title={`设备列表 - ${selectedIpGroup}`}
+        open={deviceModalVisible}
+        onCancel={() => setDeviceModalVisible(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDeviceModalVisible(false)}>
+            取消
+          </Button>
+        ]}
+        width={900}
+      >
+        <Table 
+          columns={remoteDeviceColumns} 
+          dataSource={groupedDevices[selectedIpGroup] || []} 
+          rowKey="device_id" 
+          pagination={false} 
+          size="small"
+        />
+      </Modal>
+
+      <Modal
+        className="dispatch-modal"
+        title={getTestCaseTypeName(selectedTestCaseType)}
+        open={modalVisible}
+        onCancel={() => setModalVisible(false)}
+        footer={[
+          <Button key="ok" type="primary" onClick={() => setModalVisible(false)}>
+            确定
+          </Button>
+        ]}
+        width={800}
+      >
+        <div style={{ maxHeight: 500, overflow: 'auto' }}>
+          <Tree
+            checkable
+            blockNode
+            onExpand={async (keys: string[], info: any) => {
+              if (info.expanded) {
+                setExpandedKeys(keys as string[])
+                const key = info.node.key
+                if (key.startsWith('prefix::')) {
+                  const prefixName = key.replace('prefix::', '')
+                  if (!suitesByPrefix[`${selectedTestCaseType}-${prefixName}`]) {
+                    await fetchSuitesForPrefix(selectedTestCaseType, prefixName)
+                  }
+                } else if (key.startsWith('suite::')) {
+                  const parts = key.replace('suite::', '').split('::')
+                  const prefixName = parts[0]
+                  const suiteName = parts[1]
+                  if (!casesBySuite[`${selectedTestCaseType}-${prefixName}-${suiteName}`]) {
+                    await fetchCasesForSuite(selectedTestCaseType, prefixName, suiteName)
+                  }
+                }
+              } else {
+                const collapsedKey = info.node.key
+                const newKeys = keys.filter(k => {
+                  if (collapsedKey.startsWith('prefix::')) {
+                    const prefixName = collapsedKey.replace('prefix::', '')
+                    return !k.startsWith(`suite::${prefixName}::`)
+                  }
+                  return true
+                })
+                setExpandedKeys(newKeys as string[])
+              }
+            }}
+            expandedKeys={expandedKeys}
+            autoExpandParent={false}
+            onCheck={(checkedKeys: any) => {
+              const checked = checkedKeys as string[]
+              const testCaseKeys = checked.filter(key => key.startsWith('case-'))
+              
+              const newSelected: any[] = []
+              Object.entries(casesBySuite).forEach(([storageKey, cases]) => {
+                cases.forEach((testCase: any, idx: number) => {
+                  const caseKey = `case-${testCase.test_case_id || testCase.id || `${testCase.prefix}-${testCase.suiteName}-${idx}`}`
+                  if (testCaseKeys.includes(caseKey)) {
+                    newSelected.push({
+                      ...testCase,
+                      test_case_id: testCase.test_case_id || testCase.id || `${testCase.prefix}-${testCase.suiteName}-${idx}`
+                    })
+                  }
+                })
+              })
+              setSelectedTestCases(newSelected)
+            }}
+            checkedKeys={selectedTestCases.map(tc => `case-${tc.test_case_id}`)}
+            treeData={
+              (treeLoading ? [{ title: '加载中...', key: 'loading', isLeaf: true }] :
+              (prefixesByType[selectedTestCaseType] || []).map((prefix: any) => {
+                const prefixKey = `prefix::${prefix.name}`
+                const isPrefixExpanded = expandedKeys.includes(prefixKey)
+                const suites = suitesByPrefix[`${selectedTestCaseType}-${prefix.name}`]
+                const hasSuites = suites && suites.length > 0
+                return {
+                  title: prefix.name,
+                  key: prefixKey,
+                  isLeaf: false,
+                  children: hasSuites ? suites.map((suite: any) => {
+                    const suiteKey = `suite::${prefix.name}::${suite.name}`
+                    const isSuiteExpanded = expandedKeys.includes(suiteKey)
+                    const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`]
+                    const hasCases = cases && cases.length > 0
+                    return {
+                      title: `${suite.name} (${suite.case_count || 0})`,
+                      key: suiteKey,
+                      isLeaf: false,
+                      children: hasCases ? cases.map((testCase: any, idx: number) => ({
+                        title: testCase.name,
+                        key: `case-${testCase.test_case_id || testCase.id || `${prefix.name}-${suite.name}-${idx}`}`,
+                        isLeaf: true,
+                      })) : [],
+                    }
+                  }) : [],
+                }
+              })) as TreeDataNode[]
+            }
+          />
+        </div>
+      </Modal>
+
+      <Modal
+        className="dispatch-modal"
+        title="远程设备任务选项"
+        open={flashModalVisible}
+        onCancel={() => {
+          setFlashModalVisible(false)
+          setEnableFlash(false)
+          setImageUrl('')
+        }}
+        onOk={submitTask}
+        okText="提交任务"
+        cancelText="取消"
+        confirmLoading={taskSubmitting}
+      >
+        <div style={{ marginBottom: 16 }}>
+          <Checkbox 
+            checked={enableFlash} 
+            onChange={(e) => setEnableFlash(e.target.checked)}
+          >
+            是否刷机
+          </Checkbox>
+        </div>
+        
+        {enableFlash && (
+          <div style={{ marginTop: 16 }}>
+            <div style={{ marginBottom: 8, fontWeight: 500 }}>刷机链接</div>
+            <Input
+              placeholder="请输入刷机镜像链接"
+              value={imageUrl}
+              onChange={(e) => setImageUrl(e.target.value)}
+            />
+          </div>
+        )}
+      </Modal>
+    </div>
   )
 }
 

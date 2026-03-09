@@ -1,12 +1,12 @@
-import { useState, useEffect } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, BranchesOutlined, LinkOutlined } from '@ant-design/icons'
+import { useState, useEffect, useMemo } from 'react'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge } from 'antd'
+import { PlusOutlined, EditOutlined, DeleteOutlined, BranchesOutlined, LinkOutlined, SearchOutlined, ReloadOutlined, ExportOutlined, FilterOutlined, CheckCircleOutlined, PauseCircleOutlined } from '@ant-design/icons'
 import { branchesService } from '../services/branches.service'
-import { projectsService } from '../services/projects.service'
 import { usersService } from '../services/users.service'
-import type { Branch, User, Project } from '../types'
+import type { Branch, User } from '../types'
 import { BRANCH_TYPE_OPTIONS, BRANCH_STATUS_OPTIONS } from '../utils/constants'
-import { formatDate, getStatusColor, formatBranchType } from '../utils/formatters'
+import { formatDate, formatBranchType } from '../utils/formatters'
+import './Branches.css'
 
 function BranchesPage() {
   const [branches, setBranches] = useState<Branch[]>([])
@@ -16,25 +16,49 @@ function BranchesPage() {
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null)
   const [filterType, setFilterType] = useState<string | undefined>()
   const [filterStatus, setFilterStatus] = useState<string | undefined>()
+  const [searchText, setSearchText] = useState('')
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [form] = Form.useForm()
+  const [darkMode, setDarkMode] = useState(false)
 
   useEffect(() => {
     fetchBranches()
     fetchUsers()
   }, [])
 
+  useEffect(() => {
+    const savedMode = localStorage.getItem('loginDarkMode')
+    if (savedMode) {
+      setDarkMode(savedMode === 'true')
+    }
+
+    const handleStorageChange = () => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode) {
+        setDarkMode(mode === 'true')
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    
+    const interval = setInterval(() => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode && (mode === 'true') !== darkMode) {
+        setDarkMode(mode === 'true')
+      }
+    }, 500)
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange)
+      clearInterval(interval)
+    }
+  }, [darkMode])
+
   const fetchBranches = async () => {
     try {
       setLoading(true)
       const data = await branchesService.getAll()
-      let filtered = data
-      if (filterType) {
-        filtered = filtered.filter(b => b.type === filterType)
-      }
-      if (filterStatus) {
-        filtered = filtered.filter(b => b.status === filterStatus)
-      }
-      setBranches(filtered)
+      setBranches(data)
     } catch (error) {
       message.error('获取分支列表失败')
     } finally {
@@ -51,6 +75,28 @@ function BranchesPage() {
     }
   }
 
+  const filteredBranches = useMemo(() => {
+    let result = branches
+    
+    if (searchText) {
+      result = result.filter(b => 
+        b.name.toLowerCase().includes(searchText.toLowerCase()) ||
+        b.description?.toLowerCase().includes(searchText.toLowerCase()) ||
+        b.pmOwner?.username.toLowerCase().includes(searchText.toLowerCase())
+      )
+    }
+    
+    if (filterType) {
+      result = result.filter(b => b.type === filterType)
+    }
+    
+    if (filterStatus) {
+      result = result.filter(b => b.status === filterStatus)
+    }
+    
+    return result
+  }, [branches, searchText, filterType, filterStatus])
+
   const handleAdd = () => {
     setEditingBranch(null)
     form.resetFields()
@@ -59,7 +105,10 @@ function BranchesPage() {
 
   const handleEdit = (branch: Branch) => {
     setEditingBranch(branch)
-    form.setFieldsValue(branch)
+    form.setFieldsValue({
+      ...branch,
+      pmOwnerId: branch.pmOwner?.id
+    })
     setModalVisible(true)
   }
 
@@ -71,6 +120,44 @@ function BranchesPage() {
     } catch (error) {
       message.error('删除失败')
     }
+  }
+
+  const handleBatchDelete = async () => {
+    if (selectedRowKeys.length === 0) {
+      message.warning('请选择要删除的分支')
+      return
+    }
+    try {
+      await Promise.all(selectedRowKeys.map(id => branchesService.delete(id as string)))
+      message.success(`成功删除 ${selectedRowKeys.length} 个分支`)
+      setSelectedRowKeys([])
+      fetchBranches()
+    } catch (error) {
+      message.error('批量删除失败')
+    }
+  }
+
+  const handleExport = () => {
+    const csvContent = [
+      ['分支名称', '类型', '状态', '描述', 'PM Owner', 'Wiki链接', '创建时间'].join(','),
+      ...filteredBranches.map(b => [
+        b.name,
+        formatBranchType(b.type),
+        b.status,
+        b.description || '',
+        b.pmOwner?.username || '',
+        b.wikiUrl || '',
+        formatDate(b.createdAt)
+      ].join(','))
+    ].join('\n')
+    
+    const BOM = '\uFEFF'
+    const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `branches_${new Date().toISOString().split('T')[0]}.csv`
+    link.click()
+    message.success('导出成功')
   }
 
   const handleSubmit = async (values: any) => {
@@ -94,53 +181,144 @@ function BranchesPage() {
       title: '分支名称',
       dataIndex: 'name',
       key: 'name',
+      width: 200,
+      fixed: 'left' as const,
+      render: (name: string) => (
+        <Space>
+          <BranchesOutlined style={{ color: '#2563eb' }} />
+          <span style={{ fontWeight: 500 }}>{name}</span>
+        </Space>
+      ),
     },
     {
       title: '类型',
       dataIndex: 'type',
       key: 'type',
-      render: (type: string) => <Tag color="blue">{formatBranchType(type)}</Tag>,
+      width: 150,
+      filters: BRANCH_TYPE_OPTIONS.map(opt => ({ text: opt.label, value: opt.value })),
+      onFilter: (value: any, record: Branch) => record.type === value,
+      render: (type: string) => {
+        const colorMap: Record<string, string> = {
+          'HIONE_DEV': 'blue',
+          'HIONE_MAIN': 'green',
+          'COMMERCIAL': 'purple',
+        }
+        return <Tag color={colorMap[type] || 'default'}>{formatBranchType(type)}</Tag>
+      },
     },
     {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
-      render: (status: string) => <Tag color={getStatusColor(status)}>{status}</Tag>,
+      width: 100,
+      filters: BRANCH_STATUS_OPTIONS.map(opt => ({ text: opt.label, value: opt.value })),
+      onFilter: (value: any, record: Branch) => record.status === value,
+      render: (status: string) => {
+        const statusConfig: Record<string, { color: string; icon: any; text: string }> = {
+          'ACTIVE': { color: 'success', icon: <CheckCircleOutlined />, text: '活跃' },
+          'INACTIVE': { color: 'default', icon: <PauseCircleOutlined />, text: '非活跃' },
+        }
+        const config = statusConfig[status] || { color: 'default', icon: null, text: status }
+        return (
+          <Badge 
+            status={config.color as any} 
+            text={
+              <Space size={4}>
+                {config.icon}
+                <span>{config.text}</span>
+              </Space>
+            }
+          />
+        )
+      },
     },
     {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
       ellipsis: true,
+      width: 250,
+      render: (desc: string) => (
+        <Tooltip title={desc}>
+          <span style={{ color: desc ? undefined : '#94a3b8' }}>
+            {desc || '暂无描述'}
+          </span>
+        </Tooltip>
+      ),
     },
     {
       title: 'PM Owner',
       dataIndex: 'pmOwner',
       key: 'pmOwner',
-      render: (pmOwner: User) => pmOwner?.username || '-',
+      width: 120,
+      render: (pmOwner: User) => pmOwner ? (
+        <Tag color="geekblue" style={{ margin: 0 }}>
+          {pmOwner.username}
+        </Tag>
+      ) : <span style={{ color: '#94a3b8' }}>未分配</span>,
     },
     {
       title: 'Wiki链接',
       dataIndex: 'wikiUrl',
       key: 'wikiUrl',
-      render: (url: string) => url ? <a href={url} target="_blank" rel="noopener noreferrer"><LinkOutlined /> Wiki</a> : '-',
+      width: 100,
+      render: (url: string) => url ? (
+        <Button 
+          type="link" 
+          size="small" 
+          icon={<LinkOutlined />}
+          href={url} 
+          target="_blank" 
+          rel="noopener noreferrer"
+          style={{ padding: 0 }}
+        >
+          查看
+        </Button>
+      ) : <span style={{ color: '#94a3b8' }}>-</span>,
     },
     {
       title: '创建时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      render: (date: string) => formatDate(date),
+      width: 180,
+      sorter: (a: Branch, b: Branch) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime(),
+      render: (date: string) => (
+        <Tooltip title={formatDate(date)}>
+          <span>{formatDate(date)}</span>
+        </Tooltip>
+      ),
     },
     {
       title: '操作',
       key: 'action',
+      width: 150,
+      fixed: 'right' as const,
       render: (_: any, record: Branch) => (
-        <Space>
-          <Button type="link" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
+        <Space size="small">
+          <Button 
+            type="link" 
+            size="small" 
+            icon={<EditOutlined />} 
+            onClick={() => handleEdit(record)}
+            style={{ padding: '0 4px' }}
+          >
             编辑
           </Button>
-          <Popconfirm title="确认删除" description="确定要删除这个分支吗？" onConfirm={() => handleDelete(record.id)} okText="确定" cancelText="取消">
-            <Button type="link" danger icon={<DeleteOutlined />}>
+          <Popconfirm 
+            title="确认删除" 
+            description="确定要删除这个分支吗？此操作不可恢复。" 
+            onConfirm={() => handleDelete(record.id)} 
+            okText="确定" 
+            cancelText="取消"
+            okButtonProps={{ danger: true }}
+          >
+            <Button 
+              type="link" 
+              danger 
+              size="small" 
+              icon={<DeleteOutlined />}
+              style={{ padding: '0 4px' }}
+            >
               删除
             </Button>
           </Popconfirm>
@@ -149,73 +327,289 @@ function BranchesPage() {
     },
   ]
 
+  const renderSkeleton = () => (
+    <div className="skeleton-wrapper">
+      {[...Array(5)].map((_, index) => (
+        <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
+          <div className="skeleton-cell" style={{ width: '15%' }} />
+          <div className="skeleton-cell" style={{ width: '12%' }} />
+          <div className="skeleton-cell" style={{ width: '10%' }} />
+          <div className="skeleton-cell" style={{ width: '20%' }} />
+          <div className="skeleton-cell" style={{ width: '12%' }} />
+          <div className="skeleton-cell" style={{ width: '10%' }} />
+          <div className="skeleton-cell" style={{ width: '15%' }} />
+        </div>
+      ))}
+    </div>
+  )
+
+  const renderEmptyState = () => (
+    <div className="empty-state">
+      <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <line x1="6" y1="3" x2="6" y2="15"/>
+        <circle cx="18" cy="6" r="3"/>
+        <circle cx="6" cy="18" r="3"/>
+        <path d="M18 9a9 9 0 0 1-9 9"/>
+      </svg>
+      <h3 className="empty-state-title">暂无分支数据</h3>
+      <p className="empty-state-description">系统中还没有分支，点击下方按钮创建第一个分支</p>
+      <button className="empty-state-btn" onClick={handleAdd}>
+        <PlusOutlined />
+        <span>新增分支</span>
+      </button>
+    </div>
+  )
+
   return (
-    <div>
-      <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>分支管理</h1>
-        <Space>
-          <Select placeholder="筛选类型" style={{ width: 150 }} allowClear onChange={setFilterType}>
-            {BRANCH_TYPE_OPTIONS.map(opt => (
-              <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-            ))}
-          </Select>
-          <Select placeholder="筛选状态" style={{ width: 150 }} allowClear onChange={setFilterStatus}>
-            {BRANCH_STATUS_OPTIONS.map(opt => (
-              <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-            ))}
-          </Select>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
-            新增分支
-          </Button>
-        </Space>
+    <div className={`branches-container ${darkMode ? 'dark' : 'light'}`}>
+      <div className="branches-header">
+        <div className="branches-header-left">
+          <svg className="branches-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <line x1="6" y1="3" x2="6" y2="15"/>
+            <circle cx="18" cy="6" r="3"/>
+            <circle cx="6" cy="18" r="3"/>
+            <path d="M18 9a9 9 0 0 1-9 9"/>
+          </svg>
+          <h1 className="branches-title">分支管理</h1>
+        </div>
+        <div className="branches-header-actions">
+          {selectedRowKeys.length > 0 && (
+            <Popconfirm
+              title="批量删除确认"
+              description={`确定要删除选中的 ${selectedRowKeys.length} 个分支吗？此操作不可恢复。`}
+              onConfirm={handleBatchDelete}
+              okText="确定"
+              cancelText="取消"
+              okButtonProps={{ danger: true }}
+            >
+              <button className="add-branch-btn" style={{ background: 'linear-gradient(135deg, #ef4444 0%, #f97316 100%)' }}>
+                <DeleteOutlined />
+                <span>批量删除 ({selectedRowKeys.length})</span>
+              </button>
+            </Popconfirm>
+          )}
+          <button className="add-branch-btn" onClick={handleExport} disabled={filteredBranches.length === 0}>
+            <ExportOutlined />
+            <span>导出</span>
+          </button>
+          <button className="add-branch-btn" onClick={handleAdd}>
+            <PlusOutlined />
+            <span>新增分支</span>
+          </button>
+        </div>
       </div>
-      <Table
-        columns={columns}
-        dataSource={branches}
-        rowKey="id"
-        loading={loading}
-        pagination={{
-          pageSize: 10,
-          showSizeChanger: true,
-          showTotal: (total) => `共 ${total} 条`,
-        }}
-      />
-      <Modal title={editingBranch ? '编辑分支' : '新增分支'} open={modalVisible} onCancel={() => setModalVisible(false)} footer={null}>
-        <Form form={form} layout="vertical" onFinish={handleSubmit}>
-          <Form.Item label="分支名称" name="name" rules={[{ required: true, message: '请输入分支名称' }]}>
-            <Input placeholder="请输入分支名称" />
-          </Form.Item>
-          <Form.Item label="分支类型" name="type" rules={[{ required: true, message: '请选择分支类型' }]}>
-            <Select placeholder="请选择分支类型">
+
+      <div className="filter-wrapper">
+        <div className="filter-title">
+          <FilterOutlined className="filter-icon" />
+          <span>筛选条件</span>
+        </div>
+        <div className="filter-row">
+          <div className="filter-item">
+            <Input
+              placeholder="搜索分支名称、描述或PM Owner"
+              prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              allowClear
+            />
+          </div>
+          <div className="filter-item">
+            <Select 
+              placeholder="筛选类型" 
+              style={{ width: '100%' }} 
+              allowClear 
+              onChange={setFilterType}
+              value={filterType}
+            >
               {BRANCH_TYPE_OPTIONS.map(opt => (
                 <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
               ))}
             </Select>
-          </Form.Item>
-          <Form.Item label="分支状态" name="status" rules={[{ required: true, message: '请选择分支状态' }]}>
-            <Select placeholder="请选择分支状态">
+          </div>
+          <div className="filter-item">
+            <Select 
+              placeholder="筛选状态" 
+              style={{ width: '100%' }} 
+              allowClear 
+              onChange={setFilterStatus}
+              value={filterStatus}
+            >
               {BRANCH_STATUS_OPTIONS.map(opt => (
                 <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
               ))}
             </Select>
+          </div>
+          {(searchText || filterType || filterStatus) && (
+            <div className="filter-item">
+              <Button 
+                icon={<ReloadOutlined />}
+                onClick={() => {
+                  setSearchText('')
+                  setFilterType(undefined)
+                  setFilterStatus(undefined)
+                }}
+                style={{ width: '100%' }}
+              >
+                重置
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="branches-table-wrapper">
+        {loading ? (
+          renderSkeleton()
+        ) : filteredBranches.length === 0 && branches.length === 0 ? (
+          renderEmptyState()
+        ) : (
+          <Table
+            className="branches-table"
+            columns={columns}
+            dataSource={filteredBranches}
+            rowKey="id"
+            loading={false}
+            scroll={{ x: 1300 }}
+            pagination={{
+              pageSize: 10,
+              showSizeChanger: true,
+              showTotal: (total) => `共 ${total} 条`,
+              pageSizeOptions: ['10', '20', '50', '100'],
+            }}
+            rowSelection={{
+              selectedRowKeys,
+              onChange: setSelectedRowKeys,
+              selections: [
+                Table.SELECTION_ALL,
+                Table.SELECTION_INVERT,
+                Table.SELECTION_NONE,
+              ],
+            }}
+          />
+        )}
+      </div>
+
+      <Modal 
+        className="branches-modal"
+        title={
+          <Space>
+            <BranchesOutlined style={{ color: '#2563eb' }} />
+            <span>{editingBranch ? '编辑分支' : '新增分支'}</span>
+          </Space>
+        }
+        open={modalVisible} 
+        onCancel={() => setModalVisible(false)} 
+        footer={null}
+        width={600}
+        destroyOnClose
+      >
+        <Form 
+          form={form} 
+          layout="vertical" 
+          onFinish={handleSubmit}
+          style={{ marginTop: 24 }}
+        >
+          <Form.Item 
+            label="分支名称" 
+            name="name" 
+            rules={[
+              { required: true, message: '请输入分支名称' },
+              { min: 2, message: '分支名称至少2个字符' },
+              { max: 50, message: '分支名称最多50个字符' },
+            ]}
+          >
+            <Input 
+              placeholder="请输入分支名称" 
+              prefix={<BranchesOutlined style={{ color: '#94a3b8' }} />}
+            />
           </Form.Item>
-          <Form.Item label="描述" name="description">
-            <Input.TextArea placeholder="请输入分支描述" rows={4} />
-          </Form.Item>
-          <Form.Item label="PM Owner" name="pmOwnerId">
-            <Select placeholder="请选择PM Owner" allowClear>
-              {users.map(user => (
-                <Select.Option key={user.id} value={user.id}>{user.username}</Select.Option>
+          
+          <Form.Item 
+            label="分支类型" 
+            name="type" 
+            rules={[{ required: true, message: '请选择分支类型' }]}
+          >
+            <Select placeholder="请选择分支类型">
+              {BRANCH_TYPE_OPTIONS.map(opt => (
+                <Select.Option key={opt.value} value={opt.value}>
+                  <Space>
+                    <Tag color={
+                      opt.value === 'HIONE_DEV' ? 'blue' :
+                      opt.value === 'HIONE_MAIN' ? 'green' : 'purple'
+                    } style={{ margin: 0 }}>
+                      {opt.label}
+                    </Tag>
+                  </Space>
+                </Select.Option>
               ))}
             </Select>
           </Form.Item>
-          <Form.Item label="Wiki URL" name="wikiUrl">
-            <Input placeholder="请输入Wiki URL" />
+
+          <Form.Item 
+            label="分支状态" 
+            name="status" 
+            rules={[{ required: true, message: '请选择分支状态' }]}
+          >
+            <Select placeholder="请选择分支状态">
+              {BRANCH_STATUS_OPTIONS.map(opt => (
+                <Select.Option key={opt.value} value={opt.value}>
+                  <Space>
+                    {opt.value === 'ACTIVE' ? 
+                      <CheckCircleOutlined style={{ color: '#22c55e' }} /> :
+                      <PauseCircleOutlined style={{ color: '#94a3b8' }} />
+                    }
+                    {opt.label}
+                  </Space>
+                </Select.Option>
+              ))}
+            </Select>
           </Form.Item>
-          <Form.Item>
-            <Button type="primary" htmlType="submit" block loading={loading}>
-              {editingBranch ? '更新' : '创建'}
-            </Button>
+
+          <Form.Item label="描述" name="description">
+            <Input.TextArea 
+              placeholder="请输入分支描述（可选）" 
+              rows={4}
+              maxLength={500}
+              showCount
+            />
+          </Form.Item>
+          
+          <Form.Item label="PM Owner" name="pmOwnerId">
+            <Select placeholder="请选择PM Owner" allowClear showSearch optionFilterProp="children">
+              {users.map(user => (
+                <Select.Option key={user.id} value={user.id}>
+                  <Space>
+                    <Tag color="geekblue" style={{ margin: 0 }}>{user.username}</Tag>
+                    <span style={{ color: '#94a3b8', fontSize: 12 }}>{user.email}</span>
+                  </Space>
+                </Select.Option>
+              ))}
+            </Select>
+          </Form.Item>
+
+          <Form.Item 
+            label="Wiki URL" 
+            name="wikiUrl"
+            rules={[
+              { type: 'url', message: '请输入有效的URL地址' }
+            ]}
+          >
+            <Input 
+              placeholder="请输入Wiki URL" 
+              prefix={<LinkOutlined style={{ color: '#94a3b8' }} />}
+            />
+          </Form.Item>
+
+          <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
+            <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
+              <Button onClick={() => setModalVisible(false)}>
+                取消
+              </Button>
+              <Button type="primary" htmlType="submit" loading={loading}>
+                {editingBranch ? '更新' : '创建'}
+              </Button>
+            </Space>
           </Form.Item>
         </Form>
       </Modal>

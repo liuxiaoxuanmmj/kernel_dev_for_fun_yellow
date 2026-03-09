@@ -17,10 +17,21 @@ export class AuthService {
   ) {}
 
   async validateUser(identifier: string, password: string): Promise<any> {
-    // 判断输入类型：email或id
-    const whereClause = identifier.includes('@')
-      ? { email: identifier }
-      : { id: identifier };
+    // 判断输入类型：email或id或username
+    let whereClause: any;
+    
+    if (identifier.includes('@')) {
+      // 邮箱登录
+      whereClause = { email: identifier };
+    } else {
+      // 尝试按id或username查询
+      whereClause = {
+        OR: [
+          { id: identifier },
+          { username: identifier }
+        ]
+      };
+    }
 
     const user = await this.prisma.user.findFirst({
       where: whereClause,
