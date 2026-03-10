@@ -3,7 +3,7 @@ import { PrismaClient } from '../backend/generated/prisma';
 export const TEST_USERNAME = 'testuser';
 export const TEST_PASSWORD = 'test123456';
 export const TEST_ROLE = 'ADMINISTRATOR';
-export const TEST_USER_ID = 'testuser';
+export const TEST_USER_ID = 'TEST001';
 
 export function printHeader(title: string): void {
   console.log('=========================================');

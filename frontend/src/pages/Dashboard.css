@@ -72,7 +72,7 @@
 
 .stat-card {
   position: relative;
-  padding: 24px;
+  padding: 28px;
   border-radius: 16px;
   backdrop-filter: blur(20px);
   border: 1px solid;
@@ -144,29 +144,6 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 
-.stat-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  position: relative;
-  z-index: 1;
-}
-
-.stat-card-title {
-  font-size: 14px;
-  font-weight: 500;
-  transition: color 0.3s ease-out;
-}
-
-.light .stat-card-title {
-  color: #64748b;
-}
-
-.dark .stat-card-title {
-  color: #94a3b8;
-}
-
 .stat-card-icon {
   width: 48px;
   height: 48px;
@@ -174,17 +151,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  margin-bottom: 16px;
   transition: transform 0.3s ease-out;
 }
 
 .light .stat-card-icon {
-  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.2) 0%, rgba(118, 75, 162, 0.2) 100%);
+  color: #667eea;
 }
 
 .dark .stat-card-icon {
-  background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+  background: linear-gradient(135deg, rgba(167, 139, 250, 0.2) 0%, rgba(139, 92, 246, 0.2) 100%);
+  color: #a78bfa;
 }
 
 .stat-card:hover .stat-card-icon {
@@ -194,24 +172,33 @@
 .stat-card-icon svg {
   width: 24px;
   height: 24px;
-  color: #ffffff;
 }
 
 .stat-card-value {
-  font-size: 36px;
+  font-size: 32px;
   font-weight: 700;
-  margin: 0;
-  position: relative;
-  z-index: 1;
-  transition: color 0.3s ease-out;
+  margin-bottom: 8px;
 }
 
 .light .stat-card-value {
-  color: #2563eb;
+  color: #1e293b;
 }
 
 .dark .stat-card-value {
-  color: #3b82f6;
+  color: #f1f5f9;
+}
+
+.stat-card-title {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.light .stat-card-title {
+  color: #64748b;
+}
+
+.dark .stat-card-title {
+  color: #94a3b8;
 }
 
 .divider {

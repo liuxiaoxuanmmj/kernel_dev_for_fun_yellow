@@ -145,15 +145,13 @@ function DashboardPage() {
       <div className="stats-grid">
         {statCards.map((card, index) => (
           <div key={index} className="stat-card">
-            <div className="stat-card-header">
-              <span className="stat-card-title">{card.title}</span>
-              <div className="stat-card-icon">
-                {card.icon}
-              </div>
+            <div className="stat-card-icon">
+              {card.icon}
             </div>
-            <p className="stat-card-value">
+            <div className="stat-card-value">
               {card.value}
-            </p>
+            </div>
+            <div className="stat-card-title">{card.title}</div>
           </div>
         ))}
       </div>

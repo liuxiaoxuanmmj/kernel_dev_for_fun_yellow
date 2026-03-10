@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react'
-import { Card, Table, Tag, Button, Space, Input, Select, DatePicker, Badge } from 'antd'
-import { ReloadOutlined, EyeOutlined, SearchOutlined } from '@ant-design/icons'
+import { Table, Tag, Select, Badge, Input, message } from 'antd'
+import { ReloadOutlined, EyeOutlined, SearchOutlined, FilterOutlined, UnorderedListOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import tasksService, { Task } from '../services/tasks.service'
 import type { ColumnsType } from 'antd/es/table'
-
-const { RangePicker } = DatePicker
+import './TaskList.css'
 
 const TaskListPage = () => {
   const navigate = useNavigate()
@@ -19,6 +18,35 @@ const TaskListPage = () => {
     pageSize: 10,
     total: 0
   })
+  const [darkMode, setDarkMode] = useState(false)
+
+  useEffect(() => {
+    const savedMode = localStorage.getItem('loginDarkMode')
+    if (savedMode) {
+      setDarkMode(savedMode === 'true')
+    }
+
+    const handleStorageChange = () => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode) {
+        setDarkMode(mode === 'true')
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    
+    const interval = setInterval(() => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode && (mode === 'true') !== darkMode) {
+        setDarkMode(mode === 'true')
+      }
+    }, 500)
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange)
+      clearInterval(interval)
+    }
+  }, [darkMode])
 
   const fetchTasks = async (page: number = 1, pageSize: number = 10) => {
     setLoading(true)
@@ -37,6 +65,7 @@ const TaskListPage = () => {
       }))
     } catch (err) {
       console.error('Error fetching tasks:', err)
+      message.error('获取任务列表失败')
     } finally {
       setLoading(false)
     }
@@ -92,43 +121,57 @@ const TaskListPage = () => {
     return testTypeMap[testType] || testType || '-'
   }
 
+  const formatTime = (time: string) => {
+    if (!time) return '-'
+    return new Date(time).toLocaleString('zh-CN', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  }
+
   const columns: ColumnsType<Task> = [
     {
       title: '任务ID',
       dataIndex: 'task_id',
       key: 'task_id',
-      width: 100,
-      render: (text: string) => <span style={{ fontWeight: 500 }}>{text}</span>
+      width: 120,
+      render: (text: string) => <span className="task-id-cell">{text}</span>
     },
     {
       title: '设备ID',
       dataIndex: 'device_id',
       key: 'device_id',
-      width: 100
+      width: 120,
+      render: (text: string) => <span className="device-id-cell">{text}</span>
     },
     {
       title: '测试类型',
       dataIndex: 'test_type',
       key: 'test_type',
       width: 140,
-      render: (testType: string) => getTestTypeText(testType)
+      render: (testType: string) => (
+        <Tag className="test-type-tag" color="blue">{getTestTypeText(testType)}</Tag>
+      )
     },
     {
       title: '用例数',
       dataIndex: 'test_cases',
       key: 'test_cases_count',
-      width: 70,
+      width: 80,
       render: (testCases: string[]) => (
-        <Badge count={testCases?.length || 0} showZero style={{ backgroundColor: '#1890ff' }} />
+        <span className="case-count-badge">{testCases?.length || 0}</span>
       )
     },
     {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
-      width: 80,
+      width: 90,
       render: (status: string) => (
-        <Tag color={getStatusColor(status)}>
+        <Tag className="status-tag" color={getStatusColor(status)}>
           {getStatusText(status)}
         </Tag>
       )
@@ -137,37 +180,33 @@ const TaskListPage = () => {
       title: '创建时间',
       dataIndex: 'created_at',
       key: 'created_at',
-      width: 140,
-      render: (time: string) => time ? new Date(time).toLocaleString('zh-CN') : '-'
+      width: 130,
+      render: (time: string) => <span className="time-cell">{formatTime(time)}</span>
     },
     {
       title: '开始时间',
       dataIndex: 'started_at',
       key: 'started_at',
-      width: 140,
-      render: (time: string) => time ? new Date(time).toLocaleString('zh-CN') : '-'
+      width: 130,
+      render: (time: string) => <span className="time-cell">{formatTime(time)}</span>
     },
     {
       title: '完成时间',
       dataIndex: 'completed_at',
       key: 'completed_at',
-      width: 140,
-      render: (time: string) => time ? new Date(time).toLocaleString('zh-CN') : '-'
+      width: 130,
+      render: (time: string) => <span className="time-cell">{formatTime(time)}</span>
     },
     {
       title: '操作',
       key: 'action',
-      width: 70,
+      width: 90,
       fixed: 'right',
       render: (_, record) => (
-        <Button
-          type="link"
-          size="small"
-          icon={<EyeOutlined />}
-          onClick={() => navigate(`/task-detail/${record.task_id}`)}
-        >
-          详情
-        </Button>
+        <button className="detail-btn" onClick={() => navigate(`/task-detail/${record.task_id}`)}>
+          <EyeOutlined />
+          <span>详情</span>
+        </button>
       )
     }
   ]
@@ -184,65 +223,159 @@ const TaskListPage = () => {
     fetchTasks(1, pagination.pageSize)
   }
 
-  return (
-    <div style={{ padding: 12 }}>
-      <Card
-        title="任务列表"
-        bodyStyle={{ padding: 12 }}
-        extra={
-          <Button
-            type="primary"
-            icon={<ReloadOutlined />}
-            onClick={handleRefresh}
-            loading={loading}
-          >
-            刷新
-          </Button>
-        }
-      >
-        <div style={{ marginBottom: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Input
-            placeholder="搜索任务ID或设备ID"
-            prefix={<SearchOutlined />}
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            onPressEnter={handleSearch}
-            style={{ width: 250 }}
-          />
-          <Select
-            placeholder="选择状态"
-            value={statusFilter}
-            onChange={setStatusFilter}
-            allowClear
-            style={{ width: 150 }}
-          >
-            <Select.Option value="pending">待执行</Select.Option>
-            <Select.Option value="running">运行中</Select.Option>
-            <Select.Option value="completed">已完成</Select.Option>
-            <Select.Option value="failed">失败</Select.Option>
-          </Select>
+  const renderSkeleton = () => (
+    <div className="skeleton-wrapper">
+      {[...Array(5)].map((_, index) => (
+        <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
+          <div className="skeleton-cell" style={{ width: '10%' }} />
+          <div className="skeleton-cell" style={{ width: '10%' }} />
+          <div className="skeleton-cell" style={{ width: '14%' }} />
+          <div className="skeleton-cell" style={{ width: '8%' }} />
+          <div className="skeleton-cell" style={{ width: '9%' }} />
+          <div className="skeleton-cell" style={{ width: '13%' }} />
+          <div className="skeleton-cell" style={{ width: '13%' }} />
+          <div className="skeleton-cell" style={{ width: '13%' }} />
+          <div className="skeleton-cell" style={{ width: '9%' }} />
         </div>
+      ))}
+    </div>
+  )
 
-        <Table
-          columns={columns}
-          dataSource={tasks.filter(task => 
-            searchText === '' || 
-            task.task_id.includes(searchText) || 
-            task.device_id.includes(searchText)
-          )}
-          rowKey="task_id"
-          loading={loading}
-          pagination={{
-            ...pagination,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total) => `共 ${total} 条记录`
-          }}
-          onChange={handleTableChange}
-          scroll={{ x: 1200 }}
-          size="small"
-        />
-      </Card>
+  const renderEmptyState = () => (
+    <div className="empty-state">
+      <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+      </svg>
+      <h3 className="empty-state-title">暂无任务记录</h3>
+      <p className="empty-state-description">系统中还没有任务记录</p>
+    </div>
+  )
+
+  const filteredTasks = tasks.filter(task => 
+    searchText === '' || 
+    task.task_id.includes(searchText) || 
+    task.device_id.includes(searchText)
+  )
+
+  const taskStats = {
+    total: tasks.length,
+    running: tasks.filter(t => t.status === 'running').length,
+    completed: tasks.filter(t => t.status === 'completed').length,
+    failed: tasks.filter(t => t.status === 'failed').length
+  }
+
+  return (
+    <div className={`task-list-container ${darkMode ? 'dark' : 'light'}`}>
+      <div className="task-list-header">
+        <div className="task-list-header-left">
+          <svg className="task-list-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+          </svg>
+          <h1 className="task-list-title">任务列表</h1>
+        </div>
+        <div className="task-list-header-actions">
+          <button className="refresh-btn" onClick={handleRefresh} disabled={loading}>
+            <ReloadOutlined spin={loading} />
+            <span>刷新</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="stats-row">
+        <div className="stat-card">
+          <div className="stat-icon total">
+            <UnorderedListOutlined />
+          </div>
+          <div className="stat-content">
+            <span className="stat-value">{taskStats.total}</span>
+            <span className="stat-label">总任务数</span>
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-icon running">
+            <LoadingOutlined />
+          </div>
+          <div className="stat-content">
+            <span className="stat-value">{taskStats.running}</span>
+            <span className="stat-label">运行中</span>
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-icon completed">
+            <CheckCircleOutlined />
+          </div>
+          <div className="stat-content">
+            <span className="stat-value">{taskStats.completed}</span>
+            <span className="stat-label">已完成</span>
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-icon failed">
+            <CloseCircleOutlined />
+          </div>
+          <div className="stat-content">
+            <span className="stat-value">{taskStats.failed}</span>
+            <span className="stat-label">失败</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="filter-wrapper">
+        <div className="filter-title">
+          <FilterOutlined className="filter-icon" />
+          <span>筛选条件</span>
+        </div>
+        <div className="filter-row">
+          <div className="filter-item">
+            <Input
+              placeholder="搜索任务ID或设备ID"
+              prefix={<SearchOutlined />}
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              onPressEnter={handleSearch}
+            />
+          </div>
+          <div className="filter-item">
+            <Select
+              placeholder="选择状态"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              allowClear
+              style={{ width: '100%' }}
+            >
+              <Select.Option value="pending">待执行</Select.Option>
+              <Select.Option value="running">运行中</Select.Option>
+              <Select.Option value="completed">已完成</Select.Option>
+              <Select.Option value="failed">失败</Select.Option>
+            </Select>
+          </div>
+        </div>
+      </div>
+
+      <div className="task-list-table-wrapper">
+        {loading ? (
+          renderSkeleton()
+        ) : filteredTasks.length === 0 ? (
+          renderEmptyState()
+        ) : (
+          <Table
+            className="task-list-table"
+            columns={columns}
+            dataSource={filteredTasks}
+            rowKey="task_id"
+            loading={false}
+            pagination={{
+              ...pagination,
+              showSizeChanger: true,
+              showQuickJumper: true,
+              showTotal: (total) => `共 ${total} 条记录`,
+              pageSizeOptions: ['10', '20', '50', '100'],
+              onChange: (page, pageSize) => handleTableChange({ current: page, pageSize })
+            }}
+            scroll={{ x: 1200 }}
+          />
+        )}
+      </div>
     </div>
   )
 }
