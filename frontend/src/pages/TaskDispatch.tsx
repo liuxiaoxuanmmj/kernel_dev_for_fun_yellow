@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
-import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message } from 'antd'
+import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message, Form, Select, InputNumber } from 'antd'
 import type { TreeDataNode } from 'antd'
-import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined } from '@ant-design/icons'
+import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined, PlusOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import devicesService, { LocalDevice, RemoteDevice } from '../services/devices.service'
 import testCasesService from '../services/testCases.service'
@@ -233,6 +233,10 @@ const TaskDispatchPage = () => {
         is_remote: isRemote
       }
 
+      if (selectedTestCaseType === 'hulk') {
+        taskData.run_duration = runDuration
+      }
+
       if (enableFlash && imageUrl) {
         taskData.flash_options = {
           enable_flash: true,
@@ -330,6 +334,27 @@ const TaskDispatchPage = () => {
   const openDeviceModal = (ip: string) => {
     setSelectedIpGroup(ip)
     setDeviceModalVisible(true)
+  }
+
+  const openCustomCaseModal = () => {
+    setCustomCaseModalVisible(true)
+  }
+
+  const handleCreateCustomCase = async (values: { name: string; suite_name: string; test_type?: string; command: string; description?: string }) => {
+    try {
+      await testCasesService.createCustomTestCase({
+        name: values.name,
+        suite_name: values.suite_name,
+        test_type: values.test_type || 'hulk',
+        command: values.command,
+        description: values.description
+      })
+      message.success('自定义用例创建成功')
+      customCaseForm.resetFields()
+    } catch (err) {
+      console.error('Error creating custom test case:', err)
+      message.error('创建自定义用例失败')
+    }
   }
 
   const getSelectedDeviceInfo = () => {

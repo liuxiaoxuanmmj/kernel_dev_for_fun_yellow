@@ -11,6 +11,30 @@ export interface TestCase {
   suite_name: string
 }
 
+export interface CustomTestCase {
+  id: number
+  name: string
+  suite_name: string
+  test_type: string
+  command: string
+  description?: string
+  created_by?: string
+  created_at: string
+}
+
+export interface CreateCustomTestCaseRequest {
+  name: string
+  suite_name: string
+  test_type: string
+  command: string
+  description?: string
+}
+
+export interface CustomTestCaseResponse {
+  test_cases: CustomTestCase[]
+  total: number
+}
+
 export interface TestCaseResponse {
   test_cases: TestCase[]
   total: number
@@ -162,6 +186,21 @@ const testCasesService = {
   getTestCaseDetail: async (testCaseId: string): Promise<TestCase> => {
     const response = await api.get(`/dispatcher/test-cases/${testCaseId}/`)
     return response.data
+  },
+
+  getCustomTestCases: async (testType?: string): Promise<CustomTestCaseResponse> => {
+    const params = testType ? { test_type: testType } : {}
+    const response = await api.get('/dispatcher/testcases/', { params })
+    return response.data
+  },
+
+  createCustomTestCase: async (data: CreateCustomTestCaseRequest): Promise<CustomTestCase> => {
+    const response = await api.post('/dispatcher/testcases/', data)
+    return response.data
+  },
+
+  deleteCustomTestCase: async (id: number): Promise<void> => {
+    await api.delete(`/dispatcher/testcases/${id}/`)
   }
 }
 
