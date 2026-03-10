@@ -7,24 +7,26 @@ export class MRService {
 
   private transformMRData(mr: any): any {
     if (!mr) return mr;
-    
+
     // 映射问题类型：数据库值 -> 前端值
     const problemTypeMap: Record<string, string> = {
       TWO_C_BETA: '2Cbeta',
       WEEKLY_MUST_FIX: 'weekly必解',
       MAIN_BRANCH: '主干',
-      OTHER: '其他'
+      OTHER: '其他',
     };
-    
+
     return {
       ...mr,
       arOrDtsNumbers: mr.arOrDtsNumbers || [],
-      problemType: mr.problemType ? problemTypeMap[mr.problemType] || mr.problemType : undefined,
+      problemType: mr.problemType
+        ? problemTypeMap[mr.problemType] || mr.problemType
+        : undefined,
     };
   }
 
   private transformMRList(mrs: any[]): any[] {
-    return mrs.map(mr => this.transformMRData(mr));
+    return mrs.map((mr) => this.transformMRData(mr));
   }
 
   async create(data: {
@@ -51,16 +53,17 @@ export class MRService {
     // 映射问题类型：前端值 -> 数据库值
     const frontendToDbProblemTypeMap: Record<string, string> = {
       '2Cbeta': 'TWO_C_BETA',
-      'weekly必解': 'WEEKLY_MUST_FIX',
-      '主干': 'MAIN_BRANCH',
-      '其他': 'OTHER'
+      weekly必解: 'WEEKLY_MUST_FIX',
+      主干: 'MAIN_BRANCH',
+      其他: 'OTHER',
     };
 
     let dbProblemType;
     if (data.problemType === null) {
       dbProblemType = null;
     } else if (data.problemType) {
-      dbProblemType = frontendToDbProblemTypeMap[data.problemType] || data.problemType;
+      dbProblemType =
+        frontendToDbProblemTypeMap[data.problemType] || data.problemType;
     } else {
       dbProblemType = undefined;
     }
@@ -125,11 +128,12 @@ export class MRService {
       // 映射问题类型：前端值 -> 数据库值
       const frontendToDbProblemTypeMap: Record<string, string> = {
         '2Cbeta': 'TWO_C_BETA',
-        'weekly必解': 'WEEKLY_MUST_FIX',
-        '主干': 'MAIN_BRANCH',
-        '其他': 'OTHER'
+        weekly必解: 'WEEKLY_MUST_FIX',
+        主干: 'MAIN_BRANCH',
+        其他: 'OTHER',
       };
-      where.problemType = frontendToDbProblemTypeMap[filters.problemType] || filters.problemType;
+      where.problemType =
+        frontendToDbProblemTypeMap[filters.problemType] || filters.problemType;
     }
     if (filters?.impactFactor) {
       where.impactFactors = {
@@ -156,8 +160,8 @@ export class MRService {
         ApprovalRecord: true,
       },
       orderBy: {
-        id: 'asc'
-      }
+        id: 'asc',
+      },
     });
     return this.transformMRList(mrs);
   }
@@ -232,16 +236,17 @@ export class MRService {
     // 映射问题类型：前端值 -> 数据库值
     const frontendToDbProblemTypeMap: Record<string, string> = {
       '2Cbeta': 'TWO_C_BETA',
-      'weekly必解': 'WEEKLY_MUST_FIX',
-      '主干': 'MAIN_BRANCH',
-      '其他': 'OTHER'
+      weekly必解: 'WEEKLY_MUST_FIX',
+      主干: 'MAIN_BRANCH',
+      其他: 'OTHER',
     };
 
     let dbProblemType;
     if (data.problemType === null) {
       dbProblemType = null;
     } else if (data.problemType) {
-      dbProblemType = frontendToDbProblemTypeMap[data.problemType] || data.problemType;
+      dbProblemType =
+        frontendToDbProblemTypeMap[data.problemType] || data.problemType;
     } else {
       dbProblemType = undefined;
     }
@@ -260,7 +265,9 @@ export class MRService {
         mrTypes: data.mrTypes ? (data.mrTypes as any) : undefined,
         selfTestResult: data.selfTestResult,
         problemType: dbProblemType,
-        impactFactors: data.impactFactors ? (data.impactFactors as any) : undefined,
+        impactFactors: data.impactFactors
+          ? (data.impactFactors as any)
+          : undefined,
         performanceImpact: data.performanceImpact,
         powerImpact: data.powerImpact,
         securityImpact: data.securityImpact,
@@ -314,8 +321,8 @@ export class MRService {
         Project: true,
       },
       orderBy: {
-        id: 'asc'
-      }
+        id: 'asc',
+      },
     });
     return this.transformMRList(mrs);
   }
@@ -330,8 +337,8 @@ export class MRService {
         Project: true,
       },
       orderBy: {
-        id: 'asc'
-      }
+        id: 'asc',
+      },
     });
     return this.transformMRList(mrs);
   }
@@ -346,8 +353,8 @@ export class MRService {
         Project: true,
       },
       orderBy: {
-        id: 'asc'
-      }
+        id: 'asc',
+      },
     });
     return this.transformMRList(mrs);
   }

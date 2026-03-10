@@ -14,12 +14,15 @@ export class OAuthStrategy extends PassportStrategy(Strategy, 'oauth') {
     private authService: AuthService,
   ) {
     super({
-      authorizationURL: configService.get<string>('OAUTH_AUTHORIZATION_URL') || '',
+      authorizationURL:
+        configService.get<string>('OAUTH_AUTHORIZATION_URL') || '',
       tokenURL: configService.get<string>('OAUTH_TOKEN_URL') || '',
       clientID: configService.get<string>('OAUTH_CLIENT_ID') || '',
       clientSecret: configService.get<string>('OAUTH_CLIENT_SECRET') || '',
       callbackURL: configService.get<string>('OAUTH_CALLBACK_URL') || '',
-      scope: configService.get<string>('OAUTH_SCOPE')?.split(' ') || ['base.profile'],
+      scope: configService.get<string>('OAUTH_SCOPE')?.split(' ') || [
+        'base.profile',
+      ],
       state: true, // 启用 state 参数防止 CSRF
     });
   }
@@ -46,13 +49,18 @@ export class OAuthStrategy extends PassportStrategy(Strategy, 'oauth') {
 
     for (const [key, value] of Object.entries(userInfo)) {
       const valueType = typeof value;
-      const valuePreview = valueType === 'object' ? JSON.stringify(value) : String(value);
+      const valuePreview =
+        valueType === 'object' ? JSON.stringify(value) : String(value);
       this.logger.log(`  ${key}: ${valuePreview} (type: ${valueType})`);
     }
     this.logger.log('=== End of User Info ===');
   }
 
-  async validate(accessToken: string, refreshToken: string, profile: any): Promise<any> {
+  async validate(
+    accessToken: string,
+    refreshToken: string,
+    profile: any,
+  ): Promise<any> {
     try {
       this.logger.log('=== OAuth Strategy validate() Debug ===');
       this.logger.log(`Access Token provided: ${accessToken ? 'yes' : 'no'}`);
@@ -61,7 +69,9 @@ export class OAuthStrategy extends PassportStrategy(Strategy, 'oauth') {
 
       if (accessToken) {
         this.logger.log(`Access Token length: ${accessToken.length}`);
-        this.logger.log(`Access Token preview: ${accessToken.substring(0, 20)}...${accessToken.substring(accessToken.length - 10)}`);
+        this.logger.log(
+          `Access Token preview: ${accessToken.substring(0, 20)}...${accessToken.substring(accessToken.length - 10)}`,
+        );
       }
 
       // 获取用户信息
@@ -79,7 +89,9 @@ export class OAuthStrategy extends PassportStrategy(Strategy, 'oauth') {
         refreshToken,
       );
 
-      this.logger.log(`OAuth validation successful for user: ${user?.id || 'unknown'}`);
+      this.logger.log(
+        `OAuth validation successful for user: ${user?.id || 'unknown'}`,
+      );
       this.logger.log('=== End of OAuth Strategy validate() ===');
       return user;
     } catch (error) {

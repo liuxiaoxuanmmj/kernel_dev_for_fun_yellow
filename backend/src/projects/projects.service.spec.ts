@@ -63,15 +63,21 @@ describe('ProjectsService', () => {
         members: [],
       };
 
-      jest.spyOn(prisma.project, 'findUnique').mockResolvedValue(existingProject);
+      jest
+        .spyOn(prisma.project, 'findUnique')
+        .mockResolvedValue(existingProject);
       jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(existingUser);
       jest.spyOn(prisma.project, 'update').mockResolvedValue(updatedProject);
 
       const result = await service.update(projectId, updatedData);
 
       expect(result).toEqual(updatedProject);
-      expect(prisma.project.findUnique).toHaveBeenCalledWith({ where: { id: projectId } });
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: 'TEST001' } });
+      expect(prisma.project.findUnique).toHaveBeenCalledWith({
+        where: { id: projectId },
+      });
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { id: 'TEST001' },
+      });
       expect(prisma.project.update).toHaveBeenCalledWith({
         where: { id: projectId },
         data: updatedData,
@@ -94,10 +100,14 @@ describe('ProjectsService', () => {
         updatedAt: new Date(),
       };
 
-      jest.spyOn(prisma.project, 'findUnique').mockResolvedValue(existingProject);
+      jest
+        .spyOn(prisma.project, 'findUnique')
+        .mockResolvedValue(existingProject);
       jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(null);
 
-      await expect(service.update(projectId, updatedData)).rejects.toThrow(NotFoundException);
+      await expect(service.update(projectId, updatedData)).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('should throw NotFoundException if project does not exist', async () => {
@@ -108,7 +118,9 @@ describe('ProjectsService', () => {
 
       jest.spyOn(prisma.project, 'findUnique').mockResolvedValue(null);
 
-      await expect(service.update(projectId, updatedData)).rejects.toThrow(NotFoundException);
+      await expect(service.update(projectId, updatedData)).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 

@@ -27,10 +27,7 @@ export const usersService = {
     return response.data
   },
 
-  async delete(id: string) {
-    const response = await api.delete<ApiResponse<User>>(`/users/${id}`)
-    return response.data
-  },
+
 
   async assignRole(id: string, role: string) {
     const response = await api.put<User>(`/users/${id}/role`, { role })

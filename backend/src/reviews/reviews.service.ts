@@ -59,8 +59,12 @@ export class ReviewsService {
       AND: [
         filters?.mrType ? { mrTypes: { has: filters.mrType } } : {},
         filters?.problemType ? { problemType: filters.problemType } : {},
-        filters?.impactFactor ? { impactFactors: { has: filters.impactFactor } } : {},
-        filters?.startDate ? { plannedReviewDate: { gte: filters.startDate } } : {},
+        filters?.impactFactor
+          ? { impactFactors: { has: filters.impactFactor } }
+          : {},
+        filters?.startDate
+          ? { plannedReviewDate: { gte: filters.startDate } }
+          : {},
         filters?.endDate ? { plannedReviewDate: { lte: filters.endDate } } : {},
       ].filter(Boolean),
     };

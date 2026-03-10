@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Dropdown } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, SearchOutlined, TeamOutlined, DownloadOutlined } from '@ant-design/icons'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag } from 'antd'
+import { PlusOutlined, EditOutlined, SearchOutlined, TeamOutlined, DownloadOutlined } from '@ant-design/icons'
 import { usersService } from '../services/users.service'
 import type { User } from '../types'
 import { ROLE_OPTIONS, getRoleLabel, getRoleColor } from '../utils/roleMapping'
@@ -103,15 +103,7 @@ function UsersPage() {
     setModalVisible(true)
   }
 
-  const handleDelete = async (id: string) => {
-    try {
-      await usersService.delete(id)
-      message.success('删除成功')
-      fetchUsers()
-    } catch (error) {
-      message.error('删除失败')
-    }
-  }
+
 
   const handleSubmit = async (values: any) => {
     try {
@@ -326,21 +318,6 @@ function UsersPage() {
           >
             编辑
           </Button>
-          <Popconfirm
-            title="确认删除"
-            description="确定要删除这个用户吗？"
-            onConfirm={() => handleDelete(record.id)}
-            okText="确定"
-            cancelText="取消"
-          >
-            <Button
-              type="link"
-              danger
-              icon={<DeleteOutlined />}
-            >
-              删除
-            </Button>
-          </Popconfirm>
         </Space>
       ),
     },

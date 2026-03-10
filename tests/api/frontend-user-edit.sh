@@ -85,15 +85,8 @@ else
   exit 1
 fi
 
-# 7. 清理测试数据
-delete_response=$(curl -s -X DELETE "${API_BASE_URL}/users/${test_user_id}" \
-  -H "Authorization: Bearer $token")
-
-if [ "$(echo "$delete_response" | jq -r '.id // empty')" = "$test_user_id" ]; then
-  echo "✓ 测试数据清理成功"
-else
-  echo "⚠ 测试数据清理可能失败: $delete_response"
-fi
+# 7. 测试完成
+echo "✓ 测试完成，测试数据保留"
 
 echo ""
 echo "========================================="
