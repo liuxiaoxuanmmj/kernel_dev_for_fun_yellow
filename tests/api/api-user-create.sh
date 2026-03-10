@@ -16,7 +16,7 @@ TEST_ROLE="TESTER"
 print_step 1 "登录获取Token"
 LOGIN_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
   -H "Content-Type: application/json" \
-  -d "{\"username\":\"testuser\",\"password\":\"test123456\"}")
+  -d "{\"username\":\"testuser@example.com\",\"password\":\"test123456\"}")
 
 TOKEN=$(extract_token "$LOGIN_RESPONSE")
 
@@ -58,7 +58,7 @@ fi
 print_step 4 "使用新用户登录验证"
 NEW_USER_LOGIN_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
   -H "Content-Type: application/json" \
-  -d "{\"username\":\"${TEST_USERNAME}\",\"password\":\"${TEST_PASSWORD}\"}")
+  -d "{\"username\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\"}")
 
 if check_login_success "$NEW_USER_LOGIN_RESPONSE"; then
   print_success "新用户登录成功"

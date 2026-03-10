@@ -52,7 +52,7 @@ function print_test_info() {
 function login_and_get_token() {
   local login_response=$(curl -s -X POST "$API_BASE_URL/api/auth/login" \
     -H "Content-Type: application/json" \
-    -d "{\"username\":\"$TEST_USERNAME\",\"password\":\"$TEST_PASSWORD\"}")
+    -d "{\"username\":\"testuser@example.com\",\"password\":\"$TEST_PASSWORD\"}")
   
   echo "$login_response"
 }

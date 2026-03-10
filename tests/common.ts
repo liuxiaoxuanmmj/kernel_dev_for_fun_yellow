@@ -3,7 +3,8 @@ import { PrismaClient } from '../backend/generated/prisma';
 export const TEST_USERNAME = 'testuser';
 export const TEST_PASSWORD = 'test123456';
 export const TEST_ROLE = 'ADMINISTRATOR';
-export const TEST_USER_ID = 'TEST001';
+// User主键已改为email，使用email作为用户标识
+export const TEST_USER_EMAIL = 'testuser@example.com';
 
 export function printHeader(title: string): void {
   console.log('=========================================');

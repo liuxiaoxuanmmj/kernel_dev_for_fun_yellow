@@ -5,7 +5,7 @@ API_BASE_URL="http://localhost:3000/api"
 # 1. 登录获取Token
 login_response=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"username":"testuser","password":"test123456"}')
+  -d '{"username":"testuser@example.com","password":"test123456"}')
 
 if echo "$login_response" | grep -q "access_token"; then
   echo "✓ 登录成功"
@@ -37,7 +37,7 @@ fi
 update_response=$(curl -s -X PATCH "${API_BASE_URL}/users/${test_user_id}" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $token" \
-  -d "{\"username\":\"frontend_test_updated\",\"email\":\"frontend_updated_${test_user_id}@example.com\",\"role\":\"TESTER\"}")
+  -d "{\"username\":\"frontend_test_updated\",\"email\":\"${test_email}\",\"role\":\"TESTER\"}")
 
 if echo "$update_response" | grep -q 'frontend_test_updated'; then
   echo "✓ 编辑用户成功（不传密码）"
@@ -76,7 +76,7 @@ fi
 # 6. 测试使用新密码登录
 new_login_response=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
   -H "Content-Type: application/json" \
-  -d "{\"username\":\"frontend_test_updated2\",\"password\":\"${new_password}\"}")
+  -d "{\"username\":\"${test_email}\",\"password\":\"${new_password}\"}")
 
 if echo "$new_login_response" | grep -q "access_token"; then
   echo "✓ 新密码登录成功"

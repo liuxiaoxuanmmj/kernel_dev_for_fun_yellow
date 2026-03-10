@@ -29,7 +29,7 @@ echo ""
 print_step 2 "测试DEVELOPER用户登录（developuser/test123456）..."
 DEVELOPER_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/api/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"username":"developuser","password":"test123456"}')
+  -d '{"username":"developer@example.com","password":"test123456"}')
 
 if echo "$DEVELOPER_LOGIN_RESPONSE" | grep -q "access_token"; then
   print_success "步骤2通过: DEVELOPER用户登录成功！"
@@ -59,7 +59,7 @@ echo ""
 print_step 4 "使用XM用户登录获取Token..."
 XM_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/api/auth/login" \
   -H "Content-Type: application/json" \
-  -d "{\"username\":\"$XM_TEST_USERNAME\",\"password\":\"$XM_TEST_PASSWORD\"}")
+  -d "{\"username\":\"$XM_TEST_EMAIL\",\"password\":\"$XM_TEST_PASSWORD\"}")
 
 if echo "$XM_LOGIN_RESPONSE" | grep -q "access_token"; then
   print_success "步骤4通过: XM用户登录成功！"

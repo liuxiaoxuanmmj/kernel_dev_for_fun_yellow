@@ -86,14 +86,20 @@ async function main() {
   for (let i = 0; i < 50; i++) {
     const role = roles[i % roles.length];
     const userId = generateUserId(i);
+    const email = `user${i + 1}@example.com`;
+    // 使用email作为主键进行upsert
     const user = await prisma.user.upsert({
-      where: { id: userId },
-      update: {},
+      where: { email: email },
+      update: {
+        id: userId, // id可以更新
+        username: randomChineseName(),
+        role: role,
+      },
       create: {
-        id: userId,
+        email: email, // email是主键
+        id: userId,   // id是普通唯一字段
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
-        email: `user${i + 1}@example.com`,
         role: role,
       },
     });
@@ -101,19 +107,20 @@ async function main() {
   }
   
   const hashedPassword = await bcrypt.hash('test123456', 12);
+  // 使用email作为主键进行upsert
   const testUser = await prisma.user.upsert({
-    where: { id: 'TEST001' },
+    where: { email: 'testuser@example.com' },
     update: {
+      id: 'TEST001', // id可以更新
       username: 'testuser',
       password: hashedPassword,
-      email: 'testuser@example.com',
       role: Role.ADMINISTRATOR,
     },
     create: {
-      id: 'TEST001',
+      email: 'testuser@example.com', // email是主键
+      id: 'TEST001',                 // id是普通唯一字段
       username: 'testuser',
       password: hashedPassword,
-      email: 'testuser@example.com',
       role: Role.ADMINISTRATOR,
     },
   });
@@ -199,7 +206,7 @@ async function main() {
     const xmTeam = await prisma.xMTeam.create({
       data: {
         name: teamNames[i],
-        xmId: xmUsers[i].id,
+        xmId: xmUsers[i].email,
         active: true,
         description: `${teamNames[i]}的描述信息`,
       },
@@ -227,12 +234,12 @@ async function main() {
     const project = await prisma.project.upsert({
       where: { name: projectName },
       update: {
-        ownerId: owner.id,
+        ownerId: owner.email, // User主键已改为email
       },
       create: {
         name: projectName,
         description: `这是${projectName}的描述信息，用于内核质量服务平台测试`,
-        ownerId: owner.id,
+        ownerId: owner.email, // User主键已改为email
       },
     });
     projects.push(project);
@@ -249,11 +256,12 @@ async function main() {
     const selectedUsers = shuffledUsers.slice(0, memberCount);
     
     // 使用Prisma的update方法建立多对多关系
+    // User主键已改为email，使用email关联
     await prisma.project.update({
       where: { id: project.id },
       data: {
         members: {
-          connect: selectedUsers.map(user => ({ id: user.id }))
+          connect: selectedUsers.map(user => ({ email: user.email }))
         }
       }
     });
@@ -286,7 +294,7 @@ async function main() {
       where: { name: config.name },
       update: {
         description: config.description,
-        pmOwnerId: pmOwner?.id,
+        pmOwnerId: pmOwner?.email, // User主键已改为email，使用email关联
         wikiUrl: config.wikiUrl,
       },
       create: {
@@ -294,7 +302,7 @@ async function main() {
         type: config.type,
         status: BranchStatus.ACTIVE,
         description: config.description,
-        pmOwnerId: pmOwner?.id,
+        pmOwnerId: pmOwner?.email, // User主键已改为email，使用email关联
         wikiUrl: config.wikiUrl,
       },
     });
@@ -350,7 +358,7 @@ async function main() {
         branchType: branchTypes,
         selfTestResult: '自测通过',
         problemType: problemTypeOptions[i % problemTypeOptions.length],
-        createdBy: user.id,
+        createdBy: user.email, // User主键已改为email，使用email关联
         impactFactors: Math.random() > 0.5 ? ['PERFORMANCE'] : ['POWER'],
         mrTypes: selectedMrTypes,
         performanceImpact: Math.random() > 0.5 ? '无明显性能影响' : undefined,
@@ -398,7 +406,7 @@ async function main() {
         data: {
           mrRecordId: mrRecord.id,
           branchId: branch.id,
-          reviewerId: Math.random() > 0.3 ? reviewer.id : undefined,
+          reviewerId: Math.random() > 0.3 ? reviewer.email : undefined, // User主键已改为email，使用email关联
           status: status,
           reviewTime: status !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
           content: `评审意见${i + 1}：代码质量良好，建议优化部分性能问题`,
@@ -428,7 +436,7 @@ async function main() {
         create: {
           mrRecordId: mrRecord.id,
           reviewRecordId: Math.random() > 0.5 ? reviewRecord.id : undefined,
-          approverId: approver.id,
+          approverId: approver.email, // User主键已改为email，使用email关联
           status: status,
           comments: `审批意见${i + 1}：同意合并`,
         },
@@ -461,7 +469,7 @@ async function main() {
           buildType: buildType,
           status: status,
           buildUrl: status === BuildStatus.SUCCESS ? `https://build.example.com/build/${generateRandomString(10)}` : undefined,
-          createdBy: user.id,
+          createdBy: user.email, // User主键已改为email，使用email关联
         },
       });
       buildTasks.push(buildTask);
@@ -493,7 +501,7 @@ async function main() {
           status: status,
           testUrl: status === TestStatus.PASSED ? `https://test.example.com/test/${generateRandomString(10)}` : undefined,
           summary: `测试结果摘要${i + 1}：所有测试用例通过`,
-          createdBy: user.id,
+          createdBy: user.email, // User主键已改为email，使用email关联
         },
       });
       testResults.push(testResult);
@@ -518,7 +526,7 @@ async function main() {
         where: { id: auditIdCounter },
         update: {},
         create: {
-          userId: user.id,
+          userId: user.email, // User主键已改为email，使用email关联
           action: action,
           details: `用户${user.username}执行了${action}操作`,
           ipAddress: `192.168.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`,

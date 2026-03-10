@@ -2,7 +2,7 @@ import { PrismaClient } from '../../backend/generated/prisma/index.js';
 import bcrypt = require('../../backend/node_modules/bcryptjs');
 import {
   TestRunner,
-  TEST_USER_ID,
+  TEST_USER_EMAIL,
   TEST_PASSWORD
 } from '../common';
 
@@ -13,8 +13,9 @@ async function main() {
   
   try {
     runner.step('查询测试用户...');
+    // User主键已改为email，使用email查询
     const testUser = await prisma.user.findUnique({
-      where: { id: TEST_USER_ID },
+      where: { email: TEST_USER_EMAIL },
     });
     
     if (!testUser) {

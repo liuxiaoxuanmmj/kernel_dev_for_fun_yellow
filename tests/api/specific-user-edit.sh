@@ -6,7 +6,7 @@ TEST_USER_ID="A00000001"
 # 1. 登录获取Token
 login_response=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"username":"testuser","password":"test123456"}')
+  -d '{"username":"testuser@example.com","password":"test123456"}')
 
 if echo "$login_response" | grep -q "access_token"; then
   echo "✓ 登录成功"

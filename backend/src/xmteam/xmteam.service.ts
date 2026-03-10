@@ -29,7 +29,7 @@ export class XmTeamService {
 
     if (createXmTeamDto.xmId) {
       const xmUser = await this.prisma.user.findUnique({
-        where: { id: createXmTeamDto.xmId },
+        where: { email: createXmTeamDto.xmId },
       });
 
       if (!xmUser) {
@@ -165,7 +165,7 @@ export class XmTeamService {
 
     if (updateXmTeamDto.xmId !== undefined && updateXmTeamDto.xmId !== null) {
       const xmUser = await this.prisma.user.findUnique({
-        where: { id: updateXmTeamDto.xmId },
+        where: { email: updateXmTeamDto.xmId },
       });
 
       if (!xmUser) {

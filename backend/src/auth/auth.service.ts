@@ -25,6 +25,7 @@ export class AuthService {
     // 判断输入类型：email、username或id
     let whereClause: any;
     if (identifier.includes('@')) {
+      // email是主键，直接查询
       whereClause = { email: identifier };
     } else {
       // 尝试通过username或id查找
@@ -60,7 +61,8 @@ export class AuthService {
   }
 
   async login(user: any) {
-    const payload = { username: user.username, sub: user.id, role: user.role };
+    // JWT payload使用email作为主键sub
+    const payload = { username: user.username, sub: user.email, role: user.role };
     return {
       access_token: this.jwtService.sign(payload),
       user: user,
@@ -88,9 +90,9 @@ export class AuthService {
   }
 
   async getCurrentUser(user: any) {
-    // 从数据库获取完整的用户信息
+    // 从数据库获取完整的用户信息，使用email作为主键查找
     const fullUser = await this.prisma.user.findUnique({
-      where: { id: user.userId },
+      where: { email: user.userId },
     });
 
     if (!fullUser) {
@@ -211,7 +213,7 @@ export class AuthService {
     }
 
     const oauthProvider = 'internal';
-    // 使用employeeNumber作为唯一标识
+    // 使用email作为主键，employeeNumber映射到id字段
     const oauthId = userInfo.employeeNumber;
     // 字段映射：displayNameCn -> username, email -> email, employeeNumber -> id
     const username =
@@ -226,11 +228,11 @@ export class AuthService {
       `Field mapping: displayNameCn=${userInfo.displayNameCn} -> username=${username}, email=${email}, employeeNumber=${userInfo.employeeNumber} -> id=${oauthId}`,
     );
 
-    // 根据id查找用户
-    this.logger.log('Searching for existing user by id (employeeNumber)...');
-    let user = await this.prisma.user.findFirst({
+    // 根据email（主键）查找用户
+    this.logger.log('Searching for existing user by email (primary key)...');
+    let user = await this.prisma.user.findUnique({
       where: {
-        id: oauthId,
+        email: email,
       },
     });
 
@@ -240,11 +242,12 @@ export class AuthService {
 
       this.logger.log('Creating new OAuth user...');
       // 创建新用户（OAuth用户，无密码）
+      // 使用email作为主键创建用户
       user = await this.prisma.user.create({
         data: {
-          id: oauthId, // employeeNumber映射到id
+          email: email, // email作为主键
+          id: oauthId, // employeeNumber映射到id（可变更）
           username: username, // displayNameCn映射到username
-          email: email, // email映射到email
           displayName:
             userInfo.name || userInfo.display_name || userInfo.nickname,
           oauthProvider,
@@ -264,14 +267,16 @@ export class AuthService {
       );
     } else {
       this.logger.log(
-        `Existing user found (ID: ${user.id}), updating tokens and info...`,
+        `Existing user found (Email: ${user.email}), updating tokens and info...`,
       );
       // 更新token和用户信息
+      // 使用email（主键）作为更新条件
       user = await this.prisma.user.update({
-        where: { id: user.id },
+        where: { email: user.email },
         data: {
+          id: oauthId, // 可以更新id（employeeNumber）
           username: username, // 更新username为最新的displayNameCn
-          email: email, // 更新email
+          // 不修改email（主键）和password
           accessToken: this.encryptionUtil.encrypt(accessToken),
           refreshToken: refreshToken
             ? this.encryptionUtil.encrypt(refreshToken)
@@ -280,7 +285,6 @@ export class AuthService {
             userInfo.name || userInfo.display_name || userInfo.nickname,
           avatar: userInfo.picture || userInfo.avatar,
           department: userInfo.department || userInfo.org,
-          // 不修改password，保留原有密码
         },
       });
       this.logger.log(

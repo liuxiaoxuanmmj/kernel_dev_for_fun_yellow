@@ -4,7 +4,8 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: API新增MR功能测试"
 
-TEST_USER_ID="TEST001"
+# User主键已改为email，使用email作为用户标识
+TEST_USER_EMAIL="testuser@example.com"
 
 print_step 1 "登录获取Token..."
 LOGIN_RESPONSE=$(login_and_get_token)
@@ -48,7 +49,7 @@ MR_DATA=$(cat <<EOF
   "selfTestResult": "自测通过",
   "problemType": "PERFORMANCE",
   "isPenetrationProblem": false,
-  "createdBy": "$TEST_USER_ID",
+  "createdBy": "$TEST_USER_EMAIL",
   "plannedReviewDate": "2024-12-31"
 }
 EOF
@@ -100,7 +101,8 @@ fi
 
 echo ""
 print_step 5 "获取用户MR列表验证..."
-USER_MRS_RESPONSE=$(api_request_with_status "GET" "/api/mr/user/$TEST_USER_ID" "$TOKEN")
+# User主键已改为email，使用email查询用户MR列表
+USER_MRS_RESPONSE=$(api_request_with_status "GET" "/api/mr/user/$TEST_USER_EMAIL" "$TOKEN")
 
 USER_MRS_HTTP_CODE=$(extract_http_code "$USER_MRS_RESPONSE")
 
