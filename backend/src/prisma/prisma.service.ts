@@ -1,4 +1,9 @@
-import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  OnModuleInit,
+  OnModuleDestroy,
+  Logger,
+} from '@nestjs/common';
 import { PrismaClient } from '../../generated/prisma';
 
 @Injectable()
@@ -13,7 +18,9 @@ export class PrismaService
       await this.$connect();
       this.logger.log('Database connected successfully');
     } catch (error) {
-      this.logger.warn('Database connection failed, continuing without database:');
+      this.logger.warn(
+        'Database connection failed, continuing without database:',
+      );
       this.logger.warn(error.message);
     }
   }

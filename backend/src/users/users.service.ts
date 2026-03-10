@@ -8,7 +8,7 @@ export class UsersService {
 
   async create(data: any) {
     const hashedPassword = await bcrypt.hash(data.password, 12);
-    
+
     return this.prisma.user.create({
       data: {
         id: data.id,
@@ -43,7 +43,7 @@ export class UsersService {
     }
 
     const updateData: any = {};
-    
+
     if (data.username !== undefined) {
       updateData.username = data.username;
     }
@@ -60,17 +60,6 @@ export class UsersService {
     return this.prisma.user.update({
       where: { id },
       data: updateData,
-    });
-  }
-
-  async remove(id: string) {
-    const user = await this.prisma.user.findUnique({ where: { id } });
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    return this.prisma.user.delete({
-      where: { id },
     });
   }
 

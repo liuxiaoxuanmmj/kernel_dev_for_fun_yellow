@@ -115,15 +115,19 @@ export class MRController {
     },
     @Request() req,
   ) {
-    return this.mrService.update(BigInt(id), {
-      ...updateMRDto,
-      projectId: updateMRDto.projectId
-        ? BigInt(updateMRDto.projectId)
-        : undefined,
-      plannedReviewDate: updateMRDto.plannedReviewDate
-        ? new Date(updateMRDto.plannedReviewDate)
-        : null,
-    }, req.user.userId);
+    return this.mrService.update(
+      BigInt(id),
+      {
+        ...updateMRDto,
+        projectId: updateMRDto.projectId
+          ? BigInt(updateMRDto.projectId)
+          : undefined,
+        plannedReviewDate: updateMRDto.plannedReviewDate
+          ? new Date(updateMRDto.plannedReviewDate)
+          : null,
+      },
+      req.user.userId,
+    );
   }
 
   @Put(':id/status')
