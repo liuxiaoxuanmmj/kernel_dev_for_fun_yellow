@@ -27,9 +27,14 @@ function parse_jest_json() {
   
   if [ -f "$json_file" ]; then
     if command -v jq &> /dev/null; then
-      local passed=$(jq '.numPassedTests' "$json_file")
-      local failed=$(jq '.numFailedTests' "$json_file")
-      local total=$(jq '.numTotalTests' "$json_file")
+      local passed=$(jq '.numPassedTests' "$json_file" 2>/dev/null || echo 0)
+      local failed=$(jq '.numFailedTests' "$json_file" 2>/dev/null || echo 0)
+      local total=$(jq '.numTotalTests' "$json_file" 2>/dev/null || echo 0)
+      
+      # 确保变量是整数
+      passed=$((passed + 0))
+      failed=$((failed + 0))
+      total=$((total + 0))
       
       echo "测试总数: $total" >> "$output_file"
       echo "通过: $passed" >> "$output_file"

@@ -24,7 +24,13 @@ import { EncryptionUtil } from '../utils/encryption.util.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, LocalStrategy, OAuthStrategy, EncryptionUtil],
+  providers: [
+    AuthService,
+    JwtStrategy,
+    LocalStrategy,
+    OAuthStrategy,
+    EncryptionUtil,
+  ],
   exports: [AuthService, EncryptionUtil],
 })
 export class AuthModule {}

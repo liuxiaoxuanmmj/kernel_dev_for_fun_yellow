@@ -1,4 +1,9 @@
-import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+  BadRequestException,
+  Logger,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -17,18 +22,16 @@ export class AuthService {
   ) {}
 
   async validateUser(identifier: string, password: string): Promise<any> {
-    // 判断输入类型：email或id或username
+    // 判断输入类型：email、username或id
     let whereClause: any;
-    
     if (identifier.includes('@')) {
-      // 邮箱登录
       whereClause = { email: identifier };
     } else {
-      // 尝试按id或username查询
+      // 尝试通过username或id查找
       whereClause = {
         OR: [
-          { id: identifier },
-          { username: identifier }
+          { username: identifier },
+          { id: identifier }
         ]
       };
     }
@@ -121,7 +124,9 @@ export class AuthService {
     this.logger.log(`Access Token provided: ${accessToken ? 'yes' : 'no'}`);
     if (accessToken) {
       this.logger.log(`Access Token length: ${accessToken.length}`);
-      this.logger.log(`Access Token preview: ${accessToken.substring(0, 20)}...${accessToken.substring(accessToken.length - 10)}`);
+      this.logger.log(
+        `Access Token preview: ${accessToken.substring(0, 20)}...${accessToken.substring(accessToken.length - 10)}`,
+      );
     }
 
     try {
@@ -134,11 +139,13 @@ export class AuthService {
         scope: 'base.profile',
       };
 
-      this.logger.log(`Request body: ${JSON.stringify({
-        client_id: requestBody.client_id,
-        access_token: `${accessToken.substring(0, 20)}...`,
-        scope: requestBody.scope
-      })}`);
+      this.logger.log(
+        `Request body: ${JSON.stringify({
+          client_id: requestBody.client_id,
+          access_token: `${accessToken.substring(0, 20)}...`,
+          scope: requestBody.scope,
+        })}`,
+      );
 
       const response = await fetch(userInfoUrl, {
         method: 'POST',
@@ -148,14 +155,22 @@ export class AuthService {
         body: JSON.stringify(requestBody),
       });
 
-      this.logger.log(`Response status: ${response.status} ${response.statusText}`);
-      this.logger.log(`Response headers: ${JSON.stringify(Object.fromEntries(response.headers))}`);
+      this.logger.log(
+        `Response status: ${response.status} ${response.statusText}`,
+      );
+      this.logger.log(
+        `Response headers: ${JSON.stringify(Object.fromEntries(response.headers))}`,
+      );
 
       if (!response.ok) {
         const errorText = await response.text();
-        this.logger.error(`Failed to get user info. Status: ${response.status}`);
+        this.logger.error(
+          `Failed to get user info. Status: ${response.status}`,
+        );
         this.logger.error(`Error response body: ${errorText}`);
-        throw new UnauthorizedException(`Failed to get user info from OAuth provider: ${response.status} - ${errorText}`);
+        throw new UnauthorizedException(
+          `Failed to get user info from OAuth provider: ${response.status} - ${errorText}`,
+        );
       }
 
       const userInfo = await response.json();
@@ -171,7 +186,9 @@ export class AuthService {
       if (error?.stack) {
         this.logger.error(`Error stack: ${error.stack}`);
       }
-      throw new UnauthorizedException('Failed to get user info from OAuth provider');
+      throw new UnauthorizedException(
+        'Failed to get user info from OAuth provider',
+      );
     }
   }
 
@@ -187,7 +204,9 @@ export class AuthService {
 
     // 检查必要字段是否存在
     if (!userInfo.employeeNumber || !userInfo.email) {
-      this.logger.error('OAuth user info missing required fields: employeeNumber or email');
+      this.logger.error(
+        'OAuth user info missing required fields: employeeNumber or email',
+      );
       throw new BadRequestException('OAuth用户信息不完整，无法完成登录');
     }
 
@@ -195,11 +214,17 @@ export class AuthService {
     // 使用employeeNumber作为唯一标识
     const oauthId = userInfo.employeeNumber;
     // 字段映射：displayNameCn -> username, email -> email, employeeNumber -> id
-    const username = userInfo.displayNameCn || userInfo.username || userInfo.preferred_username || userInfo.name;
+    const username =
+      userInfo.displayNameCn ||
+      userInfo.username ||
+      userInfo.preferred_username ||
+      userInfo.name;
     const email = userInfo.email;
 
     this.logger.log(`OAuth Provider: ${oauthProvider}, OAuth ID: ${oauthId}`);
-    this.logger.log(`Field mapping: displayNameCn=${userInfo.displayNameCn} -> username=${username}, email=${email}, employeeNumber=${userInfo.employeeNumber} -> id=${oauthId}`);
+    this.logger.log(
+      `Field mapping: displayNameCn=${userInfo.displayNameCn} -> username=${username}, email=${email}, employeeNumber=${userInfo.employeeNumber} -> id=${oauthId}`,
+    );
 
     // 根据id查找用户
     this.logger.log('Searching for existing user by id (employeeNumber)...');
@@ -220,20 +245,27 @@ export class AuthService {
           id: oauthId, // employeeNumber映射到id
           username: username, // displayNameCn映射到username
           email: email, // email映射到email
-          displayName: userInfo.name || userInfo.display_name || userInfo.nickname,
+          displayName:
+            userInfo.name || userInfo.display_name || userInfo.nickname,
           oauthProvider,
           oauthId,
           accessToken: this.encryptionUtil.encrypt(accessToken),
-          refreshToken: refreshToken ? this.encryptionUtil.encrypt(refreshToken) : null,
+          refreshToken: refreshToken
+            ? this.encryptionUtil.encrypt(refreshToken)
+            : null,
           avatar: userInfo.picture || userInfo.avatar,
           department: userInfo.department || userInfo.org,
           role: 'DEVELOPER',
           password: null, // OAuth用户初始无密码
         },
       });
-      this.logger.log(`New OAuth user created: ${user.id}, username: ${user.username}, email: ${user.email}`);
+      this.logger.log(
+        `New OAuth user created: ${user.id}, username: ${user.username}, email: ${user.email}`,
+      );
     } else {
-      this.logger.log(`Existing user found (ID: ${user.id}), updating tokens and info...`);
+      this.logger.log(
+        `Existing user found (ID: ${user.id}), updating tokens and info...`,
+      );
       // 更新token和用户信息
       user = await this.prisma.user.update({
         where: { id: user.id },
@@ -241,18 +273,25 @@ export class AuthService {
           username: username, // 更新username为最新的displayNameCn
           email: email, // 更新email
           accessToken: this.encryptionUtil.encrypt(accessToken),
-          refreshToken: refreshToken ? this.encryptionUtil.encrypt(refreshToken) : null,
-          displayName: userInfo.name || userInfo.display_name || userInfo.nickname,
+          refreshToken: refreshToken
+            ? this.encryptionUtil.encrypt(refreshToken)
+            : null,
+          displayName:
+            userInfo.name || userInfo.display_name || userInfo.nickname,
           avatar: userInfo.picture || userInfo.avatar,
           department: userInfo.department || userInfo.org,
           // 不修改password，保留原有密码
         },
       });
-      this.logger.log(`User updated: ${user.id}, username: ${user.username}, email: ${user.email}`);
+      this.logger.log(
+        `User updated: ${user.id}, username: ${user.username}, email: ${user.email}`,
+      );
     }
 
     const { password, accessToken: at, refreshToken: rt, ...result } = user;
-    this.logger.log(`Returning user: ${result.id}, username: ${result.username}, email: ${result.email}`);
+    this.logger.log(
+      `Returning user: ${result.id}, username: ${result.username}, email: ${result.email}`,
+    );
     this.logger.log('=== End of findOrCreateOAuthUser ===');
     return result;
   }
@@ -312,13 +351,18 @@ export class AuthService {
       if (!oldPassword) {
         throw new BadRequestException('请输入原密码');
       }
-      const isOldPasswordValid = await bcrypt.compare(oldPassword, user.password);
+      const isOldPasswordValid = await bcrypt.compare(
+        oldPassword,
+        user.password,
+      );
       if (!isOldPasswordValid) {
         throw new UnauthorizedException('原密码错误');
       }
     } else {
       // 用户没有密码（OAuth用户首次设置密码），不需要验证原密码
-      this.logger.log(`User ${userId} is setting password for the first time (OAuth user)`);
+      this.logger.log(
+        `User ${userId} is setting password for the first time (OAuth user)`,
+      );
     }
 
     // 验证新密码长度
@@ -337,7 +381,9 @@ export class AuthService {
       },
     });
 
-    this.logger.log(`Password ${user.password ? 'changed' : 'set'} successfully for user: ${userId}`);
+    this.logger.log(
+      `Password ${user.password ? 'changed' : 'set'} successfully for user: ${userId}`,
+    );
 
     const { password, accessToken, refreshToken, ...result } = updatedUser;
     return {
@@ -369,7 +415,9 @@ export class AuthService {
       try {
         const revokeUrl = this.configService.get<string>('OAUTH_REVOKE_URL');
         const clientId = this.configService.get<string>('OAUTH_CLIENT_ID');
-        const clientSecret = this.configService.get<string>('OAUTH_CLIENT_SECRET');
+        const clientSecret = this.configService.get<string>(
+          'OAUTH_CLIENT_SECRET',
+        );
 
         if (revokeUrl) {
           // 解密 token
@@ -385,7 +433,9 @@ export class AuthService {
           });
 
           if (!response.ok) {
-            this.logger.error(`Failed to revoke OAuth token. Status: ${response.status}`);
+            this.logger.error(
+              `Failed to revoke OAuth token. Status: ${response.status}`,
+            );
             const errorText = await response.text();
             this.logger.error(`Error response: ${errorText}`);
           } else {

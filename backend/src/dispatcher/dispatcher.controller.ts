@@ -31,18 +31,21 @@ export class DispatcherController {
 
   // 提交任务
   @Post('run/task')
-  submitTask(@Body() taskData: {
-    device_id: string;
-    device_sn: string;
-    device_ip: string;
-    test_cases: string[];
-    test_type: string;
-    is_remote: boolean;
-    flash_options?: {
-      enable_flash: boolean;
-      image_url: string;
-    };
-  }) {
+  submitTask(
+    @Body()
+    taskData: {
+      device_id: string;
+      device_sn: string;
+      device_ip: string;
+      test_cases: string[];
+      test_type: string;
+      is_remote: boolean;
+      flash_options?: {
+        enable_flash: boolean;
+        image_url: string;
+      };
+    },
+  ) {
     return this.dispatcherService.submitTask(taskData);
   }
 

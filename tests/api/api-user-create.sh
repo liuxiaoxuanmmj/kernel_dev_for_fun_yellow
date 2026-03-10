@@ -8,8 +8,8 @@ print_test_info
 
 API_BASE_URL="http://localhost:3000/api"
 TEST_USER_ID="test_create_user_$(date +%s)"
-TEST_USERNAME="testcreateuser"
-TEST_EMAIL="testcreate@example.com"
+TEST_USERNAME="testcreateuser_$(date +%s)"
+TEST_EMAIL="testcreate_$(date +%s)@example.com"
 TEST_PASSWORD="create_password_123"
 TEST_ROLE="TESTER"
 
@@ -68,15 +68,8 @@ else
   exit 1
 fi
 
-print_step 5 "清理测试数据"
-DELETE_RESPONSE=$(api_request_with_status "DELETE" "/users/${TEST_USER_ID}" "$TOKEN")
-HTTP_CODE=$(extract_http_code "$DELETE_RESPONSE")
-
-if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "204" ]; then
-  print_success "测试数据清理成功"
-else
-  print_failure "测试数据清理失败，HTTP状态码: $HTTP_CODE"
-fi
+print_step 5 "测试完成"
+print_success "用户新增测试完成，测试数据保留"
 
 print_test_passed "用户新增测试"
 

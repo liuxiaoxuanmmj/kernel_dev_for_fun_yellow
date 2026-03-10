@@ -52,7 +52,9 @@ export class ProjectsService {
 
     // 验证负责人工号是否存在
     if (data.ownerId) {
-      const user = await this.prisma.user.findUnique({ where: { id: data.ownerId } });
+      const user = await this.prisma.user.findUnique({
+        where: { id: data.ownerId },
+      });
       if (!user) {
         throw new NotFoundException('User not found');
       }
