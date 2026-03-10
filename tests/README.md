@@ -36,11 +36,22 @@ tests/
 
 ## 测试用户信息
 
-系统提供了一个测试用户用于登录和测试：
+系统提供了多个测试用户用于登录和测试：
 
+### ADMINISTRATOR用户
 - 用户名: `testuser`
 - 密码: `test123456`
 - 角色: `ADMINISTRATOR`
+
+### XM用户
+- 用户名: `xmuser`
+- 密码: `test123456`
+- 角色: `XM`
+
+### DEVELOPER用户
+- 用户名: `developuser`
+- 密码: `test123456`
+- 角色: `DEVELOPER`
 
 ## 测试用例分类
 
@@ -174,6 +185,56 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 编辑用户成功（传空密码）
 - 编辑用户成功（传有效密码）
 - 新密码登录成功
+- 测试数据清理成功
+
+#### XM团队管理功能测试 (api/api-xmteam.sh)
+
+**测试内容：**
+- ADMINISTRATOR用户登录
+- DEVELOPER用户登录验证
+- 创建XM角色测试用户
+- XM用户登录
+- 创建XM团队（ADMINISTRATOR权限）
+- 验证新增团队默认active=true
+- 创建XM团队（XM权限，指定自己为领导人）
+- 创建XM团队（名称重复校验）
+- 查询XM团队列表（全部）
+- 查询XM团队列表（仅有效）
+- 查询单个XM团队
+- 查询XM用户列表
+- 更新XM团队（XM权限，只能更新自己领导的团队）
+- 更新XM团队（XM权限，尝试更新不属于自己的团队）
+- 删除XM团队（XM权限，尝试删除不属于自己的团队）
+- 删除XM团队（ADMINISTRATOR权限，软删除团队）
+- 验证团队已被软删除（active=false）
+- DEVELOPER用户无权限创建XM团队
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/api-xmteam.sh
+```
+
+**预期结果：**
+- ADMINISTRATOR登录成功
+- DEVELOPER登录成功
+- XM用户创建成功
+- XM用户登录成功
+- ADMINISTRATOR创建XM团队成功
+- 新增团队默认active=true
+- XM创建XM团队成功
+- 名称重复校验成功（返回409）
+- 查询XM团队列表（全部）成功
+- 查询XM团队列表（仅有效）成功
+- 查询单个XM团队成功
+- 查询XM用户列表成功
+- XM更新自己领导的团队成功
+- 权限校验成功（XM无法更新不属于自己的团队，返回403）
+- 权限校验成功（XM无法删除不属于自己的团队，返回403）
+- ADMINISTRATOR删除XM团队成功（软删除）
+- 团队已被软删除（active=false）
+- DEVELOPER无权限创建XM团队（返回403）
 - 测试数据清理成功
 
 #### API项目MR数量和详情测试 (api/api-project-mr-count.sh)
@@ -631,3 +692,4 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v2.2** (2026-03-05): 新增任务下发模块前端测试用例（8个）
 - **v2.3** (2026-03-05): 新增Playwright前端UI测试用例（13个）
 - **v2.4** (2026-03-06): 扩展Playwright前端UI测试用例，新增任务列表和任务详情页面测试，总计66个测试用例
+- **v2.5** (2026-03-10): 新增XM团队管理功能测试用例，包含权限校验、CRUD操作等19个测试步骤，新增DEVELOPER用户登录测试

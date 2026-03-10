@@ -14,6 +14,7 @@ import { ReviewsModule } from './reviews/reviews.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
 import { BuildsModule } from './builds/builds.module.js';
 import { TestsModule } from './tests/tests.module.js';
+import { XmTeamModule } from './xmteam/xmteam.module.js';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { TestsModule } from './tests/tests.module.js';
     ApprovalsModule,
     BuildsModule,
     TestsModule,
+    XmTeamModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -16,6 +16,7 @@ import TestsPage from './pages/Tests'
 import TaskDispatchPage from './pages/TaskDispatch'
 import TaskDetailPage from './pages/TaskDetail'
 import TaskListPage from './pages/TaskList'
+import XMTeamPage from './pages/XMTeam'
 
 function App() {
   return (
@@ -39,6 +40,7 @@ function App() {
               <Route path="task-dispatch" element={<TaskDispatchPage />} />
               <Route path="tasks" element={<TaskListPage />} />
               <Route path="task-detail/:taskId" element={<TaskDetailPage />} />
+              <Route path="xmteam" element={<XMTeamPage />} />
             </Route>
           </Routes>
         </BrowserRouter>
