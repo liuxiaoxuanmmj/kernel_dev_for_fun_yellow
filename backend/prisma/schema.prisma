@@ -216,12 +216,30 @@ model User {
   ReviewRecord      ReviewRecord[]  // 关联的评审结果列表
   TestResult        TestResult[]    // 关联的测试结果列表
   managedBranches   ReviewBranch[]  // 关联的分支PM Owner管理的分支列表
+  xmTeams           XMTeam[]        // 关联的XM团队列表（作为领导人）
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
   @@index([role])       // 按角色索引，用于快速查询特定角色的用户
   @@index([username])   // 按用户名索引，用于快速查询特定用户
   @@index([oauthProvider, oauthId]) // OAuth联合索引
+}
+
+// XM团队表 - 存储XM团队信息
+model XMTeam {
+  id          BigInt    @id @default(autoincrement()) // XM团队ID，自增主键
+  name        String    @unique // XM团队名称，唯一约束
+  xmId        String?   // XM团队领导人ID（外键关联User）
+  active      Boolean   @default(true) // 是否有效，默认true
+  description String?   // 团队描述，可选
+  
+  // 关联关系
+  xm          User?     @relation(fields: [xmId], references: [id], onDelete: SetNull) // 关联XM团队领导人
+  
+  // 索引定义
+  @@index([xmId])    // 按XM领导人ID索引，用于快速查询特定领导人管理的团队
+  @@index([active])  // 按active状态索引，用于快速筛选有效/无效团队
+  @@index([name])    // 按团队名称索引，用于快速查询特定名称的团队
 }
 
 // MR类型枚举

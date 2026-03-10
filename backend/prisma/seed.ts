@@ -125,7 +125,92 @@ async function main() {
   console.log('   密码: test123456');
   console.log('   角色: ADMINISTRATOR');
 
-  // 2. 创建项目数据 (50条)
+  // 2. 创建XM角色用户和XM团队数据
+  console.log('📝 生成XM用户和团队数据...');
+  
+  // 2.1 生成5个XM角色用户
+  const xmUsers: User[] = [];
+  for (let i = 0; i < 5; i++) {
+    const userId = generateUserId(50 + i);
+    const xmUser = await prisma.user.upsert({
+      where: { id: userId },
+      update: {},
+      create: {
+        id: userId,
+        username: randomChineseName(),
+        password: `password_${generateRandomString(10)}`,
+        email: `xmuser${i + 1}@example.com`,
+        role: Role.XM,
+      },
+    });
+    xmUsers.push(xmUser);
+  }
+  
+  // 2.2 生成1个可登录的XM用户
+  const hashedPasswordForXM = await bcrypt.hash('test123456', 12);
+  const loginXMUser = await prisma.user.upsert({
+    where: { id: 'XMUSER001' },
+    update: {
+      password: hashedPasswordForXM,
+    },
+    create: {
+      id: 'XMUSER001',
+      username: 'xmuser',
+      password: hashedPasswordForXM,
+      email: 'xmuser@example.com',
+      role: Role.XM,
+    },
+  });
+  xmUsers.push(loginXMUser);
+  
+  console.log(`✓ 已生成 ${xmUsers.length} 个XM角色用户`);
+  console.log('📋 可登录XM用户信息：');
+  console.log('   用户名: xmuser');
+  console.log('   密码: test123456');
+  console.log('   角色: XM');
+  
+  // 2.4 生成1个可登录的DEVELOPER用户
+  const hashedPasswordForDeveloper = await bcrypt.hash('test123456', 12);
+  const developerUser = await prisma.user.upsert({
+    where: { id: 'DEVELOPER001' },
+    update: {
+      password: hashedPasswordForDeveloper,
+    },
+    create: {
+      id: 'DEVELOPER001',
+      username: 'developuser',
+      password: hashedPasswordForDeveloper,
+      email: 'developer@example.com',
+      role: Role.DEVELOPER,
+    },
+  });
+  
+  console.log('✓ 已生成可登录DEVELOPER用户');
+  console.log('📋 可登录DEVELOPER用户信息：');
+  console.log('   用户名: developuser');
+  console.log('   密码: test123456');
+  console.log('   角色: DEVELOPER');
+  
+  // 2.3 生成3个XM团队
+  const xmTeams: any[] = [];
+  const teamNames = ['北京XM团队', '上海XM团队', '深圳XM团队'];
+  
+  for (let i = 0; i < 3; i++) {
+    const xmTeam = await prisma.xMTeam.create({
+      data: {
+        name: teamNames[i],
+        xmId: xmUsers[i].id,
+        active: true,
+        description: `${teamNames[i]}的描述信息`,
+      },
+    });
+    xmTeams.push(xmTeam);
+  }
+  
+  console.log(`✓ 已生成 ${xmTeams.length} 个XM团队`);
+  console.log(`✓ 其中3个XM用户已分配为团队领导人，2个XM用户未分配`);
+
+  // 3. 创建项目数据 (50条)
   console.log('📝 生成项目数据...');
   const projects: Project[] = [];
   const projectNames = [
@@ -453,6 +538,9 @@ async function main() {
   console.log('');
   console.log('数据统计：');
   console.log(`  - 用户: ${users.length} 条`);
+  console.log(`  - XM用户: ${xmUsers.length} 条`);
+  console.log(`  - DEVELOPER用户: 1 条`);
+  console.log(`  - XM团队: ${xmTeams.length} 条`);
   console.log(`  - 项目: ${projects.length} 条`);
   console.log(`  - 项目成员关系: ${projectMemberCount} 条`);
   console.log(`  - 分支: ${branches.length} 条`);
@@ -463,7 +551,7 @@ async function main() {
   console.log(`  - 测试结果: ${testResults.length} 条`);
   console.log(`  - 审计日志: ${auditLogs.length} 条`);
   console.log('');
-  console.log('总计:', users.length + projects.length + projectMemberCount + branches.length + 
+  console.log('总计:', users.length + xmUsers.length + 1 + xmTeams.length + projects.length + projectMemberCount + branches.length + 
               mrRecords.length + reviewRecords.length + approvalRecords.length + 
               buildTasks.length + testResults.length + auditLogs.length, '条数据');
   console.log('');

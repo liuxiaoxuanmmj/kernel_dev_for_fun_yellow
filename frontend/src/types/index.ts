@@ -155,3 +155,28 @@ export interface DashboardStats {
   buildingCount: number
   testingCount: number
 }
+
+export interface XMTeam {
+  id: string
+  name: string
+  xmId?: string
+  xm?: {
+    id: string
+    username: string
+    displayName?: string
+    email?: string
+  }
+  active: boolean
+  description?: string
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface XMUser {
+  id: string
+  username: string
+  displayName?: string
+  email?: string
+  department?: string
+  teams?: XMTeam[]
+}
