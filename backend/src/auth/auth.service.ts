@@ -22,19 +22,15 @@ export class AuthService {
   ) {}
 
   async validateUser(identifier: string, password: string): Promise<any> {
-    // 判断输入类型：email、username或id
+    // 判断输入类型：email或id（工号）
+    // 注意：不允许使用username登录，避免重名问题
     let whereClause: any;
     if (identifier.includes('@')) {
       // email是主键，直接查询
       whereClause = { email: identifier };
     } else {
-      // 尝试通过username或id查找
-      whereClause = {
-        OR: [
-          { username: identifier },
-          { id: identifier }
-        ]
-      };
+      // 只通过id（工号）查找，不再支持username
+      whereClause = { id: identifier };
     }
 
     const user = await this.prisma.user.findFirst({
