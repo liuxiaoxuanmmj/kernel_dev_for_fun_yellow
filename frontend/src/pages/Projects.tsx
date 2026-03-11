@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge, Avatar, Empty } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, ProjectOutlined, UserOutlined, TeamOutlined, FileTextOutlined, ThunderboltOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, SearchOutlined, ReloadOutlined, ExportOutlined, FilterOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, DeleteOutlined, ProjectOutlined, UserOutlined, TeamOutlined, FileTextOutlined, ThunderboltOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, SearchOutlined, ReloadOutlined, ExportOutlined, FilterOutlined, DownOutlined, RightOutlined } from '@ant-design/icons'
 import { projectsService } from '../services/projects.service'
 import { mrService } from '../services/mr.service'
 import type { Project, MR, User } from '../types'
@@ -385,19 +385,17 @@ function ProjectsPage() {
       title: 'MR数量',
       dataIndex: 'mrCount',
       key: 'mrCount',
-      width: 120,
+      width: 100,
       align: 'center' as const,
       render: (count: number, record: Project) => {
-        const mrs = projectMRs[record.id] || []
+        const isExpanded = expandedRowKeys.includes(record.id) && expandedType[record.id] === 'mr'
         return (
           <div 
-            className="expandable-cell"
+            className="expandable-cell-apple"
             onClick={() => handleExpandClick(record.id, 'mr')}
           >
-            <Badge count={count} showZero color="#2563eb" />
-            <span className="expand-hint">
-              {expandedRowKeys.includes(record.id) && expandedType[record.id] === 'mr' ? '收起' : '详情'}
-            </span>
+            <span className="expandable-count">{count}</span>
+            <span className="expandable-arrow">{isExpanded ? '▾' : '▸'}</span>
           </div>
         )
       }
@@ -406,37 +404,37 @@ function ProjectsPage() {
       title: '成员数',
       dataIndex: 'memberCount',
       key: 'memberCount',
-      width: 120,
+      width: 100,
       align: 'center' as const,
-      render: (count: number, record: Project) => (
-        <div 
-          className="expandable-cell"
-          onClick={() => handleExpandClick(record.id, 'member')}
-        >
-          <Badge count={count} showZero color="#f59e0b" />
-          <span className="expand-hint">
-            {expandedRowKeys.includes(record.id) && expandedType[record.id] === 'member' ? '收起' : '详情'}
-          </span>
-        </div>
-      )
+      render: (count: number, record: Project) => {
+        const isExpanded = expandedRowKeys.includes(record.id) && expandedType[record.id] === 'member'
+        return (
+          <div 
+            className="expandable-cell-apple"
+            onClick={() => handleExpandClick(record.id, 'member')}
+          >
+            <span className="expandable-count">{count}</span>
+            <span className="expandable-arrow">{isExpanded ? '▾' : '▸'}</span>
+          </div>
+        )
+      }
     },
     {
       title: '待评审',
       key: 'pendingReviews',
-      width: 120,
+      width: 100,
       align: 'center' as const,
       render: (_: any, record: Project) => {
         const mrs = projectMRs[record.id] || []
         const pendingCount = mrs.filter(mr => mr.reviewStatus === 'PENDING').length
+        const isExpanded = expandedRowKeys.includes(record.id) && expandedType[record.id] === 'pending'
         return (
           <div 
-            className="expandable-cell"
+            className="expandable-cell-apple"
             onClick={() => handleExpandClick(record.id, 'pending')}
           >
-            <Badge count={pendingCount} showZero color="#ef4444" />
-            <span className="expand-hint">
-              {expandedRowKeys.includes(record.id) && expandedType[record.id] === 'pending' ? '收起' : '详情'}
-            </span>
+            <span className="expandable-count">{pendingCount}</span>
+            <span className="expandable-arrow">{isExpanded ? '▾' : '▸'}</span>
           </div>
         )
       }
@@ -457,7 +455,6 @@ function ProjectsPage() {
       title: '操作',
       key: 'action',
       width: 150,
-      fixed: 'right' as const,
       render: (_: any, record: Project) => (
         <Space size="small">
           <Button 
@@ -596,35 +593,45 @@ function ProjectsPage() {
         </div>
         <div className="filter-row">
           <div className="filter-item">
-            <Input
-              placeholder="搜索项目名称或描述"
-              prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              allowClear
-            />
+            <div className="filter-input-wrapper">
+              <SearchOutlined className="filter-input-icon" />
+              <input
+                type="text"
+                className="filter-input"
+                placeholder="搜索项目名称或描述"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+              />
+              {searchText && (
+                <button className="filter-input-clear" onClick={() => setSearchText('')}>
+                  ×
+                </button>
+              )}
+            </div>
           </div>
           <div className="filter-item">
-            <Input
-              placeholder="筛选负责人"
-              prefix={<UserOutlined style={{ color: '#94a3b8' }} />}
-              value={filterOwner}
-              onChange={(e) => setFilterOwner(e.target.value)}
-              allowClear
-            />
+            <div className="filter-input-wrapper">
+              <UserOutlined className="filter-input-icon" />
+              <input
+                type="text"
+                className="filter-input"
+                placeholder="筛选负责人"
+                value={filterOwner}
+                onChange={(e) => setFilterOwner(e.target.value)}
+              />
+              {filterOwner && (
+                <button className="filter-input-clear" onClick={() => setFilterOwner('')}>
+                  ×
+                </button>
+              )}
+            </div>
           </div>
           {(searchText || filterOwner) && (
-            <div className="filter-item">
-              <Button 
-                icon={<ReloadOutlined />}
-                onClick={() => {
-                  setSearchText('')
-                  setFilterOwner('')
-                }}
-                style={{ width: '100%' }}
-              >
-                重置
-              </Button>
+            <div className="filter-item filter-item-reset">
+              <button className="filter-reset-btn" onClick={() => { setSearchText(''); setFilterOwner('') }}>
+                <ReloadOutlined />
+                <span>重置</span>
+              </button>
             </div>
           )}
         </div>
@@ -642,7 +649,6 @@ function ProjectsPage() {
             dataSource={filteredProjects}
             rowKey="id"
             loading={false}
-            scroll={{ x: 1300 }}
             pagination={{
               pageSize: 10,
               showSizeChanger: true,
