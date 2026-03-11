@@ -88,7 +88,7 @@ export class DispatcherService {
   ];
 
   private testcasePrefixes = [
-    { name: 'hm-test' },
+    { name: 'CIDA' },
     { name: 'hulk' },
     { name: 'long-run' },
     { name: 'micro-perf' },
@@ -101,7 +101,7 @@ export class DispatcherService {
   ];
 
   private testcaseSuites = {
-    'hm-test': [
+    'CIDA': [
       {
         name: 'system',
         cases: [
@@ -958,7 +958,7 @@ export class DispatcherService {
       task_id: 'task_1',
       device_id: 'device_1',
       test_cases: ['suite_1+Test Case 1', 'suite_1+Test Case 2'],
-      test_type: 'hm-test',
+      test_type: 'CIDA',
       status: 'completed',
       created_at: '2024-01-01T00:00:00Z',
       started_at: '2024-01-01T00:01:00Z',

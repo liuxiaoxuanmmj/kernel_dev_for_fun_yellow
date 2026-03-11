@@ -91,7 +91,7 @@ const testCasesService = {
    */
   getTestcasePrefixes: async (filter?: string): Promise<PrefixResponse> => {
     const params = filter ? { filter } : {};
-    const response = await api.get('/dispatcher/testcases/prefixes/', { params })
+    const response = await api.get('/dispatcher/prefixes-list/', { params })
     return response.data
   },
 
@@ -201,6 +201,18 @@ const testCasesService = {
 
   deleteCustomTestCase: async (id: number): Promise<void> => {
     await api.delete(`/dispatcher/testcases/${id}/`)
+  },
+
+  /**
+   * 从CIDA同步测试用例
+   * 
+   * @returns Promise<{ success: boolean; message: string; synced_count: number; created_count: number; updated_count: number }>
+   */
+  syncFromCIDA: async (): Promise<{ success: boolean; message: string; synced_count: number; created_count: number; updated_count: number }> => {
+    const response = await api.post('/dispatcher/cida/sync/', {}, {
+      timeout: 30000 // 设置30秒超时
+    })
+    return response.data
   }
 }
 

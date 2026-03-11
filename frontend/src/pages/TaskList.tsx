@@ -107,7 +107,7 @@ const TaskListPage = () => {
 
   const getTestTypeText = (testType: string) => {
     const testTypeMap: Record<string, string> = {
-      'hm-test': '底层功能测试',
+      'CIDA': '底层功能测试',
       'hulk': '数据一致性压测',
       'long-run': '底层长稳压测',
       'micro-perf': '微观性能测试',

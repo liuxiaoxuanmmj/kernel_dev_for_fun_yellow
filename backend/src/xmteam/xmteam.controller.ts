@@ -32,9 +32,12 @@ export class XmTeamController {
       ...query,
       page: query.page ? Number(query.page) : 1,
       pageSize: query.pageSize ? Number(query.pageSize) : 10,
-      active: query.active !== undefined ? 
-        (typeof query.active === 'boolean' ? query.active : query.active === 'true') : 
-        undefined,
+      active:
+        query.active !== undefined
+          ? typeof query.active === 'boolean'
+            ? query.active
+            : query.active === 'true'
+          : undefined,
     };
     return this.xmTeamService.findAll(processedQuery);
   }

@@ -21,8 +21,8 @@ else
     exit 1
 fi
 
-print_step 2 "获取hm-test前缀下的套件列表"
-response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/api/dispatcher/testcases/suites?prefix=hm-test" \
+print_step 2 "获取CIDA前缀下的套件列表"
+response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/api/dispatcher/testcases/suites?prefix=CIDA" \
     -H "Authorization: Bearer $token")
 
 http_code=$(extract_http_code "$response")

@@ -75,7 +75,7 @@ $tests = @(
     @{Name = "Get Local Devices"; Endpoint = "/api/dispatcher/devices/local"; Method = "POST"},
     @{Name = "Get Remote Devices"; Endpoint = "/api/dispatcher/forwarder"; Method = "GET"},
     @{Name = "Get Test Case Prefixes"; Endpoint = "/api/dispatcher/testcases/prefixes"; Method = "GET"},
-    @{Name = "Get Test Case Suites"; Endpoint = "/api/dispatcher/testcases/suites?prefix=hm-test"; Method = "GET"},
+    @{Name = "Get Test Case Suites"; Endpoint = "/api/dispatcher/testcases/suites?prefix=CIDA"; Method = "GET"},
     @{Name = "Get Tasks List"; Endpoint = "/api/dispatcher/tasks"; Method = "GET"}
 )
 

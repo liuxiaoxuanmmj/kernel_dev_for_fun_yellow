@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { ValidationPipe } from '@nestjs/common';
+import morgan from 'morgan';
 
 (BigInt.prototype as any).toJSON = function () {
   return this.toString();
@@ -38,6 +39,10 @@ async function bootstrap() {
   });
 
   app.setGlobalPrefix('api');
+
+  // 配置morgan中间件，输出访问日志
+  app.use(morgan('combined'));
+
   app.useGlobalFilters(new HttpExceptionFilter());
   app.useGlobalPipes(new ValidationPipe({
     whitelist: true,
