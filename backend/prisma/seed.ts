@@ -215,7 +215,106 @@ async function main() {
   }
   
   console.log(`✓ 已生成 ${xmTeams.length} 个XM团队`);
-  console.log(`✓ 其中3个XM用户已分配为团队领导人，2个XM用户未分配`);
+  console.log(`✓ 其中3个XM用户已分配为团队XM，2个XM用户未分配`);
+
+  // 2.5 生成12个PL用户
+  console.log('📝 生成PL用户数据...');
+  const plUsers: User[] = [];
+  for (let i = 0; i < 12; i++) {
+    const userId = generateUserId(55 + i);
+    const plUser = await prisma.user.upsert({
+      where: { id: userId },
+      update: {},
+      create: {
+        id: userId,
+        username: randomChineseName(),
+        password: `password_${generateRandomString(10)}`,
+        email: `pluser${i + 1}@example.com`,
+        role: Role.PL,
+      },
+    });
+    plUsers.push(plUser);
+  }
+  
+  // 生成1个可登录的PL用户
+  const hashedPasswordForPL = await bcrypt.hash('test123456', 12);
+  const loginPLUser = await prisma.user.upsert({
+    where: { id: 'PLUSER001' },
+    update: {
+      password: hashedPasswordForPL,
+    },
+    create: {
+      id: 'PLUSER001',
+      username: 'pluser',
+      password: hashedPasswordForPL,
+      email: 'pluser@example.com',
+      role: Role.PL,
+    },
+  });
+  plUsers.push(loginPLUser);
+  
+  console.log(`✓ 已生成 ${plUsers.length} 个PL角色用户`);
+  console.log('📋 可登录PL用户信息：');
+  console.log('   用户名: pluser');
+  console.log('   密码: test123456');
+  console.log('   角色: PL');
+  
+  // 2.6 生成12个SE用户
+  console.log('📝 生成SE用户数据...');
+  const seUsers: User[] = [];
+  for (let i = 0; i < 12; i++) {
+    const userId = generateUserId(67 + i);
+    const seUser = await prisma.user.upsert({
+      where: { id: userId },
+      update: {},
+      create: {
+        id: userId,
+        username: randomChineseName(),
+        password: `password_${generateRandomString(10)}`,
+        email: `seuser${i + 1}@example.com`,
+        role: Role.SE,
+      },
+    });
+    seUsers.push(seUser);
+  }
+  
+  console.log(`✓ 已生成 ${seUsers.length} 个SE角色用户`);
+  
+  // 2.7 生成9个责任组（每个XM团队下3个）
+  console.log('📝 生成责任组数据...');
+  const groups: any[] = [];
+  const groupConfigs = [
+    // 北京XM团队的责任组
+    { name: '北京性能组', xmteamIndex: 0, plIndex: 0, seIndex: 0, description: '北京XM团队性能优化责任组' },
+    { name: '北京维护组', xmteamIndex: 0, plIndex: 1, seIndex: 1, description: '北京XM团队维护责任组' },
+    { name: '北京架构组', xmteamIndex: 0, plIndex: 2, seIndex: 2, description: '北京XM团队架构责任组' },
+    // 上海XM团队的责任组
+    { name: '上海安全组', xmteamIndex: 1, plIndex: 3, seIndex: 3, description: '上海XM团队安全责任组' },
+    { name: '上海网络组', xmteamIndex: 1, plIndex: 4, seIndex: 4, description: '上海XM团队网络责任组' },
+    { name: '上海存储组', xmteamIndex: 1, plIndex: 5, seIndex: 5, description: '上海XM团队存储责任组' },
+    // 深圳XM团队的责任组
+    { name: '深圳性能组', xmteamIndex: 2, plIndex: 6, seIndex: 6, description: '深圳XM团队性能优化责任组' },
+    { name: '深圳架构组', xmteamIndex: 2, plIndex: 7, seIndex: 7, description: '深圳XM团队架构责任组' },
+    { name: '深圳网络组', xmteamIndex: 2, plIndex: 8, seIndex: 8, description: '深圳XM团队网络责任组' },
+  ];
+  
+  for (const config of groupConfigs) {
+    const group = await prisma.group.create({
+      data: {
+        name: config.name,
+        plId: plUsers[config.plIndex].email,
+        seId: seUsers[config.seIndex].email,
+        xmteamId: xmTeams[config.xmteamIndex].id,
+        active: true,
+        description: config.description,
+      },
+    });
+    groups.push(group);
+  }
+  
+  console.log(`✓ 已生成 ${groups.length} 个责任组`);
+  console.log(`✓ 其中9个PL用户已分配为责任组PL，3个PL用户未分配`);
+  console.log(`✓ 其中9个SE用户已分配为责任组SE，3个SE用户未分配`);
 
   // 3. 创建项目数据 (50条)
   console.log('📝 生成项目数据...');
@@ -547,8 +646,11 @@ async function main() {
   console.log('数据统计：');
   console.log(`  - 用户: ${users.length} 条`);
   console.log(`  - XM用户: ${xmUsers.length} 条`);
+  console.log(`  - PL用户: ${plUsers.length} 条`);
+  console.log(`  - SE用户: ${seUsers.length} 条`);
   console.log(`  - DEVELOPER用户: 1 条`);
   console.log(`  - XM团队: ${xmTeams.length} 条`);
+  console.log(`  - 责任组: ${groups.length} 条`);
   console.log(`  - 项目: ${projects.length} 条`);
   console.log(`  - 项目成员关系: ${projectMemberCount} 条`);
   console.log(`  - 分支: ${branches.length} 条`);
@@ -559,7 +661,7 @@ async function main() {
   console.log(`  - 测试结果: ${testResults.length} 条`);
   console.log(`  - 审计日志: ${auditLogs.length} 条`);
   console.log('');
-  console.log('总计:', users.length + xmUsers.length + 1 + xmTeams.length + projects.length + projectMemberCount + branches.length + 
+  console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length + 
               mrRecords.length + reviewRecords.length + approvalRecords.length + 
               buildTasks.length + testResults.length + auditLogs.length, '条数据');
   console.log('');

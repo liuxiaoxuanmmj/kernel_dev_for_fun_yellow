@@ -742,3 +742,69 @@
   position: relative;
   z-index: 1;
 }
+
+.sub-menu {
+  margin-left: 12px;
+  border-left: 2px solid;
+  padding-left: 8px;
+  animation: subMenuFadeIn 0.2s ease-out;
+}
+
+@keyframes subMenuFadeIn {
+  from {
+    opacity: 0;
+    max-height: 0;
+  }
+  to {
+    opacity: 1;
+    max-height: 200px;
+  }
+}
+
+.light .sub-menu {
+  border-color: rgba(102, 126, 234, 0.2);
+}
+
+.dark .sub-menu {
+  border-color: rgba(167, 139, 250, 0.2);
+}
+
+.sub-menu-item {
+  padding: 10px 16px;
+  margin: 2px 0;
+}
+
+.sub-menu-item .menu-label {
+  font-size: 13px;
+}
+
+.menu-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.3s ease-out;
+}
+
+.light .menu-arrow {
+  color: #64748b;
+}
+
+.dark .menu-arrow {
+  color: #94a3b8;
+}
+
+.light .menu-item.active .menu-arrow {
+  color: #667eea;
+}
+
+.dark .menu-item.active .menu-arrow {
+  color: #a78bfa;
+}
+
+.layout-sider.collapsed .sub-menu {
+  display: none;
+}
+
+.layout-sider.collapsed .menu-arrow {
+  display: none;
+}

@@ -193,7 +193,7 @@ function XMTeamPage() {
       )
     },
     {
-      title: '团队领导人',
+      title: '团队XM',
       dataIndex: 'xm',
       key: 'xm',
       width: 180,
@@ -280,7 +280,6 @@ function XMTeamPage() {
                 type="link"
                 icon={<DeleteOutlined />}
                 danger
-                className="action-btn delete-btn"
               >
                 删除
               </Button>
@@ -372,7 +371,7 @@ function XMTeamPage() {
             <UserOutlined />
           </div>
           <div className="stat-value">{stats.leaders}</div>
-          <div className="stat-label">团队领导</div>
+          <div className="stat-label">团队XM</div>
         </div>
       </div>
 
@@ -423,11 +422,11 @@ function XMTeamPage() {
             <Input placeholder="请输入团队名称" />
           </Form.Item>
           <Form.Item
-            label="团队领导人"
+            label="团队XM"
             name="xmId"
           >
             <Select
-              placeholder="请选择团队领导人"
+              placeholder="请选择团队XM"
               allowClear
               showSearch
               optionFilterProp="children"
@@ -489,7 +488,7 @@ function XMTeamPage() {
               <span className="detail-value">{viewingTeam.name}</span>
             </div>
             <div className="detail-item">
-              <span className="detail-label">团队领导人：</span>
+              <span className="detail-label">团队XM：</span>
               <span className="detail-value">
                 {viewingTeam.xm ? (viewingTeam.xm.displayName || viewingTeam.xm.username) : '-'}
               </span>

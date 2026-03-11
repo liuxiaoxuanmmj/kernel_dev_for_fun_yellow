@@ -13,6 +13,7 @@ function MainLayout() {
   const [darkMode, setDarkMode] = useState(false)
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [showUserProfile, setShowUserProfile] = useState(false)
+  const [expandedMenus, setExpandedMenus] = useState<string[]>([])
   const userMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -89,6 +90,25 @@ function MainLayout() {
     return path === '/' ? 'dashboard' : path.slice(1)
   }
 
+  const toggleMenuExpand = (key: string) => {
+    setExpandedMenus(prev => 
+      prev.includes(key) 
+        ? prev.filter(k => k !== key)
+        : [...prev, key]
+    )
+  }
+
+  const isMenuExpanded = (key: string) => {
+    return expandedMenus.includes(key)
+  }
+
+  const isChildActive = (item: any) => {
+    if (item.children) {
+      return item.children.some((child: any) => getCurrentKey() === child.key)
+    }
+    return false
+  }
+
   const menuItems = [
     {
       key: 'dashboard',
@@ -103,7 +123,7 @@ function MainLayout() {
       label: '仪表盘',
     },
     {
-      key: 'users',
+      key: 'organization',
       icon: (
         <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
@@ -112,19 +132,21 @@ function MainLayout() {
           <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
         </svg>
       ),
-      label: '用户管理',
-    },
-    {
-      key: 'xmteam',
-      icon: (
-        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-          <circle cx="9" cy="7" r="4"/>
-          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-        </svg>
-      ),
-      label: 'XM团队管理',
+      label: '组织管理',
+      children: [
+        {
+          key: 'users',
+          label: '用户管理',
+        },
+        {
+          key: 'xmteam',
+          label: 'XM团队管理',
+        },
+        {
+          key: 'group',
+          label: '责任组管理',
+        },
+      ],
     },
     {
       key: 'projects',
@@ -393,13 +415,44 @@ function MainLayout() {
         >
           <nav style={{ padding: '8px 0' }}>
             {menuItems.map(item => (
-              <div
-                key={item.key}
-                className={`menu-item ${getCurrentKey() === item.key ? 'active' : ''}`}
-                onClick={() => navigate(`/${item.key}`)}
-              >
-                {item.icon}
-                <span className="menu-label">{item.label}</span>
+              <div key={item.key}>
+                <div
+                  className={`menu-item ${getCurrentKey() === item.key || isChildActive(item) ? 'active' : ''}`}
+                  onClick={() => {
+                    if (item.children) {
+                      toggleMenuExpand(item.key)
+                    } else {
+                      navigate(`/${item.key}`)
+                    }
+                  }}
+                >
+                  {item.icon}
+                  <span className="menu-label">{item.label}</span>
+                  {item.children && (
+                    <span className="menu-arrow" style={{ 
+                      marginLeft: 'auto',
+                      transform: isMenuExpanded(item.key) ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 0.2s ease'
+                    }}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="12" height="12">
+                        <polyline points="6 9 12 15 18 9"/>
+                      </svg>
+                    </span>
+                  )}
+                </div>
+                {item.children && isMenuExpanded(item.key) && (
+                  <div className="sub-menu">
+                    {item.children.map((child: any) => (
+                      <div
+                        key={child.key}
+                        className={`menu-item sub-menu-item ${getCurrentKey() === child.key ? 'active' : ''}`}
+                        onClick={() => navigate(`/${child.key}`)}
+                      >
+                        <span className="menu-label">{child.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </nav>
