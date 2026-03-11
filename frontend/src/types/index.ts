@@ -26,6 +26,9 @@ export interface User {
   role: Role
   createdAt?: string
   updatedAt?: string
+  isPL?: boolean
+  isSE?: boolean
+  isMember?: boolean
 }
 
 export interface Project {
@@ -179,4 +182,51 @@ export interface XMUser {
   email?: string
   department?: string
   teams?: XMTeam[]
+}
+
+export interface PlUser {
+  id: string
+  username: string
+  displayName?: string
+  email?: string
+  groups?: Group[]
+}
+
+export interface SeUser {
+  id: string
+  username: string
+  displayName?: string
+  email?: string
+  groups?: Group[]
+}
+
+export interface Group {
+  id: string
+  name: string
+  plId?: string
+  pl?: {
+    id: string
+    username: string
+    displayName?: string
+    email?: string
+  }
+  seId?: string
+  se?: {
+    id: string
+    username: string
+    displayName?: string
+    email?: string
+  }
+  xmteamId?: string
+  xmteam?: {
+    id: string
+    name: string
+    xmId?: string
+  }
+  active: boolean
+  description?: string
+  memberCount?: number
+  members?: User[]
+  createdAt?: string
+  updatedAt?: string
 }

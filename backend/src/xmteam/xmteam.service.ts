@@ -147,7 +147,7 @@ export class XmTeamService {
       // ADMINISTRATOR can update all teams
     } else if (currentUser.role === 'XM') {
       if (team.xmId !== currentUser.userId) {
-        throw new ForbiddenException('XM只能更新自己领导的团队');
+        throw new ForbiddenException('XM只能更新自己率领的团队');
       }
     } else {
       throw new ForbiddenException('只有ADMINISTRATOR或XM角色可以更新XM团队');
@@ -221,7 +221,7 @@ export class XmTeamService {
       // ADMINISTRATOR can delete all teams
     } else if (currentUser.role === 'XM') {
       if (team.xmId !== currentUser.userId) {
-        throw new ForbiddenException('XM只能删除自己领导的团队');
+        throw new ForbiddenException('XM只能删除自己率领的团队');
       }
     } else {
       throw new ForbiddenException('只有ADMINISTRATOR或XM角色可以删除XM团队');

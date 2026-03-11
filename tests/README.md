@@ -161,6 +161,30 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 角色验证成功
 - 测试数据清理成功
 
+#### 责任组管理页面添加成员Tab页默认加载测试 (test_group_member_default_load.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取责任组列表
+- 测试搜索用户API - 空关键词(默认加载)
+- 测试搜索用户API - 带关键词
+- 测试搜索用户API - 分页功能
+- 测试获取责任组成员
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/test_group_member_default_load.sh
+```
+
+**预期结果：**
+- 登录成功
+- 获取责任组列表成功
+- 空关键词搜索返回所有用户(支持默认加载)
+- 带关键词搜索返回匹配用户
+- 分页功能正常
+- 获取责任组成员成功
+
 #### 前端用户编辑测试 (api/frontend-user-edit.sh)
 
 **测试内容：**
@@ -196,13 +220,13 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - XM用户登录
 - 创建XM团队（ADMINISTRATOR权限）
 - 验证新增团队默认active=true
-- 创建XM团队（XM权限，指定自己为领导人）
+- 创建XM团队（XM权限，指定自己为XM）
 - 创建XM团队（名称重复校验）
 - 查询XM团队列表（全部）
 - 查询XM团队列表（仅有效）
 - 查询单个XM团队
 - 查询XM用户列表
-- 更新XM团队（XM权限，只能更新自己领导的团队）
+- 更新XM团队（XM权限，只能更新自己率领的团队）
 - 更新XM团队（XM权限，尝试更新不属于自己的团队）
 - 删除XM团队（XM权限，尝试删除不属于自己的团队）
 - 删除XM团队（ADMINISTRATOR权限，软删除团队）
@@ -229,7 +253,7 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 查询XM团队列表（仅有效）成功
 - 查询单个XM团队成功
 - 查询XM用户列表成功
-- XM更新自己领导的团队成功
+- XM更新自己率领的团队成功
 - 权限校验成功（XM无法更新不属于自己的团队，返回403）
 - 权限校验成功（XM无法删除不属于自己的团队，返回403）
 - ADMINISTRATOR删除XM团队成功（软删除）
@@ -692,4 +716,5 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v2.2** (2026-03-05): 新增任务下发模块前端测试用例（8个）
 - **v2.3** (2026-03-05): 新增Playwright前端UI测试用例（13个）
 - **v2.4** (2026-03-06): 扩展Playwright前端UI测试用例，新增任务列表和任务详情页面测试，总计66个测试用例
-- **v2.5** (2026-03-10): 新增XM团队管理功能测试用例，包含权限校验、CRUD操作等19个测试步骤，新增DEVELOPER用户登录测试
+- **v2.5** (2026-03-10): 新增XM团队管理功能测试用例,包含权限校验、CRUD操作等19个测试步骤,新增DEVELOPER用户登录测试
+- **v2.6** (2026-03-11): 新增责任组管理页面添加成员Tab页默认加载测试用例,验证空关键词搜索、分页功能
