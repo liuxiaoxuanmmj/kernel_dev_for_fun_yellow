@@ -111,7 +111,7 @@ else
 fi
 
 echo ""
-print_step 7 "测试创建XM团队（XM权限，指定自己为领导人）..."
+print_step 7 "测试创建XM团队（XM权限，指定自己为XM）..."
 CREATE_XM_TEAM_RESPONSE=$(api_request_with_status "POST" "/api/xmteams" "$XM_TOKEN" \
   "{\"name\":\"${TEAM_NAME}_xm\",\"xmId\":\"$XM_TEST_USER_ID\",\"description\":\"由XM创建的测试团队\"}")
 

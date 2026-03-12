@@ -170,7 +170,7 @@ function MainLayout() {
       label: '分支管理',
     },
     {
-      key: 'mr',
+      key: 'review-management',
       icon: (
         <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -179,17 +179,21 @@ function MainLayout() {
           <line x1="16" y1="17" x2="8" y2="17"/>
         </svg>
       ),
-      label: '创建评审',
-    },
-    {
-      key: 'reviews',
-      icon: (
-        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-          <polyline points="22 4 12 14.01 9 11.01"/>
-        </svg>
-      ),
       label: '评审管理',
+      children: [
+        {
+          key: 'mr',
+          label: '创建评审',
+        },
+        {
+          key: 'mainbranch-reviews',
+          label: '主干评审',
+        },
+        {
+          key: 'commercial-reviews',
+          label: '商分评审',
+        },
+      ],
     },
     {
       key: 'approvals',

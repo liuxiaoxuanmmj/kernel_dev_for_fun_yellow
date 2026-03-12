@@ -45,3 +45,6 @@ coverage
 .backend.pid
 .frontend.pid
 logs/
+
+
+__pycache__/
