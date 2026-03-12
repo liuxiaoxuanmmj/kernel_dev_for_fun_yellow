@@ -416,6 +416,11 @@ async function main() {
   const mrRecords: MRRecord[] = [];
   const problemTypeOptions = ['2Cbeta', 'weekly必解', '主干', '其他'];
   
+  // 计算最近10天的时间范围
+  const endDate = new Date();
+  const startDate = new Date();
+  startDate.setDate(endDate.getDate() - 10);
+  
   for (let i = 0; i < 50; i++) {
     const project = projects[i % projects.length];
     const user = users[i % users.length];
@@ -437,6 +442,15 @@ async function main() {
     const mrTypeCount = Math.floor(Math.random() * 2) + 1;
     const selectedMrTypes = generateRandomArray(mrTypeOptions, 1, 2) as any[];
     
+    // 生成最近10天内的创建时间
+    const createdAt = generateRandomDate(startDate, endDate);
+    
+    // 生成计划评审时间，比创建时间晚，可以是未来的时间
+    const reviewDateStart = createdAt;
+    const reviewDateEnd = new Date();
+    reviewDateEnd.setDate(createdAt.getDate() + 30); // 最多晚30天
+    const plannedReviewDate = generateRandomDate(reviewDateStart, reviewDateEnd);
+    
     const mrRecord = await prisma.mRRecord.upsert({
       where: { id: i + 1 },
       update: {
@@ -448,6 +462,8 @@ async function main() {
         performanceImpact: Math.random() > 0.5 ? '无明显性能影响' : undefined,
         powerImpact: Math.random() > 0.5 ? '无明显功耗影响' : undefined,
         securityImpact: Math.random() > 0.5 ? '无明显安全影响' : undefined,
+        createdAt: createdAt,
+        plannedReviewDate: plannedReviewDate,
       },
       create: {
         arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
@@ -463,7 +479,8 @@ async function main() {
         performanceImpact: Math.random() > 0.5 ? '无明显性能影响' : undefined,
         powerImpact: Math.random() > 0.5 ? '无明显功耗影响' : undefined,
         securityImpact: Math.random() > 0.5 ? '无明显安全影响' : undefined,
-        plannedReviewDate: generateRandomDate(new Date(2024, 0, 1), new Date(2024, 11, 31)),
+        createdAt: createdAt,
+        plannedReviewDate: plannedReviewDate,
         reviewStatus: ReviewStatus.PENDING,
       },
     });
