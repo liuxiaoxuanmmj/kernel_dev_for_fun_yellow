@@ -1,16 +1,22 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Radio, Row, Col, Tooltip } from 'antd'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Row, Col } from 'antd'
 import { PlusOutlined, DeleteOutlined, EyeOutlined, EditOutlined, FilterOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { mrService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
 import { usersService } from '../services/users.service'
 import { branchesService } from '../services/branches.service'
-import type { MR, Project, BranchType, ProblemTypeOption, User, MRType, Branch } from '../types'
-import { BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
-import { formatDate, formatDateOnly, getStatusColor, formatBranchType, formatArOrDtsNumbers } from '../utils/formatters'
+import type { MR, Project, ProblemTypeOption, User, MRType, Branch } from '../types'
+import { REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
+import { formatDate, formatDateOnly, getStatusColor, formatArOrDtsNumbers } from '../utils/formatters'
 import './MR.css'
+
+// 其他MR URL项的接口
+interface OtherMrUrlItem {
+  branchId: string
+  url: string
+}
 
 function MRPage() {
   const { user } = useAuth()
@@ -36,6 +42,7 @@ function MRPage() {
   const [pageSize, setPageSize] = useState(10)
   const [form] = Form.useForm()
   const [impactFactors, setImpactFactors] = useState<string[]>([])
+  const [otherMrUrls, setOtherMrUrls] = useState<OtherMrUrlItem[]>([])
   const [darkMode, setDarkMode] = useState(false)
 
   const PROBLEM_TYPE_OPTIONS = [
@@ -158,6 +165,7 @@ function MRPage() {
   const handleAdd = () => {
     (form as any).resetFields()
     setImpactFactors([])
+    setOtherMrUrls([])
     setEditingMR(null)
     setModalVisible(true)
   }
@@ -169,12 +177,20 @@ function MRPage() {
 
   const handleEdit = (mr: MR) => {
     setEditingMR(mr);
+    
+    // 转换 otherMrUrls 为数组格式
+    const otherMrUrlsArray: OtherMrUrlItem[] = []
+    if (mr.otherMrUrls) {
+      for (const [branchId, url] of Object.entries(mr.otherMrUrls)) {
+        otherMrUrlsArray.push({ branchId, url })
+      }
+    }
+    
     (form as any).setFieldsValue({
       projectId: mr.projectId,
       arOrDtsNumbers: mr.arOrDtsNumbers?.join(', ') || '',
       description: mr.description,
       mrUrl: mr.mrUrl,
-      branchIds: mr.branchIds || [],
       mrTypes: mr.mrTypes || [],
       selfTestResult: mr.selfTestResult,
       problemType: mr.problemType,
@@ -187,6 +203,7 @@ function MRPage() {
       plannedReviewDate: mr.plannedReviewDate ? dayjs(mr.plannedReviewDate) : null,
     });
     setImpactFactors(mr.impactFactors || []);
+    setOtherMrUrls(otherMrUrlsArray);
     setEditVisible(true);
   }
 
@@ -204,11 +221,39 @@ function MRPage() {
   const handleSubmit = async (values: any) => {
     try {
       const formImpactFactors = values.impactFactors || []
+      
+      // 校验其他分支MR：如果添加了行，必须填写MR链接
+      for (let i = 0; i < otherMrUrls.length; i++) {
+        const item = otherMrUrls[i]
+        if (item.branchId && !item.url.trim()) {
+          message.error(`其他分支MR第${i + 1}行：请填写MR链接`)
+          return
+        }
+      }
+      
+      // 校验必须包含hmcc分支的MR链接
+      const hmccBranch = branches.find(b => b.name === 'hmcc')
+      if (hmccBranch) {
+        const hasHmccMr = otherMrUrls.some(item => item.branchId === hmccBranch.id && item.url.trim())
+        if (!hasHmccMr) {
+          message.error('必须填写hmcc分支的MR链接')
+          return
+        }
+      }
+      
+      // 转换 otherMrUrls 为对象格式 { [branchId]: url }
+      const otherMrUrlsObj: Record<string, string> = {}
+      for (const item of otherMrUrls) {
+        if (item.branchId && item.url) {
+          otherMrUrlsObj[item.branchId] = item.url
+        }
+      }
+      
       const submitData = {
         ...values,
         arOrDtsNumbers: values.arOrDtsNumbers?.split(',').map((s: string) => s.trim()).filter((s: string) => s) || [],
-        branchIds: values.branchIds || [],
         mrTypes: values.mrTypes || [],
+        otherMrUrls: otherMrUrlsObj,
         impactFactors: formImpactFactors,
         problemType: values.problemType === undefined ? null : values.problemType,
         plannedReviewDate: values.plannedReviewDate ? values.plannedReviewDate.toISOString() : null,
@@ -238,6 +283,38 @@ function MRPage() {
       const errorMessage = error.response?.data?.message || error.message || '操作失败'
       message.error(errorMessage)
     }
+  }
+
+  const handleAddOtherMrUrl = () => {
+    setOtherMrUrls([...otherMrUrls, { branchId: '', url: '' }])
+  }
+
+  const handleRemoveOtherMrUrl = (index: number) => {
+    const newUrls = [...otherMrUrls]
+    newUrls.splice(index, 1)
+    setOtherMrUrls(newUrls)
+  }
+
+  const handleOtherMrUrlBranchChange = (index: number, branchId: string) => {
+    const newUrls = [...otherMrUrls]
+    newUrls[index] = { ...newUrls[index], branchId }
+    setOtherMrUrls(newUrls)
+  }
+
+  const handleOtherMrUrlChange = (index: number, url: string) => {
+    const newUrls = [...otherMrUrls]
+    newUrls[index] = { ...newUrls[index], url }
+    setOtherMrUrls(newUrls)
+  }
+
+  // 获取可用于其他MR URL的分支（排除hione_dev）
+  const getAvailableBranchesForOtherMr = () => {
+    return branches.filter(b => b.status === 'ACTIVE' && b.name !== 'hione_dev')
+  }
+
+  // 获取已被其他MR URL使用的分支ID
+  const getUsedBranchIds = () => {
+    return otherMrUrls.map(item => item.branchId).filter(id => id)
   }
 
   const columns = [
@@ -333,7 +410,8 @@ function MRPage() {
     {
       title: '操作',
       key: 'action',
-      width: '8%',
+      width: 120,
+      fixed: 'right' as const,
       render: (_: any, record: MR) => (
         <Space size="small">
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
@@ -486,21 +564,20 @@ function MRPage() {
               showTotal: (total) => `共 ${total} 条`,
               onChange: handlePaginationChange,
             }}
-            scroll={{
-              x: '100%',
-              y: 600,
-            }}
+            scroll={{ x: 1400, y: 480 }}
           />
         )}
       </div>
 
+      {/* 新增评审弹窗 */}
       <Modal
         className="mr-modal"
-        title="新增评审"
         open={modalVisible}
         onCancel={() => setModalVisible(false)}
         footer={null}
         width={800}
+        maskClosable={false}
+        closable={true}
       >
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
           <Row gutter={16}>
@@ -522,19 +599,64 @@ function MRPage() {
           <Form.Item label="描述" name="description" rules={[{ required: true, message: '请输入描述' }]}>
             <Input.TextArea placeholder="请输入MR描述" rows={3} allowClear />
           </Form.Item>
-          <Form.Item label="MR URL" name="mrUrl" rules={[{ required: true, message: '请输入MR URL' }, { pattern: /change_id=/, message: '请填写带change_id的链接' }]}>
-            <Input placeholder="请输入带change_id的MR链接" allowClear />
+          <Form.Item 
+            label="hione_dev MR URL" 
+            name="mrUrl" 
+            rules={[
+              { required: true, message: '请输入hione_dev MR URL' }, 
+              { pattern: /change_id=/, message: '请填写带change_id的链接' }
+            ]}
+          >
+            <Input placeholder="请输入带change_id的hione_dev MR链接" allowClear />
           </Form.Item>
+          
+          {/* 其他MR URL */}
+          <Form.Item label={<span>其他分支MR <span style={{ color: '#ff4d4f' }}>*</span></span>}>
+            <Space direction="vertical" style={{ width: '100%' }}>
+              {otherMrUrls.map((item, index) => {
+                const usedBranchIds = getUsedBranchIds()
+                return (
+                  <div key={index} style={{ display: 'flex', gap: 8, width: '100%' }}>
+                    <Select
+                      value={item.branchId || undefined}
+                      onChange={(value) => handleOtherMrUrlBranchChange(index, value)}
+                      placeholder="选择分支"
+                      style={{ width: 180, flexShrink: 0 }}
+                      allowClear
+                    >
+                      {getAvailableBranchesForOtherMr().map(b => (
+                        <Select.Option 
+                          key={b.id} 
+                          value={b.id}
+                          disabled={usedBranchIds.includes(b.id) && b.id !== item.branchId}
+                        >
+                          {b.name}
+                        </Select.Option>
+                      ))}
+                    </Select>
+                    <Input
+                      value={item.url}
+                      onChange={(e) => handleOtherMrUrlChange(index, e.target.value)}
+                      placeholder="请输入对应所选分支的MR链接"
+                      style={{ flex: 1 }}
+                    />
+                    <Button
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
+                      style={{ flexShrink: 0 }}
+                      onClick={() => handleRemoveOtherMrUrl(index)}
+                    />
+                  </div>
+                )
+              })}
+              <Button type="dashed" onClick={handleAddOtherMrUrl} icon={<PlusOutlined />}>
+                添加其他分支MR
+              </Button>
+            </Space>
+          </Form.Item>
+          
           <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="选择分支" name="branchIds" rules={[{ required: true, message: '请选择分支' }]}>
-                <Select placeholder="请选择分支" mode="multiple" allowClear>
-                  {branches.filter(b => b.status === 'ACTIVE').map(b => (
-                    <Select.Option key={b.id} value={b.id}>{b.name}</Select.Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
             <Col span={12}>
               <Form.Item label="MR类型" name="mrTypes" rules={[{ required: true, message: '请选择MR类型' }]}>
                 <Select placeholder="请选择MR类型" mode="multiple" allowClear>
@@ -544,11 +666,6 @@ function MRPage() {
                 </Select>
               </Form.Item>
             </Col>
-          </Row>
-          <Form.Item label="自测结果" name="selfTestResult" rules={[{ required: true, message: '请输入自测结果' }]}>
-            <Input.TextArea placeholder="请输入自测结果" rows={2} allowClear />
-          </Form.Item>
-          <Row gutter={16}>
             <Col span={12}>
               <Form.Item label="问题类型" name="problemType">
                 <Select placeholder="请选择问题类型" allowClear>
@@ -559,6 +676,11 @@ function MRPage() {
                 </Select>
               </Form.Item>
             </Col>
+          </Row>
+          <Form.Item label="自测结果" name="selfTestResult" rules={[{ required: true, message: '请输入自测结果' }]}>
+            <Input.TextArea placeholder="请输入自测结果" rows={2} allowClear />
+          </Form.Item>
+          <Row gutter={16}>
             <Col span={12}>
               <Form.Item label="影响因素" name="impactFactors">
                 <Select 
@@ -571,6 +693,11 @@ function MRPage() {
                     <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
                   ))}
                 </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="计划评审日期" name="plannedReviewDate">
+                <DatePicker style={{ width: '100%' }} allowClear />
               </Form.Item>
             </Col>
           </Row>
@@ -599,9 +726,6 @@ function MRPage() {
               <Input.TextArea placeholder="请输入一致性影响" rows={2} allowClear />
             </Form.Item>
           )}
-          <Form.Item label="计划评审日期" name="plannedReviewDate">
-            <DatePicker style={{ width: '100%' }} allowClear />
-          </Form.Item>
           <Form.Item>
             <Button type="primary" htmlType="submit" block loading={loading}>
               创建
@@ -610,13 +734,15 @@ function MRPage() {
         </Form>
       </Modal>
 
+      {/* 编辑评审弹窗 */}
       <Modal
         className="mr-modal"
-        title="编辑评审"
         open={editVisible}
         onCancel={() => setEditVisible(false)}
         footer={null}
         width={800}
+        maskClosable={false}
+        closable={true}
       >
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
           <Row gutter={16}>
@@ -638,19 +764,64 @@ function MRPage() {
           <Form.Item label="描述" name="description" rules={[{ required: true, message: '请输入描述' }]}>
             <Input.TextArea placeholder="请输入MR描述" rows={3} allowClear />
           </Form.Item>
-          <Form.Item label="MR URL" name="mrUrl" rules={[{ required: true, message: '请输入MR URL' }, { pattern: /change_id=/, message: '请填写带change_id的链接' }]}>
-            <Input placeholder="请输入带change_id的MR链接" allowClear />
+          <Form.Item 
+            label="hione_dev MR URL" 
+            name="mrUrl" 
+            rules={[
+              { required: true, message: '请输入hione_dev MR URL' }, 
+              { pattern: /change_id=/, message: '请填写带change_id的链接' }
+            ]}
+          >
+            <Input placeholder="请输入带change_id的hione_dev MR链接" allowClear />
           </Form.Item>
+          
+          {/* 其他MR URL */}
+          <Form.Item label={<span>其他分支MR <span style={{ color: '#ff4d4f' }}>*</span></span>}>
+            <Space direction="vertical" style={{ width: '100%' }}>
+              {otherMrUrls.map((item, index) => {
+                const usedBranchIds = getUsedBranchIds()
+                return (
+                  <div key={index} style={{ display: 'flex', gap: 8, width: '100%' }}>
+                    <Select
+                      value={item.branchId || undefined}
+                      onChange={(value) => handleOtherMrUrlBranchChange(index, value)}
+                      placeholder="选择分支"
+                      style={{ width: 180, flexShrink: 0 }}
+                      allowClear
+                    >
+                      {getAvailableBranchesForOtherMr().map(b => (
+                        <Select.Option 
+                          key={b.id} 
+                          value={b.id}
+                          disabled={usedBranchIds.includes(b.id) && b.id !== item.branchId}
+                        >
+                          {b.name}
+                        </Select.Option>
+                      ))}
+                    </Select>
+                    <Input
+                      value={item.url}
+                      onChange={(e) => handleOtherMrUrlChange(index, e.target.value)}
+                      placeholder="请输入对应所选分支的MR链接"
+                      style={{ flex: 1 }}
+                    />
+                    <Button
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
+                      style={{ flexShrink: 0 }}
+                      onClick={() => handleRemoveOtherMrUrl(index)}
+                    />
+                  </div>
+                )
+              })}
+              <Button type="dashed" onClick={handleAddOtherMrUrl} icon={<PlusOutlined />}>
+                添加其他分支MR
+              </Button>
+            </Space>
+          </Form.Item>
+          
           <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="选择分支" name="branchIds" rules={[{ required: true, message: '请选择分支' }]}>
-                <Select placeholder="请选择分支" mode="multiple" allowClear>
-                  {branches.filter(b => b.status === 'ACTIVE').map(b => (
-                    <Select.Option key={b.id} value={b.id}>{b.name}</Select.Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
             <Col span={12}>
               <Form.Item label="MR类型" name="mrTypes" rules={[{ required: true, message: '请选择MR类型' }]}>
                 <Select placeholder="请选择MR类型" mode="multiple" allowClear>
@@ -660,11 +831,6 @@ function MRPage() {
                 </Select>
               </Form.Item>
             </Col>
-          </Row>
-          <Form.Item label="自测结果" name="selfTestResult" rules={[{ required: true, message: '请输入自测结果' }]}>
-            <Input.TextArea placeholder="请输入自测结果" rows={2} allowClear />
-          </Form.Item>
-          <Row gutter={16}>
             <Col span={12}>
               <Form.Item label="问题类型" name="problemType">
                 <Select placeholder="请选择问题类型" allowClear>
@@ -675,6 +841,11 @@ function MRPage() {
                 </Select>
               </Form.Item>
             </Col>
+          </Row>
+          <Form.Item label="自测结果" name="selfTestResult" rules={[{ required: true, message: '请输入自测结果' }]}>
+            <Input.TextArea placeholder="请输入自测结果" rows={2} allowClear />
+          </Form.Item>
+          <Row gutter={16}>
             <Col span={12}>
               <Form.Item label="影响因素" name="impactFactors">
                 <Select 
@@ -687,6 +858,11 @@ function MRPage() {
                     <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
                   ))}
                 </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="计划评审日期" name="plannedReviewDate">
+                <DatePicker style={{ width: '100%' }} allowClear />
               </Form.Item>
             </Col>
           </Row>
@@ -715,9 +891,6 @@ function MRPage() {
               <Input.TextArea placeholder="请输入一致性影响" rows={2} allowClear />
             </Form.Item>
           )}
-          <Form.Item label="计划评审日期" name="plannedReviewDate">
-            <DatePicker style={{ width: '100%' }} allowClear />
-          </Form.Item>
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item>
@@ -741,6 +914,7 @@ function MRPage() {
         </Form>
       </Modal>
 
+      {/* 详情弹窗 */}
       <Modal
         className="mr-modal"
         title="MR详情"
@@ -773,13 +947,31 @@ function MRPage() {
               <div className="mr-detail-value">{viewingMR.description}</div>
             </div>
             <div className="mr-detail-item">
-              <div className="mr-detail-label">MR URL</div>
+              <div className="mr-detail-label">hione_dev MR链接</div>
               <div className="mr-detail-value">
                 <a href={viewingMR.mrUrl} target="_blank" rel="noopener noreferrer" className="mr-detail-link">
                   {viewingMR.mrUrl}
                 </a>
               </div>
             </div>
+            {viewingMR.otherMrUrls && Object.keys(viewingMR.otherMrUrls).length > 0 && (
+              <div className="mr-detail-item">
+                <div className="mr-detail-label">其他分支MR</div>
+                <div className="mr-detail-value">
+                  {Object.entries(viewingMR.otherMrUrls).map(([branchId, url]) => {
+                    const branch = branches.find(b => b.id === branchId)
+                    return (
+                      <div key={branchId} style={{ marginBottom: 8 }}>
+                        <Tag color="blue">{branch?.name || branchId}</Tag>
+                        <a href={url} target="_blank" rel="noopener noreferrer" className="mr-detail-link" style={{ marginLeft: 8 }}>
+                          {url}
+                        </a>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
             <div className="mr-detail-item">
               <div className="mr-detail-label">分支</div>
               <div className="mr-detail-value">

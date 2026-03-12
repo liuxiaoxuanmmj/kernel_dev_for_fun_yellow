@@ -1,6 +1,6 @@
 export type Role = 'PL' | 'XM' | 'SE' | 'LOCAL_CHIEF_SE' | 'DEVELOPER' | 'TESTER' | 'CHIEF_ARCHITECT' | 'PRODUCT_PM' | 'ADMINISTRATOR'
 
-export type BranchType = 'HIONE_DEV' | 'HIONE_MAIN' | 'COMMERCIAL'
+export type BranchType = 'HIONE_DEV' | 'HIONE_MAIN' | 'COMMERCIAL' | 'INTERNAL'
 
 export type BranchStatus = 'ACTIVE' | 'INACTIVE'
 
@@ -64,6 +64,7 @@ export interface MR {
   project?: Project
   description: string
   mrUrl: string
+  otherMrUrls?: Record<string, string>
   branchIds: string[]
   selfTestResult: string
   problemType?: ProblemTypeOption

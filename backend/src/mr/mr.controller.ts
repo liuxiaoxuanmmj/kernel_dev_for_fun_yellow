@@ -26,7 +26,7 @@ export class MRController {
       projectId: string;
       description: string;
       mrUrl: string;
-      branchIds: string[];
+      otherMrUrls?: Record<string, string>;
       mrTypes: string[];
       selfTestResult: string;
       problemType?: string;
@@ -43,9 +43,6 @@ export class MRController {
     return this.mrService.create({
       ...createMRDto,
       projectId: BigInt(createMRDto.projectId),
-      branchIds: createMRDto.branchIds
-        ? createMRDto.branchIds.map(id => BigInt(id))
-        : [],
       plannedReviewDate: createMRDto.plannedReviewDate
         ? new Date(createMRDto.plannedReviewDate)
         : undefined,
@@ -107,7 +104,7 @@ export class MRController {
       projectId?: string;
       description?: string;
       mrUrl?: string;
-      branchIds?: string[];
+      otherMrUrls?: Record<string, string>;
       mrTypes?: string[];
       selfTestResult?: string;
       problemType?: string | null;
@@ -129,15 +126,12 @@ export class MRController {
         projectId: updateMRDto.projectId
           ? BigInt(updateMRDto.projectId)
           : undefined,
-        branchIds: updateMRDto.branchIds
-          ? updateMRDto.branchIds.map(id => BigInt(id))
-          : undefined,
         plannedReviewDate: updateMRDto.plannedReviewDate
           ? new Date(updateMRDto.plannedReviewDate)
           : null,
       },
       req.user.userId,
-      req.user.role,  // 传递用户角色
+      req.user.role,
     );
   }
 

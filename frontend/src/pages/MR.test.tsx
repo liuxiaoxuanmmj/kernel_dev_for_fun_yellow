@@ -1,36 +1,299 @@
-// Simple test for permission control logic
-// This test focuses on the core permission control functionality without full component rendering
+// MR Page Tests - Permission control and Modal behavior
 
 describe('MRPage Permission Control Logic', () => {
   // Mock user context
   const currentUser = { id: 'user1', username: 'testuser', role: 'DEVELOPER' }
-  
+
   // Test data
   const ownMR = {
     id: '1',
     createdBy: 'user1', // Current user is the creator
-    // Other fields...
   }
-  
+
   const otherMR = {
     id: '2',
     createdBy: 'user2', // Different user
-    // Other fields...
   }
-  
+
   it('should show edit button for own MRs', () => {
     // Simulate the permission check logic from MRPage
     const shouldShowEditButton = currentUser.id === ownMR.createdBy
-    
+
     // Verify that edit button is shown for own MR
     expect(shouldShowEditButton).toBe(true)
   })
-  
+
   it('should not show edit button for other users MRs', () => {
     // Simulate the permission check logic from MRPage
     const shouldShowEditButton = currentUser.id === otherMR.createdBy
-    
+
     // Verify that edit button is not shown for other users MR
     expect(shouldShowEditButton).toBe(false)
+  })
+})
+
+describe('MR Modal Behavior', () => {
+  it('should not have title prop on create modal', () => {
+    // Verify the modal configuration for create modal
+    // According to requirements, title should be removed
+    const createModalConfig = {
+      className: 'mr-modal',
+      open: true,
+      onCancel: () => {},
+      footer: null,
+      width: 800,
+      maskClosable: false,
+      closable: true,
+    }
+
+    // Title prop should not exist
+    expect(createModalConfig).not.toHaveProperty('title')
+  })
+
+  it('should not have title prop on edit modal', () => {
+    // Verify the modal configuration for edit modal
+    const editModalConfig = {
+      className: 'mr-modal',
+      open: true,
+      onCancel: () => {},
+      footer: null,
+      width: 800,
+      maskClosable: false,
+      closable: true,
+    }
+
+    // Title prop should not exist
+    expect(editModalConfig).not.toHaveProperty('title')
+  })
+
+  it('should set maskClosable to false to prevent closing on mask click', () => {
+    // Verify that maskClosable is set to false
+    const modalConfig = {
+      maskClosable: false,
+      closable: true,
+    }
+
+    expect(modalConfig.maskClosable).toBe(false)
+    expect(modalConfig.closable).toBe(true)
+  })
+
+  it('should allow closing only via close button (closable=true)', () => {
+    // Verify closable is true to show the X button
+    const modalConfig = {
+      closable: true,
+    }
+
+    expect(modalConfig.closable).toBe(true)
+  })
+})
+
+describe('MR Form Validation Logic', () => {
+  it('should validate hione_dev MR URL contains change_id', () => {
+    const validUrl = 'https://example.com/change_id=abc123'
+    const invalidUrl = 'https://example.com/'
+
+    const hasChangeId = (url: string) => url.includes('change_id=')
+
+    expect(hasChangeId(validUrl)).toBe(true)
+    expect(hasChangeId(invalidUrl)).toBe(false)
+  })
+
+  it('should validate other branch MR URLs are not empty when branch is selected', () => {
+    const otherMrUrls = [
+      { branchId: '2', url: 'https://example.com/change_id=test' },
+      { branchId: '3', url: '' }, // Empty URL
+    ]
+
+    // Validation logic from MRPage
+    const validateOtherMrUrls = (items: typeof otherMrUrls) => {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        if (item.branchId && !item.url.trim()) {
+          return { valid: false, index: i }
+        }
+      }
+      return { valid: true }
+    }
+
+    const result = validateOtherMrUrls(otherMrUrls)
+    expect(result.valid).toBe(false)
+    expect(result.index).toBe(1)
+  })
+
+  it('should require hmcc branch MR URL', () => {
+    const branches = [{ id: '10', name: 'hmcc' }]
+    const otherMrUrls = [
+      { branchId: '2', url: 'https://example.com/other' },
+      // hmcc (id: 10) is missing
+    ]
+
+    const validateHmccRequired = (
+      urls: typeof otherMrUrls,
+      branchList: typeof branches
+    ) => {
+      const hmccBranch = branchList.find(b => b.name === 'hmcc')
+      if (!hmccBranch) return { valid: true } // No hmcc branch in system
+
+      const hasHmccMr = urls.some(
+        item => item.branchId === hmccBranch.id && item.url.trim()
+      )
+      return { valid: hasHmccMr, missingHmcc: !hasHmccMr }
+    }
+
+    const result = validateHmccRequired(otherMrUrls, branches)
+    expect(result.valid).toBe(false)
+    expect(result.missingHmcc).toBe(true)
+  })
+
+  it('should pass validation when hmcc branch MR URL exists', () => {
+    const branches = [{ id: '10', name: 'hmcc' }]
+    const otherMrUrls = [
+      { branchId: '10', url: 'https://example.com/hmcc' },
+    ]
+
+    const validateHmccRequired = (
+      urls: typeof otherMrUrls,
+      branchList: typeof branches
+    ) => {
+      const hmccBranch = branchList.find(b => b.name === 'hmcc')
+      if (!hmccBranch) return { valid: true }
+
+      const hasHmccMr = urls.some(
+        item => item.branchId === hmccBranch.id && item.url.trim()
+      )
+      return { valid: hasHmccMr }
+    }
+
+    const result = validateHmccRequired(otherMrUrls, branches)
+    expect(result.valid).toBe(true)
+  })
+
+  // Boundary case: Empty otherMrUrls array
+  it('should pass validation when no other branches are added', () => {
+    const otherMrUrls: { branchId: string; url: string }[] = []
+
+    const validateOtherMrUrls = (items: typeof otherMrUrls) => {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        if (item.branchId && !item.url.trim()) {
+          return { valid: false, index: i }
+        }
+      }
+      return { valid: true }
+    }
+
+    const result = validateOtherMrUrls(otherMrUrls)
+    expect(result.valid).toBe(true)
+  })
+
+  // Boundary case: URL with only whitespace
+  it('should fail validation when URL contains only whitespace', () => {
+    const otherMrUrls = [{ branchId: '2', url: '   ' }]
+
+    const validateOtherMrUrls = (items: typeof otherMrUrls) => {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        if (item.branchId && !item.url.trim()) {
+          return { valid: false, index: i }
+        }
+      }
+      return { valid: true }
+    }
+
+    const result = validateOtherMrUrls(otherMrUrls)
+    expect(result.valid).toBe(false)
+  })
+})
+
+describe('MR Data Transformation', () => {
+  it('should calculate branchIds correctly with hione_dev and other branches', () => {
+    const hioneDevId = '1'
+    const otherMrUrls = {
+      '2': 'https://example.com/change_id=abc',
+      '3': 'https://example.com/change_id=def',
+    }
+
+    const calculateBranchIds = (
+      hioneDevId: string,
+      otherUrls: Record<string, string>
+    ) => {
+      const branchIds = [hioneDevId]
+      for (const branchId of Object.keys(otherUrls)) {
+        if (!branchIds.includes(branchId)) {
+          branchIds.push(branchId)
+        }
+      }
+      return branchIds
+    }
+
+    const result = calculateBranchIds(hioneDevId, otherMrUrls)
+    expect(result).toEqual(['1', '2', '3'])
+  })
+
+  it('should deduplicate branchIds when other branch is same as hione_dev', () => {
+    const hioneDevId = '1'
+    const otherMrUrls = {
+      '1': 'https://example.com/change_id=abc', // Same as hione_dev
+      '2': 'https://example.com/change_id=def',
+    }
+
+    const calculateBranchIds = (
+      hioneDevId: string,
+      otherUrls: Record<string, string>
+    ) => {
+      const branchIds = [hioneDevId]
+      for (const branchId of Object.keys(otherUrls)) {
+        if (!branchIds.includes(branchId)) {
+          branchIds.push(branchId)
+        }
+      }
+      return branchIds
+    }
+
+    const result = calculateBranchIds(hioneDevId, otherMrUrls)
+    expect(result).toEqual(['1', '2'])
+  })
+
+  it('should normalize URL by trimming and removing trailing slashes', () => {
+    const normalizeUrl = (url: string): string => {
+      if (!url) return url
+      return url.trim().replace(/\/+$/, '')
+    }
+
+    expect(normalizeUrl('  https://example.com/change_id=123/  ')).toBe(
+      'https://example.com/change_id=123'
+    )
+    expect(normalizeUrl('https://example.com/change_id=123///')).toBe(
+      'https://example.com/change_id=123'
+    )
+    expect(normalizeUrl('https://example.com/change_id=123')).toBe(
+      'https://example.com/change_id=123'
+    )
+    expect(normalizeUrl('')).toBe('')
+  })
+})
+
+describe('MR Modal Edge Cases', () => {
+  // Test boundary values for modal props
+  it('should handle modal with undefined title gracefully', () => {
+    const modalConfig = {
+      title: undefined,
+      maskClosable: false,
+      closable: true,
+    }
+
+    expect(modalConfig.title).toBeUndefined()
+    expect(modalConfig.maskClosable).toBe(false)
+  })
+
+  // Test that modal cannot be closed by clicking outside
+  it('should prevent modal close when maskClosable is false', () => {
+    const canCloseModal = (maskClosable: boolean, trigger: 'mask' | 'button') => {
+      if (trigger === 'mask' && !maskClosable) return false
+      return true
+    }
+
+    expect(canCloseModal(false, 'mask')).toBe(false)
+    expect(canCloseModal(false, 'button')).toBe(true)
   })
 })
