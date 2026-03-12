@@ -8,7 +8,7 @@ export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
 export type BuildStatus = 'PENDING' | 'BUILDING' | 'SUCCESS' | 'FAILED'
 
-export type ImpactFactor = 'POWER' | 'PERFORMANCE' | 'SECURITY'
+export type ImpactFactor = 'POWER' | 'PERFORMANCE' | 'SECURITY' | 'COMPATIBILITY' | 'CONSISTENCY'
 
 export type MRType = 'PERFORMANCE_OPTIMIZATION' | 'POWER_OPTIMIZATION' | 'FEATURE_COMPLETION' | 'BUGFIX' | 'OTHER'
 
@@ -64,7 +64,7 @@ export interface MR {
   project?: Project
   description: string
   mrUrl: string
-  branchType: BranchType[]
+  branchIds: string[]
   selfTestResult: string
   problemType?: ProblemTypeOption
   createdBy: string
@@ -74,6 +74,8 @@ export interface MR {
   performanceImpact?: string
   powerImpact?: string
   securityImpact?: string
+  compatibilityImpact?: string
+  consistencyImpact?: string
   plannedReviewDate?: string
   reviewStatus: ReviewStatus
   createdAt?: string

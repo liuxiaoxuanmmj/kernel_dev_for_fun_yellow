@@ -103,7 +103,7 @@ model MRRecord {
   projectId      BigInt          // 所属项目ID
   description    String          // MR描述
   mrUrl          String          // MR的URL地址
-  branchType     BranchType[]      // 分支类型（对应不同的分支或版本）
+  branchIds      BigInt[]        // 关联的活跃分支ID数组
   selfTestResult String          // 自测结果
   problemType    String?         // 问题类型
   createdBy      String          // MR提交人/创建人ID
@@ -111,6 +111,8 @@ model MRRecord {
   performanceImpact String?      // 性能影响
   powerImpact      String?      // 功耗影响
   securityImpact   String?      // 安全性影响
+  compatibilityImpact String?    // 兼容性影响
+  consistencyImpact String?      // 一致性影响
 
   createdAt      DateTime        @default(now()) // 创建时间
   plannedReviewDate DateTime?    // 计划评审日期
@@ -125,7 +127,6 @@ model MRRecord {
 
   // 索引定义
   @@index([createdBy])     // 按MR提交人/创建人ID索引，用于快速查询特定用户创建的MR
-  @@index([branchType])    // 按分支类型索引，用于快速查询特定类型的MR
   @@index([projectId])     // 按项目ID索引，用于快速查询特定项目的MR
   @@index([reviewStatus])  // 按评审状态索引，所以快速查询特定状态的MR
 }
@@ -310,9 +311,11 @@ enum BuildStatus {
 
 // 影响因素枚举
 enum ImpactFactor {
-  POWER       // 功耗
-  PERFORMANCE // 性能
-  SECURITY    // 安全性
+  POWER         // 功耗
+  PERFORMANCE   // 性能
+  SECURITY      // 安全性
+  COMPATIBILITY // 兼容性
+  CONSISTENCY   // 一致性
 }
 
 // 问题类型枚举

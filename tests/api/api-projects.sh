@@ -19,7 +19,7 @@ fi
 
 echo ""
 print_step 2 "访问项目接口（带详细错误信息）..."
-PROJECTS_RESPONSE=$(api_request_with_status "GET" "/api/projects" "$TOKEN")
+PROJECTS_RESPONSE=$(api_request_with_status "GET" "/projects" "$TOKEN")
 
 HTTP_CODE=$(extract_http_code "$PROJECTS_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$PROJECTS_RESPONSE")

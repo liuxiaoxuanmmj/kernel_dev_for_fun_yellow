@@ -19,7 +19,7 @@ fi
 
 echo ""
 print_step 2 "获取审批列表..."
-approvals_RESPONSE=$(api_request_with_status "GET" "/api/approvals" "$TOKEN")
+approvals_RESPONSE=$(api_request_with_status "GET" "/approvals" "$TOKEN")
 
 HTTP_CODE=$(extract_http_code "$approvals_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$approvals_RESPONSE")

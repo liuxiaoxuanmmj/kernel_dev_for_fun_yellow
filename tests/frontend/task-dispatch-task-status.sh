@@ -22,7 +22,7 @@ else
 fi
 
 print_step 2 "先获取任务列表"
-tasks_response=$(curl -s -X GET "$API_BASE_URL/api/dispatcher/tasks" \
+tasks_response=$(curl -s -X GET "$API_BASE_URL/dispatcher/tasks" \
     -H "Authorization: Bearer $token")
 
 task_id=$(echo "$tasks_response" | grep -o '"task_id":"[^"]*"' | head -1 | cut -d'"' -f4)
@@ -36,7 +36,7 @@ fi
 print_success "找到任务ID: $task_id"
 
 print_step 3 "获取任务状态"
-response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/api/dispatcher/tasks/$task_id/status" \
+response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/dispatcher/tasks/$task_id/status" \
     -H "Authorization: Bearer $token")
 
 http_code=$(extract_http_code "$response")

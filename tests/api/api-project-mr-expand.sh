@@ -19,7 +19,7 @@ fi
 
 echo ""
 print_step 2 "获取项目列表..."
-PROJECTS_RESPONSE=$(api_request_with_status "GET" "/api/projects" "$TOKEN")
+PROJECTS_RESPONSE=$(api_request_with_status "GET" "/projects" "$TOKEN")
 
 HTTP_CODE=$(extract_http_code "$PROJECTS_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$PROJECTS_RESPONSE")
@@ -45,7 +45,7 @@ TARGET_MR_COUNT=0
 
 for projectId in $PROJECT_IDS; do
   echo "检查项目ID: $projectId 的MR数量..."
-  MR_RESPONSE=$(api_request_with_status "GET" "/api/mr/project/$projectId" "$TOKEN")
+  MR_RESPONSE=$(api_request_with_status "GET" "/mr/project/$projectId" "$TOKEN")
   MR_HTTP_CODE=$(extract_http_code "$MR_RESPONSE")
   MR_RESPONSE_BODY=$(extract_response_body "$MR_RESPONSE")
   
@@ -77,7 +77,7 @@ print_success "步骤3通过: 找到目标项目！"
 
 echo ""
 print_step 4 "验证项目MR详情数据..."
-MR_RESPONSE=$(api_request_with_status "GET" "/api/mr/project/$TARGET_PROJECT_ID" "$TOKEN")
+MR_RESPONSE=$(api_request_with_status "GET" "/mr/project/$TARGET_PROJECT_ID" "$TOKEN")
 MR_HTTP_CODE=$(extract_http_code "$MR_RESPONSE")
 MR_RESPONSE_BODY=$(extract_response_body "$MR_RESPONSE")
 

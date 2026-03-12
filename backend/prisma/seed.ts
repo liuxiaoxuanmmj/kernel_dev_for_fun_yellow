@@ -441,21 +441,17 @@ async function main() {
     const arNumbers = [`AR${String(i + 1).padStart(6, '0')}`];
     const dtsNumbers = [`DTS${String(i + 1).padStart(6, '0')}`];
     
-    // 生成分支类型，确保商业版分支和HIONE分支互斥
-    const branchTypes: BranchType[] = [];
-    const includeCommercial = Math.random() > 0.5;
-    if (includeCommercial) {
-      branchTypes.push(BranchType.COMMERCIAL);
-    } else {
-      const hioneTypes = [BranchType.HIONE_DEV, BranchType.HIONE_MAIN];
-      branchTypes.push(hioneTypes[Math.floor(Math.random() * hioneTypes.length)]);
-    }
+    // 随机选择1-3个活跃分支ID
+    const activeBranches = branches.filter(b => b.status === BranchStatus.ACTIVE);
+    const branchCount = Math.floor(Math.random() * 3) + 1; // 1-3个分支
+    const shuffledBranches = [...activeBranches].sort(() => 0.5 - Math.random());
+    const selectedBranchIds = shuffledBranches.slice(0, branchCount).map(b => b.id);
     
     // 随机生成MR类型
     const mrTypeOptions = ['PERFORMANCE_OPTIMIZATION', 'POWER_OPTIMIZATION', 'FEATURE_COMPLETION', 'BUGFIX', 'OTHER'];
     const mrTypeCount = Math.floor(Math.random() * 2) + 1;
     const selectedMrTypes = generateRandomArray(mrTypeOptions, 1, 2) as any[];
-    
+
     // 生成最近10天内的创建时间
     const createdAt = generateRandomDate(startDate, endDate);
     
@@ -464,37 +460,41 @@ async function main() {
     const reviewDateEnd = new Date();
     reviewDateEnd.setDate(createdAt.getDate() + 30); // 最多晚30天
     const plannedReviewDate = generateRandomDate(reviewDateStart, reviewDateEnd);
+    // 随机生成影响因素（包含新增的兼容性和一致性）
+    const impactFactorOptions = ['POWER', 'PERFORMANCE', 'SECURITY', 'COMPATIBILITY', 'CONSISTENCY'];
+    const selectedImpactFactors = generateRandomArray(impactFactorOptions, 1, 3) as any[];
     
     const mrRecord = await prisma.mRRecord.upsert({
       where: { id: i + 1 },
       update: {
         arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
-        branchType: branchTypes,
+        branchIds: selectedBranchIds,
         problemType: problemTypeOptions[i % problemTypeOptions.length],
-        impactFactors: Math.random() > 0.5 ? ['PERFORMANCE'] : ['POWER'],
+        impactFactors: selectedImpactFactors,
         mrTypes: selectedMrTypes,
-        performanceImpact: Math.random() > 0.5 ? '无明显性能影响' : undefined,
-        powerImpact: Math.random() > 0.5 ? '无明显功耗影响' : undefined,
-        securityImpact: Math.random() > 0.5 ? '无明显安全影响' : undefined,
-        createdAt: createdAt,
-        plannedReviewDate: plannedReviewDate,
+        performanceImpact: selectedImpactFactors.includes('PERFORMANCE') ? '无明显性能影响' : undefined,
+        powerImpact: selectedImpactFactors.includes('POWER') ? '无明显功耗影响' : undefined,
+        securityImpact: selectedImpactFactors.includes('SECURITY') ? '无明显安全影响' : undefined,
+        compatibilityImpact: selectedImpactFactors.includes('COMPATIBILITY') ? '无明显兼容性影响' : undefined,
+        consistencyImpact: selectedImpactFactors.includes('CONSISTENCY') ? '无明显一致性影响' : undefined,
       },
       create: {
         arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
         projectId: project.id,
         description: `MR记录${i + 1}的描述信息，包含代码变更和功能说明`,
         mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`,
-        branchType: branchTypes,
+        branchIds: selectedBranchIds,
         selfTestResult: '自测通过',
         problemType: problemTypeOptions[i % problemTypeOptions.length],
         createdBy: user.email, // User主键已改为email，使用email关联
-        impactFactors: Math.random() > 0.5 ? ['PERFORMANCE'] : ['POWER'],
+        impactFactors: selectedImpactFactors,
         mrTypes: selectedMrTypes,
-        performanceImpact: Math.random() > 0.5 ? '无明显性能影响' : undefined,
-        powerImpact: Math.random() > 0.5 ? '无明显功耗影响' : undefined,
-        securityImpact: Math.random() > 0.5 ? '无明显安全影响' : undefined,
-        createdAt: createdAt,
-        plannedReviewDate: plannedReviewDate,
+        performanceImpact: selectedImpactFactors.includes('PERFORMANCE') ? '无明显性能影响' : undefined,
+        powerImpact: selectedImpactFactors.includes('POWER') ? '无明显功耗影响' : undefined,
+        securityImpact: selectedImpactFactors.includes('SECURITY') ? '无明显安全影响' : undefined,
+        compatibilityImpact: selectedImpactFactors.includes('COMPATIBILITY') ? '无明显兼容性影响' : undefined,
+        consistencyImpact: selectedImpactFactors.includes('CONSISTENCY') ? '无明显一致性影响' : undefined,
+        plannedReviewDate: generateRandomDate(new Date(2024, 0, 1), new Date(2024, 11, 31)),
         reviewStatus: ReviewStatus.PENDING,
       },
     });

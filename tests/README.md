@@ -14,10 +14,14 @@ tests/
 │   ├── auth-login.out    # 登录测试结果
 │   ├── api-projects.out  # API项目测试结果
 │   ├── api-mr-create.out # API新增MR测试结果
+│   ├── api-mr-branches.out # MR分支关联测试结果
+│   ├── api-mr-impact-factors.out # MR影响因素测试结果
+│   ├── api-mr-update-comprehensive.out # MR综合更新测试结果
 │   ├── api-user-create.out # API用户新增测试结果
 │   ├── api-user-update.out # API用户更新测试结果
 │   ├── database-user.out # 数据库用户测试结果
 │   ├── database-projects.out # 数据库项目测试结果
+│   ├── database-mr-schema.out # 数据库MR Schema测试结果
 │   ├── ALL.out           # 所有测试汇总结果
 │   └── ANALYSIS_REPORT.out # 测试结果分析报告
 ├── auth/
@@ -25,11 +29,18 @@ tests/
 ├── api/
 │   ├── api-projects.sh   # API项目接口测试
 │   ├── api-mr-create.sh  # API新增MR功能测试
+│   ├── api-mr-branches.sh # MR分支关联功能测试
+│   ├── api-mr-impact-factors.sh # MR影响因素功能测试
+│   ├── api-mr-impact-factors-fix.sh # MR影响因素输入框修复测试
+│   ├── api-mr-creator-display.sh # MR创建人显示格式测试
+│   ├── api-mr-permission.sh # MR权限控制测试
+│   ├── api-mr-update-comprehensive.sh # MR综合更新功能测试
 │   ├── api-user-create.sh # API用户新增功能测试
 │   └── api-user-update.sh # API用户更新功能测试
 └── database/
      ├── database-user.ts   # 数据库用户验证测试
-     └── database-projects.ts # 数据库项目查询测试
+     ├── database-projects.ts # 数据库项目查询测试
+     └── database-mr-schema.ts # 数据库MR Schema验证测试
 ```
 
 ## 使用方法
@@ -113,6 +124,80 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 新增MR记录成功（返回201状态码）
 - 查询MR记录成功
 - 获取用户MR列表成功
+
+#### MR影响因素输入框修复测试 (api/api-mr-impact-factors-fix.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建MR测试兼容性影响因素
+- 创建MR测试一致性影响因素
+- 创建MR测试多个影响因素
+- 验证影响因素数据正确保存
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-mr-impact-factors-fix.sh
+```
+
+**预期结果：**
+- 登录成功
+- 兼容性影响因素验证通过
+- 一致性影响因素验证通过
+- 多个影响因素验证通过
+- 测试数据清理成功
+
+#### MR创建人显示格式测试 (api/api-mr-creator-display.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取当前用户信息
+- 创建MR
+- 查询MR详情验证创建人信息
+- 查询MR列表验证创建人显示
+- 验证创建人信息正确性
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-mr-creator-display.sh
+```
+
+**预期结果：**
+- 登录成功
+- MR详情包含User对象
+- 创建人信息验证通过
+- 创建人显示格式为"姓名 工号"
+- 测试数据清理成功
+
+#### MR权限控制测试 (api/api-mr-permission.sh)
+
+**测试内容：**
+- ADMINISTRATOR用户登录
+- DEVELOPER用户登录
+- 测试DEVELOPER编辑自己的MR（应该成功）
+- 测试ADMINISTRATOR编辑其他人的MR（应该成功）
+- 测试DEVELOPER尝试编辑ADMINISTRATOR的MR（应该失败，返回403）
+- 测试DEVELOPER删除自己的MR（应该成功）
+- 测试ADMINISTRATOR删除其他人的MR（应该成功）
+- 测试DEVELOPER尝试删除ADMINISTRATOR的MR（应该失败，返回403）
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-mr-permission.sh
+```
+
+**预期结果：**
+- ADMINISTRATOR登录成功
+- DEVELOPER登录成功
+- DEVELOPER编辑自己的MR成功（HTTP 200）
+- ADMINISTRATOR编辑其他人的MR成功（HTTP 200）
+- DEVELOPER编辑ADMINISTRATOR的MR被拒绝（HTTP 403）
+- DEVELOPER删除自己的MR成功（HTTP 200）
+- ADMINISTRATOR删除其他人的MR成功（HTTP 200）
+- DEVELOPER删除ADMINISTRATOR的MR被拒绝（HTTP 403）
+- 测试数据清理成功
 
 #### API用户新增功能测试 (api/api-user-create.sh)
 
@@ -718,3 +803,5 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v2.4** (2026-03-06): 扩展Playwright前端UI测试用例，新增任务列表和任务详情页面测试，总计66个测试用例
 - **v2.5** (2026-03-10): 新增XM团队管理功能测试用例,包含权限校验、CRUD操作等19个测试步骤,新增DEVELOPER用户登录测试
 - **v2.6** (2026-03-11): 新增责任组管理页面添加成员Tab页默认加载测试用例,验证空关键词搜索、分页功能
+- **v2.7** (2026-03-12): 新增MR页面表单改动测试用例，包含分支关联、影响因素、综合更新和数据库Schema验证测试
+- **v2.8** (2026-03-12): 新增MR页面问题修复测试用例，包含影响因素输入框修复、创建人显示格式、权限控制测试

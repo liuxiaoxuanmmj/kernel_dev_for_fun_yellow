@@ -19,7 +19,7 @@ fi
 
 echo ""
 print_step 2 "获取审批列表并验证审批人数据..."
-APPROVALS_RESPONSE=$(api_request_with_status "GET" "/api/approvals" "$TOKEN")
+APPROVALS_RESPONSE=$(api_request_with_status "GET" "/approvals" "$TOKEN")
 
 HTTP_CODE=$(extract_http_code "$APPROVALS_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$APPROVALS_RESPONSE")
@@ -109,7 +109,7 @@ echo "approverId与User.id不匹配的记录数: $MISMATCH_COUNT"
 echo ""
 print_step 6 "获取用户列表进行对比验证..."
 
-USERS_RESPONSE=$(api_request_with_status "GET" "/api/users" "$TOKEN")
+USERS_RESPONSE=$(api_request_with_status "GET" "/users" "$TOKEN")
 USERS_HTTP_CODE=$(extract_http_code "$USERS_RESPONSE")
 USERS_RESPONSE_BODY=$(extract_response_body "$USERS_RESPONSE")
 

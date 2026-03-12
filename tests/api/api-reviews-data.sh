@@ -19,7 +19,7 @@ fi
 
 echo ""
 print_step 2 "获取评审列表..."
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/api/reviews" "$TOKEN")
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews" "$TOKEN")
 
 HTTP_CODE=$(extract_http_code "$REVIEWS_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$REVIEWS_RESPONSE")
@@ -79,7 +79,7 @@ print_step 4 "验证前端关联数据..."
 
 # 获取MR列表
 print_step 4.1 "获取MR列表..."
-MR_RESPONSE=$(api_request_with_status "GET" "/api/mr" "$TOKEN")
+MR_RESPONSE=$(api_request_with_status "GET" "/mr" "$TOKEN")
 MR_HTTP_CODE=$(extract_http_code "$MR_RESPONSE")
 MR_RESPONSE_BODY=$(extract_response_body "$MR_RESPONSE")
 
@@ -94,7 +94,7 @@ fi
 
 # 获取分支列表
 print_step 4.2 "获取分支列表..."
-BRANCH_RESPONSE=$(api_request_with_status "GET" "/api/branches" "$TOKEN")
+BRANCH_RESPONSE=$(api_request_with_status "GET" "/branches" "$TOKEN")
 BRANCH_HTTP_CODE=$(extract_http_code "$BRANCH_RESPONSE")
 BRANCH_RESPONSE_BODY=$(extract_response_body "$BRANCH_RESPONSE")
 
@@ -109,7 +109,7 @@ fi
 
 # 获取用户列表
 print_step 4.3 "获取用户列表..."
-USER_RESPONSE=$(api_request_with_status "GET" "/api/users" "$TOKEN")
+USER_RESPONSE=$(api_request_with_status "GET" "/users" "$TOKEN")
 USER_HTTP_CODE=$(extract_http_code "$USER_RESPONSE")
 USER_RESPONSE_BODY=$(extract_response_body "$USER_RESPONSE")
 

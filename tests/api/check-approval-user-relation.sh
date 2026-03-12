@@ -19,7 +19,7 @@ fi
 
 echo ""
 print_step 2 "获取审批列表并检查User关联..."
-APPROVALS_RESPONSE=$(api_request_with_status "GET" "/api/approvals" "$TOKEN")
+APPROVALS_RESPONSE=$(api_request_with_status "GET" "/approvals" "$TOKEN")
 
 HTTP_CODE=$(extract_http_code "$APPROVALS_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$APPROVALS_RESPONSE")
@@ -86,7 +86,7 @@ fi
 echo ""
 print_step 5 "获取用户列表进行对比..."
 
-USERS_RESPONSE=$(api_request_with_status "GET" "/api/users" "$TOKEN")
+USERS_RESPONSE=$(api_request_with_status "GET" "/users" "$TOKEN")
 USERS_HTTP_CODE=$(extract_http_code "$USERS_RESPONSE")
 USERS_BODY=$(extract_response_body "$USERS_RESPONSE")
 

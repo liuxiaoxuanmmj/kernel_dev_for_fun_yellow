@@ -19,7 +19,7 @@ fi
 
 echo ""
 print_step 2 "获取项目列表..."
-PROJECTS_RESPONSE=$(api_request_with_status "GET" "/api/projects" "$TOKEN")
+PROJECTS_RESPONSE=$(api_request_with_status "GET" "/projects" "$TOKEN")
 
 HTTP_CODE=$(extract_http_code "$PROJECTS_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$PROJECTS_RESPONSE")
@@ -50,7 +50,7 @@ print_success "步骤3通过: 成功提取项目ID: $PROJECT_ID"
 
 echo ""
 print_step 4 "获取项目的MR列表..."
-MR_RESPONSE=$(api_request_with_status "GET" "/api/mr/project/$PROJECT_ID" "$TOKEN")
+MR_RESPONSE=$(api_request_with_status "GET" "/mr/project/$PROJECT_ID" "$TOKEN")
 
 HTTP_CODE=$(extract_http_code "$MR_RESPONSE")
 MR_RESPONSE_BODY=$(extract_response_body "$MR_RESPONSE")
