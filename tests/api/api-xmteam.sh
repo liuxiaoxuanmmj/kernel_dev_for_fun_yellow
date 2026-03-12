@@ -27,7 +27,7 @@ fi
 
 echo ""
 print_step 2 "测试DEVELOPER用户登录（developuser/test123456）..."
-DEVELOPER_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/api/auth/login" \
+DEVELOPER_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
   -H "Content-Type: application/json" \
   -d '{"username":"developer@example.com","password":"test123456"}')
 
@@ -41,7 +41,7 @@ fi
 
 echo ""
 print_step 3 "创建XM角色测试用户..."
-CREATE_USER_RESPONSE=$(api_request_with_status "POST" "/api/users" "$ADMIN_TOKEN" \
+CREATE_USER_RESPONSE=$(api_request_with_status "POST" "/users" "$ADMIN_TOKEN" \
   "{\"id\":\"$XM_TEST_USER_ID\",\"username\":\"$XM_TEST_USERNAME\",\"email\":\"$XM_TEST_EMAIL\",\"password\":\"$XM_TEST_PASSWORD\",\"role\":\"XM\"}")
 
 HTTP_CODE=$(extract_http_code "$CREATE_USER_RESPONSE")
@@ -57,7 +57,7 @@ fi
 
 echo ""
 print_step 4 "使用XM用户登录获取Token..."
-XM_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/api/auth/login" \
+XM_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
   -H "Content-Type: application/json" \
   -d "{\"username\":\"$XM_TEST_EMAIL\",\"password\":\"$XM_TEST_PASSWORD\"}")
 
@@ -73,7 +73,7 @@ fi
 
 echo ""
 print_step 5 "测试创建XM团队（ADMINISTRATOR权限）..."
-CREATE_TEAM_RESPONSE=$(api_request_with_status "POST" "/api/xmteams" "$ADMIN_TOKEN" \
+CREATE_TEAM_RESPONSE=$(api_request_with_status "POST" "/xmteams" "$ADMIN_TOKEN" \
   "{\"name\":\"${TEAM_NAME}_admin\",\"description\":\"由ADMINISTRATOR创建的测试团队\"}")
 
 HTTP_CODE=$(extract_http_code "$CREATE_TEAM_RESPONSE")
@@ -92,7 +92,7 @@ fi
 echo ""
 print_step 6 "验证新增团队默认active=true..."
 if [ -n "$ADMIN_TEAM_ID" ]; then
-  VERIFY_ACTIVE_RESPONSE=$(api_request_with_status "GET" "/api/xmteams/$ADMIN_TEAM_ID" "$ADMIN_TOKEN")
+  VERIFY_ACTIVE_RESPONSE=$(api_request_with_status "GET" "/xmteams/$ADMIN_TEAM_ID" "$ADMIN_TOKEN")
   HTTP_CODE=$(extract_http_code "$VERIFY_ACTIVE_RESPONSE")
   RESPONSE_BODY=$(extract_response_body "$VERIFY_ACTIVE_RESPONSE")
   
@@ -112,7 +112,7 @@ fi
 
 echo ""
 print_step 7 "测试创建XM团队（XM权限，指定自己为XM）..."
-CREATE_XM_TEAM_RESPONSE=$(api_request_with_status "POST" "/api/xmteams" "$XM_TOKEN" \
+CREATE_XM_TEAM_RESPONSE=$(api_request_with_status "POST" "/xmteams" "$XM_TOKEN" \
   "{\"name\":\"${TEAM_NAME}_xm\",\"xmId\":\"$XM_TEST_USER_ID\",\"description\":\"由XM创建的测试团队\"}")
 
 HTTP_CODE=$(extract_http_code "$CREATE_XM_TEAM_RESPONSE")
@@ -130,7 +130,7 @@ fi
 
 echo ""
 print_step 8 "测试创建XM团队（名称重复）..."
-DUPLICATE_RESPONSE=$(api_request_with_status "POST" "/api/xmteams" "$ADMIN_TOKEN" \
+DUPLICATE_RESPONSE=$(api_request_with_status "POST" "/xmteams" "$ADMIN_TOKEN" \
   "{\"name\":\"${TEAM_NAME}_admin\"}")
 
 HTTP_CODE=$(extract_http_code "$DUPLICATE_RESPONSE")
@@ -146,7 +146,7 @@ fi
 
 echo ""
 print_step 9 "测试查询XM团队列表（全部）..."
-LIST_RESPONSE=$(api_request_with_status "GET" "/api/xmteams?page=1&pageSize=10" "$ADMIN_TOKEN")
+LIST_RESPONSE=$(api_request_with_status "GET" "/xmteams?page=1&pageSize=10" "$ADMIN_TOKEN")
 
 HTTP_CODE=$(extract_http_code "$LIST_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$LIST_RESPONSE")
@@ -163,7 +163,7 @@ fi
 
 echo ""
 print_step 10 "测试查询XM团队列表（仅有效）..."
-LIST_ACTIVE_RESPONSE=$(api_request_with_status "GET" "/api/xmteams?page=1&pageSize=10&active=true" "$ADMIN_TOKEN")
+LIST_ACTIVE_RESPONSE=$(api_request_with_status "GET" "/xmteams?page=1&pageSize=10&active=true" "$ADMIN_TOKEN")
 
 HTTP_CODE=$(extract_http_code "$LIST_ACTIVE_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$LIST_ACTIVE_RESPONSE")
@@ -181,7 +181,7 @@ fi
 echo ""
 print_step 11 "测试查询单个XM团队..."
 if [ -n "$XM_TEAM_ID" ]; then
-  DETAIL_RESPONSE=$(api_request_with_status "GET" "/api/xmteams/$XM_TEAM_ID" "$ADMIN_TOKEN")
+  DETAIL_RESPONSE=$(api_request_with_status "GET" "/xmteams/$XM_TEAM_ID" "$ADMIN_TOKEN")
 
   HTTP_CODE=$(extract_http_code "$DETAIL_RESPONSE")
   RESPONSE_BODY=$(extract_response_body "$DETAIL_RESPONSE")
@@ -200,7 +200,7 @@ fi
 
 echo ""
 print_step 12 "测试查询XM用户列表..."
-XM_USERS_RESPONSE=$(api_request_with_status "GET" "/api/xmteams/xm-users" "$ADMIN_TOKEN")
+XM_USERS_RESPONSE=$(api_request_with_status "GET" "/xmteams/xm-users" "$ADMIN_TOKEN")
 
 HTTP_CODE=$(extract_http_code "$XM_USERS_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$XM_USERS_RESPONSE")
@@ -217,7 +217,7 @@ fi
 echo ""
 print_step 13 "测试更新XM团队（XM权限，只能更新自己领导的团队）..."
 if [ -n "$XM_TEAM_ID" ]; then
-  UPDATE_RESPONSE=$(api_request_with_status "PATCH" "/api/xmteams/$XM_TEAM_ID" "$XM_TOKEN" \
+  UPDATE_RESPONSE=$(api_request_with_status "PATCH" "/xmteams/$XM_TEAM_ID" "$XM_TOKEN" \
     "{\"name\":\"$UPDATED_TEAM_NAME\",\"description\":\"更新后的团队描述\"}")
 
   HTTP_CODE=$(extract_http_code "$UPDATE_RESPONSE")
@@ -237,7 +237,7 @@ fi
 echo ""
 print_step 14 "测试更新XM团队（XM权限，尝试更新不属于自己的团队）..."
 if [ -n "$ADMIN_TEAM_ID" ]; then
-  UPDATE_FORBIDDEN_RESPONSE=$(api_request_with_status "PATCH" "/api/xmteams/$ADMIN_TEAM_ID" "$XM_TOKEN" \
+  UPDATE_FORBIDDEN_RESPONSE=$(api_request_with_status "PATCH" "/xmteams/$ADMIN_TEAM_ID" "$XM_TOKEN" \
     "{\"description\":\"尝试更新不属于自己的团队\"}")
 
   HTTP_CODE=$(extract_http_code "$UPDATE_FORBIDDEN_RESPONSE")
@@ -257,7 +257,7 @@ fi
 echo ""
 print_step 15 "测试删除XM团队（XM权限，尝试删除不属于自己的团队）..."
 if [ -n "$ADMIN_TEAM_ID" ]; then
-  DELETE_FORBIDDEN_RESPONSE=$(api_request_with_status "DELETE" "/api/xmteams/$ADMIN_TEAM_ID" "$XM_TOKEN")
+  DELETE_FORBIDDEN_RESPONSE=$(api_request_with_status "DELETE" "/xmteams/$ADMIN_TEAM_ID" "$XM_TOKEN")
 
   HTTP_CODE=$(extract_http_code "$DELETE_FORBIDDEN_RESPONSE")
   RESPONSE_BODY=$(extract_response_body "$DELETE_FORBIDDEN_RESPONSE")
@@ -276,7 +276,7 @@ fi
 echo ""
 print_step 16 "测试删除XM团队（ADMINISTRATOR权限，软删除团队）..."
 if [ -n "$XM_TEAM_ID" ]; then
-  DELETE_RESPONSE=$(api_request_with_status "DELETE" "/api/xmteams/$XM_TEAM_ID" "$ADMIN_TOKEN")
+  DELETE_RESPONSE=$(api_request_with_status "DELETE" "/xmteams/$XM_TEAM_ID" "$ADMIN_TOKEN")
 
   HTTP_CODE=$(extract_http_code "$DELETE_RESPONSE")
   RESPONSE_BODY=$(extract_response_body "$DELETE_RESPONSE")
@@ -295,7 +295,7 @@ fi
 echo ""
 print_step 17 "验证团队已被软删除（active=false）..."
 if [ -n "$XM_TEAM_ID" ]; then
-  VERIFY_RESPONSE=$(api_request_with_status "GET" "/api/xmteams/$XM_TEAM_ID" "$ADMIN_TOKEN")
+  VERIFY_RESPONSE=$(api_request_with_status "GET" "/xmteams/$XM_TEAM_ID" "$ADMIN_TOKEN")
 
   HTTP_CODE=$(extract_http_code "$VERIFY_RESPONSE")
   RESPONSE_BODY=$(extract_response_body "$VERIFY_RESPONSE")
@@ -319,7 +319,7 @@ fi
 echo ""
 print_step 18 "测试DEVELOPER用户无权限创建XM团队..."
 if [ -n "$DEVELOPER_TOKEN" ]; then
-  DEV_CREATE_RESPONSE=$(api_request_with_status "POST" "/api/xmteams" "$DEVELOPER_TOKEN" \
+  DEV_CREATE_RESPONSE=$(api_request_with_status "POST" "/xmteams" "$DEVELOPER_TOKEN" \
     "{\"name\":\"${TEAM_NAME}_dev\",\"description\":\"由DEVELOPER尝试创建的测试团队\"}")
 
   HTTP_CODE=$(extract_http_code "$DEV_CREATE_RESPONSE")
@@ -339,10 +339,10 @@ fi
 echo ""
 print_step 19 "清理测试数据（删除XM测试用户）..."
 if [ -n "$ADMIN_TEAM_ID" ]; then
-  DELETE_TEAM_RESPONSE=$(api_request_with_status "DELETE" "/api/xmteams/$ADMIN_TEAM_ID" "$ADMIN_TOKEN")
+  DELETE_TEAM_RESPONSE=$(api_request_with_status "DELETE" "/xmteams/$ADMIN_TEAM_ID" "$ADMIN_TOKEN")
 fi
 
-DELETE_USER_RESPONSE=$(api_request_with_status "DELETE" "/api/users/$XM_TEST_USER_ID" "$ADMIN_TOKEN")
+DELETE_USER_RESPONSE=$(api_request_with_status "DELETE" "/users/$XM_TEST_USER_ID" "$ADMIN_TOKEN")
 
 HTTP_CODE=$(extract_http_code "$DELETE_USER_RESPONSE")
 

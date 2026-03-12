@@ -281,6 +281,10 @@
   backdrop-filter: blur(20px);
   border-right: 1px solid;
   transition: width 0.3s ease-out;
+  flex-shrink: 0;
+  overflow: hidden;
+  min-width: 80px;
+  max-width: 200px;
 }
 
 .light .layout-sider {

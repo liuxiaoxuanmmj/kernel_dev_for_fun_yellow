@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
@@ -34,7 +34,7 @@ export class MRService {
     projectId: bigint;
     description: string;
     mrUrl: string;
-    branchType: string[];
+    branchIds: bigint[];
     mrTypes: string[];
     selfTestResult: string;
     problemType?: string;
@@ -43,6 +43,8 @@ export class MRService {
     performanceImpact?: string;
     powerImpact?: string;
     securityImpact?: string;
+    compatibilityImpact?: string;
+    consistencyImpact?: string;
     plannedReviewDate?: Date;
   }) {
     // 校验MR链接是否包含change_id=
@@ -75,7 +77,7 @@ export class MRService {
         projectId: data.projectId,
         description: data.description,
         mrUrl: data.mrUrl,
-        branchType: data.branchType as any,
+        branchIds: data.branchIds,
         mrTypes: data.mrTypes as any,
         selfTestResult: data.selfTestResult,
         problemType: dbProblemType,
@@ -84,6 +86,8 @@ export class MRService {
         performanceImpact: data.performanceImpact,
         powerImpact: data.powerImpact,
         securityImpact: data.securityImpact,
+        compatibilityImpact: data.compatibilityImpact,
+        consistencyImpact: data.consistencyImpact,
         plannedReviewDate: data.plannedReviewDate,
       },
     });
@@ -95,7 +99,7 @@ export class MRService {
     createdBy?: string;
     projectId?: bigint;
     reviewStatus?: string;
-    branchType?: string;
+    branchId?: bigint;
     mrType?: string;
     problemType?: string;
     impactFactor?: string;
@@ -114,9 +118,9 @@ export class MRService {
     if (filters?.reviewStatus) {
       where.reviewStatus = filters.reviewStatus as any;
     }
-    if (filters?.branchType) {
-      where.branchType = {
-        has: filters.branchType,
+    if (filters?.branchId) {
+      where.branchIds = {
+        has: filters.branchId,
       };
     }
     if (filters?.mrType) {
@@ -205,7 +209,7 @@ export class MRService {
       projectId?: bigint;
       description?: string;
       mrUrl?: string;
-      branchType?: string[];
+      branchIds?: bigint[];
       mrTypes?: string[];
       selfTestResult?: string;
       problemType?: string | null;
@@ -213,19 +217,22 @@ export class MRService {
       performanceImpact?: string | null;
       powerImpact?: string | null;
       securityImpact?: string | null;
+      compatibilityImpact?: string | null;
+      consistencyImpact?: string | null;
       plannedReviewDate?: Date | null;
       reviewStatus?: string;
     },
     userId: string,
+    userRole?: string,
   ) {
     const mr = await this.prisma.mRRecord.findUnique({ where: { id } });
     if (!mr) {
       throw new NotFoundException('MR record not found');
     }
 
-    // 权限校验：只有创建人可以编辑
-    if (mr.createdBy !== userId) {
-      throw new Error('Permission denied: only the creator can edit this MR');
+    // 权限校验：ADMINISTRATOR可以编辑所有评审，其他人只能编辑自己的
+    if (userRole !== 'ADMINISTRATOR' && mr.createdBy !== userId) {
+      throw new ForbiddenException('Permission denied: only ADMINISTRATOR or the creator can edit this MR');
     }
 
     // 校验MR链接是否包含change_id=
@@ -261,7 +268,7 @@ export class MRService {
         arOrDtsNumbers: data.arOrDtsNumbers,
         description: data.description,
         mrUrl: data.mrUrl,
-        branchType: data.branchType ? (data.branchType as any) : undefined,
+        branchIds: data.branchIds,
         mrTypes: data.mrTypes ? (data.mrTypes as any) : undefined,
         selfTestResult: data.selfTestResult,
         problemType: dbProblemType,
@@ -271,6 +278,8 @@ export class MRService {
         performanceImpact: data.performanceImpact,
         powerImpact: data.powerImpact,
         securityImpact: data.securityImpact,
+        compatibilityImpact: data.compatibilityImpact,
+        consistencyImpact: data.consistencyImpact,
         plannedReviewDate: data.plannedReviewDate,
         reviewStatus: data.reviewStatus
           ? (data.reviewStatus as any)
@@ -281,15 +290,15 @@ export class MRService {
     return this.transformMRData(updatedMr);
   }
 
-  async remove(id: bigint, userId: string) {
+  async remove(id: bigint, userId: string, userRole?: string) {
     const mr = await this.prisma.mRRecord.findUnique({ where: { id } });
     if (!mr) {
       throw new NotFoundException('MR record not found');
     }
 
-    // 权限校验：只有创建人可以删除
-    if (mr.createdBy !== userId) {
-      throw new Error('Permission denied: only the creator can delete this MR');
+    // 权限校验：ADMINISTRATOR可以删除所有评审，其他人只能删除自己的
+    if (userRole !== 'ADMINISTRATOR' && mr.createdBy !== userId) {
+      throw new ForbiddenException('Permission denied: only ADMINISTRATOR or the creator can delete this MR');
     }
 
     return this.prisma.mRRecord.delete({

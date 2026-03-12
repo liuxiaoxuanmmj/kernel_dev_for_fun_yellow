@@ -26,7 +26,7 @@ export class MRController {
       projectId: string;
       description: string;
       mrUrl: string;
-      branchType: string[];
+      branchIds: string[];
       mrTypes: string[];
       selfTestResult: string;
       problemType?: string;
@@ -34,6 +34,8 @@ export class MRController {
       performanceImpact?: string;
       powerImpact?: string;
       securityImpact?: string;
+      compatibilityImpact?: string;
+      consistencyImpact?: string;
       plannedReviewDate?: string;
     },
     @Request() req,
@@ -41,6 +43,9 @@ export class MRController {
     return this.mrService.create({
       ...createMRDto,
       projectId: BigInt(createMRDto.projectId),
+      branchIds: createMRDto.branchIds
+        ? createMRDto.branchIds.map(id => BigInt(id))
+        : [],
       plannedReviewDate: createMRDto.plannedReviewDate
         ? new Date(createMRDto.plannedReviewDate)
         : undefined,
@@ -53,7 +58,7 @@ export class MRController {
     @Query('createdBy') createdBy?: string,
     @Query('projectId') projectId?: string,
     @Query('reviewStatus') reviewStatus?: string,
-    @Query('branchType') branchType?: string,
+    @Query('branchId') branchId?: string,
     @Query('mrType') mrType?: string,
     @Query('problemType') problemType?: string,
     @Query('impactFactor') impactFactor?: string,
@@ -64,7 +69,7 @@ export class MRController {
       createdBy,
       projectId: projectId ? BigInt(projectId) : undefined,
       reviewStatus,
-      branchType,
+      branchId: branchId ? BigInt(branchId) : undefined,
       mrType,
       problemType,
       impactFactor,
@@ -102,7 +107,7 @@ export class MRController {
       projectId?: string;
       description?: string;
       mrUrl?: string;
-      branchType?: string[];
+      branchIds?: string[];
       mrTypes?: string[];
       selfTestResult?: string;
       problemType?: string | null;
@@ -110,6 +115,8 @@ export class MRController {
       performanceImpact?: string | null;
       powerImpact?: string | null;
       securityImpact?: string | null;
+      compatibilityImpact?: string | null;
+      consistencyImpact?: string | null;
       plannedReviewDate?: string | null;
       reviewStatus?: string;
     },
@@ -122,11 +129,15 @@ export class MRController {
         projectId: updateMRDto.projectId
           ? BigInt(updateMRDto.projectId)
           : undefined,
+        branchIds: updateMRDto.branchIds
+          ? updateMRDto.branchIds.map(id => BigInt(id))
+          : undefined,
         plannedReviewDate: updateMRDto.plannedReviewDate
           ? new Date(updateMRDto.plannedReviewDate)
           : null,
       },
       req.user.userId,
+      req.user.role,  // 传递用户角色
     );
   }
 
@@ -140,6 +151,6 @@ export class MRController {
 
   @Delete(':id')
   remove(@Param('id') id: string, @Request() req) {
-    return this.mrService.remove(BigInt(id), req.user.userId);
+    return this.mrService.remove(BigInt(id), req.user.userId, req.user.role);
   }
 }

@@ -6,7 +6,8 @@ import dayjs from 'dayjs'
 import { mrService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
 import { usersService } from '../services/users.service'
-import type { MR, Project, BranchType, ProblemTypeOption, User, MRType } from '../types'
+import { branchesService } from '../services/branches.service'
+import type { MR, Project, BranchType, ProblemTypeOption, User, MRType, Branch } from '../types'
 import { BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
 import { formatDate, formatDateOnly, getStatusColor, formatBranchType, formatArOrDtsNumbers } from '../utils/formatters'
 import './MR.css'
@@ -16,6 +17,7 @@ function MRPage() {
   const [mrs, setMRs] = useState<MR[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [users, setUsers] = useState<User[]>([])
+  const [branches, setBranches] = useState<Branch[]>([])
   const [loading, setLoading] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
   const [detailVisible, setDetailVisible] = useState(false)
@@ -23,6 +25,7 @@ function MRPage() {
   const [viewingMR, setViewingMR] = useState<MR | null>(null)
   const [editingMR, setEditingMR] = useState<MR | null>(null)
   const [filterProject, setFilterProject] = useState<string | undefined>()
+  const [filterBranch, setFilterBranch] = useState<string | undefined>()
   const [filterReviewStatus, setFilterReviewStatus] = useState<string | undefined>()
   const [filterMRType, setFilterMRType] = useState<string | undefined>()
   const [filterProblemType, setFilterProblemType] = useState<string | undefined>()
@@ -52,11 +55,12 @@ function MRPage() {
 
   useEffect(() => {
     fetchMRs()
-  }, [filterProject, filterReviewStatus, filterMRType, filterProblemType, filterImpactFactor, filterStartDate, filterEndDate])
+  }, [filterProject, filterBranch, filterReviewStatus, filterMRType, filterProblemType, filterImpactFactor, filterStartDate, filterEndDate])
 
   useEffect(() => {
     fetchProjects()
     fetchUsers()
+    fetchBranches()
   }, [])
 
   useEffect(() => {
@@ -92,6 +96,7 @@ function MRPage() {
       setLoading(true)
       const data = await mrService.getAll({
         projectId: filterProject,
+        branchId: filterBranch,
         reviewStatus: filterReviewStatus,
         mrType: filterMRType,
         problemType: filterProblemType,
@@ -132,6 +137,15 @@ function MRPage() {
     }
   }
 
+  const fetchBranches = async () => {
+    try {
+      const data = await branchesService.getAll()
+      setBranches(data)
+    } catch (error) {
+      message.error('获取分支列表失败')
+    }
+  }
+
   const fetchProjects = async () => {
     try {
       const data = await projectsService.getAll()
@@ -160,7 +174,7 @@ function MRPage() {
       arOrDtsNumbers: mr.arOrDtsNumbers?.join(', ') || '',
       description: mr.description,
       mrUrl: mr.mrUrl,
-      branchType: mr.branchType,
+      branchIds: mr.branchIds || [],
       mrTypes: mr.mrTypes || [],
       selfTestResult: mr.selfTestResult,
       problemType: mr.problemType,
@@ -168,6 +182,8 @@ function MRPage() {
       performanceImpact: mr.performanceImpact,
       powerImpact: mr.powerImpact,
       securityImpact: mr.securityImpact,
+      compatibilityImpact: mr.compatibilityImpact,
+      consistencyImpact: mr.consistencyImpact,
       plannedReviewDate: mr.plannedReviewDate ? dayjs(mr.plannedReviewDate) : null,
     });
     setImpactFactors(mr.impactFactors || []);
@@ -191,7 +207,7 @@ function MRPage() {
       const submitData = {
         ...values,
         arOrDtsNumbers: values.arOrDtsNumbers?.split(',').map((s: string) => s.trim()).filter((s: string) => s) || [],
-        branchType: values.branchType || [],
+        branchIds: values.branchIds || [],
         mrTypes: values.mrTypes || [],
         impactFactors: formImpactFactors,
         problemType: values.problemType === undefined ? null : values.problemType,
@@ -199,6 +215,8 @@ function MRPage() {
         performanceImpact: formImpactFactors.includes('PERFORMANCE') ? values.performanceImpact : null,
         powerImpact: formImpactFactors.includes('POWER') ? values.powerImpact : null,
         securityImpact: formImpactFactors.includes('SECURITY') ? values.securityImpact : null,
+        compatibilityImpact: formImpactFactors.includes('COMPATIBILITY') ? values.compatibilityImpact : null,
+        consistencyImpact: formImpactFactors.includes('CONSISTENCY') ? values.consistencyImpact : null,
         createdBy: user?.id,
       }
       if (editingMR) {
@@ -246,11 +264,17 @@ function MRPage() {
       ),
     },
     {
-      title: '分支类型',
-      dataIndex: 'branchType',
-      key: 'branchType',
+      title: '分支',
+      dataIndex: 'branchIds',
+      key: 'branchIds',
       width: '10%',
-      render: (types: string[]) => types?.map(t => <Tag key={t} color="blue">{formatBranchType(t)}</Tag>) || '-',
+      render: (branchIds: string[]) => {
+        if (!branchIds || branchIds.length === 0) return '-'
+        return branchIds.map(id => {
+          const branch = branches.find(b => b.id === id)
+          return branch ? <Tag key={id} color="blue">{branch.name}</Tag> : null
+        })
+      },
     },
     {
       title: 'MR类型',
@@ -285,9 +309,9 @@ function MRPage() {
       key: 'createdBy',
       width: '10%',
       render: (createdBy: string, record: MR) => {
-        const creator = users.find(u => u.id === createdBy);
-        if (creator?.username) {
-          return `${creator.username} ${createdBy}`;
+        const creator = (record as any).User;
+        if (creator) {
+          return `${creator.username} ${creator.id}`;
         }
         return createdBy || '-';
       },
@@ -315,7 +339,7 @@ function MRPage() {
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
             查看
           </Button>
-          {user?.id === record.createdBy && (
+          {(user?.role === 'ADMINISTRATOR' || user?.id === record.createdBy) && (
             <Button type="link" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
               编辑
             </Button>
@@ -384,6 +408,13 @@ function MRPage() {
             <Select placeholder="项目" style={{ width: '100%' }} allowClear onChange={setFilterProject}>
               {projects.map(p => (
                 <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>
+              ))}
+            </Select>
+          </div>
+          <div className="filter-item">
+            <Select placeholder="分支" style={{ width: '100%' }} allowClear onChange={setFilterBranch}>
+              {branches.filter(b => b.status === 'ACTIVE').map(b => (
+                <Select.Option key={b.id} value={b.id}>{b.name}</Select.Option>
               ))}
             </Select>
           </div>
@@ -496,10 +527,10 @@ function MRPage() {
           </Form.Item>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item label="分支类型" name="branchType" rules={[{ required: true, message: '请选择分支类型' }]}>
-                <Select placeholder="请选择分支类型" mode="multiple" allowClear>
-                  {BRANCH_TYPE_OPTIONS.map(opt => (
-                    <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+              <Form.Item label="选择分支" name="branchIds" rules={[{ required: true, message: '请选择分支' }]}>
+                <Select placeholder="请选择分支" mode="multiple" allowClear>
+                  {branches.filter(b => b.status === 'ACTIVE').map(b => (
+                    <Select.Option key={b.id} value={b.id}>{b.name}</Select.Option>
                   ))}
                 </Select>
               </Form.Item>
@@ -556,6 +587,16 @@ function MRPage() {
           {impactFactors.includes('SECURITY') && (
             <Form.Item label="安全性影响" name="securityImpact">
               <Input.TextArea placeholder="请输入安全性影响" rows={2} allowClear />
+            </Form.Item>
+          )}
+          {impactFactors.includes('COMPATIBILITY') && (
+            <Form.Item label="兼容性影响" name="compatibilityImpact">
+              <Input.TextArea placeholder="请输入兼容性影响" rows={2} allowClear />
+            </Form.Item>
+          )}
+          {impactFactors.includes('CONSISTENCY') && (
+            <Form.Item label="一致性影响" name="consistencyImpact">
+              <Input.TextArea placeholder="请输入一致性影响" rows={2} allowClear />
             </Form.Item>
           )}
           <Form.Item label="计划评审日期" name="plannedReviewDate">
@@ -602,10 +643,10 @@ function MRPage() {
           </Form.Item>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item label="分支类型" name="branchType" rules={[{ required: true, message: '请选择分支类型' }]}>
-                <Select placeholder="请选择分支类型" mode="multiple" allowClear>
-                  {BRANCH_TYPE_OPTIONS.map(opt => (
-                    <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+              <Form.Item label="选择分支" name="branchIds" rules={[{ required: true, message: '请选择分支' }]}>
+                <Select placeholder="请选择分支" mode="multiple" allowClear>
+                  {branches.filter(b => b.status === 'ACTIVE').map(b => (
+                    <Select.Option key={b.id} value={b.id}>{b.name}</Select.Option>
                   ))}
                 </Select>
               </Form.Item>
@@ -664,6 +705,16 @@ function MRPage() {
               <Input.TextArea placeholder="请输入安全性影响" rows={2} allowClear />
             </Form.Item>
           )}
+          {impactFactors.includes('COMPATIBILITY') && (
+            <Form.Item label="兼容性影响" name="compatibilityImpact">
+              <Input.TextArea placeholder="请输入兼容性影响" rows={2} allowClear />
+            </Form.Item>
+          )}
+          {impactFactors.includes('CONSISTENCY') && (
+            <Form.Item label="一致性影响" name="consistencyImpact">
+              <Input.TextArea placeholder="请输入一致性影响" rows={2} allowClear />
+            </Form.Item>
+          )}
           <Form.Item label="计划评审日期" name="plannedReviewDate">
             <DatePicker style={{ width: '100%' }} allowClear />
           </Form.Item>
@@ -676,7 +727,7 @@ function MRPage() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              {editingMR && user?.id === editingMR.createdBy && (
+              {editingMR && (user?.role === 'ADMINISTRATOR' || user?.id === editingMR.createdBy) && (
                 <Form.Item>
                   <Popconfirm title="确认删除" description="确定要删除这个MR吗？" onConfirm={() => handleDelete(editingMR.id)} okText="确定" cancelText="取消">
                     <Button danger block>
@@ -730,8 +781,13 @@ function MRPage() {
               </div>
             </div>
             <div className="mr-detail-item">
-              <div className="mr-detail-label">分支类型</div>
-              <div className="mr-detail-value">{viewingMR.branchType?.map(t => formatBranchType(t)).join(', ') || '-'}</div>
+              <div className="mr-detail-label">分支</div>
+              <div className="mr-detail-value">
+                {viewingMR.branchIds?.map(id => {
+                  const branch = branches.find(b => b.id === id)
+                  return branch?.name || id
+                }).join(', ') || '-'}
+              </div>
             </div>
             <div className="mr-detail-item">
               <div className="mr-detail-label">MR类型</div>
@@ -753,7 +809,10 @@ function MRPage() {
             <div className="mr-detail-item">
               <div className="mr-detail-label">影响因素</div>
               <div className="mr-detail-value">
-                {viewingMR.impactFactors?.map(f => f === 'POWER' ? '功耗' : f === 'PERFORMANCE' ? '性能' : '安全性').join(', ') || '-'}
+                {viewingMR.impactFactors?.map(f => {
+                  const option = IMPACT_FACTOR_OPTIONS.find(opt => opt.value === f)
+                  return option?.label || f
+                }).join(', ') || '-'}
               </div>
             </div>
             <div className="mr-detail-item">
@@ -767,6 +826,14 @@ function MRPage() {
             <div className="mr-detail-item">
               <div className="mr-detail-label">安全性影响</div>
               <div className="mr-detail-value">{viewingMR.securityImpact || '-'}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">兼容性影响</div>
+              <div className="mr-detail-value">{viewingMR.compatibilityImpact || '-'}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">一致性影响</div>
+              <div className="mr-detail-value">{viewingMR.consistencyImpact || '-'}</div>
             </div>
             <div className="mr-detail-item">
               <div className="mr-detail-label">计划评审日期</div>

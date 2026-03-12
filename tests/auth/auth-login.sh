@@ -17,7 +17,7 @@ if check_login_success "$LOGIN_RESPONSE"; then
   
   echo ""
   print_step 2 "测试获取当前用户信息..."
-  USER_RESPONSE=$(api_request "GET" "/api/auth/me" "$TOKEN")
+  USER_RESPONSE=$(api_request "GET" "/auth/me" "$TOKEN")
   
   echo "用户信息响应: $USER_RESPONSE"
   
@@ -31,7 +31,7 @@ if check_login_success "$LOGIN_RESPONSE"; then
   
   echo ""
   print_step 3 "测试访问受保护的项目接口..."
-  PROJECTS_RESPONSE=$(api_request "GET" "/api/projects" "$TOKEN")
+  PROJECTS_RESPONSE=$(api_request "GET" "/projects" "$TOKEN")
   
   echo "项目列表响应: ${PROJECTS_RESPONSE:0:200}..."
   

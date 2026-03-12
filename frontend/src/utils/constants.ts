@@ -55,6 +55,8 @@ export const IMPACT_FACTOR_OPTIONS: { label: string; value: string }[] = [
   { label: '功耗', value: 'POWER' },
   { label: '性能', value: 'PERFORMANCE' },
   { label: '安全性', value: 'SECURITY' },
+  { label: '兼容性', value: 'COMPATIBILITY' },
+  { label: '一致性', value: 'CONSISTENCY' },
 ]
 
 

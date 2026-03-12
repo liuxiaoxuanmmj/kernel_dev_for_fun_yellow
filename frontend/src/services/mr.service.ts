@@ -4,6 +4,7 @@ import type { MR, ApiResponse } from '../types'
 export const mrService = {
   async getAll(filters?: {
     projectId?: string
+    branchId?: string
     reviewStatus?: string
     mrType?: string
     problemType?: string
@@ -25,13 +26,16 @@ export const mrService = {
     projectId: string
     description: string
     mrUrl: string
-    branchType: string[]
+    branchIds: string[]
     mrTypes: string[]
     selfTestResult: string
     problemType?: string
     isPenetrationProblem: boolean
     performanceImpact?: string
     powerImpact?: string
+    securityImpact?: string
+    compatibilityImpact?: string
+    consistencyImpact?: string
     plannedReviewDate?: string
     createdBy: string
   }) {

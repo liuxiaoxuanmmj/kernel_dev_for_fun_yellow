@@ -6,7 +6,7 @@ TESTS_DIR="$(dirname "$SCRIPT_DIR")"
 TEST_USERNAME="testuser"
 TEST_PASSWORD="test123456"
 TEST_ROLE="ADMINISTRATOR"
-API_BASE_URL="http://localhost:3000"
+API_BASE_URL="http://localhost:3000/api"
 
 function print_header() {
   echo "========================================="
@@ -50,7 +50,7 @@ function print_test_info() {
 }
 
 function login_and_get_token() {
-  local login_response=$(curl -s -X POST "$API_BASE_URL/api/auth/login" \
+  local login_response=$(curl -s -X POST "$API_BASE_URL/auth/login" \
     -H "Content-Type: application/json" \
     -d "{\"username\":\"testuser@example.com\",\"password\":\"$TEST_PASSWORD\"}")
   
