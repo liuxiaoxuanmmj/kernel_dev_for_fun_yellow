@@ -203,8 +203,14 @@ async function main() {
   const teamNames = ['北京XM团队', '上海XM团队', '深圳XM团队'];
   
   for (let i = 0; i < 3; i++) {
-    const xmTeam = await prisma.xMTeam.create({
-      data: {
+    const xmTeam = await prisma.xMTeam.upsert({
+      where: { name: teamNames[i] },
+      update: {
+        xmId: xmUsers[i].email,
+        active: true,
+        description: `${teamNames[i]}的描述信息`,
+      },
+      create: {
         name: teamNames[i],
         xmId: xmUsers[i].email,
         active: true,
@@ -299,8 +305,16 @@ async function main() {
   ];
   
   for (const config of groupConfigs) {
-    const group = await prisma.group.create({
-      data: {
+    const group = await prisma.group.upsert({
+      where: { name: config.name },
+      update: {
+        plId: plUsers[config.plIndex].email,
+        seId: seUsers[config.seIndex].email,
+        xmteamId: xmTeams[config.xmteamIndex].id,
+        active: true,
+        description: config.description,
+      },
+      create: {
         name: config.name,
         plId: plUsers[config.plIndex].email,
         seId: seUsers[config.seIndex].email,
