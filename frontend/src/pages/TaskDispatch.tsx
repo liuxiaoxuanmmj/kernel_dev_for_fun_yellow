@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message } from 'antd'
 import type { TreeDataNode } from 'antd'
-import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined } from '@ant-design/icons'
+import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import devicesService, { LocalDevice, RemoteDevice } from '../services/devices.service'
 import testCasesService from '../services/testCases.service'
@@ -11,7 +11,7 @@ import './TaskDispatch.css'
 const TaskDispatchPage = () => {
   const navigate = useNavigate()
   
-  const [deviceType, setDeviceType] = useState<'local' | 'remote'>('local')
+  const [deviceType, setDeviceType] = useState<'local' | 'remote' | 'virtual'>('local')
   const [localDevices, setLocalDevices] = useState<LocalDevice[]>([])
   const [remoteDevices, setRemoteDevices] = useState<RemoteDevice[]>([])
   const [loading, setLoading] = useState<boolean>(false)
@@ -40,6 +40,21 @@ const TaskDispatchPage = () => {
   const [imageUrl, setImageUrl] = useState<string>('')
 
   const [darkMode, setDarkMode] = useState(false)
+
+  // 虚拟设备列表
+  const virtualDevices = [
+    { device_id: 'Qemuhi1383', device_name: 'Qemuhi1383', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
+    { device_id: 'Qemusd6188', device_name: 'Qemusd6188', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
+    { device_id: 'Qemucharlotteoh', device_name: 'Qemucharlotteoh', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
+    { device_id: 'Qemuchangshaoh', device_name: 'Qemuchangshaoh', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
+    { device_id: 'Qemuhi1156', device_name: 'Qemuhi1156', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
+    { device_id: 'Qemuhi1172', device_name: 'Qemuhi1172', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
+    { device_id: 'Qemu2025', device_name: 'Qemu2025', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
+    { device_id: 'Qemuiot', device_name: 'Qemuiot', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
+    { device_id: 'Qemu64le', device_name: 'Qemu64le', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
+    { device_id: 'Qemu64lehyp', device_name: 'Qemu64lehyp', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
+    { device_id: 'Qemu32levirt', device_name: 'Qemu32levirt', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
+  ]
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
@@ -328,6 +343,16 @@ const TaskDispatchPage = () => {
         type: '远程设备'
       }
     }
+    // 检查是否为虚拟设备
+    if (selectedDevice.ip_address === 'virtual') {
+      return {
+        name: selectedDevice.device_name || selectedDevice.device_id,
+        sn: selectedDevice.device_id,
+        model: selectedDevice.device_model,
+        ip: '虚拟设备',
+        type: '虚拟设备'
+      }
+    }
     return {
       name: selectedDevice.device_sn,
       sn: selectedDevice.device_sn,
@@ -384,13 +409,14 @@ const TaskDispatchPage = () => {
               </button>
             </div>
 
-            <Radio.Group 
-              value={deviceType} 
-              onChange={(e) => setDeviceType(e.target.value)} 
+            <Radio.Group
+              value={deviceType}
+              onChange={(e) => setDeviceType(e.target.value)}
               className="device-type-radio"
             >
               <Radio.Button value="local"><MobileOutlined /> 本地设备</Radio.Button>
               <Radio.Button value="remote"><CloudServerOutlined /> 远程设备</Radio.Button>
+              <Radio.Button value="virtual"><DesktopOutlined /> 虚拟设备</Radio.Button>
             </Radio.Group>
 
             {error && <Alert message={error} type="error" showIcon style={{ marginBottom: 16 }} />}
@@ -402,7 +428,7 @@ const TaskDispatchPage = () => {
                 ) : (
                   <Table columns={localDeviceColumns} dataSource={localDevices} rowKey="device_id" pagination={false} size="small" />
                 )
-              ) : (
+              ) : deviceType === 'remote' ? (
                 ipGroups.length === 0 ? (
                   <Empty description="暂无远程设备" />
                 ) : (
@@ -423,6 +449,19 @@ const TaskDispatchPage = () => {
                     })}
                   </div>
                 )
+              ) : (
+                <div className="device-grid">
+                  {virtualDevices.map(device => (
+                    <div
+                      key={device.device_id}
+                      className={`device-card ${selectedDevice?.device_id === device.device_id ? 'selected' : ''}`}
+                      onClick={() => setSelectedDevice(device as any)}
+                    >
+                      <h3 className="device-card-ip">{device.device_name}</h3>
+                      <p className="device-card-status">虚拟设备</p>
+                    </div>
+                  ))}
+                </div>
               )}
             </Spin>
           </div>
