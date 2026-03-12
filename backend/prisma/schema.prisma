@@ -102,11 +102,12 @@ model MRRecord {
   arOrDtsNumbers String[]    // AR(变更请求) 或者 DTS(缺陷跟踪系统) 编号列表
   projectId      BigInt          // 所属项目ID
   description    String          // MR描述
-  mrUrl          String          // MR的URL地址
+  mrUrl          String          @unique // MR的URL地址，全局唯一
   branchIds      BigInt[]        // 关联的活跃分支ID数组
   selfTestResult String          // 自测结果
   problemType    String?         // 问题类型
   createdBy      String          // MR提交人/创建人ID
+  otherMrUrls    Json?           // 其他MR URL映射，格式: { [branchId: string]: string }
   impactFactors  ImpactFactor[]  // 影响因素列表
   performanceImpact String?      // 性能影响
   powerImpact      String?      // 功耗影响
@@ -281,11 +282,12 @@ enum MrType {
   OTHER // 其他
 }
 
-// 分支类型枚举 - 归一的分支类型，包含HIONE开发分支、HIONE主线分支和商业版分支
+// 分支类型枚举 - 归一的分支类型，包含HIONE开发分支、HIONE主线分支、商业版分支和内部分支
 enum BranchType {
   HIONE_DEV    // HIONE开发分支
   HIONE_MAIN   // HIONE主线分支
   COMMERCIAL   // 商业版分支
+  INTERNAL     // 内部分支
 }
 
 // 分支状态枚举

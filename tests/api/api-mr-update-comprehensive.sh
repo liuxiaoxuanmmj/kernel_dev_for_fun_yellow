@@ -332,5 +332,193 @@ else
   print_failure "步骤14失败: 预期返回400，实际返回$HTTP_CODE_INVALID_FACTOR"
 fi
 
+echo ""
+echo "========================================="
+echo "MR URL更新测试"
+echo "========================================="
+
+print_step 15 "准备-创建第二个MR用于URL冲突测试..."
+MR_DATA_SECOND=$(cat <<EOF
+{
+  "arOrDtsNumbers": ["AR_URL_002"],
+  "projectId": "$PROJECT_ID",
+  "description": "Second MR for URL conflict test",
+  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=urlconflict002",
+  "branchIds": ["$BRANCH_ID_1"],
+  "mrTypes": ["BUGFIX"],
+  "selfTestResult": "自测通过",
+  "problemType": "其他",
+  "impactFactors": ["POWER"],
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedReviewDate": "2024-12-31"
+}
+EOF
+)
+
+CREATE_SECOND_RESPONSE=$(api_request_with_status "POST" "/mr" "$TOKEN" "$MR_DATA_SECOND")
+HTTP_CODE_SECOND=$(extract_http_code "$CREATE_SECOND_RESPONSE")
+RESPONSE_BODY_SECOND=$(extract_response_body "$CREATE_SECOND_RESPONSE")
+
+if [ "$HTTP_CODE_SECOND" = "200" ] || [ "$HTTP_CODE_SECOND" = "201" ]; then
+  MR_ID_SECOND=$(echo "$RESPONSE_BODY_SECOND" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  print_success "步骤15通过: 创建第二个MR成功，ID: $MR_ID_SECOND"
+else
+  print_failure "步骤15失败: 创建第二个MR失败！"
+fi
+
+print_step 16 "异常场景-更新MR URL为已存在的URL..."
+UPDATE_DUPLICATE_URL_DATA=$(cat <<EOF
+{
+  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=urlconflict002"
+}
+EOF
+)
+
+UPDATE_DUPLICATE_URL_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_DUPLICATE_URL_DATA")
+HTTP_CODE_DUPLICATE_URL=$(extract_http_code "$UPDATE_DUPLICATE_URL_RESPONSE")
+
+if [ "$HTTP_CODE_DUPLICATE_URL" = "409" ]; then
+  print_success "步骤16通过: 更新为已存在MR URL正确返回409！"
+else
+  print_failure "步骤16失败: 预期返回409，实际返回$HTTP_CODE_DUPLICATE_URL"
+fi
+
+print_step 17 "正常场景-更新MR URL为新值..."
+UPDATE_NEW_URL_DATA=$(cat <<EOF
+{
+  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=updated001"
+}
+EOF
+)
+
+UPDATE_NEW_URL_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_NEW_URL_DATA")
+HTTP_CODE_NEW_URL=$(extract_http_code "$UPDATE_NEW_URL_RESPONSE")
+
+if [ "$HTTP_CODE_NEW_URL" = "200" ]; then
+  print_success "步骤17通过: 更新MR URL为新值成功！"
+else
+  print_failure "步骤17失败: 更新MR URL失败，返回$HTTP_CODE_NEW_URL"
+fi
+
+print_step 18 "异常场景-更新MR URL不含change_id..."
+UPDATE_INVALID_URL_DATA=$(cat <<EOF
+{
+  "mrUrl": "https://example.com/invalid-url"
+}
+EOF
+)
+
+UPDATE_INVALID_URL_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_INVALID_URL_DATA")
+HTTP_CODE_INVALID_URL=$(extract_http_code "$UPDATE_INVALID_URL_RESPONSE")
+
+if [ "$HTTP_CODE_INVALID_URL" = "400" ]; then
+  print_success "步骤18通过: 更新为无效MR URL正确返回400！"
+else
+  print_failure "步骤18失败: 预期返回400，实际返回$HTTP_CODE_INVALID_URL"
+fi
+
+echo ""
+echo "========================================="
+echo "其他MR URL更新测试"
+echo "========================================="
+
+print_step 19 "正常场景-添加其他MR URL..."
+UPDATE_ADD_OTHER_URLS_DATA=$(cat <<EOF
+{
+  "otherMrUrls": [
+    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other001",
+    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other002"
+  ]
+}
+EOF
+)
+
+UPDATE_ADD_OTHER_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_ADD_OTHER_URLS_DATA")
+HTTP_CODE_ADD_OTHER=$(extract_http_code "$UPDATE_ADD_OTHER_RESPONSE")
+
+if [ "$HTTP_CODE_ADD_OTHER" = "200" ]; then
+  print_success "步骤19通过: 添加其他MR URL成功！"
+else
+  print_failure "步骤19失败: 添加其他MR URL失败，返回$HTTP_CODE_ADD_OTHER"
+fi
+
+print_step 20 "正常场景-修改其他MR URL..."
+UPDATE_MODIFY_OTHER_URLS_DATA=$(cat <<EOF
+{
+  "otherMrUrls": [
+    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other003",
+    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other004",
+    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other005"
+  ]
+}
+EOF
+)
+
+UPDATE_MODIFY_OTHER_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_MODIFY_OTHER_URLS_DATA")
+HTTP_CODE_MODIFY_OTHER=$(extract_http_code "$UPDATE_MODIFY_OTHER_RESPONSE")
+
+if [ "$HTTP_CODE_MODIFY_OTHER" = "200" ]; then
+  print_success "步骤20通过: 修改其他MR URL成功！"
+else
+  print_failure "步骤20失败: 修改其他MR URL失败，返回$HTTP_CODE_MODIFY_OTHER"
+fi
+
+print_step 21 "正常场景-清空其他MR URL..."
+UPDATE_CLEAR_OTHER_URLS_DATA=$(cat <<EOF
+{
+  "otherMrUrls": []
+}
+EOF
+)
+
+UPDATE_CLEAR_OTHER_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_CLEAR_OTHER_URLS_DATA")
+HTTP_CODE_CLEAR_OTHER=$(extract_http_code "$UPDATE_CLEAR_OTHER_RESPONSE")
+
+if [ "$HTTP_CODE_CLEAR_OTHER" = "200" ]; then
+  print_success "步骤21通过: 清空其他MR URL成功！"
+else
+  print_failure "步骤21失败: 清空其他MR URL失败，返回$HTTP_CODE_CLEAR_OTHER"
+fi
+
+print_step 22 "异常场景-其他MR URL不含change_id..."
+UPDATE_INVALID_OTHER_URLS_DATA=$(cat <<EOF
+{
+  "otherMrUrls": [
+    "https://example.com/invalid"
+  ]
+}
+EOF
+)
+
+UPDATE_INVALID_OTHER_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_INVALID_OTHER_URLS_DATA")
+HTTP_CODE_INVALID_OTHER=$(extract_http_code "$UPDATE_INVALID_OTHER_RESPONSE")
+
+if [ "$HTTP_CODE_INVALID_OTHER" = "400" ]; then
+  print_success "步骤22通过: 无效的其他MR URL正确返回400！"
+else
+  print_failure "步骤22失败: 预期返回400，实际返回$HTTP_CODE_INVALID_OTHER"
+fi
+
+print_step 23 "边界场景-混合更新MR URL和其他MR URL..."
+UPDATE_MIXED_DATA=$(cat <<EOF
+{
+  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=mixed001",
+  "otherMrUrls": [
+    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=mixed_other001"
+  ],
+  "description": "Updated with mixed URL changes"
+}
+EOF
+)
+
+UPDATE_MIXED_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_MIXED_DATA")
+HTTP_CODE_MIXED=$(extract_http_code "$UPDATE_MIXED_RESPONSE")
+
+if [ "$HTTP_CODE_MIXED" = "200" ]; then
+  print_success "步骤23通过: 混合更新MR URL成功！"
+else
+  print_failure "步骤23失败: 混合更新失败，返回$HTTP_CODE_MIXED"
+fi
+
 print_test_passed "MR综合更新功能测试"
 exit 0

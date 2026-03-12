@@ -1,0 +1,680 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { MRService } from './mr.service';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
+
+describe('MRService', () => {
+  let service: MRService;
+  let prisma: PrismaService;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        MRService,
+        {
+          provide: PrismaService,
+          useValue: {
+            mRRecord: {
+              create: jest.fn(),
+              findMany: jest.fn(),
+              findUnique: jest.fn(),
+              update: jest.fn(),
+              delete: jest.fn(),
+            },
+            reviewBranch: {
+              findFirst: jest.fn(),
+              findUnique: jest.fn(),
+            },
+          },
+        },
+      ],
+    }).compile();
+
+    service = module.get<MRService>(MRService);
+    prisma = module.get<PrismaService>(PrismaService);
+  });
+
+  describe('normalizeUrl', () => {
+    it('should remove leading and trailing spaces', () => {
+      const result = (service as any).normalizeUrl('  https://example.com/change_id=123  ');
+      expect(result).toBe('https://example.com/change_id=123');
+    });
+
+    it('should remove trailing slash', () => {
+      const result = (service as any).normalizeUrl('https://example.com/change_id=123/');
+      expect(result).toBe('https://example.com/change_id=123');
+    });
+
+    it('should preserve uppercase letters', () => {
+      const result = (service as any).normalizeUrl('https://EXAMPLE.com/change_id=ABC123/');
+      expect(result).toBe('https://EXAMPLE.com/change_id=ABC123');
+    });
+
+    it('should handle multiple trailing slashes', () => {
+      const result = (service as any).normalizeUrl('https://example.com/change_id=123///');
+      expect(result).toBe('https://example.com/change_id=123');
+    });
+
+    it('should handle empty string', () => {
+      const result = (service as any).normalizeUrl('');
+      expect(result).toBe('');
+    });
+  });
+
+  describe('validateUrlFormat', () => {
+    it('should not throw for valid URL with change_id', () => {
+      expect(() => {
+        (service as any).validateUrlFormat('https://example.com/change_id=123', 'hione_dev MR URL');
+      }).not.toThrow();
+    });
+
+    it('should throw BadRequestException for URL without change_id', () => {
+      expect(() => {
+        (service as any).validateUrlFormat('https://example.com/', 'hione_dev MR URL');
+      }).toThrow(BadRequestException);
+    });
+
+    it('should throw with correct field name in message', () => {
+      expect(() => {
+        (service as any).validateUrlFormat('https://example.com/', 'hione_dev MR URL');
+      }).toThrow('hione_dev MR URL必须包含change_id=');
+    });
+  });
+
+  describe('getHioneDevBranch', () => {
+    it('should return hione_dev branch when it exists', async () => {
+      const mockBranch = { id: BigInt(1), name: 'hione_dev' };
+      jest.spyOn(prisma.reviewBranch, 'findFirst').mockResolvedValue(mockBranch as any);
+
+      const result = await (service as any).getHioneDevBranch();
+      expect(result).toEqual(mockBranch);
+    });
+
+    it('should throw BadRequestException when hione_dev branch does not exist', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findFirst').mockResolvedValue(null);
+
+      await expect((service as any).getHioneDevBranch()).rejects.toThrow(BadRequestException);
+      await expect((service as any).getHioneDevBranch()).rejects.toThrow('系统中不存在 hione_dev 分支');
+    });
+  });
+
+  describe('calculateBranchIds', () => {
+    it('should include hione_dev branch and other MR URL branches', () => {
+      const hioneDevId = BigInt(1);
+      const otherMrUrls = {
+        '2': 'https://example.com/change_id=abc',
+        '3': 'https://example.com/change_id=def',
+      };
+
+      const result = (service as any).calculateBranchIds(hioneDevId, otherMrUrls);
+      expect(result).toEqual([BigInt(1), BigInt(2), BigInt(3)]);
+    });
+
+    it('should deduplicate branch IDs', () => {
+      const hioneDevId = BigInt(1);
+      const otherMrUrls = {
+        '1': 'https://example.com/change_id=abc', // Same as hione_dev
+        '2': 'https://example.com/change_id=def',
+      };
+
+      const result = (service as any).calculateBranchIds(hioneDevId, otherMrUrls);
+      expect(result).toEqual([BigInt(1), BigInt(2)]);
+    });
+
+    it('should return only hione_dev branch when no other MR URLs', () => {
+      const hioneDevId = BigInt(1);
+      const otherMrUrls = {};
+
+      const result = (service as any).calculateBranchIds(hioneDevId, otherMrUrls);
+      expect(result).toEqual([BigInt(1)]);
+    });
+  });
+
+  describe('create', () => {
+    const validCreateData = {
+      arOrDtsNumbers: ['AR000001'],
+      projectId: BigInt(1),
+      description: 'Test MR',
+      mrUrl: 'https://example.com/change_id=abc123',
+      otherMrUrls: { '2': 'https://example.com/change_id=def456' },
+      mrTypes: ['BUGFIX'],
+      selfTestResult: 'Pass',
+      createdBy: 'TEST001',
+    };
+
+    const mockHioneDevBranch = { id: BigInt(1), name: 'hione_dev' };
+
+    beforeEach(() => {
+      jest.spyOn(prisma.reviewBranch, 'findFirst').mockResolvedValue(mockHioneDevBranch as any);
+    });
+
+    it('should create MR successfully with valid data', async () => {
+      const createdMR = {
+        id: BigInt(1),
+        ...validCreateData,
+        branchIds: [BigInt(1), BigInt(2)],
+        problemType: null,
+        impactFactors: [],
+        createdAt: new Date(),
+        reviewStatus: 'PENDING',
+        otherMrUrls: { '2': 'https://example.com/change_id=def456' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+      jest.spyOn(prisma.mRRecord, 'create').mockResolvedValue(createdMR as any);
+
+      const result = await service.create(validCreateData);
+
+      expect(result).toBeDefined();
+      expect(prisma.mRRecord.create).toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException when hione_dev branch does not exist', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findFirst').mockResolvedValue(null);
+
+      await expect(service.create(validCreateData)).rejects.toThrow(BadRequestException);
+      await expect(service.create(validCreateData)).rejects.toThrow('系统中不存在 hione_dev 分支');
+    });
+
+    it('should throw BadRequestException when hione_dev MR URL is empty', async () => {
+      const invalidData = { ...validCreateData, mrUrl: '' };
+
+      await expect(service.create(invalidData)).rejects.toThrow(BadRequestException);
+      await expect(service.create(invalidData)).rejects.toThrow('hione_dev MR URL不能为空');
+    });
+
+    it('should throw BadRequestException when hione_dev MR URL does not contain change_id', async () => {
+      const invalidData = { ...validCreateData, mrUrl: 'https://example.com/' };
+
+      await expect(service.create(invalidData)).rejects.toThrow(BadRequestException);
+      await expect(service.create(invalidData)).rejects.toThrow('hione_dev MR URL必须包含change_id=');
+    });
+
+    it('should throw ConflictException when mrUrl already exists', async () => {
+      const existingMR = {
+        id: BigInt(1),
+        mrUrl: 'https://example.com/change_id=abc123',
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+
+      await expect(service.create(validCreateData)).rejects.toThrow(ConflictException);
+      await expect(service.create(validCreateData)).rejects.toThrow('MR URL已存在');
+    });
+
+    it('should throw BadRequestException when other MR URL branch is hione_dev', async () => {
+      const hioneDevBranch2 = { id: BigInt(2), name: 'hione_dev' };
+      jest.spyOn(prisma.reviewBranch, 'findUnique').mockResolvedValue(hioneDevBranch2 as any);
+
+      const invalidData = {
+        ...validCreateData,
+        otherMrUrls: { '2': 'https://example.com/change_id=def456' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+
+      await expect(service.create(invalidData)).rejects.toThrow(BadRequestException);
+      await expect(service.create(invalidData)).rejects.toThrow('其他MR URL不能选择hione_dev分支');
+    });
+
+    it('should throw BadRequestException when other MR URL is empty', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique').mockResolvedValue({ id: BigInt(2), name: 'other_branch' } as any);
+
+      const invalidData = {
+        ...validCreateData,
+        otherMrUrls: { '2': '' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+
+      await expect(service.create(invalidData)).rejects.toThrow(BadRequestException);
+      await expect(service.create(invalidData)).rejects.toThrow('分支 2 的MR URL不能为空');
+    });
+
+    it('should normalize hione_dev MR URL before saving', async () => {
+      const dataWithSpaces = {
+        ...validCreateData,
+        mrUrl: '  https://example.com/change_id=abc123/  ',
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+      jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+        expect(args.data.mrUrl).toBe('https://example.com/change_id=abc123');
+        return Promise.resolve({ id: BigInt(1), ...args.data } as any);
+      });
+
+      await service.create(dataWithSpaces);
+    });
+
+    it('should normalize other MR URLs before saving', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique').mockResolvedValue({ id: BigInt(2), name: 'other_branch' } as any);
+
+      const dataWithSpaces = {
+        ...validCreateData,
+        otherMrUrls: { '2': '  https://example.com/change_id=def456/  ' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+      jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+        expect(args.data.otherMrUrls).toEqual({ '2': 'https://example.com/change_id=def456' });
+        return Promise.resolve({ id: BigInt(1), ...args.data } as any);
+      });
+
+      await service.create(dataWithSpaces);
+    });
+
+    it('should calculate branchIds correctly with hione_dev and other branches', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique').mockResolvedValue({ id: BigInt(2), name: 'other_branch' } as any);
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+      jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+        expect(args.data.branchIds).toContainEqual(BigInt(1)); // hione_dev
+        expect(args.data.branchIds).toContainEqual(BigInt(2)); // other branch
+        return Promise.resolve({ id: BigInt(1), ...args.data } as any);
+      });
+
+      await service.create(validCreateData);
+    });
+
+    it('should handle empty otherMrUrls', async () => {
+      const dataWithoutOtherUrls = {
+        ...validCreateData,
+        otherMrUrls: {},
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+      jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+        expect(args.data.otherMrUrls).toEqual({});
+        expect(args.data.branchIds).toEqual([BigInt(1)]); // Only hione_dev
+        return Promise.resolve({ id: BigInt(1), ...args.data } as any);
+      });
+
+      await service.create(dataWithoutOtherUrls);
+    });
+
+    it('should handle undefined otherMrUrls', async () => {
+      const dataWithoutOtherUrls = {
+        ...validCreateData,
+        otherMrUrls: undefined,
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+      jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+        expect(args.data.branchIds).toEqual([BigInt(1)]); // Only hione_dev
+        return Promise.resolve({ id: BigInt(1), ...args.data } as any);
+      });
+
+      await service.create(dataWithoutOtherUrls);
+    });
+
+    it('should create MR with hmcc branch successfully', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique')
+        .mockResolvedValueOnce({ id: BigInt(2), name: 'hmcc' } as any);
+
+      const dataWithHmcc = {
+        ...validCreateData,
+        otherMrUrls: { '2': 'https://example.com/change_id=hmcc123' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+      jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+        expect(args.data.branchIds).toContainEqual(BigInt(1)); // hione_dev
+        expect(args.data.branchIds).toContainEqual(BigInt(2)); // hmcc
+        expect(args.data.otherMrUrls).toEqual({ '2': 'https://example.com/change_id=hmcc123' });
+        return Promise.resolve({ id: BigInt(1), ...args.data } as any);
+      });
+
+      const result = await service.create(dataWithHmcc);
+      expect(result).toBeDefined();
+    });
+
+    it('should throw BadRequestException when hmcc MR URL is empty', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique')
+        .mockResolvedValueOnce({ id: BigInt(2), name: 'hmcc' } as any);
+
+      const dataWithEmptyHmcc = {
+        ...validCreateData,
+        otherMrUrls: { '2': '' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+
+      await expect(service.create(dataWithEmptyHmcc)).rejects.toThrow(BadRequestException);
+      await expect(service.create(dataWithEmptyHmcc)).rejects.toThrow('分支 2 的MR URL不能为空');
+    });
+
+    it('should throw BadRequestException when hmcc MR URL is whitespace only', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique')
+        .mockResolvedValueOnce({ id: BigInt(2), name: 'hmcc' } as any);
+
+      const dataWithWhitespaceHmcc = {
+        ...validCreateData,
+        otherMrUrls: { '2': '   ' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+
+      await expect(service.create(dataWithWhitespaceHmcc)).rejects.toThrow(BadRequestException);
+    });
+
+    it('should handle multiple branches including hmcc', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique')
+        .mockResolvedValueOnce({ id: BigInt(2), name: 'other_branch' } as any)
+        .mockResolvedValueOnce({ id: BigInt(3), name: 'hmcc' } as any);
+
+      const dataWithMultipleBranches = {
+        ...validCreateData,
+        otherMrUrls: {
+          '2': 'https://example.com/change_id=other123',
+          '3': 'https://example.com/change_id=hmcc456',
+        },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+      jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+        expect(args.data.branchIds).toContainEqual(BigInt(1)); // hione_dev
+        expect(args.data.branchIds).toContainEqual(BigInt(2)); // other
+        expect(args.data.branchIds).toContainEqual(BigInt(3)); // hmcc
+        return Promise.resolve({ id: BigInt(1), ...args.data } as any);
+      });
+
+      await service.create(dataWithMultipleBranches);
+    });
+  });
+
+  describe('update', () => {
+    const existingMR = {
+      id: BigInt(1),
+      mrUrl: 'https://example.com/change_id=abc123',
+      otherMrUrls: { '2': 'https://example.com/change_id=old456' },
+      createdBy: 'TEST001',
+    };
+
+    const mockHioneDevBranch = { id: BigInt(1), name: 'hione_dev' };
+
+    beforeEach(() => {
+      jest.spyOn(prisma.reviewBranch, 'findFirst').mockResolvedValue(mockHioneDevBranch as any);
+    });
+
+    it('should update MR successfully with valid data', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique').mockResolvedValue({ id: BigInt(3), name: 'other_branch' } as any);
+
+      const updateData = {
+        description: 'Updated description',
+        otherMrUrls: { '3': 'https://example.com/change_id=new789' },
+      };
+
+      const updatedMR = {
+        ...existingMR,
+        ...updateData,
+        branchIds: [BigInt(1), BigInt(3)],
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.mRRecord, 'update').mockResolvedValue(updatedMR as any);
+
+      const result = await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+
+      expect(result).toBeDefined();
+      expect(prisma.mRRecord.update).toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException when MR does not exist', async () => {
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+
+      await expect(service.update(BigInt(999), { description: 'Test' }, 'TEST001')).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw ForbiddenException when user is not creator or admin', async () => {
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+
+      await expect(service.update(BigInt(1), { description: 'Test' }, 'OTHER001', 'DEVELOPER')).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should allow update when user is creator', async () => {
+      const updateData = { description: 'Updated' };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.mRRecord, 'update').mockResolvedValue({ ...existingMR, ...updateData } as any);
+
+      const result = await service.update(BigInt(1), updateData, 'TEST001', 'DEVELOPER');
+
+      expect(result).toBeDefined();
+    });
+
+    it('should allow update when user is ADMINISTRATOR', async () => {
+      const updateData = { description: 'Updated' };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.mRRecord, 'update').mockResolvedValue({ ...existingMR, ...updateData } as any);
+
+      const result = await service.update(BigInt(1), updateData, 'ADMIN001', 'ADMINISTRATOR');
+
+      expect(result).toBeDefined();
+    });
+
+    it('should throw ConflictException when updating to existing mrUrl', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique').mockResolvedValue({ id: BigInt(2), name: 'other_branch' } as any);
+
+      const updateData = {
+        mrUrl: 'https://example.com/change_id=existing',
+      };
+
+      const anotherMR = {
+        id: BigInt(2),
+        mrUrl: 'https://example.com/change_id=existing',
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique')
+        .mockResolvedValueOnce(existingMR as any)
+        .mockResolvedValueOnce(anotherMR as any);
+
+      await expect(service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR')).rejects.toThrow(ConflictException);
+    });
+
+    it('should allow keeping same mrUrl without uniqueness check conflict', async () => {
+      const updateData = {
+        mrUrl: 'https://example.com/change_id=abc123',
+        description: 'Updated',
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.mRRecord, 'update').mockResolvedValue({ ...existingMR, ...updateData } as any);
+
+      const result = await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+
+      expect(result).toBeDefined();
+    });
+
+    it('should throw BadRequestException when updated hione_dev MR URL is empty', async () => {
+      const updateData = {
+        mrUrl: '',
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+
+      await expect(service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR')).rejects.toThrow(BadRequestException);
+      await expect(service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR')).rejects.toThrow('hione_dev MR URL不能为空');
+    });
+
+    it('should throw BadRequestException when updated hione_dev MR URL does not contain change_id', async () => {
+      const updateData = {
+        mrUrl: 'https://example.com/invalid',
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+
+      await expect(service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR')).rejects.toThrow(BadRequestException);
+    });
+
+    it('should throw BadRequestException when updated other MR URL branch is hione_dev', async () => {
+      const hioneDevBranch2 = { id: BigInt(2), name: 'hione_dev' };
+      jest.spyOn(prisma.reviewBranch, 'findUnique').mockResolvedValue(hioneDevBranch2 as any);
+
+      const updateData = {
+        otherMrUrls: { '2': 'https://example.com/change_id=def456' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+
+      await expect(service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR')).rejects.toThrow(BadRequestException);
+      await expect(service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR')).rejects.toThrow('其他MR URL不能选择hione_dev分支');
+    });
+
+    it('should throw BadRequestException when other MR URL is empty', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique').mockResolvedValue({ id: BigInt(3), name: 'other_branch' } as any);
+
+      const updateData = {
+        otherMrUrls: { '3': '' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+
+      await expect(service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR')).rejects.toThrow(BadRequestException);
+    });
+
+    it('should normalize hione_dev MR URL when updating', async () => {
+      const updateData = {
+        mrUrl: '  https://example.com/change_id=new789/  ',
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+        expect(args.data.mrUrl).toBe('https://example.com/change_id=new789');
+        return Promise.resolve({ ...existingMR, ...args.data } as any);
+      });
+
+      await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+    });
+
+    it('should normalize other MR URLs when updating', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique').mockResolvedValue({ id: BigInt(3), name: 'other_branch' } as any);
+
+      const updateData = {
+        otherMrUrls: { '3': '  https://example.com/change_id=new789/  ' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+        expect(args.data.otherMrUrls).toEqual({ '3': 'https://example.com/change_id=new789' });
+        return Promise.resolve({ ...existingMR, ...args.data } as any);
+      });
+
+      await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+    });
+
+    it('should recalculate branchIds when updating otherMrUrls', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique').mockResolvedValue({ id: BigInt(3), name: 'other_branch' } as any);
+
+      const updateData = {
+        otherMrUrls: { '3': 'https://example.com/change_id=new789' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+        expect(args.data.branchIds).toContainEqual(BigInt(1)); // hione_dev
+        expect(args.data.branchIds).toContainEqual(BigInt(3)); // new branch
+        expect(args.data.branchIds).not.toContainEqual(BigInt(2)); // old branch removed
+        return Promise.resolve({ ...existingMR, ...args.data } as any);
+      });
+
+      await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+    });
+
+    it('should update MR with hmcc branch successfully', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique')
+        .mockResolvedValueOnce({ id: BigInt(3), name: 'hmcc' } as any);
+
+      const updateData = {
+        otherMrUrls: { '3': 'https://example.com/change_id=hmcc789' },
+      };
+
+      const updatedMR = {
+        ...existingMR,
+        ...updateData,
+        branchIds: [BigInt(1), BigInt(3)],
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.mRRecord, 'update').mockResolvedValue(updatedMR as any);
+
+      const result = await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+      expect(result).toBeDefined();
+    });
+
+    it('should throw BadRequestException when updated hmcc MR URL is empty', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique')
+        .mockResolvedValueOnce({ id: BigInt(3), name: 'hmcc' } as any);
+
+      const updateData = {
+        otherMrUrls: { '3': '' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+
+      await expect(service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR')).rejects.toThrow(BadRequestException);
+      await expect(service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR')).rejects.toThrow('分支 3 的MR URL不能为空');
+    });
+
+    it('should update MR with multiple branches including hmcc', async () => {
+      jest.spyOn(prisma.reviewBranch, 'findUnique')
+        .mockResolvedValueOnce({ id: BigInt(3), name: 'other_branch' } as any)
+        .mockResolvedValueOnce({ id: BigInt(4), name: 'hmcc' } as any);
+
+      const updateData = {
+        otherMrUrls: {
+          '3': 'https://example.com/change_id=other789',
+          '4': 'https://example.com/change_id=hmcc789',
+        },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+        expect(args.data.branchIds).toContainEqual(BigInt(1)); // hione_dev
+        expect(args.data.branchIds).toContainEqual(BigInt(3)); // other
+        expect(args.data.branchIds).toContainEqual(BigInt(4)); // hmcc
+        return Promise.resolve({ ...existingMR, ...args.data } as any);
+      });
+
+      await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+    });
+  });
+
+  describe('remove', () => {
+    const existingMR = {
+      id: BigInt(1),
+      createdBy: 'TEST001',
+    };
+
+    it('should delete MR successfully when user is creator', async () => {
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.mRRecord, 'delete').mockResolvedValue(existingMR as any);
+
+      const result = await service.remove(BigInt(1), 'TEST001', 'DEVELOPER');
+
+      expect(result).toBeDefined();
+      expect(prisma.mRRecord.delete).toHaveBeenCalledWith({ where: { id: BigInt(1) } });
+    });
+
+    it('should delete MR successfully when user is ADMINISTRATOR', async () => {
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.mRRecord, 'delete').mockResolvedValue(existingMR as any);
+
+      const result = await service.remove(BigInt(1), 'ADMIN001', 'ADMINISTRATOR');
+
+      expect(result).toBeDefined();
+    });
+
+    it('should throw NotFoundException when MR does not exist', async () => {
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+
+      await expect(service.remove(BigInt(999), 'TEST001')).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw ForbiddenException when user is not creator or admin', async () => {
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+
+      await expect(service.remove(BigInt(1), 'OTHER001', 'DEVELOPER')).rejects.toThrow(ForbiddenException);
+    });
+  });
+});

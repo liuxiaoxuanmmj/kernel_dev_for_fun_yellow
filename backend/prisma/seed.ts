@@ -396,6 +396,7 @@ async function main() {
     { name: '0510_commercial', type: BranchType.COMMERCIAL, description: '0510商用分支，用于5月10日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/0510' },
     { name: '0830_commercial', type: BranchType.COMMERCIAL, description: '0830商用分支，用于8月30日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/0830' },
     { name: '1214_commercial', type: BranchType.COMMERCIAL, description: '1214商用分支，用于12月14日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/1214' },
+    { name: 'hmcc', type: BranchType.INTERNAL, description: 'HMCC内部分支，用于内部功能开发和测试', wikiUrl: 'https://wiki.huawei.com/internal/hmcc' },
   ];
   
   for (let i = 0; i < branchConfigs.length; i++) {
@@ -447,6 +448,12 @@ async function main() {
     const shuffledBranches = [...activeBranches].sort(() => 0.5 - Math.random());
     const selectedBranchIds = shuffledBranches.slice(0, branchCount).map(b => b.id);
     
+    // 确保第一个分支是hione_dev（如果有的话）
+    const hioneDevBranch = activeBranches.find(b => b.name === 'hione_dev');
+    if (hioneDevBranch && !selectedBranchIds.includes(hioneDevBranch.id)) {
+      selectedBranchIds.unshift(hioneDevBranch.id);
+    }
+    
     // 随机生成MR类型
     const mrTypeOptions = ['PERFORMANCE_OPTIMIZATION', 'POWER_OPTIMIZATION', 'FEATURE_COMPLETION', 'BUGFIX', 'OTHER'];
     const mrTypeCount = Math.floor(Math.random() * 2) + 1;
@@ -463,6 +470,20 @@ async function main() {
     // 随机生成影响因素（包含新增的兼容性和一致性）
     const impactFactorOptions = ['POWER', 'PERFORMANCE', 'SECURITY', 'COMPATIBILITY', 'CONSISTENCY'];
     const selectedImpactFactors = generateRandomArray(impactFactorOptions, 1, 3) as any[];
+
+    // 随机生成其他MR URLs（30%概率生成1-2个），格式为 { [branchId: string]: string }
+    const otherMrUrlsCount = Math.random() < 0.3 ? Math.floor(Math.random() * 2) + 1 : 0;
+    const otherMrUrls: Record<string, string> = {};
+    const usedBranchIds: string[] = [];
+    
+    // 获取除第一个分支外的其他分支（用于其他MR URL）
+    const otherBranches = shuffledBranches.slice(1);
+    
+    for (let j = 0; j < otherMrUrlsCount && j < otherBranches.length; j++) {
+      const branchId = otherBranches[j].id.toString();
+      otherMrUrls[branchId] = `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`;
+      usedBranchIds.push(branchId);
+    }
     
     const mrRecord = await prisma.mRRecord.upsert({
       where: { id: i + 1 },
@@ -483,6 +504,7 @@ async function main() {
         projectId: project.id,
         description: `MR记录${i + 1}的描述信息，包含代码变更和功能说明`,
         mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`,
+        otherMrUrls: otherMrUrls,
         branchIds: selectedBranchIds,
         selfTestResult: '自测通过',
         problemType: problemTypeOptions[i % problemTypeOptions.length],

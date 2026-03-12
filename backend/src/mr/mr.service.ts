@@ -1,9 +1,63 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
 export class MRService {
   constructor(private prisma: PrismaService) {}
+
+  /**
+   * 标准化URL：去除首尾空格和末尾斜杠
+   */
+  private normalizeUrl(url: string): string {
+    if (!url) return url;
+    return url.trim().replace(/\/+$/, '');
+  }
+
+  /**
+   * 校验URL格式：必须包含 change_id=
+   */
+  private validateUrlFormat(url: string, fieldName: string = 'MR URL'): void {
+    if (!url.includes('change_id=')) {
+      throw new BadRequestException(`${fieldName}必须包含change_id=`);
+    }
+  }
+
+  /**
+   * 获取 hione_dev 分支，不存在则抛出错误
+   */
+  private async getHioneDevBranch(): Promise<{ id: bigint; name: string }> {
+    const hioneDevBranch = await this.prisma.reviewBranch.findFirst({
+      where: { name: 'hione_dev' },
+    });
+
+    if (!hioneDevBranch) {
+      throw new BadRequestException(
+        '系统中不存在 hione_dev 分支，请先联系管理员创建该分支后再提交MR',
+      );
+    }
+
+    return hioneDevBranch;
+  }
+
+  /**
+   * 计算 branchIds：包含 hione_dev 分支和其他 MR URL 中的分支
+   */
+  private calculateBranchIds(
+    hioneDevBranchId: bigint,
+    otherMrUrls: Record<string, string>,
+  ): bigint[] {
+    const branchIds = [hioneDevBranchId];
+
+    // 添加 otherMrUrls 中的分支ID
+    for (const branchIdStr of Object.keys(otherMrUrls)) {
+      const branchId = BigInt(branchIdStr);
+      if (!branchIds.includes(branchId)) {
+        branchIds.push(branchId);
+      }
+    }
+
+    return branchIds;
+  }
 
   private transformMRData(mr: any): any {
     if (!mr) return mr;
@@ -22,6 +76,7 @@ export class MRService {
       problemType: mr.problemType
         ? problemTypeMap[mr.problemType] || mr.problemType
         : undefined,
+      otherMrUrls: mr.otherMrUrls || {},
     };
   }
 
@@ -34,7 +89,7 @@ export class MRService {
     projectId: bigint;
     description: string;
     mrUrl: string;
-    branchIds: bigint[];
+    otherMrUrls?: Record<string, string>;
     mrTypes: string[];
     selfTestResult: string;
     problemType?: string;
@@ -47,10 +102,45 @@ export class MRService {
     consistencyImpact?: string;
     plannedReviewDate?: Date;
   }) {
-    // 校验MR链接是否包含change_id=
-    if (!data.mrUrl.includes('change_id=')) {
-      throw new Error('MR链接必须包含change_id=');
+    // 获取 hione_dev 分支（必须存在）
+    const hioneDevBranch = await this.getHioneDevBranch();
+
+    // 标准化并校验主MR URL（hione_dev MR URL）
+    const normalizedMrUrl = this.normalizeUrl(data.mrUrl);
+    if (!normalizedMrUrl) {
+      throw new BadRequestException('hione_dev MR URL不能为空');
     }
+    this.validateUrlFormat(normalizedMrUrl, 'hione_dev MR URL');
+
+    // 校验MR URL唯一性
+    const existingMR = await this.prisma.mRRecord.findUnique({
+      where: { mrUrl: normalizedMrUrl },
+    });
+    if (existingMR) {
+      throw new ConflictException('MR URL已存在');
+    }
+
+    // 处理其他MR URLs：校验必填（但不校验change_id）
+    const otherMrUrls: Record<string, string> = {};
+    if (data.otherMrUrls) {
+      for (const [branchId, url] of Object.entries(data.otherMrUrls)) {
+        const normalizedUrl = this.normalizeUrl(url);
+        if (!normalizedUrl) {
+          throw new BadRequestException(`分支 ${branchId} 的MR URL不能为空`);
+        }
+        // 校验分支不能是 hione_dev
+        const branch = await this.prisma.reviewBranch.findUnique({
+          where: { id: BigInt(branchId) },
+        });
+        if (branch && branch.name === 'hione_dev') {
+          throw new BadRequestException('其他MR URL不能选择hione_dev分支，hione_dev分支的MR URL请填写在主MR URL中');
+        }
+        otherMrUrls[branchId] = normalizedUrl;
+      }
+    }
+
+    // 计算 branchIds
+    const branchIds = this.calculateBranchIds(hioneDevBranch.id, otherMrUrls);
 
     // 映射问题类型：前端值 -> 数据库值
     const frontendToDbProblemTypeMap: Record<string, string> = {
@@ -76,8 +166,9 @@ export class MRService {
         arOrDtsNumbers: data.arOrDtsNumbers,
         projectId: data.projectId,
         description: data.description,
-        mrUrl: data.mrUrl,
-        branchIds: data.branchIds,
+        mrUrl: normalizedMrUrl,
+        otherMrUrls: otherMrUrls,
+        branchIds: branchIds,
         mrTypes: data.mrTypes as any,
         selfTestResult: data.selfTestResult,
         problemType: dbProblemType,
@@ -209,7 +300,7 @@ export class MRService {
       projectId?: bigint;
       description?: string;
       mrUrl?: string;
-      branchIds?: bigint[];
+      otherMrUrls?: Record<string, string>;
       mrTypes?: string[];
       selfTestResult?: string;
       problemType?: string | null;
@@ -235,10 +326,55 @@ export class MRService {
       throw new ForbiddenException('Permission denied: only ADMINISTRATOR or the creator can edit this MR');
     }
 
-    // 校验MR链接是否包含change_id=
-    if (data.mrUrl && !data.mrUrl.includes('change_id=')) {
-      throw new Error('MR链接必须包含change_id=');
+    // 获取 hione_dev 分支（必须存在）
+    const hioneDevBranch = await this.getHioneDevBranch();
+
+    let normalizedMrUrl: string | undefined;
+    let normalizedOtherMrUrls: Record<string, string> | undefined;
+
+    // 处理主MR URL更新
+    if (data.mrUrl !== undefined) {
+      normalizedMrUrl = this.normalizeUrl(data.mrUrl);
+      if (!normalizedMrUrl) {
+        throw new BadRequestException('hione_dev MR URL不能为空');
+      }
+      this.validateUrlFormat(normalizedMrUrl, 'hione_dev MR URL');
+
+      // 如果MR URL发生变化，校验唯一性（排除当前记录）
+      if (normalizedMrUrl !== mr.mrUrl) {
+        const existingMR = await this.prisma.mRRecord.findUnique({
+          where: { mrUrl: normalizedMrUrl },
+        });
+        if (existingMR && existingMR.id !== id) {
+          throw new ConflictException('MR URL已存在');
+        }
+      }
     }
+
+    // 处理其他MR URLs
+    if (data.otherMrUrls !== undefined) {
+      normalizedOtherMrUrls = {};
+      for (const [branchId, url] of Object.entries(data.otherMrUrls)) {
+        const normalizedUrl = this.normalizeUrl(url);
+        if (!normalizedUrl) {
+          throw new BadRequestException(`分支 ${branchId} 的MR URL不能为空`);
+        }
+        // 校验分支不能是 hione_dev
+        const branch = await this.prisma.reviewBranch.findUnique({
+          where: { id: BigInt(branchId) },
+        });
+        if (branch && branch.name === 'hione_dev') {
+          throw new BadRequestException('其他MR URL不能选择hione_dev分支，hione_dev分支的MR URL请填写在主MR URL中');
+        }
+        normalizedOtherMrUrls[branchId] = normalizedUrl;
+      }
+    }
+
+    // 计算 branchIds
+    const branchIds = this.calculateBranchIds(
+      hioneDevBranch.id,
+      normalizedOtherMrUrls || (mr.otherMrUrls as Record<string, string>) || {},
+    );
 
     // 映射问题类型：前端值 -> 数据库值
     const frontendToDbProblemTypeMap: Record<string, string> = {
@@ -267,8 +403,9 @@ export class MRService {
         // 其他字段
         arOrDtsNumbers: data.arOrDtsNumbers,
         description: data.description,
-        mrUrl: data.mrUrl,
-        branchIds: data.branchIds,
+        mrUrl: normalizedMrUrl,
+        otherMrUrls: normalizedOtherMrUrls,
+        branchIds: branchIds,
         mrTypes: data.mrTypes ? (data.mrTypes as any) : undefined,
         selfTestResult: data.selfTestResult,
         problemType: dbProblemType,

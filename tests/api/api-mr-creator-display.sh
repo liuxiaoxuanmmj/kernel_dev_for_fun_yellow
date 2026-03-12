@@ -54,9 +54,9 @@ CREATE_RESPONSE=$(api_request POST "/mr" "$TOKEN" "{
   \"projectId\": \"$PROJECT_ID\",
   \"description\": \"测试创建人显示 - $(date +%Y%m%d%H%M%S)\",
   \"mrUrl\": \"$MR_URL\",
-  \"branchIds\": [\"1\"],
   \"mrTypes\": [\"BUGFIX\"],
-  \"selfTestResult\": \"自测通过\"
+  \"selfTestResult\": \"自测通过\",
+  \"impactFactors\": []
 }")
 
 MR_ID=$(echo "$CREATE_RESPONSE" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')
@@ -75,15 +75,19 @@ MR_DETAIL=$(api_request GET "/mr/$MR_ID" "$TOKEN")
 # 检查User对象是否存在
 USER_OBJECT=$(echo "$MR_DETAIL" | grep -o '"User":{[^}]*}')
 if [ -z "$USER_OBJECT" ]; then
-  print_failure "MR详情中未找到User对象"
-  echo "$MR_DETAIL"
-  exit 1
+  # 再次尝试使用python3检查
+  HAS_USER=$(echo "$MR_DETAIL" | python3 -c "import sys,json; d=json.load(sys.stdin); print('User' in d)")
+  if [ "$HAS_USER" != "True" ]; then
+    print_failure "MR详情中未找到User对象"
+    echo "$MR_DETAIL"
+    exit 1
+  fi
 fi
 print_success "MR详情包含User对象"
 
 # 提取User对象的id和username
-USER_ID=$(echo "$MR_DETAIL" | grep -o '"User":{[^}]*"id":"[^"]*"' | grep -o '"id":"[^"]*"$' | grep -o '"[^"]*"$' | tr -d '"')
-USER_USERNAME=$(echo "$MR_DETAIL" | grep -o '"User":{[^}]*"username":"[^"]*"' | grep -o '"username":"[^"]*"$' | grep -o '"[^"]*"$' | tr -d '"')
+USER_ID=$(echo "$MR_DETAIL" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('User',{}).get('id',''))")
+USER_USERNAME=$(echo "$MR_DETAIL" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('User',{}).get('username',''))")
 
 print_success "创建人ID: $USER_ID"
 print_success "创建人姓名: $USER_USERNAME"
@@ -92,8 +96,15 @@ print_success "创建人姓名: $USER_USERNAME"
 print_step 6 "查询MR列表验证创建人显示"
 MR_LIST=$(api_request GET "/mr" "$TOKEN")
 
-# 查找刚创建的MR
-CREATED_MR=$(echo "$MR_LIST" | grep -o "{\"id\":\"$MR_ID\"[^}]*}")
+# 使用python3解析JSON查找MR
+CREATED_MR=$(echo "$MR_LIST" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+for mr in data:
+    if str(mr.get('id')) == '$MR_ID':
+        print(json.dumps(mr))
+        break
+")
 
 if [ -z "$CREATED_MR" ]; then
   print_failure "MR列表中未找到创建的MR"
@@ -102,8 +113,8 @@ fi
 print_success "MR列表中找到创建的MR"
 
 # 验证User对象在列表中
-LIST_USER_OBJECT=$(echo "$CREATED_MR" | grep -o '"User":{[^}]*}')
-if [ -z "$LIST_USER_OBJECT" ]; then
+HAS_USER=$(echo "$CREATED_MR" | python3 -c "import sys,json; d=json.load(sys.stdin); print('User' in d)")
+if [ "$HAS_USER" != "True" ]; then
   print_failure "MR列表中未包含User对象"
   echo "$CREATED_MR"
   exit 1

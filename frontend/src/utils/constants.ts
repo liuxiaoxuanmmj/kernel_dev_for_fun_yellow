@@ -16,6 +16,7 @@ export const BRANCH_TYPE_OPTIONS: { label: string; value: BranchType }[] = [
   { label: 'HIONE开发分支', value: 'HIONE_DEV' },
   { label: 'HIONE主线分支', value: 'HIONE_MAIN' },
   { label: '商业版分支', value: 'COMMERCIAL' },
+  { label: '内部分支', value: 'INTERNAL' },
 ]
 
 export const BRANCH_STATUS_OPTIONS: { label: string; value: BranchStatus }[] = [

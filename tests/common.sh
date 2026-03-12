@@ -41,6 +41,10 @@ function print_test_failed() {
   echo "========================================="
 }
 
+function print_info() {
+  echo "ℹ $1"
+}
+
 function print_test_info() {
   echo "测试用户信息："
   echo "  用户名: $TEST_USERNAME"
