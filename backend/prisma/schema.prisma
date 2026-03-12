@@ -9,15 +9,15 @@ datasource db {
   url      = env("DATABASE_URL") // 从环境变量获取数据库连接URL
 }
 
-generator erd {
-  provider = "prisma-erd-generator"
-  output = "./erd.svg"
-  theme    = "forest"
-  includeRelationFromFields = true // 显示关联字段
-  ignoreEnums = true // 隐藏枚举类型实体
-  tableOnly = false  // true 仅显示表名和关系，隐藏字段细节
-  disableEmoji = false //禁用主键/外键的 Emoji 标记（默认显示 🔑 和 🔄）
-}
+//generator erd {
+//  provider = "prisma-erd-generator"
+//  output = "./erd.svg"
+//  theme    = "forest"
+//  includeRelationFromFields = true // 显示关联字段
+//  ignoreEnums = true // 隐藏枚举类型实体
+//  tableOnly = false  // true 仅显示表名和关系，隐藏字段细节
+//  disableEmoji = false //禁用主键/外键的 Emoji 标记（默认显示 🔑 和 🔄）
+//}
 
 // 审批记录表 - 记录MR的审批历史和状态
 model ApprovalRecord {

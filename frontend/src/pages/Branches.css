@@ -255,6 +255,100 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.light .table-toolbar {
+  border-bottom-color: rgba(0, 0, 0, 0.06);
+}
+
+.dark .table-toolbar {
+  border-bottom-color: rgba(148, 163, 184, 0.1);
+}
+
+.table-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.table-toolbar-left .ant-input-affix-wrapper,
+.table-toolbar-left .ant-select-selector {
+  min-height: 40px;
+  height: 40px;
+  border-radius: 8px;
+  transition: all 0.3s ease-out;
+  display: flex;
+  align-items: center;
+}
+
+.table-toolbar-left .ant-input-affix-wrapper .ant-input {
+  height: auto;
+}
+
+.table-toolbar-left .ant-select-selection-item,
+.table-toolbar-left .ant-select-selection-placeholder {
+  display: flex;
+  align-items: center;
+}
+
+.light .table-toolbar-left .ant-input-affix-wrapper,
+.light .table-toolbar-left .ant-select-selector {
+  background: rgba(255, 255, 255, 0.6);
+  border-color: rgba(0, 0, 0, 0.1);
+}
+
+.dark .table-toolbar-left .ant-input-affix-wrapper,
+.dark .table-toolbar-left .ant-select-selector {
+  background: rgba(30, 41, 59, 0.6);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+.table-toolbar-left .ant-input-affix-wrapper:hover,
+.table-toolbar-left .ant-select-selector:hover {
+  border-color: #2563eb;
+}
+
+.table-toolbar-left .ant-input-affix-wrapper-focused,
+.table-toolbar-left .ant-select-focused .ant-select-selector {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
+}
+
+.table-toolbar-left .ant-btn {
+  min-height: 40px;
+  height: 40px;
+  border-radius: 8px;
+  transition: all 0.3s ease-out;
+  display: flex;
+  align-items: center;
+}
+
+.light .table-toolbar-left .ant-btn {
+  background: rgba(255, 255, 255, 0.6);
+  border-color: rgba(0, 0, 0, 0.1);
+}
+
+.dark .table-toolbar-left .ant-btn {
+  background: rgba(30, 41, 59, 0.6);
+  border-color: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+}
+
+.table-toolbar-left .ant-btn:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
 .branches-table .ant-table {
   background: transparent;
 }

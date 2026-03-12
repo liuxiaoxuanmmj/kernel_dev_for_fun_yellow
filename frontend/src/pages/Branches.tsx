@@ -399,66 +399,29 @@ function BranchesPage() {
         </div>
       </div>
 
-      <div className="filter-wrapper">
-        <div className="filter-title">
-          <FilterOutlined className="filter-icon" />
-          <span>筛选条件</span>
-        </div>
-        <div className="filter-row">
-          <div className="filter-item">
+      <div className="branches-table-wrapper">
+        <div className="table-toolbar">
+          <div className="table-toolbar-left">
             <Input
               placeholder="搜索分支名称、描述或PM Owner"
               prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               allowClear
+              style={{ width: 280 }}
             />
-          </div>
-          <div className="filter-item">
-            <Select 
-              placeholder="筛选类型" 
-              style={{ width: '100%' }} 
-              allowClear 
-              onChange={setFilterType}
-              value={filterType}
-            >
-              {BRANCH_TYPE_OPTIONS.map(opt => (
-                <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-              ))}
-            </Select>
-          </div>
-          <div className="filter-item">
-            <Select 
-              placeholder="筛选状态" 
-              style={{ width: '100%' }} 
-              allowClear 
-              onChange={setFilterStatus}
-              value={filterStatus}
-            >
-              {BRANCH_STATUS_OPTIONS.map(opt => (
-                <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-              ))}
-            </Select>
-          </div>
-          {(searchText || filterType || filterStatus) && (
-            <div className="filter-item">
+            {searchText && (
               <Button 
                 icon={<ReloadOutlined />}
                 onClick={() => {
                   setSearchText('')
-                  setFilterType(undefined)
-                  setFilterStatus(undefined)
                 }}
-                style={{ width: '100%' }}
               >
                 重置
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
-      </div>
-
-      <div className="branches-table-wrapper">
         {loading ? (
           renderSkeleton()
         ) : filteredBranches.length === 0 && branches.length === 0 ? (
