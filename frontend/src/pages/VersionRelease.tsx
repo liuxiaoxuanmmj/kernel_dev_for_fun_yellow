@@ -1,0 +1,622 @@
+import { useState, useEffect } from 'react'
+import { Table, Tag, Select, DatePicker, Badge, Modal, Tooltip } from 'antd'
+import { ReloadOutlined, FilterOutlined, UnorderedListOutlined, CloseCircleOutlined, CheckCircleOutlined, ExclamationCircleOutlined, LinkOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
+import dayjs from 'dayjs'
+import './VersionRelease.css'
+
+const { RangePicker } = DatePicker
+
+// 不同分支对应的测试类型
+const branchTestTypes: Record<string, string[]> = {
+  'HMCC': ['性能测试', '功能测试', '内核模块压力测试', '整机测试', '其他测试'],
+  '主干小白鼠': ['整机压力测试', '底层压力测试', '内存压力测试'],
+  '商分小白鼠': ['实验室压力测试', '底层压力测试', '内存压力测试', 'XTS测试', '手工验证测试']
+}
+
+interface TestDetail {
+  name: string
+  status: 'Pass' | 'Fail'
+}
+
+interface VersionRecord {
+  id: string
+  versionBranch: string
+  versionDate: string
+  versionLink: string
+  testStatus: string
+  releaseStatus: string
+  newIssues: number
+  testDetails: TestDetail[]
+}
+
+// 生成测试详情数据
+const generateTestDetails = (branch: string, passedCount: number, totalCount: number): TestDetail[] => {
+  const testTypes = branchTestTypes[branch] || []
+  const details: TestDetail[] = []
+  let passCount = passedCount
+  
+  testTypes.forEach((testName, index) => {
+    // 最后一个测试项根据剩余的pass数量决定状态
+    if (index === testTypes.length - 1) {
+      details.push({
+        name: testName,
+        status: passCount > 0 ? 'Pass' : 'Fail'
+      })
+    } else {
+      // 随机分配pass/fail，但确保总数正确
+      const shouldPass = passCount > 0 && (testTypes.length - index - 1) <= passCount
+      if (shouldPass) {
+        details.push({ name: testName, status: 'Pass' })
+        passCount--
+      } else {
+        details.push({ name: testName, status: 'Fail' })
+      }
+    }
+  })
+  
+  return details
+}
+
+// Mock数据
+const mockData: VersionRecord[] = [
+  { 
+    id: '1', 
+    versionBranch: 'HMCC', 
+    versionDate: '2026-03-10', 
+    versionLink: 'https://hmcc-version-001.example.com', 
+    testStatus: '4/5', 
+    releaseStatus: '未准出', 
+    newIssues: 3,
+    testDetails: [
+      { name: '性能测试', status: 'Pass' },
+      { name: '功能测试', status: 'Pass' },
+      { name: '内核模块压力测试', status: 'Fail' },
+      { name: '整机测试', status: 'Pass' },
+      { name: '其他测试', status: 'Pass' }
+    ]
+  },
+  { 
+    id: '2', 
+    versionBranch: 'HMCC', 
+    versionDate: '2026-03-08', 
+    versionLink: 'https://hmcc-version-002.example.com', 
+    testStatus: '5/5', 
+    releaseStatus: '已准出', 
+    newIssues: 0,
+    testDetails: [
+      { name: '性能测试', status: 'Pass' },
+      { name: '功能测试', status: 'Pass' },
+      { name: '内核模块压力测试', status: 'Pass' },
+      { name: '整机测试', status: 'Pass' },
+      { name: '其他测试', status: 'Pass' }
+    ]
+  },
+  { 
+    id: '3', 
+    versionBranch: '主干小白鼠', 
+    versionDate: '2026-03-09', 
+    versionLink: 'https://trunk-mouse-001.example.com', 
+    testStatus: '2/3', 
+    releaseStatus: '未准出', 
+    newIssues: 2,
+    testDetails: [
+      { name: '整机压力测试', status: 'Pass' },
+      { name: '底层压力测试', status: 'Fail' },
+      { name: '内存压力测试', status: 'Pass' }
+    ]
+  },
+  { 
+    id: '4', 
+    versionBranch: '主干小白鼠', 
+    versionDate: '2026-03-07', 
+    versionLink: 'https://trunk-mouse-002.example.com', 
+    testStatus: '3/3', 
+    releaseStatus: '已准出', 
+    newIssues: 1,
+    testDetails: [
+      { name: '整机压力测试', status: 'Pass' },
+      { name: '底层压力测试', status: 'Pass' },
+      { name: '内存压力测试', status: 'Pass' }
+    ]
+  },
+  { 
+    id: '5', 
+    versionBranch: '商分小白鼠', 
+    versionDate: '2026-03-11', 
+    versionLink: 'https://business-mouse-001.example.com', 
+    testStatus: '3/5', 
+    releaseStatus: '未准出', 
+    newIssues: 5,
+    testDetails: [
+      { name: '实验室压力测试', status: 'Pass' },
+      { name: '底层压力测试', status: 'Fail' },
+      { name: '内存压力测试', status: 'Pass' },
+      { name: 'XTS测试', status: 'Fail' },
+      { name: '手工验证测试', status: 'Pass' }
+    ]
+  },
+  { 
+    id: '6', 
+    versionBranch: '商分小白鼠', 
+    versionDate: '2026-03-06', 
+    versionLink: 'https://business-mouse-002.example.com', 
+    testStatus: '5/5', 
+    releaseStatus: '已准出', 
+    newIssues: 0,
+    testDetails: [
+      { name: '实验室压力测试', status: 'Pass' },
+      { name: '底层压力测试', status: 'Pass' },
+      { name: '内存压力测试', status: 'Pass' },
+      { name: 'XTS测试', status: 'Pass' },
+      { name: '手工验证测试', status: 'Pass' }
+    ]
+  },
+  { 
+    id: '7', 
+    versionBranch: 'HMCC', 
+    versionDate: '2026-03-05', 
+    versionLink: 'https://hmcc-version-003.example.com', 
+    testStatus: '3/5', 
+    releaseStatus: '未准出', 
+    newIssues: 2,
+    testDetails: [
+      { name: '性能测试', status: 'Pass' },
+      { name: '功能测试', status: 'Fail' },
+      { name: '内核模块压力测试', status: 'Pass' },
+      { name: '整机测试', status: 'Fail' },
+      { name: '其他测试', status: 'Pass' }
+    ]
+  },
+  { 
+    id: '8', 
+    versionBranch: '主干小白鼠', 
+    versionDate: '2026-03-04', 
+    versionLink: 'https://trunk-mouse-003.example.com', 
+    testStatus: '1/3', 
+    releaseStatus: '未准出', 
+    newIssues: 4,
+    testDetails: [
+      { name: '整机压力测试', status: 'Fail' },
+      { name: '底层压力测试', status: 'Fail' },
+      { name: '内存压力测试', status: 'Pass' }
+    ]
+  },
+  { 
+    id: '9', 
+    versionBranch: '商分小白鼠', 
+    versionDate: '2026-03-03', 
+    versionLink: 'https://business-mouse-003.example.com', 
+    testStatus: '2/5', 
+    releaseStatus: '未准出', 
+    newIssues: 3,
+    testDetails: [
+      { name: '实验室压力测试', status: 'Fail' },
+      { name: '底层压力测试', status: 'Pass' },
+      { name: '内存压力测试', status: 'Fail' },
+      { name: 'XTS测试', status: 'Pass' },
+      { name: '手工验证测试', status: 'Fail' }
+    ]
+  },
+  { 
+    id: '10', 
+    versionBranch: 'HMCC', 
+    versionDate: '2026-03-02', 
+    versionLink: 'https://hmcc-version-004.example.com', 
+    testStatus: '5/5', 
+    releaseStatus: '已准出', 
+    newIssues: 0,
+    testDetails: [
+      { name: '性能测试', status: 'Pass' },
+      { name: '功能测试', status: 'Pass' },
+      { name: '内核模块压力测试', status: 'Pass' },
+      { name: '整机测试', status: 'Pass' },
+      { name: '其他测试', status: 'Pass' }
+    ]
+  },
+]
+
+const VersionReleasePage = () => {
+  const [data, setData] = useState<VersionRecord[]>(mockData)
+  const [loading, setLoading] = useState<boolean>(false)
+  const [branchFilter, setBranchFilter] = useState<string | undefined>(undefined)
+  const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined)
+  const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null)
+  const [darkMode, setDarkMode] = useState(false)
+  const [testDetailModalVisible, setTestDetailModalVisible] = useState(false)
+  const [selectedTestDetails, setSelectedTestDetails] = useState<TestDetail[]>([])
+  const [selectedBranch, setSelectedBranch] = useState<string>('')
+
+  useEffect(() => {
+    const savedMode = localStorage.getItem('loginDarkMode')
+    if (savedMode) {
+      setDarkMode(savedMode === 'true')
+    }
+
+    const handleStorageChange = () => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode) {
+        setDarkMode(mode === 'true')
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    
+    const interval = setInterval(() => {
+      const mode = localStorage.getItem('loginDarkMode')
+      if (mode && (mode === 'true') !== darkMode) {
+        setDarkMode(mode === 'true')
+      }
+    }, 500)
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange)
+      clearInterval(interval)
+    }
+  }, [darkMode])
+
+  // 统计数据
+  const stats = {
+    totalNotReleased: mockData.filter(d => d.releaseStatus === '未准出').length,
+    hmccNotReleased: mockData.filter(d => d.versionBranch === 'HMCC' && d.releaseStatus === '未准出').length,
+    trunkMouseNotReleased: mockData.filter(d => d.versionBranch === '主干小白鼠' && d.releaseStatus === '未准出').length,
+    businessMouseNotReleased: mockData.filter(d => d.versionBranch === '商分小白鼠' && d.releaseStatus === '未准出').length,
+  }
+
+  // 获取未准出数据
+  const getNotReleasedData = (type: string) => {
+    let filteredData: VersionRecord[] = []
+    switch (type) {
+      case 'total':
+        filteredData = mockData.filter(d => d.releaseStatus === '未准出')
+        break
+      case 'hmcc':
+        filteredData = mockData.filter(d => d.versionBranch === 'HMCC' && d.releaseStatus === '未准出')
+        break
+      case 'trunk':
+        filteredData = mockData.filter(d => d.versionBranch === '主干小白鼠' && d.releaseStatus === '未准出')
+        break
+      case 'business':
+        filteredData = mockData.filter(d => d.versionBranch === '商分小白鼠' && d.releaseStatus === '未准出')
+        break
+    }
+    // 按时间从新到旧排序
+    return filteredData.sort((a, b) => new Date(b.versionDate).getTime() - new Date(a.versionDate).getTime())
+  }
+
+  // 渲染悬浮框内容
+  const renderTooltipContent = (type: string) => {
+    const data = getNotReleasedData(type)
+    if (data.length === 0) {
+      return <div className="tooltip-empty">暂无数据</div>
+    }
+    return (
+      <div className="stat-tooltip-content">
+        {data.map((item, index) => (
+          <div key={index} className="tooltip-item">
+            <span className="tooltip-branch">{item.versionBranch}</span>
+            <span className="tooltip-date">【{item.versionDate}】</span>
+            <span className="tooltip-test-status">【{item.testStatus}】</span>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  // 筛选数据
+  const filteredData = data.filter(item => {
+    if (branchFilter && item.versionBranch !== branchFilter) return false
+    if (statusFilter && item.releaseStatus !== statusFilter) return false
+    if (dateRange && dateRange[0] && dateRange[1]) {
+      const itemDate = dayjs(item.versionDate)
+      if (itemDate.isBefore(dateRange[0]) || itemDate.isAfter(dateRange[1])) return false
+    }
+    return true
+  })
+
+  const handleRefresh = () => {
+    setLoading(true)
+    setTimeout(() => {
+      setData([...mockData])
+      setLoading(false)
+    }, 500)
+  }
+
+  const handleTestStatusClick = (record: VersionRecord) => {
+    setSelectedTestDetails(record.testDetails)
+    setSelectedBranch(record.versionBranch)
+    setTestDetailModalVisible(true)
+  }
+
+  const columns: ColumnsType<VersionRecord> = [
+    {
+      title: '版本分支',
+      dataIndex: 'versionBranch',
+      key: 'versionBranch',
+      width: 120,
+      render: (branch: string) => {
+        const colorMap: Record<string, string> = {
+          'HMCC': 'blue',
+          '主干小白鼠': 'green',
+          '商分小白鼠': 'orange'
+        }
+        return <Tag color={colorMap[branch] || 'default'}>{branch}</Tag>
+      }
+    },
+    {
+      title: '版本日期',
+      dataIndex: 'versionDate',
+      key: 'versionDate',
+      width: 120,
+      render: (date: string) => <span className="date-cell">{date}</span>
+    },
+    {
+      title: '版本链接',
+      dataIndex: 'versionLink',
+      key: 'versionLink',
+      width: 250,
+      render: (link: string) => (
+        <a href={link} target="_blank" rel="noopener noreferrer" className="version-link">
+          <LinkOutlined /> {link}
+        </a>
+      )
+    },
+    {
+      title: '测试情况',
+      dataIndex: 'testStatus',
+      key: 'testStatus',
+      width: 100,
+      render: (status: string, record: VersionRecord) => {
+        const [passed, total] = status.split('/').map(Number)
+        const isComplete = passed === total
+        return (
+          <span 
+            className={`test-status clickable ${isComplete ? 'complete' : 'incomplete'}`}
+            onClick={() => handleTestStatusClick(record)}
+          >
+            {status}
+          </span>
+        )
+      }
+    },
+    {
+      title: '准出状态',
+      dataIndex: 'releaseStatus',
+      key: 'releaseStatus',
+      width: 100,
+      render: (status: string) => (
+        <Tag color={status === '已准出' ? 'success' : 'error'}>
+          {status}
+        </Tag>
+      )
+    },
+    {
+      title: '新增问题',
+      dataIndex: 'newIssues',
+      key: 'newIssues',
+      width: 90,
+      render: (count: number) => (
+        <Badge 
+          count={count} 
+          showZero 
+          style={{ 
+            backgroundColor: count > 0 ? '#ef4444' : '#22c55e',
+            fontWeight: 600
+          }} 
+        />
+      )
+    }
+  ]
+
+  const renderSkeleton = () => (
+    <div className="skeleton-wrapper">
+      {[...Array(5)].map((_, index) => (
+        <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
+          <div className="skeleton-cell" style={{ width: '12%' }} />
+          <div className="skeleton-cell" style={{ width: '12%' }} />
+          <div className="skeleton-cell" style={{ width: '25%' }} />
+          <div className="skeleton-cell" style={{ width: '10%' }} />
+          <div className="skeleton-cell" style={{ width: '10%' }} />
+          <div className="skeleton-cell" style={{ width: '9%' }} />
+        </div>
+      ))}
+    </div>
+  )
+
+  const renderEmptyState = () => (
+    <div className="empty-state">
+      <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+      </svg>
+      <h3 className="empty-state-title">暂无版本记录</h3>
+      <p className="empty-state-description">没有找到符合条件的版本记录</p>
+    </div>
+  )
+
+  return (
+    <div className={`version-release-container ${darkMode ? 'dark' : 'light'}`}>
+      <div className="version-release-header">
+        <div className="version-release-header-left">
+          <svg className="version-release-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <h1 className="version-release-title">版本准出</h1>
+        </div>
+        <div className="version-release-header-actions">
+          <button className="refresh-btn" onClick={handleRefresh} disabled={loading}>
+            <ReloadOutlined spin={loading} />
+            <span>刷新</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 统计仪表盘 */}
+      <div className="stats-row">
+        <Tooltip 
+          title={renderTooltipContent('total')} 
+          placement="rightTop"
+          overlayClassName="stat-tooltip"
+        >
+          <div className="stat-card">
+            <div className="stat-icon total">
+              <UnorderedListOutlined />
+            </div>
+            <div className="stat-content">
+              <span className="stat-value">{stats.totalNotReleased}</span>
+              <span className="stat-label">未准出总数</span>
+            </div>
+          </div>
+        </Tooltip>
+        <Tooltip 
+          title={renderTooltipContent('hmcc')} 
+          placement="rightTop"
+          overlayClassName="stat-tooltip"
+        >
+          <div className="stat-card">
+            <div className="stat-icon hmcc">
+              <ExclamationCircleOutlined />
+            </div>
+            <div className="stat-content">
+              <span className="stat-value">{stats.hmccNotReleased}</span>
+              <span className="stat-label">HMCC未准出</span>
+            </div>
+          </div>
+        </Tooltip>
+        <Tooltip 
+          title={renderTooltipContent('trunk')} 
+          placement="rightTop"
+          overlayClassName="stat-tooltip"
+        >
+          <div className="stat-card">
+            <div className="stat-icon trunk">
+              <ExclamationCircleOutlined />
+            </div>
+            <div className="stat-content">
+              <span className="stat-value">{stats.trunkMouseNotReleased}</span>
+              <span className="stat-label">主干小白鼠未准出</span>
+            </div>
+          </div>
+        </Tooltip>
+        <Tooltip 
+          title={renderTooltipContent('business')} 
+          placement="leftTop"
+          overlayClassName="stat-tooltip"
+        >
+          <div className="stat-card">
+            <div className="stat-icon business">
+              <ExclamationCircleOutlined />
+            </div>
+            <div className="stat-content">
+              <span className="stat-value">{stats.businessMouseNotReleased}</span>
+              <span className="stat-label">商分小白鼠未准出</span>
+            </div>
+          </div>
+        </Tooltip>
+      </div>
+
+      {/* 筛选条件 */}
+      <div className="filter-wrapper">
+        <div className="filter-title">
+          <FilterOutlined className="filter-icon" />
+          <span>筛选条件</span>
+        </div>
+        <div className="filter-row">
+          <div className="filter-item">
+            <Select
+              placeholder="选择版本分支"
+              value={branchFilter}
+              onChange={setBranchFilter}
+              allowClear
+              style={{ width: '100%' }}
+            >
+              <Select.Option value="HMCC">HMCC</Select.Option>
+              <Select.Option value="主干小白鼠">主干小白鼠</Select.Option>
+              <Select.Option value="商分小白鼠">商分小白鼠</Select.Option>
+            </Select>
+          </div>
+          <div className="filter-item">
+            <RangePicker
+              style={{ width: '100%' }}
+              placeholder={['开始日期', '结束日期']}
+              value={dateRange}
+              onChange={(dates) => setDateRange(dates)}
+            />
+          </div>
+          <div className="filter-item">
+            <Select
+              placeholder="选择准出状态"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              allowClear
+              style={{ width: '100%' }}
+            >
+              <Select.Option value="已准出">已准出</Select.Option>
+              <Select.Option value="未准出">未准出</Select.Option>
+            </Select>
+          </div>
+        </div>
+      </div>
+
+      {/* 表格 */}
+      <div className="version-release-table-wrapper">
+        {loading ? (
+          renderSkeleton()
+        ) : filteredData.length === 0 ? (
+          renderEmptyState()
+        ) : (
+          <Table
+            className="version-release-table"
+            columns={columns}
+            dataSource={filteredData}
+            rowKey="id"
+            loading={false}
+            pagination={{
+              current: 1,
+              pageSize: 10,
+              total: filteredData.length,
+              showSizeChanger: true,
+              pageSizeOptions: ['10', '20', '50', '100'],
+              showTotal: (total) => `共 ${total} 条`,
+            }}
+            scroll={{
+              x: '100%',
+              y: 500,
+            }}
+          />
+        )}
+      </div>
+
+      {/* 测试详情弹窗 */}
+      <Modal
+        className={`test-detail-modal ${darkMode ? 'dark' : 'light'}`}
+        title={`${selectedBranch} - 测试详情`}
+        open={testDetailModalVisible}
+        onCancel={() => setTestDetailModalVisible(false)}
+        footer={null}
+        width={500}
+      >
+        <div className="test-detail-list">
+          {selectedTestDetails.map((detail, index) => (
+            <div key={index} className="test-detail-item">
+              <span className="test-detail-name">{detail.name}</span>
+              <Tag 
+                color={detail.status === 'Pass' ? 'success' : 'error'}
+                className="test-detail-status"
+              >
+                {detail.status}
+              </Tag>
+            </div>
+          ))}
+        </div>
+        <div className="test-detail-summary">
+          <span>
+            通过: {selectedTestDetails.filter(d => d.status === 'Pass').length} / 
+            总数: {selectedTestDetails.length}
+          </span>
+        </div>
+      </Modal>
+    </div>
+  )
+}
+
+export default VersionReleasePage

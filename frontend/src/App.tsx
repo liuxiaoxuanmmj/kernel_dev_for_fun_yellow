@@ -16,6 +16,7 @@ import TestsPage from './pages/Tests'
 import TaskDispatchPage from './pages/TaskDispatch'
 import TaskDetailPage from './pages/TaskDetail'
 import TaskListPage from './pages/TaskList'
+import VersionReleasePage from './pages/VersionRelease'
 import XMTeamPage from './pages/XMTeam'
 import GroupPage from './pages/Group'
 
@@ -42,6 +43,7 @@ function App() {
               <Route path="task-dispatch" element={<TaskDispatchPage />} />
               <Route path="tasks" element={<TaskListPage />} />
               <Route path="task-detail/:taskId" element={<TaskDetailPage />} />
+              <Route path="version-release" element={<VersionReleasePage />} />
               <Route path="xmteam" element={<XMTeamPage />} />
               <Route path="group" element={<GroupPage />} />
             </Route>
