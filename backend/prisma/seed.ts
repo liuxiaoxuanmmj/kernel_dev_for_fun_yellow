@@ -424,7 +424,31 @@ async function main() {
   }
   console.log(`✓ 已生成 ${branches.length} 条分支数据`);
 
-
+  // 6.5 创建问题标签数据 (5条)
+  console.log('📝 生成问题标签数据...');
+  const problemTags: any[] = [];
+  const problemTagConfigs = [
+    { name: '内存泄漏', description: '与内存管理相关的问题，如内存溢出、内存未释放等' },
+    { name: '死锁', description: '多线程/并发相关的问题，如资源竞争、线程死锁等' },
+    { name: '网络超时', description: '网络通信相关的问题，如连接超时、请求失败等' },
+    { name: '配置错误', description: '配置文件或参数相关的问题，如配置项错误、缺失等' },
+    { name: '接口变更', description: 'API接口相关的问题，如接口不兼容、参数变更等' },
+  ];
+  
+  for (const config of problemTagConfigs) {
+    const problemTag = await prisma.problemTag.upsert({
+      where: { name: config.name },
+      update: {
+        description: config.description,
+      },
+      create: {
+        name: config.name,
+        description: config.description,
+      },
+    });
+    problemTags.push(problemTag);
+  }
+  console.log(`✓ 已生成 ${problemTags.length} 条问题标签数据`);
 
   // 7. 创建MR记录数据 (50条)
   console.log('📝 生成MR记录数据...');
@@ -707,6 +731,7 @@ async function main() {
   console.log(`  - 项目: ${projects.length} 条`);
   console.log(`  - 项目成员关系: ${projectMemberCount} 条`);
   console.log(`  - 分支: ${branches.length} 条`);
+  console.log(`  - 问题标签: ${problemTags.length} 条`);
   console.log(`  - MR记录: ${mrRecords.length} 条`);
   console.log(`  - 评审结果: ${reviewRecords.length} 条`);
   console.log(`  - 审批记录: ${approvalRecords.length} 条`);
@@ -715,7 +740,7 @@ async function main() {
   console.log(`  - 审计日志: ${auditLogs.length} 条`);
   console.log('');
   console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length + 
-              mrRecords.length + reviewRecords.length + approvalRecords.length + 
+              problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length + 
               buildTasks.length + testResults.length + auditLogs.length, '条数据');
   console.log('');
 }

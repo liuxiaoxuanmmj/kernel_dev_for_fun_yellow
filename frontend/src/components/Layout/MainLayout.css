@@ -413,7 +413,8 @@
 .layout-content {
   padding: 24px;
   transition: all 0.5s ease-out;
-  min-height: calc(100vh - 64px);
+  height: calc(100vh - 64px);
+  overflow: hidden;
 }
 
 .content-wrapper {
@@ -422,7 +423,8 @@
   backdrop-filter: blur(20px);
   border: 1px solid;
   transition: all 0.5s ease-out;
-  min-height: calc(100vh - 112px);
+  height: 100%;
+  overflow: hidden;
   animation: fadeIn 0.5s ease-out;
 }
 

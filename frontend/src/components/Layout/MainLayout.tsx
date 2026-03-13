@@ -109,6 +109,22 @@ function MainLayout() {
     return false
   }
 
+  // 自动展开当前页面对应的一级菜单
+  useEffect(() => {
+    const currentKey = getCurrentKey()
+    
+    // 查找当前页面属于哪个一级菜单
+    for (const item of menuItems) {
+      if (item.children && item.children.some((child: any) => child.key === currentKey)) {
+        // 如果当前菜单未展开，则自动展开
+        if (!expandedMenus.includes(item.key)) {
+          setExpandedMenus(prev => [...prev, item.key])
+        }
+        break
+      }
+    }
+  }, [location.pathname])
+
   const menuItems = [
     {
       key: 'dashboard',
@@ -181,6 +197,10 @@ function MainLayout() {
       ),
       label: '评审管理',
       children: [
+        {
+          key: 'problem-tags',
+          label: '标签管理',
+        },
         {
           key: 'mr',
           label: '创建评审',
