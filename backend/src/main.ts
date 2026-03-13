@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
+import { ValidationPipe } from '@nestjs/common';
 
 (BigInt.prototype as any).toJSON = function () {
   return this.toString();
@@ -38,6 +39,11 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
   app.useGlobalFilters(new HttpExceptionFilter());
+  app.useGlobalPipes(new ValidationPipe({
+    whitelist: true,
+    transform: true,
+    forbidNonWhitelisted: false,
+  }));
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);

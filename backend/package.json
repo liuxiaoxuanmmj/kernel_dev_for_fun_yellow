@@ -29,6 +29,8 @@
     "@nestjs/platform-express": "^11.0.1",
     "@types/express-session": "^1.18.2",
     "bcryptjs": "^3.0.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
     "express-session": "^1.19.0",
     "ioredis": "^5.9.3",
     "oauth2-mock-server": "^8.2.2",

@@ -18,6 +18,7 @@ import TaskDetailPage from './pages/TaskDetail'
 import TaskListPage from './pages/TaskList'
 import XMTeamPage from './pages/XMTeam'
 import GroupPage from './pages/Group'
+import ProblemTagsPage from './pages/ProblemTags/index'
 
 function App() {
   return (
@@ -44,6 +45,7 @@ function App() {
               <Route path="task-detail/:taskId" element={<TaskDetailPage />} />
               <Route path="xmteam" element={<XMTeamPage />} />
               <Route path="group" element={<GroupPage />} />
+              <Route path="problem-tags" element={<ProblemTagsPage />} />
             </Route>
           </Routes>
         </BrowserRouter>

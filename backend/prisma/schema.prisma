@@ -357,3 +357,13 @@ enum TestStatus {
   PASSED   // 测试通过
   FAILED   // 测试失败
 }
+
+// 问题标签表 - 用于管理MR问题分类标签
+model ProblemTag {
+  id          BigInt   @id @default(autoincrement()) // 标签ID，自增主键
+  name        String   @unique                       // 标签名称，唯一约束，最大50字符
+  description String?                                // 标签描述，可选，最大200字符
+
+  // 索引定义
+  @@index([name]) // 按标签名称索引，用于快速查询
+}
