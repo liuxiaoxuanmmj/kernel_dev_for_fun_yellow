@@ -322,7 +322,7 @@ function MRPage() {
       title: '项目',
       dataIndex: 'projectId',
       key: 'projectId',
-      width: '10%',
+      width: 120,
       render: (projectId: string) => {
         const project = projects.find(p => p.id === projectId)
         return project?.name || '-'
@@ -333,7 +333,7 @@ function MRPage() {
       dataIndex: 'description',
       key: 'description',
       ellipsis: true,
-      width: '14%',
+      width: 200,
       render: (description: string, record: MR) => (
         <a href={record.mrUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb' }}>
           {description}
@@ -344,7 +344,7 @@ function MRPage() {
       title: '分支',
       dataIndex: 'branchIds',
       key: 'branchIds',
-      width: '10%',
+      width: 150,
       render: (branchIds: string[]) => {
         if (!branchIds || branchIds.length === 0) return '-'
         return branchIds.map(id => {
@@ -357,7 +357,7 @@ function MRPage() {
       title: 'MR类型',
       dataIndex: 'mrTypes',
       key: 'mrTypes',
-      width: '10%',
+      width: 150,
       render: (types: string[]) => {
         if (!types || types.length === 0) return '-';
         return types.map(type => {
@@ -370,21 +370,21 @@ function MRPage() {
       title: '问题类型',
       dataIndex: 'problemType',
       key: 'problemType',
-      width: '8%',
+      width: 120,
       render: (type: string) => <Tag color="orange">{type || '-'}</Tag>,
     },
     {
       title: '状态',
       dataIndex: 'reviewStatus',
       key: 'reviewStatus',
-      width: '8%',
+      width: 100,
       render: (status: string) => <Tag color={getStatusColor(status)}>{status}</Tag>,
     },
     {
       title: '创建人',
       dataIndex: 'createdBy',
       key: 'createdBy',
-      width: '10%',
+      width: 150,
       render: (createdBy: string, record: MR) => {
         const creator = (record as any).User;
         if (creator) {
@@ -397,20 +397,20 @@ function MRPage() {
       title: '计划评审日期',
       dataIndex: 'plannedReviewDate',
       key: 'plannedReviewDate',
-      width: '10%',
+      width: 130,
       render: (date: string) => formatDateOnly(date),
     },
     {
       title: '创建时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: '12%',
+      width: 160,
       render: (date: string) => formatDate(date),
     },
     {
       title: '操作',
       key: 'action',
-      width: 120,
+      width: 150,
       fixed: 'right' as const,
       render: (_: any, record: MR) => (
         <Space size="small">
@@ -564,7 +564,8 @@ function MRPage() {
               showTotal: (total) => `共 ${total} 条`,
               onChange: handlePaginationChange,
             }}
-            scroll={{ x: 1400, y: 480 }}
+            scroll={{ x: 1500, y: 480 }}
+            tableLayout="fixed"
           />
         )}
       </div>
@@ -576,7 +577,7 @@ function MRPage() {
         onCancel={() => setModalVisible(false)}
         footer={null}
         width={800}
-        maskClosable={false}
+        mask={{ closable: false }}
         closable={true}
       >
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
@@ -741,7 +742,7 @@ function MRPage() {
         onCancel={() => setEditVisible(false)}
         footer={null}
         width={800}
-        maskClosable={false}
+        mask={{ closable: false }}
         closable={true}
       >
         <Form form={form} layout="vertical" onFinish={handleSubmit}>

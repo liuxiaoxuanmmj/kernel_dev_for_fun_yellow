@@ -479,7 +479,7 @@ function XMTeamPage() {
           </Button>
         ]}
         width={520}
-        maskClosable={false}
+        mask={{ closable: false }}
       >
         {viewingTeam && (
           <div className="xmteam-detail">
