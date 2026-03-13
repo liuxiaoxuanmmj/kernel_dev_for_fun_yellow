@@ -779,7 +779,7 @@ function GroupPage() {
           </Button>
         ]}
         width={520}
-        maskClosable={false}
+        mask={{ closable: false }}
       >
         {viewingGroup && (
           <div className="group-detail">

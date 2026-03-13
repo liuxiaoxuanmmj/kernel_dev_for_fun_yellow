@@ -241,44 +241,47 @@
 .approvals-table .ant-table-thead > tr > th {
   background: transparent;
   font-weight: 600;
-  border-bottom: 1px solid;
+  font-size: 14px;
+  border-bottom: 2px solid;
+  transition: all 0.3s ease-out;
 }
 
 .light .approvals-table .ant-table-thead > tr > th {
-  color: #0f172a;
-  border-bottom-color: rgba(0, 0, 0, 0.06);
+  color: #1e293b;
+  border-bottom-color: rgba(37, 99, 235, 0.2);
 }
 
 .dark .approvals-table .ant-table-thead > tr > th {
   color: #f1f5f9;
-  border-bottom-color: rgba(148, 163, 184, 0.1);
+  border-bottom-color: rgba(59, 130, 246, 0.3);
 }
 
 .approvals-table .ant-table-tbody > tr > td {
+  background: transparent !important;
   border-bottom: 1px solid;
   transition: all 0.3s ease-out;
 }
 
 .light .approvals-table .ant-table-tbody > tr > td {
-  border-bottom-color: rgba(0, 0, 0, 0.04);
-  color: #334155;
+  color: #0f172a;
+  border-bottom-color: rgba(148, 163, 184, 0.1);
 }
 
 .dark .approvals-table .ant-table-tbody > tr > td {
-  border-bottom-color: rgba(148, 163, 184, 0.05);
-  color: #cbd5e1;
+  color: #e2e8f0;
+  border-bottom-color: rgba(148, 163, 184, 0.1);
 }
 
 .approvals-table .ant-table-tbody > tr:hover > td {
-  background: transparent;
+  background: transparent !important;
 }
 
 .light .approvals-table .ant-table-tbody > tr:hover > td {
-  background: rgba(37, 99, 235, 0.04);
+  background: rgba(37, 99, 235, 0.05) !important;
 }
 
 .dark .approvals-table .ant-table-tbody > tr:hover > td {
-  background: rgba(59, 130, 246, 0.08);
+  background: rgba(59, 130, 246, 0.1) !important;
 }
 
 .approvals-table .ant-table-tbody > tr {
@@ -286,15 +289,15 @@
 }
 
 .approvals-table .ant-pagination {
-  margin: 16px 0 0 0;
+  margin: 16px 0 0 0 !important;
 }
 
 .light .approvals-table .ant-pagination {
-  color: #475569;
+  color: #1e293b;
 }
 
 .dark .approvals-table .ant-pagination {
-  color: #cbd5e1;
+  color: #f1f5f9;
 }
 
 .approvals-table .ant-pagination-item {
@@ -303,25 +306,24 @@
 }
 
 .light .approvals-table .ant-pagination-item {
-  background: rgba(255, 255, 255, 0.6);
-  border-color: rgba(0, 0, 0, 0.1);
+  border-color: rgba(37, 99, 235, 0.2);
 }
 
 .dark .approvals-table .ant-pagination-item {
-  background: rgba(30, 41, 59, 0.6);
-  border-color: rgba(148, 163, 184, 0.2);
+  border-color: rgba(59, 130, 246, 0.3);
+  background: transparent;
 }
 
 .approvals-table .ant-pagination-item-active {
-  border-color: #2563eb;
+  border-color: #2563eb !important;
 }
 
 .light .approvals-table .ant-pagination-item-active {
-  background: #2563eb;
+  background: #2563eb !important;
 }
 
 .dark .approvals-table .ant-pagination-item-active {
-  background: #3b82f6;
+  background: #3b82f6 !important;
 }
 
 .approvals-table .ant-pagination-item a {
@@ -329,30 +331,30 @@
 }
 
 .light .approvals-table .ant-pagination-item a {
-  color: #475569;
+  color: #1e293b;
 }
 
 .dark .approvals-table .ant-pagination-item a {
-  color: #cbd5e1;
+  color: #e2e8f0;
 }
 
 .approvals-table .ant-pagination-item-active a {
-  color: #ffffff;
+  color: #ffffff !important;
 }
 
 .approvals-table .ant-select-selector {
-  border-radius: 8px;
+  border-radius: 8px !important;
   transition: all 0.3s ease-out;
 }
 
 .light .approvals-table .ant-select-selector {
-  background: rgba(255, 255, 255, 0.6);
-  border-color: rgba(0, 0, 0, 0.1);
+  background: rgba(255, 255, 255, 0.7) !important;
+  border-color: rgba(148, 163, 184, 0.2) !important;
 }
 
 .dark .approvals-table .ant-select-selector {
-  background: rgba(30, 41, 59, 0.6);
-  border-color: rgba(148, 163, 184, 0.2);
+  background: rgba(30, 41, 59, 0.6) !important;
+  border-color: rgba(148, 163, 184, 0.2) !important;
 }
 
 .approvals-modal .ant-modal-content {

@@ -180,10 +180,10 @@ function TestsPage() {
       render: (_: any, record: Test) => (
         <Space size="small">
           <Popconfirm title="确认删除" description="确定要删除这个测试任务吗？" onConfirm={() => handleDelete(record.id)} okText="确定" cancelText="取消">
-            <button className="delete-btn">
+            <Button type="link" danger>
               <DeleteOutlined />
               删除
-            </button>
+            </Button>
           </Popconfirm>
         </Space>
       ),
