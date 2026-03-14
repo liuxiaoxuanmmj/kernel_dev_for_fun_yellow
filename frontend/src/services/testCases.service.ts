@@ -11,6 +11,30 @@ export interface TestCase {
   suite_name: string
 }
 
+export interface CustomTestCase {
+  id: number
+  name: string
+  suite_name: string
+  test_type: string
+  command: string
+  description?: string
+  created_by?: string
+  created_at: string
+}
+
+export interface CreateCustomTestCaseRequest {
+  name: string
+  suite_name: string
+  test_type: string
+  command: string
+  description?: string
+}
+
+export interface CustomTestCaseResponse {
+  test_cases: CustomTestCase[]
+  total: number
+}
+
 export interface TestCaseResponse {
   test_cases: TestCase[]
   total: number
@@ -67,7 +91,7 @@ const testCasesService = {
    */
   getTestcasePrefixes: async (filter?: string): Promise<PrefixResponse> => {
     const params = filter ? { filter } : {};
-    const response = await api.get('/dispatcher/testcases/prefixes/', { params })
+    const response = await api.get('/dispatcher/prefixes-list/', { params })
     return response.data
   },
 
@@ -161,6 +185,33 @@ const testCasesService = {
    */
   getTestCaseDetail: async (testCaseId: string): Promise<TestCase> => {
     const response = await api.get(`/dispatcher/test-cases/${testCaseId}/`)
+    return response.data
+  },
+
+  getCustomTestCases: async (testType?: string): Promise<CustomTestCaseResponse> => {
+    const params = testType ? { test_type: testType } : {}
+    const response = await api.get('/dispatcher/testcases/', { params })
+    return response.data
+  },
+
+  createCustomTestCase: async (data: CreateCustomTestCaseRequest): Promise<CustomTestCase> => {
+    const response = await api.post('/dispatcher/testcases/', data)
+    return response.data
+  },
+
+  deleteCustomTestCase: async (id: number): Promise<void> => {
+    await api.delete(`/dispatcher/testcases/${id}/`)
+  },
+
+  /**
+   * 从CIDA同步测试用例
+   * 
+   * @returns Promise<{ success: boolean; message: string; synced_count: number; created_count: number; updated_count: number }>
+   */
+  syncFromCIDA: async (): Promise<{ success: boolean; message: string; synced_count: number; created_count: number; updated_count: number }> => {
+    const response = await api.post('/dispatcher/cida/sync/', {}, {
+      timeout: 30000 // 设置30秒超时
+    })
     return response.data
   }
 }

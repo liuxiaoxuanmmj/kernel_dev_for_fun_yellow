@@ -9,15 +9,16 @@ datasource db {
   url      = env("DATABASE_URL") // 从环境变量获取数据库连接URL
 }
 
-//generator erd {
-//  provider = "prisma-erd-generator"
-//  output = "./erd.svg"
-//  theme    = "forest"
-//  includeRelationFromFields = true // 显示关联字段
-//  ignoreEnums = true // 隐藏枚举类型实体
-//  tableOnly = false  // true 仅显示表名和关系，隐藏字段细节
-//  disableEmoji = false //禁用主键/外键的 Emoji 标记（默认显示 🔑 和 🔄）
-//}
+// 暂时禁用ER图生成，避免Chrome浏览器依赖问题
+// generator erd {
+//   provider = "prisma-erd-generator"
+//   output = "./erd.svg"
+//   theme    = "forest"
+//   includeRelationFromFields = true // 显示关联字段
+//   ignoreEnums = true // 隐藏枚举类型实体
+//   tableOnly = false  // true 仅显示表名和关系，隐藏字段细节
+//   disableEmoji = false //禁用主键/外键的 Emoji 标记（默认显示 🔑 和 🔄）
+// }
 
 // 审批记录表 - 记录MR的审批历史和状态
 model ApprovalRecord {
@@ -366,4 +367,88 @@ model ProblemTag {
 
   // 索引定义
   @@index([name]) // 按标签名称索引，用于快速查询
+}
+
+// 测试类型枚举
+enum TestType {
+  CIDA               // cida测试
+  CONSIST            // 数据一致性测试
+  LONG_RUN           // 长时运行测试
+  MICRO_PERF         // 微性能测试
+  SYSTEM_FUNC        // 系统功能测试
+  SYSTEM_STABILITY   // 系统稳定性测试
+  SYSTEM_PERF        // 系统性能测试
+  COMPATIBILITY      // 兼容性测试
+  FUZZING            // 模糊测试
+  MODULE             // 模块测试
+}
+
+// 任务状态枚举
+enum TaskStatusEnum {
+  CREATED     // 创建
+  PENDING     // 待处理
+  QUEUED      // 排队中
+  RUNNING     // 运行中
+  COMPLETED   // 已完成
+  FAILED      // 失败
+  CANCELLED   // 已取消
+  ERROR       // 错误
+}
+
+// 测试用例表 - 记录测试用例信息
+model TestCase {
+  id           BigInt    @id @default(autoincrement()) // 测试用例ID，自增主键
+  name         String    @map("name") // 测试用例名称
+  suiteName    String    @map("suite_name") // 测试套件名称
+  description  String?   @db.Text // 测试用例描述
+  cidaId       String?   @map("cida_id") // CIDA ID
+  level        String?   // 测试级别
+  location     String?   // 测试位置
+  timeout      String?   // 超时时间（秒）
+  owner        String?   // 测试用例所有者
+  auto         Boolean   @default(false) @map("auto") // 是否自动测试
+  syncAt       DateTime? @map("sync_at") // 同步时间
+  testType     TestType  @default(CIDA) @map("test_type") // 测试类型
+  command      String?   // 测试命令
+  commandArgs  String?   @map("command_args") // 命令参数
+  createdAt    DateTime  @default(now()) @map("created_at") // 创建时间
+  updatedAt    DateTime  @updatedAt @map("updated_at") // 更新时间
+
+  // 索引定义
+  @@unique([name, suiteName])  
+  @@index([suiteName])  // 按测试套件名称索引
+  @@index([testType])   // 按测试类型索引
+  @@index([owner])      // 按所有者索引
+  @@map("test_case")
+}
+
+// 任务状态表 - 记录任务执行状态信息
+model TaskStatus {
+  id              BigInt    @id @default(autoincrement()) // 任务状态ID，自增主键
+  taskId          String    @unique @map("task_id") // 任务ID
+  status          TaskStatusEnum  @default(CREATED) @map("status") // 任务状态
+  message         String?   @db.Text // 任务状态消息
+  progress        Json?     // 任务进度（百分比）
+  result          Json?     // 任务结果
+  forwarder       Json?     // 转发器
+  supertestTaskId String?   @map("supertest_task_id") // Supertest任务ID
+  logLink         String?   @map("log_link") // 日志链接
+  isLocal         Boolean   @default(false) @map("is_local") // 是否本地任务
+  testCases       Json      @map("test_cases") // 测试用例列表
+  currentTest     Json?     @map("current_test") // 当前执行的测试
+  testType        TestType  @map("test_type") // 测试类型
+  deviceId        String?   @map("device_id") // 设备ID
+  deviceSn        String?   @map("device_sn") // 设备序列号
+  deviceIp        String?   @map("device_ip") // 设备IP
+  createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
+  updatedAt       DateTime  @updatedAt @map("updated_at") // 更新时间
+  submittedAt     DateTime? @map("submitted_at") // 提交时间
+  completedAt     DateTime? @map("completed_at") // 完成时间
+
+  // 索引定义
+  @@index([deviceSn])  // 按设备sn索引
+  @@index([status])   // 按状态索引
+  @@index([testType]) // 按测试类型索引
+  @@index([deviceId]) // 按设备ID索引
+  @@map("task_status")
 }

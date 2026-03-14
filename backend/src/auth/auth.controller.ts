@@ -1,4 +1,14 @@
-import { Controller, Post, Body, UseGuards, Request, Get, Res, Query, Put } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  UseGuards,
+  Request,
+  Get,
+  Res,
+  Query,
+  Put,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service.js';
@@ -46,13 +56,17 @@ export class AuthController {
     try {
       const user = req.user;
       const { access_token } = await this.authService.login(user);
-      
+
       // 重定向到前端，携带token
-      const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
+      const frontendUrl =
+        this.configService.get<string>('FRONTEND_URL') ||
+        'http://localhost:3001';
       res.redirect(`${frontendUrl}/auth/callback?token=${access_token}`);
     } catch (error) {
       console.error('OAuth callback error:', error);
-      const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
+      const frontendUrl =
+        this.configService.get<string>('FRONTEND_URL') ||
+        'http://localhost:3001';
       res.redirect(`${frontendUrl}/login?error=oauth_failed`);
     }
   }
@@ -60,10 +74,7 @@ export class AuthController {
   // 为OAuth用户设置密码
   @UseGuards(JwtAuthGuard)
   @Post('set-password')
-  async setPassword(
-    @Request() req,
-    @Body() body: { password: string },
-  ) {
+  async setPassword(@Request() req, @Body() body: { password: string }) {
     return this.authService.setPassword(req.user.userId, body.password);
   }
 
@@ -107,7 +118,8 @@ export class AuthController {
     // 2. 构建完整的 logout URL
     const logoutBaseUrl = this.configService.get<string>('OAUTH_LOGOUT');
     const clientId = this.configService.get<string>('OAUTH_CLIENT_ID');
-    const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
+    const frontendUrl =
+      this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
 
     let logoutUrl: string | null = null;
     if (logoutBaseUrl) {

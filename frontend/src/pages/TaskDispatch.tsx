@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react'
-import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message } from 'antd'
+import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message, Form, Select, InputNumber } from 'antd'
 import type { TreeDataNode } from 'antd'
-import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined } from '@ant-design/icons'
+import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined, PlusOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import devicesService, { LocalDevice, RemoteDevice } from '../services/devices.service'
 import testCasesService from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
 import './TaskDispatch.css'
+
+const { useForm } = Form
 
 const TaskDispatchPage = () => {
   const navigate = useNavigate()
@@ -38,8 +40,25 @@ const TaskDispatchPage = () => {
   const [flashModalVisible, setFlashModalVisible] = useState<boolean>(false)
   const [enableFlash, setEnableFlash] = useState<boolean>(false)
   const [imageUrl, setImageUrl] = useState<string>('')
+  const [runDuration, setRunDuration] = useState<number>(3600) // 默认1小时
+  const [customCaseModalVisible, setCustomCaseModalVisible] = useState<boolean>(false)
+  const [customCaseForm] = useForm()
 
   const [darkMode, setDarkMode] = useState(false)
+  const [syncingCIDA, setSyncingCIDA] = useState<boolean>(false)
+
+  const syncFromCIDA = async () => {
+    setSyncingCIDA(true)
+    try {
+      const result = await testCasesService.syncFromCIDA()
+      message.success(`同步成功！共同步 ${result.synced_count} 个用例，新增 ${result.created_count} 个，更新 ${result.updated_count} 个`)
+    } catch (err) {
+      console.error('Error syncing from CIDA:', err)
+      message.error('同步CIDA用例失败，请重试')
+    } finally {
+      setSyncingCIDA(false)
+    }
+  }
 
   // 虚拟设备列表
   const virtualDevices = [
@@ -200,7 +219,7 @@ const TaskDispatchPage = () => {
     }
 
     const isLocalDevice = !('forwarder_id' in selectedDevice)
-    const hasHulkTests = selectedTestCases.some(tc => tc.prefix === 'hulk')
+    const hasHulkTests = selectedTestCases.some(tc => tc.prefix === 'CONSISIT')
 
     if (hasHulkTests && isLocalDevice) {
       return
@@ -231,6 +250,10 @@ const TaskDispatchPage = () => {
         test_cases: formattedTestCases,
         test_type: selectedTestCaseType,
         is_remote: isRemote
+      }
+
+      if (selectedTestCaseType === 'CONSISIT') {
+        taskData.run_duration = runDuration
       }
 
       if (enableFlash && imageUrl) {
@@ -332,6 +355,27 @@ const TaskDispatchPage = () => {
     setDeviceModalVisible(true)
   }
 
+  const openCustomCaseModal = () => {
+    setCustomCaseModalVisible(true)
+  }
+
+  const handleCreateCustomCase = async (values: { name: string; suite_name: string; test_type?: string; command: string; description?: string }) => {
+    try {
+      await testCasesService.createCustomTestCase({
+        name: values.name,
+        suite_name: values.suite_name,
+        test_type: values.test_type || 'CONSISIT',
+        command: values.command,
+        description: values.description
+      })
+      message.success('自定义用例创建成功')
+      customCaseForm.resetFields()
+    } catch (err) {
+      console.error('Error creating custom test case:', err)
+      message.error('创建自定义用例失败')
+    }
+  }
+
   const getSelectedDeviceInfo = () => {
     if (!selectedDevice) return null
     if ('forwarder_id' in selectedDevice && selectedDevice.forwarder_id) {
@@ -367,16 +411,16 @@ const TaskDispatchPage = () => {
   const ipGroups = Object.keys(groupedDevices)
 
   const testCaseTypes = [
-    { key: 'hm-test', title: '底层功能测试', desc: 'hm-test仓库对应的cida用例' },
-    { key: 'hulk', title: '数据一致性压测', desc: '检查文件系统数据一致性的压测' },
-    { key: 'long-run', title: '底层长稳压测', desc: '底层用例集成长时运行' },
-    { key: 'micro-perf', title: '微观性能测试', desc: '底层基础接口性能用例' },
-    { key: 'system-func', title: '整机功能测试', desc: '整机系统基础功能验证' },
-    { key: 'system-stability', title: '整机稳定性压测', desc: '整机系统稳定性验证' },
-    { key: 'system-perf', title: '整机性能测试', desc: '长时重载，动态性能等性能指标看护' },
-    { key: 'compatibility', title: '兼容性测试', desc: 'XTS，APP兼容性' },
-    { key: 'fuzzing', title: '模糊测试', desc: 'syzkaller等ai生成测试' },
-    { key: 'module', title: '模块专项测试', desc: '内存，文件系统等基础模块专项测试' },
+    { key: 'CIDA', title: '底层功能测试', desc: 'CIDA仓库对应的hm-test功能用例' },
+    { key: 'CONSISIT', title: '数据一致性压测', desc: '检查文件系统数据一致性的压测' },
+    { key: 'LONG_RUN', title: '底层长稳压测', desc: '底层用例集成长时运行' },
+    { key: 'MICRO_PERF', title: '微观性能测试', desc: '底层基础接口性能用例' },
+    { key: 'SYSTEM_FUNC', title: '整机功能测试', desc: '整机系统基础功能验证' },
+    { key: 'SYSTEM_STABILITY', title: '整机稳定性压测', desc: '整机系统稳定性验证' },
+    { key: 'SYSTEM_PERF', title: '整机性能测试', desc: '长时重载，动态性能等性能指标看护' },
+    { key: 'COMPATIBILITY', title: '兼容性测试', desc: 'XTS，APP兼容性' },
+    { key: 'FUZZING', title: '模糊测试', desc: 'syzkaller等ai生成测试' },
+    { key: 'MODULE', title: '模块专项测试', desc: '内存，文件系统等基础模块专项测试' },
   ]
 
   const getTestCaseTypeName = (key: string) => {
@@ -472,6 +516,24 @@ const TaskDispatchPage = () => {
                 <UnorderedListOutlined className="card-title-icon" />
                 <span>测试用例选择</span>
               </h3>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <Button 
+                  type="primary" 
+                  size="small" 
+                  icon={<PlusOutlined />}
+                  onClick={openCustomCaseModal}
+                >
+                  添加用例
+                </Button>
+                <Button 
+                  type="default" 
+                  size="small" 
+                  icon={<ReloadOutlined />}
+                  onClick={syncFromCIDA}
+                >
+                  同步CIDA用例
+                </Button>
+              </div>
             </div>
 
             <div className="testcase-grid">
@@ -767,6 +829,85 @@ const TaskDispatchPage = () => {
             />
           </div>
         )}
+      </Modal>
+
+      <Modal
+        className="dispatch-modal"
+        title="添加自定义测试用例"
+        open={customCaseModalVisible}
+        onCancel={() => {
+          setCustomCaseModalVisible(false)
+          customCaseForm.resetFields()
+        }}
+        footer={null}
+        width={600}
+      >
+        <Form
+          form={customCaseForm}
+          layout="vertical"
+          onFinish={handleCreateCustomCase}
+        >
+          <Form.Item
+            name="test_type"
+            label="测试类型"
+            initialValue="CONSISIT"
+          >
+            <Select placeholder="请选择测试类型">
+              <Select.Option value="CIDA">底层功能测试</Select.Option>
+              <Select.Option value="CONSISIT">数据一致性压测</Select.Option>
+              <Select.Option value="LONG_RUN">底层长稳压测</Select.Option>
+              <Select.Option value="MICRO_PERF">微观性能测试</Select.Option>
+              <Select.Option value="SYSTEM_FUNC">整机功能测试</Select.Option>
+              <Select.Option value="SYSTEM_STABILITY">整机稳定性压测</Select.Option>
+              <Select.Option value="SYSTEM_PERF">整机性能测试</Select.Option>
+              <Select.Option value="COMPATIBILITY">兼容性测试</Select.Option>
+              <Select.Option value="FUZZING">模糊测试</Select.Option>
+              <Select.Option value="MODULE">模块专项测试</Select.Option>
+            </Select>
+          </Form.Item>
+          <Form.Item
+            name="name"
+            label="用例名称"
+            rules={[{ required: true, message: '请输入用例名称' }]}
+          >
+            <Input placeholder="请输入用例名称，如：文件系统一致性压测" />
+          </Form.Item>
+          <Form.Item
+            name="suite_name"
+            label="套件名称"
+            rules={[{ required: true, message: '请输入套件名称' }]}
+          >
+            <Input placeholder="请输入套件名称，如：filesystem" />
+          </Form.Item>
+          <Form.Item
+            name="command"
+            label="测试命令"
+            rules={[{ required: true, message: '请输入测试命令' }]}
+          >
+            <Input placeholder="请输入测试命令，如：python test_mtbf.py" />
+          </Form.Item>
+          <Form.Item
+            name="description"
+            label="用例描述"
+          >
+            <Input.TextArea rows={2} placeholder="请输入用例描述（可选）" />
+          </Form.Item>
+          <Form.Item>
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+              <Button 
+                type="default" 
+                icon={<ReloadOutlined />}
+                onClick={syncFromCIDA}
+                loading={syncingCIDA}
+              >
+                同步CIDA用例
+              </Button>
+              <Button type="primary" htmlType="submit">
+                创建用例
+              </Button>
+            </div>
+          </Form.Item>
+        </Form>
       </Modal>
     </div>
   )

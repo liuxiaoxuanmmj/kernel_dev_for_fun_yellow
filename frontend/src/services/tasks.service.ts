@@ -29,6 +29,7 @@ export interface TaskSubmitRequest {
   test_type: string
   is_remote: boolean
   flash_options?: FlashOptions
+  run_duration?: number
 }
 
 export interface TaskResult {
@@ -56,7 +57,7 @@ const tasksService = {
    *   - device_sn: 设备序列号
    *   - device_ip: 设备IP地址
    *   - test_cases: 测试用例数组，格式为 "suite_name+case_name"
-   *   - test_type: 测试类型（如 hm-test, hulk 等）
+   *   - test_type: 测试类型（如 CIDA, hulk 等）
    *   - is_remote: 是否为远程设备
    *   - flash_options: 刷机选项（可选）
    *     - enable_flash: 是否启用刷机

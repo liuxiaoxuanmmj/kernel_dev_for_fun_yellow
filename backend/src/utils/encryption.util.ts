@@ -9,7 +9,9 @@ export class EncryptionUtil {
   private iv: Buffer;
 
   constructor(private configService: ConfigService) {
-    const secret = this.configService.get<string>('ENCRYPTION_SECRET') || 'default-secret-key-change-me';
+    const secret =
+      this.configService.get<string>('ENCRYPTION_SECRET') ||
+      'default-secret-key-change-me';
     this.key = crypto.scryptSync(secret, 'salt', 32);
     this.iv = Buffer.alloc(16, 0); // 初始化向量
   }
@@ -28,7 +30,11 @@ export class EncryptionUtil {
 
   decrypt(encryptedText: string): string {
     try {
-      const decipher = crypto.createDecipheriv(this.algorithm, this.key, this.iv);
+      const decipher = crypto.createDecipheriv(
+        this.algorithm,
+        this.key,
+        this.iv,
+      );
       let decrypted = decipher.update(encryptedText, 'hex', 'utf8');
       decrypted += decipher.final('utf8');
       return decrypted;
