@@ -8,6 +8,7 @@ import {
   Query,
   Body,
   Req,
+  Logger,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { DispatcherService } from './dispatcher.service';
@@ -26,6 +27,7 @@ import { TaskCallbackDto } from './dto/callback.dto';
 
 @Controller('dispatcher')
 export class DispatcherController {
+  private readonly logger = new Logger(DispatcherController.name);
   constructor(
     private readonly dispatcherService: DispatcherService,
     private readonly testcaseService: TestcaseService,
@@ -188,20 +190,27 @@ export class DispatcherController {
 
   // 注册forwarder
   @Post('forwarder/register')
-  async registerForwarder(@Body() forwarder: ForwarderDto) {
-    return this.forwarderService.register(forwarder);
+  @Post('forwarder/register/')
+  async registerForwarder(@Body() body: any) {
+    // 处理嵌套在data字段中的转发器数据
+    const forwarderData = body.data || body;
+    return this.forwarderService.register(forwarderData);
   }
 
   // 注销forwarder
   @Delete('forwarder/register')
+  @Delete('forwarder/register/')
   async unregisterForwarder(@Body() data: { forwarder_id: string }) {
     return this.forwarderService.unregister(data.forwarder_id);
   }
 
   // forwarder心跳
   @Post('forwarder/heartbeat')
-  async forwarderHeartbeat(@Body() data: ForwarderHeartbeatDto) {
-    return this.forwarderService.heartbeat(data.forwarderId);
+  @Post('forwarder/heartbeat/')
+  async forwarderHeartbeat(@Body() body: any) {
+    // 处理嵌套在data字段中的心跳数据
+    const heartbeatData = body.data || body;
+    return this.forwarderService.heartbeat(heartbeatData.forwarderId || heartbeatData.forwarder_id);
   }
 
   // 刷新设备列表
@@ -211,6 +220,175 @@ export class DispatcherController {
     @Body() data: { devices: any[] },
   ) {
     return this.forwarderService.refreshDevices(forwarderId, data.devices);
+  }
+
+  // 更新设备状态
+  @Put('forwarder/:forwarder_id/devices/:device_id/status')
+  async updateDeviceStatus(
+    @Param('forwarder_id') forwarderId: string,
+    @Param('device_id') deviceId: string,
+    @Body() data: { status: string, error_message?: string },
+  ) {
+    return this.forwarderService.updateDeviceStatus(
+      forwarderId,
+      deviceId,
+      data.status,
+      data.error_message || '',
+    );
+  }
+
+  // 执行设备健康检查
+  @Post('forwarder/:forwarder_id/devices/:device_id/health')
+  async checkDeviceHealth(
+    @Param('forwarder_id') forwarderId: string,
+    @Param('device_id') deviceId: string,
+  ) {
+    return this.forwarderService.checkDeviceHealth(forwarderId, deviceId);
+  }
+
+  // 执行 Forwarder 健康检查
+  @Post('forwarder/:forwarder_id/health')
+  async checkForwarderHealth(
+    @Param('forwarder_id') forwarderId: string,
+  ) {
+    return this.forwarderService.checkForwarderHealth(forwarderId);
+  }
+
+  // 获取 Forwarder 健康状态报告
+  @Get('forwarder/:forwarder_id/health')
+  async getForwarderHealthReport(
+    @Param('forwarder_id') forwarderId: string,
+  ) {
+    return this.forwarderService.getForwarderHealthReport(forwarderId);
+  }
+
+  // 执行所有 Forwarder 的健康检查
+  @Post('forwarder/health/all')
+  async checkAllForwardersHealth() {
+    return this.forwarderService.checkAllForwardersHealth();
+  }
+
+  // 更新 Forwarder 状态
+  @Put('forwarder/:forwarder_id/status')
+  async updateForwarderStatus(
+    @Param('forwarder_id') forwarderId: string,
+    @Body() data: { status: string },
+  ) {
+    return this.forwarderService.updateStatus(forwarderId, data.status);
+  }
+
+  // 记录 Forwarder 性能指标
+  @Post('forwarder/:forwarder_id/performance')
+  async recordPerformanceMetrics(
+    @Param('forwarder_id') forwarderId: string,
+    @Body() metrics: any,
+  ) {
+    return this.forwarderService.recordPerformanceMetrics(forwarderId, metrics);
+  }
+
+  // 获取 Forwarder 性能统计
+  @Get('forwarder/:forwarder_id/performance')
+  async getPerformanceStats(
+    @Param('forwarder_id') forwarderId: string,
+    @Query('period') period: string = 'hour',
+  ) {
+    return this.forwarderService.getPerformanceStats(forwarderId, period);
+  }
+
+  // 检查性能告警
+  @Get('forwarder/:forwarder_id/performance/alerts')
+  async checkPerformanceAlerts(
+    @Param('forwarder_id') forwarderId: string,
+  ) {
+    return this.forwarderService.checkPerformanceAlerts(forwarderId);
+  }
+
+  // 获取所有 Forwarder 的性能统计
+  @Get('forwarder/performance/all')
+  async getAllPerformanceStats(
+    @Query('period') period: string = 'hour',
+  ) {
+    return this.forwarderService.getAllPerformanceStats(period);
+  }
+
+  // 获取 Forwarder 配置
+  @Get('forwarder/:forwarder_id/config')
+  async getForwarderConfig(
+    @Param('forwarder_id') forwarderId: string,
+  ) {
+    return this.forwarderService.getForwarderConfig(forwarderId);
+  }
+
+  // 更新 Forwarder 配置
+  @Put('forwarder/:forwarder_id/config')
+  async updateForwarderConfig(
+    @Param('forwarder_id') forwarderId: string,
+    @Body() config: any,
+  ) {
+    return this.forwarderService.updateForwarderConfig(forwarderId, config);
+  }
+
+  // 获取配置历史
+  @Get('forwarder/:forwarder_id/config/history')
+  async getConfigHistory(
+    @Param('forwarder_id') forwarderId: string,
+  ) {
+    return this.forwarderService.getConfigHistory(forwarderId);
+  }
+
+  // 回滚配置到指定版本
+  @Post('forwarder/:forwarder_id/config/rollback')
+  async rollbackConfig(
+    @Param('forwarder_id') forwarderId: string,
+    @Body() data: { version: number },
+  ) {
+    return this.forwarderService.rollbackConfig(forwarderId, data.version);
+  }
+
+  // 记录 Forwarder 日志
+  @Post('forwarder/:forwarder_id/logs')
+  async recordForwarderLog(
+    @Param('forwarder_id') forwarderId: string,
+    @Body() log: any,
+  ) {
+    return this.forwarderService.recordForwarderLog(forwarderId, log);
+  }
+
+  // 查询 Forwarder 日志
+  @Get('forwarder/:forwarder_id/logs')
+  async getForwarderLogs(
+    @Param('forwarder_id') forwarderId: string,
+    @Query('limit') limit: number = 50,
+    @Query('offset') offset: number = 0,
+    @Query('level') level?: string,
+    @Query('start_time') startTime?: string,
+    @Query('end_time') endTime?: string,
+  ) {
+    return this.forwarderService.getForwarderLogs(forwarderId, {
+      limit,
+      offset,
+      level,
+      start_time: startTime,
+      end_time: endTime,
+    });
+  }
+
+  // 清理 Forwarder 日志
+  @Post('forwarder/:forwarder_id/logs/cleanup')
+  async cleanupForwarderLogs(
+    @Param('forwarder_id') forwarderId: string,
+    @Body() data: { days: number } = { days: 7 },
+  ) {
+    return this.forwarderService.cleanupForwarderLogs(forwarderId, data.days);
+  }
+
+  // 获取 Forwarder 日志统计
+  @Get('forwarder/:forwarder_id/logs/stats')
+  async getLogStats(
+    @Param('forwarder_id') forwarderId: string,
+    @Query('period') period: string = 'day',
+  ) {
+    return this.forwarderService.getLogStats(forwarderId, period);
   }
 
   // 获取所有在线forwarder
@@ -229,6 +407,8 @@ export class DispatcherController {
   async getForwarder(@Param('forwarder_id') forwarderId: string) {
     return this.forwarderService.getForwarder(forwarderId);
   }
+
+
 
   // 选择forwarder执行任务
   @Post('forwarder/select')
@@ -257,6 +437,7 @@ export class DispatcherController {
   // 检测本机hdc设备
   @Post('devices/local')
   async detectLocalHdcDevices(@Req() req: Request) {
+    this.logger.log('开始检测本地HDC设备...');
     const { execSync } = require('child_process');
 
     // 从请求头中获取客户端IP
@@ -268,6 +449,7 @@ export class DispatcherController {
     };
 
     const clientIP = getClientIP(req);
+    this.logger.log(`获取到客户端IP: ${clientIP}`);
 
     // 验证客户端8710端口是否可达
     const checkPortReachable = (host: string, port: number, timeout: number = 3000): Promise<boolean> => {
@@ -301,17 +483,24 @@ export class DispatcherController {
 
     try {
       // 检查端口可达性
+      this.logger.log(`开始检查客户端 ${clientIP}:8710 端口可达性...`);
       const isPortReachable = await checkPortReachable(clientIP, 8710);
+      this.logger.log(`端口可达性检查结果: ${isPortReachable}`);
+      
       if (!isPortReachable) {
+        this.logger.warn(`无法连接到客户端 ${clientIP}:8710 端口`);
         return {
           success: false,
           message: `无法连接到客户端 ${clientIP}:8710 端口，请确保HDC服务已启动`,
         };
       }
+      
       // 执行hdc命令获取设备列表
+      this.logger.log(`执行hdc命令获取设备列表: hdc -s ${clientIP}:8710 list targets`);
       const output = execSync(`hdc -s ${clientIP}:8710 list targets`, {
         encoding: 'utf8',
       });
+      this.logger.debug(`hdc命令输出: ${output}`);
 
       // 解析输出获取设备信息
       const devices: Array<{
@@ -323,54 +512,52 @@ export class DispatcherController {
         device_model: string;
       }> = [];
       const lines = output.split('\n');
+      this.logger.log(`解析到 ${lines.length} 行输出`);
 
       for (const line of lines) {
         if (line.trim()) {
-          const parts = line.trim().split(/\s+/);
-          if (parts.length >= 2) {
-            const deviceId = parts[0];
-            const deviceName = parts.slice(1).join(' ');
-            let deviceModel = 'Unknown';
+          const sn = line.trim();
+          this.logger.log(`发现设备SN: ${sn}`);
+          
+          // 生成device_id
+          const deviceId = `device_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+          this.logger.log(`生成设备ID: ${deviceId}`);
+          
+          // 使用SN作为device_name
+          const deviceName = sn;
+          let deviceModel = 'Unknown';
 
-            try {
-              // 获取设备型号
-              const modelOutput = execSync(`hdc -s ${clientIP}:8710 -t ${deviceId} shell param get const.product.model`, {
-                encoding: 'utf8',
-              });
-              deviceModel = modelOutput.trim();
-            } catch (error) {
-              console.error(`获取设备 ${deviceId} 型号失败:`, error.message);
-            }
-
-            // 注册设备到Redis
-            await this.deviceService.registerDevice({
-              device_id: deviceId,
-              device_name: deviceName,
-              device_sn: deviceId,
-              ip_address: clientIP,
-              status: 'online',
-              isLocal: true,
+          try {
+            // 获取设备型号
+            this.logger.debug(`获取设备 ${sn} 型号...`);
+            const modelOutput = execSync(`hdc -s ${clientIP}:8710 -t ${sn} shell param get const.product.model`, {
+              encoding: 'utf8',
             });
-
-            devices.push({
-              device_id: deviceId,
-              device_name: deviceName,
-              device_sn: deviceId,
-              ip_address: clientIP,
-              status: 'online',
-              device_model: deviceModel,
-            });
+            deviceModel = modelOutput.trim();
+            this.logger.log(`设备 ${sn} 型号: ${deviceModel}`);
+          } catch (error) {
+            this.logger.warn(`获取设备 ${sn} 型号失败:`, error.message);
           }
+
+          devices.push({
+            device_id: deviceId,
+            device_name: deviceName,
+            device_sn: sn,
+            ip_address: clientIP,
+            status: 'online',
+            device_model: deviceModel,
+          });
         }
       }
 
+      this.logger.log(`本地HDC设备检测完成，共发现 ${devices.length} 个设备`);
       return {
         success: true,
         message: '本地HDC设备检测完成',
         devices,
       };
     } catch (error) {
-      console.error('检测本地HDC设备失败:', error);
+      this.logger.error('检测本地HDC设备失败:', error);
       return {
         success: false,
         message: '检测本地HDC设备失败',

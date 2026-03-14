@@ -19,7 +19,11 @@ export interface DeviceInfo {
   device_model?: string;
   device_sn: string;
   ip_address: string;
-  status: 'online' | 'offline' | 'busy' | 'free';
+  status: 'online' | 'offline' | 'busy' | 'free' | 'error';
+  device_version?: string;
+  capabilities?: string[];
+  last_health_check?: string;
+  error_message?: string;
 }
 
 // 测试用例服务接口
