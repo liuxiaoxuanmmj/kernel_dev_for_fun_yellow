@@ -108,7 +108,11 @@ describe('ProblemTagsService', () => {
       mockPrismaService.problemTag.findMany.mockResolvedValue(tags);
       mockPrismaService.problemTag.count.mockResolvedValue(1);
 
-      const result = await service.findAll({ keyword: '性能', page: 1, pageSize: 10 });
+      const result = await service.findAll({
+        keyword: '性能',
+        page: 1,
+        pageSize: 10,
+      });
 
       expect(mockPrismaService.problemTag.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -120,7 +124,11 @@ describe('ProblemTagsService', () => {
 
   describe('findOne', () => {
     it('should return a problem tag by id', async () => {
-      const tag = { id: BigInt(1), name: '性能问题', description: '性能相关问题' };
+      const tag = {
+        id: BigInt(1),
+        name: '性能问题',
+        description: '性能相关问题',
+      };
 
       mockPrismaService.problemTag.findUnique.mockResolvedValue(tag);
 
@@ -136,7 +144,9 @@ describe('ProblemTagsService', () => {
     it('should throw NotFoundException when tag not found', async () => {
       mockPrismaService.problemTag.findUnique.mockResolvedValue(null);
 
-      await expect(service.findOne(BigInt(999))).rejects.toThrow(NotFoundException);
+      await expect(service.findOne(BigInt(999))).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
@@ -172,27 +182,47 @@ describe('ProblemTagsService', () => {
       mockPrismaService.problemTag.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.update(BigInt(999), { name: '新问题', description: null }, mockUser),
+        service.update(
+          BigInt(999),
+          { name: '新问题', description: null },
+          mockUser,
+        ),
       ).rejects.toThrow(NotFoundException);
     });
 
     it('should throw ConflictException when new name already exists', async () => {
-      const existingTag = { id: BigInt(1), name: '性能问题', description: null };
-      const conflictingTag = { id: BigInt(2), name: '稳定性问题', description: null };
+      const existingTag = {
+        id: BigInt(1),
+        name: '性能问题',
+        description: null,
+      };
+      const conflictingTag = {
+        id: BigInt(2),
+        name: '稳定性问题',
+        description: null,
+      };
 
       mockPrismaService.problemTag.findUnique
         .mockResolvedValueOnce(existingTag)
         .mockResolvedValueOnce(conflictingTag);
 
       await expect(
-        service.update(BigInt(1), { name: '稳定性问题', description: null }, mockUser),
+        service.update(
+          BigInt(1),
+          { name: '稳定性问题', description: null },
+          mockUser,
+        ),
       ).rejects.toThrow(ConflictException);
     });
   });
 
   describe('remove', () => {
     it('should delete a problem tag successfully', async () => {
-      const tag = { id: BigInt(1), name: '性能问题', description: '性能相关问题' };
+      const tag = {
+        id: BigInt(1),
+        name: '性能问题',
+        description: '性能相关问题',
+      };
 
       mockPrismaService.problemTag.findUnique.mockResolvedValue(tag);
       mockPrismaService.mRRecord.findMany.mockResolvedValue([]);

@@ -17,6 +17,7 @@ import { TestsModule } from './tests/tests.module.js';
 import { XmTeamModule } from './xmteam/xmteam.module.js';
 import { GroupModule } from './group/group.module.js';
 import { ProblemTagsModule } from './problem-tags/problem-tags.module.js';
+import { UploadModule } from './upload/upload.module.js';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { ProblemTagsModule } from './problem-tags/problem-tags.module.js';
     XmTeamModule,
     GroupModule,
     ProblemTagsModule,
+    UploadModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -48,12 +48,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
       this.logger.error(
         `[500 Error] ${request.method} ${request.url}`,
         exception.stack,
-        'HttpExceptionFilter'
+        'HttpExceptionFilter',
       );
     } else {
       this.logger.warn(
         `[${status}] ${request.method} ${request.url} - ${message}`,
-        'HttpExceptionFilter'
+        'HttpExceptionFilter',
       );
     }
 

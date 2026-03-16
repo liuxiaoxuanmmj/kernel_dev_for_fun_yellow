@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
@@ -123,7 +129,9 @@ export class MRService {
           where: { id: BigInt(branchId) },
         });
         if (branch && branch.name === 'hione_dev') {
-          throw new BadRequestException('其他MR URL不能选择hione_dev分支，hione_dev分支的MR URL请填写在主MR URL中');
+          throw new BadRequestException(
+            '其他MR URL不能选择hione_dev分支，hione_dev分支的MR URL请填写在主MR URL中',
+          );
         }
         otherMrUrls[branchId] = normalizedUrl;
       }
@@ -144,13 +152,14 @@ export class MRService {
           id: true,
         },
       });
-      const existingTagIds = existingTags.map(tag => tag.id.toString());
+      const existingTagIds = existingTags.map((tag) => tag.id.toString());
       const invalidTagIds = data.problemTagIds.filter(
-        id => !existingTagIds.some(existingId => existingId === id.toString())
+        (id) =>
+          !existingTagIds.some((existingId) => existingId === id.toString()),
       );
       if (invalidTagIds.length > 0) {
         throw new BadRequestException(
-          `以下问题标签ID不存在: ${invalidTagIds.join(', ')}`
+          `以下问题标签ID不存在: ${invalidTagIds.join(', ')}`,
         );
       }
     }
@@ -220,8 +229,10 @@ export class MRService {
     // 问题标签过滤逻辑
     // 支持两种方式：1) 直接指定标签ID列表 2) 通过关键词搜索标签
     // 当同时指定时，取两者的交集（AND关系）
-    const hasProblemTagIds = filters?.problemTagIds && filters.problemTagIds.length > 0;
-    const hasProblemTagKeyword = filters?.problemTagKeyword && filters.problemTagKeyword.trim().length > 0;
+    const hasProblemTagIds =
+      filters?.problemTagIds && filters.problemTagIds.length > 0;
+    const hasProblemTagKeyword =
+      filters?.problemTagKeyword && filters.problemTagKeyword.trim().length > 0;
 
     if (hasProblemTagIds || hasProblemTagKeyword) {
       let targetTagIds: bigint[] = [];
@@ -246,9 +257,11 @@ export class MRService {
           where.problemTagIds = { hasSome: [] };
         } else {
           // 取关键词匹配的标签ID与指定ID列表的交集
-          const matchingTagIds = matchingTags.map(tag => tag.id);
-          const intersection = filters.problemTagIds!.filter(id =>
-            matchingTagIds.some(matchId => matchId.toString() === id.toString())
+          const matchingTagIds = matchingTags.map((tag) => tag.id);
+          const intersection = filters.problemTagIds!.filter((id) =>
+            matchingTagIds.some(
+              (matchId) => matchId.toString() === id.toString(),
+            ),
           );
           targetTagIds = intersection.length > 0 ? intersection : [];
           where.problemTagIds = { hasSome: targetTagIds };
@@ -273,7 +286,7 @@ export class MRService {
         });
 
         if (matchingTags.length > 0) {
-          targetTagIds = matchingTags.map(tag => tag.id);
+          targetTagIds = matchingTags.map((tag) => tag.id);
           where.problemTagIds = {
             hasSome: targetTagIds,
           };
@@ -396,7 +409,9 @@ export class MRService {
 
     // 权限校验：ADMINISTRATOR可以编辑所有评审，其他人只能编辑自己的
     if (userRole !== 'ADMINISTRATOR' && mr.createdBy !== userId) {
-      throw new ForbiddenException('Permission denied: only ADMINISTRATOR or the creator can edit this MR');
+      throw new ForbiddenException(
+        'Permission denied: only ADMINISTRATOR or the creator can edit this MR',
+      );
     }
 
     // 获取 hione_dev 分支（必须存在）
@@ -437,7 +452,9 @@ export class MRService {
           where: { id: BigInt(branchId) },
         });
         if (branch && branch.name === 'hione_dev') {
-          throw new BadRequestException('其他MR URL不能选择hione_dev分支，hione_dev分支的MR URL请填写在主MR URL中');
+          throw new BadRequestException(
+            '其他MR URL不能选择hione_dev分支，hione_dev分支的MR URL请填写在主MR URL中',
+          );
         }
         normalizedOtherMrUrls[branchId] = normalizedUrl;
       }
@@ -461,13 +478,14 @@ export class MRService {
           id: true,
         },
       });
-      const existingTagIds = existingTags.map(tag => tag.id.toString());
+      const existingTagIds = existingTags.map((tag) => tag.id.toString());
       const invalidTagIds = data.problemTagIds.filter(
-        id => !existingTagIds.some(existingId => existingId === id.toString())
+        (id) =>
+          !existingTagIds.some((existingId) => existingId === id.toString()),
       );
       if (invalidTagIds.length > 0) {
         throw new BadRequestException(
-          `以下问题标签ID不存在: ${invalidTagIds.join(', ')}`
+          `以下问题标签ID不存在: ${invalidTagIds.join(', ')}`,
         );
       }
     }
@@ -513,7 +531,9 @@ export class MRService {
 
     // 权限校验：ADMINISTRATOR可以删除所有评审，其他人只能删除自己的
     if (userRole !== 'ADMINISTRATOR' && mr.createdBy !== userId) {
-      throw new ForbiddenException('Permission denied: only ADMINISTRATOR or the creator can delete this MR');
+      throw new ForbiddenException(
+        'Permission denied: only ADMINISTRATOR or the creator can delete this MR',
+      );
     }
 
     return this.prisma.mRRecord.delete({
