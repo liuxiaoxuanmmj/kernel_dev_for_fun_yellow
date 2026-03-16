@@ -35,6 +35,10 @@ export class ReviewsService {
     impactFactor?: string;
     startDate?: Date;
     endDate?: Date;
+    commercialStartDate?: Date;
+    commercialEndDate?: Date;
+    mainStartDate?: Date;
+    mainEndDate?: Date;
   }) {
     const where: any = {};
 
@@ -55,18 +59,54 @@ export class ReviewsService {
     }
 
     // 添加MR记录相关的筛选条件
+    const mrRecordFilters: any[] = [
+      filters?.mrType ? { mrTypes: { has: filters.mrType } } : {},
+      filters?.problemType ? { problemType: filters.problemType } : {},
+      filters?.impactFactor
+        ? { impactFactors: { has: filters.impactFactor } }
+        : {},
+    ];
+
+    // 规划商评日期筛选
+    if (filters?.commercialStartDate || filters?.commercialEndDate) {
+      const commercialDateFilter: any = {};
+      if (filters?.commercialStartDate) {
+        commercialDateFilter.gte = filters.commercialStartDate;
+      }
+      if (filters?.commercialEndDate) {
+        commercialDateFilter.lte = filters.commercialEndDate;
+      }
+      mrRecordFilters.push({ plannedCommercialReviewDate: commercialDateFilter });
+    }
+
+    // 规划主干评审日期筛选
+    if (filters?.mainStartDate || filters?.mainEndDate) {
+      const mainDateFilter: any = {};
+      if (filters?.mainStartDate) {
+        mainDateFilter.gte = filters.mainStartDate;
+      }
+      if (filters?.mainEndDate) {
+        mainDateFilter.lte = filters.mainEndDate;
+      }
+      mrRecordFilters.push({ plannedMainReviewDate: mainDateFilter });
+    }
+
+    // 兼容旧的 startDate/endDate 参数（使用商评日期）
+    if (filters?.startDate || filters?.endDate) {
+      const dateFilter: any = {};
+      if (filters?.startDate) {
+        dateFilter.gte = filters.startDate;
+      }
+      if (filters?.endDate) {
+        dateFilter.lte = filters.endDate;
+      }
+      mrRecordFilters.push({ plannedCommercialReviewDate: dateFilter });
+    }
+
     where.MRRecord = {
-      AND: [
-        filters?.mrType ? { mrTypes: { has: filters.mrType } } : {},
-        filters?.problemType ? { problemType: filters.problemType } : {},
-        filters?.impactFactor
-          ? { impactFactors: { has: filters.impactFactor } }
-          : {},
-        filters?.startDate
-          ? { plannedReviewDate: { gte: filters.startDate } }
-          : {},
-        filters?.endDate ? { plannedReviewDate: { lte: filters.endDate } } : {},
-      ].filter(Boolean),
+      AND: mrRecordFilters.filter(
+        (f) => Object.keys(f).length > 0,
+      ),
     };
 
     return this.prisma.reviewRecord.findMany({

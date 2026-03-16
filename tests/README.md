@@ -17,6 +17,8 @@ tests/
 │   ├── api-mr-branches.out # MR分支关联测试结果
 │   ├── api-mr-impact-factors.out # MR影响因素测试结果
 │   ├── api-mr-update-comprehensive.out # MR综合更新测试结果
+│   ├── api-mr-review-dates.out # MR日期字段测试结果
+│   ├── api-mr-date-filter.out # MR日期筛选测试结果
 │   ├── api-user-create.out # API用户新增测试结果
 │   ├── api-user-update.out # API用户更新测试结果
 │   ├── database-user.out # 数据库用户测试结果
@@ -35,6 +37,8 @@ tests/
 │   ├── api-mr-creator-display.sh # MR创建人显示格式测试
 │   ├── api-mr-permission.sh # MR权限控制测试
 │   ├── api-mr-update-comprehensive.sh # MR综合更新功能测试
+│   ├── api-mr-review-dates.sh # MR日期字段专项测试
+│   ├── api-mr-date-filter.sh # MR日期筛选专项测试
 │   ├── api-user-create.sh # API用户新增功能测试
 │   └── api-user-update.sh # API用户更新功能测试
 └── database/
@@ -124,6 +128,65 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 新增MR记录成功（返回201状态码）
 - 查询MR记录成功
 - 获取用户MR列表成功
+
+#### MR日期字段专项测试 (api/api-mr-review-dates.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建MR设置两个有效日期（商评日期、主干评审日期）
+- 创建MR只设置商评日期（预期400错误）
+- 创建MR只设置主干评审日期（预期400错误）
+- 创建MR不设置日期（预期400错误）
+- 创建MR日期格式非法（预期400错误）
+- 更新MR日期字段
+- 按商评日期范围筛选
+- 按主干评审日期范围筛选
+- 同时按两个日期范围筛选
+- 边界场景测试（闰年日期、极端未来日期、时区处理）
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-mr-review-dates.sh
+```
+
+**预期结果：**
+- 登录成功
+- 创建MR设置两个有效日期成功（返回201状态码）
+- 必填校验正确返回400错误
+- 日期格式校验正确返回400错误
+- 更新MR日期字段成功（返回200状态码）
+- 日期筛选功能正常
+- 边界场景测试通过
+
+#### MR日期筛选专项测试 (api/api-mr-date-filter.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建多条MR记录用于筛选测试
+- 按商评日期范围筛选
+- 按主干评审日期范围筛选
+- 同时按两个日期范围筛选（AND逻辑）
+- 只设置startDate筛选
+- 只设置endDate筛选
+- 日期范围边界值测试
+- 无匹配结果的日期范围测试
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-mr-date-filter.sh
+```
+
+**预期结果：**
+- 登录成功
+- 创建测试MR记录成功
+- 商评日期筛选功能正常
+- 主干评审日期筛选功能正常
+- 组合日期筛选功能正常（AND逻辑）
+- 单边界筛选功能正常
+- 边界值测试通过
+- 测试数据清理成功
 
 #### MR影响因素输入框修复测试 (api/api-mr-impact-factors-fix.sh)
 
@@ -805,3 +868,4 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v2.6** (2026-03-11): 新增责任组管理页面添加成员Tab页默认加载测试用例,验证空关键词搜索、分页功能
 - **v2.7** (2026-03-12): 新增MR页面表单改动测试用例，包含分支关联、影响因素、综合更新和数据库Schema验证测试
 - **v2.8** (2026-03-12): 新增MR页面问题修复测试用例，包含影响因素输入框修复、创建人显示格式、权限控制测试
+- **v2.9** (2026-03-16): 新增MR日期字段专项测试和日期筛选专项测试，更新api-mr-create.sh和api-mr-update-comprehensive.sh使用新的日期字段

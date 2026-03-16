@@ -50,7 +50,9 @@ CREATE_RESPONSE=$(api_request POST "/mr" "$TOKEN" "{
   \"mrTypes\": [\"BUGFIX\"],
   \"selfTestResult\": \"自测通过\",
   \"impactFactors\": [\"COMPATIBILITY\"],
-  \"compatibilityImpact\": \"测试兼容性影响描述\"
+  \"compatibilityImpact\": \"测试兼容性影响描述\",
+  \"plannedCommercialReviewDate\": \"2026-04-15\",
+  \"plannedMainReviewDate\": \"2026-04-22\"
 }")
 
 MR_ID=$(echo "$CREATE_RESPONSE" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')
@@ -87,7 +89,9 @@ CREATE_RESPONSE2=$(api_request POST "/mr" "$TOKEN" "{
   \"mrTypes\": [\"BUGFIX\"],
   \"selfTestResult\": \"自测通过\",
   \"impactFactors\": [\"CONSISTENCY\"],
-  \"consistencyImpact\": \"测试一致性影响描述\"
+  \"consistencyImpact\": \"测试一致性影响描述\",
+  \"plannedCommercialReviewDate\": \"2026-04-15\",
+  \"plannedMainReviewDate\": \"2026-04-22\"
 }")
 
 MR_ID2=$(echo "$CREATE_RESPONSE2" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')
@@ -126,7 +130,9 @@ CREATE_RESPONSE3=$(api_request POST "/mr" "$TOKEN" "{
   \"impactFactors\": [\"COMPATIBILITY\", \"CONSISTENCY\", \"PERFORMANCE\"],
   \"compatibilityImpact\": \"兼容性影响\",
   \"consistencyImpact\": \"一致性影响\",
-  \"performanceImpact\": \"性能影响\"
+  \"performanceImpact\": \"性能影响\",
+  \"plannedCommercialReviewDate\": \"2026-04-15\",
+  \"plannedMainReviewDate\": \"2026-04-22\"
 }")
 
 MR_ID3=$(echo "$CREATE_RESPONSE3" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')

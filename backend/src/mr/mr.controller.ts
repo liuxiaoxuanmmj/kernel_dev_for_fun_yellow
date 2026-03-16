@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
   Request,
+  BadRequestException,
 } from '@nestjs/common';
 import { MRService } from './mr.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -36,10 +37,32 @@ export class MRController {
       securityImpact?: string;
       compatibilityImpact?: string;
       consistencyImpact?: string;
-      plannedReviewDate?: string;
+      plannedCommercialReviewDate: string;
+      plannedMainReviewDate: string;
     },
     @Request() req,
   ) {
+    // 校验日期字段
+    const validateDate = (dateStr: string | undefined, fieldName: string): Date => {
+      if (!dateStr || dateStr.trim() === '') {
+        throw new BadRequestException(`${fieldName} 是必填字段，请提供有效的日期`);
+      }
+      const date = new Date(dateStr);
+      if (isNaN(date.getTime())) {
+        throw new BadRequestException(`${fieldName} 格式无效，请提供有效的日期格式`);
+      }
+      return date;
+    };
+
+    const plannedCommercialReviewDate = validateDate(
+      createMRDto.plannedCommercialReviewDate,
+      'plannedCommercialReviewDate（计划商用评审日期）',
+    );
+    const plannedMainReviewDate = validateDate(
+      createMRDto.plannedMainReviewDate,
+      'plannedMainReviewDate（计划主线评审日期）',
+    );
+
     // 将 string[] 转换为 bigint[]
     const problemTagIds = createMRDto.problemTagIds
       ? createMRDto.problemTagIds.map((id) => BigInt(id))
@@ -49,9 +72,8 @@ export class MRController {
       ...createMRDto,
       projectId: BigInt(createMRDto.projectId),
       problemTagIds,
-      plannedReviewDate: createMRDto.plannedReviewDate
-        ? new Date(createMRDto.plannedReviewDate)
-        : undefined,
+      plannedCommercialReviewDate,
+      plannedMainReviewDate,
       createdBy: req.user.userId,
     });
   }
@@ -70,6 +92,10 @@ export class MRController {
     @Query('impactFactor') impactFactor?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
+    @Query('commercialStartDate') commercialStartDate?: string,
+    @Query('commercialEndDate') commercialEndDate?: string,
+    @Query('mainStartDate') mainStartDate?: string,
+    @Query('mainEndDate') mainEndDate?: string,
   ) {
     // 支持逗号分隔的多个标签ID
     const parsedProblemTagIds = problemTagIds
@@ -89,6 +115,14 @@ export class MRController {
       impactFactor,
       startDate: startDate ? new Date(startDate) : undefined,
       endDate: endDate ? new Date(endDate) : undefined,
+      commercialStartDate: commercialStartDate
+        ? new Date(commercialStartDate)
+        : undefined,
+      commercialEndDate: commercialEndDate
+        ? new Date(commercialEndDate)
+        : undefined,
+      mainStartDate: mainStartDate ? new Date(mainStartDate) : undefined,
+      mainEndDate: mainEndDate ? new Date(mainEndDate) : undefined,
     });
   }
 
@@ -131,7 +165,8 @@ export class MRController {
       securityImpact?: string | null;
       compatibilityImpact?: string | null;
       consistencyImpact?: string | null;
-      plannedReviewDate?: string | null;
+      plannedCommercialReviewDate?: string | null;
+      plannedMainReviewDate?: string | null;
       reviewStatus?: string;
     },
     @Request() req,
@@ -149,9 +184,12 @@ export class MRController {
           ? BigInt(updateMRDto.projectId)
           : undefined,
         problemTagIds,
-        plannedReviewDate: updateMRDto.plannedReviewDate
-          ? new Date(updateMRDto.plannedReviewDate)
-          : null,
+        plannedCommercialReviewDate: updateMRDto.plannedCommercialReviewDate
+          ? new Date(updateMRDto.plannedCommercialReviewDate)
+          : undefined,
+        plannedMainReviewDate: updateMRDto.plannedMainReviewDate
+          ? new Date(updateMRDto.plannedMainReviewDate)
+          : undefined,
       },
       req.user.userId,
       req.user.role,

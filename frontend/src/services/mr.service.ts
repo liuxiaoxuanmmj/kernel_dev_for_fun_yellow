@@ -19,6 +19,10 @@ export const mrService = {
     impactFactor?: string
     startDate?: string
     endDate?: string
+    commercialStartDate?: string
+    commercialEndDate?: string
+    mainStartDate?: string
+    mainEndDate?: string
     page?: number
     pageSize?: number
   }) {
@@ -33,6 +37,10 @@ export const mrService = {
     if (filters?.impactFactor) params.impactFactor = filters.impactFactor
     if (filters?.startDate) params.startDate = filters.startDate
     if (filters?.endDate) params.endDate = filters.endDate
+    if (filters?.commercialStartDate) params.commercialStartDate = filters.commercialStartDate
+    if (filters?.commercialEndDate) params.commercialEndDate = filters.commercialEndDate
+    if (filters?.mainStartDate) params.mainStartDate = filters.mainStartDate
+    if (filters?.mainEndDate) params.mainEndDate = filters.mainEndDate
     if (filters?.page) params.page = filters.page
     if (filters?.pageSize) params.pageSize = filters.pageSize
     
@@ -69,7 +77,8 @@ export const mrService = {
     securityImpact?: string
     compatibilityImpact?: string
     consistencyImpact?: string
-    plannedReviewDate?: string
+    plannedCommercialReviewDate?: string
+    plannedMainReviewDate?: string
     createdBy: string
   }) {
     const response = await api.post<MR>('/mr', data)

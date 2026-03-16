@@ -78,7 +78,9 @@ CREATE_RESPONSE=$(api_request POST "/mr" "$DEV_TOKEN" "{
   \"mrUrl\": \"$MR_URL\",
   \"branchIds\": [\"1\"],
   \"mrTypes\": [\"BUGFIX\"],
-  \"selfTestResult\": \"自测通过\"
+  \"selfTestResult\": \"自测通过\",
+  \"plannedCommercialReviewDate\": \"2026-04-15\",
+  \"plannedMainReviewDate\": \"2026-04-22\"
 }")
 
 MR_ID=$(echo "$CREATE_RESPONSE" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')
@@ -144,7 +146,9 @@ CREATE_RESPONSE2=$(api_request POST "/mr" "$ADMIN_TOKEN" "{
   \"mrUrl\": \"$MR_URL2\",
   \"branchIds\": [\"1\"],
   \"mrTypes\": [\"BUGFIX\"],
-  \"selfTestResult\": \"自测通过\"
+  \"selfTestResult\": \"自测通过\",
+  \"plannedCommercialReviewDate\": \"2026-04-15\",
+  \"plannedMainReviewDate\": \"2026-04-22\"
 }")
 
 MR_ID2=$(echo "$CREATE_RESPONSE2" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')
@@ -195,7 +199,9 @@ CREATE_RESPONSE3=$(api_request POST "/mr" "$DEV_TOKEN" "{
   \"mrUrl\": \"$MR_URL3\",
   \"branchIds\": [\"1\"],
   \"mrTypes\": [\"BUGFIX\"],
-  \"selfTestResult\": \"自测通过\"
+  \"selfTestResult\": \"自测通过\",
+  \"plannedCommercialReviewDate\": \"2026-04-15\",
+  \"plannedMainReviewDate\": \"2026-04-22\"
 }")
 
 MR_ID3=$(echo "$CREATE_RESPONSE3" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')
@@ -228,7 +234,9 @@ CREATE_RESPONSE4=$(api_request POST "/mr" "$ADMIN_TOKEN" "{
   \"mrUrl\": \"$MR_URL4\",
   \"branchIds\": [\"1\"],
   \"mrTypes\": [\"BUGFIX\"],
-  \"selfTestResult\": \"自测通过\"
+  \"selfTestResult\": \"自测通过\",
+  \"plannedCommercialReviewDate\": \"2026-04-15\",
+  \"plannedMainReviewDate\": \"2026-04-22\"
 }")
 
 MR_ID4=$(echo "$CREATE_RESPONSE4" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')

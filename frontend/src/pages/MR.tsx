@@ -278,6 +278,8 @@ function MRPage() {
   const [filterImpactFactor, setFilterImpactFactor] = useState<string | undefined>()
   const [filterStartDate, setFilterStartDate] = useState<dayjs.Dayjs | null>(null)
   const [filterEndDate, setFilterEndDate] = useState<dayjs.Dayjs | null>(null)
+  const [filterCommercialDateRange, setFilterCommercialDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null)
+  const [filterMainDateRange, setFilterMainDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
@@ -313,7 +315,7 @@ function MRPage() {
     setCurrentPage(1)
     fetchMRs(1, pageSize)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterProject, filterBranch, filterReviewStatus, filterMRType, filterProblemTagIds, filterImpactFactor, filterStartDate, filterEndDate])
+  }, [filterProject, filterBranch, filterReviewStatus, filterMRType, filterProblemTagIds, filterImpactFactor, filterStartDate, filterEndDate, filterCommercialDateRange, filterMainDateRange])
 
   // 分页变化时获取数据（仅页码或页大小变化时）
   useEffect(() => {
@@ -371,6 +373,10 @@ function MRPage() {
         impactFactor: filterImpactFactor,
         startDate: filterStartDate?.toISOString(),
         endDate: filterEndDate?.toISOString(),
+        commercialStartDate: filterCommercialDateRange?.[0]?.toISOString(),
+        commercialEndDate: filterCommercialDateRange?.[1]?.toISOString(),
+        mainStartDate: filterMainDateRange?.[0]?.toISOString(),
+        mainEndDate: filterMainDateRange?.[1]?.toISOString(),
         page,
         pageSize: size,
       })
@@ -466,7 +472,8 @@ function MRPage() {
       securityImpact: mr.securityImpact,
       compatibilityImpact: mr.compatibilityImpact,
       consistencyImpact: mr.consistencyImpact,
-      plannedReviewDate: mr.plannedReviewDate ? dayjs(mr.plannedReviewDate) : null,
+      plannedCommercialReviewDate: mr.plannedCommercialReviewDate ? dayjs(mr.plannedCommercialReviewDate) : null,
+      plannedMainReviewDate: mr.plannedMainReviewDate ? dayjs(mr.plannedMainReviewDate) : null,
     });
     setImpactFactors(mr.impactFactors || []);
     setOtherMrUrls(otherMrUrlsArray);
@@ -522,7 +529,8 @@ function MRPage() {
         otherMrUrls: otherMrUrlsObj,
         impactFactors: formImpactFactors,
         problemTagIds: values.problemTagIds || [],
-        plannedReviewDate: values.plannedReviewDate ? values.plannedReviewDate.toISOString() : null,
+        plannedCommercialReviewDate: values.plannedCommercialReviewDate ? values.plannedCommercialReviewDate.toISOString() : null,
+        plannedMainReviewDate: values.plannedMainReviewDate ? values.plannedMainReviewDate.toISOString() : null,
         performanceImpact: formImpactFactors.includes('PERFORMANCE') ? values.performanceImpact : null,
         powerImpact: formImpactFactors.includes('POWER') ? values.powerImpact : null,
         securityImpact: formImpactFactors.includes('SECURITY') ? values.securityImpact : null,
@@ -534,7 +542,8 @@ function MRPage() {
         const updateData = {
           ...submitData,
           projectId: submitData.projectId?.toString(),
-          plannedReviewDate: submitData.plannedReviewDate
+          plannedCommercialReviewDate: submitData.plannedCommercialReviewDate,
+          plannedMainReviewDate: submitData.plannedMainReviewDate
         }
         await mrService.update(editingMR.id, updateData)
         message.success('编辑成功')
@@ -679,9 +688,16 @@ function MRPage() {
       },
     },
     {
-      title: '计划评审日期',
-      dataIndex: 'plannedReviewDate',
-      key: 'plannedReviewDate',
+      title: '规划商评日期',
+      dataIndex: 'plannedCommercialReviewDate',
+      key: 'plannedCommercialReviewDate',
+      width: 130,
+      render: (date: string) => formatDateOnly(date),
+    },
+    {
+      title: '规划主干评审日期',
+      dataIndex: 'plannedMainReviewDate',
+      key: 'plannedMainReviewDate',
       width: 130,
       render: (date: string) => formatDateOnly(date),
     },
@@ -837,6 +853,22 @@ function MRPage() {
               onChange={setFilterEndDate}
             />
           </div>
+          <div className="filter-item">
+            <DatePicker.RangePicker
+              placeholder={['规划商评开始日期', '规划商评结束日期']}
+              style={{ width: '100%' }}
+              allowClear
+              onChange={(dates) => setFilterCommercialDateRange(dates as [dayjs.Dayjs | null, dayjs.Dayjs | null] | null)}
+            />
+          </div>
+          <div className="filter-item">
+            <DatePicker.RangePicker
+              placeholder={['规划主干评审开始日期', '规划主干评审结束日期']}
+              style={{ width: '100%' }}
+              allowClear
+              onChange={(dates) => setFilterMainDateRange(dates as [dayjs.Dayjs | null, dayjs.Dayjs | null] | null)}
+            />
+          </div>
         </div>
       </div>
 
@@ -861,7 +893,7 @@ function MRPage() {
               showTotal: (total) => `共 ${total} 条`,
               onChange: handlePaginationChange,
             }}
-            scroll={{ x: 1500, y: 480 }}
+            scroll={{ x: 1760, y: 480 }}
             tableLayout="fixed"
           />
         )}
@@ -1002,8 +1034,23 @@ function MRPage() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="计划评审日期" name="plannedReviewDate">
-                <DatePicker style={{ width: '100%' }} allowClear />
+              <Form.Item 
+                label="规划商评日期" 
+                name="plannedCommercialReviewDate"
+                rules={[{ required: true, message: '请选择规划商评日期' }]}
+              >
+                <DatePicker style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item 
+                label="规划主干评审日期" 
+                name="plannedMainReviewDate"
+                rules={[{ required: true, message: '请选择规划主干评审日期' }]}
+              >
+                <DatePicker style={{ width: '100%' }} />
               </Form.Item>
             </Col>
           </Row>
@@ -1175,8 +1222,23 @@ function MRPage() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="计划评审日期" name="plannedReviewDate">
-                <DatePicker style={{ width: '100%' }} allowClear />
+              <Form.Item 
+                label="规划商评日期" 
+                name="plannedCommercialReviewDate"
+                rules={[{ required: true, message: '请选择规划商评日期' }]}
+              >
+                <DatePicker style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item 
+                label="规划主干评审日期" 
+                name="plannedMainReviewDate"
+                rules={[{ required: true, message: '请选择规划主干评审日期' }]}
+              >
+                <DatePicker style={{ width: '100%' }} />
               </Form.Item>
             </Col>
           </Row>
@@ -1353,8 +1415,12 @@ function MRPage() {
               <div className="mr-detail-value">{viewingMR.consistencyImpact || '-'}</div>
             </div>
             <div className="mr-detail-item">
-              <div className="mr-detail-label">计划评审日期</div>
-              <div className="mr-detail-value">{formatDateOnly(viewingMR.plannedReviewDate)}</div>
+              <div className="mr-detail-label">规划商评日期</div>
+              <div className="mr-detail-value">{formatDateOnly(viewingMR.plannedCommercialReviewDate)}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">规划主干评审日期</div>
+              <div className="mr-detail-value">{formatDateOnly(viewingMR.plannedMainReviewDate)}</div>
             </div>
             <div className="mr-detail-item">
               <div className="mr-detail-label">状态</div>

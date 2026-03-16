@@ -56,7 +56,9 @@ CREATE_RESPONSE=$(api_request POST "/mr" "$TOKEN" "{
   \"mrUrl\": \"$MR_URL\",
   \"mrTypes\": [\"BUGFIX\"],
   \"selfTestResult\": \"自测通过\",
-  \"impactFactors\": []
+  \"impactFactors\": [],
+  \"plannedCommercialReviewDate\": \"2026-04-15\",
+  \"plannedMainReviewDate\": \"2026-04-22\"
 }")
 
 MR_ID=$(echo "$CREATE_RESPONSE" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')
