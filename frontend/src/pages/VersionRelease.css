@@ -632,6 +632,7 @@
   font-size: 13px;
   padding: 6px 0;
   border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  white-space: nowrap;
 }
 
 .tooltip-item:last-child {
@@ -658,4 +659,23 @@
   font-size: 13px;
   text-align: center;
   padding: 8px 0;
+}
+
+/* 新增问题样式 */
+.issues-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: 'Monaco', 'Menlo', monospace;
+  font-size: 12px;
+}
+
+.issue-item {
+  line-height: 1.4;
+}
+
+.no-issues {
+  font-size: 13px;
+  color: #22c55e;
+  font-weight: 500;
 }

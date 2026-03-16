@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Table, Tag, Select, DatePicker, Badge, Modal, Tooltip } from 'antd'
+import { Table, Tag, Select, DatePicker, Modal, Tooltip } from 'antd'
 import { ReloadOutlined, FilterOutlined, UnorderedListOutlined, CloseCircleOutlined, CheckCircleOutlined, ExclamationCircleOutlined, LinkOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
@@ -10,8 +10,8 @@ const { RangePicker } = DatePicker
 // 不同分支对应的测试类型
 const branchTestTypes: Record<string, string[]> = {
   'HMCC': ['性能测试', '功能测试', '内核模块压力测试', '整机测试', '其他测试'],
-  '主干小白鼠': ['整机压力测试', '底层压力测试', '内存压力测试'],
-  '商分小白鼠': ['实验室压力测试', '底层压力测试', '内存压力测试', 'XTS测试', '手工验证测试']
+  'HIONE主线分支': ['整机压力测试', '底层压力测试', '内存压力测试'],
+  '商业版分支': ['实验室压力测试', '底层压力测试', '内存压力测试', 'XTS测试', '手工验证测试']
 }
 
 interface TestDetail {
@@ -26,7 +26,7 @@ interface VersionRecord {
   versionLink: string
   testStatus: string
   releaseStatus: string
-  newIssues: number
+  newIssues: string[]
   testDetails: TestDetail[]
 }
 
@@ -67,7 +67,7 @@ const mockData: VersionRecord[] = [
     versionLink: 'https://hmcc-version-001.example.com', 
     testStatus: '4/5', 
     releaseStatus: '未准出', 
-    newIssues: 3,
+    newIssues: ['DTS0001', 'DTS0002'],
     testDetails: [
       { name: '性能测试', status: 'Pass' },
       { name: '功能测试', status: 'Pass' },
@@ -83,7 +83,7 @@ const mockData: VersionRecord[] = [
     versionLink: 'https://hmcc-version-002.example.com', 
     testStatus: '5/5', 
     releaseStatus: '已准出', 
-    newIssues: 0,
+    newIssues: [],
     testDetails: [
       { name: '性能测试', status: 'Pass' },
       { name: '功能测试', status: 'Pass' },
@@ -94,12 +94,12 @@ const mockData: VersionRecord[] = [
   },
   { 
     id: '3', 
-    versionBranch: '主干小白鼠', 
+    versionBranch: 'HIONE主线分支', 
     versionDate: '2026-03-09', 
     versionLink: 'https://trunk-mouse-001.example.com', 
     testStatus: '2/3', 
     releaseStatus: '未准出', 
-    newIssues: 2,
+    newIssues: ['DTS0003'],
     testDetails: [
       { name: '整机压力测试', status: 'Pass' },
       { name: '底层压力测试', status: 'Fail' },
@@ -108,12 +108,12 @@ const mockData: VersionRecord[] = [
   },
   { 
     id: '4', 
-    versionBranch: '主干小白鼠', 
+    versionBranch: 'HIONE主线分支', 
     versionDate: '2026-03-07', 
     versionLink: 'https://trunk-mouse-002.example.com', 
     testStatus: '3/3', 
     releaseStatus: '已准出', 
-    newIssues: 1,
+    newIssues: ['DTS0004'],
     testDetails: [
       { name: '整机压力测试', status: 'Pass' },
       { name: '底层压力测试', status: 'Pass' },
@@ -122,12 +122,12 @@ const mockData: VersionRecord[] = [
   },
   { 
     id: '5', 
-    versionBranch: '商分小白鼠', 
+    versionBranch: '商业版分支', 
     versionDate: '2026-03-11', 
     versionLink: 'https://business-mouse-001.example.com', 
     testStatus: '3/5', 
     releaseStatus: '未准出', 
-    newIssues: 5,
+    newIssues: ['DTS0005', 'DTS0006'],
     testDetails: [
       { name: '实验室压力测试', status: 'Pass' },
       { name: '底层压力测试', status: 'Fail' },
@@ -138,12 +138,12 @@ const mockData: VersionRecord[] = [
   },
   { 
     id: '6', 
-    versionBranch: '商分小白鼠', 
+    versionBranch: '商业版分支', 
     versionDate: '2026-03-06', 
     versionLink: 'https://business-mouse-002.example.com', 
     testStatus: '5/5', 
     releaseStatus: '已准出', 
-    newIssues: 0,
+    newIssues: [],
     testDetails: [
       { name: '实验室压力测试', status: 'Pass' },
       { name: '底层压力测试', status: 'Pass' },
@@ -159,7 +159,7 @@ const mockData: VersionRecord[] = [
     versionLink: 'https://hmcc-version-003.example.com', 
     testStatus: '3/5', 
     releaseStatus: '未准出', 
-    newIssues: 2,
+    newIssues: ['DTS0007'],
     testDetails: [
       { name: '性能测试', status: 'Pass' },
       { name: '功能测试', status: 'Fail' },
@@ -170,12 +170,12 @@ const mockData: VersionRecord[] = [
   },
   { 
     id: '8', 
-    versionBranch: '主干小白鼠', 
+    versionBranch: 'HIONE主线分支', 
     versionDate: '2026-03-04', 
     versionLink: 'https://trunk-mouse-003.example.com', 
     testStatus: '1/3', 
     releaseStatus: '未准出', 
-    newIssues: 4,
+    newIssues: ['DTS0008', 'DTS0009'],
     testDetails: [
       { name: '整机压力测试', status: 'Fail' },
       { name: '底层压力测试', status: 'Fail' },
@@ -184,12 +184,12 @@ const mockData: VersionRecord[] = [
   },
   { 
     id: '9', 
-    versionBranch: '商分小白鼠', 
+    versionBranch: '商业版分支', 
     versionDate: '2026-03-03', 
     versionLink: 'https://business-mouse-003.example.com', 
     testStatus: '2/5', 
     releaseStatus: '未准出', 
-    newIssues: 3,
+    newIssues: ['DTS0010'],
     testDetails: [
       { name: '实验室压力测试', status: 'Fail' },
       { name: '底层压力测试', status: 'Pass' },
@@ -205,7 +205,7 @@ const mockData: VersionRecord[] = [
     versionLink: 'https://hmcc-version-004.example.com', 
     testStatus: '5/5', 
     releaseStatus: '已准出', 
-    newIssues: 0,
+    newIssues: [],
     testDetails: [
       { name: '性能测试', status: 'Pass' },
       { name: '功能测试', status: 'Pass' },
@@ -259,8 +259,8 @@ const VersionReleasePage = () => {
   const stats = {
     totalNotReleased: mockData.filter(d => d.releaseStatus === '未准出').length,
     hmccNotReleased: mockData.filter(d => d.versionBranch === 'HMCC' && d.releaseStatus === '未准出').length,
-    trunkMouseNotReleased: mockData.filter(d => d.versionBranch === '主干小白鼠' && d.releaseStatus === '未准出').length,
-    businessMouseNotReleased: mockData.filter(d => d.versionBranch === '商分小白鼠' && d.releaseStatus === '未准出').length,
+    trunkMouseNotReleased: mockData.filter(d => d.versionBranch === 'HIONE主线分支' && d.releaseStatus === '未准出').length,
+    businessMouseNotReleased: mockData.filter(d => d.versionBranch === '商业版分支' && d.releaseStatus === '未准出').length,
   }
 
   // 获取未准出数据
@@ -274,10 +274,10 @@ const VersionReleasePage = () => {
         filteredData = mockData.filter(d => d.versionBranch === 'HMCC' && d.releaseStatus === '未准出')
         break
       case 'trunk':
-        filteredData = mockData.filter(d => d.versionBranch === '主干小白鼠' && d.releaseStatus === '未准出')
+        filteredData = mockData.filter(d => d.versionBranch === 'HIONE主线分支' && d.releaseStatus === '未准出')
         break
       case 'business':
-        filteredData = mockData.filter(d => d.versionBranch === '商分小白鼠' && d.releaseStatus === '未准出')
+        filteredData = mockData.filter(d => d.versionBranch === '商业版分支' && d.releaseStatus === '未准出')
         break
     }
     // 按时间从新到旧排序
@@ -337,8 +337,8 @@ const VersionReleasePage = () => {
       render: (branch: string) => {
         const colorMap: Record<string, string> = {
           'HMCC': 'blue',
-          '主干小白鼠': 'green',
-          '商分小白鼠': 'orange'
+          'HIONE主线分支': 'green',
+          '商业版分支': 'orange'
         }
         return <Tag color={colorMap[branch] || 'default'}>{branch}</Tag>
       }
@@ -394,17 +394,19 @@ const VersionReleasePage = () => {
       title: '新增问题',
       dataIndex: 'newIssues',
       key: 'newIssues',
-      width: 90,
-      render: (count: number) => (
-        <Badge 
-          count={count} 
-          showZero 
-          style={{ 
-            backgroundColor: count > 0 ? '#ef4444' : '#22c55e',
-            fontWeight: 600
-          }} 
-        />
-      )
+      width: 120,
+      render: (issues: string[]) => {
+        if (issues.length === 0) {
+          return <span className="no-issues">无新增问题</span>
+        }
+        return (
+          <div className="issues-list">
+            {issues.map((issue, index) => (
+              <div key={index} className="issue-item">{issue}</div>
+            ))}
+          </div>
+        )
+      }
     }
   ]
 
@@ -493,7 +495,7 @@ const VersionReleasePage = () => {
             </div>
             <div className="stat-content">
               <span className="stat-value">{stats.trunkMouseNotReleased}</span>
-              <span className="stat-label">主干小白鼠未准出</span>
+              <span className="stat-label">HIONE主线分支未准出</span>
             </div>
           </div>
         </Tooltip>
@@ -508,7 +510,7 @@ const VersionReleasePage = () => {
             </div>
             <div className="stat-content">
               <span className="stat-value">{stats.businessMouseNotReleased}</span>
-              <span className="stat-label">商分小白鼠未准出</span>
+              <span className="stat-label">商业版分支未准出</span>
             </div>
           </div>
         </Tooltip>
@@ -530,8 +532,8 @@ const VersionReleasePage = () => {
               style={{ width: '100%' }}
             >
               <Select.Option value="HMCC">HMCC</Select.Option>
-              <Select.Option value="主干小白鼠">主干小白鼠</Select.Option>
-              <Select.Option value="商分小白鼠">商分小白鼠</Select.Option>
+              <Select.Option value="HIONE主线分支">HIONE主线分支</Select.Option>
+              <Select.Option value="商业版分支">商业版分支</Select.Option>
             </Select>
           </div>
           <div className="filter-item">
