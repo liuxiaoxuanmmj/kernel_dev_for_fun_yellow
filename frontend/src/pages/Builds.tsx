@@ -75,8 +75,8 @@ function BuildsPage() {
 
   const fetchMRs = async () => {
     try {
-      const data = await mrService.getAll()
-      setMRs(data)
+      const result = await mrService.getAll({ pageSize: 1000 })
+      setMRs(result.data)
     } catch (error) {
       message.error('获取MR列表失败')
     }

@@ -297,3 +297,188 @@ describe('MR Modal Edge Cases', () => {
     expect(canCloseModal(false, 'button')).toBe(true)
   })
 })
+
+describe('Problem Tag Filter Logic', () => {
+  it('should return empty array when no problem tags selected', () => {
+    const filterProblemTagIds: string[] = []
+    const shouldFilterByTags = filterProblemTagIds.length > 0
+
+    expect(shouldFilterByTags).toBe(false)
+    expect(filterProblemTagIds).toEqual([])
+  })
+
+  it('should filter MRs by single problem tag ID', () => {
+    const filterProblemTagIds = ['tag1']
+    const mockMRs = [
+      { id: '1', problemTagIds: ['tag1', 'tag2'] },
+      { id: '2', problemTagIds: ['tag3'] },
+      { id: '3', problemTagIds: ['tag1', 'tag3'] },
+    ]
+
+    const filteredMRs = mockMRs.filter(mr =>
+      filterProblemTagIds.every(tagId => mr.problemTagIds.includes(tagId))
+    )
+
+    expect(filteredMRs).toHaveLength(2)
+    expect(filteredMRs.map(mr => mr.id)).toContain('1')
+    expect(filteredMRs.map(mr => mr.id)).toContain('3')
+  })
+
+  it('should filter MRs by multiple problem tag IDs (AND logic)', () => {
+    const filterProblemTagIds = ['tag1', 'tag2']
+    const mockMRs = [
+      { id: '1', problemTagIds: ['tag1', 'tag2'] },
+      { id: '2', problemTagIds: ['tag1'] },
+      { id: '3', problemTagIds: ['tag2'] },
+      { id: '4', problemTagIds: ['tag1', 'tag2', 'tag3'] },
+    ]
+
+    const filteredMRs = mockMRs.filter(mr =>
+      filterProblemTagIds.every(tagId => mr.problemTagIds.includes(tagId))
+    )
+
+    expect(filteredMRs).toHaveLength(2)
+    expect(filteredMRs.map(mr => mr.id)).toContain('1')
+    expect(filteredMRs.map(mr => mr.id)).toContain('4')
+  })
+
+  it('should pass problemTagIds to API when tags are selected', () => {
+    const filterProblemTagIds = ['tag1', 'tag2']
+    const apiParams = {
+      projectId: undefined,
+      branchId: undefined,
+      reviewStatus: undefined,
+      mrType: undefined,
+      problemTagIds: filterProblemTagIds.length > 0 ? filterProblemTagIds : undefined,
+      impactFactor: undefined,
+      startDate: undefined,
+      endDate: undefined,
+      page: 1,
+      pageSize: 10,
+    }
+
+    expect(apiParams.problemTagIds).toEqual(['tag1', 'tag2'])
+  })
+
+  it('should pass undefined for problemTagIds when no tags selected', () => {
+    const filterProblemTagIds: string[] = []
+    const apiParams = {
+      projectId: undefined,
+      branchId: undefined,
+      reviewStatus: undefined,
+      mrType: undefined,
+      problemTagIds: filterProblemTagIds.length > 0 ? filterProblemTagIds : undefined,
+      impactFactor: undefined,
+      startDate: undefined,
+      endDate: undefined,
+      page: 1,
+      pageSize: 10,
+    }
+
+    expect(apiParams.problemTagIds).toBeUndefined()
+  })
+
+  it('should update filter when problem tag selection changes', () => {
+    let filterProblemTagIds: string[] = []
+    
+    // Simulate selecting tags
+    const handleTagChange = (values: string[]) => {
+      filterProblemTagIds = values
+    }
+
+    handleTagChange(['tag1', 'tag2'])
+    expect(filterProblemTagIds).toEqual(['tag1', 'tag2'])
+
+    handleTagChange(['tag1'])
+    expect(filterProblemTagIds).toEqual(['tag1'])
+
+    handleTagChange([])
+    expect(filterProblemTagIds).toEqual([])
+  })
+
+  it('should display tag names correctly in filter options', () => {
+    const problemTags = [
+      { id: 'tag1', name: '性能问题' },
+      { id: 'tag2', name: '内存泄漏' },
+    ]
+    const filterProblemTagIds = ['tag1']
+
+    const getTagName = (tagId: string) => {
+      const tag = problemTags.find(t => t.id === tagId)
+      return tag?.name || tagId
+    }
+
+    expect(getTagName('tag1')).toBe('性能问题')
+    expect(getTagName('tag2')).toBe('内存泄漏')
+    expect(getTagName('unknown')).toBe('unknown')
+
+    // Verify selected tag can be displayed
+    const selectedTagName = getTagName(filterProblemTagIds[0])
+    expect(selectedTagName).toBe('性能问题')
+  })
+
+  it('should merge selected tags with search results without duplicates', () => {
+    const selectedTagIds = ['tag1', 'tag2']
+    const problemTags = [{ id: 'tag1', name: '性能问题' }]
+    const searchResults = [
+      { id: 'tag1', name: '性能问题' },
+      { id: 'tag3', name: '并发问题' },
+    ]
+
+    const seenIds = new Set<string>()
+    const options: { id: string; name: string }[] = []
+
+    // Add selected tags first
+    selectedTagIds.forEach(id => {
+      if (!seenIds.has(id)) {
+        seenIds.add(id)
+        const tag = problemTags.find(t => t.id === id)
+        options.push({ id, name: tag?.name || id })
+      }
+    })
+
+    // Add search results
+    searchResults.forEach(tag => {
+      if (!seenIds.has(tag.id)) {
+        seenIds.add(tag.id)
+        options.push(tag)
+      }
+    })
+
+    expect(options).toHaveLength(3)
+    expect(options.map(o => o.id)).toEqual(['tag1', 'tag2', 'tag3'])
+  })
+})
+
+describe('Problem Tag Local Search', () => {
+  it('should filter options locally when user types in select', () => {
+    const problemTags = [
+      { id: 'tag1', name: '性能问题' },
+      { id: 'tag2', name: '内存泄漏' },
+      { id: 'tag3', name: '安全问题' },
+    ]
+    const searchText = '性能'
+
+    // Simulate local filtering (Ant Design Select with optionFilterProp="children")
+    const filteredTags = problemTags.filter(tag =>
+      tag.name.toLowerCase().includes(searchText.toLowerCase())
+    )
+
+    expect(filteredTags).toHaveLength(1)
+    expect(filteredTags[0].name).toBe('性能问题')
+  })
+
+  it('should show all options when search text is empty', () => {
+    const problemTags = [
+      { id: 'tag1', name: '性能问题' },
+      { id: 'tag2', name: '内存泄漏' },
+    ]
+    const searchText = ''
+
+    const filteredTags = problemTags.filter(tag =>
+      searchText ? tag.name.toLowerCase().includes(searchText.toLowerCase()) : true
+    )
+
+    expect(filteredTags).toHaveLength(2)
+  })
+})

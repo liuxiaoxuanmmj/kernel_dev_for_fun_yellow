@@ -514,7 +514,7 @@ async function main() {
       update: {
         arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
         branchIds: selectedBranchIds,
-        problemType: problemTypeOptions[i % problemTypeOptions.length],
+        problemTagIds: generateRandomArray(problemTags.map(t => t.id), 0, 3),
         impactFactors: selectedImpactFactors,
         mrTypes: selectedMrTypes,
         performanceImpact: selectedImpactFactors.includes('PERFORMANCE') ? '无明显性能影响' : undefined,
@@ -531,7 +531,7 @@ async function main() {
         otherMrUrls: otherMrUrls,
         branchIds: selectedBranchIds,
         selfTestResult: '自测通过',
-        problemType: problemTypeOptions[i % problemTypeOptions.length],
+        problemTagIds: generateRandomArray(problemTags.map(t => t.id), 0, 3),
         createdBy: user.email, // User主键已改为email，使用email关联
         impactFactors: selectedImpactFactors,
         mrTypes: selectedMrTypes,

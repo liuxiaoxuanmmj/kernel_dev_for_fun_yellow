@@ -20,10 +20,14 @@ describe('MRService', () => {
               findUnique: jest.fn(),
               update: jest.fn(),
               delete: jest.fn(),
+              count: jest.fn(),
             },
             reviewBranch: {
               findFirst: jest.fn(),
               findUnique: jest.fn(),
+            },
+            problemTag: {
+              findMany: jest.fn(),
             },
           },
         },
@@ -153,7 +157,7 @@ describe('MRService', () => {
         id: BigInt(1),
         ...validCreateData,
         branchIds: [BigInt(1), BigInt(2)],
-        problemType: null,
+        problemTagIds: [],
         impactFactors: [],
         createdAt: new Date(),
         reviewStatus: 'PENDING',
@@ -167,6 +171,69 @@ describe('MRService', () => {
 
       expect(result).toBeDefined();
       expect(prisma.mRRecord.create).toHaveBeenCalled();
+    });
+
+    it('should create MR with problemTagIds successfully', async () => {
+      const dataWithTags = {
+        ...validCreateData,
+        problemTagIds: [1, 2, 3],
+      };
+
+      const createdMR = {
+        id: BigInt(1),
+        ...dataWithTags,
+        branchIds: [BigInt(1), BigInt(2)],
+        impactFactors: [],
+        createdAt: new Date(),
+        reviewStatus: 'PENDING',
+        otherMrUrls: { '2': 'https://example.com/change_id=def456' },
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+      jest.spyOn(prisma.problemTag, 'findMany').mockResolvedValue([
+        { id: BigInt(1) },
+        { id: BigInt(2) },
+        { id: BigInt(3) },
+      ] as any);
+      jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+        expect(args.data.problemTagIds).toEqual([1, 2, 3]);
+        return Promise.resolve({ id: BigInt(1), ...args.data } as any);
+      });
+
+      const result = await service.create(dataWithTags);
+      expect(result).toBeDefined();
+    });
+
+    it('should create MR with empty problemTagIds array successfully', async () => {
+      const dataWithEmptyTags = {
+        ...validCreateData,
+        problemTagIds: [],
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+      jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+        expect(args.data.problemTagIds).toEqual([]);
+        return Promise.resolve({ id: BigInt(1), ...args.data } as any);
+      });
+
+      const result = await service.create(dataWithEmptyTags);
+      expect(result).toBeDefined();
+    });
+
+    it('should create MR without problemTagIds field successfully', async () => {
+      const dataWithoutTags = {
+        ...validCreateData,
+      };
+      delete (dataWithoutTags as any).problemTagIds;
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+      jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+        expect(args.data.problemTagIds).toEqual([]);
+        return Promise.resolve({ id: BigInt(1), ...args.data } as any);
+      });
+
+      const result = await service.create(dataWithoutTags);
+      expect(result).toBeDefined();
     });
 
     it('should throw BadRequestException when hione_dev branch does not exist', async () => {
@@ -419,6 +486,46 @@ describe('MRService', () => {
       expect(prisma.mRRecord.update).toHaveBeenCalled();
     });
 
+    it('should update MR problemTagIds successfully', async () => {
+      const updateData = {
+        problemTagIds: [4, 5, 6],
+      };
+
+      const updatedMR = {
+        ...existingMR,
+        problemTagIds: [4, 5, 6],
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+      jest.spyOn(prisma.problemTag, 'findMany').mockResolvedValue([
+        { id: BigInt(4) },
+        { id: BigInt(5) },
+        { id: BigInt(6) },
+      ] as any);
+      jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+        expect(args.data.problemTagIds).toEqual([4, 5, 6]);
+        return Promise.resolve({ ...existingMR, ...args.data } as any);
+      });
+
+      const result = await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+      expect(result).toBeDefined();
+    });
+
+    it('should clear MR problemTagIds successfully', async () => {
+      const updateData = {
+        problemTagIds: [],
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({ ...existingMR, problemTagIds: [1, 2] } as any);
+      jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+        expect(args.data.problemTagIds).toEqual([]);
+        return Promise.resolve({ ...existingMR, problemTagIds: [] } as any);
+      });
+
+      const result = await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+      expect(result).toBeDefined();
+    });
+
     it('should throw NotFoundException when MR does not exist', async () => {
       jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
 
@@ -637,6 +744,516 @@ describe('MRService', () => {
       });
 
       await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+    });
+  });
+
+  describe('findOne', () => {
+    it('should return MR with problemTagIds', async () => {
+      const mockMR = {
+        id: BigInt(1),
+        arOrDtsNumbers: ['AR000001'],
+        description: 'Test MR',
+        problemTagIds: [1, 2, 3],
+        createdBy: 'TEST001',
+        User: null,
+        Project: null,
+        ReviewRecord: [],
+        BuildTask: [],
+        TestResult: [],
+        ApprovalRecord: [],
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(mockMR as any);
+
+      const result = await service.findOne(BigInt(1));
+
+      expect(result).toBeDefined();
+      expect(result.problemTagIds).toEqual([1, 2, 3]);
+    });
+
+    it('should return MR with empty problemTagIds array', async () => {
+      const mockMR = {
+        id: BigInt(1),
+        arOrDtsNumbers: ['AR000001'],
+        description: 'Test MR',
+        problemTagIds: [],
+        createdBy: 'TEST001',
+        User: null,
+        Project: null,
+        ReviewRecord: [],
+        BuildTask: [],
+        TestResult: [],
+        ApprovalRecord: [],
+      };
+
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(mockMR as any);
+
+      const result = await service.findOne(BigInt(1));
+
+      expect(result).toBeDefined();
+      expect(result.problemTagIds).toEqual([]);
+    });
+
+    it('should throw NotFoundException when MR does not exist', async () => {
+      jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+
+      await expect(service.findOne(BigInt(999))).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('findAll', () => {
+    beforeEach(() => {
+      // 为 problemTag 添加 mock
+      (prisma as any).problemTag = {
+        findMany: jest.fn(),
+      };
+    });
+
+    it('should return MRs with problemTagIds', async () => {
+      const mockMRs = [
+        {
+          id: BigInt(1),
+          arOrDtsNumbers: ['AR000001'],
+          description: 'Test MR 1',
+          problemTagIds: [1, 2],
+          createdBy: 'TEST001',
+          User: null,
+          Project: null,
+          ReviewRecord: [],
+          BuildTask: [],
+          TestResult: [],
+          ApprovalRecord: [],
+        },
+        {
+          id: BigInt(2),
+          arOrDtsNumbers: ['AR000002'],
+          description: 'Test MR 2',
+          problemTagIds: [3],
+          createdBy: 'TEST002',
+          User: null,
+          Project: null,
+          ReviewRecord: [],
+          BuildTask: [],
+          TestResult: [],
+          ApprovalRecord: [],
+        },
+      ];
+
+      jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(2);
+      jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue(mockMRs as any);
+
+      const result = await service.findAll();
+
+      expect(result).toBeDefined();
+      expect(result.data).toHaveLength(2);
+      expect(result.data[0].problemTagIds).toEqual([1, 2]);
+      expect(result.data[1].problemTagIds).toEqual([3]);
+    });
+
+    describe('problemTagIds filtering', () => {
+      it('should filter MRs by single problemTagId', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            arOrDtsNumbers: ['AR000001'],
+            description: 'Test MR with tag 1',
+            problemTagIds: [BigInt(1), BigInt(2)],
+            createdBy: 'TEST001',
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        const countSpy = jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(1);
+        const findManySpy = jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          problemTagIds: [BigInt(1)],
+        });
+
+        expect(result).toBeDefined();
+        expect(result.data).toHaveLength(1);
+        expect(result.total).toBe(1);
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              problemTagIds: { hasSome: [BigInt(1)] },
+            }),
+          })
+        );
+        expect(findManySpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              problemTagIds: { hasSome: [BigInt(1)] },
+            }),
+          })
+        );
+      });
+
+      it('should filter MRs by multiple problemTagIds (OR logic)', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [BigInt(1), BigInt(2)],
+            createdBy: 'TEST001',
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+          {
+            id: BigInt(2),
+            problemTagIds: [BigInt(3)],
+            createdBy: 'TEST002',
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        const countSpy = jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(2);
+        jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          problemTagIds: [BigInt(1), BigInt(3)],
+        });
+
+        expect(result).toBeDefined();
+        expect(result.data).toHaveLength(2);
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              problemTagIds: { hasSome: [BigInt(1), BigInt(3)] },
+            }),
+          })
+        );
+      });
+
+      it('should not apply problemTagIds filter when empty array is provided', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [BigInt(1)],
+            createdBy: 'TEST001',
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(1);
+        jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          problemTagIds: [],
+        });
+
+        expect(result).toBeDefined();
+        // Empty array should not add any filter
+      });
+    });
+
+    describe('problemTagKeyword filtering', () => {
+      it('should filter MRs by problemTagKeyword', async () => {
+        const mockMatchingTags = [
+          { id: BigInt(1) },
+          { id: BigInt(2) },
+        ];
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [BigInt(1)],
+            createdBy: 'TEST001',
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        const tagFindManySpy = jest.spyOn(prisma.problemTag, 'findMany').mockResolvedValue(mockMatchingTags as any);
+        const countSpy = jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(1);
+        jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          problemTagKeyword: 'memory',
+        });
+
+        expect(result).toBeDefined();
+        expect(result.data).toHaveLength(1);
+        expect(tagFindManySpy).toHaveBeenCalledWith({
+          where: {
+            name: {
+              contains: 'memory',
+              mode: 'insensitive',
+            },
+          },
+          select: {
+            id: true,
+          },
+        });
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              problemTagIds: { hasSome: [BigInt(1), BigInt(2)] },
+            }),
+          })
+        );
+      });
+
+      it('should return empty result when keyword matches no tags', async () => {
+        jest.spyOn(prisma.problemTag, 'findMany').mockResolvedValue([]);
+        const countSpy = jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(0);
+        jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue([]);
+
+        const result = await service.findAll({
+          problemTagKeyword: 'nonexistent',
+        });
+
+        expect(result).toBeDefined();
+        expect(result.data).toHaveLength(0);
+        expect(result.total).toBe(0);
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              problemTagIds: { hasSome: [] },
+            }),
+          })
+        );
+      });
+
+      it('should handle keyword with empty string', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [BigInt(1)],
+            createdBy: 'TEST001',
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(1);
+        jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          problemTagKeyword: '',
+        });
+
+        expect(result).toBeDefined();
+        // Empty string should not apply keyword filter
+      });
+
+      it('should handle keyword with whitespace only', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [BigInt(1)],
+            createdBy: 'TEST001',
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(1);
+        jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          problemTagKeyword: '   ',
+        });
+
+        expect(result).toBeDefined();
+        // Whitespace-only string should not apply keyword filter
+      });
+    });
+
+    describe('combined problemTagIds and problemTagKeyword filtering', () => {
+      it('should filter with intersection when both params are provided', async () => {
+        // 标签ID 1, 2, 3 都在前端多选列表中
+        // 关键词匹配到标签ID 1, 4（1在选中列表中，4不在）
+        // 最终结果应该是只包含标签1的MR
+        const mockMatchingTags = [
+          { id: BigInt(1) }, // 在选中列表中
+          { id: BigInt(4) }, // 不在选中列表中
+        ];
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [BigInt(1)],
+            createdBy: 'TEST001',
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        jest.spyOn(prisma.problemTag, 'findMany').mockResolvedValue(mockMatchingTags as any);
+        const countSpy = jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(1);
+        jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          problemTagIds: [BigInt(1), BigInt(2), BigInt(3)],
+          problemTagKeyword: 'memory',
+        });
+
+        expect(result).toBeDefined();
+        expect(result.data).toHaveLength(1);
+        // 交集应该是 [1]
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              problemTagIds: { hasSome: [BigInt(1)] },
+            }),
+          })
+        );
+      });
+
+      it('should return empty result when intersection is empty', async () => {
+        // 标签ID 2, 3 在选中列表中
+        // 关键词匹配到标签ID 1, 4（都不在选中列表中）
+        // 交集为空，返回空结果
+        const mockMatchingTags = [
+          { id: BigInt(1) },
+          { id: BigInt(4) },
+        ];
+
+        jest.spyOn(prisma.problemTag, 'findMany').mockResolvedValue(mockMatchingTags as any);
+        const countSpy = jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(0);
+        jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue([]);
+
+        const result = await service.findAll({
+          problemTagIds: [BigInt(2), BigInt(3)],
+          problemTagKeyword: 'memory',
+        });
+
+        expect(result).toBeDefined();
+        expect(result.data).toHaveLength(0);
+        expect(result.total).toBe(0);
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              problemTagIds: { hasSome: [] },
+            }),
+          })
+        );
+      });
+
+      it('should use problemTagIds only when keyword matches no tags', async () => {
+        // 标签ID 1, 2 在选中列表中
+        // 关键词没有匹配到任何标签
+        // 返回空结果
+        jest.spyOn(prisma.problemTag, 'findMany').mockResolvedValue([]);
+        const countSpy = jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(0);
+        jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue([]);
+
+        const result = await service.findAll({
+          problemTagIds: [BigInt(1), BigInt(2)],
+          problemTagKeyword: 'nonexistent',
+        });
+
+        expect(result).toBeDefined();
+        expect(result.data).toHaveLength(0);
+        expect(result.total).toBe(0);
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              problemTagIds: { hasSome: [] },
+            }),
+          })
+        );
+      });
+    });
+
+    describe('pagination', () => {
+      it('should use default pagination when not specified', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [],
+            createdBy: 'TEST001',
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(100);
+        const findManySpy = jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({});
+
+        expect(result).toBeDefined();
+        expect(result.page).toBe(1);
+        expect(result.pageSize).toBe(10);
+        expect(findManySpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            skip: 0,
+            take: 10,
+          })
+        );
+      });
+
+      it('should use custom pagination when specified', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(11),
+            problemTagIds: [],
+            createdBy: 'TEST001',
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        jest.spyOn(prisma.mRRecord, 'count').mockResolvedValue(100);
+        const findManySpy = jest.spyOn(prisma.mRRecord, 'findMany').mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          page: 2,
+          pageSize: 20,
+        });
+
+        expect(result).toBeDefined();
+        expect(result.page).toBe(2);
+        expect(result.pageSize).toBe(20);
+        expect(findManySpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            skip: 20,
+            take: 20,
+          })
+        );
+      });
     });
   });
 

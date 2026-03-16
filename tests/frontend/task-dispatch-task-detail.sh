@@ -28,9 +28,37 @@ tasks_response=$(curl -s -X GET "$API_BASE_URL/dispatcher/tasks" \
 task_id=$(echo "$tasks_response" | grep -o '"task_id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -z "$task_id" ]; then
-    print_failure "没有找到任务记录"
-    print_test_failed "$TEST_NAME"
-    exit 1
+    print_info "没有找到任务记录，先创建测试任务"
+    
+    new_task_id="test-detail-$(date +%s)"
+    task_data=$(cat <<EOF
+{
+    "taskId": "$new_task_id",
+    "deviceId": "test-device-detail",
+    "deviceSn": "TESTSN_DETAIL",
+    "deviceIp": "192.168.1.200",
+    "testCases": ["suite1+case1"],
+    "testType": "MODULE",
+    "isLocal": true
+}
+EOF
+)
+    
+    create_response=$(curl -s -X POST "$API_BASE_URL/dispatcher/tasks" \
+        -H "Authorization: Bearer $token" \
+        -H "Content-Type: application/json" \
+        -d "$task_data")
+    
+    task_id=$(echo "$create_response" | grep -o '"taskId":"[^"]*"' | head -1 | cut -d'"' -f4)
+    
+    if [ -z "$task_id" ]; then
+        print_failure "创建测试任务失败"
+        echo "响应: $create_response"
+        print_test_failed "$TEST_NAME"
+        exit 1
+    fi
+    
+    print_success "创建测试任务成功"
 fi
 
 print_success "找到任务ID: $task_id"
@@ -50,22 +78,22 @@ else
 fi
 
 print_step 4 "验证返回数据结构"
-if echo "$body" | grep -q '"task_id"'; then
-    print_success "返回数据包含task_id字段"
+if echo "$body" | grep -q '"taskId"'; then
+    print_success "返回数据包含taskId字段"
 else
-    print_failure "返回数据缺少task_id字段"
+    print_failure "返回数据缺少taskId字段"
 fi
 
-if echo "$body" | grep -q '"device_id"'; then
-    print_success "返回数据包含device_id字段"
+if echo "$body" | grep -q '"deviceId"'; then
+    print_success "返回数据包含deviceId字段"
 else
-    print_failure "返回数据缺少device_id字段"
+    print_failure "返回数据缺少deviceId字段"
 fi
 
-if echo "$body" | grep -q '"test_cases"'; then
-    print_success "返回数据包含test_cases字段"
+if echo "$body" | grep -q '"testCases"'; then
+    print_success "返回数据包含testCases字段"
 else
-    print_failure "返回数据缺少test_cases字段"
+    print_failure "返回数据缺少testCases字段"
 fi
 
 if echo "$body" | grep -q '"status"'; then

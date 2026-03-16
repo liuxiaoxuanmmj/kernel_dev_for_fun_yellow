@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Row, Col } from 'antd'
 import { PlusOutlined, DeleteOutlined, EyeOutlined, EditOutlined, FilterOutlined } from '@ant-design/icons'
@@ -7,7 +7,8 @@ import { mrService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
 import { usersService } from '../services/users.service'
 import { branchesService } from '../services/branches.service'
-import type { MR, Project, ProblemTypeOption, User, MRType, Branch } from '../types'
+import { problemTagService, type ProblemTag } from '../services/problemTag.service'
+import type { MR, Project, User, MRType, Branch } from '../types'
 import { REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
 import { formatDate, formatDateOnly, getStatusColor, formatArOrDtsNumbers } from '../utils/formatters'
 import './MR.css'
@@ -24,6 +25,7 @@ function MRPage() {
   const [projects, setProjects] = useState<Project[]>([])
   const [users, setUsers] = useState<User[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
+  const [problemTags, setProblemTags] = useState<ProblemTag[]>([])
   const [loading, setLoading] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
   const [detailVisible, setDetailVisible] = useState(false)
@@ -34,23 +36,19 @@ function MRPage() {
   const [filterBranch, setFilterBranch] = useState<string | undefined>()
   const [filterReviewStatus, setFilterReviewStatus] = useState<string | undefined>()
   const [filterMRType, setFilterMRType] = useState<string | undefined>()
-  const [filterProblemType, setFilterProblemType] = useState<string | undefined>()
+  const [filterProblemTagIds, setFilterProblemTagIds] = useState<string[]>([])
   const [filterImpactFactor, setFilterImpactFactor] = useState<string | undefined>()
   const [filterStartDate, setFilterStartDate] = useState<dayjs.Dayjs | null>(null)
   const [filterEndDate, setFilterEndDate] = useState<dayjs.Dayjs | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
+  const [total, setTotal] = useState(0)
   const [form] = Form.useForm()
   const [impactFactors, setImpactFactors] = useState<string[]>([])
   const [otherMrUrls, setOtherMrUrls] = useState<OtherMrUrlItem[]>([])
   const [darkMode, setDarkMode] = useState(false)
-
-  const PROBLEM_TYPE_OPTIONS = [
-    { value: '2Cbeta', label: '2Cbeta' },
-    { value: 'weekly必解', label: 'weekly必解' },
-    { value: '主干', label: '主干' },
-    { value: '其他', label: '其他' },
-  ]
+  const isFirstRender = useRef(true)
+  const pendingPageReset = useRef(false)
 
   const MR_TYPE_OPTIONS = [
     { value: 'PERFORMANCE_OPTIMIZATION', label: '性能优化' },
@@ -60,14 +58,39 @@ function MRPage() {
     { value: 'OTHER', label: '其他' },
   ]
 
+  // 初始加载数据
   useEffect(() => {
-    fetchMRs()
-  }, [filterProject, filterBranch, filterReviewStatus, filterMRType, filterProblemType, filterImpactFactor, filterStartDate, filterEndDate])
+    fetchMRs(1, pageSize)
+    isFirstRender.current = false
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 筛选条件变化时重置到第一页并重新获取数据
+  useEffect(() => {
+    // 跳过首次渲染，避免重复请求
+    if (isFirstRender.current) {
+      return
+    }
+    // 重置到第一页并获取数据
+    setCurrentPage(1)
+    fetchMRs(1, pageSize)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterProject, filterBranch, filterReviewStatus, filterMRType, filterProblemTagIds, filterImpactFactor, filterStartDate, filterEndDate])
+
+  // 分页变化时获取数据（仅页码或页大小变化时）
+  useEffect(() => {
+    // 跳过首次渲染，由上面的初始加载处理
+    if (isFirstRender.current) {
+      return
+    }
+    fetchMRs(currentPage, pageSize)
+  }, [currentPage, pageSize])
 
   useEffect(() => {
     fetchProjects()
     fetchUsers()
     fetchBranches()
+    fetchProblemTags()
   }, [])
 
   useEffect(() => {
@@ -98,21 +121,24 @@ function MRPage() {
     }
   }, [darkMode])
 
-  const fetchMRs = async () => {
+  const fetchMRs = async (page = currentPage, size = pageSize) => {
     try {
       setLoading(true)
-      const data = await mrService.getAll({
+      const result = await mrService.getAll({
         projectId: filterProject,
         branchId: filterBranch,
         reviewStatus: filterReviewStatus,
         mrType: filterMRType,
-        problemType: filterProblemType,
+        problemTagIds: filterProblemTagIds.length > 0 ? filterProblemTagIds : undefined,
         impactFactor: filterImpactFactor,
         startDate: filterStartDate?.toISOString(),
         endDate: filterEndDate?.toISOString(),
+        page,
+        pageSize: size,
       })
-      setMRs(data)
-      setCurrentPage(1)
+      setMRs(result.data)
+      setTotal(result.total)
+      setCurrentPage(result.page)
     } catch (error) {
       message.error('获取MR列表失败')
     } finally {
@@ -120,19 +146,21 @@ function MRPage() {
     }
   }
 
-  const handlePaginationChange = (page: number, size: number) => {
-    if (size !== pageSize) {
-      setCurrentPage(1)
-    } else {
-      setCurrentPage(page)
+  const fetchProblemTags = async () => {
+    try {
+      const result = await problemTagService.getProblemTags({ pageSize: 1000 })
+      setProblemTags(result.data)
+    } catch (error) {
+      message.error('获取问题标签列表失败')
     }
-    setPageSize(size)
   }
 
-  const getPaginatedData = () => {
-    const startIndex = (currentPage - 1) * pageSize
-    const endIndex = startIndex + pageSize
-    return mrs.slice(startIndex, endIndex)
+  // 搜索问题标签（带防抖）
+  const handlePaginationChange = (page: number, size: number) => {
+    // 注意：不要在这里直接调用 fetchMRs
+    // 因为 setCurrentPage 和 setPageSize 会触发 useEffect（第65-68行）自动获取数据
+    setCurrentPage(page)
+    setPageSize(size)
   }
 
   const fetchUsers = async () => {
@@ -193,7 +221,7 @@ function MRPage() {
       mrUrl: mr.mrUrl,
       mrTypes: mr.mrTypes || [],
       selfTestResult: mr.selfTestResult,
-      problemType: mr.problemType,
+      problemTagIds: mr.problemTagIds || [],
       impactFactors: mr.impactFactors || [],
       performanceImpact: mr.performanceImpact,
       powerImpact: mr.powerImpact,
@@ -255,7 +283,7 @@ function MRPage() {
         mrTypes: values.mrTypes || [],
         otherMrUrls: otherMrUrlsObj,
         impactFactors: formImpactFactors,
-        problemType: values.problemType === undefined ? null : values.problemType,
+        problemTagIds: values.problemTagIds || [],
         plannedReviewDate: values.plannedReviewDate ? values.plannedReviewDate.toISOString() : null,
         performanceImpact: formImpactFactors.includes('PERFORMANCE') ? values.performanceImpact : null,
         powerImpact: formImpactFactors.includes('POWER') ? values.powerImpact : null,
@@ -317,6 +345,15 @@ function MRPage() {
     return otherMrUrls.map(item => item.branchId).filter(id => id)
   }
 
+  // 获取问题标签名称
+  const getProblemTagNames = (tagIds: string[] | undefined) => {
+    if (!tagIds || tagIds.length === 0) return '-'
+    return tagIds.map(id => {
+      const tag = problemTags.find(t => t.id === id)
+      return tag?.name || id
+    })
+  }
+
   const columns = [
     {
       title: '项目',
@@ -367,11 +404,21 @@ function MRPage() {
       },
     },
     {
-      title: '问题类型',
-      dataIndex: 'problemType',
-      key: 'problemType',
-      width: 120,
-      render: (type: string) => <Tag color="orange">{type || '-'}</Tag>,
+      title: '问题标签',
+      dataIndex: 'problemTagIds',
+      key: 'problemTagIds',
+      width: 200,
+      render: (tagIds: string[]) => {
+        if (!tagIds || tagIds.length === 0) return '-';
+        return (
+          <Space size="small" wrap>
+            {tagIds.map(id => {
+              const tag = problemTags.find(t => t.id === id);
+              return <Tag key={id} color="orange">{tag?.name || id}</Tag>;
+            })}
+          </Space>
+        );
+      },
     },
     {
       title: '状态',
@@ -511,9 +558,21 @@ function MRPage() {
             </Select>
           </div>
           <div className="filter-item">
-            <Select placeholder="问题类型" style={{ width: '100%' }} allowClear onChange={setFilterProblemType}>
-              {PROBLEM_TYPE_OPTIONS.map(opt => (
-                <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+            <Select
+              placeholder="问题标签"
+              style={{ width: '100%' }}
+              mode="multiple"
+              allowClear
+              showSearch
+              optionFilterProp="children"
+              onChange={(values) => setFilterProblemTagIds((values as string[]) || [])}
+              value={filterProblemTagIds}
+              maxTagCount="responsive"
+            >
+              {problemTags.map(tag => (
+                <Select.Option key={tag.id} value={tag.id}>
+                  {tag.name}
+                </Select.Option>
               ))}
             </Select>
           </div>
@@ -552,13 +611,13 @@ function MRPage() {
           <Table
             className="mr-table"
             columns={columns}
-            dataSource={getPaginatedData()}
+            dataSource={mrs}
             rowKey="id"
             loading={false}
             pagination={{
               current: currentPage,
               pageSize: pageSize,
-              total: mrs.length,
+              total: total,
               showSizeChanger: true,
               pageSizeOptions: ['10', '20', '50', '100'],
               showTotal: (total) => `共 ${total} 条`,
@@ -668,12 +727,20 @@ function MRPage() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="问题类型" name="problemType">
-                <Select placeholder="请选择问题类型" allowClear>
-                  <Select.Option value="2Cbeta">2Cbeta</Select.Option>
-                  <Select.Option value="weekly必解">weekly必解</Select.Option>
-                  <Select.Option value="主干">主干</Select.Option>
-                  <Select.Option value="其他">其他</Select.Option>
+              <Form.Item label="问题标签" name="problemTagIds">
+                <Select 
+                  placeholder="请输入关键词搜索问题标签" 
+                  mode="multiple" 
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                  filterOption={(input, option: any) =>
+                    (option?.children as string)?.toLowerCase().includes(input.toLowerCase())
+                  }
+                >
+                  {problemTags.map(tag => (
+                    <Select.Option key={tag.id} value={tag.id}>{tag.name}</Select.Option>
+                  ))}
                 </Select>
               </Form.Item>
             </Col>
@@ -833,12 +900,20 @@ function MRPage() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="问题类型" name="problemType">
-                <Select placeholder="请选择问题类型" allowClear>
-                  <Select.Option value="2Cbeta">2Cbeta</Select.Option>
-                  <Select.Option value="weekly必解">weekly必解</Select.Option>
-                  <Select.Option value="主干">主干</Select.Option>
-                  <Select.Option value="其他">其他</Select.Option>
+              <Form.Item label="问题标签" name="problemTagIds">
+                <Select 
+                  placeholder="请输入关键词搜索问题标签" 
+                  mode="multiple" 
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                  filterOption={(input, option: any) =>
+                    (option?.children as string)?.toLowerCase().includes(input.toLowerCase())
+                  }
+                >
+                  {problemTags.map(tag => (
+                    <Select.Option key={tag.id} value={tag.id}>{tag.name}</Select.Option>
+                  ))}
                 </Select>
               </Form.Item>
             </Col>
@@ -996,8 +1071,17 @@ function MRPage() {
               <div className="mr-detail-value">{viewingMR.selfTestResult}</div>
             </div>
             <div className="mr-detail-item">
-              <div className="mr-detail-label">问题类型</div>
-              <div className="mr-detail-value">{viewingMR.problemType || '-'}</div>
+              <div className="mr-detail-label">问题标签</div>
+              <div className="mr-detail-value">
+                {viewingMR.problemTagIds && viewingMR.problemTagIds.length > 0 ? (
+                  <Space size="small" wrap>
+                    {viewingMR.problemTagIds.map(id => {
+                      const tag = problemTags.find(t => t.id === id);
+                      return <Tag key={id} color="orange">{tag?.name || id}</Tag>;
+                    })}
+                  </Space>
+                ) : '-'}
+              </div>
             </div>
             <div className="mr-detail-item">
               <div className="mr-detail-label">影响因素</div>

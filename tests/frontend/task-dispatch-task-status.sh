@@ -28,9 +28,37 @@ tasks_response=$(curl -s -X GET "$API_BASE_URL/dispatcher/tasks" \
 task_id=$(echo "$tasks_response" | grep -o '"task_id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -z "$task_id" ]; then
-    print_failure "没有找到任务记录"
-    print_test_failed "$TEST_NAME"
-    exit 1
+    print_info "没有找到任务记录，先创建测试任务"
+    
+    new_task_id="test-status-$(date +%s)"
+    task_data=$(cat <<EOF
+{
+    "taskId": "$new_task_id",
+    "deviceId": "test-device-status",
+    "deviceSn": "TESTSN_STATUS",
+    "deviceIp": "192.168.1.201",
+    "testCases": ["suite1+case1"],
+    "testType": "MODULE",
+    "isLocal": true
+}
+EOF
+)
+    
+    create_response=$(curl -s -X POST "$API_BASE_URL/dispatcher/tasks" \
+        -H "Authorization: Bearer $token" \
+        -H "Content-Type: application/json" \
+        -d "$task_data")
+    
+    task_id=$(echo "$create_response" | grep -o '"taskId":"[^"]*"' | head -1 | cut -d'"' -f4)
+    
+    if [ -z "$task_id" ]; then
+        print_failure "创建测试任务失败"
+        echo "响应: $create_response"
+        print_test_failed "$TEST_NAME"
+        exit 1
+    fi
+    
+    print_success "创建测试任务成功"
 fi
 
 print_success "找到任务ID: $task_id"

@@ -106,7 +106,7 @@ model MRRecord {
   mrUrl          String          @unique // MR的URL地址，全局唯一
   branchIds      BigInt[]        // 关联的活跃分支ID数组
   selfTestResult String          // 自测结果
-  problemType    String?         // 问题类型
+  problemTagIds  BigInt[]        // 问题标签ID数组
   createdBy      String          // MR提交人/创建人ID
   otherMrUrls    Json?           // 其他MR URL映射，格式: { [branchId: string]: string }
   impactFactors  ImpactFactor[]  // 影响因素列表

@@ -29,7 +29,7 @@ export class MRController {
       otherMrUrls?: Record<string, string>;
       mrTypes: string[];
       selfTestResult: string;
-      problemType?: string;
+      problemTagIds?: string[];
       impactFactors: string[];
       performanceImpact?: string;
       powerImpact?: string;
@@ -40,9 +40,15 @@ export class MRController {
     },
     @Request() req,
   ) {
+    // 将 string[] 转换为 bigint[]
+    const problemTagIds = createMRDto.problemTagIds
+      ? createMRDto.problemTagIds.map((id) => BigInt(id))
+      : undefined;
+
     return this.mrService.create({
       ...createMRDto,
       projectId: BigInt(createMRDto.projectId),
+      problemTagIds,
       plannedReviewDate: createMRDto.plannedReviewDate
         ? new Date(createMRDto.plannedReviewDate)
         : undefined,
@@ -52,23 +58,34 @@ export class MRController {
 
   @Get()
   findAll(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
     @Query('createdBy') createdBy?: string,
     @Query('projectId') projectId?: string,
     @Query('reviewStatus') reviewStatus?: string,
     @Query('branchId') branchId?: string,
     @Query('mrType') mrType?: string,
-    @Query('problemType') problemType?: string,
+    @Query('problemTagIds') problemTagIds?: string,
+    @Query('problemTagKeyword') problemTagKeyword?: string,
     @Query('impactFactor') impactFactor?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
+    // 支持逗号分隔的多个标签ID
+    const parsedProblemTagIds = problemTagIds
+      ? problemTagIds.split(',').map((id) => BigInt(id.trim()))
+      : undefined;
+
     return this.mrService.findAll({
+      page: page ? parseInt(page, 10) : undefined,
+      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
       createdBy,
       projectId: projectId ? BigInt(projectId) : undefined,
       reviewStatus,
       branchId: branchId ? BigInt(branchId) : undefined,
       mrType,
-      problemType,
+      problemTagIds: parsedProblemTagIds,
+      problemTagKeyword,
       impactFactor,
       startDate: startDate ? new Date(startDate) : undefined,
       endDate: endDate ? new Date(endDate) : undefined,
@@ -107,7 +124,7 @@ export class MRController {
       otherMrUrls?: Record<string, string>;
       mrTypes?: string[];
       selfTestResult?: string;
-      problemType?: string | null;
+      problemTagIds?: string[];
       impactFactors?: string[];
       performanceImpact?: string | null;
       powerImpact?: string | null;
@@ -119,6 +136,11 @@ export class MRController {
     },
     @Request() req,
   ) {
+    // 将 string[] 转换为 bigint[]
+    const problemTagIds = updateMRDto.problemTagIds
+      ? updateMRDto.problemTagIds.map((id) => BigInt(id))
+      : undefined;
+
     return this.mrService.update(
       BigInt(id),
       {
@@ -126,6 +148,7 @@ export class MRController {
         projectId: updateMRDto.projectId
           ? BigInt(updateMRDto.projectId)
           : undefined,
+        problemTagIds,
         plannedReviewDate: updateMRDto.plannedReviewDate
           ? new Date(updateMRDto.plannedReviewDate)
           : null,
