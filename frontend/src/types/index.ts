@@ -76,7 +76,8 @@ export interface MR {
   securityImpact?: string
   compatibilityImpact?: string
   consistencyImpact?: string
-  plannedReviewDate?: string
+  plannedCommercialReviewDate?: string
+  plannedMainReviewDate?: string
   reviewStatus: ReviewStatus
   createdAt?: string
   updatedAt?: string

@@ -29,8 +29,11 @@ echo "========================================="
 echo "准备测试数据-创建ProblemTag"
 echo "========================================="
 
+# 生成唯一后缀，避免与seed数据和之前测试的数据冲突
+UNIQUE_TAG_SUFFIX="_TEST_$(date +%s)_$$"
+
 print_step 2 "创建第一个ProblemTag（性能问题）..."
-CREATE_TAG1_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" '{"name":"性能问题","description":"性能相关问题"}')
+CREATE_TAG1_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" "{\"name\":\"性能问题${UNIQUE_TAG_SUFFIX}\",\"description\":\"性能相关问题\"}")
 CREATE_TAG1_HTTP_CODE=$(extract_http_code "$CREATE_TAG1_RESPONSE")
 CREATE_TAG1_BODY=$(extract_response_body "$CREATE_TAG1_RESPONSE")
 
@@ -47,7 +50,7 @@ else
 fi
 
 print_step 3 "创建第二个ProblemTag（安全问题）..."
-CREATE_TAG2_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" '{"name":"安全问题","description":"安全性相关问题"}')
+CREATE_TAG2_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" "{\"name\":\"安全问题${UNIQUE_TAG_SUFFIX}\",\"description\":\"安全性相关问题\"}")
 CREATE_TAG2_HTTP_CODE=$(extract_http_code "$CREATE_TAG2_RESPONSE")
 CREATE_TAG2_BODY=$(extract_response_body "$CREATE_TAG2_RESPONSE")
 
@@ -64,7 +67,7 @@ else
 fi
 
 print_step 4 "创建第三个ProblemTag（兼容性问题）..."
-CREATE_TAG3_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" '{"name":"兼容性问题","description":"兼容性相关问题"}')
+CREATE_TAG3_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" "{\"name\":\"兼容性问题${UNIQUE_TAG_SUFFIX}\",\"description\":\"兼容性相关问题\"}")
 CREATE_TAG3_HTTP_CODE=$(extract_http_code "$CREATE_TAG3_RESPONSE")
 CREATE_TAG3_BODY=$(extract_response_body "$CREATE_TAG3_RESPONSE")
 
@@ -81,7 +84,7 @@ else
 fi
 
 print_step 5 "创建第四个ProblemTag（功耗问题）..."
-CREATE_TAG4_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" '{"name":"功耗问题","description":"功耗相关问题"}')
+CREATE_TAG4_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" "{\"name\":\"功耗问题${UNIQUE_TAG_SUFFIX}\",\"description\":\"功耗相关问题\"}")
 CREATE_TAG4_HTTP_CODE=$(extract_http_code "$CREATE_TAG4_RESPONSE")
 CREATE_TAG4_BODY=$(extract_response_body "$CREATE_TAG4_RESPONSE")
 
@@ -134,7 +137,9 @@ MR1_DATA=$(cat <<EOF
   "problemTagIds": ["$TAG1_ID"],
   "impactFactors": ["PERFORMANCE"],
   "performanceImpact": "性能影响描述",
-  "createdBy": "$TEST_USER_EMAIL"
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -167,7 +172,9 @@ MR2_DATA=$(cat <<EOF
   "problemTagIds": ["$TAG2_ID"],
   "impactFactors": ["SECURITY"],
   "securityImpact": "安全性影响描述",
-  "createdBy": "$TEST_USER_EMAIL"
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -201,7 +208,9 @@ MR3_DATA=$(cat <<EOF
   "impactFactors": ["PERFORMANCE", "SECURITY"],
   "performanceImpact": "性能影响描述",
   "securityImpact": "安全性影响描述",
-  "createdBy": "$TEST_USER_EMAIL"
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -233,7 +242,9 @@ MR4_DATA=$(cat <<EOF
   "selfTestResult": "自测通过",
   "problemTagIds": [],
   "impactFactors": [],
-  "createdBy": "$TEST_USER_EMAIL"
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )

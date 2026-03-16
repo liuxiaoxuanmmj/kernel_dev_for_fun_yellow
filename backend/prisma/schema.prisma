@@ -117,7 +117,8 @@ model MRRecord {
   consistencyImpact String?      // 一致性影响
 
   createdAt      DateTime        @default(now()) // 创建时间
-  plannedReviewDate DateTime?    // 计划评审日期
+  plannedCommercialReviewDate DateTime    // 规划商评日期（规划商分版本评审日期）
+  plannedMainReviewDate DateTime          // 规划主干评审日期
   reviewStatus   ReviewStatus    @default(PENDING) // 整体评审状态
   BuildTask      BuildTask[]     // 关联的构建任务列表
   User           User            @relation(fields: [createdBy], references: [email]) // 关联MR提交人/创建人
@@ -131,6 +132,8 @@ model MRRecord {
   @@index([createdBy])     // 按MR提交人/创建人ID索引，用于快速查询特定用户创建的MR
   @@index([projectId])     // 按项目ID索引，用于快速查询特定项目的MR
   @@index([reviewStatus])  // 按评审状态索引，所以快速查询特定状态的MR
+  @@index([plannedCommercialReviewDate]) // 按规划商评日期索引，用于快速查询特定日期范围的MR
+  @@index([plannedMainReviewDate]) // 按规划主干评审日期索引，用于快速查询特定日期范围的MR
 }
 
 // 项目表 - 记录系统中的项目信息

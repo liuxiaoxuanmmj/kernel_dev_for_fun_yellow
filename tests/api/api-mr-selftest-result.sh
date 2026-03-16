@@ -67,7 +67,9 @@ MR_DATA=$(cat <<EOF
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=testmd$(date +%s)001",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "$MARKDOWN_ESCAPED",
-  "createdBy": "$TEST_USER_EMAIL"
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -184,7 +186,9 @@ MR_DATA_COMPLEX=$(cat <<EOF
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=testmd$(date +%s)002",
   "mrTypes": ["FEATURE_COMPLETION"],
   "selfTestResult": "$COMPLEX_MARKDOWN_ESCAPED",
-  "createdBy": "$TEST_USER_EMAIL"
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -212,7 +216,9 @@ MR_DATA_IMAGE=$(cat <<EOF
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=testmd$(date +%s)003",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "$IMAGE_MARKDOWN_ESCAPED",
-  "createdBy": "$TEST_USER_EMAIL"
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -236,7 +242,9 @@ MR_DATA_NULL=$(cat <<EOF
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=testmd$(date +%s)004",
   "mrTypes": ["OTHER"],
   "selfTestResult": null,
-  "createdBy": "$TEST_USER_EMAIL"
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -262,7 +270,9 @@ MR_DATA_EMPTY=$(cat <<EOF
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=testmd$(date +%s)005",
   "mrTypes": ["OTHER"],
   "selfTestResult": "",
-  "createdBy": "$TEST_USER_EMAIL"
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -298,7 +308,9 @@ MR_DATA_XSS=$(cat <<EOF
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=testmd$(date +%s)006",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "$XSS_CONTENT_ESCAPED",
-  "createdBy": "$TEST_USER_EMAIL"
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -338,7 +350,9 @@ MR_DATA_LONG=$(cat <<EOF
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=testmd$(date +%s)007",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "$LONG_CONTENT_ESCAPED",
-  "createdBy": "$TEST_USER_EMAIL"
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )

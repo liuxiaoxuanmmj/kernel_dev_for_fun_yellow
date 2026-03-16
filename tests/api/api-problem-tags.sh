@@ -22,9 +22,12 @@ fi
 
 echo ""
 
+# 生成唯一后缀，避免与seed数据和之前测试的数据冲突
+UNIQUE_TAG_SUFFIX="_TEST_$(date +%s)_$$"
+
 # 步骤2: 创建标签（正常情况）
 print_step 2 "创建标签（正常情况）..."
-CREATE_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" '{"name":"性能问题","description":"性能相关问题"}')
+CREATE_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" "{\"name\":\"性能问题${UNIQUE_TAG_SUFFIX}\",\"description\":\"性能相关问题\"}")
 CREATE_HTTP_CODE=$(extract_http_code "$CREATE_RESPONSE")
 CREATE_BODY=$(extract_response_body "$CREATE_RESPONSE")
 
@@ -45,7 +48,7 @@ echo ""
 
 # 步骤3: 创建重复名称标签（应失败）
 print_step 3 "创建重复名称标签（应失败409）..."
-DUPLICATE_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" '{"name":"性能问题","description":"重复名称"}')
+DUPLICATE_RESPONSE=$(api_request_with_status "POST" "/problem-tags" "$TOKEN" "{\"name\":\"性能问题${UNIQUE_TAG_SUFFIX}\",\"description\":\"重复名称\"}")
 DUPLICATE_HTTP_CODE=$(extract_http_code "$DUPLICATE_RESPONSE")
 DUPLICATE_BODY=$(extract_response_body "$DUPLICATE_RESPONSE")
 
@@ -166,7 +169,7 @@ echo ""
 # 步骤8: 更新标签
 test_update() {
   print_step 8 "更新标签..."
-  UPDATE_RESPONSE=$(api_request_with_status "PUT" "/problem-tags/$CREATED_TAG_ID" "$TOKEN" '{"name":"性能优化","description":"优化后的描述"}')
+  UPDATE_RESPONSE=$(api_request_with_status "PUT" "/problem-tags/$CREATED_TAG_ID" "$TOKEN" "{\"name\":\"性能优化${UNIQUE_TAG_SUFFIX}\",\"description\":\"优化后的描述\"}")
   UPDATE_HTTP_CODE=$(extract_http_code "$UPDATE_RESPONSE")
   UPDATE_BODY=$(extract_response_body "$UPDATE_RESPONSE")
 

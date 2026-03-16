@@ -181,6 +181,8 @@ describe('MRService', () => {
       mrTypes: ['BUGFIX'],
       selfTestResult: 'Pass',
       createdBy: 'TEST001',
+      plannedCommercialReviewDate: new Date('2026-03-20'),
+      plannedMainReviewDate: new Date('2026-03-27'),
     };
 
     const mockHioneDevBranch = { id: BigInt(1), name: 'hione_dev' };
@@ -712,6 +714,113 @@ with multiple lines
       });
 
       await service.create(dataWithMultipleBranches);
+    });
+
+    // ==================== 日期字段测试 ====================
+    describe('date fields', () => {
+      it('should create MR with both plannedCommercialReviewDate and plannedMainReviewDate', async () => {
+        const commercialDate = new Date('2026-03-20');
+        const mainDate = new Date('2026-03-27');
+        const dataWithDates = {
+          ...validCreateData,
+          plannedCommercialReviewDate: commercialDate,
+          plannedMainReviewDate: mainDate,
+        };
+
+        const createdMR = {
+          id: BigInt(1),
+          ...dataWithDates,
+          branchIds: [BigInt(1)],
+          problemTagIds: [],
+          impactFactors: [],
+          createdAt: new Date(),
+          reviewStatus: 'PENDING',
+        };
+
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+        jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+          expect(args.data.plannedCommercialReviewDate).toEqual(commercialDate);
+          expect(args.data.plannedMainReviewDate).toEqual(mainDate);
+          return Promise.resolve({ id: BigInt(1), ...args.data });
+        });
+
+        const result = await service.create(dataWithDates);
+        expect(result).toBeDefined();
+        expect(result.plannedCommercialReviewDate).toEqual(commercialDate);
+        expect(result.plannedMainReviewDate).toEqual(mainDate);
+      });
+
+      it('should handle date fields with ISO string format', async () => {
+        const dataWithIsoDates = {
+          ...validCreateData,
+          plannedCommercialReviewDate: new Date('2026-03-20T00:00:00.000Z'),
+          plannedMainReviewDate: new Date('2026-03-27T00:00:00.000Z'),
+        };
+
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+        jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+          expect(args.data.plannedCommercialReviewDate).toBeInstanceOf(Date);
+          expect(args.data.plannedMainReviewDate).toBeInstanceOf(Date);
+          return Promise.resolve({ id: BigInt(1), ...args.data });
+        });
+
+        const result = await service.create(dataWithIsoDates);
+        expect(result).toBeDefined();
+      });
+
+      it('should handle date fields with leap year date (Feb 29)', async () => {
+        const leapYearDate = new Date('2024-02-29');
+        const dataWithLeapYear = {
+          ...validCreateData,
+          plannedCommercialReviewDate: leapYearDate,
+          plannedMainReviewDate: new Date('2024-03-07'),
+        };
+
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+        jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+          expect(args.data.plannedCommercialReviewDate).toEqual(leapYearDate);
+          return Promise.resolve({ id: BigInt(1), ...args.data });
+        });
+
+        const result = await service.create(dataWithLeapYear);
+        expect(result).toBeDefined();
+      });
+
+      it('should handle future dates', async () => {
+        const futureDate = new Date('2030-12-31');
+        const dataWithFutureDates = {
+          ...validCreateData,
+          plannedCommercialReviewDate: futureDate,
+          plannedMainReviewDate: new Date('2031-01-07'),
+        };
+
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+        jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+          expect(args.data.plannedCommercialReviewDate).toEqual(futureDate);
+          return Promise.resolve({ id: BigInt(1), ...args.data });
+        });
+
+        const result = await service.create(dataWithFutureDates);
+        expect(result).toBeDefined();
+      });
+
+      it('should handle dates with timezone offset', async () => {
+        const dateWithTimezone = new Date('2026-03-20T08:00:00+08:00');
+        const dataWithTimezone = {
+          ...validCreateData,
+          plannedCommercialReviewDate: dateWithTimezone,
+          plannedMainReviewDate: new Date('2026-03-27T08:00:00+08:00'),
+        };
+
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
+        jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
+          expect(args.data.plannedCommercialReviewDate).toBeInstanceOf(Date);
+          return Promise.resolve({ id: BigInt(1), ...args.data });
+        });
+
+        const result = await service.create(dataWithTimezone);
+        expect(result).toBeDefined();
+      });
     });
   });
 
@@ -1271,6 +1380,109 @@ Unicode: 中文 🎉 émojis
         expect(result.selfTestResult).toContain('中文');
       });
     });
+
+    // ==================== Update 日期字段测试 ====================
+    describe('update date fields', () => {
+      it('should update MR with new plannedCommercialReviewDate', async () => {
+        const newCommercialDate = new Date('2026-04-15');
+        const updateData = {
+          plannedCommercialReviewDate: newCommercialDate,
+        };
+
+        jest
+          .spyOn(prisma.mRRecord, 'findUnique')
+          .mockResolvedValue(existingMR as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+          expect(args.data.plannedCommercialReviewDate).toEqual(newCommercialDate);
+          return Promise.resolve({ ...existingMR, ...args.data } as any);
+        });
+
+        const result = await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+        expect(result).toBeDefined();
+      });
+
+      it('should update MR with new plannedMainReviewDate', async () => {
+        const newMainDate = new Date('2026-04-22');
+        const updateData = {
+          plannedMainReviewDate: newMainDate,
+        };
+
+        jest
+          .spyOn(prisma.mRRecord, 'findUnique')
+          .mockResolvedValue(existingMR as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+          expect(args.data.plannedMainReviewDate).toEqual(newMainDate);
+          return Promise.resolve({ ...existingMR, ...args.data } as any);
+        });
+
+        const result = await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+        expect(result).toBeDefined();
+      });
+
+      it('should update MR with both date fields simultaneously', async () => {
+        const newCommercialDate = new Date('2026-05-01');
+        const newMainDate = new Date('2026-05-08');
+        const updateData = {
+          plannedCommercialReviewDate: newCommercialDate,
+          plannedMainReviewDate: newMainDate,
+        };
+
+        jest
+          .spyOn(prisma.mRRecord, 'findUnique')
+          .mockResolvedValue(existingMR as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+          expect(args.data.plannedCommercialReviewDate).toEqual(newCommercialDate);
+          expect(args.data.plannedMainReviewDate).toEqual(newMainDate);
+          return Promise.resolve({ ...existingMR, ...args.data } as any);
+        });
+
+        const result = await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+        expect(result).toBeDefined();
+      });
+
+      it('should ignore null date fields in update (dates are required fields)', async () => {
+        const updateData = {
+          plannedCommercialReviewDate: null,
+          plannedMainReviewDate: null,
+        };
+
+        jest
+          .spyOn(prisma.mRRecord, 'findUnique')
+          .mockResolvedValue(existingMR as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+          // null 值应该被忽略，日期字段不应出现在更新数据中
+          expect(args.data.plannedCommercialReviewDate).toBeUndefined();
+          expect(args.data.plannedMainReviewDate).toBeUndefined();
+          return Promise.resolve({ ...existingMR, ...args.data } as any);
+        });
+
+        const result = await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+        expect(result).toBeDefined();
+      });
+
+      it('should update date fields along with other fields', async () => {
+        const newCommercialDate = new Date('2026-06-01');
+        const newMainDate = new Date('2026-06-08');
+        const updateData = {
+          description: 'Updated description with new dates',
+          plannedCommercialReviewDate: newCommercialDate,
+          plannedMainReviewDate: newMainDate,
+        };
+
+        jest
+          .spyOn(prisma.mRRecord, 'findUnique')
+          .mockResolvedValue(existingMR as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+          expect(args.data.description).toBe('Updated description with new dates');
+          expect(args.data.plannedCommercialReviewDate).toEqual(newCommercialDate);
+          expect(args.data.plannedMainReviewDate).toEqual(newMainDate);
+          return Promise.resolve({ ...existingMR, ...args.data } as any);
+        });
+
+        const result = await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+        expect(result).toBeDefined();
+      });
+    });
   });
 
   describe('findOne', () => {
@@ -1817,6 +2029,283 @@ Unicode: 中文 🎉 émojis
             take: 20,
           }),
         );
+      });
+    });
+
+    describe('date filtering', () => {
+      it('should filter MRs by commercialStartDate', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [],
+            createdBy: 'TEST001',
+            plannedCommercialReviewDate: new Date('2026-03-20'),
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        const countSpy = jest
+          .spyOn(prisma.mRRecord, 'count')
+          .mockResolvedValue(1);
+        jest
+          .spyOn(prisma.mRRecord, 'findMany')
+          .mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          commercialStartDate: new Date('2026-03-01'),
+        });
+
+        expect(result).toBeDefined();
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              plannedCommercialReviewDate: expect.objectContaining({
+                gte: new Date('2026-03-01'),
+              }),
+            }),
+          }),
+        );
+      });
+
+      it('should filter MRs by commercialEndDate', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [],
+            createdBy: 'TEST001',
+            plannedCommercialReviewDate: new Date('2026-03-20'),
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        const countSpy = jest
+          .spyOn(prisma.mRRecord, 'count')
+          .mockResolvedValue(1);
+        jest
+          .spyOn(prisma.mRRecord, 'findMany')
+          .mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          commercialEndDate: new Date('2026-03-31'),
+        });
+
+        expect(result).toBeDefined();
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              plannedCommercialReviewDate: expect.objectContaining({
+                lte: new Date('2026-03-31'),
+              }),
+            }),
+          }),
+        );
+      });
+
+      it('should filter MRs by commercial date range', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [],
+            createdBy: 'TEST001',
+            plannedCommercialReviewDate: new Date('2026-03-20'),
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        const countSpy = jest
+          .spyOn(prisma.mRRecord, 'count')
+          .mockResolvedValue(1);
+        jest
+          .spyOn(prisma.mRRecord, 'findMany')
+          .mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          commercialStartDate: new Date('2026-03-01'),
+          commercialEndDate: new Date('2026-03-31'),
+        });
+
+        expect(result).toBeDefined();
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              plannedCommercialReviewDate: expect.objectContaining({
+                gte: new Date('2026-03-01'),
+                lte: new Date('2026-03-31'),
+              }),
+            }),
+          }),
+        );
+      });
+
+      it('should filter MRs by mainStartDate', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [],
+            createdBy: 'TEST001',
+            plannedMainReviewDate: new Date('2026-03-27'),
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        const countSpy = jest
+          .spyOn(prisma.mRRecord, 'count')
+          .mockResolvedValue(1);
+        jest
+          .spyOn(prisma.mRRecord, 'findMany')
+          .mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          mainStartDate: new Date('2026-03-01'),
+        });
+
+        expect(result).toBeDefined();
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              plannedMainReviewDate: expect.objectContaining({
+                gte: new Date('2026-03-01'),
+              }),
+            }),
+          }),
+        );
+      });
+
+      it('should filter MRs by mainEndDate', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [],
+            createdBy: 'TEST001',
+            plannedMainReviewDate: new Date('2026-03-27'),
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        const countSpy = jest
+          .spyOn(prisma.mRRecord, 'count')
+          .mockResolvedValue(1);
+        jest
+          .spyOn(prisma.mRRecord, 'findMany')
+          .mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          mainEndDate: new Date('2026-03-31'),
+        });
+
+        expect(result).toBeDefined();
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              plannedMainReviewDate: expect.objectContaining({
+                lte: new Date('2026-03-31'),
+              }),
+            }),
+          }),
+        );
+      });
+
+      it('should filter MRs by main date range', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [],
+            createdBy: 'TEST001',
+            plannedMainReviewDate: new Date('2026-03-27'),
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        const countSpy = jest
+          .spyOn(prisma.mRRecord, 'count')
+          .mockResolvedValue(1);
+        jest
+          .spyOn(prisma.mRRecord, 'findMany')
+          .mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          mainStartDate: new Date('2026-03-01'),
+          mainEndDate: new Date('2026-03-31'),
+        });
+
+        expect(result).toBeDefined();
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              plannedMainReviewDate: expect.objectContaining({
+                gte: new Date('2026-03-01'),
+                lte: new Date('2026-03-31'),
+              }),
+            }),
+          }),
+        );
+      });
+
+      it('should filter MRs by both commercial and main date ranges', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [],
+            createdBy: 'TEST001',
+            plannedCommercialReviewDate: new Date('2026-03-20'),
+            plannedMainReviewDate: new Date('2026-03-27'),
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        const countSpy = jest
+          .spyOn(prisma.mRRecord, 'count')
+          .mockResolvedValue(1);
+        jest
+          .spyOn(prisma.mRRecord, 'findMany')
+          .mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          commercialStartDate: new Date('2026-03-01'),
+          commercialEndDate: new Date('2026-03-31'),
+          mainStartDate: new Date('2026-03-01'),
+          mainEndDate: new Date('2026-03-31'),
+        });
+
+        expect(result).toBeDefined();
+        const whereArg = countSpy.mock.calls[0][0].where;
+        expect(whereArg.plannedCommercialReviewDate).toBeDefined();
+        expect(whereArg.plannedMainReviewDate).toBeDefined();
       });
     });
   });

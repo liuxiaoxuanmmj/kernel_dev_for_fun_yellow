@@ -329,9 +329,14 @@ function ProjectsPage() {
                 <span className="meta-item">
                   <ClockCircleOutlined /> {formatDate(mr.createdAt || '')}
                 </span>
-                {mr.plannedReviewDate && (
+                {mr.plannedCommercialReviewDate && (
                   <span className="meta-item highlight">
-                    <ThunderboltOutlined /> 计划评审: {formatDate(mr.plannedReviewDate)}
+                    <ThunderboltOutlined /> 规划商评: {formatDate(mr.plannedCommercialReviewDate)}
+                  </span>
+                )}
+                {mr.plannedMainReviewDate && (
+                  <span className="meta-item highlight">
+                    <ThunderboltOutlined /> 规划主干评审: {formatDate(mr.plannedMainReviewDate)}
                   </span>
                 )}
               </div>

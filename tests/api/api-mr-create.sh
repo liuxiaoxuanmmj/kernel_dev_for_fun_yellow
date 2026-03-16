@@ -80,7 +80,8 @@ MR_DATA=$(cat <<EOF
   "powerImpact": "功耗影响测试",
   "compatibilityImpact": "兼容性影响测试",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -127,7 +128,8 @@ if [ -n "$OTHER_BRANCH_ID" ]; then
   "performanceImpact": "性能影响描述",
   "securityImpact": "安全性影响描述",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -182,7 +184,8 @@ MR_DATA_ALL_FACTORS=$(cat <<EOF
   "compatibilityImpact": "兼容性影响描述",
   "consistencyImpact": "一致性影响描述",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -214,7 +217,8 @@ MR_DATA_EMPTY_OTHER=$(cat <<EOF
   "problemTagIds": [],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -243,7 +247,8 @@ MR_DATA_LONG=$(cat <<EOF
   "compatibilityImpact": "$LONG_TEXT",
   "consistencyImpact": "$LONG_TEXT",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -274,7 +279,8 @@ MR_DATA_EMPTY_TAGS=$(cat <<EOF
   "problemTagIds": [],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -308,7 +314,8 @@ MR_DATA_INVALID_TAGS=$(cat <<EOF
   "problemTagIds": [99999, 88888, 77777],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -335,7 +342,8 @@ MR_DATA_NO_TAGS=$(cat <<EOF
   "selfTestResult": "自测通过",
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -372,7 +380,8 @@ MR_DATA_NO_CHANGE_ID=$(cat <<EOF
   "problemTagIds": [1],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -401,7 +410,8 @@ MR_DATA_EMPTY_OTHER_URL=$(cat <<EOF
   "problemTagIds": [1],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -432,7 +442,8 @@ MR_DATA_DUPLICATE_URL=$(cat <<EOF
   "problemTagIds": [1],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -512,7 +523,8 @@ if [ -n "$HMCC_BRANCH_ID" ]; then
   "problemTagIds": [1, 2],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -546,7 +558,8 @@ if [ -n "$HMCC_BRANCH_ID" ]; then
   "problemTagIds": [1],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )

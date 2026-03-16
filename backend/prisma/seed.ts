@@ -509,6 +509,11 @@ async function main() {
       usedBranchIds.push(branchId);
     }
     
+    // 生成规划商评日期和规划主干评审日期
+    const plannedCommercialReviewDate = generateRandomDate(new Date(2024, 0, 1), new Date(2024, 11, 31));
+    const plannedMainReviewDate = new Date(plannedCommercialReviewDate);
+    plannedMainReviewDate.setDate(plannedMainReviewDate.getDate() + 7); // 主干评审日期比商评日期晚7天
+
     const mrRecord = await prisma.mRRecord.upsert({
       where: { id: i + 1 },
       update: {
@@ -522,6 +527,8 @@ async function main() {
         securityImpact: selectedImpactFactors.includes('SECURITY') ? '无明显安全影响' : undefined,
         compatibilityImpact: selectedImpactFactors.includes('COMPATIBILITY') ? '无明显兼容性影响' : undefined,
         consistencyImpact: selectedImpactFactors.includes('CONSISTENCY') ? '无明显一致性影响' : undefined,
+        plannedCommercialReviewDate: plannedCommercialReviewDate,
+        plannedMainReviewDate: plannedMainReviewDate,
       },
       create: {
         arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
@@ -540,7 +547,8 @@ async function main() {
         securityImpact: selectedImpactFactors.includes('SECURITY') ? '无明显安全影响' : undefined,
         compatibilityImpact: selectedImpactFactors.includes('COMPATIBILITY') ? '无明显兼容性影响' : undefined,
         consistencyImpact: selectedImpactFactors.includes('CONSISTENCY') ? '无明显一致性影响' : undefined,
-        plannedReviewDate: generateRandomDate(new Date(2024, 0, 1), new Date(2024, 11, 31)),
+        plannedCommercialReviewDate: plannedCommercialReviewDate,
+        plannedMainReviewDate: plannedMainReviewDate,
         reviewStatus: ReviewStatus.PENDING,
       },
     });

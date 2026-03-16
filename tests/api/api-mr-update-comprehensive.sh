@@ -6,6 +6,7 @@ print_header "测试用例: MR综合更新功能测试"
 
 TEST_USER_EMAIL="testuser@example.com"
 TEST_CREATED_MR_IDS=""
+UNIQUE_SUFFIX=$(date +%s)_$$
 
 print_step 1 "登录获取Token..."
 LOGIN_RESPONSE=$(login_and_get_token)
@@ -58,7 +59,7 @@ MR_DATA_INIT=$(cat <<EOF
   "arOrDtsNumbers": ["AR_UPDATE_001"],
   "projectId": "$PROJECT_ID",
   "description": "Initial MR for update test",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=update001",
+  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=update001_${UNIQUE_SUFFIX}",
   "branchIds": ["$BRANCH_ID_1"],
   "mrTypes": ["PERFORMANCE_OPTIMIZATION"],
   "selfTestResult": "自测通过",
@@ -67,7 +68,8 @@ MR_DATA_INIT=$(cat <<EOF
   "powerImpact": "初始功耗影响",
   "performanceImpact": "初始性能影响",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -427,14 +429,15 @@ MR_DATA_SECOND=$(cat <<EOF
   "arOrDtsNumbers": ["AR_URL_002"],
   "projectId": "$PROJECT_ID",
   "description": "Second MR for URL conflict test",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=urlconflict002",
+  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=urlconflict002_${UNIQUE_SUFFIX}",
   "branchIds": ["$BRANCH_ID_1"],
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
   "problemTagIds": [1],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "2026-04-15",
+  "plannedMainReviewDate": "2026-04-22"
 }
 EOF
 )
@@ -470,7 +473,7 @@ fi
 print_step 20 "正常场景-更新MR URL为新值..."
 UPDATE_NEW_URL_DATA=$(cat <<EOF
 {
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=updated001"
+  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=updated001_${UNIQUE_SUFFIX}"
 }
 EOF
 )
@@ -586,9 +589,9 @@ fi
 print_step 26 "边界场景-混合更新MR URL和其他MR URL..."
 UPDATE_MIXED_DATA=$(cat <<EOF
 {
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=mixed001",
+  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=mixed001_${UNIQUE_SUFFIX}",
   "otherMrUrls": [
-    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=mixed_other001"
+    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=mixed_other001_${UNIQUE_SUFFIX}"
   ],
   "description": "Updated with mixed URL changes"
 }

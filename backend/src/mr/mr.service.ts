@@ -96,7 +96,8 @@ export class MRService {
     securityImpact?: string;
     compatibilityImpact?: string;
     consistencyImpact?: string;
-    plannedReviewDate?: Date;
+    plannedCommercialReviewDate: Date;
+    plannedMainReviewDate: Date;
   }) {
     // 获取 hione_dev 分支（必须存在）
     const hioneDevBranch = await this.getHioneDevBranch();
@@ -183,7 +184,8 @@ export class MRService {
         securityImpact: data.securityImpact,
         compatibilityImpact: data.compatibilityImpact,
         consistencyImpact: data.consistencyImpact,
-        plannedReviewDate: data.plannedReviewDate,
+        plannedCommercialReviewDate: data.plannedCommercialReviewDate,
+        plannedMainReviewDate: data.plannedMainReviewDate,
       },
     });
 
@@ -201,6 +203,10 @@ export class MRService {
     impactFactor?: string;
     startDate?: Date;
     endDate?: Date;
+    commercialStartDate?: Date;
+    commercialEndDate?: Date;
+    mainStartDate?: Date;
+    mainEndDate?: Date;
     page?: number;
     pageSize?: number;
   }) {
@@ -303,13 +309,24 @@ export class MRService {
         has: filters.impactFactor,
       };
     }
-    if (filters?.startDate || filters?.endDate) {
-      where.plannedReviewDate = {};
-      if (filters?.startDate) {
-        where.plannedReviewDate.gte = filters.startDate;
+    // 规划商评日期筛选
+    if (filters?.commercialStartDate || filters?.commercialEndDate) {
+      where.plannedCommercialReviewDate = {};
+      if (filters?.commercialStartDate) {
+        where.plannedCommercialReviewDate.gte = filters.commercialStartDate;
       }
-      if (filters?.endDate) {
-        where.plannedReviewDate.lte = filters.endDate;
+      if (filters?.commercialEndDate) {
+        where.plannedCommercialReviewDate.lte = filters.commercialEndDate;
+      }
+    }
+    // 规划主干评审日期筛选
+    if (filters?.mainStartDate || filters?.mainEndDate) {
+      where.plannedMainReviewDate = {};
+      if (filters?.mainStartDate) {
+        where.plannedMainReviewDate.gte = filters.mainStartDate;
+      }
+      if (filters?.mainEndDate) {
+        where.plannedMainReviewDate.lte = filters.mainEndDate;
       }
     }
 
@@ -396,7 +413,8 @@ export class MRService {
       securityImpact?: string | null;
       compatibilityImpact?: string | null;
       consistencyImpact?: string | null;
-      plannedReviewDate?: Date | null;
+      plannedCommercialReviewDate?: Date | null;
+      plannedMainReviewDate?: Date | null;
       reviewStatus?: string;
     },
     userId: string,
@@ -491,33 +509,42 @@ export class MRService {
     }
 
     // 更新MR记录
+    const updateData: any = {
+      // 单独处理projectId，使用关联字段更新
+      ...(data.projectId && { Project: { connect: { id: data.projectId } } }),
+      // 其他字段
+      arOrDtsNumbers: data.arOrDtsNumbers,
+      description: data.description,
+      mrUrl: normalizedMrUrl,
+      otherMrUrls: normalizedOtherMrUrls,
+      branchIds: branchIds,
+      mrTypes: data.mrTypes ? (data.mrTypes as any) : undefined,
+      selfTestResult: data.selfTestResult,
+      problemTagIds: data.problemTagIds,
+      impactFactors: data.impactFactors
+        ? (data.impactFactors as any)
+        : undefined,
+      performanceImpact: data.performanceImpact,
+      powerImpact: data.powerImpact,
+      securityImpact: data.securityImpact,
+      compatibilityImpact: data.compatibilityImpact,
+      consistencyImpact: data.consistencyImpact,
+      reviewStatus: data.reviewStatus
+        ? (data.reviewStatus as any)
+        : undefined,
+    };
+
+    // 处理日期字段更新：只有当日期字段有有效值时才更新，避免将null写入必填字段
+    if (data.plannedCommercialReviewDate) {
+      updateData.plannedCommercialReviewDate = data.plannedCommercialReviewDate;
+    }
+    if (data.plannedMainReviewDate) {
+      updateData.plannedMainReviewDate = data.plannedMainReviewDate;
+    }
+
     const updatedMr = await this.prisma.mRRecord.update({
       where: { id },
-      data: {
-        // 单独处理projectId，使用关联字段更新
-        ...(data.projectId && { Project: { connect: { id: data.projectId } } }),
-        // 其他字段
-        arOrDtsNumbers: data.arOrDtsNumbers,
-        description: data.description,
-        mrUrl: normalizedMrUrl,
-        otherMrUrls: normalizedOtherMrUrls,
-        branchIds: branchIds,
-        mrTypes: data.mrTypes ? (data.mrTypes as any) : undefined,
-        selfTestResult: data.selfTestResult,
-        problemTagIds: data.problemTagIds,
-        impactFactors: data.impactFactors
-          ? (data.impactFactors as any)
-          : undefined,
-        performanceImpact: data.performanceImpact,
-        powerImpact: data.powerImpact,
-        securityImpact: data.securityImpact,
-        compatibilityImpact: data.compatibilityImpact,
-        consistencyImpact: data.consistencyImpact,
-        plannedReviewDate: data.plannedReviewDate,
-        reviewStatus: data.reviewStatus
-          ? (data.reviewStatus as any)
-          : undefined,
-      },
+      data: updateData,
     });
 
     return this.transformMRData(updatedMr);
