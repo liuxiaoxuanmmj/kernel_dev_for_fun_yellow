@@ -14,6 +14,8 @@ export interface Task {
   started_at?: string
   completed_at?: string
   result?: string
+  progress?: number
+  current_test?: string
 }
 
 export interface FlashOptions {
@@ -77,8 +79,19 @@ const tasksService = {
    * }
    */
   submitTask: async (taskData: TaskSubmitRequest): Promise<Task> => {
-    const response = await api.post('/dispatcher/run/task/', taskData)
-    return response.data
+    console.log('Submitting task with data:', taskData);
+    try {
+      const response = await api.post('/dispatcher/run/task/', taskData);
+      console.log('Task submission response:', response.data);
+      return response.data;
+    } catch (error: any) {
+      console.error('Task submission error:', error);
+      if (error.response) {
+        console.error('Error response data:', error.response.data);
+        console.error('Error response status:', error.response.status);
+      }
+      throw error;
+    }
   },
 
   /**
@@ -201,6 +214,57 @@ const tasksService = {
    */
   getTaskTestCases: async (taskId: string): Promise<TaskTestCases> => {
     const response = await api.get(`/dispatcher/tasks/${taskId}/testcases/`)
+    return response.data
+  },
+
+  /**
+   * 取消任务
+   * 
+   * @param taskId - 任务ID
+   * 
+   * @returns Promise<{ success: boolean, message: string }>
+   * 后端需要返回的数据结构:
+   * {
+   *   success: boolean,    // 操作是否成功
+   *   message: string      // 操作结果消息
+   * }
+   */
+  cancelTask: async (taskId: string): Promise<{ success: boolean, message: string }> => {
+    const response = await api.post(`/dispatcher/tasks/${taskId}/cancel/`)
+    return response.data
+  },
+
+  /**
+   * 暂停任务
+   * 
+   * @param taskId - 任务ID
+   * 
+   * @returns Promise<{ success: boolean, message: string }>
+   * 后端需要返回的数据结构:
+   * {
+   *   success: boolean,    // 操作是否成功
+   *   message: string      // 操作结果消息
+   * }
+   */
+  pauseTask: async (taskId: string): Promise<{ success: boolean, message: string }> => {
+    const response = await api.post(`/dispatcher/tasks/${taskId}/pause/`)
+    return response.data
+  },
+
+  /**
+   * 继续任务
+   * 
+   * @param taskId - 任务ID
+   * 
+   * @returns Promise<{ success: boolean, message: string }>
+   * 后端需要返回的数据结构:
+   * {
+   *   success: boolean,    // 操作是否成功
+   *   message: string      // 操作结果消息
+   * }
+   */
+  resumeTask: async (taskId: string): Promise<{ success: boolean, message: string }> => {
+    const response = await api.post(`/dispatcher/tasks/${taskId}/resume/`)
     return response.data
   }
 }

@@ -77,13 +77,16 @@ const TaskListPage = () => {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'completed':
+      case 'COMPLETED':
         return 'success'
-      case 'running':
+      case 'RUNNING':
         return 'processing'
-      case 'failed':
+      case 'FAILED':
+      case 'ERROR':
         return 'error'
-      case 'pending':
+      case 'PENDING':
+      case 'CREATED':
+      case 'QUEUED':
         return 'warning'
       default:
         return 'default'
@@ -92,14 +95,21 @@ const TaskListPage = () => {
 
   const getStatusText = (status: string) => {
     switch (status) {
-      case 'completed':
+      case 'COMPLETED':
         return '已完成'
-      case 'running':
+      case 'RUNNING':
         return '运行中'
-      case 'failed':
+      case 'FAILED':
+      case 'ERROR':
         return '失败'
-      case 'pending':
+      case 'PENDING':
+      case 'CREATED':
+      case 'QUEUED':
         return '待执行'
+      case 'CANCELLED':
+        return '已取消'
+      case 'PAUSED':
+        return '已暂停'
       default:
         return status
     }
@@ -259,9 +269,9 @@ const TaskListPage = () => {
 
   const taskStats = {
     total: tasks.length,
-    running: tasks.filter(t => t.status === 'running').length,
-    completed: tasks.filter(t => t.status === 'completed').length,
-    failed: tasks.filter(t => t.status === 'failed').length
+    running: tasks.filter(t => t.status === 'RUNNING').length,
+    completed: tasks.filter(t => t.status === 'COMPLETED').length,
+    failed: tasks.filter(t => t.status === 'FAILED' || t.status === 'ERROR').length
   }
 
   return (
@@ -343,10 +353,12 @@ const TaskListPage = () => {
               allowClear
               style={{ width: '100%' }}
             >
-              <Select.Option value="pending">待执行</Select.Option>
-              <Select.Option value="running">运行中</Select.Option>
-              <Select.Option value="completed">已完成</Select.Option>
-              <Select.Option value="failed">失败</Select.Option>
+              <Select.Option value="PENDING">待执行</Select.Option>
+              <Select.Option value="RUNNING">运行中</Select.Option>
+              <Select.Option value="COMPLETED">已完成</Select.Option>
+              <Select.Option value="FAILED">失败</Select.Option>
+              <Select.Option value="CANCELLED">已取消</Select.Option>
+              <Select.Option value="PAUSED">已暂停</Select.Option>
             </Select>
           </div>
         </div>
