@@ -62,20 +62,10 @@ export class MRService {
   private transformMRData(mr: any): any {
     if (!mr) return mr;
 
-    // 映射问题类型：数据库值 -> 前端值
-    const problemTypeMap: Record<string, string> = {
-      TWO_C_BETA: '2Cbeta',
-      WEEKLY_MUST_FIX: 'weekly必解',
-      MAIN_BRANCH: '主干',
-      OTHER: '其他',
-    };
-
     return {
       ...mr,
       arOrDtsNumbers: mr.arOrDtsNumbers || [],
-      problemType: mr.problemType
-        ? problemTypeMap[mr.problemType] || mr.problemType
-        : undefined,
+      problemTagIds: mr.problemTagIds || [],
       otherMrUrls: mr.otherMrUrls || {},
     };
   }
@@ -92,7 +82,7 @@ export class MRService {
     otherMrUrls?: Record<string, string>;
     mrTypes: string[];
     selfTestResult: string;
-    problemType?: string;
+    problemTagIds?: bigint[];
     createdBy: string;
     impactFactors?: string[];
     performanceImpact?: string;
@@ -142,22 +132,27 @@ export class MRService {
     // 计算 branchIds
     const branchIds = this.calculateBranchIds(hioneDevBranch.id, otherMrUrls);
 
-    // 映射问题类型：前端值 -> 数据库值
-    const frontendToDbProblemTypeMap: Record<string, string> = {
-      '2Cbeta': 'TWO_C_BETA',
-      weekly必解: 'WEEKLY_MUST_FIX',
-      主干: 'MAIN_BRANCH',
-      其他: 'OTHER',
-    };
-
-    let dbProblemType;
-    if (data.problemType === null) {
-      dbProblemType = null;
-    } else if (data.problemType) {
-      dbProblemType =
-        frontendToDbProblemTypeMap[data.problemType] || data.problemType;
-    } else {
-      dbProblemType = undefined;
+    // 校验 problemTagIds 是否存在
+    if (data.problemTagIds && data.problemTagIds.length > 0) {
+      const existingTags = await this.prisma.problemTag.findMany({
+        where: {
+          id: {
+            in: data.problemTagIds,
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+      const existingTagIds = existingTags.map(tag => tag.id.toString());
+      const invalidTagIds = data.problemTagIds.filter(
+        id => !existingTagIds.some(existingId => existingId === id.toString())
+      );
+      if (invalidTagIds.length > 0) {
+        throw new BadRequestException(
+          `以下问题标签ID不存在: ${invalidTagIds.join(', ')}`
+        );
+      }
     }
 
     // 创建MR记录
@@ -171,7 +166,7 @@ export class MRService {
         branchIds: branchIds,
         mrTypes: data.mrTypes as any,
         selfTestResult: data.selfTestResult,
-        problemType: dbProblemType,
+        problemTagIds: data.problemTagIds || [],
         createdBy: data.createdBy,
         impactFactors: data.impactFactors as any,
         performanceImpact: data.performanceImpact,
@@ -192,10 +187,13 @@ export class MRService {
     reviewStatus?: string;
     branchId?: bigint;
     mrType?: string;
-    problemType?: string;
+    problemTagIds?: bigint[];
+    problemTagKeyword?: string;
     impactFactor?: string;
     startDate?: Date;
     endDate?: Date;
+    page?: number;
+    pageSize?: number;
   }) {
     const where: any = {};
     if (filters?.createdBy) {
@@ -219,16 +217,73 @@ export class MRService {
         has: filters.mrType,
       };
     }
-    if (filters?.problemType) {
-      // 映射问题类型：前端值 -> 数据库值
-      const frontendToDbProblemTypeMap: Record<string, string> = {
-        '2Cbeta': 'TWO_C_BETA',
-        weekly必解: 'WEEKLY_MUST_FIX',
-        主干: 'MAIN_BRANCH',
-        其他: 'OTHER',
-      };
-      where.problemType =
-        frontendToDbProblemTypeMap[filters.problemType] || filters.problemType;
+    // 问题标签过滤逻辑
+    // 支持两种方式：1) 直接指定标签ID列表 2) 通过关键词搜索标签
+    // 当同时指定时，取两者的交集（AND关系）
+    const hasProblemTagIds = filters?.problemTagIds && filters.problemTagIds.length > 0;
+    const hasProblemTagKeyword = filters?.problemTagKeyword && filters.problemTagKeyword.trim().length > 0;
+
+    if (hasProblemTagIds || hasProblemTagKeyword) {
+      let targetTagIds: bigint[] = [];
+
+      if (hasProblemTagIds && hasProblemTagKeyword) {
+        // 同时指定了ID列表和关键词：取交集
+        // 先查询关键词匹配的标签ID
+        const matchingTags = await this.prisma.problemTag.findMany({
+          where: {
+            name: {
+              contains: filters.problemTagKeyword,
+              mode: 'insensitive',
+            },
+          },
+          select: {
+            id: true,
+          },
+        });
+
+        if (matchingTags.length === 0) {
+          // 关键词没有匹配到任何标签，返回空结果
+          where.problemTagIds = { hasSome: [] };
+        } else {
+          // 取关键词匹配的标签ID与指定ID列表的交集
+          const matchingTagIds = matchingTags.map(tag => tag.id);
+          const intersection = filters.problemTagIds!.filter(id =>
+            matchingTagIds.some(matchId => matchId.toString() === id.toString())
+          );
+          targetTagIds = intersection.length > 0 ? intersection : [];
+          where.problemTagIds = { hasSome: targetTagIds };
+        }
+      } else if (hasProblemTagIds) {
+        // 只指定了ID列表：包含任意一个选中标签
+        where.problemTagIds = {
+          hasSome: filters.problemTagIds,
+        };
+      } else if (hasProblemTagKeyword) {
+        // 只指定了关键词：查询标签名称包含关键词的标签
+        const matchingTags = await this.prisma.problemTag.findMany({
+          where: {
+            name: {
+              contains: filters.problemTagKeyword,
+              mode: 'insensitive',
+            },
+          },
+          select: {
+            id: true,
+          },
+        });
+
+        if (matchingTags.length > 0) {
+          targetTagIds = matchingTags.map(tag => tag.id);
+          where.problemTagIds = {
+            hasSome: targetTagIds,
+          };
+        } else {
+          // 关键词没有匹配到任何标签，返回空结果
+          where.problemTagIds = {
+            hasSome: [],
+          };
+        }
+      }
     }
     if (filters?.impactFactor) {
       where.impactFactors = {
@@ -244,6 +299,16 @@ export class MRService {
         where.plannedReviewDate.lte = filters.endDate;
       }
     }
+
+    // 分页参数处理
+    const page = filters?.page || 1;
+    const pageSize = filters?.pageSize || 10;
+    const skip = (page - 1) * pageSize;
+
+    // 查询总数
+    const total = await this.prisma.mRRecord.count({ where });
+
+    // 查询分页数据
     const mrs = await this.prisma.mRRecord.findMany({
       where,
       include: {
@@ -255,10 +320,18 @@ export class MRService {
         ApprovalRecord: true,
       },
       orderBy: {
-        id: 'asc',
+        id: 'desc',
       },
+      skip,
+      take: pageSize,
     });
-    return this.transformMRList(mrs);
+
+    return {
+      data: this.transformMRList(mrs),
+      total,
+      page,
+      pageSize,
+    };
   }
 
   async findOne(id: bigint) {
@@ -303,7 +376,7 @@ export class MRService {
       otherMrUrls?: Record<string, string>;
       mrTypes?: string[];
       selfTestResult?: string;
-      problemType?: string | null;
+      problemTagIds?: bigint[];
       impactFactors?: string[];
       performanceImpact?: string | null;
       powerImpact?: string | null;
@@ -376,22 +449,27 @@ export class MRService {
       normalizedOtherMrUrls || (mr.otherMrUrls as Record<string, string>) || {},
     );
 
-    // 映射问题类型：前端值 -> 数据库值
-    const frontendToDbProblemTypeMap: Record<string, string> = {
-      '2Cbeta': 'TWO_C_BETA',
-      weekly必解: 'WEEKLY_MUST_FIX',
-      主干: 'MAIN_BRANCH',
-      其他: 'OTHER',
-    };
-
-    let dbProblemType;
-    if (data.problemType === null) {
-      dbProblemType = null;
-    } else if (data.problemType) {
-      dbProblemType =
-        frontendToDbProblemTypeMap[data.problemType] || data.problemType;
-    } else {
-      dbProblemType = undefined;
+    // 校验 problemTagIds 是否存在
+    if (data.problemTagIds && data.problemTagIds.length > 0) {
+      const existingTags = await this.prisma.problemTag.findMany({
+        where: {
+          id: {
+            in: data.problemTagIds,
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+      const existingTagIds = existingTags.map(tag => tag.id.toString());
+      const invalidTagIds = data.problemTagIds.filter(
+        id => !existingTagIds.some(existingId => existingId === id.toString())
+      );
+      if (invalidTagIds.length > 0) {
+        throw new BadRequestException(
+          `以下问题标签ID不存在: ${invalidTagIds.join(', ')}`
+        );
+      }
     }
 
     // 更新MR记录
@@ -408,7 +486,7 @@ export class MRService {
         branchIds: branchIds,
         mrTypes: data.mrTypes ? (data.mrTypes as any) : undefined,
         selfTestResult: data.selfTestResult,
-        problemType: dbProblemType,
+        problemTagIds: data.problemTagIds,
         impactFactors: data.impactFactors
           ? (data.impactFactors as any)
           : undefined,

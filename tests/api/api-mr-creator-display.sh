@@ -96,11 +96,11 @@ print_success "创建人姓名: $USER_USERNAME"
 print_step 6 "查询MR列表验证创建人显示"
 MR_LIST=$(api_request GET "/mr" "$TOKEN")
 
-# 使用python3解析JSON查找MR
+# 使用python3解析JSON查找MR（API返回分页格式：{data: [...], total, page, pageSize}）
 CREATED_MR=$(echo "$MR_LIST" | python3 -c "
 import sys, json
 data = json.load(sys.stdin)
-for mr in data:
+for mr in data.get('data', []):
     if str(mr.get('id')) == '$MR_ID':
         print(json.dumps(mr))
         break

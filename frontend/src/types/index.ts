@@ -13,7 +13,6 @@ export type ImpactFactor = 'POWER' | 'PERFORMANCE' | 'SECURITY' | 'COMPATIBILITY
 export type MRType = 'PERFORMANCE_OPTIMIZATION' | 'POWER_OPTIMIZATION' | 'FEATURE_COMPLETION' | 'BUGFIX' | 'OTHER'
 
 export type ProblemType = 'PENETRATION' | 'STABILITY' | 'PERFORMANCE' | 'CONSISTENCY'
-export type ProblemTypeOption = '2Cbeta' | 'weekly必解' | '主干' | '其他'
 
 export type ReviewStatus = 'PENDING' | 'APPROVED_WITH_MOUSE' | 'APPROVED_AND_RELEASED' | 'REJECTED' | 'ARCHIVED'
 
@@ -67,7 +66,7 @@ export interface MR {
   otherMrUrls?: Record<string, string>
   branchIds: string[]
   selfTestResult: string
-  problemType?: ProblemTypeOption
+  problemTagIds?: string[]
   createdBy: string
   creator?: User
   impactFactors: string[]

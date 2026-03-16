@@ -162,11 +162,18 @@ export class ProblemTagsService {
       throw new NotFoundException('标签不存在');
     }
 
-    // TODO: 后续添加被引用检查
-    // const isReferenced = await this.checkIfReferenced(id);
-    // if (isReferenced) {
-    //   throw new ConflictException('标签已被引用，无法删除');
-    // }
+    // 检查该标签是否被任何 MR 关联
+    const mrsWithTag = await this.prisma.mRRecord.findMany({
+      where: {
+        problemTagIds: {
+          has: id,
+        },
+      },
+    });
+
+    if (mrsWithTag.length > 0) {
+      throw new ConflictException('标签已被评审关联，禁止删除');
+    }
 
     await this.prisma.problemTag.delete({
       where: { id },

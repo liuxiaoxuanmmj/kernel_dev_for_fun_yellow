@@ -16,6 +16,9 @@ describe('ProblemTagsService', () => {
       update: jest.fn(),
       delete: jest.fn(),
     },
+    mRRecord: {
+      findMany: jest.fn(),
+    },
     auditLog: {
       create: jest.fn(),
     },
@@ -192,6 +195,7 @@ describe('ProblemTagsService', () => {
       const tag = { id: BigInt(1), name: '性能问题', description: '性能相关问题' };
 
       mockPrismaService.problemTag.findUnique.mockResolvedValue(tag);
+      mockPrismaService.mRRecord.findMany.mockResolvedValue([]);
       mockPrismaService.problemTag.delete.mockResolvedValue(tag);
       mockPrismaService.auditLog.create.mockResolvedValue({});
 
