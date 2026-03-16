@@ -22,7 +22,9 @@ export class GroupService {
       currentUser.role !== 'XM' &&
       currentUser.role !== 'PL'
     ) {
-      throw new ForbiddenException('只有ADMINISTRATOR、XM或PL角色可以创建责任组');
+      throw new ForbiddenException(
+        '只有ADMINISTRATOR、XM或PL角色可以创建责任组',
+      );
     }
 
     const existingGroup = await this.prisma.group.findUnique({
@@ -76,7 +78,9 @@ export class GroupService {
         name: createGroupDto.name,
         plId: createGroupDto.plId,
         seId: createGroupDto.seId,
-        xmteamId: createGroupDto.xmteamId ? BigInt(createGroupDto.xmteamId) : null,
+        xmteamId: createGroupDto.xmteamId
+          ? BigInt(createGroupDto.xmteamId)
+          : null,
         description: createGroupDto.description,
         members: createGroupDto.memberIds
           ? {
@@ -189,7 +193,10 @@ export class GroupService {
     return {
       data: groups.map((group) => ({
         ...this.formatGroup(group),
-        memberCount: (group.pl ? 1 : 0) + (group.se ? 1 : 0) + (group._count?.members || 0),
+        memberCount:
+          (group.pl ? 1 : 0) +
+          (group.se ? 1 : 0) +
+          (group._count?.members || 0),
       })),
       total,
       page,
@@ -302,7 +309,10 @@ export class GroupService {
         name: updateGroupDto.name,
         plId: updateGroupDto.plId,
         seId: updateGroupDto.seId,
-        xmteamId: updateGroupDto.xmteamId !== undefined ? BigInt(updateGroupDto.xmteamId) : undefined,
+        xmteamId:
+          updateGroupDto.xmteamId !== undefined
+            ? BigInt(updateGroupDto.xmteamId)
+            : undefined,
         active: updateGroupDto.active,
         description: updateGroupDto.description,
       },
@@ -436,7 +446,7 @@ export class GroupService {
 
   async searchUsers(keyword: string, page: number = 1, pageSize: number = 10) {
     const skip = (page - 1) * pageSize;
-    
+
     const where: any = {};
     if (keyword && keyword.trim()) {
       const searchKeyword = keyword.trim();

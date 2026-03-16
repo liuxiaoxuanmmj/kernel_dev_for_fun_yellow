@@ -3,6 +3,8 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { ValidationPipe } from '@nestjs/common';
 import morgan from 'morgan';
+import express from 'express';
+import * as path from 'path';
 
 (BigInt.prototype as any).toJSON = function () {
   return this.toString();
@@ -40,15 +42,27 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
 
+  // 配置静态文件服务 - 用于访问上传的文件
+  app.use(
+    '/uploads',
+    express.static(path.join(process.cwd(), 'uploads'), {
+      maxAge: '1d',
+      etag: true,
+      lastModified: true,
+    }),
+  );
+
   // 配置morgan中间件，输出访问日志
   app.use(morgan('combined'));
 
   app.useGlobalFilters(new HttpExceptionFilter());
-  app.useGlobalPipes(new ValidationPipe({
-    whitelist: true,
-    transform: true,
-    forbidNonWhitelisted: false,
-  }));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: false,
+    }),
+  );
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);

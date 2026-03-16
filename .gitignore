@@ -49,3 +49,7 @@ logs/
 __pycache__/
 # trae
 .trae/
+
+
+# backend存储上传文件
+backend/uploads/
