@@ -47,9 +47,11 @@ coverage
 logs/
 
 __pycache__/
-# trae
-.trae/
 
 
 # backend存储上传文件
 backend/uploads/
+
+backend/package-lock.json
+frontend/package-lock.json
+package-lock.json
