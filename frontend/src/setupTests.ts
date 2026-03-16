@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom'
 import { act } from 'react-dom/test-utils'
+import { TextEncoder, TextDecoder } from 'util';
 
 // Mock TextEncoder and TextDecoder for older jsdom versions
-global.TextEncoder = require('util').TextEncoder;
-global.TextDecoder = require('util').TextDecoder;
+global.TextEncoder = TextEncoder;
+global.TextDecoder = TextDecoder;
 
 // Mock window.scrollTo
 window.scrollTo = jest.fn()
@@ -17,7 +18,7 @@ window.ResizeObserver = jest.fn(() => ({
 
 // Mock dayjs with extend method
 jest.mock('dayjs', () => {
-  const dayjs = jest.requireActual('dayjs')
+  const dayjs = jest.requireActual('dayjs').default;
   const mockDayjs = jest.fn((date?: any) => dayjs(date))
   mockDayjs.extend = jest.fn(() => mockDayjs)
   mockDayjs.format = jest.fn(() => '2026-03-04')

@@ -1,10 +1,6 @@
 ---
-name: typescript
-description: TypeScript configuration and type stripping in Node.js
-metadata:
-  tags: typescript, type-stripping, ts-node, configuration
+alwaysApply: true
 ---
-
 # TypeScript in Node.js
 
 ## Use Type Stripping

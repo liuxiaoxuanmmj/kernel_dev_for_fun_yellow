@@ -1,82 +1,190 @@
 {
-  "name": "prisma-client-714c125a044b1caeb1e6a77c250a0f19e88602b27e666285e59c9fa87a83220b",
-  "main": "index.js",
-  "types": "index.d.ts",
-  "browser": "index-browser.js",
-  "exports": {
-    "./package.json": "./package.json",
-    ".": {
-      "require": {
-        "node": "./index.js",
-        "edge-light": "./wasm.js",
-        "workerd": "./wasm.js",
-        "worker": "./wasm.js",
-        "browser": "./index-browser.js",
-        "default": "./index.js"
-      },
-      "import": {
-        "node": "./index.js",
-        "edge-light": "./wasm.js",
-        "workerd": "./wasm.js",
-        "worker": "./wasm.js",
-        "browser": "./index-browser.js",
-        "default": "./index.js"
-      },
-      "default": "./index.js"
-    },
-    "./edge": {
-      "types": "./edge.d.ts",
-      "require": "./edge.js",
-      "import": "./edge.js",
-      "default": "./edge.js"
-    },
-    "./extension": {
-      "types": "./extension.d.ts",
-      "require": "./extension.js",
-      "import": "./extension.js",
-      "default": "./extension.js"
-    },
-    "./index-browser": {
-      "types": "./index.d.ts",
-      "require": "./index-browser.js",
-      "import": "./index-browser.js",
-      "default": "./index-browser.js"
-    },
-    "./index": {
-      "types": "./index.d.ts",
-      "require": "./index.js",
-      "import": "./index.js",
-      "default": "./index.js"
-    },
-    "./wasm": {
-      "types": "./wasm.d.ts",
-      "require": "./wasm.js",
-      "import": "./wasm.js",
-      "default": "./wasm.js"
-    },
-    "./runtime/library": {
-      "types": "./runtime/library.d.ts",
-      "require": "./runtime/library.js",
-      "import": "./runtime/library.js",
-      "default": "./runtime/library.js"
-    },
-    "./runtime/binary": {
-      "types": "./runtime/binary.d.ts",
-      "require": "./runtime/binary.js",
-      "import": "./runtime/binary.js",
-      "default": "./runtime/binary.js"
-    },
-    "./generator-build": {
-      "require": "./generator-build/index.js",
-      "import": "./generator-build/index.js",
-      "default": "./generator-build/index.js"
-    },
-    "./*": "./*"
+  "name": "kernel-quality-service-platform",
+  "version": "1.0.0",
+  "description": "OS内核质量服务平台 - Kernel Quality Service Platform",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "build": "npm run build:backend && npm run build:frontend",
+    "start": "npm run start:backend",
+    "start:prod": "npm run start:backend:prod",
+    "dev:backend": "cd backend && npm run start:dev",
+    "build:backend": "cd backend && npm run build",
+    "start:backend": "cd backend && npm run start",
+    "start:backend:prod": "cd backend && npm run start:prod",
+    "lint:backend": "cd backend && npm run lint",
+    "test:backend": "cd backend && npm run test",
+    "test:backend:watch": "cd backend && npm run test:watch",
+    "test:backend:cov": "cd backend && npm run test:cov",
+    "test:backend:debug": "cd backend && npm run test:debug",
+    "test:backend:e2e": "cd backend && npm run test:e2e",
+    "format:backend": "cd backend && npm run format",
+    "dev:frontend": "cd frontend && npm run dev",
+    "build:frontend": "cd frontend && npm run build",
+    "start:frontend": "cd frontend && npm run preview",
+    "lint:frontend": "cd frontend && npm run lint",
+    "test:frontend": "cd frontend && npm run test",
+    "db:generate": "cd backend && npx prisma generate",
+    "db:migrate": "cd backend && npx prisma migrate dev",
+    "db:studio": "cd backend && npx prisma studio",
+    "db:seed": "cd backend && npx prisma db seed",
+    "db:reset": "cd backend && npx prisma migrate reset",
+    "clean": "rm -rf node_modules backend/node_modules frontend/node_modules",
+    "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install",
+    "reset": "npm run clean && npm run install:all"
   },
-  "version": "5.11.0",
-  "sideEffects": false,
+  "dependencies": {
+    "@ant-design/icons": "^6.1.0",
+    "@nestjs/common": "^11.0.1",
+    "@nestjs/config": "^4.0.3",
+    "@nestjs/core": "^11.0.1",
+    "@nestjs/jwt": "^11.0.2",
+    "@nestjs/microservices": "^11.1.14",
+    "@nestjs/passport": "^11.0.5",
+    "@nestjs/platform-express": "^11.0.1",
+    "@uiw/react-md-editor": "^4.0.11",
+    "antd": "^6.3.0",
+    "axios": "^1.13.6",
+    "bcryptjs": "^3.0.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "dayjs": "^1.11.19",
+    "express-session": "^1.19.0",
+    "ioredis": "^5.9.3",
+    "oauth2-mock-server": "^8.2.2",
+    "passport": "^0.7.0",
+    "passport-jwt": "^4.0.1",
+    "passport-local": "^1.0.0",
+    "passport-oauth2": "^1.8.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.13.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "uuid": "^13.0.0"
+  },
   "devDependencies": {
-    "cors": "^2.8.6",
-    "express": "^5.2.1"
+    "@eslint/eslintrc": "^3.2.0",
+    "@eslint/js": "^9.18.0",
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/schematics": "^11.0.0",
+    "@nestjs/testing": "^11.0.1",
+    "@prisma/client": "^5.11.0",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/express": "^5.0.0",
+    "@types/express-session": "^1.18.2",
+    "@types/jest": "^30.0.0",
+    "@types/morgan": "^1.9.10",
+    "@types/multer": "^2.1.0",
+    "@types/node": "^22.10.7",
+    "@types/passport-local": "^1.0.38",
+    "@types/passport-oauth2": "^1.8.0",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@types/supertest": "^6.0.2",
+    "@vitejs/plugin-react": "^5.1.1",
+    "concurrently": "^8.2.2",
+    "eslint": "^9.18.0",
+    "eslint-config-prettier": "^10.0.1",
+    "eslint-plugin-prettier": "^5.2.2",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^16.0.0",
+    "jest": "^30.2.0",
+    "jest-environment-jsdom": "^30.2.0",
+    "jsdom": "^28.1.0",
+    "morgan": "^1.10.1",
+    "prettier": "^3.4.2",
+    "prisma": "^5.11.0",
+    "prisma-erd-generator": "^2.4.2",
+    "source-map-support": "^0.5.21",
+    "supertest": "^7.0.0",
+    "ts-jest": "^29.4.6",
+    "ts-loader": "^9.5.2",
+    "ts-node": "^10.9.2",
+    "tsconfig-paths": "^4.2.0",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.20.0",
+    "vite": "^7.3.1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "kernel",
+    "quality",
+    "platform",
+    "nestjs",
+    "react"
+  ],
+  "author": "",
+  "prisma": {
+    "schema": "backend/prisma/schema.prisma",
+    "seed": "ts-node prisma/seed.ts"
+  },
+  "jest": {
+    "projects": [
+      {
+        "displayName": "backend",
+        "testEnvironment": "node",
+        "moduleFileExtensions": [
+          "js",
+          "json",
+          "ts"
+        ],
+        "rootDir": "backend/src",
+        "testMatch": [
+          "**/*.spec.ts"
+        ],
+        "transform": {
+          "^.+.(t|j)s$": [
+            "ts-jest",
+            {
+              "useESM": true
+            }
+          ]
+        },
+        "moduleNameMapper": {
+          "^(.{1,2}/.*).js$": ""
+        },
+        "collectCoverageFrom": [
+          "**/*.(t|j)s"
+        ],
+        "coverageDirectory": "../coverage"
+      },
+      {
+        "displayName": "frontend",
+        "testEnvironment": "jsdom",
+        "moduleFileExtensions": [
+          "js",
+          "json",
+          "ts",
+          "tsx"
+        ],
+        "rootDir": "frontend",
+        "testMatch": [
+          "**/*.spec.ts",
+          "**/*.spec.tsx"
+        ],
+        "transform": {
+          "^.+.(t|j)sx?$": [
+            "ts-jest",
+            {
+              "useESM": true
+            }
+          ]
+        },
+        "moduleNameMapper": {
+          ".(css|less|scss|sass)$": "identity-obj-proxy"
+        },
+        "collectCoverageFrom": [
+          "src/**/*.(t|j)sx?"
+        ],
+        "coverageDirectory": "coverage"
+      }
+    ]
   }
 }

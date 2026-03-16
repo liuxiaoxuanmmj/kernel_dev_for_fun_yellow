@@ -1,10 +1,6 @@
 ---
-name: performance
-description: Performance optimization techniques
-metadata:
-  tags: performance, optimization, memory, worker-threads
+alwaysApply: true
 ---
-
 # Performance in Node.js
 
 ## Avoid Blocking the Event Loop

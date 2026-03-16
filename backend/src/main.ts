@@ -1,10 +1,11 @@
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
+import { AppModule } from './app.module.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { ValidationPipe } from '@nestjs/common';
 import morgan from 'morgan';
 import express from 'express';
-import * as path from 'path';
+import path from 'path';
+import session from 'express-session';
 
 (BigInt.prototype as any).toJSON = function () {
   return this.toString();
@@ -14,7 +15,6 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   // 添加session支持（OAuth需要）
-  const session = require('express-session');
   app.use(
     session({
       secret: process.env.JWT_SECRET || 'oauth-session-secret',

@@ -11,6 +11,8 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { execSync } from 'child_process';
+import net from 'net';
 import { DispatcherService } from './dispatcher.service';
 import { TestcaseService } from './testcase.service';
 import { TaskStatusService } from './task-status.service';
@@ -438,7 +440,6 @@ export class DispatcherController {
   @Post('devices/local')
   async detectLocalHdcDevices(@Req() req: Request) {
     this.logger.log('开始检测本地HDC设备...');
-    const { execSync } = require('child_process');
 
     // 从请求头中获取客户端IP
     const getClientIP = (request: Request): string => {
@@ -454,7 +455,6 @@ export class DispatcherController {
     // 验证客户端8710端口是否可达
     const checkPortReachable = (host: string, port: number, timeout: number = 3000): Promise<boolean> => {
       return new Promise((resolve) => {
-        const net = require('net');
         const socket = new net.Socket();
         let isReachable = false;
 

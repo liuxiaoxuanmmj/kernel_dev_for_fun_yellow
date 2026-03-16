@@ -1,10 +1,6 @@
 ---
-name: modules
-description: ES Modules and CommonJS patterns
-metadata:
-  tags: modules, esm, commonjs, imports, exports
+alwaysApply: true
 ---
-
 # Node.js Modules
 
 ## Prefer ES Modules
