@@ -111,15 +111,15 @@ async function main() {
   const testUser = await prisma.user.upsert({
     where: { email: 'testuser@example.com' },
     update: {
-      id: 'TEST001', // id可以更新
-      username: 'testuser',
+      id: 'testuser', // id可以更新
+      username: 'TEST001',
       password: hashedPassword,
       role: Role.ADMINISTRATOR,
     },
     create: {
       email: 'testuser@example.com', // email是主键
-      id: 'TEST001',                 // id是普通唯一字段
-      username: 'testuser',
+      id: 'testuser',                 // id是普通唯一字段
+      username: 'TEST001',
       password: hashedPassword,
       role: Role.ADMINISTRATOR,
     },
@@ -146,7 +146,7 @@ async function main() {
         id: userId,
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
-        email: `xmuser${i + 1}@example.com`,
+        email: `manage_user${i + 1}@example.com`,
         role: Role.XM,
       },
     });
@@ -200,7 +200,7 @@ async function main() {
   
   // 2.3 生成3个XM团队
   const xmTeams: any[] = [];
-  const teamNames = ['北京XM团队', '上海XM团队', '深圳XM团队'];
+  const teamNames = ['重明集验团队', '鸿蒙终端团队', '解决方案团队'];
   
   for (let i = 0; i < 3; i++) {
     const xmTeam = await prisma.xMTeam.upsert({
