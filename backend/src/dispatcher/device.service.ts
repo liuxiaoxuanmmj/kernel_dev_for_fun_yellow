@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '../redis/redis.service';
 import { DeviceInfo } from './interface/dispatcher.interface';
 
 @Injectable()
 export class DeviceService {
+  private readonly logger = new Logger(DeviceService.name);
   constructor(private readonly redisService: RedisService) {}
 
   // 生成Redis key
@@ -198,20 +199,29 @@ export class DeviceService {
 
   // 获取本地设备
   async getLocalDevices(): Promise<DeviceInfo[]> {
+    this.logger.log('开始获取本地设备...');
     const deviceIds = await this.redisService
       .getClient()
       .smembers(this.getLocalDevicesKey());
+    this.logger.debug('获取到的本地设备ID列表:', deviceIds);
     const devices: DeviceInfo[] = [];
 
     for (const id of deviceIds) {
+      this.logger.debug('处理设备ID:', id);
       const deviceData = await this.redisService
         .getClient()
         .get(this.getDeviceKey(id));
+      this.logger.debug('获取到的设备数据:', deviceData);
       if (deviceData) {
-        devices.push(JSON.parse(deviceData));
+        const device = JSON.parse(deviceData);
+        this.logger.debug('解析后的设备信息:', device);
+        devices.push(device);
+      } else {
+        this.logger.warn('设备ID', id, '的设备数据不存在');
       }
     }
 
+    this.logger.log('最终获取到的本地设备列表:', devices);
     return devices;
   }
 
