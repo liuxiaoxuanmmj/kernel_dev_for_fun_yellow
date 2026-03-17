@@ -4,11 +4,13 @@ import {
   IsBoolean,
   IsOptional,
   IsEnum,
+  ValidateNested,
 } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
 
 // 测试类型枚举
 export enum TestType {
-  CIDE = 'CIDE',
+  CIDA = 'CIDA',
   CONSIST = 'CONSIST',
   LONG_RUN = 'LONG_RUN',
   MICRO_PERF = 'MICRO_PERF',
@@ -20,7 +22,24 @@ export enum TestType {
   MODULE = 'MODULE',
 }
 
+// 刷机选项类
+export class FlashOptionsDto {
+  @IsBoolean()
+  @Transform(({ value, obj }) => obj.enable_flash || value)
+  enableFlash: boolean;
+
+  @IsString()
+  @Transform(({ value, obj }) => obj.image_url || value)
+  imageUrl: string;
+
+  @IsOptional()
+  @IsString()
+  @Transform(({ value, obj }) => obj.hm_test_branch || value)
+  hmTestBranch?: string;
+}
+
 export class RunTaskDto {
+  // camelCase格式（后端使用）
   @IsString()
   deviceId: string;
 
@@ -34,18 +53,82 @@ export class RunTaskDto {
   @IsString({ each: true })
   testCases: string[];
 
-  @IsEnum(TestType)
-  testType: TestType;
+  @IsString()
+  testType: string;
 
   @IsBoolean()
   isRemote: boolean;
 
   @IsOptional()
-  flashOptions?: {
-    enableFlash: boolean;
-    imageUrl: string;
-  };
+  @ValidateNested()
+  @Type(() => FlashOptionsDto)
+  flashOptions?: FlashOptionsDto;
 
   @IsOptional()
   runDuration?: number;
+
+  // snake_case格式（前端发送）
+  @IsString()
+  @IsOptional()
+  device_id?: string;
+
+  @IsString()
+  @IsOptional()
+  device_sn?: string;
+
+  @IsString()
+  @IsOptional()
+  device_ip?: string;
+
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  test_cases?: string[];
+
+  @IsString()
+  @IsOptional()
+  test_type?: string;
+
+  @IsBoolean()
+  @IsOptional()
+  is_remote?: boolean;
+
+  @IsOptional()
+  flash_options?: any;
+
+  @IsOptional()
+  run_duration?: number;
+
+  // 处理字段映射
+  public getDeviceId(): string {
+    return this.deviceId || this.device_id || '';
+  }
+
+  public getDeviceSn(): string {
+    return this.deviceSn || this.device_sn || '';
+  }
+
+  public getDeviceIp(): string {
+    return this.deviceIp || this.device_ip || '';
+  }
+
+  public getTestCases(): string[] {
+    return this.testCases || this.test_cases || [];
+  }
+
+  public getTestType(): string {
+    return this.testType || this.test_type || '';
+  }
+
+  public getIsRemote(): boolean {
+    return this.isRemote || this.is_remote || false;
+  }
+
+  public getFlashOptions(): any {
+    return this.flashOptions || this.flash_options;
+  }
+
+  public getRunDuration(): number {
+    return this.runDuration || this.run_duration || 3600;
+  }
 }

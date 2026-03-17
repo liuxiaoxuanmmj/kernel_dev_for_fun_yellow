@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { CidaService } from './cida.service';
@@ -6,6 +6,7 @@ import { TestType } from 'generated/prisma';
 
 @Injectable()
 export class TestcaseService {
+  private readonly logger = new Logger(TestcaseService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
@@ -61,7 +62,7 @@ export class TestcaseService {
 
   // 获取前缀列表
   async getPrefixes(filter?: string): Promise<{ prefixes: { name: string; suite_count: number; case_count: number }[]; total: number }> {
-    console.log(`开始获取测试用例前缀列表，filter: ${filter || '无'}`);
+    this.logger.log(`开始获取测试用例前缀列表，filter: ${filter || '无'}`);
     
     // 验证filter是否在TestType枚举内
     if (filter && !Object.values(TestType).includes(filter as TestType)) {
@@ -70,18 +71,18 @@ export class TestcaseService {
     
     // 构建查询条件
     const sql_where = filter ? { testType: filter as TestType } : {};
-    console.log(`查询条件: ${JSON.stringify(sql_where)}`);
+    this.logger.log(`查询条件: ${JSON.stringify(sql_where)}`);
     
     // 从测试用例中提取 suiteName 字段
-    console.log('正在查询测试用例的 suiteName 字段...');
+    this.logger.log('正在查询测试用例的 suiteName 字段...');
     const testcases = await this.prisma.testCase.findMany({
       select: { suiteName: true },
       where: sql_where,
     });
-    console.log(`查询到 ${testcases.length} 条测试用例记录`);
+    this.logger.log(`查询到 ${testcases.length} 条测试用例记录`);
 
     // 提取唯一的前缀
-    console.log('正在提取唯一的前缀...');
+    this.logger.log('正在提取唯一的前缀...');
     const prefixSet = new Set<string>();
     const prefixSuiteMap = new Map<string, Set<string>>();
     
@@ -113,7 +114,7 @@ export class TestcaseService {
       };
     });
     
-    console.log(`成功提取 ${prefixes.length} 个唯一前缀: ${prefixes.map(p => p.name).join(', ')}`);
+    this.logger.log(`成功提取 ${prefixes.length} 个唯一前缀: ${prefixes.map(p => p.name).join(', ')}`);
     
     return {
       prefixes,
@@ -178,18 +179,18 @@ export class TestcaseService {
     updated_count: number;
   }> {
     try {
-      console.log('开始从CIDA同步测试用例...');
+      this.logger.log('开始从CIDA同步测试用例...');
       
       // 从CIDA获取测试用例数据（包含套件关联）
-      console.log('正在从CIDA获取测试用例数据...');
+      this.logger.log('正在从CIDA获取测试用例数据...');
       const cidaTestcasesData = await this.cidaService.getTestCaseInfo();
-      console.log(`成功获取到 ${cidaTestcasesData.length} 条测试用例数据`);
+      this.logger.log(`成功获取到 ${cidaTestcasesData.length} 条测试用例数据`);
 
       // 字段映射和关联逻辑
       const cidaTestcases: any[] = [];
       
       // 处理用例
-      console.log('正在处理测试用例数据...');
+      this.logger.log('正在处理测试用例数据...');
       cidaTestcasesData.forEach((resource) => {
         // 字段映射
         const testcase = {
@@ -210,7 +211,7 @@ export class TestcaseService {
         
         cidaTestcases.push(testcase);
       });
-      console.log(`处理完成 ${cidaTestcases.length} 条测试用例`);
+      this.logger.log(`处理完成 ${cidaTestcases.length} 条测试用例`);
 
       // 第四步：同步到本地数据库
       let createdCount = 0;
@@ -221,13 +222,13 @@ export class TestcaseService {
         const caseKeys = cidaTestcases.map(tc => `${tc.name}-${tc.suite.name}`);
         
         // 查询本地已存在的用例（分批查询，每批1000个）
-        console.log('正在查询本地已存在的测试用例...');
+        this.logger.log('正在查询本地已存在的测试用例...');
         const batchSize = 1000;
         const existingCases: { name: string; suiteName: string }[] = [];
         
         for (let i = 0; i < cidaTestcases.length; i += batchSize) {
           const batch = cidaTestcases.slice(i, i + batchSize);
-          console.log(`查询第 ${Math.floor(i/batchSize) + 1} 批测试用例，共 ${batch.length} 个`);
+          this.logger.log(`查询第 ${Math.floor(i/batchSize) + 1} 批测试用例，共 ${batch.length} 个`);
           
           const batchResults = await this.prisma.testCase.findMany({
             where: {
@@ -245,7 +246,7 @@ export class TestcaseService {
           existingCases.push(...batchResults);
         }
         
-        console.log(`查询到 ${existingCases.length} 条已存在的测试用例`);
+        this.logger.log(`查询到 ${existingCases.length} 条已存在的测试用例`);
         
         // 构建已存在用例的键映射
         const existingCaseMap = new Map<string, boolean>();
@@ -257,7 +258,7 @@ export class TestcaseService {
         const casesToCreate: any[] = [];
         const casesToUpdate: any[] = [];
         
-        console.log('正在分离需要创建和更新的测试用例...');
+        this.logger.log('正在分离需要创建和更新的测试用例...');
         cidaTestcases.forEach(testcase => {
           const key = `${testcase.name}-${testcase.suite.name}`;
           if (existingCaseMap.has(key)) {
@@ -293,16 +294,16 @@ export class TestcaseService {
             });
           }
         });
-        console.log(`需要创建 ${casesToCreate.length} 条测试用例，需要更新 ${casesToUpdate.length} 条测试用例`);
+        this.logger.log(`需要创建 ${casesToCreate.length} 条测试用例，需要更新 ${casesToUpdate.length} 条测试用例`);
         
         // 批量创建
         if (casesToCreate.length > 0) {
-          console.log(`正在批量创建 ${casesToCreate.length} 条测试用例...`);
+          this.logger.log(`正在批量创建 ${casesToCreate.length} 条测试用例...`);
           // 分批创建，每批50条
           const createBatchSize = 50;
           for (let i = 0; i < casesToCreate.length; i += createBatchSize) {
             const batch = casesToCreate.slice(i, i + createBatchSize);
-            console.log(`创建第 ${Math.floor(i/createBatchSize) + 1} 批测试用例，共 ${batch.length} 条`);
+            this.logger.log(`创建第 ${Math.floor(i/createBatchSize) + 1} 批测试用例，共 ${batch.length} 条`);
             await Promise.all(
               batch.map(async (case_) => {
                 try {
@@ -320,17 +321,17 @@ export class TestcaseService {
             );
           }
           createdCount = casesToCreate.length;
-          console.log(`成功创建 ${createdCount} 条测试用例`);
+          this.logger.log(`成功创建 ${createdCount} 条测试用例`);
         }
         
         // 批量更新
         if (casesToUpdate.length > 0) {
-          console.log(`正在批量更新 ${casesToUpdate.length} 条测试用例...`);
+          this.logger.log(`正在批量更新 ${casesToUpdate.length} 条测试用例...`);
           // 分批更新，每批50条
           const updateBatchSize = 50;
           for (let i = 0; i < casesToUpdate.length; i += updateBatchSize) {
             const batch = casesToUpdate.slice(i, i + updateBatchSize);
-            console.log(`更新第 ${Math.floor(i/updateBatchSize) + 1} 批测试用例，共 ${batch.length} 条`);
+            this.logger.log(`更新第 ${Math.floor(i/updateBatchSize) + 1} 批测试用例，共 ${batch.length} 条`);
             await Promise.all(
               batch.map(case_ => 
                 this.prisma.testCase.update({
@@ -346,14 +347,14 @@ export class TestcaseService {
             );
           }
           updatedCount = casesToUpdate.length;
-          console.log(`成功更新 ${updatedCount} 条测试用例`);
+          this.logger.log(`成功更新 ${updatedCount} 条测试用例`);
         }
       } else {
-        console.log('没有需要同步的测试用例');
+        this.logger.log('没有需要同步的测试用例');
       }
       
       const syncedCount = createdCount + updatedCount;
-      console.log(`CIDA同步完成，共同步 ${syncedCount} 条测试用例，其中新增 ${createdCount} 条，更新 ${updatedCount} 条`);
+      this.logger.log(`CIDA同步完成，共同步 ${syncedCount} 条测试用例，其中新增 ${createdCount} 条，更新 ${updatedCount} 条`);
       
       return {
         success: true,
