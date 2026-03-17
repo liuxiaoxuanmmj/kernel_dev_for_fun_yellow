@@ -155,12 +155,12 @@ function MainLayout() {
           label: '用户管理',
         },
         {
-          key: 'xmteam',
-          label: 'XM团队管理',
-        },
-        {
           key: 'group',
           label: '责任组管理',
+        },
+        {
+          key: 'xmteam',
+          label: '团队管理',
         },
       ],
     },
