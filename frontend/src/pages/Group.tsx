@@ -92,7 +92,7 @@ function GroupPage() {
       setGroups(response.data)
       setPagination(prev => ({ ...prev, total: response.total }))
     } catch (error) {
-      message.error('获取责任组列表失败')
+      message.error('获取PL组列表失败')
     } finally {
       setLoading(false)
     }
@@ -403,7 +403,7 @@ function GroupPage() {
           {canManage(record) && (
             <Popconfirm
               title="确认操作"
-              description="是否将该责任组设置为无效？"
+              description="是否将该PL组设置为无效？"
               onConfirm={() => handleDelete(record.id)}
               okText="确定"
               cancelText="取消"
@@ -448,12 +448,12 @@ function GroupPage() {
         <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
         <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
       </svg>
-      <h3 className="empty-state-title">暂无责任组数据</h3>
-      <p className="empty-state-description">系统中还没有责任组，点击下方按钮创建第一个责任组</p>
+      <h3 className="empty-state-title">暂无PL组数据</h3>
+      <p className="empty-state-description">系统中还没有PL组，点击下方按钮创建第一个PL组</p>
       {canCreate() && (
         <button className="empty-state-btn" onClick={handleAdd}>
           <PlusOutlined />
-          <span>新增责任组</span>
+          <span>新增PL组</span>
         </button>
       )}
     </div>
@@ -597,12 +597,12 @@ function GroupPage() {
             <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
             <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
           </svg>
-          <h1 className="group-title">责任组管理</h1>
+          <h1 className="group-title">PL组管理</h1>
         </div>
         {canCreate() && (
           <button className="add-group-btn" onClick={handleAdd}>
             <PlusOutlined />
-            <span>新增责任组</span>
+            <span>新增PL组</span>
           </button>
         )}
       </div>
@@ -613,21 +613,21 @@ function GroupPage() {
             <TeamOutlined />
           </div>
           <div className="stat-value">{stats.total}</div>
-          <div className="stat-label">责任组总数</div>
+          <div className="stat-label">PL组总数</div>
         </div>
         <div className="stat-card">
           <div className="stat-icon active">
             <CheckCircleOutlined />
           </div>
           <div className="stat-value">{stats.activeGroups}</div>
-          <div className="stat-label">有效责任组</div>
+          <div className="stat-label">有效PL组</div>
         </div>
         <div className="stat-card">
           <div className="stat-icon inactive">
             <CloseCircleOutlined />
           </div>
           <div className="stat-value">{stats.inactiveGroups}</div>
-          <div className="stat-label">无效责任组</div>
+          <div className="stat-label">无效PL组</div>
         </div>
         <div className="stat-card">
           <div className="stat-icon members">
@@ -678,7 +678,7 @@ function GroupPage() {
 
       <Modal
         className="group-modal"
-        title={editingGroup ? '编辑责任组' : '新增责任组'}
+        title={editingGroup ? '编辑PL组' : '新增PL组'}
         open={modalVisible}
         onCancel={() => setModalVisible(false)}
         footer={null}
@@ -691,11 +691,11 @@ function GroupPage() {
           onFinish={handleSubmit}
         >
           <Form.Item
-            label="责任组名称"
+            label="PL组名称"
             name="name"
-            rules={[{ required: true, message: '请输入责任组名称' }]}
+            rules={[{ required: true, message: '请输入PL组名称' }]}
           >
-            <Input placeholder="请输入责任组名称" maxLength={100} />
+            <Input placeholder="请输入PL组名称" maxLength={100} />
           </Form.Item>
           <Form.Item
             label="所属XM团队"
@@ -770,7 +770,7 @@ function GroupPage() {
 
       <Modal
         className="group-modal"
-        title="责任组详情"
+        title="PL组详情"
         open={viewModalVisible}
         onCancel={() => setViewModalVisible(false)}
         footer={[
@@ -784,7 +784,7 @@ function GroupPage() {
         {viewingGroup && (
           <div className="group-detail">
             <div className="detail-item">
-              <span className="detail-label">责任组名称：</span>
+              <span className="detail-label">PL组名称：</span>
               <span className="detail-value">{viewingGroup.name}</span>
             </div>
             <div className="detail-item">

@@ -156,7 +156,7 @@ function MainLayout() {
         },
         {
           key: 'group',
-          label: '责任组管理',
+          label: 'PL组管理',
         },
         {
           key: 'xmteam',
@@ -174,6 +174,10 @@ function MainLayout() {
       label: '项目管理',
       children: [
         {
+          key: 'branches',
+          label: '分支管理',
+        },
+        {
           key: 'projects',
           label: '项目列表',
         },
@@ -182,18 +186,6 @@ function MainLayout() {
           label: '标签列表',
         },
       ],
-    },
-    {
-      key: 'branches',
-      icon: (
-        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <line x1="6" y1="3" x2="6" y2="15"/>
-          <circle cx="18" cy="6" r="3"/>
-          <circle cx="6" cy="18" r="3"/>
-          <path d="M18 9a9 9 0 0 1-9 9"/>
-        </svg>
-      ),
-      label: '分支管理',
     },
     {
       key: 'review-management',
