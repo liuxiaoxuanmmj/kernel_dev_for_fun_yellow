@@ -1142,7 +1142,7 @@ export class ForwarderService {
       const transformedConfig= { ...cidaConfig };
       
       // 替换device_sn和device_ip到deploy里面第一个节点的localdevice
-      if (!isRemote && transformedConfig.deploy && transformedConfig.deploy.length > 0) {
+      if (transformedConfig.deploy && transformedConfig.deploy.length > 0) {
         const localDevice = transformedConfig.deploy[0].localdevice || {};
         localDevice.sn = device_sn;
         localDevice.ip = device_ip;
@@ -1154,11 +1154,28 @@ export class ForwarderService {
       }
 
       if (isRemote) {
-        transformedConfig.deploy[0].update_image = enable_flash ? 'y' : 'n';
-        if (enable_flash) {
+        // 处理刷机选项
+        if (transformedConfig.deploy && transformedConfig.deploy.length > 0) {
+          transformedConfig.deploy[0].update_image = enable_flash ? 'y' : 'n';
+        }
+        
+        // 处理镜像URL
+        if (enable_flash && transformedConfig.build && transformedConfig.build.length > 0) {
+          if (!transformedConfig.build[0].channel) {
+            transformedConfig.build[0].channel = {};
+          }
           transformedConfig.build[0].channel.shared_url = image_url;
         }
-        transformedConfig.test.coderepo.branch = hm_test_branch;
+        
+        // 处理分支选项
+        if (hm_test_branch) {
+          if (transformedConfig.test && !transformedConfig.test.coderepo) {
+            transformedConfig.test.coderepo = {};
+          }
+          if (transformedConfig.test && transformedConfig.test.coderepo) {
+            transformedConfig.test.coderepo.branch = hm_test_branch;
+          }
+        }
       }
 
       

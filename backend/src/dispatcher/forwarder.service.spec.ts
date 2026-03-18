@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ForwarderService } from './forwarder.service';
 import { RedisService } from '../redis/redis.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 // Mock RedisService
 class MockRedisService {
@@ -11,12 +12,20 @@ class MockRedisService {
       sadd: jest.fn().mockResolvedValue(1),
       srem: jest.fn().mockResolvedValue(1),
       del: jest.fn().mockResolvedValue(1),
-      smembers: jest.fn(),
+      smembers: jest.fn().mockResolvedValue([]),
       lpush: jest.fn().mockResolvedValue(1),
       ltrim: jest.fn().mockResolvedValue('OK'),
-      lrange: jest.fn(),
+      lrange: jest.fn().mockResolvedValue([]),
     };
   }
+}
+
+// Mock PrismaService
+class MockPrismaService {
+  taskStatus = {
+    findUnique: jest.fn(),
+    update: jest.fn(),
+  };
 }
 
 describe('ForwarderService', () => {
@@ -30,6 +39,10 @@ describe('ForwarderService', () => {
         {
           provide: RedisService,
           useClass: MockRedisService,
+        },
+        {
+          provide: PrismaService,
+          useClass: MockPrismaService,
         },
       ],
     }).compile();
