@@ -106,23 +106,25 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
 
   // 提交自定义任务
   async submitCustomTask(taskData: any): Promise<any> {
-    // 选择合适的转发器
-    const forwarder = await this.forwarderService.selectForwarder(taskData);
-    if (!forwarder) {
-      return { success: false, message: 'No available forwarder found' };
+    const isRemote = taskData.getIsRemote?.() || taskData.isRemote || taskData.is_remote || false;
+    
+    let forwarder: any = null;
+    
+    if (isRemote) {
+      forwarder = await this.forwarderService.selectForwarder(taskData);
+      if (!forwarder) {
+        return { success: false, message: 'No available forwarder found' };
+      }
     }
 
-    // 生成任务ID
     const taskId = `task_${Date.now()}`;
 
-    // 标记设备忙碌
     await this.deviceStatusService.markDeviceBusy(
       taskData.getDeviceIp?.() || taskData.deviceIp || taskData.device_ip,
       taskData.getDeviceSn?.() || taskData.deviceSn || taskData.device_sn,
       taskId,
     );
 
-    // 构建任务
     const task = {
       taskId,
       device_id: taskData.getDeviceId?.() || taskData.deviceId || taskData.device_id,
@@ -130,7 +132,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       device_ip: taskData.getDeviceIp?.() || taskData.deviceIp || taskData.device_ip,
       test_cases: taskData.getTestCases?.() || taskData.testCases || taskData.test_cases,
       test_type: taskData.getTestType?.() || taskData.testType || taskData.test_type,
-      is_remote: taskData.getIsRemote?.() || taskData.isRemote || taskData.is_remote,
+      is_remote: isRemote,
       ...((taskData.getFlashOptions?.() || taskData.flashOptions || taskData.flash_options) && {
         enable_flash: (taskData.getFlashOptions?.()?.enableFlash || taskData.flashOptions?.enableFlash || taskData.flash_options?.enable_flash),
         image_url: (taskData.getFlashOptions?.()?.imageUrl || taskData.flashOptions?.imageUrl || taskData.flash_options?.image_url),
@@ -139,7 +141,6 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       run_duration: taskData.getRunDuration?.() || taskData.runDuration || taskData.run_duration,
     };
 
-    // 保存任务状态
     await this.taskStatusService.create({
       taskId,
       status: 'PENDING',
@@ -148,33 +149,33 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       deviceId: taskData.getDeviceId?.() || taskData.deviceId || taskData.device_id,
       deviceSn: taskData.getDeviceSn?.() || taskData.deviceSn || taskData.device_sn,
       deviceIp: taskData.getDeviceIp?.() || taskData.deviceIp || taskData.device_ip,
-      isLocal: !(taskData.getIsRemote?.() || taskData.isRemote || taskData.is_remote),
+      isLocal: !isRemote,
       submittedAt: new Date(),
       progress: 0,
       currentTest: null,
     });
 
-    // 提交任务到转发器
-    const result = await this.forwarderService.submitTask(
-      forwarder.forwarder_id,
-      task,
-    );
+    let result: any;
+    
+    if (isRemote && forwarder) {
+      result = await this.forwarderService.submitTask(
+        forwarder.forwarder_id,
+        task,
+      );
+    } else {
+      result = await this.submitLocalTask(task);
+    }
 
     if (result.success) {
-      // 更新任务状态为运行中
       await this.taskStatusService.update(taskId, {
         status: 'RUNNING',
-        forwarder: forwarder.forwarder_id,
+        ...(forwarder && { forwarder: forwarder.forwarder_id }),
       });
       
-      // 启动任务超时监控
       this.monitorTaskTimeout(taskId, taskData.getRunDuration?.() || taskData.runDuration || taskData.run_duration || 3600);
       
-      // 启动轮询任务状态
       this.startPolling(taskId);
       
-      // 对于 CIDA 测试类型，我们需要等待 supertest 平台返回 supertestTaskId
-      // 然后再构建日志链接
       const testType = taskData.getTestType?.() || taskData.testType || taskData.test_type;
       if (testType === 'CIDA') {
         this.logger.log(`CIDA task created, waiting for supertestTaskId from supertest platform`);
@@ -186,6 +187,119 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       message: result.message,
       task_id: taskId,
     };
+  }
+
+  private async submitLocalTask(task: any): Promise<any> {
+    this.logger.log('=== Starting local task submission ===');
+    this.logger.log('Task details:', JSON.stringify(task, null, 2));
+    
+    if (task.test_type === 'CIDA') {
+      return this.processLocalCidaTask(task);
+    }
+    
+    const result = {
+      success: true,
+      message: 'Local task submitted successfully',
+      taskId: task.taskId,
+    };
+    
+    this.logger.log('Local task submission completed');
+    this.logger.log('Result:', JSON.stringify(result, null, 2));
+    this.logger.log('=== Local task submission finished ===');
+    
+    return result;
+  }
+
+  private async processLocalCidaTask(task: any): Promise<any> {
+    this.logger.log('Processing local CIDA test task');
+    
+    const { device_sn, device_ip, test_cases, enable_flash, image_url, hm_test_branch } = task;
+    this.logger.log('Task parameters:');
+    this.logger.log('  device_sn:', device_sn);
+    this.logger.log('  device_ip:', device_ip);
+    this.logger.log('  test_cases:', test_cases);
+    
+    this.logger.log('Reading CIDA config file for local task');
+    let cidaConfig = await this.forwarderService.readCidaConfig(false);
+    
+    const testPort = 48515;
+    this.logger.log('Using default local supertest port:', testPort);
+    
+    cidaConfig = { ...cidaConfig, port: testPort };
+    cidaConfig = this.forwarderService.changeCidaConfig(cidaConfig, false, device_sn, device_ip, test_cases, enable_flash, image_url, hm_test_branch);
+    this.logger.log('Updated config:', JSON.stringify(cidaConfig, null, 2));
+    
+    this.logger.log('Building supertest URL for local task');
+    const supertestHost = process.env.SUPERTEST_HOST || device_ip;
+    this.logger.log('Supertest host:', supertestHost);
+    const supertestPort = process.env.SUPERTEST_PORT || 9999;
+    this.logger.log('Using port from config:', supertestPort);
+    const supertestUrl = `http://${supertestHost}:${supertestPort}/api/controller/send`;
+    this.logger.log('Supertest URL:', supertestUrl);
+    
+    this.logger.log('Sending request to supertest');
+    const supertestResponse = await this.forwarderService.sendRequestToSupertest(supertestUrl, cidaConfig);
+    if (!supertestResponse) {
+      return {
+        success: false,
+        message: 'Failed to submit task to supertest',
+        taskId: task.taskId,
+        status: 'failed'
+      };
+    }
+    
+    let supertestTaskId: string | null = null;
+    if (supertestResponse.data.msg) {
+      this.logger.log('Supertest response msg:', supertestResponse.data.msg);
+      
+      const taskIdMatch = supertestResponse.data.msg;
+      if (taskIdMatch) {
+        supertestTaskId = String(taskIdMatch);
+        this.logger.log('Extracted supertest task_id:', supertestTaskId);
+        
+        try {
+          const taskStatus = await this.taskStatusService.findOne(task.taskId);
+          if (taskStatus) {
+            let logLink: string | undefined;
+            if (taskStatus.test_type === 'CIDA') {
+              const logHost = process.env.SUPERTEST_LOG_HOST || '10.30.221.182';
+              logLink = `http://${logHost}/robot/${supertestTaskId}/0/log`;
+              this.logger.log('Built CIDA log URL:', logLink);
+            }
+            
+            await this.taskStatusService.update(task.taskId, {
+              supertestTaskId: supertestTaskId,
+              ...(logLink && { logLink }),
+            });
+            this.logger.log('Saved supertest task_id and log link to database');
+          } else {
+            this.logger.warn('Task not found when saving supertest task_id');
+          }
+        } catch (error) {
+          this.logger.error('Failed to save supertest task_id and log link to database:', error);
+        }
+      } else {
+        this.logger.log('No task_id found in supertest response msg');
+      }
+    }
+    
+    const taskStatus = supertestResponse.success ? 'submitted' : 'failed';
+    this.logger.log('Task status set to:', taskStatus);
+    
+    const result = {
+      success: true,
+      message: 'Local CIDA task submitted successfully',
+      taskId: task.taskId,
+      status: taskStatus,
+      supertestTaskId,
+      supertestResponse: supertestResponse.data
+    };
+    
+    this.logger.log('Local CIDA task submission completed successfully');
+    this.logger.log('Result:', JSON.stringify(result, null, 2));
+    this.logger.log('=== Local task submission finished ===');
+    
+    return result;
   }
 
   // 监控任务超时

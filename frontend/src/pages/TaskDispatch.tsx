@@ -264,6 +264,12 @@ const TaskDispatchPage = () => {
       }
 
       const result = await tasksService.submitTask(taskData)
+      
+      if (result.success === false) {
+        message.error(result.message || '任务提交失败')
+        return
+      }
+      
       message.success('任务提交成功')
       navigate(`/task-detail/${result.task_id}`)
     } catch (err) {
