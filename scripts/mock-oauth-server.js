@@ -116,11 +116,12 @@ app.post('/userinfo', (req, res) => {
     return res.status(401).json({ error: 'invalid_token', error_description: 'Access token expired' });
   }
 
-  // 返回用户信息
+  // 返回用户信息 - 管理员权限
   const userInfo = {
-    employeeNumber: 'EMP001',
-    displayNameCn: 'Mock_测试用户',
-    email: 'mock-user@example.com'
+    employeeNumber: 'MOCK_ADMIN_001',
+    displayNameCn: 'Mock_管理员',
+    email: 'mock-admin@example.com',
+    role: 'ADMINISTRATOR'
   };
 
   console.log('Userinfo response (POST):', userInfo);

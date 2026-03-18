@@ -83,7 +83,7 @@ async function main() {
     }
   };
   
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 1000; i++) {
     const role = roles[i % roles.length];
     const userId = generateUserId(i);
     const email = `user${i + 1}@example.com`;
@@ -198,21 +198,24 @@ async function main() {
   console.log('   密码: test123456');
   console.log('   角色: DEVELOPER');
   
-  // 2.3 生成3个XM团队
+  // 2.3 生成10个XM团队
   const xmTeams: any[] = [];
-  const teamNames = ['重明集验团队', '鸿蒙终端团队', '解决方案团队'];
+  const teamNames = [
+    '重明集验团队', '鸿蒙终端团队', '解决方案团队', '性能优化团队', '安全架构团队',
+    '网络通信团队', '存储系统团队', '驱动开发团队', '测试验证团队', '质量保障团队'
+  ];
   
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 10; i++) {
     const xmTeam = await prisma.xMTeam.upsert({
       where: { name: teamNames[i] },
       update: {
-        xmId: xmUsers[i].email,
+        xmId: xmUsers[i % xmUsers.length].email,
         active: true,
         description: `${teamNames[i]}的描述信息`,
       },
       create: {
         name: teamNames[i],
-        xmId: xmUsers[i].email,
+        xmId: xmUsers[i % xmUsers.length].email,
         active: true,
         description: `${teamNames[i]}的描述信息`,
       },
@@ -221,7 +224,6 @@ async function main() {
   }
   
   console.log(`✓ 已生成 ${xmTeams.length} 个XM团队`);
-  console.log(`✓ 其中3个XM用户已分配为团队XM，2个XM用户未分配`);
 
   // 2.5 生成12个PL用户
   console.log('📝 生成PL用户数据...');
@@ -286,49 +288,79 @@ async function main() {
   
   console.log(`✓ 已生成 ${seUsers.length} 个SE角色用户`);
   
-  // 2.7 生成9个责任组（每个XM团队下3个）
+  // 2.7 生成责任组（每个XM团队下至少3个责任组，确保所有XMTeam都有Group）
   console.log('📝 生成责任组数据...');
   const groups: any[] = [];
-  const groupConfigs = [
-    // 北京XM团队的责任组
-    { name: '北京性能组', xmteamIndex: 0, plIndex: 0, seIndex: 0, description: '北京XM团队性能优化责任组' },
-    { name: '北京维护组', xmteamIndex: 0, plIndex: 1, seIndex: 1, description: '北京XM团队维护责任组' },
-    { name: '北京架构组', xmteamIndex: 0, plIndex: 2, seIndex: 2, description: '北京XM团队架构责任组' },
-    // 上海XM团队的责任组
-    { name: '上海安全组', xmteamIndex: 1, plIndex: 3, seIndex: 3, description: '上海XM团队安全责任组' },
-    { name: '上海网络组', xmteamIndex: 1, plIndex: 4, seIndex: 4, description: '上海XM团队网络责任组' },
-    { name: '上海存储组', xmteamIndex: 1, plIndex: 5, seIndex: 5, description: '上海XM团队存储责任组' },
-    // 深圳XM团队的责任组
-    { name: '深圳性能组', xmteamIndex: 2, plIndex: 6, seIndex: 6, description: '深圳XM团队性能优化责任组' },
-    { name: '深圳架构组', xmteamIndex: 2, plIndex: 7, seIndex: 7, description: '深圳XM团队架构责任组' },
-    { name: '深圳网络组', xmteamIndex: 2, plIndex: 8, seIndex: 8, description: '深圳XM团队网络责任组' },
+  
+  const groupNamesPerTeam = [
+    ['性能优化组', '维护保障组', '架构设计组'],
+    ['安全审计组', '网络通信组', '存储系统组'],
+    ['驱动开发组', '测试验证组', '质量保障组'],
+    ['内核开发组', '系统优化组', '兼容性测试组'],
+    ['功耗优化组', '内存管理组', '文件系统组'],
+    ['虚拟化组', '容器化组', '分布式系统组'],
+    ['物联网组', '嵌入式组', '实时系统组'],
+    ['代码评审组', '持续集成组', '发布管理组'],
+    ['用户体验组', '性能监控组', '自动化测试组'],
+    ['安全合规组', '数据保护组', '隐私计算组'],
   ];
   
-  for (const config of groupConfigs) {
-    const group = await prisma.group.upsert({
-      where: { name: config.name },
-      update: {
-        plId: plUsers[config.plIndex].email,
-        seId: seUsers[config.seIndex].email,
-        xmteamId: xmTeams[config.xmteamIndex].id,
-        active: true,
-        description: config.description,
-      },
-      create: {
-        name: config.name,
-        plId: plUsers[config.plIndex].email,
-        seId: seUsers[config.seIndex].email,
-        xmteamId: xmTeams[config.xmteamIndex].id,
-        active: true,
-        description: config.description,
-      },
-    });
-    groups.push(group);
+  for (let teamIndex = 0; teamIndex < xmTeams.length; teamIndex++) {
+    const teamGroupNames = groupNamesPerTeam[teamIndex];
+    const teamName = teamNames[teamIndex];
+    
+    for (let groupIndex = 0; groupIndex < teamGroupNames.length; groupIndex++) {
+      const groupName = `${teamName}-${teamGroupNames[groupIndex]}`;
+      const plIndex = (teamIndex * 3 + groupIndex) % plUsers.length;
+      const seIndex = (teamIndex * 3 + groupIndex) % seUsers.length;
+      
+      const group = await prisma.group.upsert({
+        where: { name: groupName },
+        update: {
+          plId: plUsers[plIndex].email,
+          seId: seUsers[seIndex].email,
+          xmteamId: xmTeams[teamIndex].id,
+          active: true,
+          description: `${teamName}下的${teamGroupNames[groupIndex]}`,
+        },
+        create: {
+          name: groupName,
+          plId: plUsers[plIndex].email,
+          seId: seUsers[seIndex].email,
+          xmteamId: xmTeams[teamIndex].id,
+          active: true,
+          description: `${teamName}下的${teamGroupNames[groupIndex]}`,
+        },
+      });
+      groups.push(group);
+    }
   }
   
   console.log(`✓ 已生成 ${groups.length} 个责任组`);
-  console.log(`✓ 其中9个PL用户已分配为责任组PL，3个PL用户未分配`);
-  console.log(`✓ 其中9个SE用户已分配为责任组SE，3个SE用户未分配`);
+  console.log(`✓ 每个XM团队都有对应的责任组`);
+
+  // 2.8 将所有用户分配到责任组中
+  console.log('📝 将用户分配到责任组...');
+  
+  const allUsers = await prisma.user.findMany();
+  const allGroups = await prisma.group.findMany();
+  
+  for (let i = 0; i < allUsers.length; i++) {
+    const user = allUsers[i];
+    const groupIndex = i % allGroups.length;
+    const targetGroup = allGroups[groupIndex];
+    
+    await prisma.group.update({
+      where: { id: targetGroup.id },
+      data: {
+        members: {
+          connect: { email: user.email }
+        }
+      }
+    });
+  }
+  
+  console.log(`✓ 已将 ${allUsers.length} 个用户分配到责任组中`);
 
   // 3. 创建项目数据 (50条)
   console.log('📝 生成项目数据...');
@@ -460,7 +492,7 @@ async function main() {
   const startDate = new Date();
   startDate.setDate(endDate.getDate() - 10);
   
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 2000; i++) {
     const project = projects[i % projects.length];
     const user = users[i % users.length];
     const arNumbers = [`AR${String(i + 1).padStart(6, '0')}`];
@@ -557,169 +589,137 @@ async function main() {
   }
   console.log(`✓ 已生成 ${mrRecords.length} 条MR记录数据`);
 
-  // 8. 创建评审结果数据 (每个MR 2-5条评审结果，每个MR在不同分支上)
+  // 8. 创建评审结果数据 (每个MR 1条评审结果)
   console.log('📝 生成评审结果数据...');
   const reviewRecords: ReviewRecord[] = [];
   const reviewStatuses = Object.values(ReviewStatus);
   
   for (const mrRecord of mrRecords) {
-    const resultCount = Math.floor(Math.random() * 4) + 2; // 2-5条评审结果
-    // 为每个MR随机选择不同的分支，确保唯一约束
-    const shuffledBranches = [...branches].sort(() => 0.5 - Math.random());
-    const selectedBranches = shuffledBranches.slice(0, resultCount);
+    const reviewer = users[Math.floor(Math.random() * users.length)];
+    const branch = branches[Math.floor(Math.random() * branches.length)];
+    const status = reviewStatuses[Math.floor(Math.random() * reviewStatuses.length)];
     
-    for (let i = 0; i < resultCount; i++) {
-      const reviewer = users[Math.floor(Math.random() * users.length)];
-      const branch = selectedBranches[i];
-      const status = reviewStatuses[Math.floor(Math.random() * reviewStatuses.length)];
-      
-      // 先检查是否已存在该MR在该分支的评审结果
-      const existing = await prisma.reviewRecord.findFirst({
-        where: {
-          mrRecordId: mrRecord.id,
-          branchId: branch.id,
-        },
-      });
-      
-      if (existing) {
-        reviewRecords.push(existing);
-        continue;
-      }
-      
-      const reviewRecord = await prisma.reviewRecord.create({
-        data: {
-          mrRecordId: mrRecord.id,
-          branchId: branch.id,
-          reviewerId: Math.random() > 0.3 ? reviewer.email : undefined, // User主键已改为email，使用email关联
-          status: status,
-          reviewTime: status !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
-          content: `评审意见${i + 1}：代码质量良好，建议优化部分性能问题`,
-        },
-      });
-      reviewRecords.push(reviewRecord);
-    }}
+    const reviewRecord = await prisma.reviewRecord.create({
+      data: {
+        mrRecordId: mrRecord.id,
+        branchId: branch.id,
+        reviewerId: Math.random() > 0.3 ? reviewer.email : undefined,
+        status: status,
+        reviewTime: status !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
+        content: `评审意见：代码质量良好，建议优化部分性能问题`,
+      },
+    });
+    reviewRecords.push(reviewRecord);
+  }
   console.log(`✓ 已生成 ${reviewRecords.length} 条评审结果数据`);
 
-  // 9. 创建审批记录数据 (每个MR 1-3条审批记录)
+  // 9. 创建审批记录数据 (每个MR 1条审批记录)
   console.log('📝 生成审批记录数据...');
   const approvalRecords: ApprovalRecord[] = [];
   const approvalStatuses = Object.values(ApprovalStatus);
   let approvalIdCounter = 1;
   
   for (const mrRecord of mrRecords) {
-    const approvalCount = Math.floor(Math.random() * 3) + 1; // 1-3条审批记录
+    const approver = users[Math.floor(Math.random() * users.length)];
+    const status = approvalStatuses[Math.floor(Math.random() * approvalStatuses.length)];
+    const reviewRecord = reviewRecords[Math.floor(Math.random() * reviewRecords.length)];
     
-    for (let i = 0; i < approvalCount; i++) {
-      const approver = users[Math.floor(Math.random() * users.length)];
-      const status = approvalStatuses[Math.floor(Math.random() * approvalStatuses.length)];
-      const reviewRecord = reviewRecords[Math.floor(Math.random() * reviewRecords.length)];
-      
-      const approvalRecord = await prisma.approvalRecord.upsert({
-        where: { id: approvalIdCounter },
-        update: {},
-        create: {
-          mrRecordId: mrRecord.id,
-          reviewRecordId: Math.random() > 0.5 ? reviewRecord.id : undefined,
-          approverId: approver.email, // User主键已改为email，使用email关联
-          status: status,
-          comments: `审批意见${i + 1}：同意合并`,
-        },
-      });
-      approvalRecords.push(approvalRecord);
-      approvalIdCounter++;
-    }
+    const approvalRecord = await prisma.approvalRecord.upsert({
+      where: { id: approvalIdCounter },
+      update: {},
+      create: {
+        mrRecordId: mrRecord.id,
+        reviewRecordId: Math.random() > 0.5 ? reviewRecord.id : undefined,
+        approverId: approver.email,
+        status: status,
+        comments: `审批意见：同意合并`,
+      },
+    });
+    approvalRecords.push(approvalRecord);
+    approvalIdCounter++;
   }
   console.log(`✓ 已生成 ${approvalRecords.length} 条审批记录数据`);
 
-  // 10. 创建构建任务数据 (每个MR 1-3条构建任务)
+  // 10. 创建构建任务数据 (每10个MR生成1条构建任务，共200条)
   console.log('📝 生成构建任务数据...');
   const buildTasks: BuildTask[] = [];
   const buildStatuses = Object.values(BuildStatus);
   let buildIdCounter = 1;
   
-  for (const mrRecord of mrRecords) {
-    const buildCount = Math.floor(Math.random() * 3) + 1; // 1-3条构建任务
+  for (let i = 0; i < mrRecords.length; i += 10) {
+    const user = users[Math.floor(Math.random() * users.length)];
+    const status = buildStatuses[Math.floor(Math.random() * buildStatuses.length)];
+    const buildType = generateRandomEnum<BranchType>(BranchType);
+    const mrRecord = mrRecords[i];
     
-    for (let i = 0; i < buildCount; i++) {
-      const user = users[Math.floor(Math.random() * users.length)];
-      const status = buildStatuses[Math.floor(Math.random() * buildStatuses.length)];
-      const buildType = generateRandomEnum<BranchType>(BranchType);
-      
-      const buildTask = await prisma.buildTask.upsert({
-        where: { id: buildIdCounter },
-        update: {},
-        create: {
-          mrRecordId: mrRecord.id,
-          buildType: buildType,
-          status: status,
-          buildUrl: status === BuildStatus.SUCCESS ? `https://build.example.com/build/${generateRandomString(10)}` : undefined,
-          createdBy: user.email, // User主键已改为email，使用email关联
-        },
-      });
-      buildTasks.push(buildTask);
-      buildIdCounter++;
-    }
+    const buildTask = await prisma.buildTask.upsert({
+      where: { id: buildIdCounter },
+      update: {},
+      create: {
+        mrRecordId: mrRecord.id,
+        buildType: buildType,
+        status: status,
+        buildUrl: status === BuildStatus.SUCCESS ? `https://build.example.com/build/${generateRandomString(10)}` : undefined,
+        createdBy: user.email,
+      },
+    });
+    buildTasks.push(buildTask);
+    buildIdCounter++;
   }
   console.log(`✓ 已生成 ${buildTasks.length} 条构建任务数据`);
 
-  // 11. 创建测试结果数据 (每个MR 1-3条测试结果)
+  // 11. 创建测试结果数据 (每10个MR生成1条测试结果，共200条)
   console.log('📝 生成测试结果数据...');
   const testResults: TestResult[] = [];
   const testStatuses = Object.values(TestStatus);
   let testIdCounter = 1;
   
-  for (const mrRecord of mrRecords) {
-    const testCount = Math.floor(Math.random() * 3) + 1; // 1-3条测试结果
+  for (let i = 0; i < mrRecords.length; i += 10) {
+    const user = users[Math.floor(Math.random() * users.length)];
+    const status = testStatuses[Math.floor(Math.random() * testStatuses.length)];
+    const testType = generateRandomEnum<BranchType>(BranchType);
+    const mrRecord = mrRecords[i];
     
-    for (let i = 0; i < testCount; i++) {
-      const user = users[Math.floor(Math.random() * users.length)];
-      const status = testStatuses[Math.floor(Math.random() * testStatuses.length)];
-      const testType = generateRandomEnum<BranchType>(BranchType);
-      
-      const testResult = await prisma.testResult.upsert({
-        where: { id: testIdCounter },
-        update: {},
-        create: {
-          mrRecordId: mrRecord.id,
-          testType: testType,
-          status: status,
-          testUrl: status === TestStatus.PASSED ? `https://test.example.com/test/${generateRandomString(10)}` : undefined,
-          summary: `测试结果摘要${i + 1}：所有测试用例通过`,
-          createdBy: user.email, // User主键已改为email，使用email关联
-        },
-      });
-      testResults.push(testResult);
-      testIdCounter++;
-    }
+    const testResult = await prisma.testResult.upsert({
+      where: { id: testIdCounter },
+      update: {},
+      create: {
+        mrRecordId: mrRecord.id,
+        testType: testType,
+        status: status,
+        testUrl: status === TestStatus.PASSED ? `https://test.example.com/test/${generateRandomString(10)}` : undefined,
+        summary: `测试结果摘要：所有测试用例通过`,
+        createdBy: user.email,
+      },
+    });
+    testResults.push(testResult);
+    testIdCounter++;
   }
   console.log(`✓ 已生成 ${testResults.length} 条测试结果数据`);
 
-  // 12. 创建审计日志数据 (每个用户5-10条审计日志)
+  // 12. 创建审计日志数据 (只生成10条)
   console.log('📝 生成审计日志数据...');
   const auditLogs: AuditLog[] = [];
   const actions = ['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'APPROVE', 'REJECT', 'REVIEW'];
   let auditIdCounter = 1;
   
-  for (const user of users) {
-    const logCount = Math.floor(Math.random() * 6) + 5; // 5-10条审计日志
+  for (let i = 0; i < 10; i++) {
+    const user = users[Math.floor(Math.random() * users.length)];
+    const action = actions[Math.floor(Math.random() * actions.length)];
     
-    for (let i = 0; i < logCount; i++) {
-      const action = actions[Math.floor(Math.random() * actions.length)];
-      
-      const auditLog = await prisma.auditLog.upsert({
-        where: { id: auditIdCounter },
-        update: {},
-        create: {
-          userId: user.email, // User主键已改为email，使用email关联
-          action: action,
-          details: `用户${user.username}执行了${action}操作`,
-          ipAddress: `192.168.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`,
-          userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        },
-      });
-      auditLogs.push(auditLog);
-      auditIdCounter++;
-    }
+    const auditLog = await prisma.auditLog.upsert({
+      where: { id: auditIdCounter },
+      update: {},
+      create: {
+        userId: user.email,
+        action: action,
+        details: `用户${user.username}执行了${action}操作`,
+        ipAddress: `192.168.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`,
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+    });
+    auditLogs.push(auditLog);
+    auditIdCounter++;
   }
   console.log(`✓ 已生成 ${auditLogs.length} 条审计日志数据`);
 
@@ -735,7 +735,8 @@ async function main() {
   console.log(`  - SE用户: ${seUsers.length} 条`);
   console.log(`  - DEVELOPER用户: 1 条`);
   console.log(`  - XM团队: ${xmTeams.length} 条`);
-  console.log(`  - 责任组: ${groups.length} 条`);
+  console.log(`  - 责任组: ${groups.length} 条 (每个XM团队都有对应的责任组)`);
+  console.log(`  - 用户-责任组关联: ${allUsers.length} 条 (所有用户都已分配到责任组)`);
   console.log(`  - 项目: ${projects.length} 条`);
   console.log(`  - 项目成员关系: ${projectMemberCount} 条`);
   console.log(`  - 分支: ${branches.length} 条`);

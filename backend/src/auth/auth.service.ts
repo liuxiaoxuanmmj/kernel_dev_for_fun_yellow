@@ -258,7 +258,7 @@ export class AuthService {
             : null,
           avatar: userInfo.picture || userInfo.avatar,
           department: userInfo.department || userInfo.org,
-          role: 'DEVELOPER',
+          role: userInfo.role || 'DEVELOPER',
           password: null, // OAuth用户初始无密码
         },
       });
@@ -285,6 +285,7 @@ export class AuthService {
             userInfo.name || userInfo.display_name || userInfo.nickname,
           avatar: userInfo.picture || userInfo.avatar,
           department: userInfo.department || userInfo.org,
+          role: userInfo.role || user.role,
         },
       });
       this.logger.log(
