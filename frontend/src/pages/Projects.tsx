@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge, Avatar, Empty } from 'antd'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge, Avatar, Empty, List } from 'antd'
 import { PlusOutlined, EditOutlined, DeleteOutlined, ProjectOutlined, UserOutlined, TeamOutlined, FileTextOutlined, ThunderboltOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, SearchOutlined, ReloadOutlined, ExportOutlined, FilterOutlined, DownOutlined, RightOutlined } from '@ant-design/icons'
 import { projectsService } from '../services/projects.service'
 import { mrService } from '../services/mr.service'
@@ -12,13 +12,12 @@ function ProjectsPage() {
   const [modalVisible, setModalVisible] = useState(false)
   const [editingProject, setEditingProject] = useState<Project | null>(null)
   const [form] = Form.useForm()
-  const [searchText, setSearchText] = useState('')
-  const [filterOwner, setFilterOwner] = useState('')
   const [projectMRs, setProjectMRs] = useState<Record<string, MR[]>>({})
   const [darkMode, setDarkMode] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
   const [expandedType, setExpandedType] = useState<Record<string, string>>({})
+  const [mrPagination, setMrPagination] = useState<Record<string, { current: number, pageSize: number }>>({})
 
   useEffect(() => {
     fetchProjects()
@@ -83,25 +82,31 @@ function ProjectsPage() {
     }
   }
 
-  const filteredProjects = useMemo(() => {
-    let result = projects
-    
-    if (searchText) {
-      result = result.filter(p => 
-        p.name.toLowerCase().includes(searchText.toLowerCase()) ||
-        p.description?.toLowerCase().includes(searchText.toLowerCase())
-      )
+  const fetchProjectMRs = async (projectId: string) => {
+    try {
+      const mrs = await mrService.getMRsByProject(projectId)
+      
+      setProjectMRs(prev => ({
+        ...prev,
+        [projectId]: mrs
+      }))
+      
+      // 更新项目的MR数量
+      setProjects(prev => prev.map(project => {
+        if (project.id === projectId) {
+          return {
+            ...project,
+            mrCount: mrs.length
+          }
+        }
+        return project
+      }))
+    } catch (error) {
+      message.error('获取MR列表失败')
     }
-    
-    if (filterOwner) {
-      result = result.filter(p => 
-        p.owner?.username?.toLowerCase().includes(filterOwner.toLowerCase()) ||
-        p.ownerId?.toLowerCase().includes(filterOwner.toLowerCase())
-      )
-    }
-    
-    return result
-  }, [projects, searchText, filterOwner])
+  }
+
+
 
   const stats = useMemo(() => ({
     total: projects.length,
@@ -159,7 +164,7 @@ function ProjectsPage() {
   const handleExport = () => {
     const csvContent = [
       ['项目名称', '描述', '负责人', 'MR数量', '成员数', '待评审', '创建时间'].join(','),
-      ...filteredProjects.map(p => [
+      ...projects.map(p => [
         p.name,
         p.description || '',
         p.owner?.username || p.ownerId || '',
@@ -231,118 +236,278 @@ function ProjectsPage() {
     )
   }
 
-  const handleExpandClick = (projectId: string, type: string) => {
-    if (expandedRowKeys.includes(projectId) && expandedType[projectId] === type) {
+  const handleExpandClick = async (projectId: string, type: string) => {
+    const isExpanded = expandedRowKeys.includes(projectId) && expandedType[projectId] === type
+    if (isExpanded) {
       setExpandedRowKeys([])
       setExpandedType({})
     } else {
+      // 只有在没有MR数据时才获取
+      if (!projectMRs[projectId] || projectMRs[projectId].length === 0) {
+        await fetchProjectMRs(projectId)
+      }
+      
+      // 初始化分页状态
+      if (!mrPagination[projectId]) {
+        setMrPagination(prev => ({
+          ...prev,
+          [projectId]: { current: 1, pageSize: 10 }
+        }))
+      }
+      
       setExpandedRowKeys([projectId])
       setExpandedType({ [projectId]: type })
     }
   }
 
-  const renderMRList = (mrs: MR[]) => {
+  const renderMRList = (mrs: MR[], projectId: string) => {
     if (mrs.length === 0) {
-      return <Empty description="暂无MR记录" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+      return null
     }
+    
+    const calculateDaysAgo = (createdAt: string) => {
+      const created = new Date(createdAt)
+      const now = new Date()
+      const diffTime = now.getTime() - created.getTime()
+      const days = (diffTime / (1000 * 60 * 60 * 24)).toFixed(1)
+      return days
+    }
+    
+    const sortedMrs = [...mrs].sort((a, b) => {
+      const aDate = new Date(a.createdAt || '').getTime()
+      const bDate = new Date(b.createdAt || '').getTime()
+      return bDate - aDate
+    })
+    
+    const pagination = mrPagination[projectId] || { current: 1, pageSize: 10 }
+    const startIndex = (pagination.current - 1) * pagination.pageSize
+    const endIndex = startIndex + pagination.pageSize
+    const displayMrs = sortedMrs.slice(startIndex, endIndex)
+    
+    const handlePageChange = (page: number, pageSize: number) => {
+      setMrPagination(prev => ({
+        ...prev,
+        [projectId]: { current: page, pageSize }
+      }))
+    }
+    
     return (
-      <div className="expand-content">
-        <div className="expand-list">
-          {mrs.map(mr => (
-            <div key={mr.id} className="expand-item">
-              <div className="expand-item-header">
-                <div className="expand-item-title">
-                  <FileTextOutlined className="expand-item-icon" />
-                  <a href={mr.mrUrl} target="_blank" rel="noopener noreferrer" className="mr-link">
-                    {mr.description || `MR-${mr.id.slice(0, 8)}`}
-                  </a>
-                </div>
-                {getReviewStatusTag(mr.reviewStatus)}
-              </div>
-              <div className="expand-item-meta">
-                <span className="meta-item">
-                  <UserOutlined /> {mr.creator?.username || mr.createdBy}
-                </span>
-                <span className="meta-item">
-                  <ClockCircleOutlined /> {formatDate(mr.createdAt || '')}
-                </span>
-                {mr.arOrDtsNumbers && mr.arOrDtsNumbers.length > 0 && (
-                  <span className="meta-item">
-                    <Tag color="purple">{mr.arOrDtsNumbers.join(', ')}</Tag>
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
+      <div style={{ padding: '16px 0' }}>
+        <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>
+          关联MR明细 ({mrs.length}条)
         </div>
+        <Table
+          dataSource={displayMrs}
+          columns={[
+            {
+              title: 'MR描述',
+              dataIndex: 'description',
+              key: 'description',
+              render: (text: string, record: MR) => (
+                <a href={record.mrUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#1890ff' }}>
+                  {text}
+                </a>
+              )
+            },
+            {
+              title: '单号',
+              dataIndex: 'arOrDtsNumbers',
+              key: 'arOrDtsNumbers',
+              render: (numbers: string[]) => numbers?.join(', ') || ''
+            },
+            {
+              title: '类型',
+              dataIndex: 'mrTypes',
+              key: 'mrTypes',
+              render: (types: string[]) => types?.join(', ') || ''
+            },
+            {
+              title: '状态',
+              dataIndex: 'reviewStatus',
+              key: 'reviewStatus'
+            },
+            {
+              title: '创建人',
+              dataIndex: 'createdBy',
+              key: 'createdBy',
+              render: (createdBy: string, record: MR) => {
+                const creatorName = record.creator?.username || createdBy || '-'
+                return creatorName
+              }
+            },
+            {
+              title: '创建时长',
+              dataIndex: 'createdAt',
+              key: 'createdAt',
+              render: (createdAt: string) => {
+                const daysAgo = createdAt ? calculateDaysAgo(createdAt) : '0'
+                return `${daysAgo}天前`
+              }
+            }
+          ]}
+          pagination={{
+            current: pagination.current,
+            pageSize: pagination.pageSize,
+            total: mrs.length,
+            onChange: handlePageChange,
+            showSizeChanger: true,
+            pageSizeOptions: ['10', '20', '50'],
+            showTotal: (total) => `共 ${total} 条`
+          }}
+          size="small"
+          rowKey="id"
+          style={{ marginBottom: '16px' }}
+        />
       </div>
     )
   }
 
   const renderMemberList = (members: User[]) => {
     if (!members || members.length === 0) {
-      return <Empty description="暂无成员" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+      return null
     }
     return (
-      <div className="expand-content">
-        <div className="expand-list member-list">
-          {members.map(member => (
-            <div key={member.id} className="expand-item member-item">
-              <Avatar size={40} icon={<UserOutlined />} className="member-avatar" />
-              <div className="member-info">
-                <div className="member-name">{member.username}</div>
-                <div className="member-meta">
-                  <span>{member.email || '暂无邮箱'}</span>
-                  <Tag color="blue" style={{ marginLeft: 8 }}>{member.role}</Tag>
+      <div style={{ padding: '16px 0' }}>
+        <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>
+          项目成员 ({members.length}人)
+        </div>
+        <List
+          dataSource={members}
+          renderItem={(member) => (
+            <List.Item
+              style={{
+                padding: '8px 0',
+                borderBottom: '1px solid #f0f0f0',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                <Avatar size={32} icon={<UserOutlined />} style={{ marginRight: '12px' }} />
+                <div>
+                  <div style={{ fontWeight: 'bold' }}>{member.username}</div>
+                  <div style={{ fontSize: '12px', color: '#666' }}>
+                    {member.email || '暂无邮箱'} - {member.role}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
+            </List.Item>
+          )}
+        />
       </div>
     )
   }
 
-  const renderPendingReviews = (mrs: MR[]) => {
+  const renderPendingReviews = (mrs: MR[], projectId: string) => {
     const pendingMRs = mrs.filter(mr => mr.reviewStatus === 'PENDING')
     if (pendingMRs.length === 0) {
-      return <Empty description="暂无待评审MR" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+      return null
     }
+    
+    const calculateDaysAgo = (createdAt: string) => {
+      const created = new Date(createdAt)
+      const now = new Date()
+      const diffTime = now.getTime() - created.getTime()
+      const days = (diffTime / (1000 * 60 * 60 * 24)).toFixed(1)
+      return days
+    }
+    
+    const sortedMrs = [...pendingMRs].sort((a, b) => {
+      const aDate = new Date(a.createdAt || '').getTime()
+      const bDate = new Date(b.createdAt || '').getTime()
+      return bDate - aDate
+    })
+    
+    const pagination = mrPagination[projectId] || { current: 1, pageSize: 10 }
+    const startIndex = (pagination.current - 1) * pagination.pageSize
+    const endIndex = startIndex + pagination.pageSize
+    const displayMrs = sortedMrs.slice(startIndex, endIndex)
+    
+    const handlePageChange = (page: number, pageSize: number) => {
+      setMrPagination(prev => ({
+        ...prev,
+        [projectId]: { current: page, pageSize }
+      }))
+    }
+    
     return (
-      <div className="expand-content">
-        <div className="expand-list">
-          {pendingMRs.map(mr => (
-            <div key={mr.id} className="expand-item pending-item">
-              <div className="expand-item-header">
-                <div className="expand-item-title">
-                  <ClockCircleOutlined className="expand-item-icon pending-icon" />
-                  <a href={mr.mrUrl} target="_blank" rel="noopener noreferrer" className="mr-link">
-                    {mr.description || `MR-${mr.id.slice(0, 8)}`}
-                  </a>
-                </div>
-                <Tag color="orange" icon={<ClockCircleOutlined />}>待评审</Tag>
-              </div>
-              <div className="expand-item-meta">
-                <span className="meta-item">
-                  <UserOutlined /> {mr.creator?.username || mr.createdBy}
-                </span>
-                <span className="meta-item">
-                  <ClockCircleOutlined /> {formatDate(mr.createdAt || '')}
-                </span>
-                {mr.plannedCommercialReviewDate && (
-                  <span className="meta-item highlight">
-                    <ThunderboltOutlined /> 规划商评: {formatDate(mr.plannedCommercialReviewDate)}
-                  </span>
-                )}
-                {mr.plannedMainReviewDate && (
-                  <span className="meta-item highlight">
-                    <ThunderboltOutlined /> 规划主干评审: {formatDate(mr.plannedMainReviewDate)}
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
+      <div style={{ padding: '16px 0' }}>
+        <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>
+          待评审MR ({pendingMRs.length}条)
         </div>
+        <Table
+          dataSource={displayMrs}
+          columns={[
+            {
+              title: 'MR描述',
+              dataIndex: 'description',
+              key: 'description',
+              render: (text: string, record: MR) => (
+                <a href={record.mrUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#1890ff' }}>
+                  {text || `MR-${record.id.slice(0, 8)}`}
+                </a>
+              )
+            },
+            {
+              title: '单号',
+              dataIndex: 'arOrDtsNumbers',
+              key: 'arOrDtsNumbers',
+              render: (numbers: string[]) => numbers?.join(', ') || ''
+            },
+            {
+              title: '类型',
+              dataIndex: 'mrTypes',
+              key: 'mrTypes',
+              render: (types: string[]) => types?.join(', ') || ''
+            },
+            {
+              title: '状态',
+              dataIndex: 'reviewStatus',
+              key: 'reviewStatus',
+              render: () => '待评审'
+            },
+            {
+              title: '创建人',
+              dataIndex: 'createdBy',
+              key: 'createdBy',
+              render: (createdBy: string, record: MR) => {
+                const creatorName = record.creator?.username || createdBy || '-'
+                return creatorName
+              }
+            },
+            {
+              title: '创建时长',
+              dataIndex: 'createdAt',
+              key: 'createdAt',
+              render: (createdAt: string) => {
+                const daysAgo = createdAt ? calculateDaysAgo(createdAt) : '0'
+                return `${daysAgo}天前`
+              }
+            },
+            {
+              title: '规划商评',
+              dataIndex: 'plannedCommercialReviewDate',
+              key: 'plannedCommercialReviewDate',
+              render: (date: string) => date ? formatDate(date) : '-'
+            },
+            {
+              title: '规划主干评审',
+              dataIndex: 'plannedMainReviewDate',
+              key: 'plannedMainReviewDate',
+              render: (date: string) => date ? formatDate(date) : '-'
+            }
+          ]}
+          pagination={{
+            current: pagination.current,
+            pageSize: pagination.pageSize,
+            total: pendingMRs.length,
+            onChange: handlePageChange,
+            showSizeChanger: true,
+            pageSizeOptions: ['10', '20', '50'],
+            showTotal: (total) => `共 ${total} 条`
+          }}
+          size="small"
+          rowKey="id"
+          style={{ marginBottom: '16px' }}
+        />
       </div>
     )
   }
@@ -549,7 +714,7 @@ function ProjectsPage() {
               </button>
             </Popconfirm>
           )}
-          <button className="add-project-btn" onClick={handleExport} disabled={filteredProjects.length === 0}>
+          <button className="add-project-btn" onClick={handleExport} disabled={projects.length === 0}>
             <ExportOutlined />
             <span>导出</span>
           </button>
@@ -591,67 +756,18 @@ function ProjectsPage() {
         </div>
       </div>
 
-      <div className="filter-wrapper">
-        <div className="filter-title">
-          <FilterOutlined className="filter-icon" />
-          <span>筛选条件</span>
-        </div>
-        <div className="filter-row">
-          <div className="filter-item">
-            <div className="filter-input-wrapper">
-              <SearchOutlined className="filter-input-icon" />
-              <input
-                type="text"
-                className="filter-input"
-                placeholder="搜索项目名称或描述"
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-              />
-              {searchText && (
-                <button className="filter-input-clear" onClick={() => setSearchText('')}>
-                  ×
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="filter-item">
-            <div className="filter-input-wrapper">
-              <UserOutlined className="filter-input-icon" />
-              <input
-                type="text"
-                className="filter-input"
-                placeholder="筛选负责人"
-                value={filterOwner}
-                onChange={(e) => setFilterOwner(e.target.value)}
-              />
-              {filterOwner && (
-                <button className="filter-input-clear" onClick={() => setFilterOwner('')}>
-                  ×
-                </button>
-              )}
-            </div>
-          </div>
-          {(searchText || filterOwner) && (
-            <div className="filter-item filter-item-reset">
-              <button className="filter-reset-btn" onClick={() => { setSearchText(''); setFilterOwner('') }}>
-                <ReloadOutlined />
-                <span>重置</span>
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+
 
       <div className="projects-table-wrapper">
         {loading ? (
           renderSkeleton()
-        ) : filteredProjects.length === 0 && projects.length === 0 ? (
+        ) : projects.length === 0 ? (
           renderEmptyState()
         ) : (
           <Table
             className="projects-table"
             columns={columns}
-            dataSource={filteredProjects}
+            dataSource={projects}
             rowKey="id"
             loading={false}
             pagination={{
@@ -682,11 +798,11 @@ function ProjectsPage() {
                 const mrs = projectMRs[record.id] || []
                 
                 if (type === 'mr') {
-                  return renderMRList(mrs)
+                  return renderMRList(mrs, record.id)
                 } else if (type === 'member') {
                   return renderMemberList(record.members || [])
                 } else if (type === 'pending') {
-                  return renderPendingReviews(mrs)
+                  return renderPendingReviews(mrs, record.id)
                 }
                 return null
               },
@@ -697,66 +813,40 @@ function ProjectsPage() {
         )}
       </div>
 
-      <Modal 
-        className="projects-modal"
-        title={
-          <Space>
-            <ProjectOutlined style={{ color: '#2563eb' }} />
-            <span>{editingProject ? '编辑项目' : '新增项目'}</span>
-          </Space>
-        }
-        open={modalVisible} 
-        onCancel={() => setModalVisible(false)} 
+      <Modal
+        title={editingProject ? '编辑项目' : '新增项目'}
+        open={modalVisible}
+        onCancel={() => setModalVisible(false)}
         footer={null}
-        width={600}
-        destroyOnClose
       >
-        <Form 
-          form={form} 
-          layout="vertical" 
+        <Form
+          form={form}
+          layout="vertical"
           onFinish={handleSubmit}
-          style={{ marginTop: 24 }}
         >
-          <Form.Item 
-            label="项目名称" 
-            name="name" 
-            rules={[
-              { required: true, message: '请输入项目名称' },
-              { min: 2, message: '项目名称至少2个字符' },
-              { max: 50, message: '项目名称最多50个字符' },
-            ]}
+          <Form.Item
+            label="项目名称"
+            name="name"
+            rules={[{ required: true, message: '请输入项目名称' }]}
           >
-            <Input 
-              placeholder="请输入项目名称" 
-              prefix={<ProjectOutlined style={{ color: '#94a3b8' }} />}
-            />
+            <Input placeholder="请输入项目名称" />
           </Form.Item>
-          
-          <Form.Item label="项目描述" name="description">
-            <Input.TextArea 
-              placeholder="请输入项目描述（可选）" 
-              rows={4}
-              maxLength={500}
-              showCount
-            />
+          <Form.Item
+            label="项目描述"
+            name="description"
+          >
+            <Input.TextArea placeholder="请输入项目描述" rows={4} />
           </Form.Item>
-          
-          <Form.Item label="负责人工号" name="ownerId">
-            <Input 
-              placeholder="请输入负责人工号" 
-              prefix={<UserOutlined style={{ color: '#94a3b8' }} />}
-            />
+          <Form.Item
+            label="负责人工号"
+            name="ownerId"
+          >
+            <Input placeholder="请输入负责人工号" />
           </Form.Item>
-
-          <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
-            <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
-              <Button onClick={() => setModalVisible(false)}>
-                取消
-              </Button>
-              <Button type="primary" htmlType="submit" loading={loading}>
-                {editingProject ? '更新' : '创建'}
-              </Button>
-            </Space>
+          <Form.Item>
+            <Button type="primary" htmlType="submit" block loading={loading}>
+              {editingProject ? '更新' : '创建'}
+            </Button>
           </Form.Item>
         </Form>
       </Modal>
