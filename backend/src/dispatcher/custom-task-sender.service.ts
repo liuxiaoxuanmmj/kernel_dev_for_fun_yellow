@@ -651,7 +651,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
     
     for (const line of lines) {
       // 检测测试用例执行结果（允许前后有额外打印）
-      const testCaseMatch = line.match(/.*Testcase\s+([^\s]+)\s+run\s+(Pass|Failed).*/);
+      const testCaseMatch = line.match(/.*Testcase\s+([^\s]+)\s+run\s+(Pass|Fail).*/);
       if (testCaseMatch) {
         const logTestCase = testCaseMatch[1];
         const result = testCaseMatch[2];
