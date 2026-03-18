@@ -13,6 +13,7 @@ function ProjectsPage() {
   const [editingProject, setEditingProject] = useState<Project | null>(null)
   const [form] = Form.useForm()
   const [projectMRs, setProjectMRs] = useState<Record<string, MR[]>>({})
+  const [projectMembers, setProjectMembers] = useState<Record<string, User[]>>({})
   const [darkMode, setDarkMode] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
@@ -243,16 +244,33 @@ function ProjectsPage() {
       setExpandedType({})
     } else {
       // 只有在没有MR数据时才获取
-      if (!projectMRs[projectId] || projectMRs[projectId].length === 0) {
-        await fetchProjectMRs(projectId)
+      if (type === 'mr' || type === 'pending') {
+        if (!projectMRs[projectId] || projectMRs[projectId].length === 0) {
+          await fetchProjectMRs(projectId)
+        }
+        
+        // 初始化分页状态
+        if (!mrPagination[projectId]) {
+          setMrPagination(prev => ({
+            ...prev,
+            [projectId]: { current: 1, pageSize: 10 }
+          }))
+        }
       }
       
-      // 初始化分页状态
-      if (!mrPagination[projectId]) {
-        setMrPagination(prev => ({
-          ...prev,
-          [projectId]: { current: 1, pageSize: 10 }
-        }))
+      // 获取成员详细信息
+      if (type === 'member') {
+        if (!projectMembers[projectId] || projectMembers[projectId].length === 0) {
+          try {
+            const members = await projectsService.getMembers(projectId)
+            setProjectMembers(prev => ({
+              ...prev,
+              [projectId]: members
+            }))
+          } catch (error) {
+            message.error('获取成员详细信息失败')
+          }
+        }
       }
       
       setExpandedRowKeys([projectId])
@@ -362,35 +380,89 @@ function ProjectsPage() {
     )
   }
 
-  const renderMemberList = (members: User[]) => {
-    if (!members || members.length === 0) {
+  const renderMemberList = (members: User[], projectId: string) => {
+    const memberList = projectMembers[projectId] || members
+    if (!memberList || memberList.length === 0) {
       return null
     }
+    
+    const columns = [
+      {
+        title: '成员',
+        dataIndex: 'username',
+        key: 'username',
+        width: 150,
+        render: (username: string, record: User) => (
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <Avatar size={32} icon={<UserOutlined />} style={{ marginRight: '8px' }} />
+            <div>
+              <div style={{ fontWeight: 'bold' }}>{username}</div>
+              <div style={{ fontSize: '12px', color: '#666' }}>{record.id}</div>
+            </div>
+          </div>
+        ),
+      },
+      {
+        title: 'MR数量',
+        dataIndex: 'mrCount',
+        key: 'mrCount',
+        width: 100,
+        align: 'center' as const,
+        render: (count: number) => (
+          <Tag color="blue" style={{ margin: 0 }}>
+            {count || 0}
+          </Tag>
+        ),
+      },
+      {
+        title: '责任组PL',
+        key: 'pl',
+        width: 150,
+        render: (_: any, record: User) => {
+          if (record.pl) {
+            return (
+              <Tag color="green" style={{ margin: 0 }}>
+                {record.pl.username} ({record.pl.id})
+              </Tag>
+            )
+          }
+          return <span style={{ color: '#94a3b8' }}>暂无</span>
+        },
+      },
+      {
+        title: 'XM',
+        key: 'xm',
+        width: 150,
+        render: (_: any, record: User) => {
+          if (record.xm) {
+            return (
+              <Tag color="purple" style={{ margin: 0 }}>
+                {record.xm.username} ({record.xm.id})
+              </Tag>
+            )
+          }
+          return <span style={{ color: '#94a3b8' }}>暂无</span>
+        },
+      },
+    ]
+    
     return (
       <div style={{ padding: '16px 0' }}>
         <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>
-          项目成员 ({members.length}人)
+          项目成员 ({memberList.length}人)
         </div>
-        <List
-          dataSource={members}
-          renderItem={(member) => (
-            <List.Item
-              style={{
-                padding: '8px 0',
-                borderBottom: '1px solid #f0f0f0',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <Avatar size={32} icon={<UserOutlined />} style={{ marginRight: '12px' }} />
-                <div>
-                  <div style={{ fontWeight: 'bold' }}>{member.username}</div>
-                  <div style={{ fontSize: '12px', color: '#666' }}>
-                    {member.email || '暂无邮箱'} - {member.role}
-                  </div>
-                </div>
-              </div>
-            </List.Item>
-          )}
+        <Table
+          dataSource={memberList}
+          columns={columns}
+          pagination={{
+            pageSize: 10,
+            showSizeChanger: true,
+            pageSizeOptions: ['10', '20', '50'],
+            showTotal: (total) => `共 ${total} 条`
+          }}
+          size="small"
+          rowKey="email"
+          style={{ marginBottom: '16px' }}
         />
       </div>
     )
@@ -590,22 +662,20 @@ function ProjectsPage() {
       }
     },
     {
-      title: '待评审',
-      key: 'pendingReviews',
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
       width: 100,
       align: 'center' as const,
-      render: (_: any, record: Project) => {
-        const mrs = projectMRs[record.id] || []
-        const pendingCount = mrs.filter(mr => mr.reviewStatus === 'PENDING').length
-        const isExpanded = expandedRowKeys.includes(record.id) && expandedType[record.id] === 'pending'
+      render: (status: string) => {
+        const statusMap: Record<string, { text: string, color: string }> = {
+          ACTIVE: { text: '活跃', color: 'green' },
+          INACTIVE: { text: '非活跃', color: 'red' }
+        }
         return (
-          <div 
-            className="expandable-cell-apple"
-            onClick={() => handleExpandClick(record.id, 'pending')}
-          >
-            <span className="expandable-count">{pendingCount}</span>
-            <span className="expandable-arrow">{isExpanded ? '▾' : '▸'}</span>
-          </div>
+          <Tag color={statusMap[status]?.color || 'default'} style={{ margin: 0 }}>
+            {statusMap[status]?.text || status}
+          </Tag>
         )
       }
     },
@@ -800,7 +870,7 @@ function ProjectsPage() {
                 if (type === 'mr') {
                   return renderMRList(mrs, record.id)
                 } else if (type === 'member') {
-                  return renderMemberList(record.members || [])
+                  return renderMemberList(record.members || [], record.id)
                 } else if (type === 'pending') {
                   return renderPendingReviews(mrs, record.id)
                 }

@@ -109,7 +109,20 @@ export class ProjectsService {
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
       include: {
-        members: true,
+        members: {
+          include: {
+            groupsAsMember: {
+              include: {
+                pl: true,
+                xmteam: {
+                  include: {
+                    xm: true,
+                  },
+                },
+              },
+            },
+          },
+        },
       },
     });
 
@@ -117,7 +130,29 @@ export class ProjectsService {
       throw new NotFoundException('Project not found');
     }
 
-    return project.members;
+    const membersWithDetails = await Promise.all(
+      project.members.map(async (member) => {
+        const mrCount = await this.prisma.mRRecord.count({
+          where: {
+            projectId: projectId,
+            createdBy: member.email,
+          },
+        });
+
+        const group = member.groupsAsMember[0];
+        const pl = group?.pl;
+        const xm = group?.xmteam?.xm;
+
+        return {
+          ...member,
+          mrCount,
+          pl: pl ? { username: pl.username, id: pl.id } : null,
+          xm: xm ? { username: xm.username, id: xm.id } : null,
+        };
+      })
+    );
+
+    return membersWithDetails;
   }
 
   async getUserProjects(userId: string) {

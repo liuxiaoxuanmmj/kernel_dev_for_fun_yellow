@@ -1,5 +1,5 @@
 import api from './api'
-import type { Project, ApiResponse } from '../types'
+import type { Project, ApiResponse, User } from '../types'
 
 export const projectsService = {
   async getAll() {
@@ -37,6 +37,11 @@ export const projectsService = {
 
   async removeMember(projectId: string, userId: string) {
     const response = await api.delete<ApiResponse<Project>>(`/projects/${projectId}/members/${userId}`)
+    return response.data
+  },
+
+  async getMembers(projectId: string) {
+    const response = await api.get<User[]>(`/projects/${projectId}/members`)
     return response.data
   },
 }

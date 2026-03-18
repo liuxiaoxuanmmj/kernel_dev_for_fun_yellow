@@ -142,6 +142,7 @@ model Project {
   name          String          @unique // 项目名称，唯一约束
   description   String?         // 项目描述
   ownerId       String?         // 负责人ID
+  status        ProjectStatus   @default(ACTIVE) // 项目状态：活跃、非活跃
   createdAt     DateTime        @default(now()) // 创建时间
   updatedAt     DateTime        @updatedAt // 更新时间
   MRRecord      MRRecord[]      // 关联的MR记录列表
@@ -296,6 +297,12 @@ enum BranchType {
 
 // 分支状态枚举
 enum BranchStatus {
+  ACTIVE      // 是否活跃：活跃
+  INACTIVE    // 是否活跃：非活跃
+}
+
+// 项目状态枚举
+enum ProjectStatus {
   ACTIVE      // 活跃
   INACTIVE    // 非活跃
 }

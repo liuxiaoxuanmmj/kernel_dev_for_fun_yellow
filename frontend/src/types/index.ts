@@ -4,6 +4,8 @@ export type BranchType = 'HIONE_DEV' | 'HIONE_MAIN' | 'COMMERCIAL' | 'INTERNAL'
 
 export type BranchStatus = 'ACTIVE' | 'INACTIVE'
 
+export type ProjectStatus = 'ACTIVE' | 'INACTIVE'
+
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
 export type BuildStatus = 'PENDING' | 'BUILDING' | 'SUCCESS' | 'FAILED'
@@ -28,6 +30,9 @@ export interface User {
   isPL?: boolean
   isSE?: boolean
   isMember?: boolean
+  mrCount?: number
+  pl?: { username: string; id: string } | null
+  xm?: { username: string; id: string } | null
 }
 
 export interface Project {
@@ -36,6 +41,7 @@ export interface Project {
   description?: string
   ownerId?: string
   owner?: User
+  status: ProjectStatus
   createdAt?: string
   updatedAt?: string
   members?: User[]
