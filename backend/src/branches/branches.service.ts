@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
@@ -100,9 +100,37 @@ export class BranchesService {
   }
 
   async remove(id: bigint) {
-    const branch = await this.prisma.reviewBranch.findUnique({ where: { id } });
+    const branch = await this.prisma.reviewBranch.findUnique({
+      where: { id },
+    });
+    
     if (!branch) {
       throw new NotFoundException('Branch not found');
+    }
+
+    // 使用Prisma API查询关联的排班记录
+    const relatedSchedules = await this.prisma.reviewSchedule.findMany({
+      where: {
+        branchIds: {
+          has: id,
+        },
+      },
+      select: {
+        scheduleDate: true,
+      },
+    });
+
+    if (relatedSchedules.length > 0) {
+      const scheduleDates = relatedSchedules
+        .map((s) => {
+          const date = new Date(s.scheduleDate);
+          return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        })
+        .join('、');
+
+      throw new BadRequestException(
+        `该分支已被以下排班记录关联：${scheduleDates}，请先删除相关排班记录后再删除分支`,
+      );
     }
 
     return this.prisma.reviewBranch.delete({

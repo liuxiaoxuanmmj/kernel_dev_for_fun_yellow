@@ -462,3 +462,27 @@ model TaskStatus {
   @@index([deviceId]) // 按设备ID索引
   @@map("task_status")
 }
+
+// 评审排班表 - 记录评审排班信息
+model ReviewSchedule {
+  id                BigInt   @id @default(autoincrement()) // 排班ID，自增主键
+  scheduleDate      DateTime @unique @db.Date // 排班日期，唯一约束，只存储日期部分
+  isRoutineReview   Boolean  @default(false) // 是否例行评审
+  createdAt         DateTime @default(now()) // 创建时间
+  updatedAt         DateTime @updatedAt // 更新时间
+  
+  // 分支ID数组（直接存储，不再使用中间表）
+  branchIds         BigInt[]  // 关联的分支ID数组
+  
+  // 与会人 - 按身份分类（存储用户邮箱数组）
+  projectManager    String[]  // 项目经理邮箱列表
+  platformPm        String[]  // 基础平台项目经理邮箱列表
+  se                String[]  // SE邮箱列表
+  securitySe        String[]  // 安全SE邮箱列表
+  tes               String[]  // TSE邮箱列表
+
+  // 索引定义
+  @@index([scheduleDate]) // 按排班日期索引
+  @@index([isRoutineReview]) // 按是否例行评审索引
+  @@map("review_schedule")
+}

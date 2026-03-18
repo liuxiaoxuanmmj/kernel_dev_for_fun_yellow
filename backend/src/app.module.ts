@@ -18,6 +18,7 @@ import { XmTeamModule } from './xmteam/xmteam.module.js';
 import { GroupModule } from './group/group.module.js';
 import { ProblemTagsModule } from './problem-tags/problem-tags.module.js';
 import { UploadModule } from './upload/upload.module.js';
+import { ReviewScheduleModule } from './review-schedule/review-schedule.module.js';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { UploadModule } from './upload/upload.module.js';
     GroupModule,
     ProblemTagsModule,
     UploadModule,
+    ReviewScheduleModule,
   ],
   controllers: [AppController],
   providers: [AppService],

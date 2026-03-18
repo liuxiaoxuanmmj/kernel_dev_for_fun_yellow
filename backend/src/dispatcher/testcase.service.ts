@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { CidaService } from './cida.service';
-import { TestType } from 'generated/prisma';
+import { TestType } from '../../generated/prisma/index.js';
 
 @Injectable()
 export class TestcaseService {

@@ -20,6 +20,7 @@ import VersionReleasePage from './pages/VersionRelease'
 import XMTeamPage from './pages/XMTeam'
 import GroupPage from './pages/Group'
 import ProblemTagsPage from './pages/ProblemTags/index'
+import ReviewSchedulePage from './pages/ReviewSchedule'
 
 function App() {
   return (
@@ -48,6 +49,7 @@ function App() {
               <Route path="xmteam" element={<XMTeamPage />} />
               <Route path="group" element={<GroupPage />} />
               <Route path="problem-tags" element={<ProblemTagsPage />} />
+              <Route path="review-schedule" element={<ReviewSchedulePage />} />
             </Route>
           </Routes>
         </BrowserRouter>
