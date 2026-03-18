@@ -1096,7 +1096,7 @@ export class ForwarderService {
   }
 
   // 读取CIDA配置文件
-  private async readCidaConfig(isRemote: boolean): Promise<any> {
+  async readCidaConfig(isRemote: boolean): Promise<any> {
     const configPath = isRemote ? './src/dispatcher/template/test_remote.yaml' : './src/dispatcher/template/test_local.yaml';
     this.logger.log(`Reading config file: ${configPath}`);
     let cidaConfig = {};
@@ -1134,7 +1134,7 @@ export class ForwarderService {
   }
 
   // 转换任务数据为supertest请求格式
-  private changeCidaConfig(cidaConfig: any, isRemote: boolean, device_sn: string, 
+  changeCidaConfig(cidaConfig: any, isRemote: boolean, device_sn: string, 
     device_ip: string, test_cases: string[], enable_flash: boolean, 
     image_url: string, hm_test_branch: string): any {
     try { 
@@ -1172,7 +1172,7 @@ export class ForwarderService {
   }
 
   // 发送请求给supertest
-  private async sendRequestToSupertest(url: string, data: any): Promise<any> {
+  async sendRequestToSupertest(url: string, data: any): Promise<any> {
     try {
       this.logger.log('Axios post to:', url);
       const sendData = {

@@ -16,6 +16,8 @@ export interface Task {
   result?: string
   progress?: number
   current_test?: string
+  success?: boolean
+  message?: string
 }
 
 export interface FlashOptions {

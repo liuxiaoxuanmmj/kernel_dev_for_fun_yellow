@@ -17,6 +17,9 @@ describe('CustomTaskSenderService', () => {
       stopTask: jest.fn(),
       pauseTask: jest.fn(),
       resumeTask: jest.fn(),
+      readCidaConfig: jest.fn(),
+      changeCidaConfig: jest.fn(),
+      sendRequestToSupertest: jest.fn(),
     };
 
     const mockTaskStatusService = {
@@ -55,7 +58,7 @@ describe('CustomTaskSenderService', () => {
   });
 
   describe('submitCustomTask', () => {
-    it('should submit task successfully', async () => {
+    it('should submit local task successfully without checking forwarder', async () => {
       const taskData = {
         deviceId: 'test_device',
         deviceSn: 'SN123',
@@ -63,6 +66,34 @@ describe('CustomTaskSenderService', () => {
         testCases: ['test1', 'test2'],
         testType: 'CIDA',
         isRemote: false,
+        runDuration: 3600,
+      };
+
+      taskStatusService.create.mockResolvedValue({ taskId: 'task_1' });
+      taskStatusService.update.mockResolvedValue({ taskId: 'task_1', status: 'RUNNING' });
+      forwarderService.readCidaConfig.mockResolvedValue({});
+      forwarderService.changeCidaConfig.mockReturnValue({});
+      forwarderService.sendRequestToSupertest.mockResolvedValue({
+        data: { msg: 'supertest_task_1' }
+      });
+
+      const result = await service.submitCustomTask(taskData);
+
+      expect(result.success).toBe(true);
+      expect(result.task_id).toBeDefined();
+      expect(forwarderService.selectForwarder).not.toHaveBeenCalled();
+      expect(taskStatusService.create).toHaveBeenCalled();
+      expect(taskStatusService.update).toHaveBeenCalled();
+    });
+
+    it('should submit remote task with forwarder check', async () => {
+      const taskData = {
+        deviceId: 'test_device',
+        deviceSn: 'SN123',
+        deviceIp: '192.168.1.1',
+        testCases: ['test1', 'test2'],
+        testType: 'CIDA',
+        isRemote: true,
         runDuration: 3600,
       };
 
@@ -86,14 +117,14 @@ describe('CustomTaskSenderService', () => {
       expect(taskStatusService.update).toHaveBeenCalled();
     });
 
-    it('should return error when no forwarder found', async () => {
+    it('should return error when no forwarder found for remote task', async () => {
       const taskData = {
         deviceId: 'test_device',
         deviceSn: 'SN123',
         deviceIp: '192.168.1.1',
         testCases: ['test1', 'test2'],
         testType: 'CIDA',
-        isRemote: false,
+        isRemote: true,
       };
 
       forwarderService.selectForwarder.mockResolvedValue(null);
