@@ -182,6 +182,10 @@ function MainLayout() {
           label: '项目列表',
         },
         {
+          key: 'review-schedule',
+          label: '评审排班',
+        },
+        {
           key: 'problem-tags',
           label: '标签列表',
         },
@@ -210,10 +214,6 @@ function MainLayout() {
         {
           key: 'commercial-reviews',
           label: '商分评审',
-        },
-        {
-          key: 'review-schedule',
-          label: '评审排班',
         },
       ],
     },

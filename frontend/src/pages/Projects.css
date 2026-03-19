@@ -278,6 +278,24 @@
   border-color: rgba(59, 130, 246, 0.25);
 }
 
+.projects-container.light .stat-card.active {
+  background: linear-gradient(135deg, 
+    rgba(37, 99, 235, 0.12) 0%, 
+    rgba(59, 130, 246, 0.18) 100%);
+  border-color: rgba(37, 99, 235, 0.4);
+  box-shadow: var(--shadow-raised),
+    0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.projects-container.dark .stat-card.active {
+  background: linear-gradient(135deg, 
+    rgba(59, 130, 246, 0.15) 0%, 
+    rgba(99, 102, 241, 0.2) 100%);
+  border-color: rgba(59, 130, 246, 0.5);
+  box-shadow: var(--shadow-raised),
+    0 0 0 2px rgba(59, 130, 246, 0.2);
+}
+
 .projects-container .stat-card:focus-within {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);

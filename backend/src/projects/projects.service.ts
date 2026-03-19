@@ -25,8 +25,11 @@ export class ProjectsService {
     const pageSize = query.pageSize || 10;
     const skip = (page - 1) * pageSize;
 
-    const [projects, total, inactiveProjects] = await Promise.all([
+    const where = query.status ? { status: query.status } : {};
+
+    const [projects, total, inactiveProjects, activeProjects] = await Promise.all([
       this.prisma.project.findMany({
+        where,
         include: {
           owner: true,
           _count: {
@@ -37,9 +40,12 @@ export class ProjectsService {
         take: pageSize,
         orderBy: { id: 'desc' },
       }),
-      this.prisma.project.count(),
+      this.prisma.project.count({ where }),
       this.prisma.project.count({
         where: { status: 'INACTIVE' }
+      }),
+      this.prisma.project.count({
+        where: { status: 'ACTIVE' }
       }),
     ]);
 
@@ -51,6 +57,7 @@ export class ProjectsService {
       })),
       total,
       inactiveProjects,
+      activeProjects,
       page,
       pageSize,
       totalPages: Math.ceil(total / pageSize),

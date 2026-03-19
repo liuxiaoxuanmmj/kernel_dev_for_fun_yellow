@@ -22,6 +22,8 @@ function ProjectsPage() {
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 })
   const [mrLoading, setMrLoading] = useState<Record<string, boolean>>({})
   const [inactiveProjects, setInactiveProjects] = useState(0)
+  const [activeProjects, setActiveProjects] = useState(0)
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
 
   useEffect(() => {
     fetchProjects(pagination.current, pagination.pageSize)
@@ -55,13 +57,14 @@ function ProjectsPage() {
     }
   }, [darkMode])
 
-  const fetchProjects = async (page = 1, pageSize = 10) => {
+  const fetchProjects = async (page = 1, pageSize = 10, status?: 'ACTIVE' | 'INACTIVE') => {
     try {
       setLoading(true)
-      const response = await projectsService.getAll({ page, pageSize })
+      const response = await projectsService.getAll({ page, pageSize, status })
       setProjects(response.data)
       setPagination({ current: response.page, pageSize: response.pageSize, total: response.total })
       setInactiveProjects(response.inactiveProjects || 0)
+      setActiveProjects(response.activeProjects || 0)
     } catch (error) {
       message.error('获取项目列表失败')
     } finally {
@@ -88,23 +91,17 @@ function ProjectsPage() {
     }
   }
 
-
+  const handleStatusFilter = (filter: 'ALL' | 'ACTIVE' | 'INACTIVE') => {
+    setStatusFilter(filter)
+    const status = filter === 'ALL' ? undefined : filter
+    fetchProjects(1, pagination.pageSize, status)
+  }
 
   const stats = useMemo(() => ({
-    total: projects.length,
-    totalMembers: projects.reduce((sum, p) => sum + (p.memberCount || 0), 0),
-    activeProjects: projects.filter(p => {
-      const mrs = projectMRs[p.id] || []
-      const recentMRs = mrs.filter(mr => {
-        const created = new Date(mr.createdAt || '')
-        const weekAgo = new Date()
-        weekAgo.setDate(weekAgo.getDate() - 7)
-        return created > weekAgo
-      })
-      return recentMRs.length > 0
-    }).length,
+    total: pagination.total,
+    activeProjects,
     inactiveProjects
-  }), [projects, projectMRs, inactiveProjects])
+  }), [activeProjects, inactiveProjects, pagination.total])
 
   const handleAdd = () => {
     setEditingProject(null)
@@ -751,37 +748,37 @@ function ProjectsPage() {
       </div>
 
       <div className="stats-grid">
-        <div className="stat-card">
+        <div 
+          className={`stat-card ${statusFilter === 'ALL' ? 'active' : ''}`}
+          onClick={() => handleStatusFilter('ALL')}
+        >
           <div className="stat-icon projects">
             <ProjectOutlined />
           </div>
           <div className="stat-value">{stats.total}</div>
           <div className="stat-label">项目总数</div>
         </div>
-        <div className="stat-card">
-          <div className="stat-icon inactive">
-            <InboxOutlined />
-          </div>
-          <div className="stat-value">{stats.inactiveProjects}</div>
-          <div className="stat-label">归档项目</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon members">
-            <TeamOutlined />
-          </div>
-          <div className="stat-value">{stats.totalMembers}</div>
-          <div className="stat-label">成员总数</div>
-        </div>
-        <div className="stat-card">
+        <div 
+          className={`stat-card ${statusFilter === 'ACTIVE' ? 'active' : ''}`}
+          onClick={() => handleStatusFilter('ACTIVE')}
+        >
           <div className="stat-icon active">
             <ThunderboltOutlined />
           </div>
           <div className="stat-value">{stats.activeProjects}</div>
           <div className="stat-label">活跃项目</div>
         </div>
+        <div 
+          className={`stat-card ${statusFilter === 'INACTIVE' ? 'active' : ''}`}
+          onClick={() => handleStatusFilter('INACTIVE')}
+        >
+          <div className="stat-icon inactive">
+            <InboxOutlined />
+          </div>
+          <div className="stat-value">{stats.inactiveProjects}</div>
+          <div className="stat-label">归档项目</div>
+        </div>
       </div>
-
-
 
       <div className="projects-table-wrapper">
         {loading ? (
@@ -799,7 +796,10 @@ function ProjectsPage() {
               current: pagination.current,
               pageSize: pagination.pageSize,
               total: pagination.total,
-              onChange: (page, pageSize) => fetchProjects(page, pageSize),
+              onChange: (page, pageSize) => {
+                const status = statusFilter === 'ALL' ? undefined : statusFilter
+                fetchProjects(page, pageSize, status)
+              },
               showSizeChanger: true,
               showTotal: (total) => `共 ${total} 条`,
               pageSizeOptions: ['10', '20', '50', '100'],
@@ -835,6 +835,7 @@ function ProjectsPage() {
                 return null
               },
               expandIcon: () => null,
+              expandIconColumnIndex: -1,
               rowExpandable: () => true
             }}
           />

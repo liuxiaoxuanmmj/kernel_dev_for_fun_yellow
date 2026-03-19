@@ -8,10 +8,11 @@ export interface PaginatedResponse<T> {
   pageSize: number
   totalPages: number
   inactiveProjects?: number
+  activeProjects?: number
 }
 
 export const projectsService = {
-  async getAll(params?: { page?: number; pageSize?: number }) {
+  async getAll(params?: { page?: number; pageSize?: number; status?: 'ACTIVE' | 'INACTIVE' }) {
     const response = await api.get<PaginatedResponse<Project>>('/projects', { params })
     return response.data
   },
