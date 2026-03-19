@@ -68,7 +68,7 @@ export class ReviewScheduleService {
       },
     });
 
-    return this.formatSchedule(schedule);
+    return await this.formatSchedule(schedule);
   }
 
   async findAll(query: QueryReviewScheduleDto) {
@@ -165,7 +165,7 @@ export class ReviewScheduleService {
     ]);
 
     return {
-      data: schedules.map((s) => this.formatSchedule(s)),
+      data: await Promise.all(schedules.map((s) => this.formatSchedule(s))),
       total,
       page,
       pageSize,
@@ -189,7 +189,7 @@ export class ReviewScheduleService {
       throw new NotFoundException('排班记录不存在');
     }
 
-    return this.formatSchedule(schedule);
+    return await this.formatSchedule(schedule);
   }
 
   async update(id: string, dto: UpdateReviewScheduleDto, currentUser: any) {
@@ -280,7 +280,7 @@ export class ReviewScheduleService {
       },
     });
 
-    return this.formatSchedule(schedule!);
+    return await this.formatSchedule(schedule!);
   }
 
   async remove(id: string, currentUser: any) {
@@ -696,8 +696,8 @@ export class ReviewScheduleService {
     }
   }
 
-  private formatSchedule(schedule: any) {
-    const branches = this.getBranchesSync(schedule.branchIds);
+  private async formatSchedule(schedule: any) {
+    const branches = await this.getBranches(schedule.branchIds);
     const participantsByType = this.groupParticipantsByType(schedule.participants || []);
 
     return {
@@ -733,15 +733,6 @@ export class ReviewScheduleService {
       email: user.email,
       username: user.username,
       id: user.id,
-    }));
-  }
-
-  private getBranchesSync(branchIds: bigint[]): any[] {
-    if (!branchIds || branchIds.length === 0) return [];
-    return branchIds.map((id) => ({
-      id: id.toString(),
-      name: `Branch ${id}`,
-      type: 'UNKNOWN',
     }));
   }
 

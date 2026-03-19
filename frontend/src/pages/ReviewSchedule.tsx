@@ -893,20 +893,6 @@ function ReviewSchedulePage() {
     },
   ]
 
-  const renderEmptyState = () => (
-    <div className="empty-state">
-      <CalendarOutlined className="empty-state-icon" />
-      <h3 className="empty-state-title">暂无排班数据</h3>
-      <p className="empty-state-description">系统中还没有排班记录，点击下方按钮创建第一个排班</p>
-      {hasWritePermission && (
-        <button className="empty-state-btn" onClick={handleAdd}>
-          <PlusOutlined />
-          <span>新增排班</span>
-        </button>
-      )}
-    </div>
-  )
-
   return (
     <div className={`review-schedule-container ${darkMode ? 'dark' : 'light'}`}>
       <div className="review-schedule-header">
@@ -1009,8 +995,6 @@ function ReviewSchedulePage() {
           <div className="loading-container">
             <div className="loading-spinner"></div>
           </div>
-        ) : schedules.length === 0 ? (
-          renderEmptyState()
         ) : (
           <Table
             className="review-schedule-table"
@@ -1020,6 +1004,19 @@ function ReviewSchedulePage() {
             loading={loading}
             scroll={{ x: 1800 }}
             onChange={handleTableChange}
+            locale={{
+              emptyText: (
+                <div className="empty-state">
+                  <CalendarOutlined className="empty-state-icon" />
+                  <h3 className="empty-state-title">暂无排班数据</h3>
+                  <p className="empty-state-description">
+                    {pagination.total === 0 && !dateRange && filterIsRoutine.length === 0 && filterBranchIds.length === 0 && filterProjectManager.length === 0 && filterPlatformPm.length === 0 && filterSe.length === 0 && filterSecuritySe.length === 0 && filterTes.length === 0
+                      ? '系统中还没有排班记录，点击上方按钮创建第一个排班'
+                      : '没有找到符合条件的排班记录，请调整筛选条件'}
+                  </p>
+                </div>
+              ),
+            }}
             pagination={{
               current: pagination.current,
               pageSize: pagination.pageSize,

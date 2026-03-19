@@ -749,11 +749,8 @@ async function main() {
   console.log('📝 生成评审排班数据...');
   const reviewSchedules: any[] = [];
   
-  // 获取所有分支
-  const allBranches = branches;
-  
-  // 获取一些用户作为与会人
-  const allUsers = users;
+  // 获取所有活跃的分支
+  const activeBranches = branches.filter(b => b.status === BranchStatus.ACTIVE);
   
   // 生成最近30天的排班数据
   for (let i = 0; i < 30; i++) {
@@ -771,15 +768,21 @@ async function main() {
       continue; // 跳过已存在的日期
     }
     
-    // 随机选择1-3个分支
+    // 随机选择1-3个活跃分支
     const branchCount = Math.floor(Math.random() * 3) + 1;
-    const shuffledBranches = [...allBranches].sort(() => 0.5 - Math.random());
+    const shuffledBranches = [...activeBranches].sort(() => 0.5 - Math.random());
     const selectedBranches = shuffledBranches.slice(0, branchCount);
+    
+    // 确保第一个分支是hione_dev（如果有的话）
+    const hioneDevBranch = activeBranches.find(b => b.name === 'hione_dev');
+    if (hioneDevBranch && !selectedBranches.some(b => b.id === hioneDevBranch.id)) {
+      selectedBranches.unshift(hioneDevBranch);
+    }
     
     // 随机选择与会人
     const participantCount = Math.floor(Math.random() * 5) + 1; // 1-5个与会人
     
-    const shuffledUsers = [...allUsers].sort(() => 0.5 - Math.random());
+    const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
     const selectedParticipants = shuffledUsers.slice(0, participantCount);
     
     // 准备参与者数据
@@ -835,7 +838,7 @@ async function main() {
   console.log(`  - PRODUCT_PM用户: 1 条`);
   console.log(`  - XM团队: ${xmTeams.length} 条`);
   console.log(`  - 责任组: ${groups.length} 条 (每个XM团队都有对应的责任组)`);
-  console.log(`  - 用户-责任组关联: ${allUsers.length} 条 (所有用户都已分配到责任组)`);
+  console.log(`  - 用户-责任组关联: ${users.length} 条 (所有用户都已分配到责任组)`);
   console.log(`  - 项目: ${projects.length} 条`);
   console.log(`  - 项目成员关系: ${projectMemberCount} 条`);
   console.log(`  - 分支: ${branches.length} 条`);
