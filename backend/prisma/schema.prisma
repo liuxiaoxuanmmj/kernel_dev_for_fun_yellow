@@ -227,6 +227,7 @@ model User {
   groupsAsPL        Group[]         @relation("GroupPL") // 作为PL的责任组
   groupsAsSE        Group[]         @relation("GroupSE") // 作为SE的责任组
   groupsAsMember    Group[]         @relation("GroupMembers") // 作为组员的责任组
+  reviewScheduleParticipants ReviewScheduleParticipant[] // 关联的评审排班参与记录列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -405,6 +406,15 @@ enum TaskStatusEnum {
   ERROR       // 错误
 }
 
+// 参与者类型枚举
+enum ParticipantType {
+  PROJECT_MANAGER   // 项目经理
+  PLATFORM_PM       // 基础平台项目经理
+  SE                // 系统工程师
+  SECURITY_SE       // 安全系统工程师
+  TSE               // 测试系统工程师
+}
+
 // 测试用例表 - 记录测试用例信息
 model TestCase {
   id           BigInt    @id @default(autoincrement()) // 测试用例ID，自增主键
@@ -474,15 +484,34 @@ model ReviewSchedule {
   // 分支ID数组（直接存储，不再使用中间表）
   branchIds         BigInt[]  // 关联的分支ID数组
   
-  // 与会人 - 按身份分类（存储用户邮箱数组）
-  projectManager    String[]  // 项目经理邮箱列表
-  platformPm        String[]  // 基础平台项目经理邮箱列表
-  se                String[]  // SE邮箱列表
-  securitySe        String[]  // 安全SE邮箱列表
-  tes               String[]  // TSE邮箱列表
+  // 关联关系
+  participants      ReviewScheduleParticipant[] // 所有参与者
 
   // 索引定义
   @@index([scheduleDate]) // 按排班日期索引
   @@index([isRoutineReview]) // 按是否例行评审索引
   @@map("review_schedule")
+}
+
+// 评审排班参与者中间表 - 记录评审排班的参与者信息
+model ReviewScheduleParticipant {
+  id              BigInt          @id @default(autoincrement()) // 参与者记录ID，自增主键
+  scheduleId      BigInt          // 排班ID
+  userEmail       String          // 用户邮箱
+  participantType ParticipantType // 参与者类型
+  
+  createdAt       DateTime        @default(now()) // 创建时间
+  
+  // 关联关系
+  schedule        ReviewSchedule  @relation(fields: [scheduleId], references: [id], onDelete: Cascade) // 关联排班记录
+  user            User            @relation(fields: [userEmail], references: [email], onDelete: Cascade) // 关联用户
+  
+  // 约束：同一排班中，同一用户同一身份只能存在一次
+  @@unique([scheduleId, userEmail, participantType])
+  
+  // 索引定义
+  @@index([scheduleId]) // 按排班ID索引，用于快速查询特定排班的所有参与者
+  @@index([userEmail]) // 按用户邮箱索引，用于快速查询特定用户参与的所有排班
+  @@index([participantType]) // 按参与者类型索引，用于快速查询特定类型的参与者
+  @@map("review_schedule_participant")
 }

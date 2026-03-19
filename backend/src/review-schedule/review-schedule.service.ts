@@ -11,7 +11,7 @@ import { QueryReviewScheduleDto } from './dto/query-review-schedule.dto.js';
 import { ImportResultDto, ImportError } from './dto/import-result.dto.js';
 import * as xlsx from 'xlsx';
 import { format } from 'date-fns';
-import { Role } from '../../generated/prisma/index.js';
+import { Role, ParticipantType } from '../../generated/prisma/index.js';
 
 @Injectable()
 export class ReviewScheduleService {
@@ -44,9 +44,10 @@ export class ReviewScheduleService {
       }
     }
 
-    const allEmails = this.collectAllEmails(dto);
+    const participantsData = this.buildParticipantsData(dto);
+    const allEmails = participantsData.map((p) => p.userEmail);
     if (allEmails.length > 0) {
-      await this.validateUsers(allEmails);
+      await this.validateUsers([...new Set(allEmails)]);
     }
 
     const schedule = await this.prisma.reviewSchedule.create({
@@ -54,11 +55,16 @@ export class ReviewScheduleService {
         scheduleDate,
         isRoutineReview: dto.isRoutineReview || false,
         branchIds: dto.branchIds ? dto.branchIds.map((id) => BigInt(id)) : [],
-        projectManager: dto.projectManager || [],
-        platformPm: dto.platformPm || [],
-        se: dto.se || [],
-        securitySe: dto.securitySe || [],
-        tes: dto.tes || [],
+        participants: {
+          create: participantsData,
+        },
+      },
+      include: {
+        participants: {
+          include: {
+            user: true,
+          },
+        },
       },
     });
 
@@ -92,19 +98,44 @@ export class ReviewScheduleService {
     }
 
     if (filters.projectManager && filters.projectManager.length > 0) {
-      where.projectManager = { hasSome: filters.projectManager };
+      where.participants = {
+        some: {
+          participantType: ParticipantType.PROJECT_MANAGER,
+          userEmail: { in: filters.projectManager },
+        },
+      };
     }
     if (filters.platformPm && filters.platformPm.length > 0) {
-      where.platformPm = { hasSome: filters.platformPm };
+      where.participants = where.participants || {};
+      where.participants.some = {
+        ...(where.participants.some || {}),
+        participantType: ParticipantType.PLATFORM_PM,
+        userEmail: { in: filters.platformPm },
+      };
     }
     if (filters.se && filters.se.length > 0) {
-      where.se = { hasSome: filters.se };
+      where.participants = where.participants || {};
+      where.participants.some = {
+        ...(where.participants.some || {}),
+        participantType: ParticipantType.SE,
+        userEmail: { in: filters.se },
+      };
     }
     if (filters.securitySe && filters.securitySe.length > 0) {
-      where.securitySe = { hasSome: filters.securitySe };
+      where.participants = where.participants || {};
+      where.participants.some = {
+        ...(where.participants.some || {}),
+        participantType: ParticipantType.SECURITY_SE,
+        userEmail: { in: filters.securitySe },
+      };
     }
     if (filters.tes && filters.tes.length > 0) {
-      where.tes = { hasSome: filters.tes };
+      where.participants = where.participants || {};
+      where.participants.some = {
+        ...(where.participants.some || {}),
+        participantType: ParticipantType.TSE,
+        userEmail: { in: filters.tes },
+      };
     }
 
     const validSortFields = ['scheduleDate', 'createdAt', 'updatedAt'];
@@ -123,11 +154,18 @@ export class ReviewScheduleService {
         skip,
         take: pageSize,
         orderBy,
+        include: {
+          participants: {
+            include: {
+              user: true,
+            },
+          },
+        },
       }),
     ]);
 
     return {
-      data: await Promise.all(schedules.map((s) => this.formatSchedule(s))),
+      data: schedules.map((s) => this.formatSchedule(s)),
       total,
       page,
       pageSize,
@@ -138,6 +176,13 @@ export class ReviewScheduleService {
   async findOne(id: string) {
     const schedule = await this.prisma.reviewSchedule.findUnique({
       where: { id: BigInt(id) },
+      include: {
+        participants: {
+          include: {
+            user: true,
+          },
+        },
+      },
     });
 
     if (!schedule) {
@@ -179,9 +224,10 @@ export class ReviewScheduleService {
       }
     }
 
-    const allEmails = this.collectAllEmails(dto as any);
+    const participantsData = this.buildParticipantsData(dto as any);
+    const allEmails = participantsData.map((p) => p.userEmail);
     if (allEmails.length > 0) {
-      await this.validateUsers(allEmails);
+      await this.validateUsers([...new Set(allEmails)]);
     }
 
     const updateData: any = {};
@@ -194,28 +240,47 @@ export class ReviewScheduleService {
     if (dto.branchIds !== undefined) {
       updateData.branchIds = dto.branchIds.map((id) => BigInt(id));
     }
-    if (dto.projectManager !== undefined) {
-      updateData.projectManager = dto.projectManager;
-    }
-    if (dto.platformPm !== undefined) {
-      updateData.platformPm = dto.platformPm;
-    }
-    if (dto.se !== undefined) {
-      updateData.se = dto.se;
-    }
-    if (dto.securitySe !== undefined) {
-      updateData.securitySe = dto.securitySe;
-    }
-    if (dto.tes !== undefined) {
-      updateData.tes = dto.tes;
-    }
 
-    const schedule = await this.prisma.reviewSchedule.update({
-      where: { id: BigInt(id) },
-      data: updateData,
+    await this.prisma.$transaction(async (tx) => {
+      await tx.reviewSchedule.update({
+        where: { id: BigInt(id) },
+        data: updateData,
+      });
+
+      if (
+        dto.projectManager !== undefined ||
+        dto.platformPm !== undefined ||
+        dto.se !== undefined ||
+        dto.securitySe !== undefined ||
+        dto.tes !== undefined
+      ) {
+        await tx.reviewScheduleParticipant.deleteMany({
+          where: { scheduleId: BigInt(id) },
+        });
+
+        if (participantsData.length > 0) {
+          await tx.reviewScheduleParticipant.createMany({
+            data: participantsData.map((p) => ({
+              ...p,
+              scheduleId: BigInt(id),
+            })),
+          });
+        }
+      }
     });
 
-    return this.formatSchedule(schedule);
+    const schedule = await this.prisma.reviewSchedule.findUnique({
+      where: { id: BigInt(id) },
+      include: {
+        participants: {
+          include: {
+            user: true,
+          },
+        },
+      },
+    });
+
+    return this.formatSchedule(schedule!);
   }
 
   async remove(id: string, currentUser: any) {
@@ -383,21 +448,36 @@ export class ReviewScheduleService {
             'TSE',
           );
 
-          if (errors.some(e => e.row === rowNum)) {
+          if (errors.some((e) => e.row === rowNum)) {
             failedCount++;
             continue;
           }
+
+          const participantsData: { userEmail: string; participantType: ParticipantType }[] = [];
+          projectManager.forEach((email) =>
+            participantsData.push({ userEmail: email, participantType: ParticipantType.PROJECT_MANAGER }),
+          );
+          platformPm.forEach((email) =>
+            participantsData.push({ userEmail: email, participantType: ParticipantType.PLATFORM_PM }),
+          );
+          se.forEach((email) =>
+            participantsData.push({ userEmail: email, participantType: ParticipantType.SE }),
+          );
+          securitySe.forEach((email) =>
+            participantsData.push({ userEmail: email, participantType: ParticipantType.SECURITY_SE }),
+          );
+          tes.forEach((email) =>
+            participantsData.push({ userEmail: email, participantType: ParticipantType.TSE }),
+          );
 
           await this.prisma.reviewSchedule.create({
             data: {
               scheduleDate,
               isRoutineReview,
               branchIds,
-              projectManager,
-              platformPm,
-              se,
-              securitySe,
-              tes,
+              participants: {
+                create: participantsData,
+              },
             },
           });
 
@@ -428,6 +508,13 @@ export class ReviewScheduleService {
     const schedules = await this.prisma.reviewSchedule.findMany({
       where: await this.buildWhereClause(filters),
       orderBy: { scheduleDate: 'asc' },
+      include: {
+        participants: {
+          include: {
+            user: true,
+          },
+        },
+      },
     });
 
     const data = [
@@ -440,11 +527,12 @@ export class ReviewScheduleService {
       const dateStr = format(date, 'yyyyMMdd');
 
       const branchNames = await this.getBranchNames(schedule.branchIds);
-      const projectManagerNames = await this.getUserDisplayNames(schedule.projectManager);
-      const platformPmNames = await this.getUserDisplayNames(schedule.platformPm);
-      const seNames = await this.getUserDisplayNames(schedule.se);
-      const securitySeNames = await this.getUserDisplayNames(schedule.securitySe);
-      const tesNames = await this.getUserDisplayNames(schedule.tes);
+      const participantsByType = this.groupParticipantsByType(schedule.participants);
+      const projectManagerNames = this.getUserDisplayNames(participantsByType[ParticipantType.PROJECT_MANAGER] || []);
+      const platformPmNames = this.getUserDisplayNames(participantsByType[ParticipantType.PLATFORM_PM] || []);
+      const seNames = this.getUserDisplayNames(participantsByType[ParticipantType.SE] || []);
+      const securitySeNames = this.getUserDisplayNames(participantsByType[ParticipantType.SECURITY_SE] || []);
+      const tesNames = this.getUserDisplayNames(participantsByType[ParticipantType.TSE] || []);
 
       data.push([
         dateStr,
@@ -505,6 +593,40 @@ export class ReviewScheduleService {
     return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
   }
 
+  private buildParticipantsData(
+    dto: CreateReviewScheduleDto | UpdateReviewScheduleDto,
+  ): { userEmail: string; participantType: ParticipantType }[] {
+    const participants: { userEmail: string; participantType: ParticipantType }[] = [];
+
+    if (dto.projectManager) {
+      dto.projectManager.forEach((email) => {
+        participants.push({ userEmail: email, participantType: ParticipantType.PROJECT_MANAGER });
+      });
+    }
+    if (dto.platformPm) {
+      dto.platformPm.forEach((email) => {
+        participants.push({ userEmail: email, participantType: ParticipantType.PLATFORM_PM });
+      });
+    }
+    if (dto.se) {
+      dto.se.forEach((email) => {
+        participants.push({ userEmail: email, participantType: ParticipantType.SE });
+      });
+    }
+    if (dto.securitySe) {
+      dto.securitySe.forEach((email) => {
+        participants.push({ userEmail: email, participantType: ParticipantType.SECURITY_SE });
+      });
+    }
+    if (dto.tes) {
+      dto.tes.forEach((email) => {
+        participants.push({ userEmail: email, participantType: ParticipantType.TSE });
+      });
+    }
+
+    return participants;
+  }
+
   private parseCellMultiline(cellValue: string | undefined): string[] {
     if (!cellValue || cellValue.trim() === '') {
       return [];
@@ -563,16 +685,6 @@ export class ReviewScheduleService {
     return weekdays[date.getDay()];
   }
 
-  private collectAllEmails(dto: CreateReviewScheduleDto | UpdateReviewScheduleDto): string[] {
-    const emails: string[] = [];
-    if (dto.projectManager) emails.push(...dto.projectManager);
-    if (dto.platformPm) emails.push(...dto.platformPm);
-    if (dto.se) emails.push(...dto.se);
-    if (dto.securitySe) emails.push(...dto.securitySe);
-    if (dto.tes) emails.push(...dto.tes);
-    return [...new Set(emails)];
-  }
-
   private async validateUsers(emails: string[]): Promise<void> {
     const users = await this.prisma.user.findMany({
       where: { email: { in: emails } },
@@ -584,13 +696,9 @@ export class ReviewScheduleService {
     }
   }
 
-  private async formatSchedule(schedule: any) {
-    const branches = await this.getBranches(schedule.branchIds);
-    const projectManager = await this.getUsers(schedule.projectManager);
-    const platformPm = await this.getUsers(schedule.platformPm);
-    const se = await this.getUsers(schedule.se);
-    const securitySe = await this.getUsers(schedule.securitySe);
-    const tes = await this.getUsers(schedule.tes);
+  private formatSchedule(schedule: any) {
+    const branches = this.getBranchesSync(schedule.branchIds);
+    const participantsByType = this.groupParticipantsByType(schedule.participants || []);
 
     return {
       id: schedule.id.toString(),
@@ -598,14 +706,43 @@ export class ReviewScheduleService {
       isRoutineReview: schedule.isRoutineReview,
       branchIds: schedule.branchIds.map((id: bigint) => id.toString()),
       branches,
-      projectManager,
-      platformPm,
-      se,
-      securitySe,
-      tes,
+      projectManager: this.formatParticipants(participantsByType[ParticipantType.PROJECT_MANAGER] || []),
+      platformPm: this.formatParticipants(participantsByType[ParticipantType.PLATFORM_PM] || []),
+      se: this.formatParticipants(participantsByType[ParticipantType.SE] || []),
+      securitySe: this.formatParticipants(participantsByType[ParticipantType.SECURITY_SE] || []),
+      tes: this.formatParticipants(participantsByType[ParticipantType.TSE] || []),
       createdAt: schedule.createdAt,
       updatedAt: schedule.updatedAt,
     };
+  }
+
+  private groupParticipantsByType(participants: any[]): Record<string, any[]> {
+    const grouped: Record<string, any[]> = {};
+    for (const p of participants) {
+      const type = p.participantType;
+      if (!grouped[type]) {
+        grouped[type] = [];
+      }
+      grouped[type].push(p.user);
+    }
+    return grouped;
+  }
+
+  private formatParticipants(users: any[]): any[] {
+    return users.map((user) => ({
+      email: user.email,
+      username: user.username,
+      id: user.id,
+    }));
+  }
+
+  private getBranchesSync(branchIds: bigint[]): any[] {
+    if (!branchIds || branchIds.length === 0) return [];
+    return branchIds.map((id) => ({
+      id: id.toString(),
+      name: `Branch ${id}`,
+      type: 'UNKNOWN',
+    }));
   }
 
   private async getBranches(branchIds: bigint[]): Promise<any[]> {
@@ -620,24 +757,6 @@ export class ReviewScheduleService {
     }));
   }
 
-  private async getUsers(emails: string[]): Promise<any[]> {
-    if (!emails || emails.length === 0) return [];
-    const users = await this.prisma.user.findMany({
-      where: { email: { in: emails } },
-    });
-    const userMap = new Map(users.map((u) => [u.email, u]));
-    return emails
-      .filter((email) => userMap.has(email))
-      .map((email) => {
-        const user = userMap.get(email)!;
-        return {
-          email: user.email,
-          username: user.username,
-          id: user.id,
-        };
-      });
-  }
-
   private async getBranchNames(branchIds: bigint[]): Promise<string[]> {
     if (!branchIds || branchIds.length === 0) return [];
     const branches = await this.prisma.reviewBranch.findMany({
@@ -647,18 +766,8 @@ export class ReviewScheduleService {
     return branchIds.map((id) => branchMap.get(id.toString()) || id.toString());
   }
 
-  private async getUserDisplayNames(emails: string[]): Promise<string[]> {
-    if (!emails || emails.length === 0) return [];
-    const users = await this.prisma.user.findMany({
-      where: { email: { in: emails } },
-    });
-    const userMap = new Map(users.map((u) => [u.email, u]));
-    return emails
-      .filter((email) => userMap.has(email))
-      .map((email) => {
-        const user = userMap.get(email)!;
-        return `${user.username} ${user.id}`;
-      });
+  private getUserDisplayNames(users: any[]): string[] {
+    return users.map((user) => `${user.username} ${user.id}`);
   }
 
   private async buildWhereClause(filters: any): Promise<any> {
@@ -685,19 +794,44 @@ export class ReviewScheduleService {
     }
 
     if (filters.projectManager && filters.projectManager.length > 0) {
-      where.projectManager = { hasSome: filters.projectManager };
+      where.participants = {
+        some: {
+          participantType: ParticipantType.PROJECT_MANAGER,
+          userEmail: { in: filters.projectManager },
+        },
+      };
     }
     if (filters.platformPm && filters.platformPm.length > 0) {
-      where.platformPm = { hasSome: filters.platformPm };
+      where.participants = where.participants || {};
+      where.participants.some = {
+        ...(where.participants.some || {}),
+        participantType: ParticipantType.PLATFORM_PM,
+        userEmail: { in: filters.platformPm },
+      };
     }
     if (filters.se && filters.se.length > 0) {
-      where.se = { hasSome: filters.se };
+      where.participants = where.participants || {};
+      where.participants.some = {
+        ...(where.participants.some || {}),
+        participantType: ParticipantType.SE,
+        userEmail: { in: filters.se },
+      };
     }
     if (filters.securitySe && filters.securitySe.length > 0) {
-      where.securitySe = { hasSome: filters.securitySe };
+      where.participants = where.participants || {};
+      where.participants.some = {
+        ...(where.participants.some || {}),
+        participantType: ParticipantType.SECURITY_SE,
+        userEmail: { in: filters.securitySe },
+      };
     }
     if (filters.tes && filters.tes.length > 0) {
-      where.tes = { hasSome: filters.tes };
+      where.participants = where.participants || {};
+      where.participants.some = {
+        ...(where.participants.some || {}),
+        participantType: ParticipantType.TSE,
+        userEmail: { in: filters.tes },
+      };
     }
 
     return where;

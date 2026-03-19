@@ -1,5 +1,5 @@
 import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
-import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus } from '../generated/prisma';
+import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus, ParticipantType } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -782,18 +782,37 @@ async function main() {
     const shuffledUsers = [...allUsers].sort(() => 0.5 - Math.random());
     const selectedParticipants = shuffledUsers.slice(0, participantCount);
     
+    // 准备参与者数据
+    const participantsData: any[] = [];
+    
+    // 根据用户角色分配到对应的身份类型
+    selectedParticipants.forEach(user => {
+      if (user.role === 'PL') {
+        participantsData.push({ userEmail: user.email, participantType: ParticipantType.PROJECT_MANAGER });
+      }
+      if (user.role === 'PRODUCT_PM') {
+        participantsData.push({ userEmail: user.email, participantType: ParticipantType.PLATFORM_PM });
+      }
+      if (user.role === 'SE' || user.role === 'LOCAL_CHIEF_SE' || user.role === 'CHIEF_ARCHITECT') {
+        participantsData.push({ userEmail: user.email, participantType: ParticipantType.SE });
+      }
+      if (user.role === 'SE') {
+        participantsData.push({ userEmail: user.email, participantType: ParticipantType.SECURITY_SE });
+      }
+      if (user.role === 'TESTER') {
+        participantsData.push({ userEmail: user.email, participantType: ParticipantType.TSE });
+      }
+    });
+    
     // 创建排班记录
     const reviewSchedule = await prisma.reviewSchedule.create({
       data: {
         scheduleDate: scheduleDate,
         isRoutineReview: i % 2 === 0, // 偶数天为例行评审
         branchIds: selectedBranches.map(branch => branch.id),
-        // 根据用户角色分配到对应的身份字段
-        projectManager: selectedParticipants.filter(user => user.role === 'PL').map(user => user.email),
-        platformPm: selectedParticipants.filter(user => user.role === 'PRODUCT_PM').map(user => user.email),
-        se: selectedParticipants.filter(user => user.role === 'SE' || user.role === 'LOCAL_CHIEF_SE' || user.role === 'CHIEF_ARCHITECT').map(user => user.email),
-        securitySe: selectedParticipants.filter(user => user.role === 'SE').map(user => user.email),
-        tes: selectedParticipants.filter(user => user.role === 'TESTER').map(user => user.email),
+        participants: {
+          create: participantsData
+        }
       },
     });
     
