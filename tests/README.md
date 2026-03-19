@@ -892,6 +892,7 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v2.8** (2026-03-12): 新增MR页面问题修复测试用例，包含影响因素输入框修复、创建人显示格式、权限控制测试
 - **v2.9** (2026-03-16): 新增MR日期字段专项测试和日期筛选专项测试，更新api-mr-create.sh和api-mr-update-comprehensive.sh使用新的日期字段
 - **v2.10** (2026-03-19): 新增项目列表分页API测试用例，验证项目列表分页功能和项目MR列表分页功能；重构责任组成员默认加载测试和项目列表分页测试，移动到api目录下
+- **v2.11** (2026-03-19): 新增仪表盘统计API测试用例，验证仪表盘数据从数据库实时获取，修复前端硬编码数据问题
 - **v3.0** (2026-03-17): 新增评审排班模块测试用例，包含CRUD测试、Excel导入测试、Excel导出测试、权限控制测试、模板下载测试、分支删除限制测试
 - **v3.1** (2026-03-17): 评审排班模块测试用例更新，将5个与会人字段（项目经理、基础平台与会人、SE、安全SE、TSE）合并为统一的participants字段，Excel格式简化为4列
 
@@ -914,6 +915,26 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 cd /home/chen/kernel_dev_for_fun
 ./tests/api/api-review-schedule-crud.sh
 
+#### 仪表盘统计API测试 (api/api-dashboard-stats.sh)
+
+**测试内容：**
+- 测试仪表盘统计接口HTTP状态码
+- 验证响应数据是有效的JSON格式
+- 验证所有必要字段存在（userCount, projectCount, branchCount, mrCount, reviewCount, buildCount, testCount, approvalCount）
+- 验证所有字段数据类型正确（数字类型）
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/api-dashboard-stats.sh
+```
+
+**预期结果：**
+- HTTP状态码200
+- 响应是有效的JSON格式
+- 所有必要字段都存在
+- 所有字段类型正确（数字类型）
+
 #### 项目列表分页API测试 (test_project_pagination.sh)
 
 **测试内容：**
@@ -927,7 +948,6 @@ cd /home/chen/kernel_dev_for_fun
 ```bash
 cd /home/guoxuenan/kernel_dev_for_fun
 ./tests/test_project_pagination.sh
->>>>>>> 50a75da (projects: 提升项目列表页面的性能)
 ```
 
 **预期结果：**
