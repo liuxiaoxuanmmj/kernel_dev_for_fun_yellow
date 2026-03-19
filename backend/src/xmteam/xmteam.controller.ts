@@ -9,7 +9,12 @@ import {
   Query,
   UseGuards,
   Request,
+  UseInterceptors,
+  UploadedFile,
+  Res,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { XmTeamService } from './xmteam.service.js';
 import { CreateXmTeamDto } from './dto/create-xmteam.dto.js';
 import { UpdateXmTeamDto } from './dto/update-xmteam.dto.js';
@@ -42,9 +47,57 @@ export class XmTeamController {
     return this.xmTeamService.findAll(processedQuery);
   }
 
+  @Get('export')
+  async exportExcel(@Query() query: QueryXmTeamDto, @Res() res: Response) {
+    const processedQuery = {
+      ...query,
+      active:
+        query.active !== undefined
+          ? typeof query.active === 'boolean'
+            ? query.active
+            : query.active === 'true'
+          : undefined,
+    };
+    const buffer = await this.xmTeamService.exportExcel(processedQuery);
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=xmteam-${Date.now()}.xlsx`,
+    );
+    res.send(buffer);
+  }
+
+  @Get('template')
+  async downloadTemplate(@Res() res: Response) {
+    const buffer = await this.xmTeamService.downloadTemplate();
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename=xmteam-import-template.xlsx',
+    );
+    res.send(buffer);
+  }
+
   @Get('xm-users')
   getXmUsers() {
     return this.xmTeamService.getXmUsers();
+  }
+
+  @Post('import')
+  @UseInterceptors(FileInterceptor('file'))
+  importExcel(
+    @UploadedFile() file: Express.Multer.File,
+    @Request() req: any,
+  ) {
+    return this.xmTeamService.importExcel(file, req.user);
   }
 
   @Get(':id')

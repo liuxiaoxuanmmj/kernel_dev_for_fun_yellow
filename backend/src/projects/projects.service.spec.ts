@@ -192,6 +192,7 @@ describe('ProjectsService', () => {
       expect(result.data[0].memberCount).toBe(2);
       expect(result.total).toBe(1);
       expect(prisma.project.findMany).toHaveBeenCalledWith({
+        where: {},
         include: {
           owner: true,
           _count: {

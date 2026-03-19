@@ -9,6 +9,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateXmTeamDto } from './dto/create-xmteam.dto.js';
 import { UpdateXmTeamDto } from './dto/update-xmteam.dto.js';
 import { QueryXmTeamDto } from './dto/query-xmteam.dto.js';
+import { XMTeamImportResultDto, XMTeamImportError } from './dto/import-result.dto.js';
+import * as xlsx from 'xlsx';
 
 @Injectable()
 export class XmTeamService {
@@ -28,8 +30,13 @@ export class XmTeamService {
     }
 
     if (createXmTeamDto.xmId) {
-      const xmUser = await this.prisma.user.findUnique({
-        where: { email: createXmTeamDto.xmId },
+      const xmUser = await this.prisma.user.findFirst({
+        where: {
+          OR: [
+            { email: createXmTeamDto.xmId },
+            { id: createXmTeamDto.xmId },
+          ],
+        },
       });
 
       if (!xmUser) {
@@ -39,6 +46,8 @@ export class XmTeamService {
       if (xmUser.role !== 'XM') {
         throw new BadRequestException('指定的用户角色不是XM');
       }
+
+      createXmTeamDto.xmId = xmUser.email;
     }
 
     const team = await this.prisma.xMTeam.create({
@@ -164,8 +173,13 @@ export class XmTeamService {
     }
 
     if (updateXmTeamDto.xmId !== undefined && updateXmTeamDto.xmId !== null) {
-      const xmUser = await this.prisma.user.findUnique({
-        where: { email: updateXmTeamDto.xmId },
+      const xmUser = await this.prisma.user.findFirst({
+        where: {
+          OR: [
+            { email: updateXmTeamDto.xmId },
+            { id: updateXmTeamDto.xmId },
+          ],
+        },
       });
 
       if (!xmUser) {
@@ -175,6 +189,8 @@ export class XmTeamService {
       if (xmUser.role !== 'XM') {
         throw new BadRequestException('指定的用户角色不是XM');
       }
+
+      updateXmTeamDto.xmId = xmUser.email;
     }
 
     const updatedTeam = await this.prisma.xMTeam.update({
@@ -273,5 +289,201 @@ export class XmTeamService {
       ...user,
       teams: user.xmTeams,
     }));
+  }
+
+  async exportExcel(query: QueryXmTeamDto): Promise<Buffer> {
+    const where: any = {};
+    if (query.active !== undefined) {
+      where.active = query.active;
+    }
+
+    const teams = await this.prisma.xMTeam.findMany({
+      where,
+      include: {
+        xm: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            email: true,
+          },
+        },
+      },
+      orderBy: {
+        id: 'asc',
+      },
+    });
+
+    const data = [
+      ['团队名称', '团队XM', '描述'],
+    ];
+
+    for (const team of teams) {
+      const xmDisplay = team.xm
+        ? `${team.xm.username} ${team.xm.id}`
+        : '';
+      data.push([
+        team.name,
+        xmDisplay,
+        team.description || '',
+      ]);
+    }
+
+    const workbook = xlsx.utils.book_new();
+    const worksheet = xlsx.utils.aoa_to_sheet(data);
+
+    worksheet['!cols'] = [
+      { wch: 30 },
+      { wch: 25 },
+      { wch: 50 },
+    ];
+
+    xlsx.utils.book_append_sheet(workbook, worksheet, 'XM团队');
+
+    return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  async downloadTemplate(): Promise<Buffer> {
+    const data = [
+      ['团队名称', '团队XM', '描述'],
+      ['示例团队1', '张三 EMP001', '这是一个示例团队'],
+      ['示例团队2', '', '团队XM可以为空'],
+      ['示例团队3', '李四 EMP002', ''],
+    ];
+
+    const workbook = xlsx.utils.book_new();
+    const worksheet = xlsx.utils.aoa_to_sheet(data);
+
+    worksheet['!cols'] = [
+      { wch: 30 },
+      { wch: 25 },
+      { wch: 50 },
+    ];
+
+    xlsx.utils.book_append_sheet(workbook, worksheet, '导入模板');
+
+    return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  async importExcel(
+    file: Express.Multer.File,
+    currentUser: any,
+  ): Promise<XMTeamImportResultDto> {
+    if (currentUser.role !== 'ADMINISTRATOR' && currentUser.role !== 'XM') {
+      throw new ForbiddenException('只有ADMINISTRATOR或XM角色可以导入XM团队');
+    }
+
+    const errors: XMTeamImportError[] = [];
+    let successCount = 0;
+    let failedCount = 0;
+
+    try {
+      const workbook = xlsx.read(file.buffer, { type: 'buffer' });
+      const sheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[sheetName];
+      const jsonData = xlsx.utils.sheet_to_json(worksheet, { header: 1 }) as any[][];
+
+      if (jsonData.length < 2) {
+        throw new BadRequestException('Excel文件无数据');
+      }
+
+      const allUsers = await this.prisma.user.findMany();
+      const userMap = new Map(allUsers.map((u) => [u.id, u]));
+
+      const teamNameSet = new Set<string>();
+
+      for (let i = 1; i < jsonData.length; i++) {
+        const row = jsonData[i];
+        if (!row || row.length === 0) {
+          continue;
+        }
+
+        const rowNum = i + 1;
+
+        try {
+          const teamName = row[0]?.toString().trim() || '';
+          const xmStr = row[1]?.toString().trim() || '';
+          const description = row[2]?.toString().trim() || '';
+
+          if (!teamName) {
+            errors.push({ row: rowNum, reason: '团队名称不能为空' });
+            failedCount++;
+            continue;
+          }
+
+          if (teamNameSet.has(teamName)) {
+            errors.push({ row: rowNum, teamName, reason: 'Excel文件内团队名称重复' });
+            failedCount++;
+            continue;
+          }
+
+          const existingTeam = await this.prisma.xMTeam.findUnique({
+            where: { name: teamName },
+          });
+          if (existingTeam) {
+            errors.push({ row: rowNum, teamName, reason: '数据库中已存在该团队名称' });
+            failedCount++;
+            continue;
+          }
+
+          teamNameSet.add(teamName);
+
+          let xmId: string | null = null;
+          if (xmStr) {
+            const parts = xmStr.split(/\s+/);
+            if (parts.length < 2) {
+              errors.push({ row: rowNum, teamName, reason: `团队XM格式错误，应为"姓名 工号"格式（如：张三 A30000002）` });
+              failedCount++;
+              continue;
+            }
+
+            const employeeId = parts[parts.length - 1];
+            const user = userMap.get(employeeId);
+            if (!user) {
+              errors.push({ row: rowNum, teamName, reason: `团队XM"${xmStr}"不存在（工号: ${employeeId}）` });
+              failedCount++;
+              continue;
+            }
+
+            xmId = user.email;
+          }
+
+          await this.prisma.xMTeam.create({
+            data: {
+              name: teamName,
+              xmId,
+              description: description || null,
+              active: true,
+            },
+          });
+
+          successCount++;
+        } catch (error) {
+          errors.push({ row: rowNum, reason: `处理失败: ${error.message}` });
+          failedCount++;
+        }
+      }
+
+      await this.prisma.auditLog.create({
+        data: {
+          userId: currentUser.userId,
+          action: 'IMPORT_XMTEAM',
+          details: `导入XM团队: 成功${successCount}条, 失败${failedCount}条`,
+        },
+      });
+
+      return {
+        success: failedCount === 0,
+        message: '导入完成',
+        data: {
+          total: successCount + failedCount,
+          successCount,
+          failedCount,
+          errors,
+        },
+      };
+    } catch (error) {
+      throw new BadRequestException(`导入失败: ${error.message}`);
+    }
   }
 }

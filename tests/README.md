@@ -917,6 +917,43 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v2.11** (2026-03-19): 新增仪表盘统计API测试用例，验证仪表盘数据从数据库实时获取，修复前端硬编码数据问题
 - **v3.0** (2026-03-17): 新增评审排班模块测试用例，包含CRUD测试、Excel导入测试、Excel导出测试、权限控制测试、模板下载测试、分支删除限制测试
 - **v3.1** (2026-03-17): 评审排班模块测试用例更新，将5个与会人字段（项目经理、基础平台与会人、SE、安全SE、TSE）合并为统一的participants字段，Excel格式简化为4列
+- **v3.2** (2026-03-19): 新增XM团队导入导出功能测试用例，包含模板下载、导出、正常导入、异常场景（重复名称、空名称、不存在的XM用户）、权限控制测试
+
+#### XM团队导入导出功能测试 (api/api-xmteam-import-export.sh)
+
+**测试内容：**
+- ADMINISTRATOR用户登录
+- 创建XM角色测试用户
+- 下载导入模板
+- 导出全部团队
+- 导出仅有效团队
+- 创建测试Excel文件
+- 正常导入功能测试
+- 验证导入的团队数据
+- 导入重复团队名称（应失败）
+- 导入空团队名称（应失败）
+- 导入不存在的XM用户（应失败）
+- DEVELOPER用户无权限导入（返回403）
+- DEVELOPER用户可以导出
+- DEVELOPER用户可以下载模板
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-xmteam-import-export.sh
+```
+
+**预期结果：**
+- ADMINISTRATOR登录成功
+- XM用户创建成功
+- 下载导入模板成功
+- 导出功能正常
+- 正常导入成功
+- 导入数据验证通过
+- 异常场景检测正确（重复名称、空名称、不存在的XM用户）
+- 权限控制正确（DEVELOPER无法导入但可以导出和下载模板）
+- 测试数据清理成功
 
 #### 评审排班CRUD测试 (api/api-review-schedule-crud.sh)
 

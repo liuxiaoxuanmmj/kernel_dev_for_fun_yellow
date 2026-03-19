@@ -327,3 +327,20 @@ export interface ImportError {
   branch?: string
   reason: string
 }
+
+export interface XMTeamImportError {
+  row: number
+  teamName?: string
+  reason: string
+}
+
+export interface XMTeamImportResult {
+  success: boolean
+  message: string
+  data: {
+    total: number
+    successCount: number
+    failedCount: number
+    errors: XMTeamImportError[]
+  }
+}

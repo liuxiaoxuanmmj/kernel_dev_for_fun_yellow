@@ -4,10 +4,10 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: XM团队管理功能测试"
 
-XM_TEST_USER_ID="xm_test_user_001"
-XM_TEST_USERNAME="xmtestuser"
+XM_TEST_USER_ID="xm_test_user_$(date +%s)"
+XM_TEST_USERNAME="xmtestuser_$(date +%s)"
 XM_TEST_PASSWORD="xmtest123456"
-XM_TEST_EMAIL="xmtest@example.com"
+XM_TEST_EMAIL="xmtest_$(date +%s)@example.com"
 
 TEAM_NAME="测试XM团队_$(date +%s)"
 UPDATED_TEAM_NAME="更新后的XM团队_$(date +%s)"
