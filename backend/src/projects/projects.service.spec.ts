@@ -20,6 +20,7 @@ describe('ProjectsService', () => {
               findUnique: jest.fn(),
               update: jest.fn(),
               delete: jest.fn(),
+              count: jest.fn(),
             },
             user: {
               findUnique: jest.fn(),
@@ -177,17 +178,29 @@ describe('ProjectsService', () => {
             role: 'ADMINISTRATOR',
             createdAt: new Date(),
           },
-          members: [],
+          _count: { members: 2, MRRecord: 5 },
         },
       ];
 
       jest.spyOn(prisma.project, 'findMany').mockResolvedValue(projects);
+      jest.spyOn(prisma.project, 'count').mockResolvedValue(1);
 
-      const result = await service.findAll();
+      const result = await service.findAll({ page: 1, pageSize: 10 });
 
-      expect(result).toEqual(projects);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].mrCount).toBe(5);
+      expect(result.data[0].memberCount).toBe(2);
+      expect(result.total).toBe(1);
       expect(prisma.project.findMany).toHaveBeenCalledWith({
-        include: { owner: true, members: true },
+        include: {
+          owner: true,
+          _count: {
+            select: { members: true, MRRecord: true }
+          }
+        },
+        skip: 0,
+        take: 10,
+        orderBy: { id: 'desc' },
       });
     });
   });

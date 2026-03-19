@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { PrismaService } from './prisma/prisma.service.js';
 
 describe('AppController', () => {
   let appController: AppController;
@@ -8,7 +9,22 @@ describe('AppController', () => {
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
       controllers: [AppController],
-      providers: [AppService],
+      providers: [
+        AppService,
+        {
+          provide: PrismaService,
+          useValue: {
+            user: { count: jest.fn().mockResolvedValue(0) },
+            project: { count: jest.fn().mockResolvedValue(0) },
+            reviewBranch: { count: jest.fn().mockResolvedValue(0) },
+            mRRecord: { count: jest.fn().mockResolvedValue(0) },
+            reviewRecord: { count: jest.fn().mockResolvedValue(0) },
+            buildTask: { count: jest.fn().mockResolvedValue(0) },
+            testResult: { count: jest.fn().mockResolvedValue(0) },
+            approvalRecord: { count: jest.fn().mockResolvedValue(0) },
+          },
+        },
+      ],
     }).compile();
 
     appController = app.get<AppController>(AppController);
