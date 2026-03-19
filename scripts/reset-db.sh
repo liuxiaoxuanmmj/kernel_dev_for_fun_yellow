@@ -37,6 +37,12 @@ npx prisma generate  --schema $SCHEMA_PATH
 echo "✓ Prisma Client已生成"
 echo ""
 
+# 3. 同步schema到数据库（处理没有迁移文件的新表）
+echo "步骤3: 同步schema到数据库..."
+npx prisma db push --schema $SCHEMA_PATH
+echo "✓ Schema已同步"
+echo ""
+
 # 4. 运行seed脚本
 echo "步骤4: 运行seed脚本..."
 npx prisma db seed --schema $SCHEMA_PATH

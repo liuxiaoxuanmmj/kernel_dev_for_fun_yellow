@@ -236,7 +236,7 @@ export class ProjectsService {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
-        Projects: true,
+        ownedProjects: true,
       },
     });
 
@@ -244,6 +244,6 @@ export class ProjectsService {
       throw new NotFoundException('User not found');
     }
 
-    return user.Projects;
+    return user.ownedProjects;
   }
 }

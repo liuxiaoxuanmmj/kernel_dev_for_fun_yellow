@@ -10,5 +10,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "jest"
+  },
+  "dependencies": {
+    "@ant-design/plots": "^2.6.8"
   }
 }

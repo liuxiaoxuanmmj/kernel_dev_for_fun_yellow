@@ -1,0 +1,292 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+.ai-test-page {
+  position: relative;
+  min-height: 100vh;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding-bottom: 60px;
+}
+
+.light .ai-test-page {
+  color: #0f172a;
+}
+
+.dark .ai-test-page {
+  color: #f1f5f9;
+}
+
+.ai-test-page .page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+  animation: fadeInDown 0.6s ease-out;
+}
+
+@keyframes fadeInDown {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ai-test-page .page-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ai-test-page .page-header-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.light .ai-test-page .page-header-icon {
+  color: #2563eb;
+}
+
+.dark .ai-test-page .page-header-icon {
+  color: #3b82f6;
+}
+
+.ai-test-page .page-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.light .ai-test-page .page-title {
+  color: #0f172a;
+}
+
+.dark .ai-test-page .page-title {
+  color: #f1f5f9;
+}
+
+.ai-test-page .section-container {
+  margin-bottom: 24px;
+}
+
+.ai-test-page .section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ai-test-page .section-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.light .ai-test-page .section-title {
+  color: #0f172a;
+}
+
+.dark .ai-test-page .section-title {
+  color: #f1f5f9;
+}
+
+.ai-test-page .section-icon {
+  color: #667eea;
+  font-size: 22px;
+}
+
+.ai-test-page .stat-card {
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  border: none;
+  transition: all 0.3s ease;
+}
+
+.ai-test-page .stat-card:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  transform: translateY(-2px);
+}
+
+.ai-test-page .agent-status-card {
+  height: 100%;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  border: none;
+  transition: all 0.3s ease;
+}
+
+.ai-test-page .agent-status-card:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  transform: translateY(-2px);
+}
+
+.ai-test-page .agent-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.ai-test-page .agent-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  color: #fff;
+}
+
+.ai-test-page .agent-info h3 {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.dark .ai-test-page .agent-info h3 {
+  color: #f1f5f9;
+}
+
+.ai-test-page .agent-description {
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 16px;
+  min-height: 60px;
+}
+
+.dark .ai-test-page .agent-description {
+  color: #94a3b8;
+}
+
+.ai-test-page .agent-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ai-test-page .chart-card {
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  border: none;
+  height: 400px;
+}
+
+.ai-test-page .chart-card .ant-card-body {
+  height: calc(100% - 57px);
+  padding: 16px;
+  overflow: visible;
+}
+
+.ai-test-page .pie-container {
+  width: 100%;
+  height: 100%;
+  min-height: 300px;
+  position: relative;
+}
+
+.ai-test-page .pie-container canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.ai-test-page .chart-card .ant-card-body > div {
+  width: 100%;
+  height: 100%;
+}
+
+.ai-test-page .data-card {
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  border: none;
+}
+
+.ai-test-page .ant-table-wrapper {
+  margin-top: 16px;
+}
+
+.ai-test-page .ant-table-thead > tr > th {
+  background: #f8fafc;
+  font-weight: 600;
+}
+
+.dark .ai-test-page .ant-table-thead > tr > th {
+  background: #1e293b;
+}
+
+.ai-test-page .ant-table-tbody > tr:hover > td {
+  background: #f1f5f9;
+}
+
+.dark .ai-test-page .ant-table-tbody > tr:hover > td {
+  background: #334155;
+}
+
+.ai-test-page .ant-tag {
+  border-radius: 4px;
+}
+
+.ai-test-page .ant-btn-link {
+  padding: 0;
+}
+
+.ai-test-page .ant-descriptions-bordered .ant-descriptions-item-label {
+  background: #f8fafc;
+  font-weight: 500;
+}
+
+.dark .ai-test-page .ant-descriptions-bordered .ant-descriptions-item-label {
+  background: #1e293b;
+}
+
+@media (max-width: 768px) {
+  .ai-test-page .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .ai-test-page .page-title {
+    font-size: 24px;
+  }
+
+  .ai-test-page .section-title {
+    font-size: 18px;
+  }
+
+  .ai-test-page .agent-status-card {
+    margin-bottom: 16px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .ai-test-page .page-title {
+    color: #f1f5f9;
+  }
+
+  .ai-test-page .section-title {
+    color: #f1f5f9;
+  }
+
+  .ai-test-page .agent-info h3 {
+    color: #f1f5f9;
+  }
+
+  .ai-test-page .agent-description {
+    color: #94a3b8;
+  }
+}

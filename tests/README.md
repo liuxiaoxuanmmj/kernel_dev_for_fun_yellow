@@ -41,10 +41,12 @@ tests/
 │   ├── api-mr-date-filter.sh # MR日期筛选专项测试
 │   ├── api-user-create.sh # API用户新增功能测试
 │   └── api-user-update.sh # API用户更新功能测试
-└── database/
+├── database/
      ├── database-user.ts   # 数据库用户验证测试
      ├── database-projects.ts # 数据库项目查询测试
      └── database-mr-schema.ts # 数据库MR Schema验证测试
+├── test_ai_agent_api.sh   # AI智能体API测试
+└── frontend/              # 前端测试目录
 ```
 
 ## 使用方法
@@ -476,6 +478,34 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 成功获取项目MR列表
 - MR数量验证通过
 - MR详情数据完整性验证通过
+
+#### AI智能体API测试 (test_ai_agent_api.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取智能体运行状态
+- 获取智能体统计数据
+- 获取任务列表
+- 创建用例生成任务
+- 创建用例审查任务
+- 创建代码修复任务
+- 按类型筛选任务
+- 分页查询任务
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/test_ai_agent_api.sh
+```
+
+**预期结果：**
+- 登录成功
+- 获取智能体状态成功
+- 获取统计数据成功
+- 获取任务列表成功
+- 创建任务成功
+- 筛选任务成功
+- 分页查询成功
 
 #### 特定用户编辑测试 (api/specific-user-edit.sh)
 
@@ -920,6 +950,7 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v3.2** (2026-03-19): 新增XM团队导入导出功能测试用例，包含模板下载、导出、正常导入、异常场景（重复名称、空名称、不存在的XM用户）、权限控制测试
 - **v3.3** (2026-03-20): 新增数据一致性统计API测试用例，验证数据一致性任务详情页面的统计信息接口；重构评审记录表结构，将reviewerIds数组改为一对多关联表ReviewRecordReviewer，新增评审人管理API测试用例
 - **v3.4** (2026-03-22): 新增MR创建自动创建主干评审记录测试用例，验证MR创建时自动创建HIONE_MAIN分支类型的评审记录，评审人为创建人责任组的SE
+- **v3.5** (2026-03-28): 新增AI智能体API测试用例，包含智能体状态、统计数据、任务列表、创建任务、筛选任务、分页查询等8个测试步骤
 
 #### MR创建自动创建主干评审记录测试 (api/api-mr-auto-create-review.sh)
 

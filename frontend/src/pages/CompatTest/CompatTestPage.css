@@ -1,0 +1,336 @@
+.compat-test-page {
+  position: relative;
+  min-height: 100vh;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  color: #0f172a;
+  padding-bottom: 60px;
+}
+
+/* 页面头部 */
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.page-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.page-header-icon {
+  font-size: 28px;
+  color: #667eea;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.page-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 分区容器 */
+.section-container {
+  margin-bottom: 24px;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+/* 智能体卡片 */
+.agent-card {
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  border: none;
+  transition: all 0.3s ease;
+  height: 100%;
+}
+
+.agent-card:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  transform: translateY(-4px);
+}
+
+.agent-card-header {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.agent-card-title {
+  flex: 1;
+}
+
+.agent-card-title h3 {
+  margin: 0 0 4px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.agent-card-description {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.agent-card-goals {
+  margin-top: 12px;
+}
+
+.goals-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.goals-title svg {
+  color: #22c55e;
+}
+
+.goals-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.goals-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.goals-list li:last-child {
+  margin-bottom: 0;
+}
+
+.goal-icon {
+  color: #22c55e;
+  font-size: 12px;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+/* 创建任务卡片 */
+.create-task-card {
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  border: none;
+  height: 100%;
+}
+
+.form-item {
+  width: 100%;
+}
+
+.form-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.label-icon {
+  color: #667eea;
+  font-size: 16px;
+}
+
+.execute-btn {
+  height: 40px;
+  font-size: 15px;
+  font-weight: 600;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  border-radius: 8px;
+  transition: all 0.3s ease;
+  margin-top: 12px;
+}
+
+.execute-btn:hover {
+  box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+  transform: translateY(-2px);
+}
+
+.execute-btn:active {
+  transform: translateY(0);
+}
+
+/* 任务状态卡片 */
+.task-status-card {
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  border: none;
+  height: 100%;
+}
+
+.current-task-status {
+  min-height: 150px;
+}
+
+.progress-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.progress-message {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: #f1f5f9;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #475569;
+  border-left: 3px solid #667eea;
+}
+
+.no-task-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 150px;
+  color: #94a3b8;
+}
+
+.placeholder-icon {
+  font-size: 48px;
+  margin-bottom: 16px;
+  opacity: 0.5;
+}
+
+.no-task-placeholder p {
+  margin: 0 0 8px 0;
+  font-size: 14px;
+}
+
+.placeholder-hint {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+/* 卡片通用样式 */
+.card-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .page-title {
+    font-size: 24px;
+  }
+
+  .section-title {
+    font-size: 18px;
+  }
+
+  .agent-card-header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .agent-card-title h3 {
+    font-size: 15px;
+  }
+
+  .goals-list li {
+    font-size: 12px;
+  }
+}
+
+/* 暗色模式支持 */
+@media (prefers-color-scheme: dark) {
+  .compat-test-page {
+    color: #f1f5f9;
+  }
+
+  .page-title {
+    color: #f1f5f9;
+  }
+
+  .section-title {
+    color: #f1f5f9;
+  }
+
+  .agent-card-title h3 {
+    color: #f1f5f9;
+  }
+
+  .agent-card-description {
+    color: #94a3b8;
+  }
+
+  .goals-title {
+    color: #e2e8f0;
+  }
+
+  .goals-list li {
+    color: #cbd5e1;
+  }
+
+  .form-label {
+    color: #e2e8f0;
+  }
+
+  .progress-label {
+    color: #e2e8f0;
+  }
+
+  .progress-message {
+    background: #1e293b;
+    color: #cbd5e1;
+    border-left-color: #667eea;
+  }
+
+  .card-title {
+    color: #f1f5f9;
+  }
+}

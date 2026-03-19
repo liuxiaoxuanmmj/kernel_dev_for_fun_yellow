@@ -16,6 +16,7 @@ export class UsersService {
         email: data.email,
         password: hashedPassword,
         role: data.role || 'DEVELOPER',
+        updatedAt: new Date(),
       },
     });
   }

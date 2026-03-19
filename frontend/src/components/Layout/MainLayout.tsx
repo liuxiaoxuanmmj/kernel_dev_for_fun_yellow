@@ -6,7 +6,7 @@ import UserProfile from '../../pages/UserProfile'
 import './MainLayout.css'
 
 function MainLayout() {
-  const { user, logout } = useAuth()
+  const { user, logout, token } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
@@ -15,6 +15,12 @@ function MainLayout() {
   const [showUserProfile, setShowUserProfile] = useState(false)
   const [expandedMenus, setExpandedMenus] = useState<string[]>([])
   const userMenuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!token) {
+      navigate('/login', { replace: true })
+    }
+  }, [token, navigate])
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
@@ -306,6 +312,25 @@ function MainLayout() {
         </svg>
       ),
       label: '版本准出',
+    },
+    {
+      key: 'compatibility',
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2M7.5 13A2.5 2.5 0 0 0 5 15.5A2.5 2.5 0 0 0 7.5 18a2.5 2.5 0 0 0 2.5-2.5A2.5 2.5 0 0 0 7.5 13m9 0a2.5 2.5 0 0 0-2.5 2.5a2.5 2.5 0 0 0 2.5 2.5a2.5 2.5 0 0 0 2.5-2.5a2.5 2.5 0 0 0-2.5-2.5z"/>
+        </svg>
+      ),
+      label: '兼容性测试',
+      children: [
+        {
+          key: 'compat-overview',
+          label: '总览',
+        },
+        {
+          key: 'ai-test',
+          label: 'AI自主测试',
+        },
+      ],
     },
   ]
 
