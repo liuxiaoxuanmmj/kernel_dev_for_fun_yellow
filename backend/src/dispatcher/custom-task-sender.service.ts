@@ -139,6 +139,8 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         hm_test_branch: (taskData.getFlashOptions?.()?.hmTestBranch || taskData.flashOptions?.hmTestBranch || taskData.flash_options?.hm_test_branch)
       }),
       run_duration: taskData.getRunDuration?.() || taskData.runDuration || taskData.run_duration,
+      command_args: taskData.getCommandArgs?.() || taskData.command_args || taskData.commandArgs,
+      commands: taskData.getCommands?.() || taskData.commands || [],
     };
 
     await this.taskStatusService.create({

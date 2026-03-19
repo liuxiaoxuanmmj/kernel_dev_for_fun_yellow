@@ -952,6 +952,9 @@ export class ForwarderService {
     // 处理CIDA测试类型的任务
     if (task.test_type === 'CIDA') {
       return this.processCidaTask(forwarderId, task);
+    } else if (task.test_type === 'CONSIST') {
+      // 处理数据一致性测试任务
+      return this.processConsistTask(forwarderId, task);
     }
     
     // 非CIDA测试类型的任务处理
@@ -967,6 +970,113 @@ export class ForwarderService {
     this.logger.log('=== Task submission finished ===');
     
     return result;
+  }
+
+  // 处理数据一致性测试任务
+  private async processConsistTask(forwarderId: string, task: any) {
+    this.logger.log('Processing data consistency test task');
+    
+    // 1. 检查任务参数
+    const { device_sn, device_ip, test_cases, commands, command_args, run_duration } = task;
+    this.logger.log('Task parameters:');
+    this.logger.log('  device_sn:', device_sn);
+    this.logger.log('  device_ip:', device_ip);
+    this.logger.log('  test_cases:', test_cases);
+    this.logger.log('  commands:', commands);
+    this.logger.log('  command_args:', command_args);
+    this.logger.log('  run_duration:', run_duration);
+    
+    // 2. 构建forwarder URL
+    this.logger.log('Building forwarder URL');
+    const forwarderUrl = `http://${device_ip}:8080`;
+    this.logger.log('Forwarder URL:', forwarderUrl);
+    
+    // 3. 处理command_args和run_duration参数
+    this.logger.log('Processing command args and run duration');
+    let processedCommandArgs = command_args || [];
+    if (run_duration) {
+      // 将run_duration（分钟）转换为秒，并添加到command_args
+      const runDurationSeconds = run_duration * 60;
+      processedCommandArgs = [...processedCommandArgs, `--run-duration=${runDurationSeconds}`];
+    }
+    this.logger.log('Processed command args:', processedCommandArgs);
+    
+    // 4. 构建任务请求数据 - 使用从数据库获取的commands字段替换原来的testCase
+    this.logger.log('Building task request data');
+    
+    let finalCommands: string[];
+    if (commands && commands.length > 0) {
+      finalCommands = test_cases.map((testCase: string, index: number) => {
+        const cmd = (commands[index] || testCase).trim();
+        return `cd /data/device_test/${cmd} && git pull && python main.py ${device_sn}`;
+      });
+    } else {
+      finalCommands = test_cases.map((testCase: string) => `cd /data/device_test/${testCase} && git pull && python main.py ${device_sn}`);
+    }
+    
+    const taskRequest = {
+           task_id: task.taskId,
+           device_sn: device_sn,
+           device_ip: device_ip,
+           commands: finalCommands,
+           command_args: { run_duration: run_duration * 60 },
+         };
+    this.logger.log('Task request data:', JSON.stringify(taskRequest, null, 2));
+    
+    // 5. 向forwarder发送任务
+    this.logger.log('Sending task to forwarder');
+    try {
+      const response = await axios.post(`${forwarderUrl}/api/v1/stress/run`, taskRequest, {
+        timeout: 30000,
+        proxy: false
+      });
+      this.logger.log('Forwarder response received:', JSON.stringify(response.data, null, 2));
+      
+      // 6. 构建日志链接并保存到数据库
+      let logLink: string | undefined;
+      try {
+        const taskStatus = await this.prismaService.taskStatus.findUnique({ where: { taskId: task.taskId } });
+        if (taskStatus) {
+          logLink = `http://${device_ip}:8080/logs/${task.taskId}.log`;
+          this.logger.log('Built CONSIST log URL:', logLink);
+          
+          await this.prismaService.taskStatus.update({
+            where: { taskId: task.taskId },
+            data: { logLink },
+          });
+          this.logger.log('Saved log link to database');
+        }
+      } catch (error) {
+        this.logger.error('Failed to save log link to database:', error);
+      }
+      
+      // 7. 处理响应结果
+      const result = {
+        success: response.status === 200 || response.status === 202,
+        message: `Task submitted to forwarder ${forwarderId}`,
+        taskId: task.taskId,
+        status: 'submitted',
+        forwarderResponse: response.data,
+        logLink
+      };
+      
+      this.logger.log('Task submission completed successfully');
+      this.logger.log('Result:', JSON.stringify(result, null, 2));
+      this.logger.log('=== Task submission finished ===');
+      
+      return result;
+    } catch (error) {
+      this.logger.error('Failed to send task to forwarder:', error);
+      this.logger.error('Error details:', error.message);
+      
+      return {
+        success: false,
+        message: 'Failed to submit task to forwarder',
+        taskId: task.taskId,
+        status: 'failed',
+        error: error.message
+      };
+    }
   }
 
   // 处理CIDA测试任务

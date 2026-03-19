@@ -24,8 +24,8 @@ export interface CustomTestCase {
 
 export interface CreateCustomTestCaseRequest {
   name: string
-  suite_name: string
-  test_type: string
+  suiteName: string
+  testType: string
   command: string
   description?: string
 }

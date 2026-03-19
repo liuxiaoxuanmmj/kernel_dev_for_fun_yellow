@@ -52,8 +52,10 @@ export class DispatcherController {
     @Query('skip') skip?: number,
     @Query('take') take?: number,
     @Query('testType') testType?: string,
+    @Query('test_type') test_type?: string,
   ) {
-    const where = testType ? { testType } : {};
+    const testTypeParam = testType || test_type;
+    const where = testTypeParam ? { testType: testTypeParam } : {};
     return this.testcaseService.findAll({ skip, take, where });
   }
 
@@ -81,6 +83,12 @@ export class DispatcherController {
   // 删除测试用例
   @Delete('testcases/delete/:id')
   async deleteTestcase(@Param('id') id: number) {
+    return this.testcaseService.delete(id);
+  }
+
+  // 删除测试用例（支持前端路径格式）
+  @Delete('testcases/:id')
+  async deleteTestcaseByPath(@Param('id') id: number) {
     return this.testcaseService.delete(id);
   }
 
@@ -229,25 +237,58 @@ export class DispatcherController {
   async runTask(@Body() taskData: any) {
     this.logger.log('Received runTask request with data:', JSON.stringify(taskData, null, 2));
     try {
-      // 处理字段映射
+      const testType = taskData.testType || taskData.test_type;
+      const testCases = taskData.testCases || taskData.test_cases || [];
+      
+      let commands: string[] = [];
+      
+      if (testType === 'CONSIST' && testCases.length > 0) {
+        this.logger.log('Fetching commands from database for CONSIST test type');
+        this.logger.log('Test cases format (suite_name/name):', testCases);
+        
+        const orConditions = testCases.map((testCase: string) => {
+          const parts = testCase.split('/');
+          const name = parts.pop() || '';
+          const suiteName = parts.join('/');
+          return { name, suiteName };
+        });
+        
+        this.logger.log('Parsed test cases:', JSON.stringify(orConditions, null, 2));
+        
+        const testCasesData = await this.testcaseService.findAll({
+          where: {
+            testType: testType,
+            OR: orConditions
+          },
+          take: 1000
+        });
+        
+        commands = testCasesData.testcases
+          .filter(tc => tc.command)
+          .map(tc => tc.command);
+        
+        this.logger.log(`Found ${commands.length} commands for ${testCases.length} test cases`);
+      }
+      
       const processedTaskData = {
         deviceId: taskData.deviceId || taskData.device_id,
         deviceSn: taskData.deviceSn || taskData.device_sn,
         deviceIp: taskData.deviceIp || taskData.device_ip,
-        testCases: taskData.testCases || taskData.test_cases,
-        testType: taskData.testType || taskData.test_type,
+        testCases: testCases,
+        testType: testType,
         isRemote: taskData.isRemote || taskData.is_remote,
         flashOptions: taskData.flashOptions || taskData.flash_options,
         runDuration: taskData.runDuration || taskData.run_duration,
-        // 添加getter方法
+        commands: commands,
         getDeviceId: () => taskData.deviceId || taskData.device_id || '',
         getDeviceSn: () => taskData.deviceSn || taskData.device_sn || '',
         getDeviceIp: () => taskData.deviceIp || taskData.device_ip || '',
-        getTestCases: () => taskData.testCases || taskData.test_cases || [],
-        getTestType: () => taskData.testType || taskData.test_type || '',
+        getTestCases: () => testCases || [],
+        getTestType: () => testType || '',
         getIsRemote: () => taskData.isRemote || taskData.is_remote || false,
         getFlashOptions: () => taskData.flashOptions || taskData.flash_options,
-        getRunDuration: () => taskData.runDuration || taskData.run_duration || 3600
+        getRunDuration: () => taskData.runDuration || taskData.run_duration || 3600,
+        getCommands: () => commands
       };
       
       this.logger.log('Processed task data:', JSON.stringify(processedTaskData, null, 2));

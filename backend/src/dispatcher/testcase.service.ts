@@ -15,7 +15,22 @@ export class TestcaseService {
 
   // 创建测试用例
   async create(data: any): Promise<any> {
-    return this.prisma.testCase.create({ data });
+    // 处理字段映射，确保使用正确的字段名
+    const processedData = {
+      name: data.name,
+      suiteName: data.suiteName || data.suite_name,
+      description: data.description,
+      cidaId: data.cidaId,
+      level: data.level,
+      location: data.location,
+      timeout: data.timeout,
+      owner: data.owner,
+      auto: data.auto,
+      testType: data.testType || data.test_type,
+      command: data.command,
+      commandArgs: data.commandArgs || data.command_args,
+    };
+    return this.prisma.testCase.create({ data: processedData });
   }
 
   // 获取测试用例列表
