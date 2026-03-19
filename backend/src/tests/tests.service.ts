@@ -7,13 +7,17 @@ export class TestsService {
 
   async create(data: {
     mrRecordId: bigint;
+    versionType: string;
     testType: string;
+    deviceType?: string;
     createdBy: string;
   }) {
     return this.prisma.testResult.create({
       data: {
         mrRecordId: data.mrRecordId,
+        versionType: data.versionType as any,
         testType: data.testType as any,
+        deviceType: data.deviceType,
         createdBy: data.createdBy,
       },
     });
@@ -21,6 +25,7 @@ export class TestsService {
 
   async findAll(filters?: {
     mrRecordId?: bigint;
+    versionType?: string;
     testType?: string;
     status?: string;
     createdBy?: string;
@@ -29,6 +34,10 @@ export class TestsService {
 
     if (filters?.mrRecordId) {
       where.mrRecordId = filters.mrRecordId;
+    }
+
+    if (filters?.versionType) {
+      where.versionType = filters.versionType as any;
     }
 
     if (filters?.testType) {
@@ -81,7 +90,9 @@ export class TestsService {
   async update(
     id: bigint,
     data: {
+      versionType?: string;
       testType?: string;
+      deviceType?: string;
       status?: string;
       testUrl?: string;
       summary?: string;
@@ -96,6 +107,7 @@ export class TestsService {
       where: { id },
       data: {
         ...data,
+        versionType: data.versionType ? (data.versionType as any) : undefined,
         testType: data.testType ? (data.testType as any) : undefined,
         status: data.status ? (data.status as any) : undefined,
       },

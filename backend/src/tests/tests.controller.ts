@@ -22,7 +22,9 @@ export class TestsController {
     @Body()
     createTestDto: {
       mrRecordId: string;
+      versionType: string;
       testType: string;
+      deviceType?: string;
       createdBy: string;
     },
   ) {
@@ -35,12 +37,14 @@ export class TestsController {
   @Get()
   findAll(
     @Query('mrRecordId') mrRecordId?: string,
+    @Query('versionType') versionType?: string,
     @Query('testType') testType?: string,
     @Query('status') status?: string,
     @Query('createdBy') createdBy?: string,
   ) {
     return this.testsService.findAll({
       mrRecordId: mrRecordId ? BigInt(mrRecordId) : undefined,
+      versionType,
       testType,
       status,
       createdBy,
@@ -72,7 +76,9 @@ export class TestsController {
     @Param('id') id: string,
     @Body()
     updateTestDto: {
+      versionType?: string;
       testType?: string;
+      deviceType?: string;
       status?: string;
       testUrl?: string;
       summary?: string;
