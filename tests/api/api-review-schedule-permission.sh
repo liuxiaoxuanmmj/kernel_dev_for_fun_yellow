@@ -4,8 +4,6 @@
 # 测试内容：权限控制，只有PRODUCT_PM和ADMINISTRATOR可以增删改和导入
 
 BASE_URL="http://localhost:3000/api"
-RESULT_DIR="/home/chen/kernel_dev_for_fun/tests/results"
-RESULT_FILE="${RESULT_DIR}/review-schedule-permission-result.txt"
 
 # 颜色定义
 GREEN='\033[0;32m'
@@ -23,9 +21,6 @@ ADMIN_TOKEN=""
 PM_TOKEN=""
 DEV_TOKEN=""
 XM_TOKEN=""
-
-# 创建结果目录
-mkdir -p "${RESULT_DIR}"
 
 # 辅助函数
 log_info() {
@@ -578,12 +573,12 @@ print(','.join(ids))
 
 if [ -n "$TEST_IDS" ]; then
     IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/')
-    
+
     BATCH_DELETE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/batch" \
         -H "Authorization: Bearer $ADMIN_TOKEN" \
         -H "Content-Type: application/json" \
         -d "{\"ids\": $IDS_JSON}")
-    
+
     if echo "$BATCH_DELETE" | grep -q '成功删除'; then
         log_success "测试数据清理成功"
     else
@@ -603,17 +598,6 @@ echo "总测试数: $TOTAL_TESTS"
 echo -e "通过: ${GREEN}$PASSED_TESTS${NC}"
 echo -e "失败: ${RED}$FAILED_TESTS${NC}"
 echo "========================================"
-
-# 保存测试结果
-{
-    echo "评审排班权限控制测试结果"
-    echo "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
-    echo "========================================"
-    echo "总测试数: $TOTAL_TESTS"
-    echo "通过: $PASSED_TESTS"
-    echo "失败: $FAILED_TESTS"
-    echo "========================================"
-} > "${RESULT_FILE}"
 
 if [ $FAILED_TESTS -eq 0 ]; then
     echo -e "${GREEN}所有测试通过！${NC}"

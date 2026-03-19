@@ -17,11 +17,6 @@ TOTAL_TESTS=0
 PASSED_TESTS=0
 FAILED_TESTS=0
 
-# 测试结果文件
-RESULT_DIR="/home/chen/kernel_dev_for_fun/tests/results"
-RESULT_FILE="${RESULT_DIR}/review-schedule-sorting-result.txt"
-mkdir -p "${RESULT_DIR}"
-
 # 用于清理的测试数据ID列表
 TEST_SCHEDULE_IDS=()
 
@@ -697,17 +692,6 @@ echo "总测试数: $TOTAL_TESTS"
 echo -e "通过: ${GREEN}$PASSED_TESTS${NC}"
 echo -e "失败: ${RED}$FAILED_TESTS${NC}"
 echo "========================================"
-
-# 保存测试结果到文件
-{
-    echo "评审排班排序和筛选功能测试结果"
-    echo "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
-    echo "========================================"
-    echo "总测试数: $TOTAL_TESTS"
-    echo "通过: $PASSED_TESTS"
-    echo "失败: $FAILED_TESTS"
-    echo "========================================"
-} > "${RESULT_FILE}"
 
 if [ $FAILED_TESTS -eq 0 ]; then
     echo -e "${GREEN}所有排序和筛选测试通过！${NC}"

@@ -6,22 +6,10 @@
 
 BASE_URL="http://localhost:3000/api"
 TOKEN=""
-RESULT_DIR="/home/chen/kernel_dev_for_fun/tests/results"
-RESULT_FILE="${RESULT_DIR}/review-schedule-template-result.txt"
-
-# 颜色定义
-GREEN='\033[0;32m'
-RED='\033[0;31m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
-
 # 测试统计
 TOTAL_TESTS=0
 PASSED_TESTS=0
 FAILED_TESTS=0
-
-# 创建结果目录
-mkdir -p "${RESULT_DIR}"
 
 # 辅助函数
 log_info() {
@@ -307,17 +295,6 @@ echo "总测试数: $TOTAL_TESTS"
 echo -e "通过: ${GREEN}$PASSED_TESTS${NC}"
 echo -e "失败: ${RED}$FAILED_TESTS${NC}"
 echo "========================================"
-
-# 保存测试结果
-{
-    echo "评审排班模板下载测试结果"
-    echo "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
-    echo "========================================"
-    echo "总测试数: $TOTAL_TESTS"
-    echo "通过: $PASSED_TESTS"
-    echo "失败: $FAILED_TESTS"
-    echo "========================================"
-} > "${RESULT_FILE}"
 
 if [ $FAILED_TESTS -eq 0 ]; then
     echo -e "${GREEN}所有测试通过！${NC}"
