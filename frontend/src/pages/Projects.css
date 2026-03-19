@@ -336,6 +336,14 @@
   box-shadow: 0 2px 8px rgba(99, 102, 241, 0.15);
 }
 
+.projects-container .stat-icon.inactive {
+  background: linear-gradient(135deg, 
+    rgba(100, 116, 139, 0.15) 0%, 
+    rgba(71, 85, 105, 0.25) 100%);
+  color: #64748b;
+  box-shadow: 0 2px 8px rgba(100, 116, 139, 0.15);
+}
+
 .projects-container .stat-card:hover .stat-icon {
   transform: scale(1.05) rotate(-2deg);
 }

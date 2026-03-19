@@ -27,7 +27,7 @@ print_success "登录成功"
 # 2. 获取项目列表和分支信息
 print_step 2 "获取项目列表和分支信息"
 PROJECTS_RESPONSE=$(api_request GET "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)[0].get('id',''))")
+PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | python3 -c "import sys,json; data=json.load(sys.stdin); print(data.get('data', [{}])[0].get('id',''))")
 
 if [ -z "$PROJECT_ID" ]; then
   print_failure "获取项目ID失败"

@@ -7,6 +7,7 @@ export interface PaginatedResponse<T> {
   page: number
   pageSize: number
   totalPages: number
+  inactiveProjects?: number
 }
 
 export const projectsService = {

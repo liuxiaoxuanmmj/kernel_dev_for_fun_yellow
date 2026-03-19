@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge, Avatar, Empty, List } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, ProjectOutlined, UserOutlined, TeamOutlined, FileTextOutlined, ThunderboltOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, SearchOutlined, ReloadOutlined, ExportOutlined, FilterOutlined, DownOutlined, RightOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, DeleteOutlined, ProjectOutlined, UserOutlined, TeamOutlined, FileTextOutlined, ThunderboltOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, SearchOutlined, ReloadOutlined, ExportOutlined, FilterOutlined, DownOutlined, RightOutlined, InboxOutlined } from '@ant-design/icons'
 import { projectsService, type PaginatedResponse } from '../services/projects.service'
 import { mrService } from '../services/mr.service'
 import type { Project, MR, User } from '../types'
@@ -21,6 +21,7 @@ function ProjectsPage() {
   const [mrPagination, setMrPagination] = useState<Record<string, { current: number, pageSize: number, total: number }>>({})
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 })
   const [mrLoading, setMrLoading] = useState<Record<string, boolean>>({})
+  const [inactiveProjects, setInactiveProjects] = useState(0)
 
   useEffect(() => {
     fetchProjects(pagination.current, pagination.pageSize)
@@ -60,6 +61,7 @@ function ProjectsPage() {
       const response = await projectsService.getAll({ page, pageSize })
       setProjects(response.data)
       setPagination({ current: response.page, pageSize: response.pageSize, total: response.total })
+      setInactiveProjects(response.inactiveProjects || 0)
     } catch (error) {
       message.error('获取项目列表失败')
     } finally {
@@ -90,7 +92,6 @@ function ProjectsPage() {
 
   const stats = useMemo(() => ({
     total: projects.length,
-    totalMRs: projects.reduce((sum, p) => sum + (p.mrCount || 0), 0),
     totalMembers: projects.reduce((sum, p) => sum + (p.memberCount || 0), 0),
     activeProjects: projects.filter(p => {
       const mrs = projectMRs[p.id] || []
@@ -101,8 +102,9 @@ function ProjectsPage() {
         return created > weekAgo
       })
       return recentMRs.length > 0
-    }).length
-  }), [projects, projectMRs])
+    }).length,
+    inactiveProjects
+  }), [projects, projectMRs, inactiveProjects])
 
   const handleAdd = () => {
     setEditingProject(null)
@@ -765,11 +767,11 @@ function ProjectsPage() {
           <div className="stat-label">项目总数</div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon mrs">
-            <FileTextOutlined />
+          <div className="stat-icon inactive">
+            <InboxOutlined />
           </div>
-          <div className="stat-value">{stats.totalMRs}</div>
-          <div className="stat-label">MR总数</div>
+          <div className="stat-value">{stats.inactiveProjects}</div>
+          <div className="stat-label">归档项目</div>
         </div>
         <div className="stat-card">
           <div className="stat-icon members">
