@@ -23,6 +23,7 @@ function ProjectsPage() {
   const [mrLoading, setMrLoading] = useState<Record<string, boolean>>({})
   const [inactiveProjects, setInactiveProjects] = useState(0)
   const [activeProjects, setActiveProjects] = useState(0)
+  const [totalProjects, setTotalProjects] = useState(0)
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
 
   useEffect(() => {
@@ -65,6 +66,9 @@ function ProjectsPage() {
       setPagination({ current: response.page, pageSize: response.pageSize, total: response.total })
       setInactiveProjects(response.inactiveProjects || 0)
       setActiveProjects(response.activeProjects || 0)
+      if (!status) {
+        setTotalProjects(response.total)
+      }
     } catch (error) {
       message.error('获取项目列表失败')
     } finally {
@@ -98,10 +102,10 @@ function ProjectsPage() {
   }
 
   const stats = useMemo(() => ({
-    total: pagination.total,
+    total: totalProjects,
     activeProjects,
     inactiveProjects
-  }), [activeProjects, inactiveProjects, pagination.total])
+  }), [activeProjects, inactiveProjects, totalProjects])
 
   const handleAdd = () => {
     setEditingProject(null)
@@ -697,19 +701,23 @@ function ProjectsPage() {
     </div>
   )
 
-  const renderEmptyState = () => (
-    <div className="empty-state">
-      <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
-      </svg>
-      <h3 className="empty-state-title">暂无项目数据</h3>
-      <p className="empty-state-description">系统中还没有项目，点击下方按钮创建第一个项目</p>
-      <button className="empty-state-btn" onClick={handleAdd}>
-        <PlusOutlined />
-        <span>新增项目</span>
-      </button>
-    </div>
-  )
+  const renderEmptyState = () => {
+    const isFiltered = statusFilter !== 'ALL'
+    const emptyTitle = isFiltered ? '暂无匹配数据' : '暂无项目数据'
+    const emptyDesc = isFiltered 
+      ? `当前筛选条件下没有${statusFilter === 'ACTIVE' ? '活跃' : '归档'}项目` 
+      : '系统中还没有归档项目，点击上方按钮创建第一个项目'
+    
+    return (
+      <div className="empty-state">
+        <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+        </svg>
+        <h3 className="empty-state-title">{emptyTitle}</h3>
+        <p className="empty-state-description">{emptyDesc}</p>
+      </div>
+    )
+  }
 
   return (
     <div className={`projects-container ${darkMode ? 'dark' : 'light'}`}>
