@@ -225,15 +225,7 @@ function ProjectsPage() {
       setExpandedType({})
     } else {
       if (type === 'mr' || type === 'pending') {
-        if (!projectMRs[projectId] || projectMRs[projectId].length === 0) {
-          await fetchProjectMRs(projectId, 1, 10)
-        }
-        if (!mrPagination[projectId]) {
-          setMrPagination(prev => ({
-            ...prev,
-            [projectId]: { current: 1, pageSize: 10, total: 0 }
-          }))
-        }
+        await fetchProjectMRs(projectId, 1, 10)
       }
       
       if (type === 'member') {
