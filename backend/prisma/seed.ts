@@ -1,5 +1,5 @@
 import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
-import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus } from '../generated/prisma';
+import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus, ParticipantType } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -224,6 +224,28 @@ async function main() {
   }
   
   console.log(`✓ 已生成 ${xmTeams.length} 个XM团队`);
+
+  // 2.4.1 生成1个可登录的PRODUCT_PM用户
+  const hashedPasswordForProductPM = await bcrypt.hash('test123456', 12);
+  const productPMUser = await prisma.user.upsert({
+    where: { id: 'PRODUCTPM001' },
+    update: {
+      password: hashedPasswordForProductPM,
+    },
+    create: {
+      id: 'PRODUCTPM001',
+      username: 'productpm',
+      password: hashedPasswordForProductPM,
+      email: 'productpm@example.com',
+      role: Role.PRODUCT_PM,
+    },
+  });
+  
+  console.log('✓ 已生成可登录PRODUCT_PM用户');
+  console.log('📋 可登录PRODUCT_PM用户信息：');
+  console.log('   用户名: productpm');
+  console.log('   密码: test123456');
+  console.log('   角色: PRODUCT_PM');
 
   // 2.5 生成12个PL用户
   console.log('📝 生成PL用户数据...');
@@ -723,6 +745,85 @@ async function main() {
   }
   console.log(`✓ 已生成 ${auditLogs.length} 条审计日志数据`);
 
+  // 13. 创建评审排班数据 (30条)
+  console.log('📝 生成评审排班数据...');
+  const reviewSchedules: any[] = [];
+  
+  // 获取所有活跃的分支
+  const activeBranches = branches.filter(b => b.status === BranchStatus.ACTIVE);
+  
+  // 生成最近30天的排班数据
+  for (let i = 0; i < 30; i++) {
+    const scheduleDate = new Date();
+    scheduleDate.setDate(scheduleDate.getDate() + i);
+    scheduleDate.setHours(0, 0, 0, 0); // 设置为当天的开始时间
+    
+    // 检查该日期是否已存在排班记录
+    const existingSchedule = await prisma.reviewSchedule.findFirst({
+      where: { scheduleDate },
+    });
+    
+    if (existingSchedule) {
+      reviewSchedules.push(existingSchedule);
+      continue; // 跳过已存在的日期
+    }
+    
+    // 随机选择1-3个活跃分支
+    const branchCount = Math.floor(Math.random() * 3) + 1;
+    const shuffledBranches = [...activeBranches].sort(() => 0.5 - Math.random());
+    const selectedBranches = shuffledBranches.slice(0, branchCount);
+    
+    // 确保第一个分支是hione_dev（如果有的话）
+    const hioneDevBranch = activeBranches.find(b => b.name === 'hione_dev');
+    if (hioneDevBranch && !selectedBranches.some(b => b.id === hioneDevBranch.id)) {
+      selectedBranches.unshift(hioneDevBranch);
+    }
+    
+    // 随机选择与会人
+    const participantCount = Math.floor(Math.random() * 5) + 1; // 1-5个与会人
+    
+    const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
+    const selectedParticipants = shuffledUsers.slice(0, participantCount);
+    
+    // 准备参与者数据
+    const participantsData: any[] = [];
+    
+    // 根据用户角色分配到对应的身份类型
+    selectedParticipants.forEach(user => {
+      if (user.role === 'PL') {
+        participantsData.push({ userEmail: user.email, participantType: ParticipantType.PROJECT_MANAGER });
+      }
+      if (user.role === 'PRODUCT_PM') {
+        participantsData.push({ userEmail: user.email, participantType: ParticipantType.PLATFORM_PM });
+      }
+      if (user.role === 'SE' || user.role === 'LOCAL_CHIEF_SE' || user.role === 'CHIEF_ARCHITECT') {
+        participantsData.push({ userEmail: user.email, participantType: ParticipantType.SE });
+      }
+      if (user.role === 'SE') {
+        participantsData.push({ userEmail: user.email, participantType: ParticipantType.SECURITY_SE });
+      }
+      if (user.role === 'TESTER') {
+        participantsData.push({ userEmail: user.email, participantType: ParticipantType.TSE });
+      }
+    });
+    
+    // 创建排班记录
+    const reviewSchedule = await prisma.reviewSchedule.create({
+      data: {
+        scheduleDate: scheduleDate,
+        isRoutineReview: i % 2 === 0, // 偶数天为例行评审
+        branchIds: selectedBranches.map(branch => branch.id),
+        participants: {
+          create: participantsData
+        }
+      },
+    });
+    
+    reviewSchedules.push(reviewSchedule);
+  }
+  
+  console.log(`✓ 已生成 ${reviewSchedules.length} 条评审排班数据`);
+
   console.log('');
   console.log('========================================');
   console.log('🎉 测试数据生成完成！');
@@ -734,9 +835,10 @@ async function main() {
   console.log(`  - PL用户: ${plUsers.length} 条`);
   console.log(`  - SE用户: ${seUsers.length} 条`);
   console.log(`  - DEVELOPER用户: 1 条`);
+  console.log(`  - PRODUCT_PM用户: 1 条`);
   console.log(`  - XM团队: ${xmTeams.length} 条`);
   console.log(`  - 责任组: ${groups.length} 条 (每个XM团队都有对应的责任组)`);
-  console.log(`  - 用户-责任组关联: ${allUsers.length} 条 (所有用户都已分配到责任组)`);
+  console.log(`  - 用户-责任组关联: ${users.length} 条 (所有用户都已分配到责任组)`);
   console.log(`  - 项目: ${projects.length} 条`);
   console.log(`  - 项目成员关系: ${projectMemberCount} 条`);
   console.log(`  - 分支: ${branches.length} 条`);
@@ -747,10 +849,11 @@ async function main() {
   console.log(`  - 构建任务: ${buildTasks.length} 条`);
   console.log(`  - 测试结果: ${testResults.length} 条`);
   console.log(`  - 审计日志: ${auditLogs.length} 条`);
+  console.log(`  - 评审排班: ${reviewSchedules.length} 条`);
   console.log('');
-  console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length + 
+  console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length + 
               problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length + 
-              buildTasks.length + testResults.length + auditLogs.length, '条数据');
+              buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length, '条数据');
   console.log('');
 }
 

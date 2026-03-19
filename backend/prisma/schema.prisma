@@ -227,6 +227,7 @@ model User {
   groupsAsPL        Group[]         @relation("GroupPL") // 作为PL的责任组
   groupsAsSE        Group[]         @relation("GroupSE") // 作为SE的责任组
   groupsAsMember    Group[]         @relation("GroupMembers") // 作为组员的责任组
+  reviewScheduleParticipants ReviewScheduleParticipant[] // 关联的评审排班参与记录列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -405,6 +406,15 @@ enum TaskStatusEnum {
   ERROR       // 错误
 }
 
+// 参与者类型枚举
+enum ParticipantType {
+  PROJECT_MANAGER   // 项目经理
+  PLATFORM_PM       // 基础平台项目经理
+  SE                // 系统工程师
+  SECURITY_SE       // 安全系统工程师
+  TSE               // 测试系统工程师
+}
+
 // 测试用例表 - 记录测试用例信息
 model TestCase {
   id           BigInt    @id @default(autoincrement()) // 测试用例ID，自增主键
@@ -461,4 +471,47 @@ model TaskStatus {
   @@index([testType]) // 按测试类型索引
   @@index([deviceId]) // 按设备ID索引
   @@map("task_status")
+}
+
+// 评审排班表 - 记录评审排班信息
+model ReviewSchedule {
+  id                BigInt   @id @default(autoincrement()) // 排班ID，自增主键
+  scheduleDate      DateTime @unique @db.Date // 排班日期，唯一约束，只存储日期部分
+  isRoutineReview   Boolean  @default(false) // 是否例行评审
+  createdAt         DateTime @default(now()) // 创建时间
+  updatedAt         DateTime @updatedAt // 更新时间
+  
+  // 分支ID数组（直接存储，不再使用中间表）
+  branchIds         BigInt[]  // 关联的分支ID数组
+  
+  // 关联关系
+  participants      ReviewScheduleParticipant[] // 所有参与者
+
+  // 索引定义
+  @@index([scheduleDate]) // 按排班日期索引
+  @@index([isRoutineReview]) // 按是否例行评审索引
+  @@map("review_schedule")
+}
+
+// 评审排班参与者中间表 - 记录评审排班的参与者信息
+model ReviewScheduleParticipant {
+  id              BigInt          @id @default(autoincrement()) // 参与者记录ID，自增主键
+  scheduleId      BigInt          // 排班ID
+  userEmail       String          // 用户邮箱
+  participantType ParticipantType // 参与者类型
+  
+  createdAt       DateTime        @default(now()) // 创建时间
+  
+  // 关联关系
+  schedule        ReviewSchedule  @relation(fields: [scheduleId], references: [id], onDelete: Cascade) // 关联排班记录
+  user            User            @relation(fields: [userEmail], references: [email], onDelete: Cascade) // 关联用户
+  
+  // 约束：同一排班中，同一用户同一身份只能存在一次
+  @@unique([scheduleId, userEmail, participantType])
+  
+  // 索引定义
+  @@index([scheduleId]) // 按排班ID索引，用于快速查询特定排班的所有参与者
+  @@index([userEmail]) // 按用户邮箱索引，用于快速查询特定用户参与的所有排班
+  @@index([participantType]) // 按参与者类型索引，用于快速查询特定类型的参与者
+  @@map("review_schedule_participant")
 }

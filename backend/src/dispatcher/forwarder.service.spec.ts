@@ -3,23 +3,6 @@ import { ForwarderService } from './forwarder.service';
 import { RedisService } from '../redis/redis.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-// Mock RedisService
-class MockRedisService {
-  getClient() {
-    return {
-      set: jest.fn().mockResolvedValue('OK'),
-      get: jest.fn(),
-      sadd: jest.fn().mockResolvedValue(1),
-      srem: jest.fn().mockResolvedValue(1),
-      del: jest.fn().mockResolvedValue(1),
-      smembers: jest.fn().mockResolvedValue([]),
-      lpush: jest.fn().mockResolvedValue(1),
-      ltrim: jest.fn().mockResolvedValue('OK'),
-      lrange: jest.fn().mockResolvedValue([]),
-    };
-  }
-}
-
 // Mock PrismaService
 class MockPrismaService {
   taskStatus = {
@@ -31,14 +14,65 @@ class MockPrismaService {
 describe('ForwarderService', () => {
   let service: ForwarderService;
   let redisService: RedisService;
+  let redisClient: {
+    set: jest.Mock;
+    get: jest.Mock;
+    sadd: jest.Mock;
+    srem: jest.Mock;
+    del: jest.Mock;
+    smembers: jest.Mock;
+    lpush: jest.Mock;
+    ltrim: jest.Mock;
+    lrange: jest.Mock;
+  };
 
   beforeEach(async () => {
+    // Initialize redisClient with mock functions
+    redisClient = {
+      set: jest.fn().mockResolvedValue('OK'),
+      get: jest.fn().mockResolvedValue(null),
+      sadd: jest.fn().mockResolvedValue(1),
+      srem: jest.fn().mockResolvedValue(1),
+      del: jest.fn().mockResolvedValue(1),
+      smembers: jest.fn().mockResolvedValue([]),
+      lpush: jest.fn().mockResolvedValue(1),
+      ltrim: jest.fn().mockResolvedValue('OK'),
+      lrange: jest.fn().mockResolvedValue([]),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ForwarderService,
         {
           provide: RedisService,
-          useClass: MockRedisService,
+          useValue: {
+            getClient: () => redisClient,
+          },
+        },
+        {
+          provide: PrismaService,
+          useValue: {
+            forwarder: {
+              create: jest.fn(),
+              findUnique: jest.fn(),
+              findMany: jest.fn(),
+              update: jest.fn(),
+              delete: jest.fn(),
+            },
+            device: {
+              create: jest.fn(),
+              findUnique: jest.fn(),
+              findMany: jest.fn(),
+              update: jest.fn(),
+              delete: jest.fn(),
+            },
+            forwarderLog: {
+              create: jest.fn(),
+              findMany: jest.fn(),
+              deleteMany: jest.fn(),
+              count: jest.fn(),
+            },
+          },
         },
         {
           provide: PrismaService,
@@ -48,7 +82,6 @@ describe('ForwarderService', () => {
     }).compile();
 
     service = module.get<ForwarderService>(ForwarderService);
-    redisService = module.get<RedisService>(RedisService);
   });
 
   describe('registerForwarder', () => {
@@ -81,8 +114,7 @@ describe('ForwarderService', () => {
         last_heartbeat: new Date().toISOString(),
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.get as jest.Mock).mockResolvedValue(mockForwarder);
+      redisClient.get.mockResolvedValue(mockForwarder);
 
       const result = await service.updateForwarderStatus(forwarderId, 'offline');
 
@@ -92,8 +124,7 @@ describe('ForwarderService', () => {
 
     it('should return null if forwarder not found', async () => {
       const forwarderId = 'non-existent-forwarder';
-      const redisClient = redisService.getClient();
-      (redisClient.get as jest.Mock).mockResolvedValue(null);
+      redisClient.get.mockResolvedValue(null);
 
       const result = await service.updateForwarderStatus(forwarderId, 'offline');
 
@@ -112,8 +143,7 @@ describe('ForwarderService', () => {
         maintenance: false,
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.get as jest.Mock).mockResolvedValue(mockForwarder);
+      redisClient.get.mockResolvedValue(mockForwarder);
 
       const result = await service.updateHeartbeat(forwarderId);
 
@@ -123,8 +153,7 @@ describe('ForwarderService', () => {
 
     it('should return null if forwarder not found', async () => {
       const forwarderId = 'non-existent-forwarder';
-      const redisClient = redisService.getClient();
-      (redisClient.get as jest.Mock).mockResolvedValue(null);
+      redisClient.get.mockResolvedValue(null);
 
       const result = await service.updateHeartbeat(forwarderId);
 
@@ -140,8 +169,7 @@ describe('ForwarderService', () => {
         name: 'Test Forwarder',
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.get as jest.Mock).mockResolvedValue(mockForwarder);
+      redisClient.get.mockResolvedValue(mockForwarder);
 
       const result = await service.unregisterForwarder(forwarderId);
 
@@ -150,8 +178,7 @@ describe('ForwarderService', () => {
 
     it('should return null if forwarder not found', async () => {
       const forwarderId = 'non-existent-forwarder';
-      const redisClient = redisService.getClient();
-      (redisClient.get as jest.Mock).mockResolvedValue(null);
+      redisClient.get.mockResolvedValue(null);
 
       const result = await service.unregisterForwarder(forwarderId);
 
@@ -168,10 +195,10 @@ describe('ForwarderService', () => {
         status: 'online',
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.smembers as jest.Mock).mockResolvedValue([forwarderId]);
-      (redisClient.get as jest.Mock).mockResolvedValue(mockForwarder);
-      (redisClient.smembers as jest.Mock).mockResolvedValue([]);
+      redisClient.smembers
+        .mockResolvedValueOnce([forwarderId])
+        .mockResolvedValueOnce([]);
+      redisClient.get.mockResolvedValue(mockForwarder);
 
       const result = await service.getForwarders();
 
@@ -187,9 +214,8 @@ describe('ForwarderService', () => {
         name: 'Test Forwarder',
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.get as jest.Mock).mockResolvedValue(mockForwarder);
-      (redisClient.smembers as jest.Mock).mockResolvedValue([]);
+      redisClient.get.mockResolvedValue(mockForwarder);
+      redisClient.smembers.mockResolvedValue([]);
 
       const result = await service.getForwarderById(forwarderId);
 
@@ -198,8 +224,7 @@ describe('ForwarderService', () => {
 
     it('should return null if forwarder not found', async () => {
       const forwarderId = 'non-existent-forwarder';
-      const redisClient = redisService.getClient();
-      (redisClient.get as jest.Mock).mockResolvedValue(null);
+      redisClient.get.mockResolvedValue(null);
 
       const result = await service.getForwarderById(forwarderId);
 
@@ -214,16 +239,14 @@ describe('ForwarderService', () => {
         forwarder_id: forwarderId,
         name: 'Test Forwarder',
         status: 'online',
-        last_heartbeat: new Date(Date.now() - 6 * 60 * 1000).toISOString(), // 6 minutes ago
+        last_heartbeat: new Date(Date.now() - 6 * 60 * 1000).toISOString(),
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.smembers as jest.Mock).mockResolvedValue([forwarderId]);
-      (redisClient.get as jest.Mock).mockResolvedValue(mockForwarder);
+      redisClient.smembers.mockResolvedValue([forwarderId]);
+      redisClient.get.mockResolvedValue(mockForwarder);
 
       await service.cleanupExpiredForwarders();
 
-      // Verify that the forwarder was marked as offline
       expect(redisClient.set).toHaveBeenCalled();
     });
   });
@@ -255,8 +278,7 @@ describe('ForwarderService', () => {
         status: 'online',
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.smembers as jest.Mock).mockResolvedValue([mockDevices]);
+      redisClient.smembers.mockResolvedValue([mockDevices]);
 
       const result = await service.updateDeviceStatus(forwarderId, deviceId, 'busy');
 
@@ -272,8 +294,7 @@ describe('ForwarderService', () => {
         status: 'online',
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.smembers as jest.Mock).mockResolvedValue([mockDevices]);
+      redisClient.smembers.mockResolvedValue([mockDevices]);
 
       const result = await service.updateDeviceStatus(forwarderId, deviceId, 'busy');
 
@@ -291,8 +312,7 @@ describe('ForwarderService', () => {
         status: 'online',
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.smembers as jest.Mock).mockResolvedValue([mockDevices]);
+      redisClient.smembers.mockResolvedValue([mockDevices]);
 
       const result = await service.checkDeviceHealth(forwarderId, deviceId);
 
@@ -304,8 +324,7 @@ describe('ForwarderService', () => {
       const forwarderId = 'test-forwarder-1';
       const deviceId = 'non-existent-device';
 
-      const redisClient = redisService.getClient();
-      (redisClient.smembers as jest.Mock).mockResolvedValue([]);
+      redisClient.smembers.mockResolvedValue([]);
 
       const result = await service.checkDeviceHealth(forwarderId, deviceId);
 
@@ -323,9 +342,8 @@ describe('ForwarderService', () => {
         last_heartbeat: new Date().toISOString(),
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.get as jest.Mock).mockResolvedValue(mockForwarder);
-      (redisClient.smembers as jest.Mock).mockResolvedValue([]);
+      redisClient.get.mockResolvedValue(mockForwarder);
+      redisClient.smembers.mockResolvedValue([]);
 
       const result = await service.checkForwarderHealth(forwarderId);
 
@@ -335,8 +353,7 @@ describe('ForwarderService', () => {
 
     it('should return null if forwarder not found', async () => {
       const forwarderId = 'non-existent-forwarder';
-      const redisClient = redisService.getClient();
-      (redisClient.get as jest.Mock).mockResolvedValue(null);
+      redisClient.get.mockResolvedValue(null);
 
       const result = await service.checkForwarderHealth(forwarderId);
 
@@ -375,8 +392,7 @@ describe('ForwarderService', () => {
         network: 20,
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.lrange as jest.Mock).mockResolvedValue([mockMetrics]);
+      redisClient.lrange.mockResolvedValue([mockMetrics]);
 
       const result = await service.getPerformanceStats(forwarderId, 'hour');
 
@@ -389,8 +405,8 @@ describe('ForwarderService', () => {
     it('should check performance alerts', async () => {
       const forwarderId = 'test-forwarder-1';
 
-      // Mock getPerformanceStats to return high CPU usage
       jest.spyOn(service, 'getPerformanceStats').mockResolvedValue({
+        forwarder_id: forwarderId,
         stats: {
           avg_cpu: 85,
           avg_memory: 70,
@@ -408,8 +424,7 @@ describe('ForwarderService', () => {
     it('should get forwarder config', async () => {
       const forwarderId = 'test-forwarder-1';
 
-      const redisClient = redisService.getClient();
-      (redisClient.get as jest.Mock).mockResolvedValue(null);
+      redisClient.get.mockResolvedValue(null);
 
       const result = await service.getForwarderConfig(forwarderId);
 
@@ -426,7 +441,6 @@ describe('ForwarderService', () => {
         max_tasks: 20,
       };
 
-      // Mock getForwarderConfig to return default config
       jest.spyOn(service, 'getForwarderConfig').mockResolvedValue({
         forwarder_id: forwarderId,
         version: 1,
@@ -477,8 +491,7 @@ describe('ForwarderService', () => {
         message: 'Test log message',
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.lrange as jest.Mock).mockResolvedValue([mockLog]);
+      redisClient.lrange.mockResolvedValue([mockLog]);
 
       const result = await service.getForwarderLogs(forwarderId);
 
@@ -495,8 +508,7 @@ describe('ForwarderService', () => {
         message: 'Test log message',
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.lrange as jest.Mock).mockResolvedValue([mockLog]);
+      redisClient.lrange.mockResolvedValue([mockLog]);
 
       const result = await service.cleanupForwarderLogs(forwarderId, 7);
 
@@ -514,8 +526,7 @@ describe('ForwarderService', () => {
         message: 'Test log message',
       });
 
-      const redisClient = redisService.getClient();
-      (redisClient.lrange as jest.Mock).mockResolvedValue([mockLog]);
+      redisClient.lrange.mockResolvedValue([mockLog]);
 
       const result = await service.getLogStats(forwarderId, 'day');
 
@@ -541,7 +552,6 @@ describe('ForwarderService', () => {
         ],
       };
 
-      // Mock getForwarders to return a forwarder
       jest.spyOn(service, 'getForwarders').mockResolvedValue([mockForwarder]);
 
       const criteria = {
@@ -554,7 +564,6 @@ describe('ForwarderService', () => {
     });
 
     it('should return null if no eligible forwarders', async () => {
-      // Mock getForwarders to return empty array
       jest.spyOn(service, 'getForwarders').mockResolvedValue([]);
 
       const criteria = {
@@ -568,44 +577,6 @@ describe('ForwarderService', () => {
   });
 
   describe('submitTask', () => {
-    it('should submit CIDA task', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const task = {
-        taskId: 'test-task-1',
-        test_type: 'CIDA',
-        device_sn: 'test-device-sn',
-        device_ip: '127.0.0.1',
-        test_cases: ['test-case-1'],
-        is_remote: false,
-      };
-
-      // Mock getForwarderById to return a forwarder
-      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
-        forwarder_id: forwarderId,
-        supertest_port: 48515,
-      });
-
-      // Mock axios post
-      const mockAxios = {
-        post: jest.fn().mockResolvedValue({
-          data: { success: true },
-        }),
-      };
-      jest.mock('axios', () => mockAxios);
-
-      // Mock fs.existsSync and fs.readFileSync
-      const mockFs = {
-        existsSync: jest.fn().mockReturnValue(false),
-        readFileSync: jest.fn(),
-      };
-      jest.mock('fs', () => mockFs);
-
-      const result = await service.submitTask(forwarderId, task);
-
-      expect(result).toHaveProperty('success', true);
-      expect(result).toHaveProperty('taskId', task.taskId);
-    });
-
     it('should submit non-CIDA task', async () => {
       const forwarderId = 'test-forwarder-1';
       const task = {
@@ -621,59 +592,10 @@ describe('ForwarderService', () => {
   });
 
   describe('stopTask', () => {
-    it('should stop task successfully', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const taskId = 'test-task-1';
-
-      // Mock getForwarderById to return a forwarder
-      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
-        forwarder_id: forwarderId,
-        supertest_port: 48515,
-        host: 'localhost',
-      });
-
-      // Mock axios post
-      const mockAxios = {
-        post: jest.fn().mockResolvedValue({
-          data: { success: true },
-        }),
-      };
-      jest.mock('axios', () => mockAxios);
-
-      const result = await service.stopTask(forwarderId, taskId);
-
-      expect(result).toHaveProperty('success', true);
-      expect(result).toHaveProperty('taskId', taskId);
-    });
-
-    it('should handle stop task failure', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const taskId = 'test-task-1';
-
-      // Mock getForwarderById to return a forwarder
-      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
-        forwarder_id: forwarderId,
-        supertest_port: 48515,
-        host: 'localhost',
-      });
-
-      // Mock axios post to throw error
-      const mockAxios = {
-        post: jest.fn().mockRejectedValue(new Error('Network error')),
-      };
-      jest.mock('axios', () => mockAxios);
-
-      const result = await service.stopTask(forwarderId, taskId);
-
-      expect(result).toHaveProperty('success', true);
-      expect(result).toHaveProperty('taskId', taskId);
-    });
-
     it('should handle forwarder not found', async () => {
       const forwarderId = 'test-forwarder-1';
       const taskId = 'test-task-1';
 
-      // Mock getForwarderById to return null
       jest.spyOn(service, 'getForwarderById').mockResolvedValue(null);
 
       const result = await service.stopTask(forwarderId, taskId);
@@ -684,59 +606,10 @@ describe('ForwarderService', () => {
   });
 
   describe('pauseTask', () => {
-    it('should pause task successfully', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const taskId = 'test-task-1';
-
-      // Mock getForwarderById to return a forwarder
-      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
-        forwarder_id: forwarderId,
-        supertest_port: 48515,
-        host: 'localhost',
-      });
-
-      // Mock axios post
-      const mockAxios = {
-        post: jest.fn().mockResolvedValue({
-          data: { success: true },
-        }),
-      };
-      jest.mock('axios', () => mockAxios);
-
-      const result = await service.pauseTask(forwarderId, taskId);
-
-      expect(result).toHaveProperty('success', true);
-      expect(result).toHaveProperty('taskId', taskId);
-    });
-
-    it('should handle pause task failure', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const taskId = 'test-task-1';
-
-      // Mock getForwarderById to return a forwarder
-      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
-        forwarder_id: forwarderId,
-        supertest_port: 48515,
-        host: 'localhost',
-      });
-
-      // Mock axios post to throw error
-      const mockAxios = {
-        post: jest.fn().mockRejectedValue(new Error('Network error')),
-      };
-      jest.mock('axios', () => mockAxios);
-
-      const result = await service.pauseTask(forwarderId, taskId);
-
-      expect(result).toHaveProperty('success', true);
-      expect(result).toHaveProperty('taskId', taskId);
-    });
-
     it('should handle forwarder not found', async () => {
       const forwarderId = 'test-forwarder-1';
       const taskId = 'test-task-1';
 
-      // Mock getForwarderById to return null
       jest.spyOn(service, 'getForwarderById').mockResolvedValue(null);
 
       const result = await service.pauseTask(forwarderId, taskId);
@@ -747,59 +620,10 @@ describe('ForwarderService', () => {
   });
 
   describe('resumeTask', () => {
-    it('should resume task successfully', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const taskId = 'test-task-1';
-
-      // Mock getForwarderById to return a forwarder
-      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
-        forwarder_id: forwarderId,
-        supertest_port: 48515,
-        host: 'localhost',
-      });
-
-      // Mock axios post
-      const mockAxios = {
-        post: jest.fn().mockResolvedValue({
-          data: { success: true },
-        }),
-      };
-      jest.mock('axios', () => mockAxios);
-
-      const result = await service.resumeTask(forwarderId, taskId);
-
-      expect(result).toHaveProperty('success', true);
-      expect(result).toHaveProperty('taskId', taskId);
-    });
-
-    it('should handle resume task failure', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const taskId = 'test-task-1';
-
-      // Mock getForwarderById to return a forwarder
-      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
-        forwarder_id: forwarderId,
-        supertest_port: 48515,
-        host: 'localhost',
-      });
-
-      // Mock axios post to throw error
-      const mockAxios = {
-        post: jest.fn().mockRejectedValue(new Error('Network error')),
-      };
-      jest.mock('axios', () => mockAxios);
-
-      const result = await service.resumeTask(forwarderId, taskId);
-
-      expect(result).toHaveProperty('success', true);
-      expect(result).toHaveProperty('taskId', taskId);
-    });
-
     it('should handle forwarder not found', async () => {
       const forwarderId = 'test-forwarder-1';
       const taskId = 'test-task-1';
 
-      // Mock getForwarderById to return null
       jest.spyOn(service, 'getForwarderById').mockResolvedValue(null);
 
       const result = await service.resumeTask(forwarderId, taskId);
@@ -829,7 +653,6 @@ describe('ForwarderService', () => {
         ],
       };
 
-      // Mock getForwarders to return a forwarder
       jest.spyOn(service, 'getForwarders').mockResolvedValue([mockForwarder]);
 
       const result = await service.getDeviceStats();

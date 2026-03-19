@@ -211,6 +211,10 @@ function MainLayout() {
           key: 'commercial-reviews',
           label: '商分评审',
         },
+        {
+          key: 'review-schedule',
+          label: '评审排班',
+        },
       ],
     },
     {

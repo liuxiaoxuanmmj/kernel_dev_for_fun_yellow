@@ -1,0 +1,436 @@
+#!/bin/bash
+
+# 分支删除限制测试脚本
+# 测试内容：分支被排班关联后无法删除，删除排班后可以删除分支
+
+BASE_URL="http://localhost:3000/api"
+TOKEN=""
+RESULT_DIR="/home/chen/kernel_dev_for_fun/tests/results"
+RESULT_FILE="${RESULT_DIR}/branches-deletion-result.txt"
+
+# 颜色定义
+GREEN='\033[0;32m'
+RED='\033[0;31m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+# 测试统计
+TOTAL_TESTS=0
+PASSED_TESTS=0
+FAILED_TESTS=0
+
+# 创建结果目录
+mkdir -p "${RESULT_DIR}"
+
+# 辅助函数
+log_info() {
+    echo -e "${YELLOW}[INFO]${NC} $1"
+}
+
+log_success() {
+    echo -e "${GREEN}[SUCCESS]${NC} $1"
+    PASSED_TESTS=$((PASSED_TESTS + 1))
+}
+
+log_error() {
+    echo -e "${RED}[ERROR]${NC} $1"
+    FAILED_TESTS=$((FAILED_TESTS + 1))
+}
+
+test_case() {
+    TOTAL_TESTS=$((TOTAL_TESTS + 1))
+    echo "========================================"
+    log_info "测试用例 $TOTAL_TESTS: $1"
+    echo "----------------------------------------"
+}
+
+# 1. 登录获取TOKEN (ADMINISTRATOR用户)
+test_case "登录获取TOKEN (ADMINISTRATOR用户)"
+LOGIN_RESPONSE=$(curl -s -X POST "${BASE_URL}/auth/login" \
+    -H "Content-Type: application/json" \
+    -d '{
+        "username": "testuser@example.com",
+        "password": "test123456"
+    }')
+
+TOKEN=$(echo $LOGIN_RESPONSE | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+
+if [ -n "$TOKEN" ]; then
+    log_success "登录成功，获取到TOKEN"
+else
+    log_error "登录失败"
+    echo "响应: $LOGIN_RESPONSE"
+    exit 1
+fi
+
+# 2. 创建测试分支
+test_case "创建测试分支"
+CREATE_BRANCH_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/branches" \
+    -H "Authorization: Bearer $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{
+        "name": "test_branch_for_deletion",
+        "type": "COMMERCIAL",
+        "description": "用于测试删除限制的分支"
+    }')
+
+HTTP_CODE=$(echo "$CREATE_BRANCH_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+BODY=$(echo "$CREATE_BRANCH_RESPONSE" | grep -v "HTTP_CODE")
+
+if [ "$HTTP_CODE" = "201" ] || [ "$HTTP_CODE" = "200" ]; then
+    BRANCH_ID=$(echo $BODY | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+    log_success "创建测试分支成功，ID: $BRANCH_ID"
+else
+    # 如果分支已存在，尝试获取ID
+    BRANCH_ID=$(curl -s -X GET "${BASE_URL}/branches" \
+        -H "Authorization: Bearer $TOKEN" | \
+        python3 -c "
+import sys
+import json
+data = json.load(sys.stdin)
+for branch in data:
+    if branch.get('name') == 'test_branch_for_deletion':
+        print(branch.get('id'))
+        break
+")
+    if [ -n "$BRANCH_ID" ]; then
+        log_success "分支已存在，ID: $BRANCH_ID"
+    else
+        log_error "创建测试分支失败 (HTTP $HTTP_CODE)"
+        echo "响应: $BODY"
+    fi
+fi
+
+# 3. 测试删除未关联分支 (应该成功)
+test_case "删除未关联分支 (应该成功)"
+if [ -n "$BRANCH_ID" ]; then
+    # 先创建一个新分支用于测试
+    CREATE_NEW_BRANCH=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/branches" \
+        -H "Authorization: Bearer $TOKEN" \
+        -H "Content-Type: application/json" \
+        -d '{
+            "name": "test_branch_no_schedule",
+            "type": "COMMERCIAL",
+            "description": "未关联排班的分支"
+        }')
+    
+    HTTP_CODE=$(echo "$CREATE_NEW_BRANCH" | grep "HTTP_CODE" | cut -d':' -f2)
+    BODY=$(echo "$CREATE_NEW_BRANCH" | grep -v "HTTP_CODE")
+    
+    # 尝试从响应中提取ID，同时处理字符串和数字格式
+    NEW_BRANCH_ID=$(echo $BODY | python3 -c "
+import sys
+import json
+try:
+    data = json.load(sys.stdin)
+    print(data.get('id', ''))
+except:
+    print('')")
+    
+    if [ -n "$NEW_BRANCH_ID" ]; then
+        DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${NEW_BRANCH_ID}" \
+            -H "Authorization: Bearer $TOKEN")
+        
+        HTTP_CODE=$(echo "$DELETE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+        BODY=$(echo "$DELETE_RESPONSE" | grep -v "HTTP_CODE")
+        
+        if [ "$HTTP_CODE" = "200" ]; then
+            log_success "删除未关联分支成功 (HTTP $HTTP_CODE)"
+        else
+            log_error "删除未关联分支失败 (HTTP $HTTP_CODE)"
+            echo "响应: $BODY"
+        fi
+    elif echo "$BODY" | grep -q 'Unique constraint failed'; then
+        # 如果分支已存在，尝试获取ID
+        NEW_BRANCH_ID=$(curl -s -X GET "${BASE_URL}/branches" \
+            -H "Authorization: Bearer $TOKEN" | \
+            python3 -c "
+import sys
+import json
+data = json.load(sys.stdin)
+for branch in data:
+    if branch.get('name') == 'test_branch_no_schedule':
+        print(branch.get('id'))
+        break
+")
+        if [ -n "$NEW_BRANCH_ID" ]; then
+            # 直接删除已存在的分支
+            DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${NEW_BRANCH_ID}" \
+                -H "Authorization: Bearer $TOKEN")
+            
+            HTTP_CODE=$(echo "$DELETE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+            BODY=$(echo "$DELETE_RESPONSE" | grep -v "HTTP_CODE")
+            
+            if [ "$HTTP_CODE" = "200" ]; then
+                log_success "删除已存在的未关联分支成功 (HTTP $HTTP_CODE)"
+            else
+                log_error "删除已存在的未关联分支失败 (HTTP $HTTP_CODE)"
+                echo "响应: $BODY"
+            fi
+        else
+            log_error "创建新分支失败或无法获取已存在的分支ID"
+            echo "创建分支响应: $BODY"
+        fi
+    else
+        log_error "创建新分支失败 (HTTP $HTTP_CODE)"
+        echo "响应: $BODY"
+    fi
+else
+    log_error "无法测试，分支ID为空"
+fi
+
+# 4. 创建排班并关联分支
+test_case "创建排班并关联分支"
+if [ -n "$BRANCH_ID" ]; then
+    # 使用唯一日期避免冲突
+    UNIQUE_DATE=$(date +%Y%m%d)
+    CREATE_SCHEDULE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
+        -H "Authorization: Bearer $TOKEN" \
+        -H "Content-Type: application/json" \
+        -d "{
+            \"scheduleDate\": \"2026-11-01\",
+            \"isRoutineReview\": true,
+            \"branchIds\": [\"$BRANCH_ID\"]
+        }")
+    
+    HTTP_CODE=$(echo "$CREATE_SCHEDULE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+    BODY=$(echo "$CREATE_SCHEDULE_RESPONSE" | grep -v "HTTP_CODE")
+    
+    if [ "$HTTP_CODE" = "201" ] || [ "$HTTP_CODE" = "200" ]; then
+        SCHEDULE_ID=$(echo $BODY | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+        log_success "创建排班并关联分支成功，排班ID: $SCHEDULE_ID"
+    elif echo "$BODY" | grep -q "该日期已存在排班记录"; then
+        # 日期已存在，获取已存在的排班ID
+        SCHEDULE_ID=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=2026-11-01&endDate=2026-11-01" \
+            -H "Authorization: Bearer $TOKEN" | \
+            python3 -c "
+import sys
+import json
+data = json.load(sys.stdin)
+if data.get('data') and len(data['data']) > 0:
+    print(data['data'][0].get('id'))
+")
+        if [ -n "$SCHEDULE_ID" ]; then
+            log_success "排班已存在，排班ID: $SCHEDULE_ID"
+        else
+            log_error "无法获取已存在的排班ID"
+        fi
+    else
+        log_error "创建排班失败 (HTTP $HTTP_CODE)"
+        echo "响应: $BODY"
+    fi
+else
+    log_error "无法创建排班，分支ID为空"
+fi
+
+# 5. 测试删除已关联分支 (应该失败)
+test_case "删除已关联分支 (应该失败，返回400)"
+if [ -n "$BRANCH_ID" ]; then
+    DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${BRANCH_ID}" \
+        -H "Authorization: Bearer $TOKEN")
+    
+    HTTP_CODE=$(echo "$DELETE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+    BODY=$(echo "$DELETE_RESPONSE" | grep -v "HTTP_CODE")
+    
+    if [ "$HTTP_CODE" = "400" ]; then
+        log_success "删除已关联分支被拒绝 (HTTP $HTTP_CODE)"
+        echo "错误信息: $BODY"
+        
+        # 验证错误信息包含关联的排班日期
+        if echo "$BODY" | grep -q '排班'; then
+            log_success "错误信息包含关联的排班信息"
+        fi
+    else
+        log_error "删除已关联分支未被拒绝 (HTTP $HTTP_CODE)"
+        echo "响应: $BODY"
+    fi
+else
+    log_error "无法测试，分支ID为空"
+fi
+
+# 6. 创建多个排班关联同一分支
+test_case "创建多个排班关联同一分支"
+if [ -n "$BRANCH_ID" ]; then
+    for i in {2..3}; do
+        DATE=$(printf "2026-11-0%d" $i)
+        curl -s -X POST "${BASE_URL}/review-schedules" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{
+                \"scheduleDate\": \"$DATE\",
+                \"isRoutineReview\": true,
+                \"branchIds\": [\"$BRANCH_ID\"]
+            }" > /dev/null
+    done
+    log_success "创建多个排班关联同一分支成功"
+else
+    log_error "无法创建多个排班，分支ID为空"
+fi
+
+# 7. 再次尝试删除分支 (应该显示所有关联的排班)
+test_case "再次尝试删除分支 (应该显示所有关联的排班)"
+if [ -n "$BRANCH_ID" ]; then
+    DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${BRANCH_ID}" \
+        -H "Authorization: Bearer $TOKEN")
+    
+    HTTP_CODE=$(echo "$DELETE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+    BODY=$(echo "$DELETE_RESPONSE" | grep -v "HTTP_CODE")
+    
+    if [ "$HTTP_CODE" = "400" ]; then
+        log_success "删除分支被拒绝 (HTTP $HTTP_CODE)"
+        echo "错误信息: $BODY"
+        
+        # 验证错误信息包含多个排班日期
+        if echo "$BODY" | grep -q '2026-11-0[123]'; then
+            log_success "错误信息包含多个关联的排班日期"
+        fi
+    else
+        log_error "删除分支未被拒绝 (HTTP $HTTP_CODE)"
+        echo "响应: $BODY"
+    fi
+else
+    log_error "无法测试，分支ID为空"
+fi
+
+# 8. 删除关联的排班
+test_case "删除关联的排班"
+# 扩大日期范围以覆盖时区偏移
+DELETE_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=2026-10-31&endDate=2026-11-30&pageSize=100" \
+    -H "Authorization: Bearer $TOKEN")
+
+SCHEDULE_IDS=$(echo "$DELETE_RESPONSE" | python3 -c "
+import sys
+import json
+data = json.load(sys.stdin)
+ids = [str(item['id']) for item in data.get('data', [])]
+print(','.join(ids))
+")
+
+if [ -n "$SCHEDULE_IDS" ]; then
+    IDS_JSON=$(echo "[$SCHEDULE_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/')
+    
+    BATCH_DELETE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/batch" \
+        -H "Authorization: Bearer $TOKEN" \
+        -H "Content-Type: application/json" \
+        -d "{\"ids\": $IDS_JSON}")
+    
+    if echo "$BATCH_DELETE" | grep -q '成功删除'; then
+        log_success "删除关联的排班成功"
+        echo "响应: $BATCH_DELETE"
+    else
+        log_error "删除关联的排班失败"
+        echo "响应: $BATCH_DELETE"
+    fi
+else
+    log_info "没有需要删除的排班"
+fi
+
+# 9. 删除排班后再次删除分支 (应该成功)
+test_case "删除排班后再次删除分支 (应该成功)"
+if [ -n "$BRANCH_ID" ]; then
+    # 等待一下确保删除完成
+    sleep 1
+    
+    DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${BRANCH_ID}" \
+        -H "Authorization: Bearer $TOKEN")
+    
+    HTTP_CODE=$(echo "$DELETE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+    BODY=$(echo "$DELETE_RESPONSE" | grep -v "HTTP_CODE")
+    
+    if [ "$HTTP_CODE" = "200" ]; then
+        log_success "删除排班后删除分支成功 (HTTP $HTTP_CODE)"
+    else
+        log_error "删除排班后删除分支失败 (HTTP $HTTP_CODE)"
+        echo "响应: $BODY"
+    fi
+else
+    log_error "无法测试，分支ID为空"
+fi
+
+# 10. 测试使用现有分支创建排班
+test_case "测试使用现有分支创建排班"
+# 获取现有分支列表
+BRANCHES_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches" \
+    -H "Authorization: Bearer $TOKEN")
+
+EXISTING_BRANCH_ID=$(echo "$BRANCHES_RESPONSE" | python3 -c "
+import sys
+import json
+data = json.load(sys.stdin)
+if data:
+    print(data[0].get('id'))
+")
+
+if [ -n "$EXISTING_BRANCH_ID" ]; then
+    # 生成唯一日期（当前日期加上100天）
+    UNIQUE_DATE=$(date -d "+100 days" +%Y-%m-%d)
+    CREATE_SCHEDULE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
+        -H "Authorization: Bearer $TOKEN" \
+        -H "Content-Type: application/json" \
+        -d "{
+            \"scheduleDate\": \"$UNIQUE_DATE\",
+            \"isRoutineReview\": true,
+            \"branchIds\": [\"$EXISTING_BRANCH_ID\"]
+        }")
+    
+    HTTP_CODE=$(echo "$CREATE_SCHEDULE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+    BODY=$(echo "$CREATE_SCHEDULE_RESPONSE" | grep -v "HTTP_CODE")
+    
+    if [ "$HTTP_CODE" = "201" ] || [ "$HTTP_CODE" = "200" ]; then
+        NEW_SCHEDULE_ID=$(echo $BODY | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+        log_success "使用现有分支创建排班成功，排班ID: $NEW_SCHEDULE_ID"
+        
+        # 尝试删除该分支 (应该失败)
+        test_case "尝试删除被排班关联的现有分支 (应该失败)"
+        DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${EXISTING_BRANCH_ID}" \
+            -H "Authorization: Bearer $TOKEN")
+        
+        HTTP_CODE=$(echo "$DELETE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+        BODY=$(echo "$DELETE_RESPONSE" | grep -v "HTTP_CODE")
+        
+        if [ "$HTTP_CODE" = "400" ]; then
+            log_success "删除被排班关联的现有分支被拒绝 (HTTP $HTTP_CODE)"
+        else
+            log_error "删除被排班关联的现有分支未被拒绝 (HTTP $HTTP_CODE)"
+            echo "响应: $BODY"
+        fi
+        
+        # 清理：删除排班
+        curl -s -X DELETE "${BASE_URL}/review-schedules/${NEW_SCHEDULE_ID}" \
+            -H "Authorization: Bearer $TOKEN" > /dev/null
+    else
+        log_error "使用现有分支创建排班失败 (HTTP $HTTP_CODE)"
+        echo "响应: $BODY"
+    fi
+else
+    log_error "没有找到现有分支"
+fi
+
+# 输出测试结果
+echo ""
+echo "========================================"
+echo "测试结果统计"
+echo "========================================"
+echo "总测试数: $TOTAL_TESTS"
+echo -e "通过: ${GREEN}$PASSED_TESTS${NC}"
+echo -e "失败: ${RED}$FAILED_TESTS${NC}"
+echo "========================================"
+
+# 保存测试结果
+{
+    echo "分支删除限制测试结果"
+    echo "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
+    echo "========================================"
+    echo "总测试数: $TOTAL_TESTS"
+    echo "通过: $PASSED_TESTS"
+    echo "失败: $FAILED_TESTS"
+    echo "========================================"
+} > "${RESULT_FILE}"
+
+if [ $FAILED_TESTS -eq 0 ]; then
+    echo -e "${GREEN}所有测试通过！${NC}"
+    exit 0
+else
+    echo -e "${RED}有测试失败！${NC}"
+    exit 1
+fi

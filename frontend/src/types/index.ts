@@ -239,3 +239,87 @@ export interface Group {
   createdAt?: string
   updatedAt?: string
 }
+
+export interface ReviewScheduleUser {
+  email: string
+  username: string
+  id: string
+}
+
+export interface ReviewSchedule {
+  id: string
+  scheduleDate: string
+  isRoutineReview: boolean
+  branchIds: string[]
+  branches: Branch[]
+  projectManager: ReviewScheduleUser[]
+  platformPm: ReviewScheduleUser[]
+  se: ReviewScheduleUser[]
+  securitySe: ReviewScheduleUser[]
+  tes: ReviewScheduleUser[]
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface CreateReviewScheduleDto {
+  scheduleDate: string
+  isRoutineReview?: boolean
+  branchIds?: string[]
+  projectManager?: string[]
+  platformPm?: string[]
+  se?: string[]
+  securitySe?: string[]
+  tes?: string[]
+}
+
+export interface UpdateReviewScheduleDto {
+  scheduleDate?: string
+  isRoutineReview?: boolean
+  branchIds?: string[]
+  projectManager?: string[]
+  platformPm?: string[]
+  se?: string[]
+  securitySe?: string[]
+  tes?: string[]
+}
+
+export interface ReviewScheduleQueryParams {
+  startDate?: string
+  endDate?: string
+  isRoutineReview?: boolean[]
+  branchId?: string[]
+  projectManager?: string[]
+  platformPm?: string[]
+  se?: string[]
+  securitySe?: string[]
+  tes?: string[]
+  page?: number
+  pageSize?: number
+  sortBy?: string
+  sortOrder?: 'asc' | 'desc'
+}
+
+export interface ReviewScheduleListResponse {
+  data: ReviewSchedule[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export interface ImportResult {
+  success: boolean
+  message: string
+  data: {
+    total: number
+    successCount: number
+    failedCount: number
+    errors: ImportError[]
+  }
+}
+
+export interface ImportError {
+  row: number
+  date?: string
+  branch?: string
+  reason: string
+}

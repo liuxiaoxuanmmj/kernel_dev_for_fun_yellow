@@ -869,3 +869,159 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v2.7** (2026-03-12): 新增MR页面表单改动测试用例，包含分支关联、影响因素、综合更新和数据库Schema验证测试
 - **v2.8** (2026-03-12): 新增MR页面问题修复测试用例，包含影响因素输入框修复、创建人显示格式、权限控制测试
 - **v2.9** (2026-03-16): 新增MR日期字段专项测试和日期筛选专项测试，更新api-mr-create.sh和api-mr-update-comprehensive.sh使用新的日期字段
+- **v3.0** (2026-03-17): 新增评审排班模块测试用例，包含CRUD测试、Excel导入测试、Excel导出测试、权限控制测试、模板下载测试、分支删除限制测试
+- **v3.1** (2026-03-17): 评审排班模块测试用例更新，将5个与会人字段（项目经理、基础平台与会人、SE、安全SE、TSE）合并为统一的participants字段，Excel格式简化为4列
+
+#### 评审排班CRUD测试 (api/api-review-schedule-crud.sh)
+
+**测试内容：**
+- 登录获取TOKEN (PRODUCT_PM用户)
+- 创建排班记录
+- 查询排班列表
+- 查询单个排班
+- 更新排班
+- 按日期范围查询
+- 批量删除排班
+- 删除单个排班
+- 测试重复日期创建
+- 测试权限控制 (DEVELOPER用户无权创建)
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-review-schedule-crud.sh
+```
+
+**预期结果：**
+- 登录成功
+- 创建排班成功
+- 查询排班列表成功
+- 更新排班成功
+- 批量删除成功
+- 重复日期检测成功
+- 权限控制测试成功
+
+#### 评审排班Excel导入测试 (api/api-review-schedule-import.sh)
+
+**测试内容：**
+- 正常导入 - 单个分支单个人员
+- 多个分支导入 (单元格内换行)
+- 多个人员导入 (单元格内换行)
+- Excel内日期重复检测
+- 数据库日期重复检测
+- 日期格式错误检测
+- 分支不存在检测
+- 导出文件直接导入 (自动跳过星期列)
+- 空文件导入检测
+- 批量导入多条记录
+- 非例行评审导入
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-review-schedule-import.sh
+```
+
+**预期结果：**
+- 正常导入成功
+- 多分支/多人员解析正确
+- 日期重复检测正确
+- 格式验证正确
+- 导出文件可直接导入
+
+#### 评审排班Excel导出测试 (api/api-review-schedule-export.sh)
+
+**测试内容：**
+- 基本导出功能
+- 验证导出文件列标题
+- 验证日期格式 (YYYYMMDD)
+- 验证星期计算
+- 按日期范围筛选导出
+- 按是否例行评审筛选导出
+- 无权限用户导出 (所有认证用户可导出)
+- 空结果导出
+- 验证人员格式 (姓名 工号)
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-review-schedule-export.sh
+```
+
+**预期结果：**
+- 导出成功
+- 列标题正确
+- 日期格式正确
+- 星期计算正确
+- 筛选功能正常
+- 所有认证用户可导出
+
+#### 评审排班权限控制测试 (api/api-review-schedule-permission.sh)
+
+**测试内容：**
+- ADMINISTRATOR用户权限测试 (创建、查询、更新、删除、导入、导出)
+- PRODUCT_PM用户权限测试 (创建、查询、更新、删除、导入、导出)
+- DEVELOPER用户权限测试 (只能查询、导出、下载模板)
+- XM用户权限测试 (只能查询、导出、下载模板)
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-review-schedule-permission.sh
+```
+
+**预期结果：**
+- ADMINISTRATOR和PRODUCT_PM可以进行增删改和导入
+- 所有认证用户可以查询、导出、下载模板
+- 其他角色无法进行增删改和导入操作
+
+#### 评审排班模板下载测试 (api/api-review-schedule-template.sh)
+
+**测试内容：**
+- 下载导入模板
+- 验证模板列标题
+- 验证模板包含示例数据
+- 验证模板文件名
+- 所有认证用户都可以下载模板
+- 使用模板填写数据后导入
+- 验证模板列宽设置
+
+**模板格式说明：**
+- 模板包含4列：日期、是否例行评审、评审分支、与会人
+- 与会人列支持填写多个人员（换行分隔）
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-review-schedule-template.sh
+```
+
+**预期结果：**
+- 下载模板成功
+- 模板格式正确（4列）
+- 模板可导入
+
+#### 分支删除限制测试 (api/api-branches-deletion.sh)
+
+**测试内容：**
+- 创建测试分支
+- 删除未关联分支 (应该成功)
+- 创建排班并关联分支
+- 删除已关联分支 (应该失败，返回400)
+- 创建多个排班关联同一分支
+- 再次尝试删除分支 (应该显示所有关联的排班)
+- 删除关联的排班
+- 删除排班后再次删除分支 (应该成功)
+- 测试使用现有分支创建排班
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-branches-deletion.sh
+```
+
+**预期结果：**
+- 删除未关联分支成功
+- 删除已关联分支被拒绝
+- 错误信息包含关联的排班日期
+- 删除排班后可以删除分支
