@@ -99,6 +99,12 @@ export class RunTaskDto {
   @IsOptional()
   run_duration?: number;
 
+  // 命令参数（snake_case格式）
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  command_args?: string[];
+
   // 处理字段映射
   public getDeviceId(): string {
     return this.deviceId || this.device_id || '';
@@ -130,5 +136,9 @@ export class RunTaskDto {
 
   public getRunDuration(): number {
     return this.runDuration || this.run_duration || 3600;
+  }
+
+  public getCommandArgs(): string[] {
+    return this.command_args || [];
   }
 }

@@ -219,7 +219,7 @@ const TaskDispatchPage = () => {
     }
 
     const isLocalDevice = !('forwarder_id' in selectedDevice)
-    const hasHulkTests = selectedTestCases.some(tc => tc.prefix === 'CONSISIT')
+    const hasHulkTests = selectedTestCases.some(tc => tc.prefix === 'CONSIST')
 
     if (hasHulkTests && isLocalDevice) {
       return
@@ -252,7 +252,7 @@ const TaskDispatchPage = () => {
         is_remote: isRemote
       }
 
-      if (selectedTestCaseType === 'CONSISIT') {
+      if (selectedTestCaseType === 'CONSIST') {
         taskData.run_duration = runDuration
       }
 
@@ -369,8 +369,8 @@ const TaskDispatchPage = () => {
     try {
       await testCasesService.createCustomTestCase({
         name: values.name,
-        suite_name: values.suite_name,
-        test_type: values.test_type || 'CONSISIT',
+        suiteName: values.suite_name,
+        testType: values.test_type || 'CONSIST',
         command: values.command,
         description: values.description
       })
@@ -418,7 +418,7 @@ const TaskDispatchPage = () => {
 
   const testCaseTypes = [
     { key: 'CIDA', title: '底层功能测试', desc: 'CIDA仓库对应的hm-test功能用例' },
-    { key: 'CONSISIT', title: '数据一致性压测', desc: '检查文件系统数据一致性的压测' },
+    { key: 'CONSIST', title: '数据一致性压测', desc: '检查文件系统数据一致性的压测' },
     { key: 'LONG_RUN', title: '底层长稳压测', desc: '底层用例集成长时运行' },
     { key: 'MICRO_PERF', title: '微观性能测试', desc: '底层基础接口性能用例' },
     { key: 'SYSTEM_FUNC', title: '整机功能测试', desc: '整机系统基础功能验证' },
@@ -835,6 +835,20 @@ const TaskDispatchPage = () => {
             />
           </div>
         )}
+        
+        {selectedTestCaseType === 'CONSIST' && (
+          <div style={{ marginTop: 16 }}>
+            <div style={{ marginBottom: 8, fontWeight: 500 }}>运行时长（分钟）</div>
+            <InputNumber
+              min={1}
+              max={1440}
+              value={runDuration / 60}
+              onChange={(value) => setRunDuration(value * 60)}
+              style={{ width: '100%' }}
+              placeholder="请输入运行时长，单位：分钟"
+            />
+          </div>
+        )}
       </Modal>
 
       <Modal
@@ -856,11 +870,11 @@ const TaskDispatchPage = () => {
           <Form.Item
             name="test_type"
             label="测试类型"
-            initialValue="CONSISIT"
+            initialValue="CONSIST"
           >
             <Select placeholder="请选择测试类型">
               <Select.Option value="CIDA">底层功能测试</Select.Option>
-              <Select.Option value="CONSISIT">数据一致性压测</Select.Option>
+              <Select.Option value="CONSIST">数据一致性压测</Select.Option>
               <Select.Option value="LONG_RUN">底层长稳压测</Select.Option>
               <Select.Option value="MICRO_PERF">微观性能测试</Select.Option>
               <Select.Option value="SYSTEM_FUNC">整机功能测试</Select.Option>
