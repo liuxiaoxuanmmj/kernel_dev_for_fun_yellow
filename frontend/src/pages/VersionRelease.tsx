@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Table, Tag, Select, DatePicker, Modal, Tooltip } from 'antd'
+import { Table, Tag, Select, DatePicker, Modal, Tooltip, Button, Input } from 'antd'
 import { ReloadOutlined, FilterOutlined, UnorderedListOutlined, CloseCircleOutlined, CheckCircleOutlined, ExclamationCircleOutlined, LinkOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
@@ -9,14 +9,25 @@ const { RangePicker } = DatePicker
 
 // 不同分支对应的测试类型
 const branchTestTypes: Record<string, string[]> = {
-  'HMCC': ['性能测试', '功能测试', '内核模块压力测试', '整机测试', '其他测试'],
-  'HIONE主线分支': ['整机压力测试', '底层压力测试', '内存压力测试'],
-  '商业版分支': ['实验室压力测试', '底层压力测试', '内存压力测试', 'XTS测试', '手工验证测试']
+  'HMCC': ['微观性能测试', '底层功能测试', '数据一致性测试', '模块专项测试', '整机功能测试', '兼容性测试', '整机稳定性测试'],
+  'HIONE主线分支': ['整机压力测试', '数据一致性测试', '模块专项测试', '整机功能测试', '兼容性测试'],
+  '商业版分支': ['整机压力测试', '数据一致性测试', '模块专项测试', '兼容性测试']
 }
 
 interface TestDetail {
   name: string
   status: 'Pass' | 'Fail'
+}
+
+interface UnfinishedTest {
+  name: string
+  responsible: string
+}
+
+interface UnfinishedAnalysis {
+  name: string
+  responsible: string
+  groupNumber: string
 }
 
 interface VersionRecord {
@@ -28,6 +39,8 @@ interface VersionRecord {
   releaseStatus: string
   newIssues: string[]
   testDetails: TestDetail[]
+  unfinishedTests?: UnfinishedTest[]
+  unfinishedAnalysis?: UnfinishedAnalysis[]
 }
 
 // 生成测试详情数据
@@ -65,15 +78,22 @@ const mockData: VersionRecord[] = [
     versionBranch: 'HMCC', 
     versionDate: '2026-03-10', 
     versionLink: 'https://hmcc-version-001.example.com', 
-    testStatus: '4/5', 
+    testStatus: '5/7', 
     releaseStatus: '未准出', 
     newIssues: ['DTS0001', 'DTS0002'],
     testDetails: [
-      { name: '性能测试', status: 'Pass' },
-      { name: '功能测试', status: 'Pass' },
-      { name: '内核模块压力测试', status: 'Fail' },
-      { name: '整机测试', status: 'Pass' },
-      { name: '其他测试', status: 'Pass' }
+      { name: '微观性能测试', status: 'Pass' },
+      { name: '底层功能测试', status: 'Pass' },
+      { name: '数据一致性测试', status: 'Fail' },
+      { name: '模块专项测试', status: 'Pass' },
+      { name: '整机功能测试', status: 'Pass' },
+      { name: '兼容性测试', status: 'Pass' },
+      { name: '整机稳定性测试', status: 'Fail' }
+    ],
+    // 情况1：仅未完成测试
+    unfinishedTests: [
+      { name: '数据一致性测试', responsible: '张三' },
+      { name: '整机稳定性测试', responsible: '李四' }
     ]
   },
   { 
@@ -81,15 +101,17 @@ const mockData: VersionRecord[] = [
     versionBranch: 'HMCC', 
     versionDate: '2026-03-08', 
     versionLink: 'https://hmcc-version-002.example.com', 
-    testStatus: '5/5', 
+    testStatus: '7/7', 
     releaseStatus: '已准出', 
     newIssues: [],
     testDetails: [
-      { name: '性能测试', status: 'Pass' },
-      { name: '功能测试', status: 'Pass' },
-      { name: '内核模块压力测试', status: 'Pass' },
-      { name: '整机测试', status: 'Pass' },
-      { name: '其他测试', status: 'Pass' }
+      { name: '微观性能测试', status: 'Pass' },
+      { name: '底层功能测试', status: 'Pass' },
+      { name: '数据一致性测试', status: 'Pass' },
+      { name: '模块专项测试', status: 'Pass' },
+      { name: '整机功能测试', status: 'Pass' },
+      { name: '兼容性测试', status: 'Pass' },
+      { name: '整机稳定性测试', status: 'Pass' }
     ]
   },
   { 
@@ -97,13 +119,20 @@ const mockData: VersionRecord[] = [
     versionBranch: 'HIONE主线分支', 
     versionDate: '2026-03-09', 
     versionLink: 'https://trunk-mouse-001.example.com', 
-    testStatus: '2/3', 
+    testStatus: '3/5', 
     releaseStatus: '未准出', 
     newIssues: ['DTS0003'],
     testDetails: [
       { name: '整机压力测试', status: 'Pass' },
-      { name: '底层压力测试', status: 'Fail' },
-      { name: '内存压力测试', status: 'Pass' }
+      { name: '数据一致性测试', status: 'Fail' },
+      { name: '模块专项测试', status: 'Pass' },
+      { name: '整机功能测试', status: 'Pass' },
+      { name: '兼容性测试', status: 'Fail' }
+    ],
+    // 情况2：仅未完成分析
+    unfinishedAnalysis: [
+      { name: '数据一致性测试', responsible: '王五', groupNumber: '0131312312' },
+      { name: '兼容性测试', responsible: '赵六', groupNumber: '31231545324' }
     ]
   },
   { 
@@ -111,13 +140,15 @@ const mockData: VersionRecord[] = [
     versionBranch: 'HIONE主线分支', 
     versionDate: '2026-03-07', 
     versionLink: 'https://trunk-mouse-002.example.com', 
-    testStatus: '3/3', 
+    testStatus: '5/5', 
     releaseStatus: '已准出', 
     newIssues: ['DTS0004'],
     testDetails: [
       { name: '整机压力测试', status: 'Pass' },
-      { name: '底层压力测试', status: 'Pass' },
-      { name: '内存压力测试', status: 'Pass' }
+      { name: '数据一致性测试', status: 'Pass' },
+      { name: '模块专项测试', status: 'Pass' },
+      { name: '整机功能测试', status: 'Pass' },
+      { name: '兼容性测试', status: 'Pass' }
     ]
   },
   { 
@@ -125,15 +156,23 @@ const mockData: VersionRecord[] = [
     versionBranch: '商业版分支', 
     versionDate: '2026-03-11', 
     versionLink: 'https://business-mouse-001.example.com', 
-    testStatus: '3/5', 
+    testStatus: '2/4', 
     releaseStatus: '未准出', 
     newIssues: ['DTS0005', 'DTS0006'],
     testDetails: [
-      { name: '实验室压力测试', status: 'Pass' },
-      { name: '底层压力测试', status: 'Fail' },
-      { name: '内存压力测试', status: 'Pass' },
-      { name: 'XTS测试', status: 'Fail' },
-      { name: '手工验证测试', status: 'Pass' }
+      { name: '整机压力测试', status: 'Pass' },
+      { name: '数据一致性测试', status: 'Fail' },
+      { name: '模块专项测试', status: 'Pass' },
+      { name: '兼容性测试', status: 'Fail' }
+    ],
+    // 情况3：两者都有
+    unfinishedTests: [
+      { name: '数据一致性测试', responsible: '孙七' },
+      { name: '兼容性测试', responsible: '周八' }
+    ],
+    unfinishedAnalysis: [
+      { name: '数据一致性测试', responsible: '吴九', groupNumber: '0131312312' },
+      { name: '模块专项测试', responsible: '郑十', groupNumber: '31231545324' }
     ]
   },
   { 
@@ -141,15 +180,14 @@ const mockData: VersionRecord[] = [
     versionBranch: '商业版分支', 
     versionDate: '2026-03-06', 
     versionLink: 'https://business-mouse-002.example.com', 
-    testStatus: '5/5', 
+    testStatus: '4/4', 
     releaseStatus: '已准出', 
     newIssues: [],
     testDetails: [
-      { name: '实验室压力测试', status: 'Pass' },
-      { name: '底层压力测试', status: 'Pass' },
-      { name: '内存压力测试', status: 'Pass' },
-      { name: 'XTS测试', status: 'Pass' },
-      { name: '手工验证测试', status: 'Pass' }
+      { name: '整机压力测试', status: 'Pass' },
+      { name: '数据一致性测试', status: 'Pass' },
+      { name: '模块专项测试', status: 'Pass' },
+      { name: '兼容性测试', status: 'Pass' }
     ]
   },
   { 
@@ -157,15 +195,22 @@ const mockData: VersionRecord[] = [
     versionBranch: 'HMCC', 
     versionDate: '2026-03-05', 
     versionLink: 'https://hmcc-version-003.example.com', 
-    testStatus: '3/5', 
+    testStatus: '4/7', 
     releaseStatus: '未准出', 
     newIssues: ['DTS0007'],
     testDetails: [
-      { name: '性能测试', status: 'Pass' },
-      { name: '功能测试', status: 'Fail' },
-      { name: '内核模块压力测试', status: 'Pass' },
-      { name: '整机测试', status: 'Fail' },
-      { name: '其他测试', status: 'Pass' }
+      { name: '微观性能测试', status: 'Pass' },
+      { name: '底层功能测试', status: 'Fail' },
+      { name: '数据一致性测试', status: 'Pass' },
+      { name: '模块专项测试', status: 'Fail' },
+      { name: '整机功能测试', status: 'Pass' },
+      { name: '兼容性测试', status: 'Pass' },
+      { name: '整机稳定性测试', status: 'Pass' }
+    ],
+    // 情况1：仅未完成测试
+    unfinishedTests: [
+      { name: '底层功能测试', responsible: '冯一' },
+      { name: '模块专项测试', responsible: '陈二' }
     ]
   },
   { 
@@ -173,13 +218,25 @@ const mockData: VersionRecord[] = [
     versionBranch: 'HIONE主线分支', 
     versionDate: '2026-03-04', 
     versionLink: 'https://trunk-mouse-003.example.com', 
-    testStatus: '1/3', 
+    testStatus: '2/5', 
     releaseStatus: '未准出', 
     newIssues: ['DTS0008', 'DTS0009'],
     testDetails: [
       { name: '整机压力测试', status: 'Fail' },
-      { name: '底层压力测试', status: 'Fail' },
-      { name: '内存压力测试', status: 'Pass' }
+      { name: '数据一致性测试', status: 'Pass' },
+      { name: '模块专项测试', status: 'Fail' },
+      { name: '整机功能测试', status: 'Pass' },
+      { name: '兼容性测试', status: 'Fail' }
+    ],
+    // 情况3：两者都有
+    unfinishedTests: [
+      { name: '整机压力测试', responsible: '褚三' },
+      { name: '模块专项测试', responsible: '卫四' },
+      { name: '兼容性测试', responsible: '蒋五' }
+    ],
+    unfinishedAnalysis: [
+      { name: '模块专项测试', responsible: '沈六', groupNumber: '0131312312' },
+      { name: '兼容性测试', responsible: '韩七', groupNumber: '31231545324' }
     ]
   },
   { 
@@ -187,15 +244,19 @@ const mockData: VersionRecord[] = [
     versionBranch: '商业版分支', 
     versionDate: '2026-03-03', 
     versionLink: 'https://business-mouse-003.example.com', 
-    testStatus: '2/5', 
+    testStatus: '2/4', 
     releaseStatus: '未准出', 
     newIssues: ['DTS0010'],
     testDetails: [
-      { name: '实验室压力测试', status: 'Fail' },
-      { name: '底层压力测试', status: 'Pass' },
-      { name: '内存压力测试', status: 'Fail' },
-      { name: 'XTS测试', status: 'Pass' },
-      { name: '手工验证测试', status: 'Fail' }
+      { name: '整机压力测试', status: 'Fail' },
+      { name: '数据一致性测试', status: 'Pass' },
+      { name: '模块专项测试', status: 'Fail' },
+      { name: '兼容性测试', status: 'Pass' }
+    ],
+    // 情况2：仅未完成分析
+    unfinishedAnalysis: [
+      { name: '整机压力测试', responsible: '杨八', groupNumber: '0131312312' },
+      { name: '模块专项测试', responsible: '朱九', groupNumber: '31231545324' }
     ]
   },
   { 
@@ -203,15 +264,17 @@ const mockData: VersionRecord[] = [
     versionBranch: 'HMCC', 
     versionDate: '2026-03-02', 
     versionLink: 'https://hmcc-version-004.example.com', 
-    testStatus: '5/5', 
+    testStatus: '7/7', 
     releaseStatus: '已准出', 
     newIssues: [],
     testDetails: [
-      { name: '性能测试', status: 'Pass' },
-      { name: '功能测试', status: 'Pass' },
-      { name: '内核模块压力测试', status: 'Pass' },
-      { name: '整机测试', status: 'Pass' },
-      { name: '其他测试', status: 'Pass' }
+      { name: '微观性能测试', status: 'Pass' },
+      { name: '底层功能测试', status: 'Pass' },
+      { name: '数据一致性测试', status: 'Pass' },
+      { name: '模块专项测试', status: 'Pass' },
+      { name: '整机功能测试', status: 'Pass' },
+      { name: '兼容性测试', status: 'Pass' },
+      { name: '整机稳定性测试', status: 'Pass' }
     ]
   },
 ]
@@ -226,6 +289,12 @@ const VersionReleasePage = () => {
   const [testDetailModalVisible, setTestDetailModalVisible] = useState(false)
   const [selectedTestDetails, setSelectedTestDetails] = useState<TestDetail[]>([])
   const [selectedBranch, setSelectedBranch] = useState<string>('')
+  const [unfinishedModalVisible, setUnfinishedModalVisible] = useState(false)
+  const [selectedUnfinishedTests, setSelectedUnfinishedTests] = useState<UnfinishedTest[]>([])
+  const [selectedUnfinishedAnalysis, setSelectedUnfinishedAnalysis] = useState<UnfinishedAnalysis[]>([])
+  const [editingTests, setEditingTests] = useState<UnfinishedTest[]>([])
+  const [editingAnalysis, setEditingAnalysis] = useState<UnfinishedAnalysis[]>([])
+  const [selectedRecord, setSelectedRecord] = useState<VersionRecord | null>(null)
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
@@ -328,6 +397,61 @@ const VersionReleasePage = () => {
     setTestDetailModalVisible(true)
   }
 
+  const handleReleaseStatusClick = (record: VersionRecord) => {
+    const unfinishedTests = record.unfinishedTests || []
+    const unfinishedAnalysis = record.unfinishedAnalysis || []
+    
+    // 当没有未完成项目时，不显示弹窗
+    if (unfinishedTests.length === 0 && unfinishedAnalysis.length === 0) {
+      return
+    }
+    
+    setSelectedUnfinishedTests(unfinishedTests)
+    setSelectedUnfinishedAnalysis(unfinishedAnalysis)
+    setEditingTests([...unfinishedTests])
+    setEditingAnalysis([...unfinishedAnalysis])
+    setSelectedRecord(record)
+    setSelectedBranch(record.versionBranch)
+    setUnfinishedModalVisible(true)
+  }
+
+  const handleSaveUnfinished = () => {
+    if (!selectedRecord) return
+    
+    // 更新mock数据
+    const updatedData = data.map(item => {
+      if (item.id === selectedRecord.id) {
+        return {
+          ...item,
+          unfinishedTests: editingTests,
+          unfinishedAnalysis: editingAnalysis
+        }
+      }
+      return item
+    })
+    
+    setData(updatedData)
+    setUnfinishedModalVisible(false)
+  }
+
+  const handleTestResponsibleChange = (index: number, value: string) => {
+    const updatedTests = [...editingTests]
+    updatedTests[index] = { ...updatedTests[index], responsible: value }
+    setEditingTests(updatedTests)
+  }
+
+  const handleAnalysisResponsibleChange = (index: number, value: string) => {
+    const updatedAnalysis = [...editingAnalysis]
+    updatedAnalysis[index] = { ...updatedAnalysis[index], responsible: value }
+    setEditingAnalysis(updatedAnalysis)
+  }
+
+  const handleAnalysisGroupChange = (index: number, value: string) => {
+    const updatedAnalysis = [...editingAnalysis]
+    updatedAnalysis[index] = { ...updatedAnalysis[index], groupNumber: value }
+    setEditingAnalysis(updatedAnalysis)
+  }
+
   const columns: ColumnsType<VersionRecord> = [
     {
       title: '版本分支',
@@ -384,11 +508,26 @@ const VersionReleasePage = () => {
       dataIndex: 'releaseStatus',
       key: 'releaseStatus',
       width: 100,
-      render: (status: string) => (
-        <Tag color={status === '已准出' ? 'success' : 'error'}>
-          {status}
-        </Tag>
-      )
+      render: (status: string, record: VersionRecord) => {
+        if (status === '未准出') {
+          return (
+            <Button 
+              type="primary" 
+              danger 
+              size="small"
+              onClick={() => handleReleaseStatusClick(record)}
+            >
+              {status}
+            </Button>
+          )
+        } else {
+          return (
+            <Tag color="success">
+              {status}
+            </Tag>
+          )
+        }
+      }
     },
     {
       title: '新增问题',
@@ -571,7 +710,7 @@ const VersionReleasePage = () => {
             columns={columns}
             dataSource={filteredData}
             rowKey="id"
-            loading={false}
+            loading={loading}
             pagination={{
               current: 1,
               pageSize: 10,
@@ -616,6 +755,98 @@ const VersionReleasePage = () => {
             总数: {selectedTestDetails.length}
           </span>
         </div>
+      </Modal>
+
+      {/* 未完成项目弹窗 */}
+      <Modal
+        className={`unfinished-modal ${darkMode ? 'dark' : 'light'}`}
+        title={null}
+        open={unfinishedModalVisible}
+        onCancel={() => setUnfinishedModalVisible(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setUnfinishedModalVisible(false)}>
+            取消
+          </Button>,
+          <Button key="save" type="primary" onClick={handleSaveUnfinished}>
+            保存
+          </Button>
+        ]}
+        width={600}
+      >
+        {editingTests.length > 0 && (
+          <div className="unfinished-section">
+            <h3 className="unfinished-section-title">未完成测试项目</h3>
+            <Table
+              dataSource={editingTests}
+              rowKey={(record, index) => `test-${index}`}
+              pagination={false}
+              columns={[
+                {
+                  title: '测试模块',
+                  dataIndex: 'name',
+                  key: 'name'
+                },
+                {
+                  title: '测试责任人',
+                  dataIndex: 'responsible',
+                  key: 'responsible',
+                  render: (text, record, index) => (
+                    <Input
+                      value={text}
+                      onChange={(e) => handleTestResponsibleChange(index, e.target.value)}
+                    />
+                  )
+                }
+              ]}
+            />
+          </div>
+        )}
+
+        {editingAnalysis.length > 0 && (
+          <div className="unfinished-section">
+            <h3 className="unfinished-section-title">未完成分析项目</h3>
+            <Table
+              dataSource={editingAnalysis}
+              rowKey={(record, index) => `analysis-${index}`}
+              pagination={false}
+              columns={[
+                {
+                  title: '测试模块',
+                  dataIndex: 'name',
+                  key: 'name'
+                },
+                {
+                  title: '责任田',
+                  dataIndex: 'responsible',
+                  key: 'responsible',
+                  render: (text, record, index) => (
+                    <Input
+                      value={text}
+                      onChange={(e) => handleAnalysisResponsibleChange(index, e.target.value)}
+                    />
+                  )
+                },
+                {
+                  title: '群号',
+                  dataIndex: 'groupNumber',
+                  key: 'groupNumber',
+                  render: (text, record, index) => (
+                    <Input
+                      value={text}
+                      onChange={(e) => handleAnalysisGroupChange(index, e.target.value)}
+                    />
+                  )
+                }
+              ]}
+            />
+          </div>
+        )}
+
+        {editingTests.length === 0 && editingAnalysis.length === 0 && (
+          <div className="unfinished-empty">
+            <p>暂无未完成项目</p>
+          </div>
+        )}
       </Modal>
     </div>
   )
