@@ -1,5 +1,5 @@
 import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
-import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus } from '../generated/prisma';
+import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus, ParticipantType, TestType } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -794,12 +794,15 @@ async function main() {
   console.log('📝 生成测试结果数据...');
   const testResults: TestResult[] = [];
   const testStatuses = Object.values(TestStatus);
+  const testTypes = ['CIDA', 'CONSIST', 'LONG_RUN', 'MICRO_PERF', 'SYSTEM_FUNC', 'SYSTEM_STABILITY', 'SYSTEM_PERF', 'COMPATIBILITY', 'FUZZING', 'MODULE'];
+  const deviceTypes = ['Phone', 'Tablet', 'PC', 'Other'];
   let testIdCounter = 1;
   
   for (let i = 0; i < mrRecords.length; i += 10) {
     const user = users[Math.floor(Math.random() * users.length)];
     const status = testStatuses[Math.floor(Math.random() * testStatuses.length)];
-    const testType = generateRandomEnum<BranchType>(BranchType);
+    const testType = generateRandomEnum<TestType>(TestType);
+    const versionType = generateRandomEnum<BranchType>(BranchType);
     const mrRecord = mrRecords[i];
     
     const testResult = await prisma.testResult.upsert({
@@ -808,6 +811,7 @@ async function main() {
       create: {
         mrRecordId: mrRecord.id,
         testType: testType,
+        versionType: versionType,
         status: status,
         testUrl: status === TestStatus.PASSED ? `https://test.example.com/test/${generateRandomString(10)}` : undefined,
         summary: `测试结果摘要：所有测试用例通过`,

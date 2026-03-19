@@ -177,7 +177,9 @@ model ReviewRecord {
 model TestResult {
   id         BigInt     @id @default(autoincrement()) // 测试结果ID，自增主键
   mrRecordId BigInt     // 关联的MR记录ID
-  testType   BranchType // 测试类型（对应不同的分支或版本）
+  versionType BranchType // 版本类型（对应不同分支版本）
+  testType   TestType   // 测试类型（不同测试模块针对不同场景进行测试）
+  deviceType String?    // 设备类型
   status     TestStatus @default(PENDING) // 测试状态：待测试、测试中、通过、失败
   testUrl    String?    // 测试结果URL
   summary    String?    // 测试结果摘要
@@ -189,7 +191,9 @@ model TestResult {
   // 索引定义
   @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的所有测试结果
   @@index([status])     // 按测试状态索引，用于快速查询特定状态的测试结果
+  @@index([versionType]) // 按版本类型索引，用于快速查询特定类型的测试结果
   @@index([testType])   // 按测试类型索引，用于快速查询特定类型的测试结果
+  @@index([deviceType]) // 按设备类型索引，用于快速查询特定设备类型的测试结果
 }
 
 // 用户表 - 记录系统中的用户信息

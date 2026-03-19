@@ -48,6 +48,19 @@ export const IMPACT_FACTOR_OPTIONS: { label: string; value: string }[] = [
   { label: '一致性', value: 'CONSISTENCY' },
 ]
 
+export const TEST_TYPE_OPTIONS: { label: string; value: string }[] = [
+  { label: 'cida测试', value: 'CIDA' },
+  { label: '数据一致性测试', value: 'CONSIST' },
+  { label: '长时运行测试', value: 'LONG_RUN' },
+  { label: '微性能测试', value: 'MICRO_PERF' },
+  { label: '系统功能测试', value: 'SYSTEM_FUNC' },
+  { label: '系统稳定性测试', value: 'SYSTEM_STABILITY' },
+  { label: '系统性能测试', value: 'SYSTEM_PERF' },
+  { label: '兼容性测试', value: 'COMPATIBILITY' },
+  { label: '模糊测试', value: 'FUZZING' },
+  { label: '模块测试', value: 'MODULE' },
+]
+
 
 
 

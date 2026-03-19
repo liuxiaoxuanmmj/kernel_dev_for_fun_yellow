@@ -20,6 +20,8 @@ export type ReviewStatus = 'PENDING' | 'APPROVED_WITH_MOUSE' | 'APPROVED_AND_REL
 
 export type TestStatus = 'PENDING' | 'TESTING' | 'PASSED' | 'FAILED'
 
+export type TestType = 'CIDA' | 'CONSIST' | 'LONG_RUN' | 'MICRO_PERF' | 'SYSTEM_FUNC' | 'SYSTEM_STABILITY' | 'SYSTEM_PERF' | 'COMPATIBILITY' | 'FUZZING' | 'MODULE'
+
 export interface User {
   id: string
   username: string
@@ -135,7 +137,9 @@ export interface Test {
   id: string
   mrRecordId: string
   mrRecord?: MR
-  testType: BranchType
+  versionType: BranchType
+  testType: TestType
+  deviceType?: string
   status: TestStatus
   testUrl?: string
   summary?: string

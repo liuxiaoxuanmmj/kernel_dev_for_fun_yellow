@@ -14,7 +14,9 @@ export const testsService = {
 
   async create(data: {
     mrRecordId: string
+    versionType: string
     testType: string
+    deviceType?: string
   }) {
     const response = await api.post<Test>('/tests', data)
     return response.data
