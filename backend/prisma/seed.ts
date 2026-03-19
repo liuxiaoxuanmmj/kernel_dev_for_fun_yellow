@@ -1,5 +1,5 @@
 import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
-import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus, ParticipantType } from '../generated/prisma';
+import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -246,6 +246,106 @@ async function main() {
   console.log('   用户名: productpm');
   console.log('   密码: test123456');
   console.log('   角色: PRODUCT_PM');
+
+  // 2.4.2 生成1个可登录的PROJECT_MANAGER用户
+  const hashedPasswordForProjectManager = await bcrypt.hash('test123456', 12);
+  const projectManagerUser = await prisma.user.upsert({
+    where: { id: 'PROJECTMANAGER001' },
+    update: { password: hashedPasswordForProjectManager },
+    create: {
+      id: 'PROJECTMANAGER001',
+      username: 'projectmanager',
+      password: hashedPasswordForProjectManager,
+      email: 'projectmanager@example.com',
+      role: Role.PROJECT_MANAGER,
+    },
+  });
+  
+  console.log('✓ 已生成可登录PROJECT_MANAGER用户');
+  console.log('📋 可登录PROJECT_MANAGER用户信息：');
+  console.log('   用户名: projectmanager');
+  console.log('   密码: test123456');
+  console.log('   角色: PROJECT_MANAGER');
+
+  // 2.4.3 生成1个可登录的COMMERCIAL_REVIEW_SE用户
+  const hashedPasswordForCommercialReviewSE = await bcrypt.hash('test123456', 12);
+  const commercialReviewSEUser = await prisma.user.upsert({
+    where: { id: 'COMMERCIALREVIEWSE001' },
+    update: { password: hashedPasswordForCommercialReviewSE },
+    create: {
+      id: 'COMMERCIALREVIEWSE001',
+      username: 'commercialreviewse',
+      password: hashedPasswordForCommercialReviewSE,
+      email: 'commercialreviewse@example.com',
+      role: Role.COMMERCIAL_REVIEW_SE,
+    },
+  });
+  
+  console.log('✓ 已生成可登录COMMERCIAL_REVIEW_SE用户');
+  console.log('📋 可登录COMMERCIAL_REVIEW_SE用户信息：');
+  console.log('   用户名: commercialreviewse');
+  console.log('   密码: test123456');
+  console.log('   角色: COMMERCIAL_REVIEW_SE');
+
+  // 2.4.4 生成1个可登录的PLATFORM_PM用户
+  const hashedPasswordForPlatformPM = await bcrypt.hash('test123456', 12);
+  const platformPMUser = await prisma.user.upsert({
+    where: { id: 'PLATFORMPM001' },
+    update: { password: hashedPasswordForPlatformPM },
+    create: {
+      id: 'PLATFORMPM001',
+      username: 'platformpm',
+      password: hashedPasswordForPlatformPM,
+      email: 'platformpm@example.com',
+      role: Role.PLATFORM_PM,
+    },
+  });
+  
+  console.log('✓ 已生成可登录PLATFORM_PM用户');
+  console.log('📋 可登录PLATFORM_PM用户信息：');
+  console.log('   用户名: platformpm');
+  console.log('   密码: test123456');
+  console.log('   角色: PLATFORM_PM');
+
+  // 2.4.5 生成1个可登录的SECURITY_SE用户
+  const hashedPasswordForSecuritySE = await bcrypt.hash('test123456', 12);
+  const securitySEUser = await prisma.user.upsert({
+    where: { id: 'SECURITYSE001' },
+    update: { password: hashedPasswordForSecuritySE },
+    create: {
+      id: 'SECURITYSE001',
+      username: 'securityse',
+      password: hashedPasswordForSecuritySE,
+      email: 'securityse@example.com',
+      role: Role.SECURITY_SE,
+    },
+  });
+  
+  console.log('✓ 已生成可登录SECURITY_SE用户');
+  console.log('📋 可登录SECURITY_SE用户信息：');
+  console.log('   用户名: securityse');
+  console.log('   密码: test123456');
+  console.log('   角色: SECURITY_SE');
+
+  // 2.4.6 生成1个可登录的TSE用户
+  const hashedPasswordForTSE = await bcrypt.hash('test123456', 12);
+  const tseUser = await prisma.user.upsert({
+    where: { id: 'TSE001' },
+    update: { password: hashedPasswordForTSE },
+    create: {
+      id: 'TSE001',
+      username: 'tse',
+      password: hashedPasswordForTSE,
+      email: 'tse@example.com',
+      role: Role.TSE,
+    },
+  });
+  
+  console.log('✓ 已生成可登录TSE用户');
+  console.log('📋 可登录TSE用户信息：');
+  console.log('   用户名: tse');
+  console.log('   密码: test123456');
+  console.log('   角色: TSE');
 
   // 2.5 生成12个PL用户
   console.log('📝 生成PL用户数据...');
@@ -788,22 +888,22 @@ async function main() {
     // 准备参与者数据
     const participantsData: any[] = [];
     
-    // 根据用户角色分配到对应的身份类型
+    // 根据用户角色分配到对应的身份类型（现在使用Role枚举）
     selectedParticipants.forEach(user => {
       if (user.role === 'PL') {
-        participantsData.push({ userEmail: user.email, participantType: ParticipantType.PROJECT_MANAGER });
+        participantsData.push({ userEmail: user.email, participantType: Role.PROJECT_MANAGER });
       }
       if (user.role === 'PRODUCT_PM') {
-        participantsData.push({ userEmail: user.email, participantType: ParticipantType.PLATFORM_PM });
+        participantsData.push({ userEmail: user.email, participantType: Role.PLATFORM_PM });
       }
       if (user.role === 'SE' || user.role === 'LOCAL_CHIEF_SE' || user.role === 'CHIEF_ARCHITECT') {
-        participantsData.push({ userEmail: user.email, participantType: ParticipantType.SE });
+        participantsData.push({ userEmail: user.email, participantType: Role.SE });
       }
       if (user.role === 'SE') {
-        participantsData.push({ userEmail: user.email, participantType: ParticipantType.SECURITY_SE });
+        participantsData.push({ userEmail: user.email, participantType: Role.SECURITY_SE });
       }
       if (user.role === 'TESTER') {
-        participantsData.push({ userEmail: user.email, participantType: ParticipantType.TSE });
+        participantsData.push({ userEmail: user.email, participantType: Role.TSE });
       }
     });
     

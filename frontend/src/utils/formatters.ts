@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
-import { STATUS_COLORS, ROLE_OPTIONS, BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, APPROVAL_STATUS_OPTIONS, BUILD_STATUS_OPTIONS, TEST_STATUS_OPTIONS } from './constants'
+import { STATUS_COLORS, BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, APPROVAL_STATUS_OPTIONS, BUILD_STATUS_OPTIONS, TEST_STATUS_OPTIONS } from './constants'
+import { ROLE_OPTIONS } from './roleMapping'
 
 export function formatDate(date: string | Date | undefined): string {
   if (!date) return '-'

@@ -11,7 +11,7 @@ import { QueryReviewScheduleDto } from './dto/query-review-schedule.dto.js';
 import { ImportResultDto, ImportError } from './dto/import-result.dto.js';
 import * as xlsx from 'xlsx';
 import { format } from 'date-fns';
-import { Role, ParticipantType } from '../../generated/prisma/index.js';
+import { Role } from '../../generated/prisma/index.js';
 
 @Injectable()
 export class ReviewScheduleService {
@@ -100,7 +100,7 @@ export class ReviewScheduleService {
     if (filters.projectManager && filters.projectManager.length > 0) {
       where.participants = {
         some: {
-          participantType: ParticipantType.PROJECT_MANAGER,
+          participantType: Role.PROJECT_MANAGER,
           userEmail: { in: filters.projectManager },
         },
       };
@@ -109,7 +109,7 @@ export class ReviewScheduleService {
       where.participants = where.participants || {};
       where.participants.some = {
         ...(where.participants.some || {}),
-        participantType: ParticipantType.PLATFORM_PM,
+        participantType: Role.PLATFORM_PM,
         userEmail: { in: filters.platformPm },
       };
     }
@@ -117,7 +117,7 @@ export class ReviewScheduleService {
       where.participants = where.participants || {};
       where.participants.some = {
         ...(where.participants.some || {}),
-        participantType: ParticipantType.SE,
+        participantType: Role.SE,
         userEmail: { in: filters.se },
       };
     }
@@ -125,7 +125,7 @@ export class ReviewScheduleService {
       where.participants = where.participants || {};
       where.participants.some = {
         ...(where.participants.some || {}),
-        participantType: ParticipantType.SECURITY_SE,
+        participantType: Role.SECURITY_SE,
         userEmail: { in: filters.securitySe },
       };
     }
@@ -133,7 +133,7 @@ export class ReviewScheduleService {
       where.participants = where.participants || {};
       where.participants.some = {
         ...(where.participants.some || {}),
-        participantType: ParticipantType.TSE,
+        participantType: Role.TSE,
         userEmail: { in: filters.tes },
       };
     }
@@ -453,21 +453,21 @@ export class ReviewScheduleService {
             continue;
           }
 
-          const participantsData: { userEmail: string; participantType: ParticipantType }[] = [];
+          const participantsData: { userEmail: string; participantType: Role }[] = [];
           projectManager.forEach((email) =>
-            participantsData.push({ userEmail: email, participantType: ParticipantType.PROJECT_MANAGER }),
+            participantsData.push({ userEmail: email, participantType: Role.PROJECT_MANAGER }),
           );
           platformPm.forEach((email) =>
-            participantsData.push({ userEmail: email, participantType: ParticipantType.PLATFORM_PM }),
+            participantsData.push({ userEmail: email, participantType: Role.PLATFORM_PM }),
           );
           se.forEach((email) =>
-            participantsData.push({ userEmail: email, participantType: ParticipantType.SE }),
+            participantsData.push({ userEmail: email, participantType: Role.SE }),
           );
           securitySe.forEach((email) =>
-            participantsData.push({ userEmail: email, participantType: ParticipantType.SECURITY_SE }),
+            participantsData.push({ userEmail: email, participantType: Role.SECURITY_SE }),
           );
           tes.forEach((email) =>
-            participantsData.push({ userEmail: email, participantType: ParticipantType.TSE }),
+            participantsData.push({ userEmail: email, participantType: Role.TSE }),
           );
 
           await this.prisma.reviewSchedule.create({
@@ -528,11 +528,11 @@ export class ReviewScheduleService {
 
       const branchNames = await this.getBranchNames(schedule.branchIds);
       const participantsByType = this.groupParticipantsByType(schedule.participants);
-      const projectManagerNames = this.getUserDisplayNames(participantsByType[ParticipantType.PROJECT_MANAGER] || []);
-      const platformPmNames = this.getUserDisplayNames(participantsByType[ParticipantType.PLATFORM_PM] || []);
-      const seNames = this.getUserDisplayNames(participantsByType[ParticipantType.SE] || []);
-      const securitySeNames = this.getUserDisplayNames(participantsByType[ParticipantType.SECURITY_SE] || []);
-      const tesNames = this.getUserDisplayNames(participantsByType[ParticipantType.TSE] || []);
+      const projectManagerNames = this.getUserDisplayNames(participantsByType[Role.PROJECT_MANAGER] || []);
+      const platformPmNames = this.getUserDisplayNames(participantsByType[Role.PLATFORM_PM] || []);
+      const seNames = this.getUserDisplayNames(participantsByType[Role.SE] || []);
+      const securitySeNames = this.getUserDisplayNames(participantsByType[Role.SECURITY_SE] || []);
+      const tesNames = this.getUserDisplayNames(participantsByType[Role.TSE] || []);
 
       data.push([
         dateStr,
@@ -595,32 +595,32 @@ export class ReviewScheduleService {
 
   private buildParticipantsData(
     dto: CreateReviewScheduleDto | UpdateReviewScheduleDto,
-  ): { userEmail: string; participantType: ParticipantType }[] {
-    const participants: { userEmail: string; participantType: ParticipantType }[] = [];
+  ): { userEmail: string; participantType: Role }[] {
+    const participants: { userEmail: string; participantType: Role }[] = [];
 
     if (dto.projectManager) {
       dto.projectManager.forEach((email) => {
-        participants.push({ userEmail: email, participantType: ParticipantType.PROJECT_MANAGER });
+        participants.push({ userEmail: email, participantType: Role.PROJECT_MANAGER });
       });
     }
     if (dto.platformPm) {
       dto.platformPm.forEach((email) => {
-        participants.push({ userEmail: email, participantType: ParticipantType.PLATFORM_PM });
+        participants.push({ userEmail: email, participantType: Role.PLATFORM_PM });
       });
     }
     if (dto.se) {
       dto.se.forEach((email) => {
-        participants.push({ userEmail: email, participantType: ParticipantType.SE });
+        participants.push({ userEmail: email, participantType: Role.SE });
       });
     }
     if (dto.securitySe) {
       dto.securitySe.forEach((email) => {
-        participants.push({ userEmail: email, participantType: ParticipantType.SECURITY_SE });
+        participants.push({ userEmail: email, participantType: Role.SECURITY_SE });
       });
     }
     if (dto.tes) {
       dto.tes.forEach((email) => {
-        participants.push({ userEmail: email, participantType: ParticipantType.TSE });
+        participants.push({ userEmail: email, participantType: Role.TSE });
       });
     }
 
@@ -706,11 +706,11 @@ export class ReviewScheduleService {
       isRoutineReview: schedule.isRoutineReview,
       branchIds: schedule.branchIds.map((id: bigint) => id.toString()),
       branches,
-      projectManager: this.formatParticipants(participantsByType[ParticipantType.PROJECT_MANAGER] || []),
-      platformPm: this.formatParticipants(participantsByType[ParticipantType.PLATFORM_PM] || []),
-      se: this.formatParticipants(participantsByType[ParticipantType.SE] || []),
-      securitySe: this.formatParticipants(participantsByType[ParticipantType.SECURITY_SE] || []),
-      tes: this.formatParticipants(participantsByType[ParticipantType.TSE] || []),
+      projectManager: this.formatParticipants(participantsByType[Role.PROJECT_MANAGER] || []),
+      platformPm: this.formatParticipants(participantsByType[Role.PLATFORM_PM] || []),
+      se: this.formatParticipants(participantsByType[Role.SE] || []),
+      securitySe: this.formatParticipants(participantsByType[Role.SECURITY_SE] || []),
+      tes: this.formatParticipants(participantsByType[Role.TSE] || []),
       createdAt: schedule.createdAt,
       updatedAt: schedule.updatedAt,
     };
@@ -787,7 +787,7 @@ export class ReviewScheduleService {
     if (filters.projectManager && filters.projectManager.length > 0) {
       where.participants = {
         some: {
-          participantType: ParticipantType.PROJECT_MANAGER,
+          participantType: Role.PROJECT_MANAGER,
           userEmail: { in: filters.projectManager },
         },
       };
@@ -796,7 +796,7 @@ export class ReviewScheduleService {
       where.participants = where.participants || {};
       where.participants.some = {
         ...(where.participants.some || {}),
-        participantType: ParticipantType.PLATFORM_PM,
+        participantType: Role.PLATFORM_PM,
         userEmail: { in: filters.platformPm },
       };
     }
@@ -804,7 +804,7 @@ export class ReviewScheduleService {
       where.participants = where.participants || {};
       where.participants.some = {
         ...(where.participants.some || {}),
-        participantType: ParticipantType.SE,
+        participantType: Role.SE,
         userEmail: { in: filters.se },
       };
     }
@@ -812,7 +812,7 @@ export class ReviewScheduleService {
       where.participants = where.participants || {};
       where.participants.some = {
         ...(where.participants.some || {}),
-        participantType: ParticipantType.SECURITY_SE,
+        participantType: Role.SECURITY_SE,
         userEmail: { in: filters.securitySe },
       };
     }
@@ -820,7 +820,7 @@ export class ReviewScheduleService {
       where.participants = where.participants || {};
       where.participants.some = {
         ...(where.participants.some || {}),
-        participantType: ParticipantType.TSE,
+        participantType: Role.TSE,
         userEmail: { in: filters.tes },
       };
     }

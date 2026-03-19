@@ -284,6 +284,28 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 新用户登录成功
 - 测试数据清理成功
 
+#### 新增角色用户创建和登录测试 (api/api-user-create-new-roles.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建5种新角色用户（PROJECT_MANAGER、COMMERCIAL_REVIEW_SE、PLATFORM_PM、SECURITY_SE、TSE）
+- 验证用户角色正确
+- 使用seed用户登录验证（使用email登录）
+- 验证登录用户角色正确
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-user-create-new-roles.sh
+```
+
+**预期结果：**
+- 登录成功
+- 5种新角色用户创建成功
+- 角色验证通过
+- seed用户登录成功
+- 登录用户角色正确
+
 #### API用户更新功能测试 (api/api-user-update.sh)
 
 **测试内容：**

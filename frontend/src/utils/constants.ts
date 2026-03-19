@@ -1,16 +1,4 @@
-import type { Role, BranchType, BranchStatus, ReviewStatus, ApprovalStatus, BuildStatus, TestStatus } from '../types'
-
-export const ROLE_OPTIONS: { label: string; value: Role }[] = [
-  { label: '项目经理 (PL)', value: 'PL' },
-  { label: '项目协调人 (XM)', value: 'XM' },
-  { label: '系统工程师 (SE)', value: 'SE' },
-  { label: '属地系统工程师 (LOCAL_CHIEF_SE)', value: 'LOCAL_CHIEF_SE' },
-  { label: '开发人员 (DEVELOPER)', value: 'DEVELOPER' },
-  { label: '测试人员 (TESTER)', value: 'TESTER' },
-  { label: '首席架构师 (CHIEF_ARCHITECT)', value: 'CHIEF_ARCHITECT' },
-  { label: '产品经理 (PRODUCT_PM)', value: 'PRODUCT_PM' },
-  { label: '系统管理员 (ADMINISTRATOR)', value: 'ADMINISTRATOR' },
-]
+import type { BranchType, BranchStatus, ReviewStatus, ApprovalStatus, BuildStatus, TestStatus } from '../types'
 
 export const BRANCH_TYPE_OPTIONS: { label: string; value: BranchType }[] = [
   { label: 'HIONE开发分支', value: 'HIONE_DEV' },
