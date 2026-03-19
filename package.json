@@ -50,6 +50,7 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "dayjs": "^1.11.19",
+    "express": "^4.18.2",
     "express-session": "^1.19.0",
     "ioredis": "^5.9.3",
     "oauth2-mock-server": "^8.2.2",
@@ -63,8 +64,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "uuid": "^13.0.0",
-    "yaml": "^2.8.2",
-    "express": "^4.18.2"
+    "yaml": "^2.8.2"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
@@ -110,7 +110,8 @@
     "tsconfig-paths": "^4.2.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.20.0",
-    "vite": "^7.3.1"
+    "vite": "^7.3.1",
+    "xlsx": "^0.18.5"
   },
   "engines": {
     "node": ">=18.0.0"
