@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge, Avatar, Empty, List } from 'antd'
 import { PlusOutlined, EditOutlined, DeleteOutlined, ProjectOutlined, UserOutlined, TeamOutlined, FileTextOutlined, ThunderboltOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, SearchOutlined, ReloadOutlined, ExportOutlined, FilterOutlined, DownOutlined, RightOutlined } from '@ant-design/icons'
-import { projectsService } from '../services/projects.service'
+import { projectsService, type PaginatedResponse } from '../services/projects.service'
 import { mrService } from '../services/mr.service'
 import type { Project, MR, User } from '../types'
 import './Projects.css'
@@ -18,10 +18,12 @@ function ProjectsPage() {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
   const [expandedType, setExpandedType] = useState<Record<string, string>>({})
-  const [mrPagination, setMrPagination] = useState<Record<string, { current: number, pageSize: number }>>({})
+  const [mrPagination, setMrPagination] = useState<Record<string, { current: number, pageSize: number, total: number }>>({})
+  const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 })
+  const [mrLoading, setMrLoading] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
-    fetchProjects()
+    fetchProjects(pagination.current, pagination.pageSize)
   }, [])
 
   useEffect(() => {
@@ -52,30 +54,12 @@ function ProjectsPage() {
     }
   }, [darkMode])
 
-  const fetchProjects = async () => {
+  const fetchProjects = async (page = 1, pageSize = 10) => {
     try {
       setLoading(true)
-      const data = await projectsService.getAll()
-      
-      const projectMRData: Record<string, MR[]> = {}
-      for (const project of data) {
-        try {
-          const mrs = await mrService.getMRsByProject(project.id)
-          projectMRData[project.id] = mrs
-        } catch (error) {
-          projectMRData[project.id] = []
-        }
-      }
-      
-      setProjectMRs(projectMRData)
-      
-      const projectsWithStats = data.map(project => ({
-        ...project,
-        mrCount: projectMRData[project.id]?.length || 0,
-        memberCount: project.members?.length || 0
-      }))
-      
-      setProjects(projectsWithStats)
+      const response = await projectsService.getAll({ page, pageSize })
+      setProjects(response.data)
+      setPagination({ current: response.page, pageSize: response.pageSize, total: response.total })
     } catch (error) {
       message.error('获取项目列表失败')
     } finally {
@@ -83,27 +67,22 @@ function ProjectsPage() {
     }
   }
 
-  const fetchProjectMRs = async (projectId: string) => {
+  const fetchProjectMRs = async (projectId: string, page = 1, pageSize = 10) => {
     try {
-      const mrs = await mrService.getMRsByProject(projectId)
-      
+      setMrLoading(prev => ({ ...prev, [projectId]: true }))
+      const response = await projectsService.getProjectMRs(projectId, { page, pageSize })
       setProjectMRs(prev => ({
         ...prev,
-        [projectId]: mrs
+        [projectId]: response.data
       }))
-      
-      // 更新项目的MR数量
-      setProjects(prev => prev.map(project => {
-        if (project.id === projectId) {
-          return {
-            ...project,
-            mrCount: mrs.length
-          }
-        }
-        return project
+      setMrPagination(prev => ({
+        ...prev,
+        [projectId]: { current: response.page, pageSize: response.pageSize, total: response.total }
       }))
     } catch (error) {
       message.error('获取MR列表失败')
+    } finally {
+      setMrLoading(prev => ({ ...prev, [projectId]: false }))
     }
   }
 
@@ -243,22 +222,18 @@ function ProjectsPage() {
       setExpandedRowKeys([])
       setExpandedType({})
     } else {
-      // 只有在没有MR数据时才获取
       if (type === 'mr' || type === 'pending') {
         if (!projectMRs[projectId] || projectMRs[projectId].length === 0) {
-          await fetchProjectMRs(projectId)
+          await fetchProjectMRs(projectId, 1, 10)
         }
-        
-        // 初始化分页状态
         if (!mrPagination[projectId]) {
           setMrPagination(prev => ({
             ...prev,
-            [projectId]: { current: 1, pageSize: 10 }
+            [projectId]: { current: 1, pageSize: 10, total: 0 }
           }))
         }
       }
       
-      // 获取成员详细信息
       if (type === 'member') {
         if (!projectMembers[projectId] || projectMembers[projectId].length === 0) {
           try {
@@ -279,9 +254,8 @@ function ProjectsPage() {
   }
 
   const renderMRList = (mrs: MR[], projectId: string) => {
-    if (mrs.length === 0) {
-      return null
-    }
+    const pagination = mrPagination[projectId] || { current: 1, pageSize: 10, total: 0 }
+    const loading = mrLoading[projectId]
     
     const calculateDaysAgo = (createdAt: string) => {
       const created = new Date(createdAt)
@@ -291,31 +265,18 @@ function ProjectsPage() {
       return days
     }
     
-    const sortedMrs = [...mrs].sort((a, b) => {
-      const aDate = new Date(a.createdAt || '').getTime()
-      const bDate = new Date(b.createdAt || '').getTime()
-      return bDate - aDate
-    })
-    
-    const pagination = mrPagination[projectId] || { current: 1, pageSize: 10 }
-    const startIndex = (pagination.current - 1) * pagination.pageSize
-    const endIndex = startIndex + pagination.pageSize
-    const displayMrs = sortedMrs.slice(startIndex, endIndex)
-    
-    const handlePageChange = (page: number, pageSize: number) => {
-      setMrPagination(prev => ({
-        ...prev,
-        [projectId]: { current: page, pageSize }
-      }))
+    const handlePageChange = async (page: number, pageSize: number) => {
+      await fetchProjectMRs(projectId, page, pageSize)
     }
     
     return (
       <div style={{ padding: '16px 0' }}>
         <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>
-          关联MR明细 ({mrs.length}条)
+          关联MR明细 (共{pagination.total}条)
         </div>
         <Table
-          dataSource={displayMrs}
+          dataSource={mrs}
+          loading={loading}
           columns={[
             {
               title: 'MR描述',
@@ -366,7 +327,7 @@ function ProjectsPage() {
           pagination={{
             current: pagination.current,
             pageSize: pagination.pageSize,
-            total: mrs.length,
+            total: pagination.total,
             onChange: handlePageChange,
             showSizeChanger: true,
             pageSizeOptions: ['10', '20', '50'],
@@ -496,7 +457,7 @@ function ProjectsPage() {
     const handlePageChange = (page: number, pageSize: number) => {
       setMrPagination(prev => ({
         ...prev,
-        [projectId]: { current: page, pageSize }
+        [projectId]: { current: page, pageSize, total: prev[projectId]?.total || 0 }
       }))
     }
     
@@ -839,9 +800,12 @@ function ProjectsPage() {
             columns={columns}
             dataSource={projects}
             rowKey="id"
-            loading={false}
+            loading={loading}
             pagination={{
-              pageSize: 10,
+              current: pagination.current,
+              pageSize: pagination.pageSize,
+              total: pagination.total,
+              onChange: (page, pageSize) => fetchProjects(page, pageSize),
               showSizeChanger: true,
               showTotal: (total) => `共 ${total} 条`,
               pageSizeOptions: ['10', '20', '50', '100'],

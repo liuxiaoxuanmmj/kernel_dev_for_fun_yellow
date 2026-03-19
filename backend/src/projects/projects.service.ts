@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { QueryProjectDto, QueryProjectMRDto } from './dto/query-project.dto.js';
 
 @Injectable()
 export class ProjectsService {
@@ -19,13 +20,37 @@ export class ProjectsService {
     });
   }
 
-  async findAll() {
-    return this.prisma.project.findMany({
-      include: {
-        owner: true,
-        members: true,
-      },
-    });
+  async findAll(query: QueryProjectDto) {
+    const page = query.page || 1;
+    const pageSize = query.pageSize || 10;
+    const skip = (page - 1) * pageSize;
+
+    const [projects, total] = await Promise.all([
+      this.prisma.project.findMany({
+        include: {
+          owner: true,
+          _count: {
+            select: { members: true, MRRecord: true }
+          }
+        },
+        skip,
+        take: pageSize,
+        orderBy: { id: 'desc' },
+      }),
+      this.prisma.project.count(),
+    ]);
+
+    return {
+      data: projects.map(p => ({
+        ...p,
+        mrCount: p._count.MRRecord,
+        memberCount: p._count.members,
+      })),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+    };
   }
 
   async findOne(id: bigint) {
@@ -50,7 +75,6 @@ export class ProjectsService {
       throw new NotFoundException('Project not found');
     }
 
-    // 验证负责人工号是否存在
     if (data.ownerId) {
       const user = await this.prisma.user.findUnique({
         where: { id: data.ownerId },
@@ -153,6 +177,26 @@ export class ProjectsService {
     );
 
     return membersWithDetails;
+  }
+
+  async getProjectMRs(projectId: bigint, query: QueryProjectMRDto) {
+    const page = query.page || 1;
+    const pageSize = query.pageSize || 10;
+    const skip = (page - 1) * pageSize;
+
+    const where = { projectId };
+    const [mrs, total] = await Promise.all([
+      this.prisma.mRRecord.findMany({
+        where,
+        include: { User: true, ReviewRecord: true },
+        skip,
+        take: pageSize,
+        orderBy: { id: 'desc' },
+      }),
+      this.prisma.mRRecord.count({ where }),
+    ]);
+
+    return { data: mrs, total, page, pageSize };
   }
 
   async getUserProjects(userId: string) {

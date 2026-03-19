@@ -1,9 +1,17 @@
 import api from './api'
 import type { Project, ApiResponse, User } from '../types'
 
+export interface PaginatedResponse<T> {
+  data: T[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
+
 export const projectsService = {
-  async getAll() {
-    const response = await api.get<Project[]>('/projects')
+  async getAll(params?: { page?: number; pageSize?: number }) {
+    const response = await api.get<PaginatedResponse<Project>>('/projects', { params })
     return response.data
   },
 
@@ -42,6 +50,11 @@ export const projectsService = {
 
   async getMembers(projectId: string) {
     const response = await api.get<User[]>(`/projects/${projectId}/members`)
+    return response.data
+  },
+
+  async getProjectMRs(projectId: string, params?: { page?: number; pageSize?: number }) {
+    const response = await api.get<PaginatedResponse<any>>(`/projects/${projectId}/mrs`, { params })
     return response.data
   },
 }

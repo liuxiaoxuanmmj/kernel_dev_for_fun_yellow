@@ -309,7 +309,7 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 角色验证成功
 - 测试数据清理成功
 
-#### 责任组管理页面添加成员Tab页默认加载测试 (test_group_member_default_load.sh)
+#### 责任组管理页面添加成员Tab页默认加载测试 (api/api-group-member-default-load.sh)
 
 **测试内容：**
 - 登录获取Token
@@ -322,7 +322,7 @@ cd /home/guoxuenan/kernel_dev_for_fun
 **使用方法：**
 ```bash
 cd /home/guoxuenan/kernel_dev_for_fun
-./tests/test_group_member_default_load.sh
+./tests/api/api-group-member-default-load.sh
 ```
 
 **预期结果：**
@@ -332,6 +332,28 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 带关键词搜索返回匹配用户
 - 分页功能正常
 - 获取责任组成员成功
+
+#### 项目列表分页API测试 (api/api-project-pagination.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取项目列表（默认分页）
+- 获取项目列表（指定分页参数 page=2, pageSize=5）
+- 获取项目MR列表（分页）
+- 验证项目数据包含mrCount和memberCount字段
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/api-project-pagination.sh
+```
+
+**预期结果：**
+- 登录成功
+- 默认分页返回正确的数据结构（data, total, page, pageSize）
+- 指定分页参数正确应用
+- 项目MR列表分页功能正常
+- 项目数据包含mrCount和memberCount字段
 
 #### 前端用户编辑测试 (api/frontend-user-edit.sh)
 
@@ -869,6 +891,7 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v2.7** (2026-03-12): 新增MR页面表单改动测试用例，包含分支关联、影响因素、综合更新和数据库Schema验证测试
 - **v2.8** (2026-03-12): 新增MR页面问题修复测试用例，包含影响因素输入框修复、创建人显示格式、权限控制测试
 - **v2.9** (2026-03-16): 新增MR日期字段专项测试和日期筛选专项测试，更新api-mr-create.sh和api-mr-update-comprehensive.sh使用新的日期字段
+- **v2.10** (2026-03-19): 新增项目列表分页API测试用例，验证项目列表分页功能和项目MR列表分页功能；重构责任组成员默认加载测试和项目列表分页测试，移动到api目录下
 - **v3.0** (2026-03-17): 新增评审排班模块测试用例，包含CRUD测试、Excel导入测试、Excel导出测试、权限控制测试、模板下载测试、分支删除限制测试
 - **v3.1** (2026-03-17): 评审排班模块测试用例更新，将5个与会人字段（项目经理、基础平台与会人、SE、安全SE、TSE）合并为统一的participants字段，Excel格式简化为4列
 
@@ -890,6 +913,21 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 ```bash
 cd /home/chen/kernel_dev_for_fun
 ./tests/api/api-review-schedule-crud.sh
+
+#### 项目列表分页API测试 (test_project_pagination.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取项目列表（默认分页）
+- 获取项目列表（指定分页参数 page=2, pageSize=5）
+- 获取项目MR列表（分页）
+- 验证项目数据包含mrCount和memberCount字段
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/test_project_pagination.sh
+>>>>>>> 50a75da (projects: 提升项目列表页面的性能)
 ```
 
 **预期结果：**

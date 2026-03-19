@@ -7,9 +7,11 @@ import {
   Body,
   Param,
   UseGuards,
+  Query,
 } from '@nestjs/common';
 import { ProjectsService } from './projects.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { QueryProjectDto, QueryProjectMRDto } from './dto/query-project.dto.js';
 
 @Controller('projects')
 @UseGuards(JwtAuthGuard)
@@ -22,8 +24,8 @@ export class ProjectsController {
   }
 
   @Get()
-  findAll() {
-    return this.projectsService.findAll();
+  findAll(@Query() query: QueryProjectDto) {
+    return this.projectsService.findAll(query);
   }
 
   @Get(':id')
@@ -63,6 +65,14 @@ export class ProjectsController {
   @Get(':projectId/members')
   getMembers(@Param('projectId') projectId: string) {
     return this.projectsService.getMembers(BigInt(projectId));
+  }
+
+  @Get(':projectId/mrs')
+  getProjectMRs(
+    @Param('projectId') projectId: string,
+    @Query() query: QueryProjectMRDto,
+  ) {
+    return this.projectsService.getProjectMRs(BigInt(projectId), query);
   }
 
   @Get('user/:userId/projects')

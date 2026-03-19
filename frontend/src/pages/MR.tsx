@@ -427,8 +427,8 @@ function MRPage() {
 
   const fetchProjects = async () => {
     try {
-      const data = await projectsService.getAll()
-      setProjects(data)
+      const response = await projectsService.getAll({ page: 1, pageSize: 1000 })
+      setProjects(response.data)
     } catch (error) {
       message.error('获取项目列表失败')
     }
