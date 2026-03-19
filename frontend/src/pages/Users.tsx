@@ -22,6 +22,10 @@ function UsersPage() {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [batchRoleModalVisible, setBatchRoleModalVisible] = useState(false)
   const [batchRoleForm] = Form.useForm()
+  const [pagination, setPagination] = useState({
+    current: 1,
+    pageSize: 10,
+  })
 
   useEffect(() => {
     fetchUsers()
@@ -413,11 +417,20 @@ function UsersPage() {
             rowKey="id"
             loading={false}
             rowSelection={rowSelection}
+            scroll={{ y: 'calc(100vh - 380px)' }}
             pagination={{
-              pageSize: 10,
+              ...pagination,
               showSizeChanger: true,
               showTotal: (total) => `共 ${total} 条`,
               pageSizeOptions: ['10', '20', '50', '100'],
+              onChange: (page, pageSize) => {
+                // 如果 pageSize 改变了，回到第1页
+                if (pageSize !== pagination.pageSize) {
+                  setPagination({ current: 1, pageSize })
+                } else {
+                  setPagination({ current: page, pageSize })
+                }
+              },
             }}
           />
         )}
