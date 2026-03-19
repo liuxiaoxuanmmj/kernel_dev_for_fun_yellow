@@ -351,15 +351,20 @@ enum ReviewStatus {
 
 // 系统角色枚举
 enum Role {
-  PL              // 项目经理
-  XM              // 项目协调人
-  SE              // 系统工程师
-  LOCAL_CHIEF_SE  // 属地系统工程师
-  DEVELOPER       // 开发人员
-  TESTER          // 测试人员
-  CHIEF_ARCHITECT // 首席架构师
-  PRODUCT_PM      // 产品经理
-  ADMINISTRATOR   // 系统管理员
+  PL                    // 项目组长
+  XM                    // 项目协调人
+  SE                    // 系统工程师
+  LOCAL_CHIEF_SE        // 属地系统工程师
+  DEVELOPER             // 开发人员
+  TESTER                // 测试人员
+  CHIEF_ARCHITECT       // 首席架构师
+  PRODUCT_PM            // 产品经理
+  ADMINISTRATOR         // 系统管理员
+  PROJECT_MANAGER       // 项目经理
+  COMMERCIAL_REVIEW_SE  // 商分评审SE
+  PLATFORM_PM           // 基础平台项目经理
+  SECURITY_SE           // 安全系统工程师
+  TSE                   // 测试系统工程师
 }
 
 // 测试状态枚举
@@ -404,15 +409,6 @@ enum TaskStatusEnum {
   FAILED      // 失败
   CANCELLED   // 已取消
   ERROR       // 错误
-}
-
-// 参与者类型枚举
-enum ParticipantType {
-  PROJECT_MANAGER   // 项目经理
-  PLATFORM_PM       // 基础平台项目经理
-  SE                // 系统工程师
-  SECURITY_SE       // 安全系统工程师
-  TSE               // 测试系统工程师
 }
 
 // 测试用例表 - 记录测试用例信息
@@ -495,18 +491,21 @@ model ReviewSchedule {
 
 // 评审排班参与者中间表 - 记录评审排班的参与者信息
 model ReviewScheduleParticipant {
-  id              BigInt          @id @default(autoincrement()) // 参与者记录ID，自增主键
-  scheduleId      BigInt          // 排班ID
-  userEmail       String          // 用户邮箱
-  participantType ParticipantType // 参与者类型
+  id              BigInt   @id @default(autoincrement()) // 参与者记录ID，自增主键
+  scheduleId      BigInt   // 排班ID
+  userEmail       String   // 用户邮箱
+  participantType Role     // 参与者类型（使用Role枚举，统一角色管理）
   
-  createdAt       DateTime        @default(now()) // 创建时间
+  createdAt       DateTime @default(now()) // 创建时间
   
   // 关联关系
   schedule        ReviewSchedule  @relation(fields: [scheduleId], references: [id], onDelete: Cascade) // 关联排班记录
   user            User            @relation(fields: [userEmail], references: [email], onDelete: Cascade) // 关联用户
   
   // 约束：同一排班中，同一用户同一身份只能存在一次
+  // 说明：scheduleId + userEmail + participantType 三字段组合必须唯一
+  // 例如：用户A可以同时作为"项目经理"和"系统工程师"参与同一场评审
+  // 但用户A不能重复作为"项目经理"参与同一场评审
   @@unique([scheduleId, userEmail, participantType])
   
   // 索引定义
