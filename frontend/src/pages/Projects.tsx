@@ -312,10 +312,7 @@ function ProjectsPage() {
     }
     
     return (
-      <div style={{ padding: '16px 0' }}>
-        <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>
-          <span>关联MR明细 (共{pagination.total}条)</span>
-        </div>
+      <div style={{ padding: '0px 0' }}>
         <Table
           dataSource={mrs}
           loading={loading}
@@ -466,10 +463,7 @@ function ProjectsPage() {
     ]
     
     return (
-      <div style={{ padding: '16px 0' }}>
-        <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>
-          项目成员 ({memberList.length}人)
-        </div>
+      <div style={{ padding: '0px 0' }}>
         <Table
           dataSource={memberList}
           columns={columns}
