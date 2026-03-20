@@ -165,28 +165,55 @@ export class MRService {
       }
     }
 
-    // 创建MR记录
-    const mrRecord = await this.prisma.mRRecord.create({
-      data: {
-        arOrDtsNumbers: data.arOrDtsNumbers,
-        projectId: data.projectId,
-        description: data.description,
-        mrUrl: normalizedMrUrl,
-        otherMrUrls: otherMrUrls,
-        branchIds: branchIds,
-        mrTypes: data.mrTypes as any,
-        selfTestResult: data.selfTestResult,
-        problemTagIds: data.problemTagIds || [],
-        createdBy: data.createdBy,
-        impactFactors: data.impactFactors as any,
-        performanceImpact: data.performanceImpact,
-        powerImpact: data.powerImpact,
-        securityImpact: data.securityImpact,
-        compatibilityImpact: data.compatibilityImpact,
-        consistencyImpact: data.consistencyImpact,
-        plannedCommercialReviewDate: data.plannedCommercialReviewDate,
-        plannedMainReviewDate: data.plannedMainReviewDate,
-      },
+    // 创建MR记录，并更新项目成员关联
+    const mrRecord = await this.prisma.$transaction(async (tx) => {
+      // 创建MR记录
+      const mr = await tx.mRRecord.create({
+        data: {
+          arOrDtsNumbers: data.arOrDtsNumbers,
+          projectId: data.projectId,
+          description: data.description,
+          mrUrl: normalizedMrUrl,
+          otherMrUrls: otherMrUrls,
+          branchIds: branchIds,
+          mrTypes: data.mrTypes as any,
+          selfTestResult: data.selfTestResult,
+          problemTagIds: data.problemTagIds || [],
+          createdBy: data.createdBy,
+          impactFactors: data.impactFactors as any,
+          performanceImpact: data.performanceImpact,
+          powerImpact: data.powerImpact,
+          securityImpact: data.securityImpact,
+          compatibilityImpact: data.compatibilityImpact,
+          consistencyImpact: data.consistencyImpact,
+          plannedCommercialReviewDate: data.plannedCommercialReviewDate,
+          plannedMainReviewDate: data.plannedMainReviewDate,
+        },
+      });
+
+      // 将创建人添加到项目成员列表中（如果尚未存在）
+      const project = await tx.project.findUnique({
+        where: { id: data.projectId },
+        include: { members: true },
+      });
+
+      if (project) {
+        const memberExists = project.members.some(
+          (member) => member.email === data.createdBy,
+        );
+        if (!memberExists) {
+          await tx.project.update({
+            where: { id: data.projectId },
+            data: {
+              members: {
+                connect: { email: data.createdBy },
+              },
+            },
+          });
+        }
+      }
+
+      return mr;
     });
 
     return this.transformMRData(mrRecord);
