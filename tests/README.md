@@ -954,6 +954,75 @@ cd /home/chen/kernel_dev_for_fun
 - 异常场景检测正确（重复名称、空名称、不存在的XM用户）
 - 权限控制正确（DEVELOPER无法导入但可以导出和下载模板）
 - 测试数据清理成功
+=======
+
+#### 项目更新API测试 (api/api-project-update.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取项目列表和用户列表
+- 测试更新项目名称
+- 测试更新项目描述
+- 测试更新项目负责人（使用email）
+- 测试更新项目状态为INACTIVE
+- 测试更新项目状态为ACTIVE
+- 测试使用不存在的email更新负责人（应返回404）
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/api-project-update.sh
+```
+
+**预期结果：**
+- 登录成功
+- 项目名称更新成功
+- 项目描述更新成功
+- 项目负责人更新成功（使用email）
+- 项目状态更新成功
+- 不存在的email被正确拒绝
+
+#### 项目删除API测试 (api/api-project-delete.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建新项目用于删除测试
+- 测试删除无MR关联的项目（应成功）
+- 测试删除有MR关联的项目（应被拒绝，返回400）
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/api-project-delete.sh
+```
+
+**预期结果：**
+- 登录成功
+- 创建测试项目成功
+- 删除无MR关联项目成功
+- 删除有MR关联项目被正确拒绝
+
+#### 项目MR导出API测试 (api/api-project-mr-export.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取项目列表
+- 获取项目MR列表（分页）
+- 获取项目所有MR记录（用于导出）
+- 验证MR数据字段完整性
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/api-project-mr-export.sh
+```
+
+**预期结果：**
+- 登录成功
+- 获取项目列表成功
+- 获取MR列表成功
+- 获取所有MR记录成功
+- MR数据字段完整
 
 #### 评审排班CRUD测试 (api/api-review-schedule-crud.sh)
 

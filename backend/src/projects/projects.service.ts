@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { QueryProjectDto, QueryProjectMRDto } from './dto/query-project.dto.js';
 
@@ -86,20 +86,26 @@ export class ProjectsService {
       throw new NotFoundException('Project not found');
     }
 
+    // 如果提供了ownerId，使用email查询用户（因为ownerId关联的是User的email字段）
     if (data.ownerId) {
       const user = await this.prisma.user.findUnique({
-        where: { id: data.ownerId },
+        where: { email: data.ownerId },
       });
       if (!user) {
         throw new NotFoundException('User not found');
       }
     }
 
+    // 构建更新数据对象
+    const updateData: any = {};
+    if (data.name !== undefined) updateData.name = data.name;
+    if (data.description !== undefined) updateData.description = data.description;
+    if (data.status !== undefined) updateData.status = data.status;
+    if (data.ownerId !== undefined) updateData.ownerId = data.ownerId;
+
     return this.prisma.project.update({
       where: { id },
-      data: {
-        ...data,
-      },
+      data: updateData,
       include: {
         owner: true,
         members: true,
@@ -111,6 +117,17 @@ export class ProjectsService {
     const project = await this.prisma.project.findUnique({ where: { id } });
     if (!project) {
       throw new NotFoundException('Project not found');
+    }
+
+    // 检查项目关联的MR数量
+    const mrCount = await this.prisma.mRRecord.count({
+      where: { projectId: id },
+    });
+
+    if (mrCount > 0) {
+      throw new BadRequestException(
+        `无法删除项目，该项目关联了 ${mrCount} 个MR记录，请先处理相关MR后再删除项目`
+      );
     }
 
     return this.prisma.project.delete({

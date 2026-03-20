@@ -36,7 +36,7 @@ export class ProjectsController {
   @Put(':id')
   update(
     @Param('id') id: string,
-    @Body() updateProjectDto: { name?: string; description?: string },
+    @Body() updateProjectDto: { name?: string; description?: string; status?: string; ownerId?: string },
   ) {
     return this.projectsService.update(BigInt(id), updateProjectDto);
   }

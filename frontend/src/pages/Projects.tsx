@@ -3,6 +3,7 @@ import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconf
 import { PlusOutlined, EditOutlined, DeleteOutlined, ProjectOutlined, UserOutlined, TeamOutlined, FileTextOutlined, ThunderboltOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, SearchOutlined, ReloadOutlined, ExportOutlined, FilterOutlined, DownOutlined, RightOutlined, InboxOutlined } from '@ant-design/icons'
 import { projectsService, type PaginatedResponse } from '../services/projects.service'
 import { mrService } from '../services/mr.service'
+import { usersService } from '../services/users.service'
 import type { Project, MR, User } from '../types'
 import './Projects.css'
 
@@ -24,10 +25,12 @@ function ProjectsPage() {
   const [inactiveProjects, setInactiveProjects] = useState(0)
   const [activeProjects, setActiveProjects] = useState(0)
   const [totalProjects, setTotalProjects] = useState(0)
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ACTIVE')
+  const [users, setUsers] = useState<User[]>([])
+  const [usersLoading, setUsersLoading] = useState(false)
 
   useEffect(() => {
-    fetchProjects(pagination.current, pagination.pageSize)
+    fetchProjects(pagination.current, pagination.pageSize, 'ACTIVE')
   }, [])
 
   useEffect(() => {
@@ -66,13 +69,23 @@ function ProjectsPage() {
       setPagination({ current: response.page, pageSize: response.pageSize, total: response.total })
       setInactiveProjects(response.inactiveProjects || 0)
       setActiveProjects(response.activeProjects || 0)
-      if (!status) {
-        setTotalProjects(response.total)
-      }
+      setTotalProjects((response.inactiveProjects || 0) + (response.activeProjects || 0))
     } catch (error) {
       message.error('获取项目列表失败')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const fetchUsers = async () => {
+    try {
+      setUsersLoading(true)
+      const response = await usersService.getAll()
+      setUsers(response)
+    } catch (error) {
+      message.error('获取用户列表失败')
+    } finally {
+      setUsersLoading(false)
     }
   }
 
@@ -110,12 +123,14 @@ function ProjectsPage() {
   const handleAdd = () => {
     setEditingProject(null)
     form.resetFields()
+    fetchUsers()
     setModalVisible(true)
   }
 
   const handleEdit = (project: Project) => {
     setEditingProject(project)
     form.setFieldsValue(project)
+    fetchUsers()
     setModalVisible(true)
   }
 
@@ -263,11 +278,51 @@ function ProjectsPage() {
     const handlePageChange = async (page: number, pageSize: number) => {
       await fetchProjectMRs(projectId, page, pageSize)
     }
+
+    const handleExportMRs = async () => {
+      try {
+        message.loading({ content: '正在导出MR数据...', key: 'exportMRs' })
+        const response = await projectsService.getProjectMRs(projectId, { page: 1, pageSize: pagination.total })
+        const allMRs = response.data
+        
+        const csvContent = [
+          ['MR描述', '单号', '类型', '状态', '创建人', '创建时长'].join(','),
+          ...allMRs.map(mr => [
+            mr.description || '',
+            mr.arOrDtsNumbers?.join('; ') || '',
+            mr.mrTypes?.join('; ') || '',
+            mr.reviewStatus || '',
+            mr.creator?.username || mr.createdBy || '',
+            mr.createdAt ? calculateDaysAgo(mr.createdAt) + '天前' : ''
+          ].map(field => `"${String(field).replace(/"/g, '""')}"`).join(','))
+        ].join('\n')
+        
+        const BOM = '\uFEFF'
+        const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' })
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(blob)
+        const projectName = projects.find(p => p.id === projectId)?.name || projectId
+        link.download = `${projectName}_MRs_${new Date().toISOString().split('T')[0]}.csv`
+        link.click()
+        message.success({ content: '导出成功', key: 'exportMRs' })
+      } catch (error) {
+        message.error({ content: '导出失败', key: 'exportMRs' })
+      }
+    }
     
     return (
       <div style={{ padding: '16px 0' }}>
-        <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>
-          关联MR明细 (共{pagination.total}条)
+        <div style={{ marginBottom: '8px', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>关联MR明细 (共{pagination.total}条)</span>
+          <Button 
+            type="primary" 
+            size="small" 
+            icon={<ExportOutlined />} 
+            onClick={handleExportMRs}
+            disabled={pagination.total === 0}
+          >
+            导出MR
+          </Button>
         </div>
         <Table
           dataSource={mrs}
@@ -626,7 +681,7 @@ function ProjectsPage() {
       render: (status: string) => {
         const statusMap: Record<string, { text: string, color: string }> = {
           ACTIVE: { text: '活跃', color: 'green' },
-          INACTIVE: { text: '非活跃', color: 'red' }
+          INACTIVE: { text: '归档', color: 'default' }
         }
         return (
           <Tag color={statusMap[status]?.color || 'default'} style={{ margin: 0 }}>
@@ -650,7 +705,7 @@ function ProjectsPage() {
     {
       title: '操作',
       key: 'action',
-      width: 150,
+      width: 100,
       render: (_: any, record: Project) => (
         <Space size="small">
           <Button 
@@ -662,24 +717,6 @@ function ProjectsPage() {
           >
             编辑
           </Button>
-          <Popconfirm 
-            title="确认删除" 
-            description="确定要删除这个项目吗？此操作不可恢复。" 
-            onConfirm={() => handleDelete(record.id)} 
-            okText="确定" 
-            cancelText="取消"
-            okButtonProps={{ danger: true }}
-          >
-            <Button 
-              type="link" 
-              danger 
-              size="small" 
-              icon={<DeleteOutlined />}
-              style={{ padding: '0 4px' }}
-            >
-              删除
-            </Button>
-          </Popconfirm>
         </Space>
       ),
     },
@@ -757,16 +794,6 @@ function ProjectsPage() {
 
       <div className="stats-grid">
         <div 
-          className={`stat-card ${statusFilter === 'ALL' ? 'active' : ''}`}
-          onClick={() => handleStatusFilter('ALL')}
-        >
-          <div className="stat-icon projects">
-            <ProjectOutlined />
-          </div>
-          <div className="stat-value">{stats.total}</div>
-          <div className="stat-label">项目总数</div>
-        </div>
-        <div 
           className={`stat-card ${statusFilter === 'ACTIVE' ? 'active' : ''}`}
           onClick={() => handleStatusFilter('ACTIVE')}
         >
@@ -785,6 +812,16 @@ function ProjectsPage() {
           </div>
           <div className="stat-value">{stats.inactiveProjects}</div>
           <div className="stat-label">归档项目</div>
+        </div>
+        <div 
+          className={`stat-card ${statusFilter === 'ALL' ? 'active' : ''}`}
+          onClick={() => handleStatusFilter('ALL')}
+        >
+          <div className="stat-icon projects">
+            <ProjectOutlined />
+          </div>
+          <div className="stat-value">{stats.total}</div>
+          <div className="stat-label">项目总数</div>
         </div>
       </div>
 
@@ -875,15 +912,77 @@ function ProjectsPage() {
             <Input.TextArea placeholder="请输入项目描述" rows={4} />
           </Form.Item>
           <Form.Item
-            label="负责人工号"
+            label="负责人"
             name="ownerId"
           >
-            <Input placeholder="请输入负责人工号" />
+            <Select
+              placeholder="请选择负责人"
+              showSearch
+              loading={usersLoading}
+              filterOption={(input, option) =>
+                (option?.label?.toString() ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              options={users.map(user => ({
+                label: `${user.username}(${user.email})`,
+                value: user.email
+              }))}
+              allowClear
+            />
           </Form.Item>
+          {editingProject && (
+            <Form.Item
+              label="项目状态"
+              name="status"
+            >
+              <Select
+                placeholder="请选择项目状态"
+                options={[
+                  { label: '活跃', value: 'ACTIVE' },
+                  { label: '归档', value: 'INACTIVE' }
+                ]}
+              />
+            </Form.Item>
+          )}
           <Form.Item>
-            <Button type="primary" htmlType="submit" block loading={loading}>
-              {editingProject ? '更新' : '创建'}
-            </Button>
+            <Space style={{ width: '100%' }} direction="vertical">
+              <Button type="primary" htmlType="submit" block loading={loading}>
+                {editingProject ? '更新' : '创建'}
+              </Button>
+              {editingProject && (
+                editingProject.mrCount === 0 || editingProject.mrCount === undefined ? (
+                  <Popconfirm 
+                    title="确认删除" 
+                    description="确定要删除这个项目吗？此操作不可恢复。" 
+                    onConfirm={() => {
+                      handleDelete(editingProject.id)
+                      setModalVisible(false)
+                    }} 
+                    okText="确定" 
+                    cancelText="取消"
+                    okButtonProps={{ danger: true }}
+                  >
+                    <Button 
+                      danger 
+                      block 
+                      icon={<DeleteOutlined />}
+                    >
+                      删除项目
+                    </Button>
+                  </Popconfirm>
+                ) : (
+                  <Tooltip title="项目存在关联MR，无法删除">
+                    <Button 
+                      danger 
+                      block 
+                      icon={<DeleteOutlined />}
+                      disabled
+                    >
+                      删除项目
+                    </Button>
+                  </Tooltip>
+                )
+              )}
+            </Space>
           </Form.Item>
         </Form>
       </Modal>
