@@ -286,9 +286,10 @@ function ProjectsPage() {
         const allMRs = response.data
         
         const csvContent = [
-          ['MR描述', '单号', '类型', '状态', '创建人', '创建时长'].join(','),
+          ['MR描述', 'MR链接', '单号', '类型', '状态', '创建人', '创建时长'].join(','),
           ...allMRs.map(mr => [
             mr.description || '',
+            mr.mrUrl || '',
             mr.arOrDtsNumbers?.join('; ') || '',
             mr.mrTypes?.join('; ') || '',
             mr.reviewStatus || '',
@@ -312,17 +313,8 @@ function ProjectsPage() {
     
     return (
       <div style={{ padding: '16px 0' }}>
-        <div style={{ marginBottom: '8px', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>
           <span>关联MR明细 (共{pagination.total}条)</span>
-          <Button 
-            type="primary" 
-            size="small" 
-            icon={<ExportOutlined />} 
-            onClick={handleExportMRs}
-            disabled={pagination.total === 0}
-          >
-            导出MR
-          </Button>
         </div>
         <Table
           dataSource={mrs}
@@ -353,7 +345,22 @@ function ProjectsPage() {
             {
               title: '状态',
               dataIndex: 'reviewStatus',
-              key: 'reviewStatus'
+              key: 'reviewStatus',
+              render: (status: string) => {
+                const statusConfig: Record<string, { text: string; color: string }> = {
+                  PENDING: { text: '待评审', color: 'orange' },
+                  APPROVED_WITH_MOUSE: { text: '已通过(带意见)', color: 'blue' },
+                  APPROVED_AND_RELEASED: { text: '已通过并发布', color: 'green' },
+                  REJECTED: { text: '已拒绝', color: 'red' },
+                  ARCHIVED: { text: '已归档', color: 'default' }
+                }
+                const config = statusConfig[status] || statusConfig.PENDING
+                return (
+                  <Tag color={config.color} style={{ margin: 0 }}>
+                    {config.text}
+                  </Tag>
+                )
+              }
             },
             {
               title: '创建人',
@@ -361,7 +368,8 @@ function ProjectsPage() {
               key: 'createdBy',
               render: (createdBy: string, record: MR) => {
                 const creatorName = record.creator?.username || createdBy || '-'
-                return creatorName
+                const creatorId = record.creator?.id || createdBy || ''
+                return `${creatorName}(${creatorId})`
               }
             },
             {
@@ -553,7 +561,8 @@ function ProjectsPage() {
               key: 'createdBy',
               render: (createdBy: string, record: MR) => {
                 const creatorName = record.creator?.username || createdBy || '-'
-                return creatorName
+                const creatorId = record.creator?.id || createdBy || ''
+                return `${creatorName}(${creatorId})`
               }
             },
             {
@@ -630,7 +639,7 @@ function ProjectsPage() {
       width: 120,
       render: (owner: User | undefined, record: Project) => owner ? (
         <Tag color="geekblue" style={{ margin: 0 }}>
-          {owner.username}
+          {owner.username}({owner.id})
         </Tag>
       ) : <span style={{ color: '#94a3b8' }}>{record.ownerId || '未分配'}</span>,
     },
@@ -705,7 +714,7 @@ function ProjectsPage() {
     {
       title: '操作',
       key: 'action',
-      width: 100,
+      width: 150,
       render: (_: any, record: Project) => (
         <Space size="small">
           <Button 
@@ -717,10 +726,59 @@ function ProjectsPage() {
           >
             编辑
           </Button>
+          <Button 
+            type="link" 
+            size="small" 
+            icon={<ExportOutlined />} 
+            onClick={() => handleExportProjectMRs(record.id, record.name)}
+            style={{ padding: '0 4px' }}
+            disabled={!record.mrCount || record.mrCount === 0}
+          >
+            导出
+          </Button>
         </Space>
       ),
     },
   ]
+
+  const handleExportProjectMRs = async (projectId: string, projectName: string) => {
+    try {
+      message.loading({ content: '正在导出MR数据...', key: 'exportMRs' })
+      const response = await projectsService.getProjectMRs(projectId, { page: 1, pageSize: 10000 })
+      const allMRs = response.data
+      
+      const csvContent = [
+        ['MR描述', 'MR链接', '单号', '类型', '状态', '创建人', '创建时长'].join(','),
+        ...allMRs.map(mr => [
+          mr.description || '',
+          mr.mrUrl || '',
+          mr.arOrDtsNumbers?.join('; ') || '',
+          mr.mrTypes?.join('; ') || '',
+          mr.reviewStatus || '',
+          mr.creator ? `${mr.creator.username}(${mr.creator.id})` : mr.createdBy || '',
+          mr.createdAt ? calculateDaysAgoExport(mr.createdAt) + '天前' : ''
+        ].map(field => `"${String(field).replace(/"/g, '""')}"`).join(','))
+      ].join('\n')
+      
+      const BOM = '\uFEFF'
+      const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' })
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = `${projectName}_MRs_${new Date().toISOString().split('T')[0]}.csv`
+      link.click()
+      message.success({ content: '导出成功', key: 'exportMRs' })
+    } catch (error) {
+      message.error({ content: '导出失败', key: 'exportMRs' })
+    }
+  }
+
+  const calculateDaysAgoExport = (createdAt: string) => {
+    const created = new Date(createdAt)
+    const now = new Date()
+    const diffTime = now.getTime() - created.getTime()
+    const days = (diffTime / (1000 * 60 * 60 * 24)).toFixed(1)
+    return days
+  }
 
   const renderSkeleton = () => (
     <div className="skeleton-wrapper">

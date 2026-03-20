@@ -224,7 +224,12 @@ export class ProjectsService {
       this.prisma.mRRecord.count({ where }),
     ]);
 
-    return { data: mrs, total, page, pageSize };
+    const data = mrs.map(mr => ({
+      ...mr,
+      creator: mr.User,
+    }));
+
+    return { data, total, page, pageSize };
   }
 
   async getUserProjects(userId: string) {
