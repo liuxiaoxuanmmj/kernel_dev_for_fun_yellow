@@ -39,6 +39,13 @@
   gap: 12px;
 }
 
+.xmteam-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
 .xmteam-header-icon {
   width: 32px;
   height: 32px;

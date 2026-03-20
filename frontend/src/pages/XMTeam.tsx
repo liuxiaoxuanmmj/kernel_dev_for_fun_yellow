@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Radio } from 'antd'
-import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, FilterOutlined, UserOutlined, CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Radio, Upload, Alert } from 'antd'
+import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, FilterOutlined, UserOutlined, CheckCircleOutlined, CloseCircleOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import { xmteamService } from '../services/xmteam.service'
-import type { XMTeam, XMUser } from '../types'
+import type { XMTeam, XMUser, XMTeamImportResult } from '../types'
 import { useAuth } from '../contexts/AuthContext'
 import './XMTeam.css'
 
@@ -12,6 +12,7 @@ function XMTeamPage() {
   const [loading, setLoading] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
   const [viewModalVisible, setViewModalVisible] = useState(false)
+  const [importModalVisible, setImportModalVisible] = useState(false)
   const [editingTeam, setEditingTeam] = useState<XMTeam | null>(null)
   const [viewingTeam, setViewingTeam] = useState<XMTeam | null>(null)
   const [form] = Form.useForm()
@@ -23,6 +24,8 @@ function XMTeamPage() {
     total: 0
   })
   const [darkMode, setDarkMode] = useState(false)
+  const [importResult, setImportResult] = useState<XMTeamImportResult | null>(null)
+  const [importLoading, setImportLoading] = useState(false)
 
   useEffect(() => {
     fetchTeams()
@@ -174,6 +177,64 @@ function XMTeamPage() {
     setPagination(prev => ({ ...prev, current: 1 }))
   }
 
+  const handleExport = async () => {
+    try {
+      const params: any = {}
+      if (activeFilter === 'true') {
+        params.active = true
+      } else if (activeFilter === 'false') {
+        params.active = false
+      }
+      const blob = await xmteamService.exportExcel(params)
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `XM团队_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.xlsx`
+      link.click()
+      window.URL.revokeObjectURL(url)
+      message.success('导出成功')
+    } catch (error) {
+      message.error('导出失败')
+    }
+  }
+
+  const handleDownloadTemplate = async () => {
+    try {
+      const blob = await xmteamService.downloadTemplate()
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'XM团队导入模板.xlsx'
+      link.click()
+      window.URL.revokeObjectURL(url)
+      message.success('模板下载成功')
+    } catch (error) {
+      message.error('模板下载失败')
+    }
+  }
+
+  const handleImport = async (file: File) => {
+    setImportLoading(true)
+    setImportResult(null)
+    try {
+      const result = await xmteamService.importExcel(file)
+      setImportResult(result)
+      if (result.success) {
+        message.success(result.message)
+        fetchTeams()
+      }
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '导入失败')
+    } finally {
+      setImportLoading(false)
+    }
+  }
+
+  const handleImportClick = () => {
+    setImportResult(null)
+    setImportModalVisible(true)
+  }
+
   // 统计数据
   const stats = {
     total: pagination.total,
@@ -199,7 +260,7 @@ function XMTeamPage() {
       width: 180,
       render: (xm: any) => (
         <span className="xmteam-leader">
-          {xm ? (xm.displayName || xm.username) : '-'}
+          {xm ? `${xm.username} ${xm.id}` : '-'}
         </span>
       )
     },
@@ -335,12 +396,30 @@ function XMTeamPage() {
           </svg>
           <h1 className="xmteam-title">团队管理</h1>
         </div>
-        {canCreate() && (
-          <button className="add-xmteam-btn" onClick={handleAdd}>
-            <PlusOutlined />
-            <span>新增团队</span>
-          </button>
-        )}
+        <div className="xmteam-header-actions">
+          <Button
+            icon={<UploadOutlined />}
+            onClick={handleExport}
+            style={{ marginRight: 8 }}
+          >
+            导出
+          </Button>
+          {canCreate() && (
+            <>
+              <Button
+                icon={<DownloadOutlined />}
+                onClick={handleImportClick}
+                style={{ marginRight: 8 }}
+              >
+                导入
+              </Button>
+              <button className="add-xmteam-btn" onClick={handleAdd}>
+                <PlusOutlined />
+                <span>新增团队</span>
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* 统计卡片区域 */}
@@ -426,7 +505,7 @@ function XMTeamPage() {
             >
               {xmUsers.map(user => (
                 <Select.Option key={user.id} value={user.id}>
-                  {user.displayName || user.username}
+                  {user.username} {user.id}
                 </Select.Option>
               ))}
             </Select>
@@ -483,7 +562,7 @@ function XMTeamPage() {
             <div className="detail-item">
               <span className="detail-label">团队XM：</span>
               <span className="detail-value">
-                {viewingTeam.xm ? (viewingTeam.xm.displayName || viewingTeam.xm.username) : '-'}
+                {viewingTeam.xm ? `${viewingTeam.xm.username} ${viewingTeam.xm.id}` : '-'}
               </span>
             </div>
             <div className="detail-item">
@@ -512,6 +591,67 @@ function XMTeamPage() {
                 </span>
               </div>
             )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        className="xmteam-modal"
+        title="导入XM团队"
+        open={importModalVisible}
+        onCancel={() => setImportModalVisible(false)}
+        footer={null}
+        width={600}
+        maskClosable={false}
+      >
+        <div style={{ marginBottom: 16 }}>
+          <Button onClick={handleDownloadTemplate} style={{ marginRight: 8 }}>
+            下载导入模板
+          </Button>
+          <span style={{ color: '#666', fontSize: 12 }}>
+            请先下载模板，按模板格式填写数据后上传
+          </span>
+        </div>
+
+        <Upload
+          accept=".xlsx,.xls"
+          beforeUpload={(file) => {
+            handleImport(file)
+            return false
+          }}
+          showUploadList={false}
+        >
+          <Button icon={<UploadOutlined />} loading={importLoading}>
+            选择Excel文件
+          </Button>
+        </Upload>
+
+        {importResult && (
+          <div style={{ marginTop: 16 }}>
+            <Alert
+              type={importResult.success ? 'success' : 'warning'}
+              message={importResult.message}
+              description={
+                <div>
+                  <p>总计: {importResult.data.total} 条</p>
+                  <p>成功: {importResult.data.successCount} 条</p>
+                  <p>失败: {importResult.data.failedCount} 条</p>
+                  {importResult.data.errors.length > 0 && (
+                    <div style={{ marginTop: 8 }}>
+                      <strong>失败详情:</strong>
+                      <ul style={{ marginTop: 4, maxHeight: 200, overflow: 'auto' }}>
+                        {importResult.data.errors.map((error, index) => (
+                          <li key={index} style={{ color: '#ff4d4f' }}>
+                            第{error.row}行: {error.teamName ? `[${error.teamName}] ` : ''}{error.reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              }
+              showIcon
+            />
           </div>
         )}
       </Modal>
