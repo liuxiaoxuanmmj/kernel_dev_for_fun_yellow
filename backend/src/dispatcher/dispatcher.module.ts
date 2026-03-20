@@ -11,6 +11,7 @@ import { DeviceStatusService } from './device-status.service';
 import { TaskStatusService } from './task-status.service';
 import { CustomTaskSenderService } from './custom-task-sender.service';
 import { CidaService } from './cida.service';
+import { StatisticsService } from './statistics.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { RedisModule } from '../redis/redis.module';
 
@@ -28,6 +29,7 @@ import { RedisModule } from '../redis/redis.module';
     TaskStatusService,
     CustomTaskSenderService,
     CidaService,
+    StatisticsService,
   ],
   exports: [
     TestcaseService,
@@ -39,6 +41,7 @@ import { RedisModule } from '../redis/redis.module';
     TaskStatusService,
     CustomTaskSenderService,
     CidaService,
+    StatisticsService,
   ],
 })
 export class DispatcherModule {}

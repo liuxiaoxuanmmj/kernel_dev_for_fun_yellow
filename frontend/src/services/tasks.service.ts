@@ -48,6 +48,16 @@ export interface TestCaseStatus {
   message: string
 }
 
+export interface ConsistStatistics {
+  panicCount: number
+  anomalyCount: number
+  fsckCount: number
+  dataConsistencyStatus: string
+  fsckMaxTime: number
+  runningTime: number
+  lastUpdated: string
+}
+
 export interface TaskTestCases {
   test_cases: TestCaseStatus[]
 }
@@ -267,6 +277,44 @@ const tasksService = {
    */
   resumeTask: async (taskId: string): Promise<{ success: boolean, message: string }> => {
     const response = await api.post(`/dispatcher/tasks/${taskId}/resume/`)
+    return response.data
+  },
+
+  /**
+   * 获取数据一致性测试统计信息
+   * 
+   * @param taskId - 任务ID
+   * 
+   * @returns Promise<{ success: boolean, data?: ConsistStatistics, message?: string }>
+   * 后端需要返回的数据结构:
+   * {
+   *   success: boolean,
+   *   data?: {
+   *     panicCount: number,        // panic错误次数
+   *     anomalyCount: number,      // anomaly异常次数
+   *     fsckCount: number,         // fsck执行次数
+   *     dataConsistencyStatus: string, // 数据一致性状态
+   *     fsckMaxTime: number,       // fsck最长执行时间（秒）
+   *     runningTime: number,       // 运行时长（秒）
+   *     lastUpdated: string        // 最后更新时间
+   *   },
+   *   message?: string
+   * }
+   */
+  getConsistStatistics: async (taskId: string): Promise<{ success: boolean, data?: ConsistStatistics, message?: string }> => {
+    const response = await api.get(`/dispatcher/tasks/${taskId}/statistics/`)
+    return response.data
+  },
+
+  /**
+   * 清除数据一致性统计缓存
+   * 
+   * @param taskId - 任务ID
+   * 
+   * @returns Promise<{ success: boolean, message: string }>
+   */
+  clearStatisticsCache: async (taskId: string): Promise<{ success: boolean, message: string }> => {
+    const response = await api.delete(`/dispatcher/tasks/${taskId}/statistics/cache/`)
     return response.data
   }
 }

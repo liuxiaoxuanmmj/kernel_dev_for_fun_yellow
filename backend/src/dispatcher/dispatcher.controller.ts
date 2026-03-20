@@ -12,7 +12,6 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { execSync } from 'child_process';
-import net from 'net';
 import { DispatcherService } from './dispatcher.service';
 import { TestcaseService } from './testcase.service';
 import { TaskStatusService } from './task-status.service';
@@ -21,6 +20,7 @@ import { ForwarderService } from './forwarder.service';
 import { CallbackService } from './callback.service';
 import { DeviceService } from './device.service';
 import { DeviceStatusService } from './device-status.service';
+import { StatisticsService } from './statistics.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
@@ -37,6 +37,7 @@ export class DispatcherController {
     private readonly callbackService: CallbackService,
     private readonly deviceService: DeviceService,
     private readonly deviceStatusService: DeviceStatusService,
+    private readonly statisticsService: StatisticsService,
   ) {}
 
   // 获取测试用例前缀列表
@@ -564,49 +565,7 @@ export class DispatcherController {
     const clientIP = getClientIP(req);
     this.logger.log(`获取到客户端IP: ${clientIP}`);
 
-    // 验证客户端8710端口是否可达
-    const checkPortReachable = (host: string, port: number, timeout: number = 3000): Promise<boolean> => {
-      return new Promise((resolve) => {
-        const socket = new net.Socket();
-        let isReachable = false;
-
-        socket.setTimeout(timeout);
-
-        socket.on('connect', () => {
-          isReachable = true;
-          socket.end();
-        });
-
-        socket.on('timeout', () => {
-          socket.destroy();
-        });
-
-        socket.on('error', () => {
-          socket.destroy();
-        });
-
-        socket.on('close', () => {
-          resolve(isReachable);
-        });
-
-        socket.connect(port, host);
-      });
-    };
-
     try {
-      // 检查端口可达性
-      this.logger.log(`开始检查客户端 ${clientIP}:8710 端口可达性...`);
-      const isPortReachable = await checkPortReachable(clientIP, 8710);
-      this.logger.log(`端口可达性检查结果: ${isPortReachable}`);
-      
-      if (!isPortReachable) {
-        this.logger.warn(`无法连接到客户端 ${clientIP}:8710 端口`);
-        return {
-          success: false,
-          message: `无法连接到客户端 ${clientIP}:8710 端口，请确保HDC服务已启动`,
-        };
-      }
-      
       // 执行hdc命令获取设备列表
       this.logger.log(`执行hdc命令获取设备列表: hdc -s ${clientIP}:8710 list targets`);
       const output = execSync(`hdc -s ${clientIP}:8710 list targets`, {
@@ -627,8 +586,11 @@ export class DispatcherController {
       this.logger.log(`解析到 ${lines.length} 行输出`);
 
       for (const line of lines) {
-        if (line.trim()) {
-          const sn = line.trim();
+        const trimmedLine = line.trim();
+        // 过滤空行和 [empty] 输出（[empty] 表示没有设备连接）
+        // 使用 includes 匹配，防止前后有空格或其他不可见字符
+        if (trimmedLine && !trimmedLine.toLowerCase().includes('[empty]')) {
+          const sn = trimmedLine;
           this.logger.log(`发现设备SN: ${sn}`);
           
           // 生成device_id
@@ -759,5 +721,34 @@ export class DispatcherController {
   @Post('tasks/:task_id/cida/log/process/')
   async processCidaLog(@Param('task_id') taskId: string) {
     return this.customTaskSenderService.processCidaLog(taskId);
+  }
+
+  // 获取数据一致性测试统计信息
+  @Get('tasks/:task_id/statistics')
+  @Get('tasks/:task_id/statistics/')
+  async getConsistStatistics(@Param('task_id') taskId: string) {
+    this.logger.log(`Getting consist statistics for task: ${taskId}`);
+    const statistics = await this.statisticsService.getConsistStatistics(taskId);
+    if (!statistics) {
+      return {
+        success: false,
+        message: '无法获取统计信息，请检查任务是否存在或是否为数据一致性测试类型',
+      };
+    }
+    return {
+      success: true,
+      data: statistics,
+    };
+  }
+
+  // 清除数据一致性统计缓存
+  @Delete('tasks/:task_id/statistics/cache')
+  @Delete('tasks/:task_id/statistics/cache/')
+  async clearStatisticsCache(@Param('task_id') taskId: string) {
+    await this.statisticsService.clearStatisticsCache(taskId);
+    return {
+      success: true,
+      message: '缓存已清除',
+    };
   }
 }

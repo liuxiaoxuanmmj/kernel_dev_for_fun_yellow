@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Card, Tag, Button, Spin, Alert, Table, message, Typography, Progress, Space, Tooltip } from 'antd'
-import { ReloadOutlined, LinkOutlined, PauseCircleOutlined, PlayCircleOutlined, StopOutlined } from '@ant-design/icons'
-import tasksService, { Task, TaskResult, TestCaseStatus } from '../services/tasks.service'
+import { Card, Tag, Button, Spin, Alert, Table, message, Typography, Progress, Space, Tooltip, Row, Col, Statistic, Divider, Descriptions } from 'antd'
+import { ReloadOutlined, LinkOutlined, PauseCircleOutlined, PlayCircleOutlined, StopOutlined, ClockCircleOutlined, WarningOutlined, CheckCircleOutlined, ThunderboltOutlined, DashboardOutlined, SyncOutlined } from '@ant-design/icons'
+import tasksService, { Task, TaskResult, TestCaseStatus, ConsistStatistics } from '../services/tasks.service'
 import { useParams, useNavigate } from 'react-router-dom'
 
 const { Link } = Typography
@@ -16,7 +16,10 @@ function TaskDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const [actionLoading, setActionLoading] = useState<boolean>(false)
   const [progress, setProgress] = useState<number>(0)
-  const pollingIntervalRef = useRef<number | null>(null)
+  const [statistics, setStatistics] = useState<ConsistStatistics | null>(null)
+  const [statisticsLoading, setStatisticsLoading] = useState<boolean>(false)
+  const pollingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const statisticsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const isMountedRef = useRef<boolean>(true)
 
   const getStatusColor = (status: string) => {
@@ -60,8 +63,38 @@ function TaskDetailPage() {
         return '待执行'
       case 'CANCELLED':
         return '已取消'
+      case 'passed':
+        return '通过'
+      case 'failed':
+        return '失败'
+      case 'running':
+        return '执行中'
+      case 'pending':
+        return '待执行'
       default:
         return status
+    }
+  }
+
+  const formatRunningTime = (seconds: number): string => {
+    const hours = Math.floor(seconds / 3600)
+    const minutes = Math.floor((seconds % 3600) / 60)
+    const secs = seconds % 60
+    return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+  }
+
+  const getConsistencyStatusColor = (status: string): string => {
+    switch (status) {
+      case '正常':
+      case '一致':
+        return '#52c41a'
+      case '异常':
+      case '不一致':
+        return '#ff4d4f'
+      case '检测中':
+        return '#faad14'
+      default:
+        return '#8c8c8c'
     }
   }
 
@@ -70,7 +103,29 @@ function TaskDetailPage() {
       clearInterval(pollingIntervalRef.current)
       pollingIntervalRef.current = null
     }
+    if (statisticsIntervalRef.current) {
+      clearInterval(statisticsIntervalRef.current)
+      statisticsIntervalRef.current = null
+    }
   }, [])
+
+  const fetchStatistics = useCallback(async () => {
+    if (!taskId) return
+    
+    setStatisticsLoading(true)
+    try {
+      const response = await tasksService.getConsistStatistics(taskId)
+      if (response.success && response.data) {
+        setStatistics(response.data)
+      }
+    } catch (err) {
+      console.error('Error fetching statistics:', err)
+    } finally {
+      if (isMountedRef.current) {
+        setStatisticsLoading(false)
+      }
+    }
+  }, [taskId])
 
   const pollTaskStatus = useCallback(async () => {
     if (!taskId || !isMountedRef.current) return
@@ -83,7 +138,6 @@ function TaskDetailPage() {
       if (!isMountedRef.current) return
       setTask(taskDetail)
       
-      // 使用后端计算的进度
       if (taskDetail.progress !== undefined) {
         setProgress(taskDetail.progress)
       }
@@ -107,8 +161,17 @@ function TaskDetailPage() {
   const startPolling = useCallback(() => {
     stopPolling()
     pollTaskStatus()
-    pollingIntervalRef.current = setInterval(pollTaskStatus, 5000) // 缩短轮询间隔，提高实时性
+    pollingIntervalRef.current = setInterval(pollTaskStatus, 10000)
   }, [pollTaskStatus, stopPolling])
+
+  const startStatisticsPolling = useCallback(() => {
+    if (statisticsIntervalRef.current) {
+      clearInterval(statisticsIntervalRef.current)
+      statisticsIntervalRef.current = null
+    }
+    fetchStatistics()
+    statisticsIntervalRef.current = setInterval(fetchStatistics, 10000)
+  }, [fetchStatistics])
 
   const fetchTaskDetail = useCallback(async () => {
     if (!taskId || !isMountedRef.current) return
@@ -120,7 +183,6 @@ function TaskDetailPage() {
       if (!isMountedRef.current) return
       setTask(taskDetail)
       
-      // 使用后端计算的进度
       if (taskDetail.progress !== undefined) {
         setProgress(taskDetail.progress)
       }
@@ -133,8 +195,18 @@ function TaskDetailPage() {
       if (!isMountedRef.current) return
       setTestCaseStatuses(testCases.test_cases || [])
       
+      if (taskDetail.test_type === 'CONSIST') {
+        const statsResponse = await tasksService.getConsistStatistics(taskId)
+        if (statsResponse.success && statsResponse.data) {
+          setStatistics(statsResponse.data)
+        }
+      }
+      
       if (taskDetail && taskDetail.status !== 'COMPLETED' && taskDetail.status !== 'FAILED' && taskDetail.status !== 'CANCELLED' && taskDetail.status !== 'ERROR') {
         startPolling()
+        if (taskDetail.test_type === 'CONSIST') {
+          startStatisticsPolling()
+        }
       }
     } catch (err) {
       if (!isMountedRef.current) return
@@ -146,7 +218,7 @@ function TaskDetailPage() {
         setLoading(false)
       }
     }
-  }, [taskId, startPolling])
+  }, [taskId, startPolling, startStatisticsPolling])
 
   const handlePauseTask = async () => {
     if (!taskId || !task) return
@@ -208,6 +280,10 @@ function TaskDetailPage() {
     }
   }
 
+  const handleRefreshStatistics = async () => {
+    await fetchStatistics()
+  }
+
   useEffect(() => {
     isMountedRef.current = true
     fetchTaskDetail()
@@ -222,9 +298,354 @@ function TaskDetailPage() {
     navigate('/task-dispatch')
   }
 
+  const isConsistTest = task?.test_type === 'CONSIST'
+
+  const renderBasicInfo = () => (
+    <Descriptions 
+      title="任务基本信息" 
+      bordered 
+      size="small" 
+      column={2}
+      styles={{ label: { width: 120, fontWeight: 'bold' } }}
+    >
+      <Descriptions.Item label="任务ID">{task?.task_id}</Descriptions.Item>
+      <Descriptions.Item label="设备ID">{task?.device_id}</Descriptions.Item>
+      <Descriptions.Item label="设备SN">{task?.device_sn || '-'}</Descriptions.Item>
+      <Descriptions.Item label="设备IP">{task?.device_ip || '-'}</Descriptions.Item>
+      <Descriptions.Item label="测试类型">
+        <Tag color={isConsistTest ? 'purple' : 'blue'}>{isConsistTest ? '数据一致性压测' : task?.test_type}</Tag>
+      </Descriptions.Item>
+      <Descriptions.Item label="任务状态">
+        <Tag color={getStatusColor(task?.status || '')}>{getStatusText(task?.status || '')}</Tag>
+      </Descriptions.Item>
+      <Descriptions.Item label="创建时间">{task?.created_at}</Descriptions.Item>
+      <Descriptions.Item label="开始时间">{task?.started_at || '-'}</Descriptions.Item>
+      <Descriptions.Item label="完成时间">{task?.completed_at || '-'}</Descriptions.Item>
+      <Descriptions.Item label="用例数量">{taskResult?.test_cases?.length || testCaseStatuses.length || 0}</Descriptions.Item>
+    </Descriptions>
+  )
+
+  const renderConsistBasicInfo = () => (
+    <>
+      <Descriptions 
+        title="任务基本信息" 
+        bordered 
+        size="small" 
+        column={2}
+        styles={{ label: { width: 120, fontWeight: 'bold' } }}
+      >
+        <Descriptions.Item label="任务ID">{task?.task_id}</Descriptions.Item>
+        <Descriptions.Item label="设备ID">{task?.device_id}</Descriptions.Item>
+        <Descriptions.Item label="设备SN">{task?.device_sn || '-'}</Descriptions.Item>
+        <Descriptions.Item label="设备IP">{task?.device_ip || '-'}</Descriptions.Item>
+        <Descriptions.Item label="测试类型">
+          <Tag color="purple">数据一致性压测</Tag>
+        </Descriptions.Item>
+        <Descriptions.Item label="任务状态">
+          <Tag color={getStatusColor(task?.status || '')}>{getStatusText(task?.status || '')}</Tag>
+        </Descriptions.Item>
+        <Descriptions.Item label="创建时间">{task?.created_at}</Descriptions.Item>
+        <Descriptions.Item label="开始时间">{task?.started_at || '-'}</Descriptions.Item>
+        <Descriptions.Item label="完成时间">{task?.completed_at || '-'}</Descriptions.Item>
+        <Descriptions.Item label="用例数量">{taskResult?.test_cases?.length || testCaseStatuses.length || 0}</Descriptions.Item>
+        {taskResult?.log_link && (
+          <Descriptions.Item label="执行日志" span={2}>
+            <Link href={taskResult.log_link} target="_blank">
+              <LinkOutlined /> 查看执行日志
+            </Link>
+          </Descriptions.Item>
+        )}
+        <Descriptions.Item label="测试用例" span={2}>
+          {testCaseStatuses.length === 0 ? (
+            <span style={{ color: '#999' }}>暂无测试用例</span>
+          ) : (
+            <>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                {testCaseStatuses.map((tc, index) => (
+                  <Tooltip key={index} title={tc.message || tc.status}>
+                    <Tag 
+                      color={getStatusColor(tc.status)} 
+                      style={{ margin: 0, cursor: 'pointer' }}
+                    >
+                      {tc.name}
+                    </Tag>
+                  </Tooltip>
+                ))}
+              </div>
+              <div style={{ fontSize: 12, color: '#666' }}>
+                通过: <span style={{ color: '#52c41a' }}>{testCaseStatuses.filter(tc => tc.status === 'passed').length}</span>
+                {' | '}
+                失败: <span style={{ color: '#ff4d4f' }}>{testCaseStatuses.filter(tc => tc.status === 'failed').length}</span>
+                {' | '}
+                执行中: <span style={{ color: '#faad14' }}>{testCaseStatuses.filter(tc => tc.status === 'running').length}</span>
+                {' | '}
+                待执行: <span style={{ color: '#8c8c8c' }}>{testCaseStatuses.filter(tc => tc.status === 'pending').length}</span>
+              </div>
+            </>
+          )}
+        </Descriptions.Item>
+      </Descriptions>
+    </>
+  )
+
+  const renderProgress = () => (
+    <div style={{ marginBottom: 16 }}>
+      <h3 style={{ marginBottom: 8 }}>任务进度</h3>
+      <Progress 
+        percent={progress} 
+        status={task?.status === 'FAILED' || task?.status === 'ERROR' ? 'exception' : task?.status === 'COMPLETED' ? 'success' : undefined}
+        strokeColor={{
+          from: '#108ee9',
+          to: '#87d068',
+        }}
+      />
+      <div style={{ marginTop: 4, fontSize: 12, color: '#666' }}>
+        已完成 {testCaseStatuses.filter(tc => tc.status === 'passed' || tc.status === 'failed').length} / {testCaseStatuses.length} 个测试用例
+      </div>
+    </div>
+  )
+
+  const renderTestCasesInline = () => (
+    <div style={{ marginBottom: 16 }}>
+      <h3 style={{ marginBottom: 8 }}>测试用例执行情况</h3>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {testCaseStatuses.length === 0 ? (
+          <span style={{ color: '#999' }}>暂无测试用例</span>
+        ) : (
+          testCaseStatuses.map((tc, index) => (
+            <Tooltip key={index} title={tc.message || tc.status}>
+              <Tag 
+                color={getStatusColor(tc.status)} 
+                style={{ margin: 0, cursor: 'pointer' }}
+              >
+                {tc.name}
+              </Tag>
+            </Tooltip>
+          ))
+        )}
+      </div>
+      <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+        通过: <span style={{ color: '#52c41a' }}>{testCaseStatuses.filter(tc => tc.status === 'passed').length}</span>
+        {' | '}
+        失败: <span style={{ color: '#ff4d4f' }}>{testCaseStatuses.filter(tc => tc.status === 'failed').length}</span>
+        {' | '}
+        执行中: <span style={{ color: '#faad14' }}>{testCaseStatuses.filter(tc => tc.status === 'running').length}</span>
+        {' | '}
+        待执行: <span style={{ color: '#8c8c8c' }}>{testCaseStatuses.filter(tc => tc.status === 'pending').length}</span>
+      </div>
+    </div>
+  )
+
+  const renderTestCasesTable = () => (
+    <div style={{ marginBottom: 16 }}>
+      <h3 style={{ marginBottom: 8 }}>测试用例执行详情</h3>
+      <Table 
+        columns={[
+          {
+            title: '测试用例',
+            dataIndex: 'name',
+            key: 'name',
+          },
+          {
+            title: '执行状态',
+            dataIndex: 'status',
+            key: 'status',
+            width: 100,
+            render: (status: string) => (
+              <Tag color={getStatusColor(status)}>{getStatusText(status)}</Tag>
+            ),
+          },
+          {
+            title: '执行信息',
+            dataIndex: 'message',
+            key: 'message',
+            render: (message: string) => (
+              <div style={{ maxWidth: 300, overflow: 'auto' }}>{message || '-'}</div>
+            ),
+          },
+        ]} 
+        dataSource={testCaseStatuses.map((tc, index) => ({
+          key: index,
+          name: tc.name,
+          status: tc.status,
+          message: tc.message,
+        }))} 
+        pagination={{ pageSize: 5, size: 'small' }}
+        size="small"
+      />
+    </div>
+  )
+
+  const renderConsistStatistics = () => {
+    if (!isConsistTest) return null
+
+    return (
+      <Card 
+        title={
+          <Space>
+            <DashboardOutlined />
+            <span>数据监控面板</span>
+            {statisticsLoading && <Spin size="small" />}
+          </Space>
+        }
+        extra={
+          <Button 
+            type="link" 
+            icon={<SyncOutlined spin={statisticsLoading} />} 
+            onClick={handleRefreshStatistics}
+            loading={statisticsLoading}
+          >
+            刷新数据
+          </Button>
+        }
+        style={{ 
+          marginBottom: 16, 
+          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+          border: 'none',
+          borderRadius: 8
+        }}
+        styles={{ 
+          body: { padding: 16 },
+          header: { 
+            background: 'transparent',
+            borderBottom: '1px solid rgba(255,255,255,0.2)',
+            color: '#fff'
+          }
+        }}
+        headStyle={{ color: '#fff' }}
+      >
+        <Row gutter={[16, 16]}>
+          <Col span={6}>
+            <Card 
+              size="small" 
+              style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
+              styles={{ body: { padding: '12px 8px' } }}
+            >
+              <Statistic 
+                title={<span style={{ color: '#666' }}><ClockCircleOutlined /> 运行时长</span>}
+                value={statistics?.runningTime || 0}
+                suffix="秒"
+                valueStyle={{ color: '#1890ff', fontSize: 20 }}
+              />
+              <div style={{ fontSize: 16, fontWeight: 'bold', color: '#1890ff', marginTop: 4 }}>
+                {formatRunningTime(statistics?.runningTime || 0)}
+              </div>
+            </Card>
+          </Col>
+          <Col span={6}>
+            <Card 
+              size="small" 
+              style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
+              styles={{ body: { padding: '12px 8px' } }}
+            >
+              <Statistic 
+                title={<span style={{ color: '#666' }}><WarningOutlined style={{ color: '#ff4d4f' }} /> Panic错误</span>}
+                value={statistics?.panicCount || 0}
+                valueStyle={{ color: statistics?.panicCount ? '#ff4d4f' : '#52c41a', fontSize: 24 }}
+                suffix="次"
+              />
+            </Card>
+          </Col>
+          <Col span={6}>
+            <Card 
+              size="small" 
+              style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
+              styles={{ body: { padding: '12px 8px' } }}
+            >
+              <Statistic 
+                title={<span style={{ color: '#666' }}><WarningOutlined style={{ color: '#faad14' }} /> Anomaly异常</span>}
+                value={statistics?.anomalyCount || 0}
+                valueStyle={{ color: statistics?.anomalyCount ? '#faad14' : '#52c41a', fontSize: 24 }}
+                suffix="次"
+              />
+            </Card>
+          </Col>
+          <Col span={6}>
+            <Card 
+              size="small" 
+              style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
+              styles={{ body: { padding: '12px 8px' } }}
+            >
+              <Statistic 
+                title={<span style={{ color: '#666' }}><ThunderboltOutlined style={{ color: '#722ed1' }} /> Fsck执行</span>}
+                value={statistics?.fsckCount || 0}
+                valueStyle={{ color: '#722ed1', fontSize: 24 }}
+                suffix="次"
+              />
+            </Card>
+          </Col>
+        </Row>
+
+        <Divider style={{ margin: '16px 0', borderColor: 'rgba(255,255,255,0.2)' }} />
+
+        <Row gutter={[16, 16]}>
+          <Col span={12}>
+            <Card 
+              size="small" 
+              style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
+              styles={{ body: { padding: '12px 8px' } }}
+            >
+              <Statistic 
+                title={<span style={{ color: '#666' }}><CheckCircleOutlined /> 数据一致性状态</span>}
+                value={statistics?.dataConsistencyStatus || '未知'}
+                valueStyle={{ 
+                  color: getConsistencyStatusColor(statistics?.dataConsistencyStatus || ''), 
+                  fontSize: 20 
+                }}
+              />
+            </Card>
+          </Col>
+          <Col span={12}>
+            <Card 
+              size="small" 
+              style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
+              styles={{ body: { padding: '12px 8px' } }}
+            >
+              <Statistic 
+                title={<span style={{ color: '#666' }}><ClockCircleOutlined style={{ color: '#13c2c2' }} /> Fsck最长耗时</span>}
+                value={statistics?.fsckMaxTime || 0}
+                suffix="秒"
+                valueStyle={{ color: '#13c2c2', fontSize: 20 }}
+              />
+            </Card>
+          </Col>
+        </Row>
+
+        {statistics?.lastUpdated && (
+          <div style={{ textAlign: 'right', marginTop: 8, fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
+            最后更新: {new Date(statistics.lastUpdated).toLocaleString()}
+          </div>
+        )}
+      </Card>
+    )
+  }
+
+  const renderCidaContent = () => (
+    <>
+      {renderProgress()}
+      {taskResult?.log_link && (
+        <div style={{ marginBottom: 16 }}>
+          <h3 style={{ marginBottom: 4 }}>执行日志</h3>
+          <Link href={taskResult.log_link} target="_blank">
+            <LinkOutlined /> 查看执行日志
+          </Link>
+        </div>
+      )}
+      {renderTestCasesTable()}
+    </>
+  )
+
+  const renderConsistContent = () => (
+    <>
+      {renderConsistStatistics()}
+    </>
+  )
+
   return (
     <div style={{ padding: 12 }}>
-      <h1 style={{ marginBottom: 12 }}>任务详情</h1>
+      <h1 style={{ marginBottom: 12 }}>
+        {isConsistTest ? '数据一致性任务详情' : '任务详情'}
+      </h1>
       
       <Card style={{ marginBottom: 12 }} styles={{ body: { padding: 12 } }}>
         {error && (
@@ -240,86 +661,9 @@ function TaskDetailPage() {
         <Spin spinning={loading}>
           {task ? (
             <>
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ marginBottom: 8 }}>任务基本信息</h3>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px', fontSize: 13 }}>
-                  <div><strong>任务ID:</strong> {task.task_id}</div>
-                  <div><strong>设备ID:</strong> {task.device_id}</div>
-                  {task.device_sn && <div><strong>设备SN:</strong> {task.device_sn}</div>}
-                  {task.device_ip && <div><strong>设备IP:</strong> {task.device_ip}</div>}
-                  {task.test_type && <div><strong>测试类型:</strong> {task.test_type}</div>}
-                  <div><strong>用例数量:</strong> {taskResult?.test_cases?.length || testCaseStatuses.length || 0}</div>
-                  <div><strong>任务状态:</strong> <Tag color={getStatusColor(task.status)}>{getStatusText(task.status)}</Tag></div>
-                  <div><strong>创建时间:</strong> {task.created_at}</div>
-                  {task.started_at && <div><strong>开始时间:</strong> {task.started_at}</div>}
-                  {task.completed_at && <div><strong>完成时间:</strong> {task.completed_at}</div>}
-                </div>
-              </div>
-
-              {/* 任务进度条 */}
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ marginBottom: 8 }}>任务进度</h3>
-                <Progress 
-                  percent={progress} 
-                  status={task.status === 'FAILED' || task.status === 'ERROR' ? 'exception' : task.status === 'COMPLETED' ? 'success' : undefined}
-                  strokeColor={{
-                    from: '#108ee9',
-                    to: '#87d068',
-                  }}
-                />
-                <div style={{ marginTop: 4, fontSize: 12, color: '#666' }}>
-                  已完成 {testCaseStatuses.filter(tc => tc.status === 'passed' || tc.status === 'failed').length} / {testCaseStatuses.length} 个测试用例
-                </div>
-              </div>
-
-              {taskResult?.log_link && (
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ marginBottom: 4 }}>执行日志</h3>
-                  <Link href={taskResult.log_link} target="_blank">
-                    <LinkOutlined /> 查看执行日志
-                  </Link>
-                </div>
-              )}
-
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ marginBottom: 8 }}>测试用例执行情况</h3>
-                <Table 
-                  columns={[
-                    {
-                      title: '测试用例',
-                      dataIndex: 'name',
-                      key: 'name',
-                    },
-                    {
-                      title: '执行状态',
-                      dataIndex: 'status',
-                      key: 'status',
-                      width: 100,
-                      render: (status: string) => (
-                        <Tag color={getStatusColor(status)}>{getStatusText(status)}</Tag>
-                      ),
-                    },
-                    {
-                      title: '执行信息',
-                      dataIndex: 'message',
-                      key: 'message',
-                      render: (message: string) => (
-                        <div style={{ maxWidth: 300, overflow: 'auto' }}>{message || '-'}</div>
-                      ),
-                    },
-                  ]} 
-                  dataSource={testCaseStatuses.map((tc, index) => ({
-                    key: index,
-                    name: tc.name,
-                    status: tc.status,
-                    message: tc.message,
-                  }))} 
-                  pagination={{ pageSize: 5, size: 'small' }}
-                  size="small"
-                />
-              </div>
-
-
+              {isConsistTest ? renderConsistBasicInfo() : renderBasicInfo()}
+              <Divider style={{ margin: '16px 0' }} />
+              {isConsistTest ? renderConsistContent() : renderCidaContent()}
             </>
           ) : (
             <div style={{ textAlign: 'center', padding: 32, color: '#999' }}>
@@ -331,7 +675,6 @@ function TaskDetailPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 12, borderTop: '1px solid #f0f0f0' }}>
           <Button onClick={handleBack}>返回任务列表</Button>
           <Space>
-            {/* 任务控制按钮 */}
             {task && task.status === 'RUNNING' && (
               <Tooltip title="暂停任务">
                 <Button 
