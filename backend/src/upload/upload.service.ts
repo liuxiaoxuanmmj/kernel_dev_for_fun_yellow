@@ -94,7 +94,7 @@ export class UploadService {
     const fullPath = path.join(this.uploadDir, storagePath, fileName);
 
     // 写入文件
-    fs.writeFileSync(fullPath, file.buffer);
+    fs.writeFileSync(fullPath, file.buffer as any);
 
     // 返回文件信息 - 使用 encodeURIComponent 确保中文文件名在 URL 中正确显示
     return {

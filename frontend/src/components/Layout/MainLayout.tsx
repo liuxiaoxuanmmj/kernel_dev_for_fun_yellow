@@ -247,6 +247,16 @@ function MainLayout() {
         </svg>
       ),
       label: '测试管理',
+      children: [
+        {
+          key: 'tests',
+          label: '测试结果',
+        },
+        {
+          key: 'devices',
+          label: '设备管理',
+        },
+      ],
     },
     {
       key: 'task-dispatch',

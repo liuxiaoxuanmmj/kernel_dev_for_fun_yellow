@@ -18,7 +18,11 @@ export class EncryptionUtil {
 
   encrypt(text: string): string {
     try {
-      const cipher = crypto.createCipheriv(this.algorithm, this.key, this.iv);
+      const cipher = crypto.createCipheriv(
+        this.algorithm,
+        this.key as any,
+        this.iv as any,
+      );
       let encrypted = cipher.update(text, 'utf8', 'hex');
       encrypted += cipher.final('hex');
       return encrypted;
@@ -32,8 +36,8 @@ export class EncryptionUtil {
     try {
       const decipher = crypto.createDecipheriv(
         this.algorithm,
-        this.key,
-        this.iv,
+        this.key as any,
+        this.iv as any,
       );
       let decrypted = decipher.update(encryptedText, 'hex', 'utf8');
       decrypted += decipher.final('utf8');

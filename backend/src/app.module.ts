@@ -19,6 +19,7 @@ import { GroupModule } from './group/group.module.js';
 import { ProblemTagsModule } from './problem-tags/problem-tags.module.js';
 import { UploadModule } from './upload/upload.module.js';
 import { ReviewScheduleModule } from './review-schedule/review-schedule.module.js';
+import { DevicesModule } from './devices/devices.module.js';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { ReviewScheduleModule } from './review-schedule/review-schedule.module.j
     ProblemTagsModule,
     UploadModule,
     ReviewScheduleModule,
+    DevicesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
