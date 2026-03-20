@@ -664,4 +664,224 @@ describe('ForwarderService', () => {
       expect(result).toHaveProperty('forwarders', 1);
     });
   });
+
+  describe('readCidaConfig', () => {
+    it('should read local config file successfully', async () => {
+      const result = await service.readCidaConfig(false);
+      expect(result).toBeDefined();
+    });
+
+    it('should read remote config file successfully', async () => {
+      const result = await service.readCidaConfig(true);
+      expect(result).toBeDefined();
+    });
+  });
+
+  describe('changeCidaConfig', () => {
+    it('should transform config with device info', () => {
+      const cidaConfig = {
+        deploy: [
+          {
+            localdevice: {},
+          },
+        ],
+        test: {
+          testlist: {
+            selector: {},
+          },
+        },
+      };
+      const deviceSn = 'SN123';
+      const deviceIp = '192.168.1.1';
+      const testCases = ['test1', 'test2'];
+
+      const result = service.changeCidaConfig(
+        cidaConfig,
+        false,
+        deviceSn,
+        deviceIp,
+        testCases,
+        false,
+        '',
+        ''
+      );
+
+      expect(result.deploy[0].localdevice.sn).toBe(deviceSn);
+      expect(result.deploy[0].localdevice.ip).toBe(deviceIp);
+      expect(result.test.testlist.selector.ulist).toEqual(testCases);
+    });
+
+    it('should handle remote config with flash options', () => {
+      const cidaConfig = {
+        deploy: [{}],
+        build: [{}],
+        test: {},
+      };
+      const deviceSn = 'SN123';
+      const deviceIp = '192.168.1.1';
+      const testCases = ['test1'];
+      const enableFlash = true;
+      const imageUrl = 'http://example.com/image.bin';
+      const hmTestBranch = 'main';
+
+      const result = service.changeCidaConfig(
+        cidaConfig,
+        true,
+        deviceSn,
+        deviceIp,
+        testCases,
+        enableFlash,
+        imageUrl,
+        hmTestBranch
+      );
+
+      expect(result.deploy[0].update_image).toBe('y');
+      expect(result.build[0].channel.shared_url).toBe(imageUrl);
+      expect(result.test.coderepo.branch).toBe(hmTestBranch);
+    });
+
+    it('should handle config without deploy array', () => {
+      const cidaConfig = {};
+      const result = service.changeCidaConfig(
+        cidaConfig,
+        false,
+        'SN123',
+        '192.168.1.1',
+        ['test1'],
+        false,
+        '',
+        ''
+      );
+
+      expect(result).toBeDefined();
+    });
+  });
+
+  describe('submitTask with CIDA type', () => {
+    it('should process CIDA task successfully', async () => {
+      const forwarderId = 'test-forwarder-1';
+      const task = {
+        taskId: 'task_1',
+        test_type: 'CIDA',
+        device_sn: 'SN123',
+        device_ip: '192.168.1.1',
+        test_cases: ['test1'],
+        is_remote: false,
+      };
+
+      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
+        forwarder_id: forwarderId,
+        supertest_port: 48515,
+        host: 'localhost',
+      });
+      jest.spyOn(service, 'readCidaConfig').mockResolvedValue({});
+      jest.spyOn(service, 'sendRequestToSupertest').mockResolvedValue({
+        data: { msg: 'super_task_1' },
+      });
+
+      const result = await service.submitTask(forwarderId, task);
+
+      expect(result).toHaveProperty('success', true);
+    });
+  });
+
+  describe('submitTask with CONSIST type', () => {
+    it('should process CONSIST task successfully', async () => {
+      const forwarderId = 'test-forwarder-1';
+      const task = {
+        taskId: 'task_1',
+        test_type: 'CONSIST',
+        device_sn: 'SN123',
+        device_ip: '192.168.1.1',
+        test_cases: ['test1'],
+        commands: ['suite1/test1'],
+        run_duration: 60,
+      };
+
+      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
+        forwarder_id: forwarderId,
+        supertest_port: 48515,
+        host: 'localhost',
+      });
+
+      const mockAxios = require('axios');
+      mockAxios.default.post = jest.fn().mockResolvedValue({
+        status: 200,
+        data: { success: true },
+      });
+
+      const result = await service.submitTask(forwarderId, task);
+
+      expect(result).toBeDefined();
+    }, 10000);
+  });
+
+  describe('stopTask with forwarder', () => {
+    it('should stop task successfully with forwarder', async () => {
+      const forwarderId = 'test-forwarder-1';
+      const taskId = 'task_1';
+
+      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
+        forwarder_id: forwarderId,
+        supertest_port: 48515,
+        host: 'localhost',
+      });
+
+      const mockAxios = require('axios');
+      mockAxios.default.post = jest.fn().mockResolvedValue({
+        status: 200,
+        data: { success: true },
+      });
+
+      const result = await service.stopTask(forwarderId, taskId);
+
+      expect(result).toHaveProperty('success', true);
+    });
+  });
+
+  describe('pauseTask with forwarder', () => {
+    it('should pause task successfully with forwarder', async () => {
+      const forwarderId = 'test-forwarder-1';
+      const taskId = 'task_1';
+
+      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
+        forwarder_id: forwarderId,
+        supertest_port: 48515,
+        host: 'localhost',
+      });
+
+      const mockAxios = require('axios');
+      mockAxios.default.post = jest.fn().mockResolvedValue({
+        status: 200,
+        data: { success: true },
+      });
+
+      const result = await service.pauseTask(forwarderId, taskId);
+
+      expect(result).toHaveProperty('success', true);
+    });
+  });
+
+  describe('resumeTask with forwarder', () => {
+    it('should resume task successfully with forwarder', async () => {
+      const forwarderId = 'test-forwarder-1';
+      const taskId = 'task_1';
+
+      jest.spyOn(service, 'getForwarderById').mockResolvedValue({
+        forwarder_id: forwarderId,
+        supertest_port: 48515,
+        host: 'localhost',
+      });
+
+      const mockAxios = require('axios');
+      mockAxios.default.post = jest.fn().mockResolvedValue({
+        status: 200,
+        data: { success: true },
+      });
+
+      const result = await service.resumeTask(forwarderId, taskId);
+
+      expect(result).toHaveProperty('success', true);
+    });
+  });
 });

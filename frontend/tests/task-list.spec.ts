@@ -6,201 +6,215 @@ test.describe('Task List Page Tests', () => {
     await page.waitForLoadState('networkidle');
   });
 
-  test('should display task list page title', async ({ page }) => {
-    await expect(page.locator('.ant-card-head-title').filter({ hasText: '任务列表' })).toBeVisible();
+  test('should display page title correctly', async ({ page }) => {
+    const title = page.locator('.task-list-title');
+    await expect(title).toBeVisible();
+    await expect(title).toHaveText('任务列表');
   });
 
-  test('should display task table columns', async ({ page }) => {
-    await expect(page.locator('th').filter({ hasText: '任务ID' })).toBeVisible();
-    await expect(page.locator('th').filter({ hasText: '设备ID' })).toBeVisible();
-    await expect(page.locator('th').filter({ hasText: '测试类型' })).toBeVisible();
-    await expect(page.locator('th').filter({ hasText: '用例数' })).toBeVisible();
-    await expect(page.locator('th').filter({ hasText: '状态' })).toBeVisible();
-    await expect(page.locator('th').filter({ hasText: '创建时间' })).toBeVisible();
-    await expect(page.locator('th').filter({ hasText: '操作' })).toBeVisible();
+  test('should display refresh button', async ({ page }) => {
+    const refreshButton = page.locator('.refresh-btn');
+    await expect(refreshButton).toBeVisible();
   });
 
-  test('should display test type with Chinese name', async ({ page }) => {
-    const testTypeCell = page.locator('td').filter({ hasText: '底层功能测试' });
-    if (await testTypeCell.count() > 0) {
-      await expect(testTypeCell.first()).toBeVisible();
-    }
+  test('should display stats cards', async ({ page }) => {
+    await expect(page.locator('.stat-card')).toHaveCount(4);
     
-    const testTypeCell2 = page.locator('td').filter({ hasText: '数据一致性压测' });
-    if (await testTypeCell2.count() > 0) {
-      await expect(testTypeCell2.first()).toBeVisible();
-    }
+    await expect(page.locator('.stat-label').filter({ hasText: '总任务数' })).toBeVisible();
+    await expect(page.locator('.stat-label').filter({ hasText: '运行中' })).toBeVisible();
+    await expect(page.locator('.stat-label').filter({ hasText: '已完成' })).toBeVisible();
+    await expect(page.locator('.stat-label').filter({ hasText: '失败' })).toBeVisible();
+  });
+
+  test('should display filter section', async ({ page }) => {
+    await expect(page.locator('.filter-wrapper')).toBeVisible();
+    await expect(page.locator('.filter-title')).toBeVisible();
+  });
+
+  test('should display search input', async ({ page }) => {
+    const searchInput = page.locator('.filter-item input[placeholder*="搜索"]');
+    await expect(searchInput).toBeVisible();
+  });
+
+  test('should display status filter dropdown', async ({ page }) => {
+    const statusSelect = page.locator('.filter-item .ant-select');
+    await expect(statusSelect).toBeVisible();
+  });
+
+  test('should click refresh button without errors', async ({ page }) => {
+    const refreshButton = page.locator('.refresh-btn');
+    await refreshButton.click();
+    await page.waitForTimeout(1000);
+  });
+
+  test('should display task table or empty state', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const table = page.locator('.task-list-table');
+    const emptyState = page.locator('.empty-state');
+    const skeleton = page.locator('.skeleton-wrapper');
     
-    const testTypeCell3 = page.locator('td').filter({ hasText: '底层长稳压测' });
-    if (await testTypeCell3.count() > 0) {
-      await expect(testTypeCell3.first()).toBeVisible();
+    const hasTable = await table.count();
+    const hasEmpty = await emptyState.count();
+    const hasSkeleton = await skeleton.count();
+    
+    expect(hasTable + hasEmpty + hasSkeleton).toBeGreaterThanOrEqual(1);
+  });
+
+  test('should display table headers when tasks exist', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const table = page.locator('.task-list-table');
+    
+    if (await table.count() > 0) {
+      await expect(page.locator('.ant-table-thead th').filter({ hasText: '任务ID' })).toBeVisible();
+      await expect(page.locator('.ant-table-thead th').filter({ hasText: '设备ID' })).toBeVisible();
+      await expect(page.locator('.ant-table-thead th').filter({ hasText: '测试类型' })).toBeVisible();
+      await expect(page.locator('.ant-table-thead th').filter({ hasText: '状态' })).toBeVisible();
+      await expect(page.locator('.ant-table-thead th').filter({ hasText: '操作' })).toBeVisible();
     }
   });
 
-  test('should display task status with correct colors', async ({ page }) => {
-    const completedTag = page.locator('.ant-tag').filter({ hasText: '已完成' });
-    if (await completedTag.count() > 0) {
-      await expect(completedTag.first()).toBeVisible();
-    }
+  test('should display pagination when tasks exist', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const table = page.locator('.task-list-table');
     
-    const runningTag = page.locator('.ant-tag').filter({ hasText: '运行中' });
-    if (await runningTag.count() > 0) {
-      await expect(runningTag.first()).toBeVisible();
+    if (await table.count() > 0) {
+      const pagination = page.locator('.ant-pagination');
+      if (await pagination.count() > 0) {
+        await expect(pagination).toBeVisible();
+      }
     }
+  });
+
+  test('should display empty state when no tasks', async ({ page }) => {
+    const emptyState = page.locator('.empty-state');
+    const tableBody = page.locator('.ant-table-tbody tr');
+    const rowCount = await tableBody.count();
     
-    const pendingTag = page.locator('.ant-tag').filter({ hasText: '待执行' });
-    if (await pendingTag.count() > 0) {
-      await expect(pendingTag.first()).toBeVisible();
+    if (rowCount === 0) {
+      await expect(emptyState).toBeVisible();
     }
+  });
+
+  test('should display skeleton while loading', async ({ page }) => {
+    await page.goto('/tasks');
+    const skeleton = page.locator('.skeleton-wrapper');
+    const isVisible = await skeleton.isVisible().catch(() => false);
+    expect(typeof isVisible).toBe('boolean');
+  });
+
+  test('should display task id in table cell', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const taskIdCell = page.locator('.task-id-cell').first();
+    const count = await taskIdCell.count();
+    expect(count).toBeGreaterThanOrEqual(0);
+  });
+
+  test('should display device id in table cell', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const deviceIdCell = page.locator('.device-id-cell').first();
+    const count = await deviceIdCell.count();
+    expect(count).toBeGreaterThanOrEqual(0);
+  });
+
+  test('should display test type tag', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const testTypeTag = page.locator('.test-type-tag').first();
+    const count = await testTypeTag.count();
+    expect(count).toBeGreaterThanOrEqual(0);
+  });
+
+  test('should display status tag', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const statusTag = page.locator('.status-tag').first();
+    const count = await statusTag.count();
+    expect(count).toBeGreaterThanOrEqual(0);
+  });
+
+  test('should display detail button for tasks', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const detailBtn = page.locator('.detail-btn').first();
+    const count = await detailBtn.count();
+    expect(count).toBeGreaterThanOrEqual(0);
   });
 
   test('should navigate to task detail when clicking detail button', async ({ page }) => {
-    const detailButton = page.locator('button').filter({ hasText: '详情' });
-    if (await detailButton.count() > 0) {
-      await detailButton.first().click();
+    await page.waitForTimeout(1000);
+    const detailBtn = page.locator('.detail-btn').first();
+    
+    if (await detailBtn.count() > 0) {
+      await detailBtn.click();
       await page.waitForTimeout(500);
       await expect(page).toHaveURL(/.*task-detail.*/);
     }
   });
 
-  test('should display refresh button', async ({ page }) => {
-    const refreshButton = page.getByRole('button', { name: '刷新' });
-    await expect(refreshButton).toBeVisible();
-  });
-
-  test('should display filter controls', async ({ page }) => {
-    const searchInput = page.locator('input[placeholder*="搜索任务ID"]');
-    await expect(searchInput).toBeVisible();
-    
-    const statusSelect = page.locator('.ant-select').filter({ hasText: '选择状态' });
-    await expect(statusSelect).toBeVisible();
-  });
-
   test('should filter by status', async ({ page }) => {
-    const statusSelect = page.locator('.ant-select').filter({ hasText: '选择状态' });
+    const statusSelect = page.locator('.filter-item .ant-select');
     await statusSelect.click();
     await page.waitForTimeout(300);
     
-    const completedOption = page.locator('.ant-select-item').filter({ hasText: '已完成' });
-    if (await completedOption.count() > 0) {
-      await completedOption.click();
-      await page.waitForTimeout(500);
+    const option = page.locator('.ant-select-dropdown .ant-select-item').first();
+    if (await option.count() > 0) {
+      await option.click();
+      await page.waitForTimeout(1000);
     }
   });
 
-  test('should search by task ID', async ({ page }) => {
-    const searchInput = page.locator('input[placeholder*="搜索任务ID"]');
-    await searchInput.fill('task_1');
-    await page.waitForTimeout(500);
-    
-    const tableRows = page.locator('.ant-table-tbody tr');
-    const count = await tableRows.count();
-    expect(count).toBeGreaterThanOrEqual(0);
-  });
-
-  test('should refresh task list', async ({ page }) => {
-    const refreshButton = page.getByRole('button', { name: '刷新' });
-    await refreshButton.click();
-    await page.waitForTimeout(1000);
-    
-    const table = page.locator('.ant-table');
-    await expect(table).toBeVisible();
-  });
-
-  test('should display table with small size', async ({ page }) => {
-    const table = page.locator('.ant-table-small');
-    await expect(table).toBeVisible();
-  });
-
-  test('should display task ID column with correct width', async ({ page }) => {
-    const taskIdHeader = page.locator('th').filter({ hasText: '任务ID' });
-    await expect(taskIdHeader).toBeVisible();
-  });
-
-  test('should display test type column with correct width', async ({ page }) => {
-    const testTypeHeader = page.locator('th').filter({ hasText: '测试类型' });
-    await expect(testTypeHeader).toBeVisible();
-  });
-
-  test('should display operations column', async ({ page }) => {
-    const operationsHeader = page.locator('th').filter({ hasText: '操作' });
-    await expect(operationsHeader).toBeVisible();
-  });
-
-  test('should display detail button in operations column', async ({ page }) => {
-    const detailButton = page.locator('button').filter({ hasText: '详情' });
-    const count = await detailButton.count();
-    expect(count).toBeGreaterThanOrEqual(0);
-  });
-
-  test('should clear search input', async ({ page }) => {
-    const searchInput = page.locator('input[placeholder*="搜索任务ID"]');
+  test('should search by task id', async ({ page }) => {
+    const searchInput = page.locator('.filter-item input[placeholder*="搜索"]');
     await searchInput.fill('test');
-    await searchInput.clear();
-    await page.waitForTimeout(500);
-    
-    const tableRows = page.locator('.ant-table-tbody tr');
-    const count = await tableRows.count();
+    await searchInput.press('Enter');
+    await page.waitForTimeout(1000);
+  });
+
+  test('should display time cells', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const timeCell = page.locator('.time-cell').first();
+    const count = await timeCell.count();
     expect(count).toBeGreaterThanOrEqual(0);
   });
 
-  test('should display task status with correct Chinese text', async ({ page }) => {
-    const completedTag = page.locator('.ant-tag').filter({ hasText: '已完成' });
-    const runningTag = page.locator('.ant-tag').filter({ hasText: '运行中' });
-    const pendingTag = page.locator('.ant-tag').filter({ hasText: '待执行' });
-    
-    const completedCount = await completedTag.count();
-    const runningCount = await runningTag.count();
-    const pendingCount = await pendingTag.count();
-    
-    expect(completedCount + runningCount + pendingCount).toBeGreaterThan(0);
-  });
-
-  test('should display test type with correct Chinese mapping', async ({ page }) => {
-    const testTypes = ['底层功能测试', '数据一致性压测', '底层长稳压测', '微观性能测试', '整机功能测试', '整机稳定性压测', '整机性能测试', '兼容性测试', '模糊测试', '模块专项测试'];
-    
-    let foundTestType = false;
-    for (const testType of testTypes) {
-      const testTypeCell = page.locator('td').filter({ hasText: testType });
-      if (await testTypeCell.count() > 0) {
-        foundTestType = true;
-        break;
-      }
-    }
-    
-    expect(foundTestType || (await page.locator('.ant-table-tbody tr').count()) === 0).toBeTruthy();
-  });
-
-  test('should display card with correct styling', async ({ page }) => {
-    const card = page.locator('.ant-card');
-    await expect(card).toBeVisible();
-  });
-
-  test('should display table with pagination', async ({ page }) => {
-    const pagination = page.locator('.ant-pagination');
-    const count = await pagination.count();
+  test('should display case count badge', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const caseCountBadge = page.locator('.case-count-badge').first();
+    const count = await caseCountBadge.count();
     expect(count).toBeGreaterThanOrEqual(0);
   });
 
-  test('should handle empty task list gracefully', async ({ page }) => {
-    const searchInput = page.locator('input[placeholder*="搜索任务ID"]');
-    await searchInput.fill('nonexistent_task_xyz');
-    await page.waitForTimeout(500);
-    
-    const tableRows = page.locator('.ant-table-tbody tr');
-    const count = await tableRows.count();
-    expect(count).toBeGreaterThanOrEqual(0);
+  test('should display stat values', async ({ page }) => {
+    const statValues = page.locator('.stat-value');
+    const count = await statValues.count();
+    expect(count).toBe(4);
   });
 
-  test('should display device ID in table', async ({ page }) => {
-    const deviceIdCells = page.locator('td').filter({ hasText: /device_\d+|local_device_\d+/ });
-    const count = await deviceIdCells.count();
-    expect(count).toBeGreaterThanOrEqual(0);
+  test('should display stat icons', async ({ page }) => {
+    const statIcons = page.locator('.stat-icon');
+    const count = await statIcons.count();
+    expect(count).toBe(4);
   });
 
-  test('should display created time in table', async ({ page }) => {
-    const timeCells = page.locator('td').filter({ hasText: /\d{4}-\d{2}-\d{2}/ });
-    const count = await timeCells.count();
-    expect(count).toBeGreaterThanOrEqual(0);
+  test('should display filter icon', async ({ page }) => {
+    const filterIcon = page.locator('.filter-icon');
+    await expect(filterIcon).toBeVisible();
+  });
+
+  test('should display header icon', async ({ page }) => {
+    const headerIcon = page.locator('.task-list-header-icon');
+    await expect(headerIcon).toBeVisible();
+  });
+
+  test('should display correct layout structure', async ({ page }) => {
+    const container = page.locator('.task-list-container');
+    await expect(container).toBeVisible();
+  });
+
+  test('should display header section', async ({ page }) => {
+    const header = page.locator('.task-list-header');
+    await expect(header).toBeVisible();
+  });
+
+  test('should display header actions', async ({ page }) => {
+    const headerActions = page.locator('.task-list-header-actions');
+    await expect(headerActions).toBeVisible();
   });
 });

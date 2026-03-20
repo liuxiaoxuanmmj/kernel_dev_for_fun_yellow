@@ -396,4 +396,122 @@ describe('CustomTaskSenderService', () => {
       expect(result.progress).toBe(25);
     });
   });
+
+  describe('getStressLog', () => {
+    it('should return stress log for a task', async () => {
+      const taskId = 'task_1';
+      const taskStatus = {
+        taskId,
+        status: 'RUNNING',
+        logLink: 'http://log.example.com/task_1.log',
+      };
+
+      taskStatusService.findOne.mockResolvedValue(taskStatus as any);
+
+      const result = await service.getStressLog(taskId);
+
+      expect(result.success).toBe(true);
+      expect(result.logLink).toBe('http://log.example.com/task_1.log');
+    });
+
+    it('should return error when task not found', async () => {
+      const taskId = 'non_existent_task';
+      taskStatusService.findOne.mockResolvedValue(null);
+
+      const result = await service.getStressLog(taskId);
+
+      expect(result.success).toBe(false);
+      expect(result.message).toBe('Task not found');
+    });
+  });
+
+  describe('stopStressTask', () => {
+    it('should stop stress task successfully', async () => {
+      const taskId = 'task_1';
+      const taskStatus = {
+        taskId,
+        status: 'RUNNING',
+        deviceIp: '192.168.1.1',
+        deviceSn: 'SN123',
+        forwarder: 'forwarder_1',
+      };
+
+      taskStatusService.findOne.mockResolvedValue(taskStatus as any);
+      forwarderService.stopTask.mockResolvedValue({ success: true });
+      taskStatusService.update.mockResolvedValue({ taskId, status: 'CANCELLED' });
+
+      const result = await service.stopStressTask(taskId);
+
+      expect(result.success).toBe(true);
+      expect(taskStatusService.update).toHaveBeenCalledWith(taskId, {
+        status: 'CANCELLED',
+        completedAt: expect.any(Date),
+      });
+    });
+
+    it('should return error when task not found', async () => {
+      const taskId = 'non_existent_task';
+      taskStatusService.findOne.mockResolvedValue(null);
+
+      const result = await service.stopStressTask(taskId);
+
+      expect(result.success).toBe(false);
+      expect(result.message).toBe('Task not found');
+    });
+  });
+
+  describe('submitCustomTask with flash options', () => {
+    it('should submit task with flash options', async () => {
+      const taskData = {
+        deviceId: 'test_device',
+        deviceSn: 'SN123',
+        deviceIp: '192.168.1.1',
+        testCases: ['test1'],
+        testType: 'CIDA',
+        isRemote: true,
+        enableFlash: true,
+        imageUrl: 'http://example.com/image.bin',
+        hmTestBranch: 'main',
+      };
+
+      taskStatusService.create.mockResolvedValue({ taskId: 'task_1' });
+      taskStatusService.update.mockResolvedValue({ taskId: 'task_1', status: 'RUNNING' });
+      forwarderService.selectForwarder.mockResolvedValue({
+        forwarder_id: 'forwarder_1',
+        host: 'localhost',
+        port: 8080,
+      } as any);
+      forwarderService.submitTask.mockResolvedValue({ success: true, taskId: 'task_1' });
+
+      const result = await service.submitCustomTask(taskData);
+
+      expect(result.success).toBe(true);
+    });
+  });
+
+  describe('submitCustomTask with run duration', () => {
+    it('should submit task with run duration', async () => {
+      const taskData = {
+        deviceId: 'test_device',
+        deviceSn: 'SN123',
+        deviceIp: '192.168.1.1',
+        testCases: ['test1'],
+        testType: 'HULK',
+        isRemote: false,
+        runDuration: 3600,
+      };
+
+      taskStatusService.create.mockResolvedValue({ taskId: 'task_1' });
+      taskStatusService.update.mockResolvedValue({ taskId: 'task_1', status: 'RUNNING' });
+      forwarderService.readCidaConfig.mockResolvedValue({});
+      forwarderService.changeCidaConfig.mockReturnValue({});
+      forwarderService.sendRequestToSupertest.mockResolvedValue({
+        data: { msg: 'supertest_task_1' },
+      });
+
+      const result = await service.submitCustomTask(taskData);
+
+      expect(result.success).toBe(true);
+    });
+  });
 });
