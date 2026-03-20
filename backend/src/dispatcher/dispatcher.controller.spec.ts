@@ -89,10 +89,11 @@ class MockDeviceStatusService {
 }
 
 class MockStatisticsService {
+  getStatistics = jest.fn().mockResolvedValue({ success: true, data: {} });
   getTaskStatistics = jest.fn().mockResolvedValue({});
   cacheStatistics = jest.fn().mockResolvedValue(undefined);
   getCachedStatistics = jest.fn().mockResolvedValue(null);
-  clearCache = jest.fn().mockResolvedValue(undefined);
+  clearCache = jest.fn().mockResolvedValue({ success: true, message: 'Cache cleared' });
   parseStatisticsLog = jest.fn().mockResolvedValue({});
 }
 

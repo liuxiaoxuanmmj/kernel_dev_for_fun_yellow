@@ -494,9 +494,9 @@ fi
 
 # 清理测试数据
 test_case "清理测试数据"
-# 计算清理日期范围（基于BASE_DATE_100Y）
+# 计算清理日期范围（基于BASE_DATE_100Y，扩大到+1000天以覆盖批量导入测试）
 CLEAN_START_DATE="${BASE_DATE_100Y:0:4}-${BASE_DATE_100Y:4:2}-${BASE_DATE_100Y:6:2}"
-CLEAN_END_YEAR=$((BASE_DATE_100Y / 10000 + 1))
+CLEAN_END_YEAR=$((BASE_DATE_100Y / 10000 + 3))
 CLEAN_END_DATE="${CLEAN_END_YEAR}-${BASE_DATE_100Y:4:2}-${BASE_DATE_100Y:6:2}"
 
 # 删除导入的测试数据

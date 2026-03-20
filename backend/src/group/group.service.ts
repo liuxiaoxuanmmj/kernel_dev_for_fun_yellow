@@ -11,6 +11,8 @@ import { UpdateGroupDto } from './dto/update-group.dto.js';
 import { QueryGroupDto } from './dto/query-group.dto.js';
 import { AddMembersDto } from './dto/add-members.dto.js';
 import { SearchUsersDto } from './dto/search-users.dto.js';
+import { GroupImportResultDto, GroupImportError } from './dto/import-result.dto.js';
+import * as xlsx from 'xlsx';
 
 @Injectable()
 export class GroupService {
@@ -736,5 +738,328 @@ export class GroupService {
           }
         : null,
     };
+  }
+
+  async exportExcel(query: QueryGroupDto): Promise<Buffer> {
+    const where: any = {};
+    if (query.active !== undefined) {
+      where.active = query.active;
+    }
+
+    const groups = await this.prisma.group.findMany({
+      where,
+      include: {
+        pl: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            email: true,
+          },
+        },
+        se: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            email: true,
+          },
+        },
+        xmteam: {
+          select: {
+            id: true,
+            name: true,
+            xmId: true,
+          },
+        },
+        members: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            email: true,
+            role: true,
+          },
+        },
+      },
+      orderBy: {
+        id: 'asc',
+      },
+    });
+
+    const data = [
+      ['名称', '所属XM团队', 'PL', 'SE', '组员', '描述'],
+    ];
+
+    for (const group of groups) {
+      const xmteamName = group.xmteam?.name || '';
+      const plDisplay = group.pl ? `${group.pl.username} ${group.pl.id}` : '';
+      const seDisplay = group.se ? `${group.se.username} ${group.se.id}` : '';
+      const membersDisplay = group.members
+        .map((m) => `${m.username} ${m.id}`)
+        .join('\n');
+
+      data.push([
+        group.name,
+        xmteamName,
+        plDisplay,
+        seDisplay,
+        membersDisplay,
+        group.description || '',
+      ]);
+    }
+
+    const workbook = xlsx.utils.book_new();
+    const worksheet = xlsx.utils.aoa_to_sheet(data);
+
+    worksheet['!cols'] = [
+      { wch: 30 },
+      { wch: 25 },
+      { wch: 25 },
+      { wch: 25 },
+      { wch: 40 },
+      { wch: 50 },
+    ];
+
+    xlsx.utils.book_append_sheet(workbook, worksheet, 'PL组');
+
+    return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  async downloadTemplate(): Promise<Buffer> {
+    const data = [
+      ['名称', '所属XM团队', 'PL', 'SE', '组员', '描述'],
+      ['示例组1', 'XM团队1', '张三 EMP001', '李四 EMP002', '王五 EMP003\n赵六 EMP004', '这是一个示例PL组'],
+      ['示例组2', '', '', '', '', '只有名称必填，其他可选'],
+      ['示例组3', 'XM团队2', '张三 EMP001', '', '', 'PL和SE可选'],
+    ];
+
+    const workbook = xlsx.utils.book_new();
+    const worksheet = xlsx.utils.aoa_to_sheet(data);
+
+    worksheet['!cols'] = [
+      { wch: 30 },
+      { wch: 25 },
+      { wch: 25 },
+      { wch: 25 },
+      { wch: 40 },
+      { wch: 50 },
+    ];
+
+    xlsx.utils.book_append_sheet(workbook, worksheet, '导入模板');
+
+    return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  async importExcel(
+    file: Express.Multer.File,
+    currentUser: any,
+  ): Promise<GroupImportResultDto> {
+    if (
+      currentUser.role !== 'ADMINISTRATOR' &&
+      currentUser.role !== 'XM' &&
+      currentUser.role !== 'PL'
+    ) {
+      throw new ForbiddenException(
+        '只有ADMINISTRATOR、XM或PL角色可以导入责任组',
+      );
+    }
+
+    const errors: GroupImportError[] = [];
+    let successCount = 0;
+    let failedCount = 0;
+
+    try {
+      const workbook = xlsx.read(file.buffer, { type: 'buffer' });
+      const sheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[sheetName];
+      const jsonData = xlsx.utils.sheet_to_json(worksheet, { header: 1 }) as any[][];
+
+      if (jsonData.length < 2) {
+        throw new BadRequestException('Excel文件无数据');
+      }
+
+      // 预加载所有用户、XM团队用于匹配
+      const allUsers = await this.prisma.user.findMany();
+      const userMap = new Map(allUsers.map((u) => [u.id, u]));
+      const allXmTeams = await this.prisma.xMTeam.findMany();
+      const xmTeamMap = new Map(allXmTeams.map((t) => [t.name, t]));
+
+      const groupNameSet = new Set<string>();
+
+      for (let i = 1; i < jsonData.length; i++) {
+        const row = jsonData[i];
+        if (!row || row.length === 0) {
+          continue;
+        }
+
+        const rowNum = i + 1;
+
+        try {
+          const name = row[0]?.toString().trim() || '';
+          const xmteamName = row[1]?.toString().trim() || '';
+          const plStr = row[2]?.toString().trim() || '';
+          const seStr = row[3]?.toString().trim() || '';
+          const membersStr = row[4]?.toString().trim() || '';
+          const description = row[5]?.toString().trim() || '';
+
+          // 验证名称
+          if (!name) {
+            errors.push({ row: rowNum, reason: '名称不能为空' });
+            failedCount++;
+            continue;
+          }
+
+          // 检查Excel内重复
+          if (groupNameSet.has(name)) {
+            errors.push({ row: rowNum, groupName: name, reason: 'Excel文件内责任组名称重复' });
+            failedCount++;
+            continue;
+          }
+
+          // 检查数据库重复
+          const existingGroup = await this.prisma.group.findUnique({
+            where: { name },
+          });
+          if (existingGroup) {
+            errors.push({ row: rowNum, groupName: name, reason: '数据库中已存在该责任组名称' });
+            failedCount++;
+            continue;
+          }
+
+          groupNameSet.add(name);
+
+          // 解析并验证PL
+          let plId: string | null = null;
+          if (plStr) {
+            const plResult = this.parseUserString(plStr, userMap, null);
+            if (plResult.error) {
+              errors.push({ row: rowNum, groupName: name, reason: `PL${plResult.error}` });
+              failedCount++;
+              continue;
+            }
+            plId = plResult.email!;
+          }
+
+          // 解析并验证SE
+          let seId: string | null = null;
+          if (seStr) {
+            const seResult = this.parseUserString(seStr, userMap, null);
+            if (seResult.error) {
+              errors.push({ row: rowNum, groupName: name, reason: `SE${seResult.error}` });
+              failedCount++;
+              continue;
+            }
+            seId = seResult.email!;
+          }
+
+          // 解析并验证组员
+          const memberEmails: string[] = [];
+          if (membersStr) {
+            const memberLines = membersStr.split('\n').map(line => line.trim()).filter(Boolean);
+            let memberError = false;
+
+            for (let j = 0; j < memberLines.length; j++) {
+              const memberResult = this.parseUserString(memberLines[j], userMap, null);
+              if (memberResult.error) {
+                errors.push({
+                  row: rowNum,
+                  groupName: name,
+                  reason: `组员第${j + 1}行${memberResult.error}`,
+                });
+                memberError = true;
+                break;
+              }
+              // 去重
+              if (!memberEmails.includes(memberResult.email!)) {
+                memberEmails.push(memberResult.email!);
+              }
+            }
+
+            if (memberError) {
+              failedCount++;
+              continue;
+            }
+          }
+
+          // 解析并验证XM团队
+          let xmteamId: bigint | null = null;
+          if (xmteamName) {
+            const xmteam = xmTeamMap.get(xmteamName);
+            if (!xmteam) {
+              errors.push({ row: rowNum, groupName: name, reason: `XM团队"${xmteamName}"不存在` });
+              failedCount++;
+              continue;
+            }
+            xmteamId = xmteam.id;
+          }
+
+          // 创建责任组
+          await this.prisma.group.create({
+            data: {
+              name,
+              plId,
+              seId,
+              xmteamId,
+              description: description || null,
+              active: true,
+              members: memberEmails.length > 0 ? {
+                connect: memberEmails.map((email) => ({ email })),
+              } : undefined,
+            },
+          });
+
+          successCount++;
+        } catch (error: any) {
+          errors.push({ row: rowNum, reason: `处理失败: ${error.message}` });
+          failedCount++;
+        }
+      }
+
+      await this.prisma.auditLog.create({
+        data: {
+          userId: currentUser.userId,
+          action: 'IMPORT_GROUP',
+          details: `导入PL组: 成功${successCount}条, 失败${failedCount}条`,
+        },
+      });
+
+      return {
+        success: failedCount === 0,
+        message: '导入完成',
+        data: {
+          total: successCount + failedCount,
+          successCount,
+          failedCount,
+          errors,
+        },
+      };
+    } catch (error: any) {
+      throw new BadRequestException(`导入失败: ${error.message}`);
+    }
+  }
+
+  private parseUserString(
+    userStr: string,
+    userMap: Map<string, any>,
+    expectedRole: string | null,
+  ): { email?: string; error?: string } {
+    const parts = userStr.split(/\s+/);
+    if (parts.length < 2) {
+      return { error: '格式错误，应为"姓名 工号"格式（如：张三 A30000002）' };
+    }
+
+    const employeeId = parts[parts.length - 1];
+    const user = userMap.get(employeeId);
+
+    if (!user) {
+      return { error: `"${userStr}"不存在（工号: ${employeeId}）` };
+    }
+
+    if (expectedRole && user.role !== expectedRole) {
+      return { error: `"${userStr}"角色不是${expectedRole}` };
+    }
+
+    return { email: user.email };
   }
 }

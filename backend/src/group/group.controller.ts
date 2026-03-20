@@ -9,7 +9,12 @@ import {
   Query,
   UseGuards,
   Request,
+  UseInterceptors,
+  UploadedFile,
+  Res,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { GroupService } from './group.service.js';
 import { CreateGroupDto } from './dto/create-group.dto.js';
 import { UpdateGroupDto } from './dto/update-group.dto.js';
@@ -65,6 +70,45 @@ export class GroupController {
     return this.groupService.searchAvailableUsers(processedQuery);
   }
 
+  @Get('export')
+  async exportExcel(@Query() query: QueryGroupDto, @Res() res: Response) {
+    const processedQuery = {
+      ...query,
+      active:
+        query.active !== undefined
+          ? typeof query.active === 'boolean'
+            ? query.active
+            : query.active === 'true'
+          : undefined,
+    };
+    const buffer = await this.groupService.exportExcel(processedQuery);
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=groups-${Date.now()}.xlsx`,
+    );
+    res.send(buffer);
+  }
+
+  @Get('template')
+  async downloadTemplate(@Res() res: Response) {
+    const buffer = await this.groupService.downloadTemplate();
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename=group-import-template.xlsx',
+    );
+    res.send(buffer);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.groupService.findOne(BigInt(id));
@@ -105,5 +149,14 @@ export class GroupController {
     @Request() req,
   ) {
     return this.groupService.removeMember(BigInt(id), userId, req.user);
+  }
+
+  @Post('import')
+  @UseInterceptors(FileInterceptor('file'))
+  importExcel(
+    @UploadedFile() file: Express.Multer.File,
+    @Request() req: any,
+  ) {
+    return this.groupService.importExcel(file, req.user);
   }
 }

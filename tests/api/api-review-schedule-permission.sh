@@ -47,6 +47,13 @@ test_case() {
 # 生成基准日期（100年以后，约36500天）
 BASE_DATE_100Y=$(date -d "+36500 days" +%Y%m%d)
 
+# 辅助函数：计算日期偏移（正确处理跨月跨年）
+date_offset() {
+    local base_date=$1
+    local offset=$2
+    date -d "${base_date:0:4}-${base_date:4:2}-${base_date:6:2} + $offset days" +%Y%m%d
+}
+
 # 1. 登录各角色用户
 test_case "登录ADMINISTRATOR用户"
 ADMIN_LOGIN=$(curl -s -X POST "${BASE_URL}/auth/login" \
@@ -122,10 +129,10 @@ echo "权限测试 - 创建排班"
 echo "========================================"
 
 # 动态日期（基于BASE_DATE_100Y）
-DATE_1=$((BASE_DATE_100Y + 1))
-DATE_2=$((BASE_DATE_100Y + 2))
-DATE_3=$((BASE_DATE_100Y + 3))
-DATE_4=$((BASE_DATE_100Y + 4))
+DATE_1=$(date_offset $BASE_DATE_100Y 1)
+DATE_2=$(date_offset $BASE_DATE_100Y 2)
+DATE_3=$(date_offset $BASE_DATE_100Y 3)
+DATE_4=$(date_offset $BASE_DATE_100Y 4)
 
 # 格式化为 YYYY-MM-DD
 DATE_1_FMT="${DATE_1:0:4}-${DATE_1:4:2}-${DATE_1:6:2}"
@@ -389,8 +396,8 @@ echo "========================================"
 
 # 9. 导入权限测试
 # 动态日期用于导入测试
-IMPORT_DATE_1=$((BASE_DATE_100Y + 10))
-IMPORT_DATE_2=$((BASE_DATE_100Y + 11))
+IMPORT_DATE_1=$(date_offset $BASE_DATE_100Y 10)
+IMPORT_DATE_2=$(date_offset $BASE_DATE_100Y 11)
 
 # 创建测试Excel文件
 python3 << PYEOF

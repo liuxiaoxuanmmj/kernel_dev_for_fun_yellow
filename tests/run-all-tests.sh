@@ -129,7 +129,12 @@ function run_test() {
   elif [[ "$test_name" == *.ts ]]; then
     echo "测试用例源码路径: $(realpath $test_file)" > $RESULTS_DIR/"$test_name".out
     echo "测试用例过程如下" >> $RESULTS_DIR/"$test_name".out
-    npx ts-node "$test_name" >> $RESULTS_DIR/"$test_name".out 2>&1
+    # Playwright 测试文件使用 playwright test 运行
+    if [[ "$test_name" == *.spec.ts ]]; then
+      npx playwright test "$test_name" --reporter=list >> $RESULTS_DIR/"$test_name".out 2>&1
+    else
+      npx ts-node "$test_name" >> $RESULTS_DIR/"$test_name".out 2>&1
+    fi
     local test_result=$?
   else
     echo "警告: 未知的测试文件类型: $test_name"

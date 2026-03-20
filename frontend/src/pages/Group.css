@@ -69,6 +69,11 @@
   color: #f1f5f9;
 }
 
+.group-header-actions {
+  display: flex;
+  align-items: center;
+}
+
 .add-group-btn {
   display: flex;
   align-items: center;
