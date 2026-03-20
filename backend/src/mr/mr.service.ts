@@ -165,6 +165,16 @@ export class MRService {
       }
     }
 
+    // 校验项目状态是否为活跃状态
+    const project = await this.prisma.project.findUnique({
+      where: { id: data.projectId },
+    });
+    if (project && project.status !== 'ACTIVE') {
+      throw new BadRequestException(
+        `项目 "${project.name}" 已归档，无法创建MR记录`,
+      );
+    }
+
     // 创建MR记录，并更新项目成员关联
     const mrRecord = await this.prisma.$transaction(async (tx) => {
       // 创建MR记录
