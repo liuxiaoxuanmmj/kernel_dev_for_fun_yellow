@@ -261,6 +261,7 @@ function MRPage() {
   const { user } = useAuth()
   const [mrs, setMRs] = useState<MR[]>([])
   const [projects, setProjects] = useState<Project[]>([])
+  const [allProjects, setAllProjects] = useState<Project[]>([])
   const [users, setUsers] = useState<User[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
   const [problemTags, setProblemTags] = useState<ProblemTag[]>([])
@@ -427,8 +428,13 @@ function MRPage() {
 
   const fetchProjects = async () => {
     try {
-      const response = await projectsService.getAll({ page: 1, pageSize: 1000, status: 'ACTIVE' })
-      setProjects(response.data)
+      // 获取活跃项目（用于筛选条件和新增/编辑弹窗）
+      const activeResponse = await projectsService.getAll({ page: 1, pageSize: 1000, status: 'ACTIVE' })
+      setProjects(activeResponse.data)
+      
+      // 获取所有项目（包括归档的，用于表格显示）
+      const allResponse = await projectsService.getAll({ page: 1, pageSize: 1000 })
+      setAllProjects(allResponse.data)
     } catch (error) {
       message.error('获取项目列表失败')
     }
@@ -608,7 +614,7 @@ function MRPage() {
       key: 'projectId',
       width: 120,
       render: (projectId: string) => {
-        const project = projects.find(p => p.id === projectId)
+        const project = allProjects.find(p => p.id === projectId)
         return project?.name || '-'
       },
     },
@@ -1309,7 +1315,7 @@ function MRPage() {
               <div className="mr-detail-label">项目</div>
               <div className="mr-detail-value">
                 {(() => {
-                  const project = projects.find(p => p.id === viewingMR.projectId)
+                  const project = allProjects.find(p => p.id === viewingMR.projectId)
                   return project?.name || '-'  
                 })()}
               </div>
