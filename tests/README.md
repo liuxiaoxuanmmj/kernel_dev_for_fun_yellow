@@ -918,6 +918,30 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v3.0** (2026-03-17): 新增评审排班模块测试用例，包含CRUD测试、Excel导入测试、Excel导出测试、权限控制测试、模板下载测试、分支删除限制测试
 - **v3.1** (2026-03-17): 评审排班模块测试用例更新，将5个与会人字段（项目经理、基础平台与会人、SE、安全SE、TSE）合并为统一的participants字段，Excel格式简化为4列
 - **v3.2** (2026-03-19): 新增XM团队导入导出功能测试用例，包含模板下载、导出、正常导入、异常场景（重复名称、空名称、不存在的XM用户）、权限控制测试
+- **v3.3** (2026-03-20): 新增数据一致性统计API测试用例，验证数据一致性任务详情页面的统计信息接口
+
+#### 数据一致性统计API测试 (api/api-consist-statistics.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取任务列表
+- 测试获取统计信息API
+- 验证响应数据结构
+- 测试清除统计缓存API
+- 验证缓存清除响应
+
+**使用方法：**
+```bash
+cd /home/guoxuenan/kernel_dev_for_fun
+./tests/api/api-consist-statistics.sh
+```
+
+**预期结果：**
+- 登录成功
+- 获取任务列表成功
+- 统计API返回正确状态码
+- 响应数据结构正确
+- 缓存清除功能正常
 
 #### XM团队导入导出功能测试 (api/api-xmteam-import-export.sh)
 
