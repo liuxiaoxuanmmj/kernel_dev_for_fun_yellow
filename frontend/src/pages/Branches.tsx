@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, BranchesOutlined, LinkOutlined, SearchOutlined, ReloadOutlined, ExportOutlined, FilterOutlined, CheckCircleOutlined, PauseCircleOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, DeleteOutlined, BranchesOutlined, LinkOutlined, SearchOutlined, ReloadOutlined, ExportOutlined, FilterOutlined, CheckCircleOutlined, PauseCircleOutlined, ThunderboltOutlined, InboxOutlined } from '@ant-design/icons'
 import { branchesService } from '../services/branches.service'
 import { usersService } from '../services/users.service'
 import type { Branch, User } from '../types'
@@ -20,6 +20,7 @@ function BranchesPage() {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [form] = Form.useForm()
   const [darkMode, setDarkMode] = useState(false)
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ACTIVE')
 
   useEffect(() => {
     fetchBranches()
@@ -78,6 +79,11 @@ function BranchesPage() {
   const filteredBranches = useMemo(() => {
     let result = branches
     
+    // 根据状态筛选卡片进行筛选
+    if (statusFilter !== 'ALL') {
+      result = result.filter(b => b.status === statusFilter)
+    }
+    
     if (searchText) {
       result = result.filter(b => 
         b.name.toLowerCase().includes(searchText.toLowerCase()) ||
@@ -95,7 +101,28 @@ function BranchesPage() {
     }
     
     return result
-  }, [branches, searchText, filterType, filterStatus])
+  }, [branches, searchText, filterType, filterStatus, statusFilter])
+
+  // 计算统计数据
+  const stats = useMemo(() => {
+    const activeBranches = branches.filter(b => b.status === 'ACTIVE').length
+    const inactiveBranches = branches.filter(b => b.status === 'INACTIVE').length
+    const totalBranches = branches.length
+    return {
+      activeBranches,
+      inactiveBranches,
+      total: totalBranches
+    }
+  }, [branches])
+
+  // 处理状态筛选
+  const handleStatusFilter = (filter: 'ALL' | 'ACTIVE' | 'INACTIVE') => {
+    setStatusFilter(filter)
+    // 清空其他筛选条件
+    setFilterStatus(undefined)
+    setFilterType(undefined)
+    setSearchText('')
+  }
 
   const handleAdd = () => {
     setEditingBranch(null)
@@ -396,6 +423,39 @@ function BranchesPage() {
             <PlusOutlined />
             <span>新增分支</span>
           </button>
+        </div>
+      </div>
+
+      <div className="stats-grid">
+        <div 
+          className={`stat-card ${statusFilter === 'ACTIVE' ? 'active' : ''}`}
+          onClick={() => handleStatusFilter('ACTIVE')}
+        >
+          <div className="stat-icon active">
+            <ThunderboltOutlined />
+          </div>
+          <div className="stat-value">{stats.activeBranches}</div>
+          <div className="stat-label">活跃分支</div>
+        </div>
+        <div 
+          className={`stat-card ${statusFilter === 'INACTIVE' ? 'active' : ''}`}
+          onClick={() => handleStatusFilter('INACTIVE')}
+        >
+          <div className="stat-icon inactive">
+            <InboxOutlined />
+          </div>
+          <div className="stat-value">{stats.inactiveBranches}</div>
+          <div className="stat-label">非活跃分支</div>
+        </div>
+        <div 
+          className={`stat-card ${statusFilter === 'ALL' ? 'active' : ''}`}
+          onClick={() => handleStatusFilter('ALL')}
+        >
+          <div className="stat-icon branches">
+            <BranchesOutlined />
+          </div>
+          <div className="stat-value">{stats.total}</div>
+          <div className="stat-label">所有分支</div>
         </div>
       </div>
 

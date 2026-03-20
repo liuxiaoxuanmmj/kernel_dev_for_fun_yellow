@@ -78,6 +78,199 @@
   gap: 12px;
 }
 
+/* 统计卡片样式 */
+.branches-container .stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: clamp(12px, 2cqw, 20px);
+  margin-bottom: clamp(16px, 3cqw, 24px);
+  animation: fadeUp 0.5s ease-out 0.05s both;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.branches-container .stat-card {
+  position: relative;
+  padding: clamp(16px, 3cqw, 24px);
+  border-radius: 16px;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  transition: all 0.3s ease-out;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.branches-container .stat-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, 
+    rgba(255, 255, 255, 0.08) 0%, 
+    rgba(255, 255, 255, 0.02) 50%,
+    transparent 100%);
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+  pointer-events: none;
+}
+
+.branches-container .stat-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0.5px;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    rgba(255, 255, 255, 0.5) 50%, 
+    transparent 100%);
+  opacity: 0.6;
+}
+
+.branches-container.light .stat-card {
+  background: linear-gradient(135deg, 
+    rgba(255, 255, 255, 0.92) 0%, 
+    rgba(248, 250, 252, 0.88) 100%);
+  border: 0.5px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+}
+
+.branches-container.dark .stat-card {
+  background: linear-gradient(135deg, 
+    rgba(30, 41, 59, 0.88) 0%, 
+    rgba(15, 23, 42, 0.82) 100%);
+  border: 0.5px solid rgba(148, 163, 184, 0.15);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.05);
+}
+
+.branches-container .stat-card:hover {
+  transform: scale(1.02) translateY(-2px);
+}
+
+.branches-container .stat-card:hover::before {
+  opacity: 1;
+}
+
+.branches-container.light .stat-card:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1),
+    inset 0 0.5px 0 rgba(255, 255, 255, 1);
+  border-color: rgba(37, 99, 235, 0.2);
+}
+
+.branches-container.dark .stat-card:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+  border-color: rgba(59, 130, 246, 0.25);
+}
+
+.branches-container.light .stat-card.active {
+  background: linear-gradient(135deg, 
+    rgba(37, 99, 235, 0.12) 0%, 
+    rgba(59, 130, 246, 0.18) 100%);
+  border-color: rgba(37, 99, 235, 0.4);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1),
+    0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.branches-container.dark .stat-card.active {
+  background: linear-gradient(135deg, 
+    rgba(59, 130, 246, 0.15) 0%, 
+    rgba(99, 102, 241, 0.2) 100%);
+  border-color: rgba(59, 130, 246, 0.5);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3),
+    0 0 0 2px rgba(59, 130, 246, 0.2);
+}
+
+.branches-container .stat-icon {
+  width: clamp(40px, 6cqw, 52px);
+  height: clamp(40px, 6cqw, 52px);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: clamp(12px, 2cqw, 16px);
+  font-size: clamp(20px, 3cqw, 26px);
+  position: relative;
+  transition: all 0.3s ease-out;
+}
+
+.branches-container .stat-icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.1);
+}
+
+.branches-container .stat-icon.active {
+  background: linear-gradient(135deg, 
+    rgba(99, 102, 241, 0.15) 0%, 
+    rgba(139, 92, 246, 0.25) 100%);
+  color: #7c3aed;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.15);
+}
+
+.branches-container .stat-icon.inactive {
+  background: linear-gradient(135deg, 
+    rgba(100, 116, 139, 0.15) 0%, 
+    rgba(71, 85, 105, 0.25) 100%);
+  color: #64748b;
+  box-shadow: 0 2px 8px rgba(100, 116, 139, 0.15);
+}
+
+.branches-container .stat-icon.branches {
+  background: linear-gradient(135deg, 
+    rgba(37, 99, 235, 0.15) 0%, 
+    rgba(59, 130, 246, 0.25) 100%);
+  color: #1d4ed8;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.15);
+}
+
+.branches-container .stat-card:hover .stat-icon {
+  transform: scale(1.05) rotate(-2deg);
+}
+
+.branches-container .stat-value {
+  font-size: 32px;
+  font-weight: 700;
+  margin-bottom: 4px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.branches-container.light .stat-value {
+  color: #0a0f1a;
+}
+
+.branches-container.dark .stat-value {
+  color: #f8fafc;
+}
+
+.branches-container .stat-label {
+  font-size: clamp(12px, 2cqw, 14px);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.branches-container.light .stat-label {
+  color: #475569;
+}
+
+.branches-container.dark .stat-label {
+  color: #94a3b8;
+}
+
 .add-branch-btn {
   display: flex;
   align-items: center;
