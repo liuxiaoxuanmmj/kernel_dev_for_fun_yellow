@@ -136,9 +136,46 @@ body {
 /* ==================== 表格滚动条统一控制 ==================== */
 /* 原则：只在 ant-table-body 设置滚动，其他层级不设置滚动 */
 
-/* 第1层：table-wrapper - 不设置滚动 */
+/* 第1层：table-wrapper - 控制容器高度，防止内容溢出 */
 [class$="-table-wrapper"] {
-  overflow: visible !important;
+  overflow: hidden !important;
+  max-height: calc(100vh - 200px);
+  min-height: 300px;
+}
+
+/* ant-spin-container 高度约束 */
+[class$="-table-wrapper"] .ant-spin-container {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+[class$="-table-wrapper"] .ant-spin-container > .ant-table-wrapper {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+[class$="-table-wrapper"] .ant-spin-container > .ant-table-wrapper > .ant-table {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+[class$="-table-wrapper"] .ant-spin-container > .ant-table-wrapper > .ant-table > .ant-table-container {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+[class$="-table-wrapper"] .ant-spin-container > .ant-table-wrapper > .ant-table > .ant-table-container > .ant-table-body {
+  flex: 1;
+  overflow: auto !important;
 }
 
 /* 第2层：ant-table-wrapper - 不设置滚动 */
