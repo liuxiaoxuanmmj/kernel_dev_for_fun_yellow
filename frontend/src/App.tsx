@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { ConfigProvider as AntConfigProvider } from 'antd'
 import { ConfigProvider } from './contexts/ConfigContext'
 import { AuthProvider } from './contexts/AuthContext'
 import MainLayout from './components/Layout/MainLayout'
@@ -24,37 +25,41 @@ import ReviewSchedulePage from './pages/ReviewSchedule'
 
 function App() {
   return (
-    <ConfigProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/auth/callback" element={<OAuthCallback />} />
-            <Route path="/" element={<MainLayout />}>
-              <Route index element={<Navigate to="/dashboard" replace />} />
-              <Route path="dashboard" element={<DashboardPage />} />
-              <Route path="users" element={<UsersPage />} />
-              <Route path="projects" element={<ProjectsPage />} />
-              <Route path="branches" element={<BranchesPage />} />
-              <Route path="mr" element={<MRPage />} />
-              <Route path="mainbranch-reviews" element={<ReviewsPage />} />
-              <Route path="commercial-reviews" element={<ReviewsPage />} />
-              <Route path="approvals" element={<ApprovalsPage />} />
-              <Route path="builds" element={<BuildsPage />} />
-              <Route path="tests" element={<TestsPage />} />
-              <Route path="task-dispatch" element={<TaskDispatchPage />} />
-              <Route path="tasks" element={<TaskListPage />} />
-              <Route path="task-detail/:taskId" element={<TaskDetailPage />} />
-              <Route path="version-release" element={<VersionReleasePage />} />
-              <Route path="xmteam" element={<XMTeamPage />} />
-              <Route path="group" element={<GroupPage />} />
-              <Route path="problem-tags" element={<ProblemTagsPage />} />
-              <Route path="review-schedule" element={<ReviewSchedulePage />} />
-            </Route>
-          </Routes>
-        </BrowserRouter>
-      </AuthProvider>
-    </ConfigProvider>
+    <AntConfigProvider
+      getPopupContainer={() => document.body}
+    >
+      <ConfigProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/auth/callback" element={<OAuthCallback />} />
+              <Route path="/" element={<MainLayout />}>
+                <Route index element={<Navigate to="/dashboard" replace />} />
+                <Route path="dashboard" element={<DashboardPage />} />
+                <Route path="users" element={<UsersPage />} />
+                <Route path="projects" element={<ProjectsPage />} />
+                <Route path="branches" element={<BranchesPage />} />
+                <Route path="mr" element={<MRPage />} />
+                <Route path="mainbranch-reviews" element={<ReviewsPage />} />
+                <Route path="commercial-reviews" element={<ReviewsPage />} />
+                <Route path="approvals" element={<ApprovalsPage />} />
+                <Route path="builds" element={<BuildsPage />} />
+                <Route path="tests" element={<TestsPage />} />
+                <Route path="task-dispatch" element={<TaskDispatchPage />} />
+                <Route path="tasks" element={<TaskListPage />} />
+                <Route path="task-detail/:taskId" element={<TaskDetailPage />} />
+                <Route path="version-release" element={<VersionReleasePage />} />
+                <Route path="xmteam" element={<XMTeamPage />} />
+                <Route path="group" element={<GroupPage />} />
+                <Route path="problem-tags" element={<ProblemTagsPage />} />
+                <Route path="review-schedule" element={<ReviewSchedulePage />} />
+              </Route>
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </ConfigProvider>
+    </AntConfigProvider>
   )
 }
 
