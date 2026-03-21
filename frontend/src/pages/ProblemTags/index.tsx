@@ -14,7 +14,6 @@ import {
 } from 'antd';
 import {
   PlusOutlined,
-  SearchOutlined,
   EditOutlined,
   DeleteOutlined,
   TagsOutlined,
@@ -41,20 +40,16 @@ function ProblemTags() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [keyword, setKeyword] = useState('');
-  const [searchKeyword, setSearchKeyword] = useState('');
   const [modalVisible, setModalVisible] = useState(false);
   const [modalTitle, setModalTitle] = useState('');
   const [editingTag, setEditingTag] = useState<ProblemTag | null>(null);
   const [form] = Form.useForm<FormData>();
   const [submitLoading, setSubmitLoading] = useState(false);
 
-  // 获取标签列表
   const fetchTags = useCallback(async () => {
     setLoading(true);
     try {
       const result = await problemTagService.getProblemTags({
-        keyword: searchKeyword || undefined,
         page,
         pageSize,
       });
@@ -66,24 +61,11 @@ function ProblemTags() {
     } finally {
       setLoading(false);
     }
-  }, [searchKeyword, page, pageSize]);
+  }, [page, pageSize]);
 
   useEffect(() => {
     fetchTags();
   }, [fetchTags]);
-
-  // 搜索处理
-  const handleSearch = () => {
-    setSearchKeyword(keyword);
-    setPage(1);
-  };
-
-  // 重置搜索
-  const handleReset = () => {
-    setKeyword('');
-    setSearchKeyword('');
-    setPage(1);
-  };
 
   // 打开创建模态框
   const openCreateModal = () => {
@@ -140,13 +122,12 @@ function ProblemTags() {
     }
   };
 
-  // 表格列定义
   const columns: ColumnsType<ProblemTag> = [
     {
       title: '标签名称',
       dataIndex: 'name',
       key: 'name',
-      width: 200,
+      width: 180,
       render: (text) => (
         <Tag 
           icon={<TagsOutlined />} 
@@ -160,7 +141,6 @@ function ProblemTags() {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
-      ellipsis: true,
       render: (text) => (
         <span className={`tag-description-cell ${theme}`}>
           {text || '-'}
@@ -170,7 +150,7 @@ function ProblemTags() {
     {
       title: '操作',
       key: 'action',
-      width: 180,
+      width: 150,
       align: 'center',
       fixed: 'right',
       render: (_, record) => (
@@ -227,41 +207,6 @@ function ProblemTags() {
         </Button>
       </div>
 
-      {/* 搜索区域 */}
-      <Card 
-        className={`search-card ${theme}`} 
-        variant="borderless"
-      >
-        <Space size="middle" wrap className="search-space">
-          <Input
-            placeholder="搜索标签名称"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            onPressEnter={handleSearch}
-            prefix={<SearchOutlined className={`search-input-icon ${theme}`} />}
-            allowClear
-            className={`search-input ${theme}`}
-            size="large"
-          />
-          <Button
-            type="primary"
-            onClick={handleSearch}
-            icon={<SearchOutlined />}
-            className={`search-btn ${theme}`}
-            size="large"
-          >
-            搜索
-          </Button>
-          <Button
-            onClick={handleReset}
-            className={`reset-btn ${theme}`}
-            size="large"
-          >
-            重置
-          </Button>
-        </Space>
-      </Card>
-
       {/* 表格区域 */}
       <Card 
         className={`table-card ${theme}`} 
@@ -299,9 +244,7 @@ function ProblemTags() {
                   <div className="empty-text-wrapper">
                     <p className={`empty-title ${theme}`}>暂无问题标签</p>
                     <p className={`empty-subtitle ${theme}`}>
-                      {searchKeyword
-                        ? '没有找到匹配的标签，请尝试其他关键词'
-                        : '点击右上角按钮创建第一个标签'}
+                      点击右上角按钮创建第一个标签
                     </p>
                   </div>
                 }

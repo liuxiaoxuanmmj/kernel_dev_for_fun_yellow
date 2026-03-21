@@ -16,11 +16,10 @@
   min-height: 100%;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   width: 100%;
-  max-width: 100vw;
-  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   box-sizing: border-box;
-  container-type: inline-size;
-  container-name: projects;
 }
 
 .projects-container.light {
@@ -552,10 +551,13 @@
   position: relative;
   padding: 24px;
   border-radius: 16px;
-  backdrop-filter: blur(20px);
   border: 1px solid;
-  transition: all 0.3s ease-out;
-  animation: fadeInUp 0.6s ease-out 0.2s both;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  min-height: 0;
+  box-sizing: border-box;
 }
 
 .projects-container.light .projects-table-wrapper {
@@ -986,10 +988,27 @@
 .projects-container .projects-table {
   position: relative;
   z-index: 1;
+  width: 100%;
 }
 
 .projects-container .projects-table .ant-table {
   background: transparent !important;
+  table-layout: fixed;
+  min-width: 1200px;
+}
+
+.projects-container .projects-table .ant-table-wrapper {
+  width: 100%;
+}
+
+.projects-container .projects-table .ant-table-container {
+  width: 100%;
+  overflow: visible;
+}
+
+.projects-container .projects-table .ant-table-body {
+  overflow-x: auto !important;
+  overflow-y: auto !important;
 }
 
 .projects-container .projects-table .ant-table-thead > tr > th {
@@ -997,7 +1016,6 @@
   font-weight: 600;
   font-size: 14px;
   border-bottom: 2px solid;
-  transition: all 0.3s ease-out;
 }
 
 .projects-container.light .projects-table .ant-table-thead > tr > th {

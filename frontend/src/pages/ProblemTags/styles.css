@@ -98,7 +98,6 @@
 }
 
 .problem-tags-container.light {
-  background: var(--bg-page-light);
   color: var(--text-primary-light);
 }
 
@@ -198,137 +197,6 @@
 
 .create-btn.dark:hover {
   box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35) !important;
-}
-
-/* ========== Search Card ========== */
-.search-card {
-  margin-bottom: clamp(16px, 3cqw, 24px);
-  border-radius: 16px !important;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  animation: fadeInUp 0.6s ease-out 0.1s both;
-  transition: all 0.3s ease-out;
-}
-
-.search-card.light {
-  background: var(--bg-card-light) !important;
-  border: 1px solid var(--border-primary-light) !important;
-  box-shadow: var(--shadow-md-light) !important;
-}
-
-.search-card.dark {
-  background: var(--bg-card-dark) !important;
-  border: 1px solid var(--border-primary-dark) !important;
-  box-shadow: var(--shadow-md-dark) !important;
-}
-
-.search-card:hover {
-  transform: translateY(-2px);
-}
-
-.search-card.light:hover {
-  box-shadow: var(--shadow-lg-light) !important;
-}
-
-.search-card.dark:hover {
-  box-shadow: var(--shadow-lg-dark) !important;
-}
-
-.search-card .ant-card-body {
-  padding: 20px 24px !important;
-}
-
-.search-space {
-  width: 100%;
-}
-
-.search-input {
-  min-width: 280px;
-  max-width: 400px;
-  border-radius: 10px !important;
-  transition: all 150ms ease-out !important;
-}
-
-.search-input.light {
-  background: rgba(255, 255, 255, 0.7) !important;
-  border-color: var(--border-secondary-light) !important;
-  color: var(--text-primary-light) !important;
-}
-
-.search-input.dark {
-  background: rgba(30, 41, 59, 0.6) !important;
-  border-color: var(--border-secondary-dark) !important;
-  color: var(--text-primary-dark) !important;
-}
-
-.search-input:hover {
-  border-color: rgba(37, 99, 235, 0.3) !important;
-}
-
-.search-input.light:focus {
-  border-color: var(--accent-primary-light) !important;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important;
-}
-
-.search-input.dark:focus {
-  border-color: var(--accent-primary-dark) !important;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15) !important;
-}
-
-.search-input-icon.light {
-  color: var(--text-secondary-light);
-}
-
-.search-input-icon.dark {
-  color: var(--text-secondary-dark);
-}
-
-.search-btn {
-  border-radius: 10px !important;
-  font-weight: 500 !important;
-  border: none !important;
-}
-
-.search-btn.light {
-  background: linear-gradient(135deg, var(--accent-primary-light), var(--accent-secondary-light)) !important;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25) !important;
-}
-
-.search-btn.dark {
-  background: linear-gradient(135deg, var(--accent-primary-dark), var(--accent-secondary-dark)) !important;
-  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.25) !important;
-}
-
-.search-btn:hover {
-  transform: translateY(-1px) !important;
-}
-
-.reset-btn {
-  border-radius: 10px !important;
-  font-weight: 500 !important;
-  transition: all 150ms ease-out !important;
-}
-
-.reset-btn.light {
-  border-color: rgba(37, 99, 235, 0.3) !important;
-  color: var(--accent-primary-light) !important;
-  background: transparent !important;
-}
-
-.reset-btn.dark {
-  border-color: rgba(59, 130, 246, 0.3) !important;
-  color: var(--accent-primary-dark) !important;
-  background: transparent !important;
-}
-
-.reset-btn.light:hover {
-  background: rgba(37, 99, 235, 0.05) !important;
-  border-color: var(--accent-primary-light) !important;
-}
-
-.reset-btn.dark:hover {
-  background: rgba(59, 130, 246, 0.1) !important;
-  border-color: var(--accent-primary-dark) !important;
 }
 
 /* ========== Table Card ========== */
@@ -1007,21 +875,6 @@
     gap: 16px;
   }
 
-  .search-space {
-    flex-direction: column;
-    width: 100%;
-  }
-
-  .search-input {
-    min-width: 100%;
-    max-width: 100%;
-  }
-
-  .search-btn,
-  .reset-btn {
-    width: 100%;
-  }
-
   .problem-tags-table .ant-pagination {
     flex-wrap: wrap;
     justify-content: center;
@@ -1047,7 +900,6 @@
 /* ========== Reduced Motion ========== */
 @media (prefers-reduced-motion: reduce) {
   .page-header-section,
-  .search-card,
   .table-card {
     animation: none;
     opacity: 1;
