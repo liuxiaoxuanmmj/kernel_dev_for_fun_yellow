@@ -22,6 +22,7 @@ import XMTeamPage from './pages/XMTeam'
 import GroupPage from './pages/Group'
 import ProblemTagsPage from './pages/ProblemTags/index'
 import ReviewSchedulePage from './pages/ReviewSchedule'
+import DevicesPage from './pages/Devices'
 
 function App() {
   return (
@@ -46,6 +47,7 @@ function App() {
                 <Route path="approvals" element={<ApprovalsPage />} />
                 <Route path="builds" element={<BuildsPage />} />
                 <Route path="tests" element={<TestsPage />} />
+              	<Route path="devices" element={<DevicesPage />} />
                 <Route path="task-dispatch" element={<TaskDispatchPage />} />
                 <Route path="tasks" element={<TaskListPage />} />
                 <Route path="task-detail/:taskId" element={<TaskDetailPage />} />

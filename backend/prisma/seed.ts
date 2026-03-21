@@ -1,5 +1,5 @@
 import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
-import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus, TestType } from '../generated/prisma';
+import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus, TestType, DeviceStatus } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -955,10 +955,173 @@ async function main() {
   console.log(`  - 审计日志: ${auditLogs.length} 条`);
   console.log(`  - 评审排班: ${reviewSchedules.length} 条`);
   console.log('');
-  console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length + 
-              problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length + 
+  console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length +
+              problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length +
               buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length, '条数据');
   console.log('');
+
+  // 14. 创建设备数据 (1001条)
+  console.log('📝 生成设备数据...');
+  const deviceNames = [
+    'HUAWEI Mate 70',
+    'HUAWEI MateBook Pro',
+    'HUAWEI WATCH 5',
+    'HUAWEI Nova 15',
+    'HUAWEI P70',
+    'HUAWEI Mate 60 Pro',
+    'HUAWEI MatePad Pro',
+    'HUAWEI FreeBuds Pro 3',
+    'HUAWEI MateBook X',
+    'HUAWEI Mate 50',
+  ];
+
+  const deviceModels = [
+    'ABC-AL00',
+    'ABC-W32',
+    'ABD-AL00',
+    'ABE-AL00',
+    'ABF-AL00',
+    'ABG-AL00',
+    'ABH-AL00',
+    'ABI-AL00',
+    'ABJ-AL00',
+    'ABK-AL00',
+  ];
+
+  const cpus = [
+    'Kirin9210',
+    'KirinX90',
+    'KirinW80',
+    'Kirin8000',
+    'Kirin9000S',
+    'Kirin9010',
+    'Kirin990',
+    'Kirin980',
+    'Kirin970',
+    'Kirin960',
+  ];
+
+  const rams = ['2G', '4G', '8G', '12G', '16G', '32G'];
+  const roms = ['64G', '128G', '256G', '512G', '1T', '2T'];
+  const storageDevices = [
+    'THR935GFCV00YCF',
+    'K9USG08U1A',
+    'THGJ4FT0B88BAIR',
+    'MTFDDAK256TBN',
+    'SDCBNGS-256G',
+  ];
+
+  const ohosVersions = [
+    'Open Harmony-5.1.0.51',
+    'Open Harmony-5.0.0.32',
+    'Open Harmony-4.2.0.25',
+    'Open Harmony-4.1.0.18',
+    'Open Harmony-4.0.0.10',
+  ];
+
+  const statuses: DeviceStatus[] = [DeviceStatus.NORMAL, DeviceStatus.FASTBOOT, DeviceStatus.RECOVERY, DeviceStatus.OFFLINE];
+
+  function generateRandomString(length: number): string {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    let result = '';
+    for (let i = 0; i < length; i++) {
+      result += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return result;
+  }
+
+  function generateRandomIP(): string {
+    return `${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}.${Math.floor(
+      Math.random() * 255,
+    )}`;
+  }
+
+  function generateRandomAssetCode(): string {
+    const prefix = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+    const number = Math.floor(Math.random() * 10000000000).toString().padStart(10, '0');
+    return prefix + number;
+  }
+
+  const deviceCount = 1001;
+  const devices: any[] = [];
+  const batchSize = 100;
+  const existingSNs = new Set<string>();
+
+  // 获取已存在的SN
+  const existingDevices = await prisma.device.findMany({
+    select: { sn: true },
+  });
+  existingDevices.forEach((d) => existingSNs.add(d.sn));
+
+  for (let i = 0; i < deviceCount; i++) {
+    let sn: string;
+    let attempts = 0;
+
+    // 生成唯一的SN
+    do {
+      sn = generateRandomString(16);
+      attempts++;
+      if (attempts > 1000) {
+        console.error('无法生成唯一SN，请减少数据量');
+        process.exit(1);
+      }
+    } while (existingSNs.has(sn));
+
+    existingSNs.add(sn);
+
+    const device = {
+      sn,
+      executor: `${generateRandomIP()}/root`,
+      status: statuses[Math.floor(Math.random() * statuses.length)],
+      assetCode: generateRandomAssetCode(),
+      deviceName: deviceNames[Math.floor(Math.random() * deviceNames.length)],
+      deviceModel: deviceModels[Math.floor(Math.random() * deviceModels.length)],
+      cpu: cpus[Math.floor(Math.random() * cpus.length)],
+      ram: rams[Math.floor(Math.random() * rams.length)],
+      rom: roms[Math.floor(Math.random() * roms.length)],
+      storageDevice: storageDevices[Math.floor(Math.random() * storageDevices.length)],
+      ohosVersion: ohosVersions[Math.floor(Math.random() * ohosVersions.length)],
+      internalVersion: Math.floor(Math.random() * 10000).toString(),
+      batteryLevel: Math.floor(Math.random() * 101),
+      remark: Math.random() > 0.7 ? `测试设备 ${i + 1}` : null,
+    };
+
+    devices.push(device);
+
+    // 批量插入
+    if (devices.length >= batchSize) {
+      await prisma.device.createMany({
+        data: devices,
+        skipDuplicates: true,
+      });
+      console.log(`已插入 ${devices.length} 条设备数据，总计 ${i + 1} 条`);
+      devices.length = 0;
+    }
+  }
+
+  // 插入剩余数据
+  if (devices.length > 0) {
+    await prisma.device.createMany({
+      data: devices,
+      skipDuplicates: true,
+    });
+    console.log(`已插入最后 ${devices.length} 条设备数据`);
+  }
+
+  console.log(`✓ 已生成 ${deviceCount} 条设备数据`);
+
+  // 统计信息
+  const totalDevices = await prisma.device.count();
+  console.log(`数据库中当前共有 ${totalDevices} 条设备数据`);
+
+  const statusStats = await prisma.device.groupBy({
+    by: ['status'],
+    _count: true,
+  });
+  console.log('\n按状态统计:');
+  statusStats.forEach((stat) => {
+    console.log(`${stat.status}: ${stat._count} 条`);
+  });
 }
 
 main()

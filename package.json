@@ -44,6 +44,7 @@
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.0.1",
     "@uiw/react-md-editor": "^4.0.11",
+    "@types/multer": "^2.1.0",
     "antd": "^6.3.0",
     "axios": "^1.13.6",
     "bcryptjs": "^3.0.3",
@@ -64,7 +65,9 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "uuid": "^13.0.0",
-    "yaml": "^2.8.2"
+    "yaml": "^2.8.2",
+    "exceljs": "^4.4.0",
+    "multer": "^2.1.1"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
