@@ -412,20 +412,23 @@
 
 .layout-content {
   padding: 24px;
-  transition: all 0.5s ease-out;
   height: calc(100vh - 64px);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .content-wrapper {
   padding: 24px;
   border-radius: 16px;
-  backdrop-filter: blur(20px);
   border: 1px solid;
-  transition: all 0.5s ease-out;
-  height: 100%;
-  overflow: hidden;
-  animation: fadeIn 0.5s ease-out;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: visible;
 }
 
 .light .content-wrapper {

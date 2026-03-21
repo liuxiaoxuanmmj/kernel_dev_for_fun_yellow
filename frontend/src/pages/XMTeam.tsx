@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Radio, Upload, Alert } from 'antd'
 import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, FilterOutlined, UserOutlined, CheckCircleOutlined, CloseCircleOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import { xmteamService } from '../services/xmteam.service'
@@ -24,6 +24,7 @@ function XMTeamPage() {
     total: 0
   })
   const [darkMode, setDarkMode] = useState(false)
+  const darkModeRef = useRef(false)
   const [importResult, setImportResult] = useState<XMTeamImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
 
@@ -35,30 +36,28 @@ function XMTeamPage() {
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
     if (savedMode) {
-      setDarkMode(savedMode === 'true')
+      const mode = savedMode === 'true'
+      setDarkMode(mode)
+      darkModeRef.current = mode
     }
 
     const handleStorageChange = () => {
       const mode = localStorage.getItem('loginDarkMode')
       if (mode) {
-        setDarkMode(mode === 'true')
+        const newMode = mode === 'true'
+        if (newMode !== darkModeRef.current) {
+          darkModeRef.current = newMode
+          setDarkMode(newMode)
+        }
       }
     }
 
     window.addEventListener('storage', handleStorageChange)
 
-    const interval = setInterval(() => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode && (mode === 'true') !== darkMode) {
-        setDarkMode(mode === 'true')
-      }
-    }, 500)
-
     return () => {
       window.removeEventListener('storage', handleStorageChange)
-      clearInterval(interval)
     }
-  }, [darkMode])
+  }, [])
 
   const fetchTeams = async () => {
     try {

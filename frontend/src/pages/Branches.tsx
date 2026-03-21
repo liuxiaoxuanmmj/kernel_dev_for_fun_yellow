@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge } from 'antd'
 import { PlusOutlined, EditOutlined, DeleteOutlined, BranchesOutlined, LinkOutlined, SearchOutlined, ReloadOutlined, ExportOutlined, FilterOutlined, CheckCircleOutlined, PauseCircleOutlined, ThunderboltOutlined, InboxOutlined } from '@ant-design/icons'
 import { branchesService } from '../services/branches.service'
@@ -20,6 +20,7 @@ function BranchesPage() {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [form] = Form.useForm()
   const [darkMode, setDarkMode] = useState(false)
+  const darkModeRef = useRef(false)
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ACTIVE')
 
   useEffect(() => {
@@ -30,30 +31,28 @@ function BranchesPage() {
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
     if (savedMode) {
-      setDarkMode(savedMode === 'true')
+      const mode = savedMode === 'true'
+      setDarkMode(mode)
+      darkModeRef.current = mode
     }
 
     const handleStorageChange = () => {
       const mode = localStorage.getItem('loginDarkMode')
       if (mode) {
-        setDarkMode(mode === 'true')
+        const newMode = mode === 'true'
+        if (newMode !== darkModeRef.current) {
+          darkModeRef.current = newMode
+          setDarkMode(newMode)
+        }
       }
     }
 
     window.addEventListener('storage', handleStorageChange)
     
-    const interval = setInterval(() => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode && (mode === 'true') !== darkMode) {
-        setDarkMode(mode === 'true')
-      }
-    }, 500)
-
     return () => {
       window.removeEventListener('storage', handleStorageChange)
-      clearInterval(interval)
     }
-  }, [darkMode])
+  }, [])
 
   const fetchBranches = async () => {
     try {

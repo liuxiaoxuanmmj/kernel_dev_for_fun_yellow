@@ -19,10 +19,19 @@
   box-sizing: border-box;
 }
 
+/* 全局禁用所有动画和过渡效果 */
+*,
+*::before,
+*::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  transition-property: none !important;
+}
+
 body {
   margin: 0;
-  display: flex;
-  place-items: center;
   min-width: 320px;
   min-height: 100vh;
 }
@@ -36,4 +45,90 @@ body {
   #root {
     padding: 1rem;
   }
+}
+
+/* Ant Design 弹出层全局样式 - 确保远程访问正常 */
+
+/* 提升所有弹出层的 z-index */
+.ant-select-dropdown,
+.ant-dropdown,
+.ant-dropdown-menu,
+.ant-picker-dropdown,
+.ant-picker-panel-container,
+.ant-modal-wrap,
+.ant-modal-mask,
+.ant-tooltip,
+.ant-popover,
+.ant-cascader-dropdown,
+.ant-tree-select-dropdown,
+.ant-auto-complete-dropdown {
+  z-index: 99999 !important;
+}
+
+/* 确保弹出层使用 fixed 定位 */
+.ant-select-dropdown,
+.ant-dropdown,
+.ant-dropdown-menu,
+.ant-picker-dropdown,
+.ant-picker-panel-container,
+.ant-cascader-dropdown,
+.ant-tree-select-dropdown,
+.ant-auto-complete-dropdown {
+  position: fixed !important;
+}
+
+/* 确保弹出层内容不被裁剪 */
+.ant-select-dropdown,
+.ant-dropdown-menu,
+.ant-picker-dropdown,
+.ant-picker-panel-container,
+.ant-cascader-dropdown,
+.ant-tree-select-dropdown,
+.ant-auto-complete-dropdown {
+  overflow: visible !important;
+}
+
+/* 确保弹出层内部滚动正常 */
+.ant-select-dropdown .rc-virtual-list-holder,
+.ant-dropdown-menu,
+.ant-picker-panel-container .ant-picker-panel {
+  overflow: auto !important;
+}
+
+/* 修复 Modal 内的弹出层 */
+.ant-modal-wrap .ant-select-dropdown,
+.ant-modal-wrap .ant-dropdown,
+.ant-modal-wrap .ant-picker-dropdown,
+.ant-modal-wrap .ant-cascader-dropdown {
+  z-index: 100000 !important;
+}
+
+/* 确保 body 不会限制弹出层 */
+body {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* 修复 transform 创建的层叠上下文问题 */
+.ant-select,
+.ant-picker,
+.ant-cascader,
+.ant-tree-select {
+  position: relative;
+}
+
+/* 确保 Select 下拉选项可见 */
+.ant-select-item-option-content {
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* 修复远程桌面渲染问题 */
+.ant-select-dropdown,
+.ant-dropdown-menu,
+.ant-picker-dropdown {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
 }

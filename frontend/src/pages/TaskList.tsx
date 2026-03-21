@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Table, Tag, Select, Badge, Input, message } from 'antd'
 import { ReloadOutlined, EyeOutlined, SearchOutlined, FilterOutlined, UnorderedListOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
@@ -19,34 +19,33 @@ const TaskListPage = () => {
     total: 0
   })
   const [darkMode, setDarkMode] = useState(false)
+  const darkModeRef = useRef(false)
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
     if (savedMode) {
-      setDarkMode(savedMode === 'true')
+      const mode = savedMode === 'true'
+      setDarkMode(mode)
+      darkModeRef.current = mode
     }
 
     const handleStorageChange = () => {
       const mode = localStorage.getItem('loginDarkMode')
       if (mode) {
-        setDarkMode(mode === 'true')
+        const newMode = mode === 'true'
+        if (newMode !== darkModeRef.current) {
+          darkModeRef.current = newMode
+          setDarkMode(newMode)
+        }
       }
     }
 
     window.addEventListener('storage', handleStorageChange)
     
-    const interval = setInterval(() => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode && (mode === 'true') !== darkMode) {
-        setDarkMode(mode === 'true')
-      }
-    }, 500)
-
     return () => {
       window.removeEventListener('storage', handleStorageChange)
-      clearInterval(interval)
     }
-  }, [darkMode])
+  }, [])
 
   const fetchTasks = async (page: number = 1, pageSize: number = 10) => {
     setLoading(true)

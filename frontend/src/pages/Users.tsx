@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag } from 'antd'
 import { PlusOutlined, EditOutlined, SearchOutlined, TeamOutlined, DownloadOutlined } from '@ant-design/icons'
 import { usersService } from '../services/users.service'
@@ -19,6 +19,7 @@ function UsersPage() {
     role: ''
   })
   const [darkMode, setDarkMode] = useState(false)
+  const darkModeRef = useRef(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [batchRoleModalVisible, setBatchRoleModalVisible] = useState(false)
   const [batchRoleForm] = Form.useForm()
@@ -34,30 +35,28 @@ function UsersPage() {
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
     if (savedMode) {
-      setDarkMode(savedMode === 'true')
+      const mode = savedMode === 'true'
+      setDarkMode(mode)
+      darkModeRef.current = mode
     }
 
     const handleStorageChange = () => {
       const mode = localStorage.getItem('loginDarkMode')
       if (mode) {
-        setDarkMode(mode === 'true')
+        const newMode = mode === 'true'
+        if (newMode !== darkModeRef.current) {
+          darkModeRef.current = newMode
+          setDarkMode(newMode)
+        }
       }
     }
 
     window.addEventListener('storage', handleStorageChange)
     
-    const interval = setInterval(() => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode && (mode === 'true') !== darkMode) {
-        setDarkMode(mode === 'true')
-      }
-    }, 500)
-
     return () => {
       window.removeEventListener('storage', handleStorageChange)
-      clearInterval(interval)
     }
-  }, [darkMode])
+  }, [])
 
   useEffect(() => {
     let filtered = users
@@ -417,7 +416,7 @@ function UsersPage() {
             rowKey="id"
             loading={false}
             rowSelection={rowSelection}
-            scroll={{ y: 'calc(100vh - 380px)' }}
+            scroll={{ x: 800, y: 'calc(100vh - 380px)' }}
             pagination={{
               ...pagination,
               showSizeChanger: true,

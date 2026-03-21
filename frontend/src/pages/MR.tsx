@@ -288,6 +288,7 @@ function MRPage() {
   const [impactFactors, setImpactFactors] = useState<string[]>([])
   const [otherMrUrls, setOtherMrUrls] = useState<OtherMrUrlItem[]>([])
   const [darkMode, setDarkMode] = useState(false)
+  const darkModeRef = useRef(false)
   const isFirstRender = useRef(true)
   const pendingPageReset = useRef(false)
 
@@ -337,30 +338,28 @@ function MRPage() {
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
     if (savedMode) {
-      setDarkMode(savedMode === 'true')
+      const mode = savedMode === 'true'
+      setDarkMode(mode)
+      darkModeRef.current = mode
     }
 
     const handleStorageChange = () => {
       const mode = localStorage.getItem('loginDarkMode')
       if (mode) {
-        setDarkMode(mode === 'true')
+        const newMode = mode === 'true'
+        if (newMode !== darkModeRef.current) {
+          darkModeRef.current = newMode
+          setDarkMode(newMode)
+        }
       }
     }
 
     window.addEventListener('storage', handleStorageChange)
     
-    const interval = setInterval(() => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode && (mode === 'true') !== darkMode) {
-        setDarkMode(mode === 'true')
-      }
-    }, 500)
-
     return () => {
       window.removeEventListener('storage', handleStorageChange)
-      clearInterval(interval)
     }
-  }, [darkMode])
+  }, [])
 
   const fetchMRs = async (page = currentPage, size = pageSize) => {
     try {
@@ -899,7 +898,7 @@ function MRPage() {
               showTotal: (total) => `共 ${total} 条`,
               onChange: handlePaginationChange,
             }}
-            scroll={{ x: 1760, y: 480 }}
+            scroll={{ x: 1640, y: 480 }}
             tableLayout="fixed"
           />
         )}

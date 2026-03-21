@@ -354,7 +354,6 @@ function MainLayout() {
                 cursor: 'pointer',
                 fontSize: '12px',
                 fontWeight: '500',
-                transition: 'color 0.3s ease-out',
                 color: darkMode ? '#a78bfa' : '#667eea'
               }}
             >
