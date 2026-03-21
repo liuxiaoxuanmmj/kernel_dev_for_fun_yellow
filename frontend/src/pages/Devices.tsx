@@ -101,8 +101,8 @@ function DevicesPage() {
       queryParams.append('page', page.toString());
       queryParams.append('pageSize', pageSize.toString());
 
-      const apiUrl = import.meta.env.VITE_API_URL_DEV?.replace(/\/api$/, '');
-      const fullUrl = `${apiUrl}/api/devices?${queryParams.toString()}`;
+      const apiUrl = import.meta.env.VITE_API_URL_PROD || 'http://localhost:3000/api';
+      const fullUrl = `${apiUrl}/devices?${queryParams.toString()}`;
       console.log('Fetching devices from:', fullUrl);
       const response = await fetch(fullUrl, {
         credentials: 'include',
@@ -177,8 +177,8 @@ function DevicesPage() {
         if (value) queryParams.append(key, value as string);
       });
 
-      const apiUrl = import.meta.env.VITE_API_URL_DEV?.replace(/\/api$/, '');
-      const response = await fetch(`${apiUrl}/api/devices/export/excel?${queryParams.toString()}`, {
+      const apiUrl = import.meta.env.VITE_API_URL_PROD || 'http://localhost:3000/api';
+      const response = await fetch(`${apiUrl}/devices/export/excel?${queryParams.toString()}`, {
         credentials: 'include',
       });
 
@@ -213,8 +213,8 @@ function DevicesPage() {
       const formData = new FormData();
       formData.append('file', file);
 
-      const apiUrl = import.meta.env.VITE_API_URL_DEV?.replace(/\/api$/, '');
-      const response = await fetch(`${apiUrl}/api/devices/import/excel`, {
+      const apiUrl = import.meta.env.VITE_API_URL_PROD || 'http://localhost:3000/api';
+      const response = await fetch(`${apiUrl}/devices/import/excel`, {
         method: 'POST',
         credentials: 'include',
         body: formData,
@@ -251,8 +251,8 @@ function DevicesPage() {
   // 保存备注
   const saveRemark = async (deviceId: string) => {
     try {
-      const apiUrl = import.meta.env.VITE_API_URL_DEV?.replace(/\/api$/, '');
-      const response = await fetch(`${apiUrl}/api/devices/${deviceId}`, {
+      const apiUrl = import.meta.env.VITE_API_URL_PROD || 'http://localhost:3000/api';
+      const response = await fetch(`${apiUrl}/devices/${deviceId}`, {
         method: 'PATCH',
         credentials: 'include',
         headers: {
