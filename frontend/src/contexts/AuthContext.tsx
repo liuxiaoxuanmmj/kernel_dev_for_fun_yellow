@@ -1,6 +1,17 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react'
 import api from '../services/api'
 
+interface UserGroup {
+  id: number
+  name: string
+  role?: string
+}
+
+interface XMTeam {
+  id: number
+  name: string
+}
+
 interface User {
   id: string
   username: string
@@ -10,6 +21,8 @@ interface User {
   avatar?: string
   department?: string
   employeeNumber?: string
+  groups?: UserGroup[]
+  xmTeams?: XMTeam[]
 }
 
 interface AuthContextType {

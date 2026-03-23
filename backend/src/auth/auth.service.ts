@@ -93,11 +93,40 @@ export class AuthService {
     // 从数据库获取完整的用户信息，使用email作为主键查找
     const fullUser = await this.prisma.user.findUnique({
       where: { email: user.userId },
+      include: {
+        groupsAsPL: {
+          where: { active: true },
+          select: { id: true, name: true },
+        },
+        groupsAsSE: {
+          where: { active: true },
+          select: { id: true, name: true },
+        },
+        groupsAsMember: {
+          where: { active: true },
+          select: { id: true, name: true },
+        },
+        xmTeams: {
+          where: { active: true },
+          select: { id: true, name: true },
+        },
+      },
     });
 
     if (!fullUser) {
       throw new UnauthorizedException('用户不存在');
     }
+
+    // 合并所有责任组（去重）
+    const allGroups = [
+      ...fullUser.groupsAsPL.map((g) => ({ ...g, role: 'PL' })),
+      ...fullUser.groupsAsSE.map((g) => ({ ...g, role: 'SE' })),
+      ...fullUser.groupsAsMember.map((g) => ({ ...g, role: 'MEMBER' })),
+    ];
+    // 根据id去重
+    const uniqueGroups = Array.from(
+      new Map(allGroups.map((g) => [g.id, g])).values(),
+    );
 
     return {
       id: fullUser.id,
@@ -106,6 +135,8 @@ export class AuthService {
       role: fullUser.role,
       displayName: fullUser.displayName,
       department: fullUser.department,
+      groups: uniqueGroups,
+      xmTeams: fullUser.xmTeams,
     };
   }
 

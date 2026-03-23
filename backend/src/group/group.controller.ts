@@ -34,18 +34,20 @@ export class GroupController {
   }
 
   @Get()
-  findAll(@Query() query: QueryGroupDto) {
-    const processedQuery = {
-      ...query,
-      page: query.page ? Number(query.page) : 1,
-      pageSize: query.pageSize ? Number(query.pageSize) : 10,
+  findAll(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('active') active?: string,
+    @Query('xmteamId') xmteamId?: string,
+  ) {
+    const processedQuery: QueryGroupDto = {
+      page: page ? Number(page) : 1,
+      pageSize: pageSize ? Number(pageSize) : 10,
       active:
-        query.active !== undefined
-          ? typeof query.active === 'boolean'
-            ? query.active
-            : query.active === 'true'
+        active !== undefined
+          ? active === 'true'
           : undefined,
-      xmteamId: query.xmteamId ? Number(query.xmteamId) : undefined,
+      xmteamId: xmteamId ? Number(xmteamId) : undefined,
     };
     return this.groupService.findAll(processedQuery);
   }
@@ -61,11 +63,17 @@ export class GroupController {
   }
 
   @Get('search-users')
-  searchUsers(@Query() query: SearchUsersDto) {
-    const processedQuery = {
-      ...query,
-      page: query.page ? Number(query.page) : 1,
-      pageSize: query.pageSize ? Number(query.pageSize) : 10,
+  searchUsers(
+    @Query('keyword') keyword?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('excludeGroupId') excludeGroupId?: string,
+  ) {
+    const processedQuery: SearchUsersDto = {
+      keyword,
+      page: page ? Number(page) : 1,
+      pageSize: pageSize ? Number(pageSize) : 10,
+      excludeGroupId,
     };
     return this.groupService.searchAvailableUsers(processedQuery);
   }

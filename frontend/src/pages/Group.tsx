@@ -193,8 +193,13 @@ function GroupPage() {
   const handleSearchUsers = async (keyword: string, page: number = 1) => {
     try {
       setSearchLoading(true)
-      // 即使keyword为空也调用API，后端会返回所有用户
-      const response = await groupService.searchUsers(keyword || '', page, searchPagination.pageSize)
+      // 调用API搜索用户，传入当前组ID以排除已在组中的成员
+      const response = await groupService.searchUsers(
+        keyword || '', 
+        page, 
+        searchPagination.pageSize,
+        managingGroup?.id
+      )
       setSearchResults(response.data)
       setSearchPagination(prev => ({
         ...prev,

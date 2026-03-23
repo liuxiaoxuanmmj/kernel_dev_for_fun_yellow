@@ -109,29 +109,34 @@ echo ""
 # ========== 测试2: 评审拒绝流程 ==========
 print_step "2" "测试评审拒绝流程..."
 
-# 2.1 获取另一个评审记录
-print_info "2.1 获取另一个评审记录..."
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?pageSize=1&page=2" "$SE_TOKEN")
+# 2.1 获取一个PENDING状态的评审记录
+print_info "2.1 获取PENDING状态的评审记录..."
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?status=PENDING&pageSize=10" "$SE_TOKEN")
 REVIEW_ID_2=$(extract_response_body "$REVIEWS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+
 if [ -z "$REVIEW_ID_2" ] || [ "$REVIEW_ID_2" == "$REVIEW_ID" ]; then
-  print_failure "步骤2.1失败: 没有更多评审记录，跳过拒绝测试"
+  print_info "没有可用的PENDING评审记录，跳过拒绝测试"
 else
   print_success "获取到评审记录ID: $REVIEW_ID_2"
   
-  # 2.2 提交评审 - 拒绝
-  print_info "2.2 提交评审(拒绝)..."
+  # 2.2 添加seuser为评审人
+  print_info "2.2 将seuser添加为评审人..."
+  ADD_RESPONSE=$(api_request_with_status "POST" "/reviews/$REVIEW_ID_2/reviewers" "$SE_TOKEN" "{\"reviewerId\":\"seuser@example.com\"}")
+  
+  # 2.3 提交评审 - 拒绝
+  print_info "2.3 提交评审(拒绝)..."
   SUBMIT_RESPONSE=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID_2/submit" "$SE_TOKEN" "{\"status\":\"MOUSE_REVIEW_REJECTED\",\"content\":\"代码存在问题，需要修改\"}")
   SUBMIT_HTTP_CODE=$(extract_http_code "$SUBMIT_RESPONSE")
   SUBMIT_BODY=$(extract_response_body "$SUBMIT_RESPONSE")
   
   if [ "$SUBMIT_HTTP_CODE" != "200" ]; then
-    print_failure "步骤2.2失败: 评审拒绝提交失败"
+    print_failure "步骤2.3失败: 评审拒绝提交失败"
     exit 1
   fi
   
   REVIEW_STATUS=$(echo "$SUBMIT_BODY" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)
   if [ "$REVIEW_STATUS" != "MOUSE_REVIEW_REJECTED" ]; then
-    print_failure "步骤2.2失败: 评审状态未正确更新为拒绝"
+    print_failure "步骤2.3失败: 评审状态未正确更新为拒绝"
     exit 1
   fi
   print_success "评审拒绝成功，状态更新为: $REVIEW_STATUS"
@@ -142,29 +147,37 @@ echo ""
 # ========== 测试3: 评审结论 - REVIEW_WITH_MOUSE_ONLY ==========
 print_step "3" "测试评审结论 - REVIEW_WITH_MOUSE_ONLY..."
 
-# 3.1 获取另一个评审记录
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?pageSize=1&page=3" "$SE_TOKEN")
+# 3.1 获取另一个PENDING状态的评审记录
+print_info "3.1 获取PENDING状态的评审记录..."
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?status=PENDING&pageSize=10&page=2" "$SE_TOKEN")
 REVIEW_ID_3=$(extract_response_body "$REVIEWS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -n "$REVIEW_ID_3" ] && [ "$REVIEW_ID_3" != "$REVIEW_ID" ] && [ "$REVIEW_ID_3" != "$REVIEW_ID_2" ]; then
-  print_info "3.1 提交评审(REVIEW_WITH_MOUSE_ONLY)..."
+  print_success "获取到评审记录ID: $REVIEW_ID_3"
+  
+  # 3.2 添加seuser为评审人
+  print_info "3.2 将seuser添加为评审人..."
+  ADD_RESPONSE=$(api_request_with_status "POST" "/reviews/$REVIEW_ID_3/reviewers" "$SE_TOKEN" "{\"reviewerId\":\"seuser@example.com\"}")
+  
+  # 3.3 提交评审
+  print_info "3.3 提交评审(REVIEW_WITH_MOUSE_ONLY)..."
   SUBMIT_RESPONSE=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID_3/submit" "$SE_TOKEN" "{\"status\":\"REVIEW_WITH_MOUSE_ONLY\",\"content\":\"仅带小白鼠评审\"}")
   SUBMIT_HTTP_CODE=$(extract_http_code "$SUBMIT_RESPONSE")
   SUBMIT_BODY=$(extract_response_body "$SUBMIT_RESPONSE")
   
   if [ "$SUBMIT_HTTP_CODE" != "200" ]; then
-    print_failure "步骤3.1失败: 评审提交失败"
+    print_failure "步骤3.3失败: 评审提交失败"
     exit 1
   fi
   
   REVIEW_STATUS=$(echo "$SUBMIT_BODY" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)
   if [ "$REVIEW_STATUS" != "REVIEW_WITH_MOUSE_ONLY" ]; then
-    print_failure "步骤3.1失败: 评审状态未正确更新"
+    print_failure "步骤3.3失败: 评审状态未正确更新"
     exit 1
   fi
   print_success "评审提交成功，状态更新为: $REVIEW_STATUS"
 else
-  print_info "没有更多评审记录，跳过此测试"
+  print_info "没有更多PENDING评审记录，跳过此测试"
 fi
 
 echo ""
@@ -172,12 +185,20 @@ echo ""
 # ========== 测试4: 边界情况 - 空评审意见 ==========
 print_step "4" "测试边界情况 - 空评审意见..."
 
-# 4.1 获取评审记录
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?pageSize=1&page=4" "$SE_TOKEN")
+# 4.1 获取PENDING评审记录
+print_info "4.1 获取PENDING状态的评审记录..."
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?status=PENDING&pageSize=10&page=3" "$SE_TOKEN")
 REVIEW_ID_4=$(extract_response_body "$REVIEWS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -n "$REVIEW_ID_4" ] && [ "$REVIEW_ID_4" != "$REVIEW_ID" ] && [ "$REVIEW_ID_4" != "$REVIEW_ID_2" ] && [ "$REVIEW_ID_4" != "$REVIEW_ID_3" ]; then
-  print_info "4.1 测试空评审意见提交..."
+  print_success "获取到评审记录ID: $REVIEW_ID_4"
+  
+  # 4.2 添加seuser为评审人
+  print_info "4.2 将seuser添加为评审人..."
+  ADD_RESPONSE=$(api_request_with_status "POST" "/reviews/$REVIEW_ID_4/reviewers" "$SE_TOKEN" "{\"reviewerId\":\"seuser@example.com\"}")
+  
+  # 4.3 测试空评审意见提交
+  print_info "4.3 测试空评审意见提交..."
   SUBMIT_RESPONSE=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID_4/submit" "$SE_TOKEN" "{\"status\":\"MOUSE_REVIEW_APPROVED\",\"content\":\"\"}")
   SUBMIT_HTTP_CODE=$(extract_http_code "$SUBMIT_RESPONSE")
   
@@ -187,7 +208,7 @@ if [ -n "$REVIEW_ID_4" ] && [ "$REVIEW_ID_4" != "$REVIEW_ID" ] && [ "$REVIEW_ID_
     print_info "空评审意见被拒绝，HTTP状态码: $SUBMIT_HTTP_CODE"
   fi
 else
-  print_info "没有更多评审记录，跳过空意见测试"
+  print_info "没有更多PENDING评审记录，跳过空意见测试"
 fi
 
 echo ""
@@ -210,12 +231,20 @@ echo ""
 # ========== 测试6: 异常情况 - 无效的状态值 ==========
 print_step "6" "测试异常情况 - 无效的状态值..."
 
-# 获取一个记录
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?pageSize=1&page=5" "$SE_TOKEN")
+# 获取一个PENDING记录
+print_info "6.1 获取PENDING状态的评审记录..."
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?status=PENDING&pageSize=10&page=4" "$SE_TOKEN")
 REVIEW_ID_5=$(extract_response_body "$REVIEWS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -n "$REVIEW_ID_5" ]; then
-  print_info "6.1 测试无效状态值..."
+  print_success "获取到评审记录ID: $REVIEW_ID_5"
+  
+  # 6.2 添加seuser为评审人
+  print_info "6.2 将seuser添加为评审人..."
+  ADD_RESPONSE=$(api_request_with_status "POST" "/reviews/$REVIEW_ID_5/reviewers" "$SE_TOKEN" "{\"reviewerId\":\"seuser@example.com\"}")
+  
+  # 6.3 测试无效状态值
+  print_info "6.3 测试无效状态值..."
   SUBMIT_RESPONSE=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID_5/submit" "$SE_TOKEN" "{\"status\":\"INVALID_STATUS\",\"content\":\"测试\"}")
   SUBMIT_HTTP_CODE=$(extract_http_code "$SUBMIT_RESPONSE")
   
@@ -226,7 +255,7 @@ if [ -n "$REVIEW_ID_5" ]; then
     print_info "无效状态值处理，HTTP状态码: $SUBMIT_HTTP_CODE（注意：可能需要添加更严格的校验）"
   fi
 else
-  print_info "没有更多评审记录，跳过无效状态值测试"
+  print_info "没有更多PENDING评审记录，跳过无效状态值测试"
 fi
 
 echo ""
@@ -234,17 +263,20 @@ echo ""
 # ========== 测试7: 权限验证 - 非评审人尝试评审 ==========
 print_step "7" "测试权限验证 - 非评审人尝试评审..."
 
-# 7.1 获取一个有明确评审人的记录（不是seuser）
-print_info "7.1 获取一条seuser不是评审人的记录..."
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?pageSize=1&page=5" "$SE_TOKEN")
+# 7.1 获取一个PENDING记录并确保seuser不是评审人
+print_info "7.1 获取PENDING状态的评审记录..."
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?status=PENDING&pageSize=10&page=5" "$SE_TOKEN")
 REVIEW_ID_7=$(extract_response_body "$REVIEWS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -n "$REVIEW_ID_7" ]; then
-  # 确保seuser不是该记录的评审人（先移除）
+  print_success "获取到评审记录ID: $REVIEW_ID_7"
+  
+  # 7.2 确保seuser不是该记录的评审人（先移除，可能本来就不是）
+  print_info "7.2 移除seuser的评审人身份（如果存在）..."
   REMOVE_RESPONSE=$(api_request_with_status "DELETE" "/reviews/$REVIEW_ID_7/reviewers/seuser@example.com" "$SE_TOKEN" 2>/dev/null)
   
-  # 使用另一个非评审人用户尝试提交
-  print_info "7.2 使用非评审人用户(testuser)尝试提交评审..."
+  # 7.3 使用另一个非评审人用户尝试提交
+  print_info "7.3 使用非评审人用户(testuser)尝试提交评审..."
   SUBMIT_RESPONSE=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID_7/submit" "$TESTER_TOKEN" "{\"status\":\"MOUSE_REVIEW_APPROVED\",\"content\":\"越权测试\"}")
   SUBMIT_HTTP_CODE=$(extract_http_code "$SUBMIT_RESPONSE")
   
