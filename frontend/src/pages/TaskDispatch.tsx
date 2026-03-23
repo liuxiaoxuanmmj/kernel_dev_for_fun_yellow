@@ -1,10 +1,10 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message, Form, Select, InputNumber } from 'antd'
 import type { TreeDataNode } from 'antd'
 import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined, PlusOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import devicesService, { LocalDevice, RemoteDevice } from '../services/devices.service'
-import testCasesService from '../services/testCases.service'
+import testCasesService, { SelectionScope } from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
 import './TaskDispatch.css'
 
@@ -25,7 +25,7 @@ const TaskDispatchPage = () => {
   const [prefixesByType, setPrefixesByType] = useState<Record<string, any[]>>({})
   const [casesBySuite, setCasesBySuite] = useState<Record<string, any[]>>({})
   const [expandedKeys, setExpandedKeys] = useState<string[]>([])
-  const [selectedTestCases, setSelectedTestCases] = useState<any[]>([])
+  const [selectedScopes, setSelectedScopes] = useState<SelectionScope[]>([])
   const [modalVisible, setModalVisible] = useState<boolean>(false)
   const [selectedTestCaseType, setSelectedTestCaseType] = useState<string>('')
   const [treeLoading, setTreeLoading] = useState<boolean>(false)
@@ -46,6 +46,9 @@ const TaskDispatchPage = () => {
 
   const [darkMode, setDarkMode] = useState(false)
   const [syncingCIDA, setSyncingCIDA] = useState<boolean>(false)
+  const [refreshing, setRefreshing] = useState<boolean>(false)
+  const refreshAbortControllerRef = useRef<AbortController | null>(null)
+  const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const syncFromCIDA = async () => {
     setSyncingCIDA(true)
@@ -104,13 +107,36 @@ const TaskDispatchPage = () => {
   }, [darkMode])
 
   const fetchDevices = async () => {
+    if (refreshing) {
+      return
+    }
+
+    setRefreshing(true)
     setLoading(true)
     setError(null)
+
+    const timeoutMs = 30000
+    refreshAbortControllerRef.current = new AbortController()
+
+    refreshTimeoutRef.current = setTimeout(() => {
+      if (refreshAbortControllerRef.current) {
+        refreshAbortControllerRef.current.abort()
+      }
+      message.warning('请求超时，请稍后重试')
+      setRefreshing(false)
+      setLoading(false)
+    }, timeoutMs)
+
     try {
       const [localData, remoteData] = await Promise.all([
         devicesService.getLocalDevices(),
         devicesService.getRemoteDevices()
       ])
+
+      if (refreshAbortControllerRef.current?.signal.aborted) {
+        return
+      }
+
       setLocalDevices(localData)
       setRemoteDevices(remoteData)
 
@@ -124,10 +150,22 @@ const TaskDispatchPage = () => {
       }, {} as Record<string, RemoteDevice[]>)
       setGroupedDevices(grouped)
     } catch (err) {
+      if (refreshAbortControllerRef.current?.signal.aborted) {
+        return
+      }
       setError('获取设备列表失败，请重试')
       console.error('Error fetching devices:', err)
+      message.error('获取设备列表失败，请检查网络连接')
     } finally {
-      setLoading(false)
+      if (!refreshAbortControllerRef.current?.signal.aborted) {
+        if (refreshTimeoutRef.current) {
+          clearTimeout(refreshTimeoutRef.current)
+          refreshTimeoutRef.current = null
+        }
+        setRefreshing(false)
+        setLoading(false)
+      }
+      refreshAbortControllerRef.current = null
     }
   }
 
@@ -169,26 +207,30 @@ const TaskDispatchPage = () => {
         ...prev,
         [`${type}-${prefixName}`]: suitesWithoutCases
       }))
+      return suitesWithoutCases
     } catch (err) {
       console.error('Error fetching suites for prefix:', err)
+      return []
     }
   }
 
   const fetchCasesForSuite = async (type: string, prefixName: string, suiteName: string) => {
     try {
-      const suites = await fetchTestcaseSuites(prefixName)
-      const suite = suites.find((s: any) => s.name === suiteName)
-      const cases = suite?.cases || []
+      const response = await testCasesService.getCasesBySuite(suiteName)
+      const cases = response.cases || []
+      const formattedCases = cases.map((c: any) => ({
+        ...c,
+        prefix: prefixName,
+        suiteName: suiteName
+      }))
       setCasesBySuite(prev => ({
         ...prev,
-        [`${type}-${prefixName}-${suiteName}`]: cases.map((c: any) => ({
-          ...c,
-          prefix: prefixName,
-          suiteName: suiteName
-        }))
+        [`${type}-${prefixName}-${suiteName}`]: formattedCases
       }))
+      return formattedCases
     } catch (err) {
       console.error('Error fetching cases for suite:', err)
+      return []
     }
   }
 
@@ -207,31 +249,142 @@ const TaskDispatchPage = () => {
   useEffect(() => {
     fetchDevices()
     fetchTasks()
+
+    return () => {
+      if (refreshTimeoutRef.current) {
+        clearTimeout(refreshTimeoutRef.current)
+      }
+      if (refreshAbortControllerRef.current) {
+        refreshAbortControllerRef.current.abort()
+      }
+    }
   }, [])
+
+  const memoizedCheckedKeys = useMemo(() => {
+    const checkedKeys: string[] = []
+    const halfCheckedKeys: string[] = []
+    
+    const selectedPrefixes = new Set(selectedScopes.filter(s => s.type === 'prefix').map(s => s.prefix))
+    const selectedSuites = new Set(selectedScopes.filter(s => s.type === 'suite').map(s => `${s.prefix}::${s.suite}`))
+    const selectedCases = new Set(selectedScopes.filter(s => s.type === 'case').map(s => s.caseId))
+    
+    const prefixes = prefixesByType[selectedTestCaseType] || []
+    
+    prefixes.forEach((prefix: any) => {
+      const prefixKey = `prefix::${prefix.name}`
+      const suites = suitesByPrefix[`${selectedTestCaseType}-${prefix.name}`] || []
+      
+      if (selectedPrefixes.has(prefix.name)) {
+        checkedKeys.push(prefixKey)
+        suites.forEach((suite: any) => {
+          checkedKeys.push(`suite::${prefix.name}::${suite.name}`)
+          const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`] || []
+          cases.forEach((testCase: any) => {
+            checkedKeys.push(`case-${testCase.test_case_id || testCase.id}`)
+          })
+        })
+      } else {
+        let hasSelectedSuite = false
+        let hasUnselectedSuite = false
+        
+        suites.forEach((suite: any) => {
+          const suiteKey = `suite::${prefix.name}::${suite.name}`
+          const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`] || []
+          
+          if (selectedSuites.has(`${prefix.name}::${suite.name}`)) {
+            hasSelectedSuite = true
+            checkedKeys.push(suiteKey)
+            cases.forEach((testCase: any) => {
+              checkedKeys.push(`case-${testCase.test_case_id || testCase.id}`)
+            })
+          } else {
+            let hasSelectedCase = false
+            let hasUnselectedCase = false
+            
+            cases.forEach((testCase: any) => {
+              const caseKey = `${testCase.test_case_id || testCase.id}`
+              if (selectedCases.has(caseKey)) {
+                hasSelectedCase = true
+                checkedKeys.push(`case-${caseKey}`)
+              } else {
+                hasUnselectedCase = true
+              }
+            })
+            
+            if (hasSelectedCase && hasUnselectedCase) {
+              halfCheckedKeys.push(suiteKey)
+            }
+            
+            if (hasSelectedCase) {
+              hasSelectedSuite = true
+            }
+            if (hasUnselectedCase || cases.length === 0) {
+              hasUnselectedSuite = true
+            }
+          }
+        })
+        
+        if (hasSelectedSuite && hasUnselectedSuite) {
+          halfCheckedKeys.push(prefixKey)
+        }
+      }
+    })
+    
+    return {
+      checked: checkedKeys,
+      halfChecked: halfCheckedKeys
+    }
+  }, [selectedScopes, prefixesByType, selectedTestCaseType, suitesByPrefix, casesBySuite])
+
+  const memoizedTreeData = useMemo(() => {
+    if (treeLoading) {
+      return [{ title: '加载中...', key: 'loading', isLeaf: true }]
+    }
+    return (prefixesByType[selectedTestCaseType] || []).map((prefix: any) => {
+      const prefixKey = `prefix::${prefix.name}`
+      const suites = suitesByPrefix[`${selectedTestCaseType}-${prefix.name}`]
+      const hasSuites = suites && suites.length > 0
+      return {
+        title: `${prefix.name} (${prefix.case_count || 0})`,
+        key: prefixKey,
+        isLeaf: false,
+        children: hasSuites ? suites.map((suite: any) => {
+          const suiteKey = `suite::${prefix.name}::${suite.name}`
+          const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`]
+          const hasCases = cases && cases.length > 0
+          return {
+            title: `${suite.name} (${suite.case_count || 0})`,
+            key: suiteKey,
+            isLeaf: false,
+            children: hasCases ? cases.map((testCase: any, idx: number) => ({
+              title: testCase.name,
+              key: `case-${testCase.test_case_id || testCase.id || `${prefix.name}-${suite.name}-${idx}`}`,
+              isLeaf: true,
+            })) : [],
+          }
+        }) : [],
+      }
+    })
+  }, [treeLoading, prefixesByType, selectedTestCaseType, suitesByPrefix, casesBySuite])
 
   const handleTaskSubmit = () => {
     if (!selectedDevice) {
       return
     }
 
-    if (selectedTestCases.length === 0) {
+    if (selectedScopes.length === 0) {
       return
     }
 
     const isLocalDevice = !('forwarder_id' in selectedDevice)
-    const hasHulkTests = selectedTestCases.some(tc => tc.prefix === 'CONSIST')
+    const hasHulkTests = selectedScopes.some(s => s.prefix === 'CONSIST')
 
     if (hasHulkTests && isLocalDevice) {
       return
     }
 
-    const isRemote = 'forwarder_id' in selectedDevice && !!selectedDevice.forwarder_id
-    
-    if (isRemote) {
-      setFlashModalVisible(true)
-    } else {
-      submitTask()
-    }
+    // 所有设备类型都显示刷机选项
+    setFlashModalVisible(true)
   }
 
   const submitTask = async () => {
@@ -239,7 +392,18 @@ const TaskDispatchPage = () => {
     setTaskSubmitting(true)
 
     try {
-      const formattedTestCases = selectedTestCases.map(tc => `${tc.suiteName}/${tc.name}`)
+      if (selectedScopes.length === 0) {
+        message.error('请选择测试用例')
+        setTaskSubmitting(false)
+        return
+      }
+
+      message.loading({ content: '正在获取测试用例...', key: 'loadingCases' })
+      
+      const casesResponse = await testCasesService.getCasesByScopes(selectedScopes)
+      const formattedTestCases = casesResponse.cases.map(c => `${c.suiteName}/${c.name}`)
+      
+      message.destroy('loadingCases')
       
       const isRemote = 'forwarder_id' in selectedDevice! && !!selectedDevice!.forwarder_id
 
@@ -453,9 +617,9 @@ const TaskDispatchPage = () => {
                 <MobileOutlined className="card-title-icon" />
                 <span>设备选择</span>
               </h3>
-              <button className="refresh-btn" onClick={fetchDevices}>
-                <ReloadOutlined spin={loading} />
-                <span>刷新</span>
+              <button className="refresh-btn" onClick={fetchDevices} disabled={refreshing}>
+                <ReloadOutlined spin={refreshing || loading} />
+                <span>{refreshing ? '刷新中...' : '刷新'}</span>
               </button>
             </div>
 
@@ -563,8 +727,8 @@ const TaskDispatchPage = () => {
               <h3 className="card-title">
                 <CheckCircleOutlined className="card-title-icon" />
                 <span>已选内容</span>
-                {selectedTestCases.length > 0 && (
-                  <Badge count={selectedTestCases.length} style={{ backgroundColor: '#52c41a' }} />
+                {selectedScopes.length > 0 && (
+                  <Badge count={selectedScopes.reduce((sum, s) => sum + s.caseCount, 0)} style={{ backgroundColor: '#52c41a' }} />
                 )}
               </h3>
             </div>
@@ -594,25 +758,37 @@ const TaskDispatchPage = () => {
               <div className="selected-section-header">
                 <span className="selected-section-title">已选测试用例</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Badge count={selectedTestCases.length} style={{ backgroundColor: selectedTestCases.length > 0 ? '#52c41a' : '#d9d9d9' }} />
-                  {selectedTestCases.length > 0 && (
-                    <button className="testcase-item-delete" onClick={() => setSelectedTestCases([])}>
+                  <Badge count={selectedScopes.reduce((sum, s) => sum + s.caseCount, 0)} style={{ backgroundColor: selectedScopes.length > 0 ? '#52c41a' : '#d9d9d9' }} />
+                  {selectedScopes.length > 0 && (
+                    <button className="testcase-item-delete" onClick={() => setSelectedScopes([])}>
                       清除全部
                     </button>
                   )}
                 </div>
               </div>
-              {selectedTestCases.length > 0 ? (
+              {selectedScopes.length > 0 ? (
                 <div className="selected-testcases-list">
-                  {selectedTestCases.map((item) => (
-                    <div key={item.test_case_id} className="testcase-item">
+                  {selectedScopes.map((scope, idx) => (
+                    <div key={`${scope.type}-${scope.prefix}-${scope.suite || ''}-${idx}`} className="testcase-item">
                       <div className="testcase-item-info">
-                        <div className="testcase-item-name">{item.name}</div>
-                        <div className="testcase-item-suite">{item.suiteName}</div>
+                        <div className="testcase-item-name">
+                          {scope.type === 'prefix' 
+                            ? scope.prefix 
+                            : scope.type === 'suite' 
+                              ? `${scope.prefix}/${scope.suite}`
+                              : `用例: ${scope.caseId}`}
+                        </div>
+                        <div className="testcase-item-suite">
+                          {scope.type === 'prefix' 
+                            ? `前缀 (${scope.caseCount} 个用例)`
+                            : scope.type === 'suite' 
+                              ? `测试套 (${scope.caseCount} 个用例)`
+                              : '单个用例'}
+                        </div>
                       </div>
                       <button 
                         className="testcase-item-delete"
-                        onClick={() => setSelectedTestCases(selectedTestCases.filter(tc => tc.test_case_id !== item.test_case_id))}
+                        onClick={() => setSelectedScopes(selectedScopes.filter((_, i) => i !== idx))}
                       >
                         删除
                       </button>
@@ -629,7 +805,7 @@ const TaskDispatchPage = () => {
             <button
               className="submit-btn"
               onClick={handleTaskSubmit}
-              disabled={!selectedDevice || selectedTestCases.length === 0}
+              disabled={!selectedDevice || selectedScopes.length === 0}
             >
               <SendOutlined />
               <span>提交任务</span>
@@ -749,62 +925,225 @@ const TaskDispatchPage = () => {
             }}
             expandedKeys={expandedKeys}
             autoExpandParent={false}
-            onCheck={(checkedKeys: any) => {
-              const checked = checkedKeys as string[]
-              const testCaseKeys = checked.filter(key => key.startsWith('case-'))
+            onCheck={async (checkedKeys: any, info: any) => {
+              const checked = Array.isArray(checkedKeys) ? checkedKeys : (checkedKeys.checked || [])
+              const nodeKey = info.node.key as string
+              const isChecked = info.checked
               
-              const newSelected: any[] = []
-              Object.entries(casesBySuite).forEach(([storageKey, cases]) => {
-                cases.forEach((testCase: any, idx: number) => {
-                  const caseKey = `case-${testCase.test_case_id || testCase.id || `${testCase.prefix}-${testCase.suiteName}-${idx}`}`
-                  if (testCaseKeys.includes(caseKey)) {
-                    newSelected.push({
-                      ...testCase,
-                      test_case_id: testCase.test_case_id || testCase.id || `${testCase.prefix}-${testCase.suiteName}-${idx}`
+              let newScopes = [...selectedScopes]
+              
+              if (nodeKey.startsWith('prefix::')) {
+                const prefixName = nodeKey.replace('prefix::', '')
+                
+                if (isChecked) {
+                  newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                  const prefix = prefixesByType[selectedTestCaseType]?.find((p: any) => p.name === prefixName)
+                  newScopes.push({
+                    type: 'prefix',
+                    prefix: prefixName,
+                    caseCount: prefix?.case_count || 0
+                  })
+                } else {
+                  newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                }
+              } else if (nodeKey.startsWith('suite::')) {
+                const parts = nodeKey.replace('suite::', '').split('::')
+                const prefixName = parts[0]
+                const suiteName = parts[1]
+                
+                if (isChecked) {
+                  newScopes = newScopes.filter(s => !(s.prefix === prefixName && (s.type === 'suite' || s.type === 'case') && (!s.suite || s.suite === suiteName)))
+                  newScopes = newScopes.filter(s => !(s.prefix === prefixName && s.type === 'prefix'))
+                  
+                  let suites = suitesByPrefix[`${selectedTestCaseType}-${prefixName}`] || []
+                  if (suites.length === 0) {
+                    suites = await fetchSuitesForPrefix(selectedTestCaseType, prefixName)
+                  }
+                  
+                  const selectedSuitesInPrefix = newScopes.filter(s => s.prefix === prefixName && s.type === 'suite')
+                  const allSuiteNames = suites.map((s: any) => s.name)
+                  const selectedSuiteNames = selectedSuitesInPrefix.map(s => s.suite)
+                  
+                  selectedSuiteNames.push(suiteName)
+                  
+                  const allSelected = allSuiteNames.every((name: string) => selectedSuiteNames.includes(name))
+                  
+                  if (allSelected && allSuiteNames.length > 0) {
+                    const prefix = prefixesByType[selectedTestCaseType]?.find((p: any) => p.name === prefixName)
+                    newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                    newScopes.push({
+                      type: 'prefix',
+                      prefix: prefixName,
+                      caseCount: prefix?.case_count || 0
+                    })
+                  } else {
+                    const suite = suites.find((s: any) => s.name === suiteName)
+                    newScopes.push({
+                      type: 'suite',
+                      prefix: prefixName,
+                      suite: suiteName,
+                      caseCount: suite?.case_count || 0
                     })
                   }
-                })
-              })
-              setSelectedTestCases(newSelected)
-            }}
-            checkedKeys={selectedTestCases.map(tc => `case-${tc.test_case_id}`)}
-            treeData={
-              (treeLoading ? [{ title: '加载中...', key: 'loading', isLeaf: true }] :
-              (prefixesByType[selectedTestCaseType] || []).map((prefix: any) => {
-                const prefixKey = `prefix::${prefix.name}`
-                const isPrefixExpanded = expandedKeys.includes(prefixKey)
-                const suites = suitesByPrefix[`${selectedTestCaseType}-${prefix.name}`]
-                const hasSuites = suites && suites.length > 0
-                return {
-                  title: prefix.name,
-                  key: prefixKey,
-                  isLeaf: false,
-                  children: hasSuites ? suites.map((suite: any) => {
-                    const suiteKey = `suite::${prefix.name}::${suite.name}`
-                    const isSuiteExpanded = expandedKeys.includes(suiteKey)
-                    const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`]
-                    const hasCases = cases && cases.length > 0
-                    return {
-                      title: `${suite.name} (${suite.case_count || 0})`,
-                      key: suiteKey,
-                      isLeaf: false,
-                      children: hasCases ? cases.map((testCase: any, idx: number) => ({
-                        title: testCase.name,
-                        key: `case-${testCase.test_case_id || testCase.id || `${prefix.name}-${suite.name}-${idx}`}`,
-                        isLeaf: true,
-                      })) : [],
+                } else {
+                  const hasPrefixScope = newScopes.some(s => s.prefix === prefixName && s.type === 'prefix')
+                  const hasSuiteScope = newScopes.some(s => s.prefix === prefixName && s.suite === suiteName && s.type === 'suite')
+                  
+                  if (hasPrefixScope) {
+                    let suites = suitesByPrefix[`${selectedTestCaseType}-${prefixName}`] || []
+                    if (suites.length === 0) {
+                      suites = await fetchSuitesForPrefix(selectedTestCaseType, prefixName)
                     }
-                  }) : [],
+                    
+                    newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                    suites.forEach((suite: any) => {
+                      if (suite.name !== suiteName) {
+                        newScopes.push({
+                          type: 'suite',
+                          prefix: prefixName,
+                          suite: suite.name,
+                          caseCount: suite.case_count || 0
+                        })
+                      }
+                    })
+                  } else if (hasSuiteScope) {
+                    newScopes = newScopes.filter(s => !(s.prefix === prefixName && s.suite === suiteName))
+                  }
                 }
-              })) as TreeDataNode[]
-            }
+              } else if (nodeKey.startsWith('case-')) {
+                const caseId = nodeKey.replace('case-', '')
+                
+                if (isChecked) {
+                  const cases = Object.values(casesBySuite).flat()
+                  const targetCase = cases.find((c: any) => `${c.test_case_id || c.id}` === caseId)
+                  
+                  if (targetCase) {
+                    const prefixName = targetCase.prefix
+                    const suiteName = targetCase.suiteName
+                    
+                    let suiteCases = casesBySuite[`${selectedTestCaseType}-${prefixName}-${suiteName}`] || []
+                    if (suiteCases.length === 0) {
+                      suiteCases = await fetchCasesForSuite(selectedTestCaseType, prefixName, suiteName)
+                    }
+                    
+                    newScopes = newScopes.filter(s => !(s.prefix === prefixName && (s.type === 'prefix' || (s.type === 'suite' && s.suite === suiteName) || (s.type === 'case' && s.caseId === caseId))))
+                    
+                    const selectedCasesInSuite = newScopes.filter(s => s.prefix === prefixName && s.type === 'case')
+                    const allCaseIds = suiteCases.map((c: any) => `${c.test_case_id || c.id}`)
+                    const selectedCaseIds = selectedCasesInSuite.map(s => s.caseId)
+                    
+                    selectedCaseIds.push(caseId)
+                    
+                    const allCasesSelected = allCaseIds.every((id: string) => selectedCaseIds.includes(id))
+                    
+                    if (allCasesSelected && allCaseIds.length > 0) {
+                      const suites = suitesByPrefix[`${selectedTestCaseType}-${prefixName}`] || []
+                      const suite = suites.find((s: any) => s.name === suiteName)
+                      newScopes.push({
+                        type: 'suite',
+                        prefix: prefixName,
+                        suite: suiteName,
+                        caseCount: suite?.case_count || 0
+                      })
+                    } else {
+                      newScopes.push({
+                        type: 'case',
+                        caseId: caseId,
+                        caseCount: 1
+                      })
+                    }
+                  } else {
+                    newScopes = newScopes.filter(s => s.caseId !== caseId)
+                    newScopes.push({
+                      type: 'case',
+                      caseId: caseId,
+                      caseCount: 1
+                    })
+                  }
+                } else {
+                  const parentScope = newScopes.find(s => s.caseId === caseId)
+                  
+                  if (parentScope) {
+                    newScopes = newScopes.filter(s => s.caseId !== caseId)
+                  } else {
+                    const cases = Object.values(casesBySuite).flat()
+                    const targetCase = cases.find((c: any) => `${c.test_case_id || c.id}` === caseId)
+                    
+                    if (targetCase) {
+                      const prefixName = targetCase.prefix
+                      const suiteName = targetCase.suiteName
+                      
+                      const hasPrefixScope = newScopes.some(s => s.prefix === prefixName && s.type === 'prefix')
+                      const hasSuiteScope = newScopes.some(s => s.prefix === prefixName && s.suite === suiteName && s.type === 'suite')
+                      
+                      if (hasPrefixScope) {
+                        let suites = suitesByPrefix[`${selectedTestCaseType}-${prefixName}`] || []
+                        if (suites.length === 0) {
+                          suites = await fetchSuitesForPrefix(selectedTestCaseType, prefixName)
+                        }
+                        
+                        newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                        
+                        for (const suite of suites) {
+                          if (suite.name === suiteName) {
+                            let suiteCases = casesBySuite[`${selectedTestCaseType}-${prefixName}-${suite.name}`] || []
+                            if (suiteCases.length === 0) {
+                              suiteCases = await fetchCasesForSuite(selectedTestCaseType, prefixName, suite.name)
+                            }
+                            
+                            suiteCases.forEach((c: any) => {
+                              if (`${c.test_case_id || c.id}` !== caseId) {
+                                newScopes.push({
+                                  type: 'case',
+                                  caseId: `${c.test_case_id || c.id}`,
+                                  caseCount: 1
+                                })
+                              }
+                            })
+                          } else {
+                            newScopes.push({
+                              type: 'suite',
+                              prefix: prefixName,
+                              suite: suite.name,
+                              caseCount: suite.case_count || 0
+                            })
+                          }
+                        }
+                      } else if (hasSuiteScope) {
+                        let suiteCases = casesBySuite[`${selectedTestCaseType}-${prefixName}-${suiteName}`] || []
+                        if (suiteCases.length === 0) {
+                          suiteCases = await fetchCasesForSuite(selectedTestCaseType, prefixName, suiteName)
+                        }
+                        
+                        newScopes = newScopes.filter(s => !(s.prefix === prefixName && s.suite === suiteName))
+                        
+                        suiteCases.forEach((c: any) => {
+                          if (`${c.test_case_id || c.id}` !== caseId) {
+                            newScopes.push({
+                              type: 'case',
+                              caseId: `${c.test_case_id || c.id}`,
+                              caseCount: 1
+                            })
+                          }
+                        })
+                      }
+                    }
+                  }
+                }
+              }
+              
+              setSelectedScopes(newScopes)
+            }}
+            checkStrictly
+            checkedKeys={memoizedCheckedKeys}
+            treeData={memoizedTreeData as TreeDataNode[]}
           />
         </div>
       </Modal>
 
       <Modal
         className="dispatch-modal"
-        title="远程设备任务选项"
+        title="任务选项"
         open={flashModalVisible}
         onCancel={() => {
           setFlashModalVisible(false)

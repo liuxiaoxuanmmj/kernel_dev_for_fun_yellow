@@ -14,6 +14,7 @@ import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { RunTaskDto } from './dto/run-task.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
 import type { Request } from 'express';
+import { execSync } from 'child_process';
 
 // Mock services
 class MockDispatcherService {
@@ -768,6 +769,10 @@ describe('DispatcherController', () => {
           remoteAddress: '127.0.0.1',
         },
       } as unknown as Request;
+
+      jest.spyOn(require('child_process'), 'execSync').mockImplementation(() => {
+        throw new Error('HDC connection failed');
+      });
 
       const result = await controller.detectLocalHdcDevices(mockReq);
 

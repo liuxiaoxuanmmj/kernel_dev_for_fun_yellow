@@ -1485,4 +1485,167 @@ export class ForwarderService {
       forwarders: forwarders.length,
     };
   }
+
+  // 执行刷机操作
+  async executeFlash(options: {
+    deviceSn: string;
+    deviceIp: string;
+    isRemote: boolean;
+    imageUrl: string;
+    taskId: string;
+    forwarderId?: string;
+  }): Promise<{ success: boolean; message: string }> {
+    const { deviceSn, deviceIp, isRemote, imageUrl, taskId, forwarderId } = options;
+    
+    this.logger.log(`[${taskId}] === Starting flash operation ===`);
+    this.logger.log(`[${taskId}] Device SN: ${deviceSn}`);
+    this.logger.log(`[${taskId}] Device IP: ${deviceIp}`);
+    this.logger.log(`[${taskId}] Is Remote: ${isRemote}`);
+    this.logger.log(`[${taskId}] Image URL: ${imageUrl}`);
+    
+    const flashTimeout = parseInt(process.env.FLASH_TIMEOUT || '600', 10) * 1000;
+    
+    try {
+      let result: { success: boolean; message: string };
+      
+      if (isRemote) {
+        result = await this.flashRemoteDevice({
+          deviceSn,
+          deviceIp,
+          imageUrl,
+          taskId,
+          forwarderId,
+          timeout: flashTimeout,
+        });
+      } else {
+        result = await this.flashLocalDevice({
+          deviceSn,
+          deviceIp,
+          imageUrl,
+          taskId,
+          timeout: flashTimeout,
+        });
+      }
+      
+      if (result.success) {
+        this.logger.log(`[${taskId}] Flash completed successfully`);
+      } else {
+        this.logger.error(`[${taskId}] Flash failed: ${result.message}`);
+      }
+      
+      this.logger.log(`[${taskId}] === Flash operation finished ===`);
+      return result;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      this.logger.error(`[${taskId}] Flash operation error: ${errorMessage}`);
+      return { success: false, message: `Flash error: ${errorMessage}` };
+    }
+  }
+
+  // 本地设备刷机 - 调用本地刷机服务
+  private async flashLocalDevice(options: {
+    deviceSn: string;
+    deviceIp: string;
+    imageUrl: string;
+    taskId: string;
+    timeout: number;
+  }): Promise<{ success: boolean; message: string }> {
+    const { deviceSn, deviceIp, imageUrl, taskId, timeout } = options;
+    
+    this.logger.log(`[${taskId}] Flashing local device via local flash service`);
+    
+    const localFlashUrl = process.env.LOCAL_FLASH_SERVICE_URL || 'http://localhost:8081';
+    const flashApiUrl = `${localFlashUrl}/api/flash`;
+    
+    this.logger.log(`[${taskId}] Local flash service URL: ${flashApiUrl}`);
+    
+    try {
+      const response = await axios.post(flashApiUrl, {
+        device_sn: deviceSn,
+        device_ip: deviceIp,
+        image_url: imageUrl,
+        task_id: taskId,
+      }, {
+        timeout: timeout,
+        proxy: false,
+      });
+      
+      this.logger.log(`[${taskId}] Local flash response:`, JSON.stringify(response.data, null, 2));
+      
+      if (response.data && response.data.success) {
+        return { success: true, message: 'Local device flash completed' };
+      } else {
+        return { 
+          success: false, 
+          message: response.data?.message || 'Local flash service returned failure' 
+        };
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      this.logger.error(`[${taskId}] Failed to call local flash service: ${errorMessage}`);
+      return { success: false, message: `Local flash service error: ${errorMessage}` };
+    }
+  }
+
+  // 远程设备刷机 - 通过Forwarder执行
+  private async flashRemoteDevice(options: {
+    deviceSn: string;
+    deviceIp: string;
+    imageUrl: string;
+    taskId: string;
+    forwarderId?: string;
+    timeout: number;
+  }): Promise<{ success: boolean; message: string }> {
+    const { deviceSn, deviceIp, imageUrl, taskId, forwarderId, timeout } = options;
+    
+    this.logger.log(`[${taskId}] Flashing remote device via forwarder`);
+    
+    let targetForwarderId: string = forwarderId || '';
+    if (!targetForwarderId) {
+      const forwarders = await this.getForwarders();
+      const onlineForwarder = forwarders.find(f => f.status === 'online');
+      if (!onlineForwarder) {
+        return { success: false, message: 'No online forwarder available for flash' };
+      }
+      targetForwarderId = onlineForwarder.forwarder_id;
+    }
+    
+    const forwarder = await this.getForwarderById(targetForwarderId);
+    if (!forwarder) {
+      return { success: false, message: `Forwarder ${targetForwarderId} not found` };
+    }
+    
+    const forwarderHost = forwarder.host || deviceIp;
+    const forwarderPort = forwarder.port || 8080;
+    const flashApiUrl = `http://${forwarderHost}:${forwarderPort}/api/v1/flash`;
+    
+    this.logger.log(`[${taskId}] Forwarder flash URL: ${flashApiUrl}`);
+    
+    try {
+      const response = await axios.post(flashApiUrl, {
+        device_sn: deviceSn,
+        device_ip: deviceIp,
+        image_url: imageUrl,
+        task_id: taskId,
+      }, {
+        timeout: timeout,
+        proxy: false,
+      });
+      
+      this.logger.log(`[${taskId}] Forwarder flash response:`, JSON.stringify(response.data, null, 2));
+      
+      if (response.data && response.data.success) {
+        return { success: true, message: 'Remote device flash completed' };
+      } else {
+        return { 
+          success: false, 
+          message: response.data?.message || 'Forwarder flash returned failure' 
+        };
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      this.logger.error(`[${taskId}] Failed to call forwarder flash API: ${errorMessage}`);
+      return { success: false, message: `Forwarder flash error: ${errorMessage}` };
+    }
+  }
 }

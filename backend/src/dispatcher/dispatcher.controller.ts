@@ -72,6 +72,24 @@ export class DispatcherController {
     return this.testcaseService.getSuitesByPrefix(prefix);
   }
 
+  // 获取指定套件下的测试用例列表
+  @Get('testcases/cases')
+  async getTestcaseCases(@Query('suite') suite: string) {
+    return this.testcaseService.getCasesBySuite(suite);
+  }
+
+  // 批量获取选中范围的测试用例
+  @Post('testcases/batch-ids')
+  async getCasesByScopes(@Body() body: { scopes: { type: string; prefix?: string; suite?: string; caseId?: string }[] }) {
+    return this.testcaseService.getCasesByScopes(body.scopes || []);
+  }
+
+  // 更新所有测试用例的 prefix 字段（数据迁移用）
+  @Post('testcases/update-prefixes')
+  async updateAllPrefixes() {
+    return this.testcaseService.updateAllPrefixes();
+  }
+
   // 更新测试用例
   @Put('testcases/update/:id')
   async updateTestcase(
