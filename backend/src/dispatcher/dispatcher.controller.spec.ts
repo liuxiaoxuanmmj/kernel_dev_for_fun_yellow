@@ -8,6 +8,7 @@ import { ForwarderService } from './forwarder.service';
 import { CallbackService } from './callback.service';
 import { DeviceService } from './device.service';
 import { DeviceStatusService } from './device-status.service';
+import { StatisticsService } from './statistics.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { RunTaskDto } from './dto/run-task.dto';
@@ -87,6 +88,14 @@ class MockDeviceStatusService {
   getDeviceStatus = jest.fn().mockResolvedValue({ status: 'online', taskId: null });
 }
 
+class MockStatisticsService {
+  getTaskStatistics = jest.fn().mockResolvedValue({});
+  cacheStatistics = jest.fn().mockResolvedValue(undefined);
+  getCachedStatistics = jest.fn().mockResolvedValue(null);
+  clearCache = jest.fn().mockResolvedValue(undefined);
+  parseStatisticsLog = jest.fn().mockResolvedValue({});
+}
+
 describe('DispatcherController', () => {
   let controller: DispatcherController;
   let testcaseService: TestcaseService;
@@ -96,6 +105,7 @@ describe('DispatcherController', () => {
   let callbackService: CallbackService;
   let deviceService: DeviceService;
   let deviceStatusService: DeviceStatusService;
+  let statisticsService: StatisticsService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -133,6 +143,10 @@ describe('DispatcherController', () => {
           provide: DeviceStatusService,
           useClass: MockDeviceStatusService,
         },
+        {
+          provide: StatisticsService,
+          useClass: MockStatisticsService,
+        },
       ],
     }).compile();
 
@@ -144,6 +158,7 @@ describe('DispatcherController', () => {
     callbackService = module.get<CallbackService>(CallbackService);
     deviceService = module.get<DeviceService>(DeviceService);
     deviceStatusService = module.get<DeviceStatusService>(DeviceStatusService);
+    statisticsService = module.get<StatisticsService>(StatisticsService);
   });
 
   describe('getTestcasePrefixes', () => {
@@ -756,7 +771,7 @@ describe('DispatcherController', () => {
       const result = await controller.detectLocalHdcDevices(mockReq);
 
       expect(result).toHaveProperty('success', false);
-      expect(result.message).toContain('无法连接到客户端');
+      expect(result.message).toContain('检测本地HDC设备失败');
     });
   });
 

@@ -36,6 +36,13 @@ test_case() {
 # 生成基准日期（100年以后，约36500天）
 BASE_DATE_100Y=$(date -d "+36500 days" +%Y%m%d)
 
+# 辅助函数：计算日期偏移（正确处理跨月跨年）
+date_offset() {
+    local base_date=$1
+    local offset=$2
+    date -d "${base_date:0:4}-${base_date:4:2}-${base_date:6:2} + $offset days" +%Y%m%d
+}
+
 # 1. 登录获取TOKEN (PRODUCT_PM用户)
 test_case "登录获取TOKEN (PRODUCT_PM用户)"
 LOGIN_RESPONSE=$(curl -s -X POST "${BASE_URL}/auth/login" \
@@ -57,7 +64,7 @@ fi
 
 # 2. 测试正常导入 - 单个分支单个人员（新格式8列）
 test_case "正常导入 - 单个分支单个人员（新格式8列）"
-DYNAMIC_DATE_1=$((BASE_DATE_100Y + 1))
+DYNAMIC_DATE_1=$(date_offset $BASE_DATE_100Y 1)
 python3 << PYEOF
 import openpyxl
 
@@ -85,7 +92,7 @@ fi
 
 # 3. 测试多个分支导入 (单元格内换行)
 test_case "多个分支导入 (单元格内换行)"
-DYNAMIC_DATE_2=$((BASE_DATE_100Y + 2))
+DYNAMIC_DATE_2=$(date_offset $BASE_DATE_100Y 2)
 python3 << PYEOF
 import openpyxl
 
@@ -113,15 +120,14 @@ fi
 
 # 4. 测试多个身份人员导入 (单元格内换行)
 test_case "多个身份人员导入 (单元格内换行)"
-DYNAMIC_DATE_3=$((BASE_DATE_100Y + 3))
+DYNAMIC_DATE_3=$(date_offset $BASE_DATE_100Y 3)
 python3 << PYEOF
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
 ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
-# 每个身份字段可以有多个人员 - 使用正确的用户格式：姓名 工号
-ws.append(['${DYNAMIC_DATE_3}', '是', 'hione_dev', 'productpm PRODUCTPM001\ntestuser testuser', 'xmuser XMUSER001', 'developer DEVELOPER001', '', 'pluser PLUSER001'])
+ws.append(['${DYNAMIC_DATE_3}', '是', 'hione_dev', 'productpm PRODUCTPM001\ntestuser testuser', 'platformpm PLATFORMPM001', 'seuser SEUSER001', '', 'tse TSE001'])
 
 wb.save('/tmp/test_import_multi_person.xlsx')
 print('Excel文件已创建')
@@ -141,15 +147,14 @@ fi
 
 # 5. 测试所有身份字段都有值
 test_case "所有身份字段都有值"
-DYNAMIC_DATE_4=$((BASE_DATE_100Y + 4))
+DYNAMIC_DATE_4=$(date_offset $BASE_DATE_100Y 4)
 python3 << PYEOF
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
 ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
-# 所有身份字段都有值 - 使用正确的用户格式
-ws.append(['${DYNAMIC_DATE_4}', '是', 'hione_dev', 'productpm PRODUCTPM001', 'testuser testuser', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['${DYNAMIC_DATE_4}', '是', 'hione_dev', 'productpm PRODUCTPM001', 'platformpm PLATFORMPM001', 'seuser SEUSER001', 'securityse SECURITYSE001', 'tse TSE001'])
 
 wb.save('/tmp/test_import_all_roles.xlsx')
 print('Excel文件已创建')
@@ -169,7 +174,7 @@ fi
 
 # 6. 测试所有身份字段都为空
 test_case "所有身份字段都为空"
-DYNAMIC_DATE_5=$((BASE_DATE_100Y + 5))
+DYNAMIC_DATE_5=$(date_offset $BASE_DATE_100Y 5)
 python3 << PYEOF
 import openpyxl
 
@@ -197,7 +202,7 @@ fi
 
 # 7. 测试Excel内日期重复
 test_case "Excel内日期重复检测"
-DYNAMIC_DATE_6=$((BASE_DATE_100Y + 6))
+DYNAMIC_DATE_6=$(date_offset $BASE_DATE_100Y 6)
 python3 << PYEOF
 import openpyxl
 
@@ -226,7 +231,7 @@ fi
 
 # 8. 测试数据库日期重复
 test_case "数据库日期重复检测"
-DYNAMIC_DATE_7=$((BASE_DATE_100Y + 7))
+DYNAMIC_DATE_7=$(date_offset $BASE_DATE_100Y 7)
 # 先创建一条排班记录，用于后续重复检测
 CREATE_SCHEDULE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
@@ -301,7 +306,7 @@ fi
 
 # 10. 测试分支不存在
 test_case "分支不存在检测"
-DYNAMIC_DATE_9=$((BASE_DATE_100Y + 9))
+DYNAMIC_DATE_9=$(date_offset $BASE_DATE_100Y 9)
 python3 << PYEOF
 import openpyxl
 
@@ -329,7 +334,7 @@ fi
 
 # 11. 测试用户不存在
 test_case "用户不存在检测"
-DYNAMIC_DATE_10=$((BASE_DATE_100Y + 10))
+DYNAMIC_DATE_10=$(date_offset $BASE_DATE_100Y 10)
 python3 << PYEOF
 import openpyxl
 
@@ -363,20 +368,27 @@ curl -s -X GET "${BASE_URL}/review-schedules/export" \
     -H "Authorization: Bearer $TOKEN" \
     -o "$EXPORT_FILE"
 
-# 修改导出文件中的日期，避免重复
-python3 << PYEOF
+# 修改导出文件中的日期，避免重复 - 使用正确的日期偏移计算
+python3 << 'PYEOF'
 import openpyxl
+from datetime import datetime, timedelta
 
 wb = openpyxl.load_workbook('/tmp/test_export_for_import.xlsx')
 ws = wb.active
 
-# 修改日期列，添加新日期避免重复
+# 修改日期列，添加偏移避免重复
 for row in range(2, ws.max_row + 1):
     date_val = ws.cell(row=row, column=1).value
     if date_val:
-        # 修改日期为未来日期
-        new_date = str(int(date_val) + 200)  # 简单增加200天
-        ws.cell(row=row, column=1).value = new_date
+        try:
+            # 解析日期并添加偏移
+            date_obj = datetime.strptime(str(date_val), '%Y%m%d')
+            new_date_obj = date_obj + timedelta(days=700)  # 添加700天偏移
+            new_date = new_date_obj.strftime('%Y%m%d')
+            ws.cell(row=row, column=1).value = new_date
+        except ValueError:
+            # 如果日期格式不对，跳过
+            pass
 
 wb.save('/tmp/test_export_modified.xlsx')
 print('修改后的Excel文件已创建')
@@ -422,18 +434,19 @@ fi
 
 # 14. 测试批量导入多条记录
 test_case "批量导入多条记录"
-BATCH_BASE_DATE=$((BASE_DATE_100Y + 500))
+BATCH_BASE_DATE=$(date_offset $BASE_DATE_100Y 800)
 python3 << PYEOF
 import openpyxl
+from datetime import datetime, timedelta
 
 wb = openpyxl.Workbook()
 ws = wb.active
 ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
 
-# 导入5条记录，使用动态日期
-base_date = '${BATCH_BASE_DATE}'
+# 导入5条记录，使用正确的日期计算
+base_date = datetime.strptime('${BATCH_BASE_DATE}', '%Y%m%d')
 for i in range(5):
-    date = str(int(base_date) + i)  # 每条记录日期+1天
+    date = (base_date + timedelta(days=i)).strftime('%Y%m%d')
     ws.append([date, '是', 'hione_dev', 'productpm PRODUCTPM001', '', '', '', ''])
 
 wb.save('/tmp/test_import_batch.xlsx')
@@ -454,7 +467,7 @@ fi
 
 # 15. 测试非例行评审导入
 test_case "非例行评审导入"
-DYNAMIC_DATE_11=$((BASE_DATE_100Y + 300))
+DYNAMIC_DATE_11=$(date_offset $BASE_DATE_100Y 300)
 python3 << PYEOF
 import openpyxl
 

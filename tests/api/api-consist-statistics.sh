@@ -25,12 +25,28 @@ echo "任务列表响应: $TASKS_RESPONSE"
 TASK_ID=$(echo "$TASKS_RESPONSE" | grep -o '"task_id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -z "$TASK_ID" ]; then
-  print_failure "步骤2失败: 未找到任务ID"
-  print_test_failed "数据一致性统计API测试"
-  exit 1
+  print_info "未找到现有任务，创建测试任务..."
+  TEST_TASK_ID="test-consist-task-$(date +%s)"
+  CREATE_RESPONSE=$(api_request "POST" "/dispatcher/tasks/" "$TOKEN" "{
+    \"taskId\": \"$TEST_TASK_ID\",
+    \"testType\": \"CONSIST\",
+    \"testCases\": [],
+    \"isLocal\": true,
+    \"status\": \"CREATED\"
+  }")
+  echo "创建任务响应: $CREATE_RESPONSE"
+  
+  if echo "$CREATE_RESPONSE" | grep -q '"id"'; then
+    TASK_ID=$TEST_TASK_ID
+    print_success "创建测试任务成功: $TASK_ID"
+  else
+    print_failure "步骤2失败: 创建测试任务失败"
+    print_test_failed "数据一致性统计API测试"
+    exit 1
+  fi
+else
+  print_success "步骤2通过: 找到任务ID: $TASK_ID"
 fi
-
-print_success "步骤2通过: 找到任务ID: $TASK_ID"
 
 echo ""
 print_step 3 "测试获取统计信息API（非CONSIST类型任务）..."

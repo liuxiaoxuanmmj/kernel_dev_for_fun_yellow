@@ -14,9 +14,14 @@ export const BRANCH_STATUS_OPTIONS: { label: string; value: BranchStatus }[] = [
 
 export const REVIEW_STATUS_OPTIONS: { label: string; value: ReviewStatus }[] = [
   { label: '待评审', value: 'PENDING' },
-  { label: '已批准（鼠标点击）', value: 'APPROVED_WITH_MOUSE' },
-  { label: '已批准并发布', value: 'APPROVED_AND_RELEASED' },
-  { label: '已拒绝', value: 'REJECTED' },
+  { label: '小白鼠评审通过', value: 'MOUSE_REVIEW_APPROVED' },
+  { label: '小白鼠评审拒绝', value: 'MOUSE_REVIEW_REJECTED' },
+  { label: '评审仅带小白鼠', value: 'REVIEW_WITH_MOUSE_ONLY' },
+  { label: '小白鼠准出', value: 'MOUSE_READY_TO_EXIT' },
+  { label: '商分待评审', value: 'COMMERCIAL_PENDING' },
+  { label: '小白鼠准出拒绝', value: 'MOUSE_EXIT_REJECTED' },
+  { label: '商分评审通过', value: 'COMMERCIAL_REVIEW_APPROVED' },
+  { label: '商分评审拒绝', value: 'COMMERCIAL_REVIEW_REJECTED' },
   { label: '已归档', value: 'ARCHIVED' },
 ]
 
@@ -67,10 +72,14 @@ export const TEST_TYPE_OPTIONS: { label: string; value: string }[] = [
 
 export const STATUS_COLORS: Record<string, string> = {
   PENDING: 'blue',
-  APPOVED: 'green',
-  APPOVED_WITH_MOUSE: 'green',
-  APPOVED_AND_RELEASED: 'green',
-  REJECTED: 'red',
+  MOUSE_REVIEW_APPROVED: 'green',
+  MOUSE_REVIEW_REJECTED: 'red',
+  REVIEW_WITH_MOUSE_ONLY: 'orange',
+  MOUSE_READY_TO_EXIT: 'green',
+  COMMERCIAL_PENDING: 'blue',
+  MOUSE_EXIT_REJECTED: 'red',
+  COMMERCIAL_REVIEW_APPROVED: 'green',
+  COMMERCIAL_REVIEW_REJECTED: 'red',
   ARCHIVED: 'default',
   BUILDING: 'orange',
   SUCCESS: 'green',

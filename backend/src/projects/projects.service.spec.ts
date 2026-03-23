@@ -77,7 +77,7 @@ describe('ProjectsService', () => {
         where: { id: projectId },
       });
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { id: 'TEST001' },
+        where: { email: 'TEST001' },
       });
       expect(prisma.project.update).toHaveBeenCalledWith({
         where: { id: projectId },

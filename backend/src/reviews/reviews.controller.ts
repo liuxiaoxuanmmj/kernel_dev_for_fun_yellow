@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   UseGuards,
+  Request,
 } from '@nestjs/common';
 import { ReviewsService } from './reviews.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -22,8 +23,9 @@ export class ReviewsController {
     @Body()
     createReviewDto: {
       mrRecordId: string;
-      branchId?: string;
-      reviewerId?: string;
+      branchId: string;
+      branchType: string;
+      reviewerIds?: string[];
       status?: string;
       reviewTime?: string;
       content?: string;
@@ -32,9 +34,7 @@ export class ReviewsController {
     return this.reviewsService.create({
       ...createReviewDto,
       mrRecordId: BigInt(createReviewDto.mrRecordId),
-      branchId: createReviewDto.branchId
-        ? BigInt(createReviewDto.branchId)
-        : undefined,
+      branchId: BigInt(createReviewDto.branchId),
       reviewTime: createReviewDto.reviewTime
         ? new Date(createReviewDto.reviewTime)
         : undefined,
@@ -44,7 +44,7 @@ export class ReviewsController {
   @Get()
   findAll(
     @Query('mrRecordId') mrRecordId?: string,
-    @Query('branchId') branchId?: string,
+    @Query('branchType') branchType?: string,
     @Query('reviewerId') reviewerId?: string,
     @Query('status') status?: string,
     @Query('mrType') mrType?: string,
@@ -52,10 +52,12 @@ export class ReviewsController {
     @Query('impactFactor') impactFactor?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ) {
     return this.reviewsService.findAll({
       mrRecordId: mrRecordId ? BigInt(mrRecordId) : undefined,
-      branchId: branchId ? BigInt(branchId) : undefined,
+      branchType,
       reviewerId,
       status,
       mrType,
@@ -63,6 +65,8 @@ export class ReviewsController {
       impactFactor,
       startDate: startDate ? new Date(startDate) : undefined,
       endDate: endDate ? new Date(endDate) : undefined,
+      page: page ? parseInt(page, 10) : undefined,
+      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
     });
   }
 
@@ -76,9 +80,9 @@ export class ReviewsController {
     return this.reviewsService.getReviewsByMR(BigInt(mrRecordId));
   }
 
-  @Get('branch/:branchId')
-  getReviewsByBranch(@Param('branchId') branchId: string) {
-    return this.reviewsService.getReviewsByBranch(BigInt(branchId));
+  @Get('branch-type/:branchType')
+  getReviewsByBranchType(@Param('branchType') branchType: string) {
+    return this.reviewsService.getReviewsByBranchType(branchType);
   }
 
   @Get('reviewer/:reviewerId')
@@ -97,8 +101,8 @@ export class ReviewsController {
     @Body()
     updateReviewDto: {
       mrRecordId?: string;
-      branchId?: string;
-      reviewerId?: string;
+      branchType?: string;
+      reviewerIds?: string[];
       status?: string;
       reviewTime?: string;
       content?: string;
@@ -108,9 +112,6 @@ export class ReviewsController {
       ...updateReviewDto,
       mrRecordId: updateReviewDto.mrRecordId
         ? BigInt(updateReviewDto.mrRecordId)
-        : undefined,
-      branchId: updateReviewDto.branchId
-        ? BigInt(updateReviewDto.branchId)
         : undefined,
       reviewTime: updateReviewDto.reviewTime
         ? new Date(updateReviewDto.reviewTime)
@@ -123,20 +124,37 @@ export class ReviewsController {
     return this.reviewsService.updateStatus(BigInt(id), body.status);
   }
 
-  @Put(':id/reviewer')
-  assignReviewer(
+  @Put(':id/reviewers')
+  assignReviewers(
+    @Param('id') id: string,
+    @Body() body: { reviewerIds: string[] },
+  ) {
+    return this.reviewsService.assignReviewers(BigInt(id), body.reviewerIds);
+  }
+
+  @Post(':id/reviewers')
+  addReviewer(
     @Param('id') id: string,
     @Body() body: { reviewerId: string },
   ) {
-    return this.reviewsService.assignReviewer(BigInt(id), body.reviewerId);
+    return this.reviewsService.addReviewer(BigInt(id), body.reviewerId);
+  }
+
+  @Delete(':id/reviewers/:reviewerId')
+  removeReviewer(
+    @Param('id') id: string,
+    @Param('reviewerId') reviewerId: string,
+  ) {
+    return this.reviewsService.removeReviewer(BigInt(id), reviewerId);
   }
 
   @Put(':id/submit')
   submitReview(
     @Param('id') id: string,
     @Body() body: { status: string; content?: string },
+    @Request() req,
   ) {
-    return this.reviewsService.submitReview(BigInt(id), body);
+    return this.reviewsService.submitReview(BigInt(id), body, req.user.userId);
   }
 
   @Delete(':id')

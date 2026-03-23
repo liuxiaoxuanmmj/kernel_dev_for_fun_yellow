@@ -86,7 +86,7 @@ model ReviewBranch {
   pmOwnerId String?        // 分支PM Owner的员工ID
   wikiUrl   String?        // 分支wiki URL地址
   createdAt DateTime       @default(now()) // 创建时间
-  ReviewRecord ReviewRecord[] // 关联的评审结果列表
+  ReviewRecords ReviewRecord[] // 关联的评审记录列表
   User       User?         @relation(fields: [pmOwnerId], references: [email], onDelete: SetNull) // 关联分支PM Owner
 
   // 索引定义
@@ -152,25 +152,43 @@ model Project {
 
 // 评审结果表 - 记录MR的评审结果和评审意见
 model ReviewRecord {
-  id         BigInt       @id @default(autoincrement()) // 评审结果ID，自增主键
-  mrRecordId BigInt       // 关联的MR记录ID
-  branchId   BigInt?      // 关联的分支ID（可选，用于分支评审）
-  reviewerId String?      // 评审人ID（可选，用于评审意见）
-  status     ReviewStatus @default(PENDING) // 评审状态
-  reviewTime DateTime?    // 评审时间
-  content    String?      // 评审意见内容（可选）
-  createdAt  DateTime     @default(now()) // 创建时间
-  MRRecord   MRRecord     @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
-  ReviewBranch ReviewBranch? @relation(fields: [branchId], references: [id], onDelete: Cascade) // 关联分支（可选）
-  User       User?       @relation(fields: [reviewerId], references: [email], onDelete: Cascade) // 关联评审人（可选）
+  id          BigInt       @id @default(autoincrement()) // 评审结果ID，自增主键
+  mrRecordId  BigInt       // 关联的MR记录ID
+  branchId    BigInt       // 关联的分支ID
+  branchType  BranchType   // 分支类型（HIONE_DEV, HIONE_MAIN, COMMERCIAL, INTERNAL）
+  status      ReviewStatus @default(PENDING) // 评审状态
+  reviewTime  DateTime?    // 评审时间
+  content     String?      // 评审意见内容（可选）
+  createdAt   DateTime     @default(now()) // 创建时间
+  MRRecord    MRRecord     @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
+  ReviewBranch ReviewBranch @relation(fields: [branchId], references: [id], onDelete: Cascade) // 关联分支
   ApprovalRecord ApprovalRecord[] // 关联的审批记录列表
+  reviewers   ReviewRecordReviewer[] // 关联的评审人列表
 
   // 约束和索引定义
-  @@unique([mrRecordId, branchId]) // MR和分支的组合唯一约束，确保每个MR在每个分支上只有一条评审结果
-  @@index([branchId]) // 按分支ID索引，用于快速查询特定分支的所有评审结果
+  @@unique([mrRecordId, branchType]) // MR和分支类型的组合唯一约束，确保每个MR在每个分支类型上只有一条评审结果
   @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的所有评审结果
-  @@index([reviewerId]) // 按评审人ID索引，用于快速查询特定评审人的所有评审结果结果
+  @@index([branchId]) // 按分支ID索引，用于快速查询特定分支的所有评审结果
+  @@index([branchType]) // 按分支类型索引，用于快速查询特定分支类型的所有评审结果
   @@index([status]) // 按评审状态索引，用于快速查询特定状态的评审结果
+}
+
+// 评审记录-评审人关联表 - 记录评审记录与评审人的多对多关系
+model ReviewRecordReviewer {
+  id             BigInt   @id @default(autoincrement()) // 关联记录ID，自增主键
+  reviewRecordId BigInt   // 评审记录ID
+  reviewerId     String   // 评审人邮箱
+
+  // 关联关系
+  reviewRecord   ReviewRecord @relation(fields: [reviewRecordId], references: [id], onDelete: Cascade) // 关联评审记录
+  reviewer       User        @relation(fields: [reviewerId], references: [email], onDelete: Cascade) // 关联评审人
+
+  // 约束：同一评审记录中，同一评审人只能存在一次
+  @@unique([reviewRecordId, reviewerId])
+
+  // 索引定义
+  @@index([reviewRecordId]) // 按评审记录ID索引
+  @@index([reviewerId])     // 按评审人索引，用于快速查询某评审人参与的所有评审
 }
 
 // 测试结果表 - 记录MR的测试结果
@@ -224,7 +242,6 @@ model User {
   MRRecord          MRRecord[]      // 关联的MR记录列表
   Projects          Project[]       @relation("ProjectMembers") // 关联的项目成员列表
   ownedProjects     Project[]       @relation("ProjectOwner") // 关联的项目负责人列表
-  ReviewRecord      ReviewRecord[]  // 关联的评审结果列表
   TestResult        TestResult[]    // 关联的测试结果列表
   managedBranches   ReviewBranch[]  // 关联的分支PM Owner管理的分支列表
   xmTeams           XMTeam[]        // 关联的XM团队列表（作为XM）
@@ -232,6 +249,7 @@ model User {
   groupsAsSE        Group[]         @relation("GroupSE") // 作为SE的责任组
   groupsAsMember    Group[]         @relation("GroupMembers") // 作为组员的责任组
   reviewScheduleParticipants ReviewScheduleParticipant[] // 关联的评审排班参与记录列表
+  reviewRecordReviewers ReviewRecordReviewer[] // 作为评审人参与的评审记录
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -388,11 +406,16 @@ enum ProblemType {
 
 // 评审状态枚举
 enum ReviewStatus {
-  PENDING            // 待评审
-  APPROVED_WITH_MOUSE // 已批准（鼠标点击）
-  APPROVED_AND_RELEASED // 已批准并发布
-  REJECTED           // 已拒绝
-  ARCHIVED           // 已归档
+  PENDING                    // 待评审
+  MOUSE_REVIEW_APPROVED      // 小白鼠评审通过
+  MOUSE_REVIEW_REJECTED      // 小白鼠评审拒绝
+  REVIEW_WITH_MOUSE_ONLY     // 评审仅带小白鼠
+  MOUSE_READY_TO_EXIT        // 小白鼠准出
+  COMMERCIAL_PENDING         // 商分待评审
+  MOUSE_EXIT_REJECTED        // 小白鼠准出拒绝
+  COMMERCIAL_REVIEW_APPROVED // 商分评审通过
+  COMMERCIAL_REVIEW_REJECTED // 商分评审拒绝
+  ARCHIVED                   // 已归档
 }
 
 // 系统角色枚举

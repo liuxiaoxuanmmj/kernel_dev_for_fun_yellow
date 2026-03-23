@@ -34,6 +34,40 @@ describe('MRService', () => {
             problemTag: {
               findMany: jest.fn(),
             },
+            project: {
+              findUnique: jest.fn(),
+            },
+            user: {
+              findUnique: jest.fn().mockResolvedValue({
+                id: BigInt(1),
+                email: 'test@example.com',
+                groupsAsMember: [
+                  { id: BigInt(1), active: true, seId: 'se@example.com', se: { email: 'se@example.com' } },
+                ],
+              }),
+            },
+            reviewRecord: {
+              findFirst: jest.fn().mockResolvedValue(null),
+            },
+            $transaction: jest.fn((fn) => fn({
+              mRRecord: {
+                create: jest.fn().mockImplementation((args: any) => {
+                  return Promise.resolve({
+                    id: BigInt(1),
+                    ...args.data,
+                    createdAt: new Date(),
+                    reviewStatus: 'PENDING',
+                  });
+                }),
+              },
+              project: {
+                findUnique: jest.fn().mockResolvedValue({ id: BigInt(1), name: 'Test Project', members: [] }),
+                update: jest.fn(),
+              },
+              reviewRecord: {
+                create: jest.fn(),
+              },
+            })),
           },
         },
       ],
@@ -186,11 +220,17 @@ describe('MRService', () => {
     };
 
     const mockHioneDevBranch = { id: BigInt(1), name: 'hione_dev' };
+    const mockHioneMainBranch = { id: BigInt(2), name: 'hione_main' };
 
     beforeEach(() => {
       jest
         .spyOn(prisma.reviewBranch, 'findFirst')
-        .mockResolvedValue(mockHioneDevBranch as any);
+        .mockImplementation((args: any) => {
+          if (args?.where?.name === 'hione_main') {
+            return Promise.resolve(mockHioneMainBranch as any);
+          }
+          return Promise.resolve(mockHioneDevBranch as any);
+        });
     });
 
     it('should create MR successfully with valid data', async () => {
@@ -211,7 +251,7 @@ describe('MRService', () => {
       const result = await service.create(validCreateData);
 
       expect(result).toBeDefined();
-      expect(prisma.mRRecord.create).toHaveBeenCalled();
+      expect(prisma.$transaction).toHaveBeenCalled();
     });
 
     it('should create MR with problemTagIds successfully', async () => {

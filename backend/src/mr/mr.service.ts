@@ -46,6 +46,61 @@ export class MRService {
   }
 
   /**
+   * 获取 hione_main 分支，不存在则抛出错误
+   */
+  private async getHioneMainBranch(): Promise<{ id: bigint; name: string }> {
+    const hioneMainBranch = await this.prisma.reviewBranch.findFirst({
+      where: { name: 'hione_main' },
+    });
+
+    if (!hioneMainBranch) {
+      throw new BadRequestException(
+        '系统中不存在 hione_main 分支，请先联系管理员创建该分支',
+      );
+    }
+
+    return hioneMainBranch;
+  }
+
+  /**
+   * 获取创建人所属责任组的SE列表
+   * @param creatorEmail 创建人邮箱
+   * @returns SE邮箱列表（去重）
+   */
+  private async getCreatorSEs(creatorEmail: string): Promise<string[]> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: creatorEmail },
+      include: {
+        groupsAsMember: {
+          where: { active: true },
+          include: { se: true },
+        },
+      },
+    });
+
+    if (!user || user.groupsAsMember.length === 0) {
+      throw new BadRequestException(
+        '您尚未分配到责任组，无法创建MR。请联系管理员将您添加到责任组',
+      );
+    }
+
+    const seEmails = new Set<string>();
+    for (const group of user.groupsAsMember) {
+      if (group.seId && group.se) {
+        seEmails.add(group.seId);
+      }
+    }
+
+    if (seEmails.size === 0) {
+      throw new BadRequestException(
+        '您所属的责任组未配置SE，无法创建MR。请联系管理员为责任组配置SE',
+      );
+    }
+
+    return Array.from(seEmails);
+  }
+
+  /**
    * 计算 branchIds：包含 hione_dev 分支和其他 MR URL 中的分支
    */
   private calculateBranchIds(
@@ -175,7 +230,13 @@ export class MRService {
       );
     }
 
-    // 创建MR记录，并更新项目成员关联
+    // 获取 hione_main 分支（用于创建主干评审记录）
+    const hioneMainBranch = await this.getHioneMainBranch();
+
+    // 获取创建人责任组的SE列表（用于主干评审的评审人）
+    const seEmails = await this.getCreatorSEs(data.createdBy);
+
+    // 创建MR记录，并更新项目成员关联，同时创建主干评审记录
     const mrRecord = await this.prisma.$transaction(async (tx) => {
       // 创建MR记录
       const mr = await tx.mRRecord.create({
@@ -222,6 +283,20 @@ export class MRService {
           });
         }
       }
+
+      // 创建主干评审记录
+      await tx.reviewRecord.create({
+        data: {
+          mrRecordId: mr.id,
+          branchId: hioneMainBranch.id,
+          branchType: 'HIONE_MAIN',
+          status: 'PENDING',
+          reviewTime: data.plannedMainReviewDate,
+          reviewers: {
+            create: seEmails.map((email) => ({ reviewerId: email })),
+          },
+        },
+      });
 
       return mr;
     });
@@ -409,8 +484,11 @@ export class MRService {
         Project: true,
         ReviewRecord: {
           include: {
-            User: true,
-            ReviewBranch: true,
+            reviewers: {
+              include: {
+                reviewer: true,
+              },
+            },
           },
         },
         BuildTask: {
@@ -466,6 +544,20 @@ export class MRService {
     if (userRole !== 'ADMINISTRATOR' && mr.createdBy !== userId) {
       throw new ForbiddenException(
         'Permission denied: only ADMINISTRATOR or the creator can edit this MR',
+      );
+    }
+
+    // 校验：如果关联的评审记录已通过（MOUSE_REVIEW_APPROVED），则禁止编辑
+    const approvedReview = await this.prisma.reviewRecord.findFirst({
+      where: {
+        mrRecordId: id,
+        status: 'MOUSE_REVIEW_APPROVED',
+      },
+    });
+    
+    if (approvedReview) {
+      throw new ForbiddenException(
+        '该MR已通过评审，禁止编辑',
       );
     }
 
