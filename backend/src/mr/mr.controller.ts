@@ -96,6 +96,8 @@ export class MRController {
     @Query('commercialEndDate') commercialEndDate?: string,
     @Query('mainStartDate') mainStartDate?: string,
     @Query('mainEndDate') mainEndDate?: string,
+    @Query('keyword') keyword?: string,
+    @Query('excludeWithCommercialReview') excludeWithCommercialReview?: string,
   ) {
     // 支持逗号分隔的多个标签ID
     const parsedProblemTagIds = problemTagIds
@@ -123,6 +125,8 @@ export class MRController {
         : undefined,
       mainStartDate: mainStartDate ? new Date(mainStartDate) : undefined,
       mainEndDate: mainEndDate ? new Date(mainEndDate) : undefined,
+      keyword,
+      excludeWithCommercialReview: excludeWithCommercialReview === 'true',
     });
   }
 

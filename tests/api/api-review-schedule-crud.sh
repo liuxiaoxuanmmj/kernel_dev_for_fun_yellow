@@ -359,19 +359,20 @@ fi
 
 # 12. 批量删除排班
 test_case "批量删除排班"
-# 先创建几个排班用于批量删除
+# 使用100年以后的日期，避免与 seed.ts 生成的数据冲突
+TEST_YEAR="2126"
 for i in {1..3}; do
     curl -s -X POST "${BASE_URL}/review-schedules" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{
-            \"scheduleDate\": \"2026-04-0${i}\",
+            \"scheduleDate\": \"${TEST_YEAR}-04-0${i}\",
             \"isRoutineReview\": false
         }" > /dev/null
 done
 
-# 查询刚创建的排班
-BATCH_LIST=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=2026-04-01&endDate=2026-04-30" \
+# 查询刚创建的排班（只查询2126年的，避免误删 seed 数据）
+BATCH_LIST=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=${TEST_YEAR}-04-01&endDate=${TEST_YEAR}-04-30" \
     -H "Authorization: Bearer $TOKEN")
 
 # 使用python提取排班ID

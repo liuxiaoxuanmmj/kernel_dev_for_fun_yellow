@@ -74,6 +74,35 @@ describe('MRService', () => {
                 ],
               }),
             },
+            reviewRecord: {
+              findFirst: jest.fn().mockResolvedValue(null),
+            },
+            reviewSchedule: {
+              findFirst: jest.fn().mockResolvedValue({
+                id: BigInt(1),
+                scheduleDate: new Date(),
+                participants: [],
+              }),
+            },
+            $transaction: jest.fn((fn) => fn({
+              mRRecord: {
+                create: jest.fn().mockImplementation((args: any) => {
+                  return Promise.resolve({
+                    id: BigInt(1),
+                    ...args.data,
+                    createdAt: new Date(),
+                    reviewStatus: 'PENDING',
+                  });
+                }),
+              },
+              project: {
+                findUnique: jest.fn().mockResolvedValue({ id: BigInt(1), name: 'Test Project', members: [] }),
+                update: jest.fn(),
+              },
+              reviewRecord: {
+                create: jest.fn(),
+              },
+            })),
           },
         },
       ],

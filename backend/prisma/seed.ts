@@ -1029,6 +1029,154 @@ async function main() {
   console.log(`  - MR记录: ${mrRecords.length} 条`);
   console.log(`  - 评审结果: ${reviewRecords.length} 条`);
   console.log(`  - 审批记录: ${approvalRecords.length} 条`);
+
+  // 15. 【新增】创建商分评审测试数据
+  console.log('📝 生成商分评审测试数据...');
+  
+  // 15.1 生成5-10条处于商分评审阶段的MR
+  const commercialMRs: any[] = [];
+  const commercialReviewRecords: any[] = [];
+  const commercialBranch = branches.find(b => b.type === 'COMMERCIAL');
+  
+  // 确保testuser存在
+  const testUserEmail = 'testuser@example.com';
+  
+  for (let i = 0; i < 8; i++) {
+    const project = projects[i % projects.length];
+    const arNumbers = [`AR_COMMERCIAL${String(i + 1).padStart(6, '0')}`];
+    const dtsNumbers = [`DTS_COMMERCIAL${String(i + 1).padStart(6, '0')}`];
+    
+    // 选择一个有排班的日期
+    const scheduleIndex = i % reviewSchedules.length;
+    const scheduledDate = reviewSchedules[scheduleIndex].scheduleDate;
+    const plannedCommercialReviewDate = new Date(scheduledDate);
+    const plannedMainReviewDate = new Date(plannedCommercialReviewDate);
+    plannedMainReviewDate.setDate(plannedMainReviewDate.getDate() - 7);
+    
+    // 生成otherMrUrls，包含商业分支
+    const otherMrUrls: Record<string, string> = {};
+    const commercialBranches = branches.filter(b => b.type === 'COMMERCIAL');
+    const selectedCommercialBranch = commercialBranches[i % commercialBranches.length];
+    if (selectedCommercialBranch) {
+      otherMrUrls[selectedCommercialBranch.id.toString()] = `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`;
+    }
+    
+    // 创建处于商分评审阶段的MR
+    const mrRecord = await prisma.mRRecord.create({
+      data: {
+        arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
+        projectId: project.id,
+        description: `商分评审测试MR-${i + 1}，用于测试商分评审功能`,
+        mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`,
+        otherMrUrls: otherMrUrls,
+        branchIds: [
+          branches.find(b => b.name === 'hione_dev')?.id,
+          ...(selectedCommercialBranch ? [selectedCommercialBranch.id] : [])
+        ].filter(Boolean) as bigint[],
+        selfTestResult: '自测通过',
+        problemTagIds: [],
+        createdBy: testUserEmail, // 创建人为testuser
+        impactFactors: ['POWER', 'PERFORMANCE'],
+        mrTypes: ['FEATURE_COMPLETION'],
+        plannedCommercialReviewDate: plannedCommercialReviewDate,
+        plannedMainReviewDate: plannedMainReviewDate,
+        reviewStatus: 'COMMERCIAL_PENDING', // 商分评审阶段
+      },
+    });
+    
+    commercialMRs.push(mrRecord);
+    
+    // 15.2 为该MR创建商分评审记录
+    if (selectedCommercialBranch) {
+      // 获取该日期排班的参与者作为评审人
+      const schedule = reviewSchedules.find(s => 
+        s.scheduleDate.toDateString() === plannedCommercialReviewDate.toDateString()
+      );
+      
+      const reviewerIds = schedule?.participants?.map((p: any) => p.userEmail) || [testUserEmail];
+      
+      const commercialReview = await prisma.reviewRecord.create({
+        data: {
+          mrRecordId: mrRecord.id,
+          branchId: selectedCommercialBranch.id,
+          branchType: 'COMMERCIAL',
+          status: 'COMMERCIAL_PENDING',
+          reviewers: {
+            create: reviewerIds.map((email: string) => ({ reviewerId: email })),
+          },
+        },
+      });
+      
+      commercialReviewRecords.push(commercialReview);
+    }
+  }
+  
+  console.log(`✓ 已生成 ${commercialMRs.length} 条商分评审MR数据`);
+  console.log(`✓ 已生成 ${commercialReviewRecords.length} 条商分评审记录`);
+  
+  // 15.3 生成用于测试多分支拒绝逻辑的MR（包含多个商业分支）
+  console.log('📝 生成多商业分支MR用于测试拒绝逻辑...');
+  
+  const multiBranchMR = await prisma.mRRecord.create({
+    data: {
+      arOrDtsNumbers: ['AR_MULTI_000001', 'DTS_MULTI_000001'],
+      projectId: projects[0].id,
+      description: '多商业分支测试MR-用于测试部分通过/全部拒绝逻辑',
+      mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`,
+      otherMrUrls: (() => {
+        const urls: Record<string, string> = {};
+        const commercialBranches = branches.filter(b => b.type === 'COMMERCIAL').slice(0, 3);
+        commercialBranches.forEach((b, idx) => {
+          urls[b.id.toString()] = `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`;
+        });
+        return urls;
+      })(),
+      branchIds: [
+        branches.find(b => b.name === 'hione_dev')?.id,
+        ...branches.filter(b => b.type === 'COMMERCIAL').slice(0, 3).map(b => b.id)
+      ].filter(Boolean) as bigint[],
+      selfTestResult: '自测通过',
+      problemTagIds: [],
+      createdBy: testUserEmail,
+      impactFactors: ['SECURITY', 'COMPATIBILITY'],
+      mrTypes: ['BUGFIX'],
+      plannedCommercialReviewDate: reviewSchedules[0].scheduleDate,
+      plannedMainReviewDate: (() => {
+        const d = new Date(reviewSchedules[0].scheduleDate);
+        d.setDate(d.getDate() - 7);
+        return d;
+      })(),
+      reviewStatus: 'COMMERCIAL_PENDING',
+    },
+  });
+  
+  // 为该MR的每个商业分支创建商分评审记录
+  const multiBranchCommercialBranches = branches.filter(b => b.type === 'COMMERCIAL').slice(0, 3);
+  for (const branch of multiBranchCommercialBranches) {
+    const schedule = reviewSchedules[0];
+    const reviewerIds = schedule?.participants?.map((p: any) => p.userEmail) || [testUserEmail];
+    
+    const review = await prisma.reviewRecord.create({
+      data: {
+        mrRecordId: multiBranchMR.id,
+        branchId: branch.id,
+        branchType: 'COMMERCIAL',
+        status: 'COMMERCIAL_PENDING',
+        reviewers: {
+          create: reviewerIds.map((email: string) => ({ reviewerId: email })),
+        },
+      },
+    });
+    commercialReviewRecords.push(review);
+  }
+  
+  console.log(`✓ 已生成 1 条多商业分支测试MR，包含 ${multiBranchCommercialBranches.length} 个商分评审记录`);
+  console.log('');
+  console.log('📋 商分评审测试数据：');
+  console.log(`  - 商分评审MR: ${commercialMRs.length + 1} 条（包含多分支测试MR）`);
+  console.log(`  - 商分评审记录: ${commercialReviewRecords.length} 条`);
+  console.log(`  - 创建人: testuser (${testUserEmail})`);
+  console.log(`  - 可用于测试：商分评审通过/拒绝、多分支状态聚合逻辑`);
   console.log(`  - 构建任务: ${buildTasks.length} 条`);
   console.log(`  - 测试结果: ${testResults.length} 条`);
   console.log(`  - 审计日志: ${auditLogs.length} 条`);

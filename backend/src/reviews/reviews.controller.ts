@@ -161,4 +161,32 @@ export class ReviewsController {
   remove(@Param('id') id: string) {
     return this.reviewsService.remove(BigInt(id));
   }
+
+  // ========== 商分评审相关接口 ==========
+
+  /**
+   * 获取MR的所有商分评审
+   * 只返回MR.reviewStatus = 'COMMERCIAL_PENDING'的评审
+   */
+  @Get('commercial/mr/:mrRecordId')
+  getCommercialReviewsByMR(@Param('mrRecordId') mrRecordId: string) {
+    return this.reviewsService.getCommercialReviewsByMR(BigInt(mrRecordId));
+  }
+
+  /**
+   * 手动创建商分评审
+   */
+  @Post('commercial')
+  createCommercialReview(
+    @Body()
+    body: {
+      mrRecordId: string;
+      reviewerIds: string[];
+    },
+  ) {
+    return this.reviewsService.createCommercialReview({
+      mrRecordId: BigInt(body.mrRecordId),
+      reviewerIds: body.reviewerIds,
+    });
+  }
 }

@@ -62,4 +62,33 @@ export const reviewsService = {
     const response = await api.put<Review>(`/reviews/${id}/submit`, data)
     return response.data
   },
+
+  // ========== 商分评审相关接口 ==========
+
+  /**
+   * 获取MR的所有商分评审
+   */
+  async getCommercialReviewsByMR(mrRecordId: string) {
+    const response = await api.get<Review[]>(`/reviews/commercial/mr/${mrRecordId}`)
+    return response.data
+  },
+
+  /**
+   * 手动创建商分评审
+   */
+  async createCommercialReview(data: {
+    mrRecordId: string
+    reviewerIds: string[]
+  }) {
+    const response = await api.post<Review[]>('/reviews/commercial', data)
+    return response.data
+  },
+
+  /**
+   * 获取分支信息（用于显示分支名称）
+   */
+  async getBranchById(branchId: string) {
+    const response = await api.get<any>(`/branches/${branchId}`)
+    return response.data
+  },
 }

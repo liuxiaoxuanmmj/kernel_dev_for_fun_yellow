@@ -98,6 +98,13 @@ if [ -z "$PROJECT_ID" ]; then
 fi
 
 echo "获取到项目ID: $PROJECT_ID"
+
+# 获取动态日期并确保排班存在
+SCHEDULE_DATE=$(get_test_isolated_date "api-mr-problem-tags")
+ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+echo "使用排班日期: $SCHEDULE_DATE, 主干评审日期: $MAIN_REVIEW_DATE"
+
 print_success "步骤5通过: 成功获取项目ID！"
 
 echo ""
@@ -119,8 +126,8 @@ MR_DATA=$(cat <<EOF
   "performanceImpact": "性能影响描述",
   "securityImpact": "安全性影响描述",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )

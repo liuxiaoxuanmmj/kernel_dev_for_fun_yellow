@@ -46,6 +46,13 @@ fi
 
 echo "获取到活跃分支ID: $BRANCH_ID_1"
 [ -n "$BRANCH_ID_2" ] && echo "获取到第二个活跃分支ID: $BRANCH_ID_2"
+
+# 获取动态日期并确保排班存在
+SCHEDULE_DATE=$(get_test_isolated_date "api-mr-update-comprehensive")
+ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+echo "使用排班日期: $SCHEDULE_DATE, 主干评审日期: $MAIN_REVIEW_DATE"
+
 print_success "步骤2通过: 成功获取项目ID和活跃分支ID！"
 
 echo ""
@@ -68,8 +75,8 @@ MR_DATA_INIT=$(cat <<EOF
   "powerImpact": "初始功耗影响",
   "performanceImpact": "初始性能影响",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -436,8 +443,8 @@ MR_DATA_SECOND=$(cat <<EOF
   "problemTagIds": [1],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )

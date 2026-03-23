@@ -132,3 +132,53 @@ function extract_http_code() {
 function extract_response_body() {
   echo "$1" | grep -v "HTTP_CODE"
 }
+
+# ============================================
+# 动态日期和排班管理工具函数
+# ============================================
+
+# 获取动态日期（今天 + N天）
+function get_dynamic_date() {
+  local offset=${1:-1}  # 默认明天
+  date -d "+${offset} days" +%Y-%m-%d 2>/dev/null || echo "2026-04-15"
+}
+
+# 获取测试隔离日期（基于测试名称哈希，确保唯一且可重复）
+function get_test_isolated_date() {
+  local test_name="$1"
+  # 生成1-25天的偏移量（确保在 seed.ts 30天范围内）
+  local hash=$(echo "$test_name" | cksum | cut -d' ' -f1)
+  local offset=$((hash % 25 + 1))
+  get_dynamic_date $offset
+}
+
+# 确保排班存在（如果不存在则创建）
+function ensure_schedule_exists() {
+  local schedule_date="$1"
+  local token="$2"
+  
+  # 查询指定日期是否已有排班
+  local check_response=$(curl -s -X GET "$API_BASE_URL/review-schedules?startDate=${schedule_date}&endDate=${schedule_date}" \
+    -H "Authorization: Bearer $token")
+  
+  # 如果已有排班记录，直接返回
+  if echo "$check_response" | grep -q '"id":"'; then
+    return 0
+  fi
+  
+  # 创建排班记录
+  curl -s -X POST "$API_BASE_URL/review-schedules" \
+    -H "Authorization: Bearer $token" \
+    -H "Content-Type: application/json" \
+    -d "{
+      \"scheduleDate\": \"${schedule_date}\",
+      \"isRoutineReview\": true,
+      \"branchIds\": [\"1\"]
+    }" > /dev/null 2>&1
+}
+
+# 辅助函数：生成主干评审日期（商用日期 + 7天）
+function get_main_review_date() {
+  local commercial_date="$1"
+  date -d "${commercial_date} + 7 days" +%Y-%m-%d 2>/dev/null || echo "2026-04-22"
+}

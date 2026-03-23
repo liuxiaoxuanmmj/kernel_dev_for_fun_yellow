@@ -166,7 +166,7 @@ model ReviewRecord {
   reviewers   ReviewRecordReviewer[] // 关联的评审人列表
 
   // 约束和索引定义
-  @@unique([mrRecordId, branchType]) // MR和分支类型的组合唯一约束，确保每个MR在每个分支类型上只有一条评审结果
+  @@unique([mrRecordId, branchId]) // MR和分支的组合唯一约束，确保每个MR在每个分支上只有一条评审结果
   @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的所有评审结果
   @@index([branchId]) // 按分支ID索引，用于快速查询特定分支的所有评审结果
   @@index([branchType]) // 按分支类型索引，用于快速查询特定分支类型的所有评审结果

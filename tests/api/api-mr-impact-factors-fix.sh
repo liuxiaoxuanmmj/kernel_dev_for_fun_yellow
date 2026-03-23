@@ -39,6 +39,12 @@ if [ -z "$PROJECT_ID" ]; then
 fi
 print_success "获取项目ID: $PROJECT_ID"
 
+# 获取动态日期并确保排班存在
+SCHEDULE_DATE=$(get_test_isolated_date "api-mr-impact-factors-fix")
+ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+print_info "使用排班日期: $SCHEDULE_DATE"
+
 # 3. 创建MR - 测试兼容性影响因素
 print_step 3 "创建MR - 测试兼容性影响因素"
 MR_URL="https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test_compatibility_$(date +%s)"
@@ -51,8 +57,8 @@ CREATE_RESPONSE=$(api_request POST "/mr" "$TOKEN" "{
   \"selfTestResult\": \"自测通过\",
   \"impactFactors\": [\"COMPATIBILITY\"],
   \"compatibilityImpact\": \"测试兼容性影响描述\",
-  \"plannedCommercialReviewDate\": \"2026-04-15\",
-  \"plannedMainReviewDate\": \"2026-04-22\"
+  \"plannedCommercialReviewDate\": \"$SCHEDULE_DATE\",
+  \"plannedMainReviewDate\": \"$MAIN_REVIEW_DATE\"
 }")
 
 MR_ID=$(echo "$CREATE_RESPONSE" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')
@@ -90,8 +96,8 @@ CREATE_RESPONSE2=$(api_request POST "/mr" "$TOKEN" "{
   \"selfTestResult\": \"自测通过\",
   \"impactFactors\": [\"CONSISTENCY\"],
   \"consistencyImpact\": \"测试一致性影响描述\",
-  \"plannedCommercialReviewDate\": \"2026-04-15\",
-  \"plannedMainReviewDate\": \"2026-04-22\"
+  \"plannedCommercialReviewDate\": \"$SCHEDULE_DATE\",
+  \"plannedMainReviewDate\": \"$MAIN_REVIEW_DATE\"
 }")
 
 MR_ID2=$(echo "$CREATE_RESPONSE2" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')
@@ -131,8 +137,8 @@ CREATE_RESPONSE3=$(api_request POST "/mr" "$TOKEN" "{
   \"compatibilityImpact\": \"兼容性影响\",
   \"consistencyImpact\": \"一致性影响\",
   \"performanceImpact\": \"性能影响\",
-  \"plannedCommercialReviewDate\": \"2026-04-15\",
-  \"plannedMainReviewDate\": \"2026-04-22\"
+  \"plannedCommercialReviewDate\": \"$SCHEDULE_DATE\",
+  \"plannedMainReviewDate\": \"$MAIN_REVIEW_DATE\"
 }")
 
 MR_ID3=$(echo "$CREATE_RESPONSE3" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')

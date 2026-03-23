@@ -11,6 +11,7 @@ import ProjectsPage from './pages/Projects'
 import BranchesPage from './pages/Branches'
 import MRPage from './pages/MR'
 import ReviewsPage from './pages/Reviews'
+import CommercialReviewsPage from './pages/CommercialReviews'
 import ApprovalsPage from './pages/Approvals'
 import BuildsPage from './pages/Builds'
 import TestsPage from './pages/Tests'
@@ -44,7 +45,7 @@ function App() {
                 <Route path="branches" element={<BranchesPage />} />
                 <Route path="mr" element={<MRPage />} />
                 <Route path="mainbranch-reviews" element={<ReviewsPage />} />
-                <Route path="commercial-reviews" element={<ReviewsPage />} />
+                <Route path="commercial-reviews" element={<CommercialReviewsPage />} />
                 <Route path="approvals" element={<ApprovalsPage />} />
                 <Route path="builds" element={<BuildsPage />} />
                 <Route path="tests" element={<TestsPage />} />
