@@ -918,7 +918,38 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v3.0** (2026-03-17): 新增评审排班模块测试用例，包含CRUD测试、Excel导入测试、Excel导出测试、权限控制测试、模板下载测试、分支删除限制测试
 - **v3.1** (2026-03-17): 评审排班模块测试用例更新，将5个与会人字段（项目经理、基础平台与会人、SE、安全SE、TSE）合并为统一的participants字段，Excel格式简化为4列
 - **v3.2** (2026-03-19): 新增XM团队导入导出功能测试用例，包含模板下载、导出、正常导入、异常场景（重复名称、空名称、不存在的XM用户）、权限控制测试
-- **v3.3** (2026-03-20): 新增数据一致性统计API测试用例，验证数据一致性任务详情页面的统计信息接口
+- **v3.3** (2026-03-20): 新增数据一致性统计API测试用例，验证数据一致性任务详情页面的统计信息接口；重构评审记录表结构，将reviewerIds数组改为一对多关联表ReviewRecordReviewer，新增评审人管理API测试用例
+- **v3.4** (2026-03-22): 新增MR创建自动创建主干评审记录测试用例，验证MR创建时自动创建HIONE_MAIN分支类型的评审记录，评审人为创建人责任组的SE
+
+#### MR创建自动创建主干评审记录测试 (api/api-mr-auto-create-review.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取项目列表和分支信息
+- 获取责任组信息
+- 创建MR并验证评审记录自动创建
+- 验证评审记录的分支类型为HIONE_MAIN
+- 验证评审记录的状态为PENDING
+- 验证评审人为创建人责任组的SE
+- 测试用户没有责任组的情况（应阻止创建MR）
+- 测试责任组没有SE的情况（应阻止创建MR）
+- 验证评审时间字段设置正确
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-mr-auto-create-review.sh
+```
+
+**预期结果：**
+- 登录成功
+- MR创建成功
+- 主干评审记录自动创建
+- 分支类型验证通过（HIONE_MAIN）
+- 状态验证通过（PENDING）
+- 评审人已分配
+- 无责任组用户创建MR被正确阻止
+- 评审时间字段设置正确
 
 #### 数据一致性统计API测试 (api/api-consist-statistics.sh)
 
@@ -942,6 +973,36 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 统计API返回正确状态码
 - 响应数据结构正确
 - 缓存清除功能正常
+
+#### 评审人管理API测试 (api/api-review-reviewers.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取用户列表（用于选择评审人）
+- 获取MR列表（用于创建评审）
+- 创建评审记录（带多个评审人）
+- 验证评审人数据正确存储
+- 测试添加单个评审人
+- 测试移除单个评审人
+- 验证最终评审人列表
+- 测试批量分配评审人
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-review-reviewers.sh
+```
+
+**预期结果：**
+- 登录成功
+- 创建评审记录时可以同时指定多个评审人
+- 评审人数据通过关联表正确存储
+- 支持添加单个评审人
+- 支持移除单个评审人
+- 支持批量分配评审人
+- 删除评审记录时级联删除评审人关联
+- 测试数据清理成功
 
 #### XM团队导入导出功能测试 (api/api-xmteam-import-export.sh)
 
@@ -978,7 +1039,6 @@ cd /home/chen/kernel_dev_for_fun
 - 异常场景检测正确（重复名称、空名称、不存在的XM用户）
 - 权限控制正确（DEVELOPER无法导入但可以导出和下载模板）
 - 测试数据清理成功
-=======
 
 #### 项目更新API测试 (api/api-project-update.sh)
 

@@ -1,39 +1,56 @@
 import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Row, Col } from 'antd'
-import { PlusOutlined, EyeOutlined, FilterOutlined } from '@ant-design/icons'
-import dayjs from 'dayjs'
+import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio } from 'antd'
+import { EyeOutlined, FilterOutlined, EditOutlined } from '@ant-design/icons'
+import { useLocation } from 'react-router-dom'
 import { reviewsService } from '../services/reviews.service'
 import { mrService } from '../services/mr.service'
-import { branchesService } from '../services/branches.service'
-import type { Review, MR, Branch, MRType } from '../types'
-import { REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
+import { useAuth } from '../contexts/AuthContext'
+import type { Review, MR, BranchType, ReviewStatus } from '../types'
+import { REVIEW_STATUS_OPTIONS, BRANCH_TYPE_OPTIONS } from '../utils/constants'
 import { formatDate, getStatusColor, formatReviewStatus } from '../utils/formatters'
 import './Reviews.css'
 
+const { TextArea } = Input
+
+// 评审结论选项（主干评审可用）
+const REVIEW_CONCLUSION_OPTIONS = [
+  { label: '小白鼠评审通过', value: 'MOUSE_REVIEW_APPROVED' },
+  { label: '小白鼠评审拒绝', value: 'MOUSE_REVIEW_REJECTED' },
+  { label: '评审仅带小白鼠', value: 'REVIEW_WITH_MOUSE_ONLY' },
+]
+
 function ReviewsPage() {
+  const { user } = useAuth()
+  const location = useLocation()
+  
+  // 根据路由确定固定的分支类型（仅 mainbranch-reviews 页面固定为 HIONE_MAIN）
+  const isMainBranchReviews = location.pathname === '/mainbranch-reviews'
+  const fixedBranchType = isMainBranchReviews ? 'HIONE_MAIN' : undefined
+  
   const [reviews, setReviews] = useState<Review[]>([])
   const [mrs, setMRs] = useState<MR[]>([])
-  const [branches, setBranches] = useState<Branch[]>([])
   const [loading, setLoading] = useState(false)
-  const [modalVisible, setModalVisible] = useState(false)
   const [detailVisible, setDetailVisible] = useState(false)
+  const [reviewModalVisible, setReviewModalVisible] = useState(false)
   const [viewingReview, setViewingReview] = useState<Review | null>(null)
+  const [reviewingRecord, setReviewingRecord] = useState<Review | null>(null)
+  const [form] = Form.useForm()
+  const [submitLoading, setSubmitLoading] = useState(false)
   const [filterMR, setFilterMR] = useState<string | undefined>()
-  const [filterBranch, setFilterBranch] = useState<string | undefined>()
+  const [filterBranchType, setFilterBranchType] = useState<string | undefined>(fixedBranchType)
   const [filterStatus, setFilterStatus] = useState<string | undefined>()
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
-  const [form] = Form.useForm()
+  const [total, setTotal] = useState(0)
   const [darkMode, setDarkMode] = useState(false)
   const darkModeRef = useRef(false)
 
   useEffect(() => {
     fetchReviews()
-  }, [filterMR, filterBranch, filterStatus])
+  }, [filterMR, filterBranchType, filterStatus, currentPage, pageSize])
 
   useEffect(() => {
     fetchMRs()
-    fetchBranches()
   }, [])
 
   useEffect(() => {
@@ -65,13 +82,15 @@ function ReviewsPage() {
   const fetchReviews = async () => {
     try {
       setLoading(true)
-      const data = await reviewsService.getAll({
+      const result = await reviewsService.getAll({
         mrRecordId: filterMR,
-        branchId: filterBranch,
+        branchType: filterBranchType,
         status: filterStatus,
+        page: currentPage,
+        pageSize: pageSize,
       })
-      setReviews(data)
-      setCurrentPage(1)
+      setReviews(result.data)
+      setTotal(result.total)
     } catch (error) {
       message.error('获取评审列表失败')
     } finally {
@@ -88,72 +107,156 @@ function ReviewsPage() {
     }
   }
 
-  const fetchBranches = async () => {
-    try {
-      const data = await branchesService.getAll()
-      setBranches(data)
-    } catch (error) {
-      message.error('获取分支列表失败')
-    }
-  }
-
-  const handleAdd = () => {
-    form.resetFields()
-    setModalVisible(true)
-  }
-
   const handleView = (review: Review) => {
     setViewingReview(review)
     setDetailVisible(true)
   }
 
-  const handleSubmit = async (values: any) => {
-    try {
-      await reviewsService.create(values)
-      message.success('创建成功')
-      setModalVisible(false)
-      fetchReviews()
-    } catch (error) {
-      message.error('操作失败')
+  // 判断当前用户是否是评审人
+  // 注意：reviewerId可能是邮箱格式或用户ID，需要同时比较
+  const isCurrentUserReviewer = (review: Review): boolean => {
+    if (!user || !review.reviewers || review.reviewers.length === 0) {
+      return false
     }
+    return review.reviewers.some(
+      (r) => r.reviewerId === user.id || 
+             r.reviewerId === user.email ||
+             r.reviewer?.id === user.id ||
+             r.reviewer?.email === user.email
+    )
+  }
+
+  // 判断评审是否可以进行（当前用户是评审人）
+  const canReview = (review: Review): boolean => {
+    if (!isCurrentUserReviewer(review)) {
+      return false
+    }
+    // 已归档、商分评审通过/拒绝、小白鼠准出等最终状态不能再评审
+    const finalStatuses = ['ARCHIVED', 'COMMERCIAL_REVIEW_APPROVED', 'COMMERCIAL_REVIEW_REJECTED', 'MOUSE_READY_TO_EXIT']
+    return !finalStatuses.includes(review.status)
+  }
+
+  const handleReview = (review: Review) => {
+    setReviewingRecord(review)
+    form.resetFields()
+    setReviewModalVisible(true)
+  }
+
+  const handleReviewSubmit = async (values: { conclusion: ReviewStatus; comment: string }) => {
+    if (!reviewingRecord) return
+
+    try {
+      setSubmitLoading(true)
+      await reviewsService.submitReview(reviewingRecord.id, {
+        status: values.conclusion,
+        content: values.comment,
+      })
+      message.success('评审提交成功')
+      setReviewModalVisible(false)
+      setReviewingRecord(null)
+      form.resetFields()
+      // 刷新列表
+      fetchReviews()
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '评审提交失败')
+    } finally {
+      setSubmitLoading(false)
+    }
+  }
+
+  const handleReviewModalCancel = () => {
+    setReviewModalVisible(false)
+    setReviewingRecord(null)
+    form.resetFields()
   }
 
   const handlePaginationChange = (page: number, size: number) => {
     if (size !== pageSize) {
       setCurrentPage(1)
+      setPageSize(size)
     } else {
       setCurrentPage(page)
     }
-    setPageSize(size)
   }
 
-  const getPaginatedData = () => {
-    const startIndex = (currentPage - 1) * pageSize
-    const endIndex = startIndex + pageSize
-    return reviews.slice(startIndex, endIndex)
+  const handleFilterMRChange = (value: string | undefined) => {
+    setFilterMR(value)
+    setCurrentPage(1)
+  }
+
+  const handleFilterBranchTypeChange = (value: string | undefined) => {
+    setFilterBranchType(value)
+    setCurrentPage(1)
+  }
+
+  const handleFilterStatusChange = (value: string | undefined) => {
+    setFilterStatus(value)
+    setCurrentPage(1)
+  }
+
+  const formatBranchType = (branchType: BranchType) => {
+    const option = BRANCH_TYPE_OPTIONS.find(opt => opt.value === branchType)
+    return option?.label || branchType
+  }
+
+  const getReviewerNames = (review: Review) => {
+    if (!review.reviewers || review.reviewers.length === 0) {
+      return '-'
+    }
+    return review.reviewers
+      .map(r => r.reviewer?.username || r.reviewerId)
+      .join(', ')
+  }
+
+  const renderMRDescription = (mr: MR | undefined) => {
+    if (!mr) return '-'
+    const description = mr.description || ''
+    const maxLength = 30
+    const displayText = description.length > maxLength 
+      ? `${description.slice(0, maxLength)}...` 
+      : description
+    
+    const linkElement = (
+      <a 
+        href={mr.mrUrl} 
+        target="_blank" 
+        rel="noopener noreferrer"
+        style={{ color: '#1890ff' }}
+      >
+        {displayText || `MR-${mr.id.slice(-6)}`}
+      </a>
+    )
+    
+    if (description.length > maxLength) {
+      return (
+        <Tooltip title={description} placement="topLeft">
+          {linkElement}
+        </Tooltip>
+      )
+    }
+    
+    return linkElement
   }
 
   const columns = [
     {
       title: 'MR',
-      dataIndex: 'mrRecord',
       key: 'mrRecord',
       width: '12%',
-      render: (mr: MR) => mr ? `MR-${mr.id.slice(-6)}` : '-',
+      render: (_: any, record: any) => renderMRDescription(record.MRRecord),
     },
     {
-      title: '分支',
-      dataIndex: 'branch',
-      key: 'branch',
+      title: '分支类型',
+      dataIndex: 'branchType',
+      key: 'branchType',
       width: '12%',
-      render: (branch: Branch) => branch?.name || '-',
+      render: (branchType: BranchType) => formatBranchType(branchType),
     },
     {
       title: '评审人',
-      dataIndex: 'reviewer',
-      key: 'reviewer',
-      width: '12%',
-      render: (user: any) => user?.username || '-',
+      key: 'reviewers',
+      width: '15%',
+      render: (_: any, record: Review) => getReviewerNames(record),
     },
     {
       title: '状态',
@@ -179,12 +282,21 @@ function ReviewsPage() {
     {
       title: '操作',
       key: 'action',
-      width: '10%',
+      width: '15%',
       render: (_: any, record: Review) => (
         <Space size="small">
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
             查看
           </Button>
+          {canReview(record) && (
+            <Button 
+              type="link" 
+              icon={<EditOutlined />} 
+              onClick={() => handleReview(record)}
+            >
+              评审
+            </Button>
+          )}
         </Space>
       ),
     },
@@ -196,11 +308,11 @@ function ReviewsPage() {
         <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
           <div className="skeleton-cell" style={{ width: '12%' }} />
           <div className="skeleton-cell" style={{ width: '12%' }} />
-          <div className="skeleton-cell" style={{ width: '12%' }} />
+          <div className="skeleton-cell" style={{ width: '15%' }} />
           <div className="skeleton-cell" style={{ width: '10%' }} />
           <div className="skeleton-cell" style={{ width: '14%' }} />
           <div className="skeleton-cell" style={{ width: '14%' }} />
-          <div className="skeleton-cell" style={{ width: '10%' }} />
+          <div className="skeleton-cell" style={{ width: '15%' }} />
         </div>
       ))}
     </div>
@@ -212,11 +324,7 @@ function ReviewsPage() {
         <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
       </svg>
       <h3 className="empty-state-title">暂无评审记录</h3>
-      <p className="empty-state-description">系统中还没有评审记录，点击下方按钮创建第一个评审</p>
-      <button className="empty-state-btn" onClick={handleAdd}>
-        <PlusOutlined />
-        <span>新增评审</span>
-      </button>
+      <p className="empty-state-description">评审记录在创建MR时自动生成，请先创建MR</p>
     </div>
   )
 
@@ -227,13 +335,7 @@ function ReviewsPage() {
           <svg className="reviews-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
           </svg>
-          <h1 className="reviews-title">主干评审</h1>
-        </div>
-        <div className="reviews-header-actions">
-          <button className="add-review-btn" onClick={handleAdd}>
-            <PlusOutlined />
-            <span>新增评审</span>
-          </button>
+          <h1 className="reviews-title">评审管理</h1>
         </div>
       </div>
 
@@ -244,21 +346,23 @@ function ReviewsPage() {
         </div>
         <div className="filter-row">
           <div className="filter-item">
-            <Select placeholder="筛选MR" style={{ width: '100%' }} allowClear onChange={setFilterMR}>
+            <Select placeholder="筛选MR" style={{ width: '100%' }} allowClear onChange={handleFilterMRChange}>
               {mrs.map(m => (
                 <Select.Option key={m.id} value={m.id}>MR-{m.id.slice(-6)}</Select.Option>
               ))}
             </Select>
           </div>
+          {!isMainBranchReviews && (
+            <div className="filter-item">
+              <Select placeholder="筛选分支类型" style={{ width: '100%' }} allowClear onChange={handleFilterBranchTypeChange}>
+                {BRANCH_TYPE_OPTIONS.map(opt => (
+                  <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+                ))}
+              </Select>
+            </div>
+          )}
           <div className="filter-item">
-            <Select placeholder="筛选分支" style={{ width: '100%' }} allowClear onChange={setFilterBranch}>
-              {branches.map(b => (
-                <Select.Option key={b.id} value={b.id}>{b.name}</Select.Option>
-              ))}
-            </Select>
-          </div>
-          <div className="filter-item">
-            <Select placeholder="筛选状态" style={{ width: '100%' }} allowClear onChange={setFilterStatus}>
+            <Select placeholder="筛选状态" style={{ width: '100%' }} allowClear onChange={handleFilterStatusChange}>
               {REVIEW_STATUS_OPTIONS.map(opt => (
                 <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
               ))}
@@ -276,13 +380,13 @@ function ReviewsPage() {
           <Table
             className="reviews-table"
             columns={columns}
-            dataSource={getPaginatedData()}
+            dataSource={reviews}
             rowKey="id"
-            loading={false}
+            loading={loading}
             pagination={{
               current: currentPage,
               pageSize: pageSize,
-              total: reviews.length,
+              total: total,
               showSizeChanger: true,
               pageSizeOptions: ['10', '20', '50', '100'],
               showTotal: (total) => `共 ${total} 条`,
@@ -296,47 +400,15 @@ function ReviewsPage() {
         )}
       </div>
 
+      {/* 评审详情模态框 */}
       <Modal
         className="reviews-modal"
-        title="新增评审"
-        open={modalVisible}
-        onCancel={() => setModalVisible(false)}
-        footer={null}
-        width={600}
-      >
-        <Form form={form} layout="vertical" onFinish={handleSubmit}>
-          <Form.Item label="MR" name="mrRecordId" rules={[{ required: true, message: '请选择MR' }]}>
-            <Select placeholder="请选择MR" allowClear>
-              {mrs.map(m => (
-                <Select.Option key={m.id} value={m.id}>MR-{m.id.slice(-6)} - {m.description}</Select.Option>
-              ))}
-            </Select>
-          </Form.Item>
-          <Form.Item label="分支" name="branchId">
-            <Select placeholder="请选择分支" allowClear>
-              {branches.map(b => (
-                <Select.Option key={b.id} value={b.id}>{b.name}</Select.Option>
-              ))}
-            </Select>
-          </Form.Item>
-          <Form.Item label="评审意见" name="content">
-            <Input.TextArea placeholder="请输入评审意见" rows={4} allowClear />
-          </Form.Item>
-          <Form.Item>
-            <Button type="primary" htmlType="submit" block loading={loading}>
-              创建
-            </Button>
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        className="reviews-modal"
-        title="评审详情"
+        title={null}
         open={detailVisible}
         onCancel={() => setDetailVisible(false)}
         footer={null}
         width={600}
+        closable={true}
       >
         {viewingReview && (
           <div className="review-detail">
@@ -345,12 +417,12 @@ function ReviewsPage() {
               <div className="review-detail-value">{viewingReview.mrRecord ? `MR-${viewingReview.mrRecord.id.slice(-6)}` : '-'}</div>
             </div>
             <div className="review-detail-item">
-              <div className="review-detail-label">分支</div>
-              <div className="review-detail-value">{viewingReview.branch?.name || '-'}</div>
+              <div className="review-detail-label">分支类型</div>
+              <div className="review-detail-value">{formatBranchType(viewingReview.branchType)}</div>
             </div>
             <div className="review-detail-item">
               <div className="review-detail-label">评审人</div>
-              <div className="review-detail-value">{viewingReview.reviewer?.username || '-'}</div>
+              <div className="review-detail-value">{getReviewerNames(viewingReview)}</div>
             </div>
             <div className="review-detail-item">
               <div className="review-detail-label">状态</div>
@@ -372,6 +444,58 @@ function ReviewsPage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* 评审提交模态框 */}
+      <Modal
+        className="reviews-modal"
+        title={null}
+        open={reviewModalVisible}
+        onCancel={handleReviewModalCancel}
+        onOk={() => form.submit()}
+        confirmLoading={submitLoading}
+        width={560}
+        okText="提交"
+        cancelText="取消"
+        closable={true}
+        maskClosable={false}
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={handleReviewSubmit}
+          autoComplete="off"
+        >
+          <Form.Item
+            name="conclusion"
+            label="评审结论"
+            rules={[{ required: true, message: '请选择评审结论' }]}
+          >
+            <Radio.Group>
+              {REVIEW_CONCLUSION_OPTIONS.map(option => (
+                <Radio key={option.value} value={option.value}>
+                  {option.label}
+                </Radio>
+              ))}
+            </Radio.Group>
+          </Form.Item>
+          <Form.Item
+            name="comment"
+            label="评审意见"
+            rules={[
+              { required: true, message: '请输入评审意见' },
+              { min: 1, message: '评审意见不能为空' },
+              { max: 2000, message: '评审意见最多2000字符' }
+            ]}
+          >
+            <TextArea
+              rows={4}
+              placeholder="请输入评审意见..."
+              showCount
+              maxLength={2000}
+            />
+          </Form.Item>
+        </Form>
       </Modal>
     </div>
   )

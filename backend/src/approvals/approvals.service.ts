@@ -58,8 +58,11 @@ export class ApprovalsService {
         },
         ReviewRecord: {
           include: {
-            User: true,
-            ReviewBranch: true,
+            reviewers: {
+              include: {
+                reviewer: true,
+              },
+            },
           },
         },
         User: true, // 添加审批人用户信息关联
@@ -79,11 +82,14 @@ export class ApprovalsService {
         },
         ReviewRecord: {
           include: {
-            User: true,
-            ReviewBranch: true,
+            reviewers: {
+              include: {
+                reviewer: true,
+              },
+            },
           },
         },
-        User: true, // 添加审批人用户信息关联
+        User: true,
       },
     });
 

@@ -347,6 +347,25 @@ async function main() {
   console.log('   密码: test123456');
   console.log('   角色: TSE');
 
+  // 2.4.7 生成1个可登录的SE用户
+  const hashedPasswordForSE = await bcrypt.hash('test123456', 12);
+  const seUser = await prisma.user.upsert({
+    where: { id: 'SEUSER001' },
+    update: { password: hashedPasswordForSE },
+    create: {
+      id: 'SEUSER001',
+      username: 'seuser',
+      password: hashedPasswordForSE,
+      email: 'seuser@example.com',
+      role: Role.SE,
+    },
+  });
+  console.log('✓ 已生成可登录SE用户');
+  console.log('📋 可登录SE用户信息：');
+  console.log('   用户名: seuser');
+  console.log('   密码: test123456');
+  console.log('   角色: SE');
+
   // 2.5 生成12个PL用户
   console.log('📝 生成PL用户数据...');
   const plUsers: User[] = [];
@@ -394,7 +413,7 @@ async function main() {
   const seUsers: User[] = [];
   for (let i = 0; i < 12; i++) {
     const userId = generateUserId(67 + i);
-    const seUser = await prisma.user.upsert({
+    const seUserItem = await prisma.user.upsert({
       where: { id: userId },
       update: {},
       create: {
@@ -405,10 +424,13 @@ async function main() {
         role: Role.SE,
       },
     });
-    seUsers.push(seUser);
+    seUsers.push(seUserItem);
   }
   
-  console.log(`✓ 已生成 ${seUsers.length} 个SE角色用户`);
+  // 将可登录的seuser添加到seUsers数组开头，确保创建group时优先使用
+  seUsers.unshift(seUser);
+  
+  console.log(`✓ 已生成 ${seUsers.length} 个SE角色用户（包含可登录的seuser）`);
   
   // 2.7 生成责任组（每个XM团队下至少3个责任组，确保所有XMTeam都有Group）
   console.log('📝 生成责任组数据...');
@@ -467,10 +489,24 @@ async function main() {
   const allUsers = await prisma.user.findMany();
   const allGroups = await prisma.group.findMany();
   
+  // 找到seuser（可登录SE用户）所在的组
+  const seUserEmail = 'seuser@example.com';
+  const seUserGroup = allGroups.find(g => g.seId === seUserEmail);
+  
+  // 找到testuser
+  const testUserForGroup = allUsers.find(u => u.email === 'testuser@example.com');
+  
   for (let i = 0; i < allUsers.length; i++) {
     const user = allUsers[i];
-    const groupIndex = i % allGroups.length;
-    const targetGroup = allGroups[groupIndex];
+    
+    // 如果是testuser，优先分配到seuser所在的组
+    let targetGroup;
+    if (user.email === 'testuser@example.com' && seUserGroup) {
+      targetGroup = seUserGroup;
+    } else {
+      const groupIndex = i % allGroups.length;
+      targetGroup = allGroups[groupIndex];
+    }
     
     await prisma.group.update({
       where: { id: targetGroup.id },
@@ -482,6 +518,9 @@ async function main() {
     });
   }
   
+  if (testUserForGroup && seUserGroup) {
+    console.log(`✓ 已将 testuser 分配到 SE为seuser 的责任组: ${seUserGroup.name}`);
+  }
   console.log(`✓ 已将 ${allUsers.length} 个用户分配到责任组中`);
 
   // 3. 创建项目数据 (50条)
@@ -717,18 +756,27 @@ async function main() {
   const reviewStatuses = Object.values(ReviewStatus);
   
   for (const mrRecord of mrRecords) {
-    const reviewer = users[Math.floor(Math.random() * users.length)];
     const branch = branches[Math.floor(Math.random() * branches.length)];
     const status = reviewStatuses[Math.floor(Math.random() * reviewStatuses.length)];
+    
+    // 随机选择1-3个评审人
+    const reviewerCount = Math.floor(Math.random() * 3) + 1;
+    const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
+    const selectedReviewers = shuffledUsers.slice(0, reviewerCount);
     
     const reviewRecord = await prisma.reviewRecord.create({
       data: {
         mrRecordId: mrRecord.id,
         branchId: branch.id,
-        reviewerId: Math.random() > 0.3 ? reviewer.email : undefined,
+        branchType: branch.type,
         status: status,
         reviewTime: status !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
         content: `评审意见：代码质量良好，建议优化部分性能问题`,
+        reviewers: {
+          create: selectedReviewers.map(user => ({
+            reviewerId: user.email,
+          })),
+        },
       },
     });
     reviewRecords.push(reviewRecord);

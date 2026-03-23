@@ -677,7 +677,10 @@ function MRPage() {
       dataIndex: 'reviewStatus',
       key: 'reviewStatus',
       width: 100,
-      render: (status: string) => <Tag color={getStatusColor(status)}>{status}</Tag>,
+      render: (status: string) => {
+        const option = REVIEW_STATUS_OPTIONS.find(opt => opt.value === status);
+        return <Tag color={getStatusColor(status)}>{option?.label || status}</Tag>;
+      },
     },
     {
       title: '创建人',
@@ -1430,7 +1433,9 @@ function MRPage() {
             <div className="mr-detail-item">
               <div className="mr-detail-label">状态</div>
               <div className="mr-detail-value">
-                <Tag color={getStatusColor(viewingMR.reviewStatus)}>{viewingMR.reviewStatus}</Tag>
+                <Tag color={getStatusColor(viewingMR.reviewStatus)}>
+                  {REVIEW_STATUS_OPTIONS.find(opt => opt.value === viewingMR.reviewStatus)?.label || viewingMR.reviewStatus}
+                </Tag>
               </div>
             </div>
             <div className="mr-detail-item">

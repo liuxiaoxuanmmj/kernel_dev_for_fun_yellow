@@ -16,7 +16,17 @@ export type MRType = 'PERFORMANCE_OPTIMIZATION' | 'POWER_OPTIMIZATION' | 'FEATUR
 
 export type ProblemType = 'PENETRATION' | 'STABILITY' | 'PERFORMANCE' | 'CONSISTENCY'
 
-export type ReviewStatus = 'PENDING' | 'APPROVED_WITH_MOUSE' | 'APPROVED_AND_RELEASED' | 'REJECTED' | 'ARCHIVED'
+export type ReviewStatus =
+  | 'PENDING'
+  | 'MOUSE_REVIEW_APPROVED'
+  | 'MOUSE_REVIEW_REJECTED'
+  | 'REVIEW_WITH_MOUSE_ONLY'
+  | 'MOUSE_READY_TO_EXIT'
+  | 'COMMERCIAL_PENDING'
+  | 'MOUSE_EXIT_REJECTED'
+  | 'COMMERCIAL_REVIEW_APPROVED'
+  | 'COMMERCIAL_REVIEW_REJECTED'
+  | 'ARCHIVED'
 
 export type TestStatus = 'PENDING' | 'TESTING' | 'PASSED' | 'FAILED'
 
@@ -91,14 +101,19 @@ export interface MR {
   updatedAt?: string
 }
 
+export interface ReviewRecordReviewer {
+  id: string
+  reviewRecordId: string
+  reviewerId: string
+  reviewer?: User
+}
+
 export interface Review {
   id: string
   mrRecordId: string
   mrRecord?: MR
-  branchId?: string
-  branch?: Branch
-  reviewerId?: string
-  reviewer?: User
+  branchType: BranchType
+  reviewers?: ReviewRecordReviewer[]
   status: ReviewStatus
   reviewTime?: string
   content?: string

@@ -36,7 +36,6 @@ export class BranchesService {
       where: { id },
       include: {
         User: true,
-        ReviewRecord: true,
       },
     });
 

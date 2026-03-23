@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
@@ -7,27 +7,38 @@ export class ReviewsService {
 
   async create(data: {
     mrRecordId: bigint;
-    branchId?: bigint;
-    reviewerId?: string;
+    branchId: bigint;
+    branchType: string;
+    reviewerIds?: string[];
     status?: string;
     reviewTime?: Date;
     content?: string;
   }) {
+    const { reviewerIds, ...restData } = data;
     return this.prisma.reviewRecord.create({
       data: {
-        mrRecordId: data.mrRecordId,
-        branchId: data.branchId,
-        reviewerId: data.reviewerId,
+        ...restData,
+        branchType: data.branchType as any,
         status: (data.status as any) ? (data.status as any) : 'PENDING',
-        reviewTime: data.reviewTime,
-        content: data.content,
+        reviewers: reviewerIds
+          ? {
+              create: reviewerIds.map((reviewerId) => ({ reviewerId })),
+            }
+          : undefined,
+      },
+      include: {
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
       },
     });
   }
 
   async findAll(filters?: {
     mrRecordId?: bigint;
-    branchId?: bigint;
+    branchType?: string;
     reviewerId?: string;
     status?: string;
     mrType?: string;
@@ -39,6 +50,8 @@ export class ReviewsService {
     commercialEndDate?: Date;
     mainStartDate?: Date;
     mainEndDate?: Date;
+    page?: number;
+    pageSize?: number;
   }) {
     const where: any = {};
 
@@ -46,19 +59,22 @@ export class ReviewsService {
       where.mrRecordId = filters.mrRecordId;
     }
 
-    if (filters?.branchId) {
-      where.branchId = filters.branchId;
+    if (filters?.branchType) {
+      where.branchType = filters.branchType as any;
     }
 
     if (filters?.reviewerId) {
-      where.reviewerId = filters.reviewerId;
+      where.reviewers = {
+        some: {
+          reviewerId: filters.reviewerId,
+        },
+      };
     }
 
     if (filters?.status) {
       where.status = filters.status as any;
     }
 
-    // 添加MR记录相关的筛选条件
     const mrRecordFilters: any[] = [
       filters?.mrType ? { mrTypes: { has: filters.mrType } } : {},
       filters?.problemType ? { problemType: filters.problemType } : {},
@@ -67,7 +83,6 @@ export class ReviewsService {
         : {},
     ];
 
-    // 规划商评日期筛选
     if (filters?.commercialStartDate || filters?.commercialEndDate) {
       const commercialDateFilter: any = {};
       if (filters?.commercialStartDate) {
@@ -79,7 +94,6 @@ export class ReviewsService {
       mrRecordFilters.push({ plannedCommercialReviewDate: commercialDateFilter });
     }
 
-    // 规划主干评审日期筛选
     if (filters?.mainStartDate || filters?.mainEndDate) {
       const mainDateFilter: any = {};
       if (filters?.mainStartDate) {
@@ -91,7 +105,6 @@ export class ReviewsService {
       mrRecordFilters.push({ plannedMainReviewDate: mainDateFilter });
     }
 
-    // 兼容旧的 startDate/endDate 参数（使用商评日期）
     if (filters?.startDate || filters?.endDate) {
       const dateFilter: any = {};
       if (filters?.startDate) {
@@ -109,24 +122,40 @@ export class ReviewsService {
       ),
     };
 
-    return this.prisma.reviewRecord.findMany({
-      where,
-      include: {
-        MRRecord: {
-          include: {
-            User: true,
-            Project: true,
+    const page = filters?.page ?? 1;
+    const pageSize = filters?.pageSize ?? 10;
+    const skip = (page - 1) * pageSize;
+
+    const [data, total] = await Promise.all([
+      this.prisma.reviewRecord.findMany({
+        where,
+        include: {
+          MRRecord: {
+            include: {
+              User: true,
+              Project: true,
+            },
           },
-        },
-        ReviewBranch: {
-          include: {
-            User: true,
+          reviewers: {
+            include: {
+              reviewer: true,
+            },
           },
+          ApprovalRecord: true,
         },
-        User: true,
-        ApprovalRecord: true,
-      },
-    });
+        skip,
+        take: pageSize,
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.reviewRecord.count({ where }),
+    ]);
+
+    return {
+      data,
+      total,
+      page,
+      pageSize,
+    };
   }
 
   async findOne(id: bigint) {
@@ -139,12 +168,11 @@ export class ReviewsService {
             Project: true,
           },
         },
-        ReviewBranch: {
+        reviewers: {
           include: {
-            User: true,
+            reviewer: true,
           },
         },
-        User: true,
         ApprovalRecord: true,
       },
     });
@@ -160,8 +188,8 @@ export class ReviewsService {
     id: bigint,
     data: {
       mrRecordId?: bigint;
-      branchId?: bigint;
-      reviewerId?: string;
+      branchType?: string;
+      reviewerIds?: string[];
       status?: string;
       reviewTime?: Date;
       content?: string;
@@ -172,11 +200,34 @@ export class ReviewsService {
       throw new NotFoundException('Review record not found');
     }
 
+    const { reviewerIds, ...restData } = data;
+
+    if (reviewerIds) {
+      await this.prisma.reviewRecordReviewer.deleteMany({
+        where: { reviewRecordId: id },
+      });
+
+      await this.prisma.reviewRecordReviewer.createMany({
+        data: reviewerIds.map((reviewerId) => ({
+          reviewRecordId: id,
+          reviewerId,
+        })),
+      });
+    }
+
     return this.prisma.reviewRecord.update({
       where: { id },
       data: {
-        ...data,
+        ...restData,
+        branchType: data.branchType ? (data.branchType as any) : undefined,
         status: data.status ? (data.status as any) : undefined,
+      },
+      include: {
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
       },
     });
   }
@@ -207,16 +258,92 @@ export class ReviewsService {
     });
   }
 
-  async assignReviewer(id: bigint, reviewerId: string) {
+  async assignReviewers(id: bigint, reviewerIds: string[]) {
     const review = await this.prisma.reviewRecord.findUnique({ where: { id } });
     if (!review) {
       throw new NotFoundException('Review record not found');
     }
 
+    await this.prisma.reviewRecordReviewer.deleteMany({
+      where: { reviewRecordId: id },
+    });
+
     return this.prisma.reviewRecord.update({
       where: { id },
       data: {
-        reviewerId,
+        reviewers: {
+          create: reviewerIds.map((reviewerId) => ({ reviewerId })),
+        },
+      },
+      include: {
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
+      },
+    });
+  }
+
+  async addReviewer(id: bigint, reviewerId: string) {
+    const review = await this.prisma.reviewRecord.findUnique({ where: { id } });
+    if (!review) {
+      throw new NotFoundException('Review record not found');
+    }
+
+    const existing = await this.prisma.reviewRecordReviewer.findUnique({
+      where: {
+        reviewRecordId_reviewerId: {
+          reviewRecordId: id,
+          reviewerId,
+        },
+      },
+    });
+
+    if (existing) {
+      return review;
+    }
+
+    return this.prisma.reviewRecord.update({
+      where: { id },
+      data: {
+        reviewers: {
+          create: { reviewerId },
+        },
+      },
+      include: {
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
+      },
+    });
+  }
+
+  async removeReviewer(id: bigint, reviewerId: string) {
+    const review = await this.prisma.reviewRecord.findUnique({ where: { id } });
+    if (!review) {
+      throw new NotFoundException('Review record not found');
+    }
+
+    await this.prisma.reviewRecordReviewer.delete({
+      where: {
+        reviewRecordId_reviewerId: {
+          reviewRecordId: id,
+          reviewerId,
+        },
+      },
+    });
+
+    return this.prisma.reviewRecord.findUnique({
+      where: { id },
+      include: {
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
       },
     });
   }
@@ -228,21 +355,27 @@ export class ReviewsService {
       },
       include: {
         MRRecord: true,
-        ReviewBranch: true,
-        User: true,
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
       },
     });
   }
 
-  async getReviewsByBranch(branchId: bigint) {
+  async getReviewsByBranchType(branchType: string) {
     return this.prisma.reviewRecord.findMany({
       where: {
-        branchId,
+        branchType: branchType as any,
       },
       include: {
         MRRecord: true,
-        ReviewBranch: true,
-        User: true,
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
       },
     });
   }
@@ -250,12 +383,19 @@ export class ReviewsService {
   async getReviewsByReviewer(reviewerId: string) {
     return this.prisma.reviewRecord.findMany({
       where: {
-        reviewerId,
+        reviewers: {
+          some: {
+            reviewerId,
+          },
+        },
       },
       include: {
         MRRecord: true,
-        ReviewBranch: true,
-        User: true,
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
       },
     });
   }
@@ -267,8 +407,11 @@ export class ReviewsService {
       },
       include: {
         MRRecord: true,
-        ReviewBranch: true,
-        User: true,
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
       },
     });
   }
@@ -279,19 +422,48 @@ export class ReviewsService {
       status: string;
       content?: string;
     },
+    userId: string,
   ) {
-    const review = await this.prisma.reviewRecord.findUnique({ where: { id } });
+    // 1. 获取评审记录，包含评审人信息
+    const review = await this.prisma.reviewRecord.findUnique({
+      where: { id },
+      include: { reviewers: true },
+    });
+    
     if (!review) {
       throw new NotFoundException('Review record not found');
     }
 
-    return this.prisma.reviewRecord.update({
-      where: { id },
-      data: {
-        status: data.status as any,
-        content: data.content,
-        reviewTime: new Date(),
-      },
+    // 2. 权限校验：检查当前用户是否是评审人
+    const isReviewer = review.reviewers.some(
+      (r) => r.reviewerId === userId || r.reviewerId === userId,
+    );
+    
+    if (!isReviewer) {
+      throw new ForbiddenException('只有评审人才能提交评审');
+    }
+
+    // 3. 使用事务同时更新评审记录和MR状态
+    return this.prisma.$transaction(async (tx) => {
+      // 1. 更新评审记录
+      const updatedReview = await tx.reviewRecord.update({
+        where: { id },
+        data: {
+          status: data.status as any,
+          content: data.content,
+          reviewTime: new Date(),
+        },
+      });
+
+      // 2. 同步更新MR的reviewStatus状态
+      await tx.mRRecord.update({
+        where: { id: review.mrRecordId },
+        data: {
+          reviewStatus: data.status as any,
+        },
+      });
+
+      return updatedReview;
     });
   }
 }

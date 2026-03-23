@@ -444,15 +444,19 @@
 }
 
 .reviews-modal .ant-modal-close {
-  top: 16px;
+  top: 8px;
+  right: 8px;
 }
 
 .reviews-modal .ant-modal-close-x {
-  width: 48px;
-  height: 48px;
-  line-height: 48px;
+  width: 40px;
+  height: 40px;
+  line-height: 40px;
   font-size: 18px;
   transition: color 0.3s ease-out;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .light .reviews-modal .ant-modal-close-x {

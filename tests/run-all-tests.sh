@@ -90,7 +90,7 @@ function run_backend_unit_tests() {
   
   cd "$SCRIPT_DIR/../backend"
   
-  npm run test -- --json > "$RESULTS_DIR/backend_unit_tests.json" 2>&1
+  npm run test -- --json --silent > "$RESULTS_DIR/backend_unit_tests.json" 2>/dev/null
   local test_result=$?
   
   parse_jest_json "$RESULTS_DIR/backend_unit_tests.json" "$RESULTS_DIR/backend_unit_tests.out" "后端"
