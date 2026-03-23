@@ -18,6 +18,7 @@ import TaskDispatchPage from './pages/TaskDispatch'
 import TaskDetailPage from './pages/TaskDetail'
 import TaskListPage from './pages/TaskList'
 import VersionReleasePage from './pages/VersionRelease'
+import IssueTrackerPage from './pages/IssueTracker'
 import XMTeamPage from './pages/XMTeam'
 import GroupPage from './pages/Group'
 import ProblemTagsPage from './pages/ProblemTags/index'
@@ -50,6 +51,7 @@ function App() {
               	<Route path="devices" element={<DevicesPage />} />
                 <Route path="task-dispatch" element={<TaskDispatchPage />} />
                 <Route path="tasks" element={<TaskListPage />} />
+                <Route path="issues" element={<IssueTrackerPage />} />
                 <Route path="task-detail/:taskId" element={<TaskDetailPage />} />
                 <Route path="version-release" element={<VersionReleasePage />} />
                 <Route path="xmteam" element={<XMTeamPage />} />
