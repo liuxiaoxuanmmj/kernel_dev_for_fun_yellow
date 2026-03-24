@@ -58,10 +58,12 @@ export const groupService = {
     return response.data
   },
 
-  async searchUsers(keyword: string, page: number = 1, pageSize: number = 10): Promise<PaginatedResponse<User>> {
-    const response = await api.get<PaginatedResponse<User>>('/groups/search-users', {
-      params: { keyword, page, pageSize }
-    })
+  async searchUsers(keyword: string, page: number = 1, pageSize: number = 10, excludeGroupId?: string): Promise<PaginatedResponse<User>> {
+    const params: any = { keyword, page, pageSize }
+    if (excludeGroupId) {
+      params.excludeGroupId = excludeGroupId
+    }
+    const response = await api.get<PaginatedResponse<User>>('/groups/search-users', { params })
     return response.data
   },
 

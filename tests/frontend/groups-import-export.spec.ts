@@ -5,7 +5,7 @@ import { test, expect, Page } from '@playwright/test';
  * 
  * 前置条件:
  * 1. 后端服务运行在 http://localhost:3000
- * 2. 前端服务运行在 http://localhost:4001
+ * 2. 前端服务运行在 http://localhost:3001
  * 3. 测试用户已存在: testuser/test123456 (ADMINISTRATOR)
  *                  developuser/test123456 (DEVELOPER)
  */

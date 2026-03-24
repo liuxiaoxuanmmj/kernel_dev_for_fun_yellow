@@ -685,6 +685,51 @@
   color: #94a3b8;
 }
 
+.user-groups,
+.user-xmteams {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.user-groups-label,
+.user-xmteams-label {
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.user-groups-value,
+.user-xmteams-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.light .user-groups,
+.light .user-xmteams {
+  color: #64748b;
+}
+
+.light .user-groups-label,
+.light .user-xmteams-label {
+  color: #475569;
+}
+
+.dark .user-groups,
+.dark .user-xmteams {
+  color: #94a3b8;
+}
+
+.dark .user-groups-label,
+.dark .user-xmteams-label {
+  color: #cbd5e1;
+}
+
 .dropdown-divider {
   height: 1px;
   margin: 8px 0;

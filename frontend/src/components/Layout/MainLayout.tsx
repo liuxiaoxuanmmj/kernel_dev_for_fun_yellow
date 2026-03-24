@@ -448,6 +448,21 @@ function MainLayout() {
                     <div className="user-name">{user?.displayName || user?.username || '用户'}</div>
                     <div className="user-role">{user ? getRoleLabel(user.role as any) : '游客'}</div>
                     {user?.email && <div className="user-email">{user.email}</div>}
+                    {user?.groups && user.groups.length > 0 && (
+                      <div className="user-groups">
+                        <span className="user-groups-value" title={user.groups.map(g => g.name).join(', ')}>
+                          {user.groups.map(g => g.name).join(', ')}
+                        </span>
+                      </div>
+                    )}
+                    {user?.xmTeams && user.xmTeams.length > 0 && (
+                      <div className="user-xmteams">
+                        <span className="user-xmteams-label">XM团队:</span>
+                        <span className="user-xmteams-value" title={user.xmTeams.map(t => t.name).join(', ')}>
+                          {user.xmTeams.map(t => t.name).join(', ')}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="dropdown-divider" />
