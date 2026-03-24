@@ -46,6 +46,13 @@ if [ -z "$HIONE_DEV_ID" ]; then
 fi
 
 echo "获取到hione_dev分支ID: $HIONE_DEV_ID"
+
+# 获取动态日期并确保排班存在
+SCHEDULE_DATE=$(get_test_isolated_date "api-mr-selftest-result")
+ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+echo "使用排班日期: $SCHEDULE_DATE, 主干评审日期: $MAIN_REVIEW_DATE"
+
 print_success "步骤2通过: 成功获取项目ID和分支信息！"
 
 echo ""
@@ -68,8 +75,8 @@ MR_DATA=$(cat <<EOF
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "$MARKDOWN_ESCAPED",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -187,8 +194,8 @@ MR_DATA_COMPLEX=$(cat <<EOF
   "mrTypes": ["FEATURE_COMPLETION"],
   "selfTestResult": "$COMPLEX_MARKDOWN_ESCAPED",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -217,8 +224,8 @@ MR_DATA_IMAGE=$(cat <<EOF
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "$IMAGE_MARKDOWN_ESCAPED",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -243,8 +250,8 @@ MR_DATA_NULL=$(cat <<EOF
   "mrTypes": ["OTHER"],
   "selfTestResult": null,
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -271,8 +278,8 @@ MR_DATA_EMPTY=$(cat <<EOF
   "mrTypes": ["OTHER"],
   "selfTestResult": "",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -309,8 +316,8 @@ MR_DATA_XSS=$(cat <<EOF
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "$XSS_CONTENT_ESCAPED",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -351,8 +358,8 @@ MR_DATA_LONG=$(cat <<EOF
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "$LONG_CONTENT_ESCAPED",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )

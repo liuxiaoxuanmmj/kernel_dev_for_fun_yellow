@@ -47,6 +47,12 @@ if [ -z "$PROJECT_ID" ]; then
 fi
 print_success "获取项目ID: $PROJECT_ID"
 
+# 获取动态日期并确保排班存在
+SCHEDULE_DATE=$(get_test_isolated_date "api-mr-creator-display")
+ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+print_info "使用排班日期: $SCHEDULE_DATE"
+
 # 4. 创建MR
 print_step 4 "创建MR"
 MR_URL="https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test_creator_$(date +%s)"
@@ -57,8 +63,8 @@ CREATE_RESPONSE=$(api_request POST "/mr" "$TOKEN" "{
   \"mrTypes\": [\"BUGFIX\"],
   \"selfTestResult\": \"自测通过\",
   \"impactFactors\": [],
-  \"plannedCommercialReviewDate\": \"2026-04-15\",
-  \"plannedMainReviewDate\": \"2026-04-22\"
+  \"plannedCommercialReviewDate\": \"$SCHEDULE_DATE\",
+  \"plannedMainReviewDate\": \"$MAIN_REVIEW_DATE\"
 }")
 
 MR_ID=$(echo "$CREATE_RESPONSE" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')

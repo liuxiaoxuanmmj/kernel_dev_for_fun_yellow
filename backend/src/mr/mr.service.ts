@@ -63,6 +63,45 @@ export class MRService {
   }
 
   /**
+   * 检查指定日期是否有评审排班
+   * @param date 评审日期
+   * @returns 排班信息（含participants）
+   * @throws BadRequestException 如果没有排班
+   */
+  private async checkReviewScheduleExists(date: Date) {
+    const startOfDay = new Date(date);
+    startOfDay.setHours(0, 0, 0, 0);
+
+    const endOfDay = new Date(date);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const schedule = await this.prisma.reviewSchedule.findFirst({
+      where: {
+        scheduleDate: {
+          gte: startOfDay,
+          lte: endOfDay,
+        },
+      },
+      include: {
+        participants: {
+          include: {
+            user: true,
+          },
+        },
+      },
+    });
+
+    if (!schedule) {
+      const dateStr = date.toISOString().split('T')[0];
+      throw new BadRequestException(
+        `日期 ${dateStr} 无评审排班，请联系产品经理添加排班`,
+      );
+    }
+
+    return schedule;
+  }
+
+  /**
    * 获取创建人所属责任组的SE列表
    * @param creatorEmail 创建人邮箱
    * @returns SE邮箱列表（去重）
@@ -236,6 +275,9 @@ export class MRService {
     // 获取创建人责任组的SE列表（用于主干评审的评审人）
     const seEmails = await this.getCreatorSEs(data.createdBy);
 
+    // 【新增】检查plannedCommercialReviewDate是否有评审排班
+    await this.checkReviewScheduleExists(data.plannedCommercialReviewDate);
+
     // 创建MR记录，并更新项目成员关联，同时创建主干评审记录
     const mrRecord = await this.prisma.$transaction(async (tx) => {
       // 创建MR记录
@@ -319,6 +361,8 @@ export class MRService {
     commercialEndDate?: Date;
     mainStartDate?: Date;
     mainEndDate?: Date;
+    keyword?: string;
+    excludeWithCommercialReview?: boolean;
     page?: number;
     pageSize?: number;
   }) {
@@ -439,6 +483,33 @@ export class MRService {
       }
       if (filters?.mainEndDate) {
         where.plannedMainReviewDate.lte = filters.mainEndDate;
+      }
+    }
+
+    // 关键词搜索（description）
+    if (filters?.keyword && filters.keyword.trim()) {
+      where.description = {
+        contains: filters.keyword.trim(),
+        mode: 'insensitive',
+      };
+    }
+
+    // 排除已有商分评审的MR
+    if (filters?.excludeWithCommercialReview) {
+      const mrIdsWithCommercialReview = await this.prisma.reviewRecord.findMany({
+        where: {
+          branchType: 'COMMERCIAL',
+        },
+        select: {
+          mrRecordId: true,
+        },
+        distinct: ['mrRecordId'],
+      });
+      const excludeIds = mrIdsWithCommercialReview.map((r) => r.mrRecordId);
+      if (excludeIds.length > 0) {
+        where.id = {
+          notIn: excludeIds,
+        };
       }
     }
 

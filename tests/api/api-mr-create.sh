@@ -47,6 +47,12 @@ fi
 
 echo "获取到hione_dev分支ID: $HIONE_DEV_ID"
 
+# 获取动态日期并确保排班存在
+SCHEDULE_DATE=$(get_test_isolated_date "api-mr-create")
+ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+echo "使用排班日期: $SCHEDULE_DATE, 主干评审日期: $MAIN_REVIEW_DATE"
+
 # 获取其他分支（非hione_dev，且是数字id）
 OTHER_BRANCH_ID=$(echo "$BRANCHES_RESPONSE" | grep -o '"id":"[0-9]*"[^}]*"name":"hione_main"' | grep -o '"id":"[0-9]*"' | cut -d'"' -f4)
 [ -n "$OTHER_BRANCH_ID" ] && echo "获取到其他分支ID: $OTHER_BRANCH_ID"
@@ -80,8 +86,8 @@ MR_DATA=$(cat <<EOF
   "powerImpact": "功耗影响测试",
   "compatibilityImpact": "兼容性影响测试",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -128,8 +134,8 @@ if [ -n "$OTHER_BRANCH_ID" ]; then
   "performanceImpact": "性能影响描述",
   "securityImpact": "安全性影响描述",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -184,8 +190,8 @@ MR_DATA_ALL_FACTORS=$(cat <<EOF
   "compatibilityImpact": "兼容性影响描述",
   "consistencyImpact": "一致性影响描述",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -217,8 +223,8 @@ MR_DATA_EMPTY_OTHER=$(cat <<EOF
   "problemTagIds": [],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -247,8 +253,8 @@ MR_DATA_LONG=$(cat <<EOF
   "compatibilityImpact": "$LONG_TEXT",
   "consistencyImpact": "$LONG_TEXT",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -279,8 +285,8 @@ MR_DATA_EMPTY_TAGS=$(cat <<EOF
   "problemTagIds": [],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -314,8 +320,8 @@ MR_DATA_INVALID_TAGS=$(cat <<EOF
   "problemTagIds": [99999, 88888, 77777],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -342,8 +348,8 @@ MR_DATA_NO_TAGS=$(cat <<EOF
   "selfTestResult": "自测通过",
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -380,8 +386,8 @@ MR_DATA_NO_CHANGE_ID=$(cat <<EOF
   "problemTagIds": [1],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -410,8 +416,8 @@ MR_DATA_EMPTY_OTHER_URL=$(cat <<EOF
   "problemTagIds": [1],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -442,8 +448,8 @@ MR_DATA_DUPLICATE_URL=$(cat <<EOF
   "problemTagIds": [1],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -523,8 +529,8 @@ if [ -n "$HMCC_BRANCH_ID" ]; then
   "problemTagIds": [1, 2],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -558,8 +564,8 @@ if [ -n "$HMCC_BRANCH_ID" ]; then
   "problemTagIds": [1],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "2026-04-15",
-  "plannedMainReviewDate": "2026-04-22"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )

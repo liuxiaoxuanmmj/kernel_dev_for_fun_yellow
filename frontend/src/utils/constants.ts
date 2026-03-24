@@ -25,6 +25,13 @@ export const REVIEW_STATUS_OPTIONS: { label: string; value: ReviewStatus }[] = [
   { label: '已归档', value: 'ARCHIVED' },
 ]
 
+// 商分评审状态选项（只包含商分相关状态）
+export const COMMERCIAL_REVIEW_STATUS_OPTIONS: { label: string; value: ReviewStatus }[] = [
+  { label: '商分待评审', value: 'COMMERCIAL_PENDING' },
+  { label: '商分评审通过', value: 'COMMERCIAL_REVIEW_APPROVED' },
+  { label: '商分评审拒绝', value: 'COMMERCIAL_REVIEW_REJECTED' },
+]
+
 export const APPROVAL_STATUS_OPTIONS: { label: string; value: ApprovalStatus }[] = [
   { label: '待审批', value: 'PENDING' },
   { label: '已通过', value: 'APPROVED' },
