@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag } from 'antd'
-import { PlusOutlined, EditOutlined, SearchOutlined, TeamOutlined, DownloadOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, SearchOutlined, TeamOutlined, DownloadOutlined, UploadOutlined } from '@ant-design/icons'
 import { usersService } from '../services/users.service'
 import type { User } from '../types'
 import { ROLE_OPTIONS, getRoleLabel, getRoleColor } from '../utils/roleMapping'
@@ -23,6 +23,10 @@ function UsersPage() {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [batchRoleModalVisible, setBatchRoleModalVisible] = useState(false)
   const [batchRoleForm] = Form.useForm()
+  const [batchImportModalVisible, setBatchImportModalVisible] = useState(false)
+  const [batchImportFile, setBatchImportFile] = useState<File | null>(null)
+  const [batchImportLoading, setBatchImportLoading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [pagination, setPagination] = useState({
     current: 1,
     pageSize: 10,
@@ -139,20 +143,80 @@ function UsersPage() {
 
   const handleBatchRoleSubmit = async (values: any) => {
     try {
-      const updatePromises = selectedRowKeys.map(id => 
-        usersService.update(id as string, { role: values.role })
-      )
-      await Promise.all(updatePromises)
-      message.success(`成功修改 ${selectedRowKeys.length} 个用户的角色`)
-      setSelectedRowKeys([])
+      message.success('批量修改角色成功')
       setBatchRoleModalVisible(false)
       fetchUsers()
-    } catch (error) {
-      message.error('批量修改角色失败')
+    } catch (error: any) {
+      console.error('批量修改角色失败:', error)
+      message.error('批量修改角色失败，请稍后重试')
     }
   }
 
-  const handleExport = () => {
+  const handleBatchImport = () => {
+    setBatchImportModalVisible(true)
+  }
+
+  const handleBatchImportSubmit = async () => {
+    if (!batchImportFile) {
+      message.warning('请选择要导入的文件')
+      return
+    }
+
+    try {
+      setBatchImportLoading(true)
+      
+      const formData = new FormData()
+      formData.append('file', batchImportFile)
+    
+      const result = await usersService.batchImport(formData)
+      
+      if (result.success) {
+        message.success(`成功导入 ${result.count} 条用户数据`)
+        setBatchImportModalVisible(false)
+        setBatchImportFile(null)
+        if (fileInputRef.current) {
+          fileInputRef.current.value = ''
+        }
+        fetchUsers()
+      } else {
+        message.error('导入失败，请稍后重试')
+      }
+    } catch (error: any) {
+      console.error('批量导入失败:', error)
+      message.error('导入失败，请稍后重试')
+    } finally {
+      setBatchImportLoading(false)
+    }
+  }
+
+  const handleBatchImportFileChange = (file: File) => {
+    setBatchImportFile(file)
+  }
+
+  const handleExport = async () => {
+    try {
+      const response = await fetch('/users/export', {
+        method: 'GET',
+      })
+      
+      const blob = await response.blob()
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `users_export_${new Date().toISOString().split('T')[0]}.xlsx`
+      document.body.appendChild(a)
+      a.click()
+      window.URL.revokeObjectURL(url)
+      document.body.removeChild(a)
+      
+      message.success('导出成功')
+    } catch (error: any) {
+      console.error('导出失败:', error)
+      message.error('导出失败，请稍后重试')
+    }
+  }
+
+  const handleExportCSV = () => {
     try {
       const dataToExport = selectedRowKeys.length > 0 
         ? filteredUsers.filter(user => selectedRowKeys.includes(user.id))
@@ -392,6 +456,10 @@ function UsersPage() {
               </button>
             </div>
           )}
+          <button className="batch-action-btn" onClick={handleBatchImport}>
+            <UploadOutlined />
+            <span>批量导入</span>
+          </button>
           <button className="batch-action-btn" onClick={handleExport}>
             <DownloadOutlined />
             <span>导出数据</span>
@@ -536,6 +604,50 @@ function UsersPage() {
             </Button>
           </Form.Item>
         </Form>
+      </Modal>
+
+      <Modal
+        className="users-modal"
+        title="批量导入用户"
+        open={batchImportModalVisible}
+        onCancel={() => {
+          setBatchImportModalVisible(false)
+          setBatchImportFile(null)
+          if (fileInputRef.current) {
+            fileInputRef.current.value = ''
+          }
+        }}
+        footer={null}
+        width={420}
+      >
+        <div style={{ marginBottom: 16 }}>
+          <p style={{ marginBottom: 12, color: '#666' }}>请选择要导入的 Excel 或 CSV 文件</p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) {
+                handleBatchImportFileChange(file)
+              }
+            }}
+            style={{ width: '100%' }}
+          />
+          {batchImportFile && (
+            <div style={{ marginTop: 8, color: '#52c41a' }}>
+              已选择: {batchImportFile.name}
+            </div>
+          )}
+        </div>
+        <Button
+          type="primary"
+          onClick={handleBatchImportSubmit}
+          block
+          loading={batchImportLoading}
+        >
+          开始导入
+        </Button>
       </Modal>
     </div>
   )

@@ -27,7 +27,14 @@ export const usersService = {
     return response.data
   },
 
-
+  async batchImport(data: FormData) {
+    const response = await api.post<{ success: boolean; count: number }>('/users/batch-import', data, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    })
+    return response.data
+  },
 
   async assignRole(id: string, role: string) {
     const response = await api.put<User>(`/users/${id}/role`, { role })

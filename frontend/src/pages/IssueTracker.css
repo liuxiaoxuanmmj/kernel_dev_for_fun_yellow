@@ -1,0 +1,81 @@
+.issue-tracker-container {
+  padding: 24px;
+  background: #f0f2f5;
+}
+
+.issue-tracker-header {
+  margin-bottom: 24px;
+}
+
+.issue-tracker-title {
+  font-size: 24px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+
+.issue-tracker-actions {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.issue-tracker-table {
+  background: white;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.issue-tracker-table .ant-table-thead {
+  background: #1890ff;
+}
+
+.issue-tracker-table .ant-table-tbody {
+  background: white;
+}
+
+.issue-tracker-table .ant-table-row:hover {
+  background: #f5f5f7;
+}
+
+.issue-tracker-table .ant-table-row-selected {
+  background: #e6f7ff;
+}
+
+.issue-tracker-table .ant-table-cell {
+  padding: 12px;
+}
+
+.critical-issue-tag {
+  background: #fff1f0;
+  color: #cf1322;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.normal-issue-tag {
+  background: #e6f7ff;
+  color: #38761d;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.import-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.import-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.import-modal .ant-modal-content {
+  padding: 24px;
+}
+
+.import-modal .ant-modal-header {
+  border-bottom: 1px solid #f0f0f0;
+}
