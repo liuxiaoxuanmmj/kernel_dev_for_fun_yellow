@@ -431,24 +431,7 @@
   border-color: rgba(148, 163, 184, 0.15);
 }
 
-.mr-modal .ant-modal-header {
-  display: none;
-}
-
-.mr-modal .ant-modal-title {
-  display: none;
-}
-
-.mr-modal .ant-modal-close {
-  top: 0;
-  right: 0;
-  width: 48px;
-  height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 8px;
-}
+/* 使用 Ant Design Modal 默认关闭按钮样式 */
 
 .mr-modal .ant-modal-close-x {
   width: 32px;
@@ -473,8 +456,169 @@
   color: #2563eb;
 }
 
+/* Modal打开时禁止body滚动 */
+body.modal-open {
+  overflow: hidden !important;
+}
+
+/* Modal整体限制高度和位置 */
+.mr-modal {
+  top: 3vh !important;
+  max-height: 94vh !important;
+  margin: 0 auto !important;
+}
+
+/* Modal容器使用flex布局，高度根据内容自适应 */
+.mr-modal .ant-modal-container {
+  display: flex;
+  flex-direction: column;
+  max-height: 94vh;
+  overflow: hidden;
+}
+
+/* Header区域 - 独立非滚动区域 */
+.mr-modal .ant-modal-header {
+  height: 44px;
+  min-height: 44px;
+  border-bottom: none;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+/* 隐藏title文字 */
+.mr-modal .ant-modal-title {
+  visibility: hidden;
+}
+
+/* 关闭按钮定位在header区域内 */
+.mr-modal .ant-modal-close {
+  top: 12px;
+  right: 16px;
+  z-index: 1000;
+}
+
+/* Body区域 - 内容不足时不滚动，超出时滚动 */
 .mr-modal .ant-modal-body {
-  padding: 24px;
+  padding: 0 24px 24px 24px;
+  overflow-y: auto;
+  flex: 0 1 auto;
+  max-height: calc(94vh - 44px - 16px);
+}
+
+/* 水平布局样式 - 保持简洁，使用Ant Design默认对齐 */
+.mr-modal .ant-form-horizontal .ant-form-item {
+  margin-bottom: 8px;
+}
+
+.mr-modal .ant-form-horizontal .ant-form-item-label {
+  text-align: right;
+  padding-right: 12px;
+}
+
+/* 多行内容label顶部对齐 - 使用Ant Design默认行为 */
+
+/* 保持Ant Design默认样式，减少干预 */
+.mr-modal .ant-select {
+  width: 100%;
+}
+
+/* 多行文本框高度 */
+.mr-modal textarea.ant-input {
+  height: auto;
+  min-height: 80px;
+}
+
+/* 描述字段最小5行 */
+.mr-modal .description-textarea {
+  min-height: 120px !important;
+}
+
+/* Markdown 编辑器高度 */
+.mr-modal .markdown-editor-wrapper {
+  min-height: 120px;
+}
+
+.mr-modal .w-md-editor {
+  min-height: 120px !important;
+}
+
+/* 其他分支MR滚动容器 */
+.other-mr-scroll-container {
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.02);
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.15);
+}
+
+.light .other-mr-scroll-container {
+  background: rgba(0, 0, 0, 0.02);
+  border-color: rgba(148, 163, 184, 0.15);
+}
+
+.dark .other-mr-scroll-container {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+/* 响应式模态框宽度 */
+@media (min-width: 1200px) {
+  .mr-modal .ant-modal-content {
+    width: 960px;
+  }
+}
+
+@media (min-width: 992px) and (max-width: 1199px) {
+  .mr-modal .ant-modal-content {
+    width: 900px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 991px) {
+  .mr-modal .ant-modal-content {
+    width: 720px;
+  }
+}
+
+/* 小屏适配 */
+@media (max-width: 767px) {
+  .mr-modal .ant-modal-content {
+    width: calc(100% - 32px);
+    margin: 0 auto;
+    max-height: 90vh;
+  }
+  
+  .mr-modal .ant-modal-body {
+    padding: 16px;
+    max-height: calc(90vh - 80px);
+  }
+  
+  /* 垂直布局下的间距优化 */
+  .mr-modal .ant-form-vertical .ant-form-item {
+    margin-bottom: 8px;
+  }
+  
+  .mr-modal .ant-form-vertical .ant-form-item-label {
+    padding-bottom: 4px;
+  }
+  
+  /* 按钮全宽 */
+  .mr-modal .ant-form-item .ant-row .ant-col {
+    flex: 0 0 100%;
+    max-width: 100%;
+    margin-bottom: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .mr-modal .ant-modal-content {
+    width: calc(100% - 16px);
+  }
+  
+  .mr-modal .ant-modal-body {
+    padding: 12px;
+  }
 }
 
 .mr-modal .ant-form-item-label > label {
@@ -490,16 +634,16 @@
   color: #f1f5f9;
 }
 
+/* 使用 Form 的 size 属性统一控制组件大小，不手动设置高度 */
 .mr-modal .ant-input,
 .mr-modal .ant-input-number,
 .mr-modal .ant-select-selector,
 .mr-modal .ant-picker {
-  min-height: 44px;
   border-radius: 10px;
-  padding: 8px 12px;
   border: 1px solid;
   transition: all 150ms ease-out;
   font-size: 14px;
+  box-sizing: border-box;
 }
 
 .light .mr-modal .ant-input,
