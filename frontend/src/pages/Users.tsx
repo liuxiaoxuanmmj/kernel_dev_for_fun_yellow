@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag } from 'antd'
-import { PlusOutlined, EditOutlined, SearchOutlined, TeamOutlined, DownloadOutlined, UploadOutlined } from '@ant-design/icons'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Tooltip } from 'antd'
+import { PlusOutlined, EditOutlined, SearchOutlined, TeamOutlined, DownloadOutlined, UploadOutlined, QuestionCircleOutlined } from '@ant-design/icons'
 import { usersService } from '../services/users.service'
 import type { User } from '../types'
 import { ROLE_OPTIONS, getRoleLabel, getRoleColor } from '../utils/roleMapping'
@@ -191,6 +191,15 @@ function UsersPage() {
 
   const handleBatchImportFileChange = (file: File) => {
     setBatchImportFile(file)
+  }
+
+  const handleDownloadTemplate = () => {
+    const link = document.createElement('a')
+    link.href = '/批量传输文件模板.csv'
+    link.download = '批量传输文件模板.csv'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
   }
 
   const handleExport = async () => {
@@ -621,7 +630,23 @@ function UsersPage() {
         width={420}
       >
         <div style={{ marginBottom: 16 }}>
-          <p style={{ marginBottom: 12, color: '#666' }}>请选择要导入的 Excel 或 CSV 文件</p>
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
+            <p style={{ margin: 0, color: '#666' }}>请选择要导入的 Excel 或 CSV 文件</p>
+            <Tooltip title="批量传输文件模板.csv">
+              <QuestionCircleOutlined
+                onClick={handleDownloadTemplate}
+                style={{
+                  marginLeft: 8,
+                  fontSize: 16,
+                  color: '#fff',
+                  backgroundColor: '#52c41a',
+                  borderRadius: '50%',
+                  padding: 4,
+                  cursor: 'pointer',
+                }}
+              />
+            </Tooltip>
+          </div>
           <input
             ref={fileInputRef}
             type="file"
