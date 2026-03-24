@@ -1,5 +1,5 @@
 import api from './api'
-import type { Group, PlUser, SeUser, PaginatedResponse, User } from '../types'
+import type { Group, PlUser, SeUser, PaginatedResponse, User, GroupImportResult } from '../types'
 
 export interface GroupQueryParams {
   page?: number
@@ -78,5 +78,32 @@ export const groupService = {
   async removeMember(id: string, userId: string): Promise<Group> {
     const response = await api.delete<Group>(`/groups/${id}/members/${userId}`)
     return response.data
-  }
+  },
+
+  async exportExcel(params?: GroupQueryParams): Promise<Blob> {
+    const response = await api.get('/groups/export', {
+      params,
+      responseType: 'blob',
+    })
+    return response.data
+  },
+
+  async downloadTemplate(): Promise<Blob> {
+    const response = await api.get('/groups/template', {
+      responseType: 'blob',
+    })
+    return response.data
+  },
+
+  async importExcel(file: File): Promise<GroupImportResult> {
+    const formData = new FormData()
+    formData.append('file', file)
+    const response = await api.post<GroupImportResult>('/groups/import', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+      timeout: 60000,
+    })
+    return response.data
+  },
 }

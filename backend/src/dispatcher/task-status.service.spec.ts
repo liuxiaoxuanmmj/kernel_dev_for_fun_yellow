@@ -36,13 +36,13 @@ describe('TaskStatusService', () => {
   describe('create', () => {
     it('should create a task status successfully', async () => {
       const taskData = {
-        taskId: 'task_1',
+        task_id: 'task_1',
         status: 'PENDING',
-        testType: 'CIDA',
-        isLocal: true,
-        testCases: ['test1', 'test2'],
-        deviceSn: 'SN123',
-        deviceIp: '192.168.1.1',
+        test_type: 'CIDA',
+        is_local: true,
+        test_cases: ['test1', 'test2'],
+        device_sn: 'SN123',
+        device_ip: '192.168.1.1',
       };
 
       const expectedResult = {
@@ -57,22 +57,42 @@ describe('TaskStatusService', () => {
       const result = await service.create(taskData);
 
       expect(result).toEqual(expectedResult);
-      expect(prismaService.taskStatus.create).toHaveBeenCalledWith({ data: taskData });
+      expect(prismaService.taskStatus.create).toHaveBeenCalledWith({
+        data: {
+          taskId: 'task_1',
+          status: 'PENDING',
+          testType: 'CIDA',
+          isLocal: true,
+          testCases: ['test1', 'test2'],
+          deviceSn: 'SN123',
+          deviceIp: '192.168.1.1',
+          deviceId: undefined,
+          forwarder: undefined,
+          progress: undefined,
+          result: undefined,
+          supertestTaskId: undefined,
+          logLink: undefined,
+          currentTest: undefined,
+          message: undefined,
+          submittedAt: undefined,
+          completedAt: undefined,
+        },
+      });
     });
 
     it('should create a task with all optional fields', async () => {
       const taskData = {
-        taskId: 'task_2',
+        task_id: 'task_2',
         status: 'RUNNING',
-        testType: 'HULK',
-        isLocal: false,
-        testCases: ['stress_test'],
-        deviceSn: 'SN456',
-        deviceIp: '192.168.1.2',
-        deviceId: 'device_1',
+        test_type: 'HULK',
+        is_local: false,
+        test_cases: ['stress_test'],
+        device_sn: 'SN456',
+        device_ip: '192.168.1.2',
+        device_id: 'device_1',
         forwarder: 'forwarder_1',
         progress: 50,
-        currentTest: 'stress_test_1',
+        current_test: 'stress_test_1',
       };
 
       const expectedResult = {

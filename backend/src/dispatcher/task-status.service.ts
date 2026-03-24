@@ -29,7 +29,27 @@ export class TaskStatusService {
 
   // 创建任务状态
   async create(data: any): Promise<any> {
-    return this.prisma.taskStatus.create({ data });
+    // 转换下划线命名到驼峰命名
+    const prismaData = {
+      taskId: data.task_id,
+      deviceId: data.device_id,
+      deviceSn: data.device_sn,
+      deviceIp: data.device_ip,
+      testCases: data.test_cases,
+      testType: data.test_type,
+      isLocal: data.is_local,
+      status: data.status,
+      message: data.message,
+      progress: data.progress,
+      result: data.result,
+      forwarder: data.forwarder,
+      supertestTaskId: data.supertest_task_id,
+      logLink: data.log_link,
+      currentTest: data.current_test,
+      submittedAt: data.submitted_at,
+      completedAt: data.completed_at,
+    };
+    return this.prisma.taskStatus.create({ data: prismaData });
   }
 
   // 获取单个任务状态

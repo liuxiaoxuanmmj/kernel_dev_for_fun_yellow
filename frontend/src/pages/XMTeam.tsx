@@ -397,7 +397,7 @@ function XMTeamPage() {
         </div>
         <div className="xmteam-header-actions">
           <Button
-            icon={<UploadOutlined />}
+            icon={<DownloadOutlined />}
             onClick={handleExport}
             style={{ marginRight: 8 }}
           >
@@ -406,7 +406,7 @@ function XMTeamPage() {
           {canCreate() && (
             <>
               <Button
-                icon={<DownloadOutlined />}
+                icon={<UploadOutlined />}
                 onClick={handleImportClick}
                 style={{ marginRight: 8 }}
               >

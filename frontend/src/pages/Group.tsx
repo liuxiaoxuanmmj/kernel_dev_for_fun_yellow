@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Radio, Tabs } from 'antd'
-import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, FilterOutlined, UserOutlined, CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Radio, Tabs, Upload, Alert } from 'antd'
+import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, FilterOutlined, UserOutlined, CheckCircleOutlined, CloseCircleOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import { groupService } from '../services/group.service'
 import { xmteamService } from '../services/xmteam.service'
-import type { Group, PlUser, SeUser, XMTeam, User } from '../types'
+import type { Group, PlUser, SeUser, XMTeam, User, GroupImportResult } from '../types'
 import { useAuth } from '../contexts/AuthContext'
 import './Group.css'
 
@@ -39,6 +39,9 @@ function GroupPage() {
     total: 0
   })
   const [searchLoading, setSearchLoading] = useState(false)
+  const [importModalVisible, setImportModalVisible] = useState(false)
+  const [importResult, setImportResult] = useState<GroupImportResult | null>(null)
+  const [importLoading, setImportLoading] = useState(false)
 
   useEffect(() => {
     fetchGroups()
@@ -125,6 +128,10 @@ function GroupPage() {
   }
 
   const canCreate = () => {
+    return user?.role === 'ADMINISTRATOR' || user?.role === 'XM' || user?.role === 'PL'
+  }
+
+  const canImport = () => {
     return user?.role === 'ADMINISTRATOR' || user?.role === 'XM' || user?.role === 'PL'
   }
 
@@ -271,6 +278,64 @@ function GroupPage() {
     }))
   }
 
+  const handleExport = async () => {
+    try {
+      const params: any = {}
+      if (activeFilter === 'true') {
+        params.active = true
+      } else if (activeFilter === 'false') {
+        params.active = false
+      }
+      const blob = await groupService.exportExcel(params)
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `PL组_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.xlsx`
+      link.click()
+      window.URL.revokeObjectURL(url)
+      message.success('导出成功')
+    } catch (error) {
+      message.error('导出失败')
+    }
+  }
+
+  const handleDownloadTemplate = async () => {
+    try {
+      const blob = await groupService.downloadTemplate()
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'PL组导入模板.xlsx'
+      link.click()
+      window.URL.revokeObjectURL(url)
+      message.success('模板下载成功')
+    } catch (error) {
+      message.error('模板下载失败')
+    }
+  }
+
+  const handleImport = async (file: File) => {
+    setImportLoading(true)
+    setImportResult(null)
+    try {
+      const result = await groupService.importExcel(file)
+      setImportResult(result)
+      if (result.success) {
+        message.success(result.message)
+        fetchGroups()
+      }
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '导入失败')
+    } finally {
+      setImportLoading(false)
+    }
+  }
+
+  const handleImportClick = () => {
+    setImportResult(null)
+    setImportModalVisible(true)
+  }
+
   const handleActiveFilterChange = (value: string) => {
     setActiveFilter(value)
     setPagination(prev => ({ ...prev, current: 1 }))
@@ -321,10 +386,10 @@ function GroupPage() {
       title: 'PL',
       dataIndex: 'pl',
       key: 'pl',
-      width: 120,
+      width: 150,
       render: (pl: any) => (
         <span className="group-leader">
-          {pl ? (pl.displayName || pl.username) : '-'}
+          {pl ? `${pl.username} ${pl.id}` : '-'}
         </span>
       )
     },
@@ -332,10 +397,10 @@ function GroupPage() {
       title: 'SE',
       dataIndex: 'se',
       key: 'se',
-      width: 120,
+      width: 150,
       render: (se: any) => (
         <span className="group-leader">
-          {se ? (se.displayName || se.username) : '-'}
+          {se ? `${se.username} ${se.id}` : '-'}
         </span>
       )
     },
@@ -598,12 +663,32 @@ function GroupPage() {
           </svg>
           <h1 className="group-title">PL组管理</h1>
         </div>
-        {canCreate() && (
-          <button className="add-group-btn" onClick={handleAdd}>
-            <PlusOutlined />
-            <span>新增PL组</span>
-          </button>
-        )}
+        <div className="group-header-actions">
+          <Button
+            icon={<DownloadOutlined />}
+            onClick={handleExport}
+            style={{ marginRight: 8 }}
+          >
+            导出
+          </Button>
+          {canImport() && (
+            <>
+              <Button
+                icon={<UploadOutlined />}
+                onClick={handleImportClick}
+                style={{ marginRight: 8 }}
+              >
+                导入
+              </Button>
+            </>
+          )}
+          {canCreate() && (
+            <button className="add-group-btn" onClick={handleAdd}>
+              <PlusOutlined />
+              <span>新增PL组</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="stats-grid">
@@ -836,6 +921,67 @@ function GroupPage() {
         maskClosable={false}
       >
         <Tabs items={memberModalTabs} />
+      </Modal>
+
+      <Modal
+        className="group-modal"
+        title="导入PL组"
+        open={importModalVisible}
+        onCancel={() => setImportModalVisible(false)}
+        footer={null}
+        width={600}
+        maskClosable={false}
+      >
+        <div style={{ marginBottom: 16 }}>
+          <Button onClick={handleDownloadTemplate} style={{ marginRight: 8 }}>
+            下载导入模板
+          </Button>
+          <span style={{ color: '#666', fontSize: 12 }}>
+            请先下载模板，按模板格式填写数据后上传
+          </span>
+        </div>
+
+        <Upload
+          accept=".xlsx,.xls"
+          beforeUpload={(file) => {
+            handleImport(file)
+            return false
+          }}
+          showUploadList={false}
+        >
+          <Button icon={<UploadOutlined />} loading={importLoading}>
+            选择Excel文件
+          </Button>
+        </Upload>
+
+        {importResult && (
+          <div style={{ marginTop: 16 }}>
+            <Alert
+              type={importResult.success ? 'success' : 'warning'}
+              message={importResult.message}
+              description={
+                <div>
+                  <p>总计: {importResult.data.total} 条</p>
+                  <p>成功: {importResult.data.successCount} 条</p>
+                  <p>失败: {importResult.data.failedCount} 条</p>
+                  {importResult.data.errors.length > 0 && (
+                    <div style={{ marginTop: 8 }}>
+                      <strong>失败详情:</strong>
+                      <ul style={{ marginTop: 4, maxHeight: 200, overflow: 'auto' }}>
+                        {importResult.data.errors.map((error, index) => (
+                          <li key={index} style={{ color: '#ff4d4f' }}>
+                            第{error.row}行: {error.groupName ? `[${error.groupName}] ` : ''}{error.reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              }
+              showIcon
+            />
+          </div>
+        )}
       </Modal>
     </div>
   )

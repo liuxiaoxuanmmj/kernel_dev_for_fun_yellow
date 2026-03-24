@@ -62,12 +62,12 @@ async function main() {
   console.log('📝 生成用户数据...');
   const users: User[] = [];
   const roles = Object.values(Role);
-  
+
   // 生成符合格式的用户ID
   const generateUserId = (index: number): string => {
     const letter = 'A'; // 使用字母A作为前缀
     const type = index % 3; // 0: 00格式, 1: 30格式, 2: wx格式
-    
+
     if (type === 0) {
       // 格式1: 字母+00+六位整数
       const number = String(index + 1).padStart(6, '0');
@@ -82,7 +82,7 @@ async function main() {
       return `${letter}wx${number}`;
     }
   };
-  
+
   for (let i = 0; i < 1000; i++) {
     const role = roles[i % roles.length];
     const userId = generateUserId(i);
@@ -105,7 +105,7 @@ async function main() {
     });
     users.push(user);
   }
-  
+
   const hashedPassword = await bcrypt.hash('test123456', 12);
   // 使用email作为主键进行upsert
   const testUser = await prisma.user.upsert({
@@ -125,7 +125,7 @@ async function main() {
     },
   });
   users.push(testUser);
-  
+
   console.log(`✓ 已生成 ${users.length} 条用户数据`);
   console.log('📋 测试用户信息：');
   console.log('   用户名: testuser');
@@ -134,7 +134,7 @@ async function main() {
 
   // 2. 创建XM角色用户和XM团队数据
   console.log('📝 生成XM用户和团队数据...');
-  
+
   // 2.1 生成5个XM角色用户
   const xmUsers: User[] = [];
   for (let i = 0; i < 5; i++) {
@@ -152,7 +152,7 @@ async function main() {
     });
     xmUsers.push(xmUser);
   }
-  
+
   // 2.2 生成1个可登录的XM用户
   const hashedPasswordForXM = await bcrypt.hash('test123456', 12);
   const loginXMUser = await prisma.user.upsert({
@@ -169,13 +169,13 @@ async function main() {
     },
   });
   xmUsers.push(loginXMUser);
-  
+
   console.log(`✓ 已生成 ${xmUsers.length} 个XM角色用户`);
   console.log('📋 可登录XM用户信息：');
   console.log('   用户名: xmuser');
   console.log('   密码: test123456');
   console.log('   角色: XM');
-  
+
   // 2.4 生成1个可登录的DEVELOPER用户
   const hashedPasswordForDeveloper = await bcrypt.hash('test123456', 12);
   const developerUser = await prisma.user.upsert({
@@ -191,20 +191,20 @@ async function main() {
       role: Role.DEVELOPER,
     },
   });
-  
+
   console.log('✓ 已生成可登录DEVELOPER用户');
   console.log('📋 可登录DEVELOPER用户信息：');
   console.log('   用户名: developuser');
   console.log('   密码: test123456');
   console.log('   角色: DEVELOPER');
-  
+
   // 2.3 生成10个XM团队
   const xmTeams: any[] = [];
   const teamNames = [
     '重明集验团队', '鸿蒙终端团队', '解决方案团队', '性能优化团队', '安全架构团队',
     '网络通信团队', '存储系统团队', '驱动开发团队', '测试验证团队', '质量保障团队'
   ];
-  
+
   for (let i = 0; i < 10; i++) {
     const xmTeam = await prisma.xMTeam.upsert({
       where: { name: teamNames[i] },
@@ -222,7 +222,7 @@ async function main() {
     });
     xmTeams.push(xmTeam);
   }
-  
+
   console.log(`✓ 已生成 ${xmTeams.length} 个XM团队`);
 
   // 2.4.1 生成1个可登录的PRODUCT_PM用户
@@ -240,7 +240,7 @@ async function main() {
       role: Role.PRODUCT_PM,
     },
   });
-  
+
   console.log('✓ 已生成可登录PRODUCT_PM用户');
   console.log('📋 可登录PRODUCT_PM用户信息：');
   console.log('   用户名: productpm');
@@ -260,7 +260,7 @@ async function main() {
       role: Role.PROJECT_MANAGER,
     },
   });
-  
+
   console.log('✓ 已生成可登录PROJECT_MANAGER用户');
   console.log('📋 可登录PROJECT_MANAGER用户信息：');
   console.log('   用户名: projectmanager');
@@ -280,7 +280,7 @@ async function main() {
       role: Role.COMMERCIAL_REVIEW_SE,
     },
   });
-  
+
   console.log('✓ 已生成可登录COMMERCIAL_REVIEW_SE用户');
   console.log('📋 可登录COMMERCIAL_REVIEW_SE用户信息：');
   console.log('   用户名: commercialreviewse');
@@ -300,7 +300,7 @@ async function main() {
       role: Role.PLATFORM_PM,
     },
   });
-  
+
   console.log('✓ 已生成可登录PLATFORM_PM用户');
   console.log('📋 可登录PLATFORM_PM用户信息：');
   console.log('   用户名: platformpm');
@@ -320,7 +320,7 @@ async function main() {
       role: Role.SECURITY_SE,
     },
   });
-  
+
   console.log('✓ 已生成可登录SECURITY_SE用户');
   console.log('📋 可登录SECURITY_SE用户信息：');
   console.log('   用户名: securityse');
@@ -340,7 +340,7 @@ async function main() {
       role: Role.TSE,
     },
   });
-  
+
   console.log('✓ 已生成可登录TSE用户');
   console.log('📋 可登录TSE用户信息：');
   console.log('   用户名: tse');
@@ -366,6 +366,37 @@ async function main() {
   console.log('   密码: test123456');
   console.log('   角色: SE');
 
+  // 2.4.8 生成测试专用用户（用于导入导出测试）
+  const hashedPasswordForTest = await bcrypt.hash('test123456', 12);
+
+  // PLATFORMPM002 - PLATFORM_PM角色（避免与上面重复）
+  await prisma.user.upsert({
+    where: { id: 'PLATFORMPM002' },
+    update: { password: hashedPasswordForTest },
+    create: {
+      id: 'PLATFORMPM002',
+      username: 'platformpm2',
+      password: hashedPasswordForTest,
+      email: 'platformpm002@example.com',
+      role: Role.PLATFORM_PM,
+    },
+  });
+
+  // SECURITYSE002 - SECURITY_SE角色（避免与上面重复）
+  await prisma.user.upsert({
+    where: { id: 'SECURITYSE002' },
+    update: { password: hashedPasswordForTest },
+    create: {
+      id: 'SECURITYSE002',
+      username: 'securityse2',
+      password: hashedPasswordForTest,
+      email: 'securityse002@example.com',
+      role: Role.SECURITY_SE,
+    },
+  });
+
+  console.log('✓ 已生成测试专用用户');
+
   // 2.5 生成12个PL用户
   console.log('📝 生成PL用户数据...');
   const plUsers: User[] = [];
@@ -384,7 +415,7 @@ async function main() {
     });
     plUsers.push(plUser);
   }
-  
+
   // 生成1个可登录的PL用户
   const hashedPasswordForPL = await bcrypt.hash('test123456', 12);
   const loginPLUser = await prisma.user.upsert({
@@ -401,13 +432,13 @@ async function main() {
     },
   });
   plUsers.push(loginPLUser);
-  
+
   console.log(`✓ 已生成 ${plUsers.length} 个PL角色用户`);
   console.log('📋 可登录PL用户信息：');
   console.log('   用户名: pluser');
   console.log('   密码: test123456');
   console.log('   角色: PL');
-  
+
   // 2.6 生成12个SE用户
   console.log('📝 生成SE用户数据...');
   const seUsers: User[] = [];
@@ -426,16 +457,16 @@ async function main() {
     });
     seUsers.push(seUserItem);
   }
-  
+
   // 将可登录的seuser添加到seUsers数组开头，确保创建group时优先使用
   seUsers.unshift(seUser);
-  
+
   console.log(`✓ 已生成 ${seUsers.length} 个SE角色用户（包含可登录的seuser）`);
-  
+
   // 2.7 生成责任组（每个XM团队下至少3个责任组，确保所有XMTeam都有Group）
   console.log('📝 生成责任组数据...');
   const groups: any[] = [];
-  
+
   const groupNamesPerTeam = [
     ['性能优化组', '维护保障组', '架构设计组'],
     ['安全审计组', '网络通信组', '存储系统组'],
@@ -448,16 +479,16 @@ async function main() {
     ['用户体验组', '性能监控组', '自动化测试组'],
     ['安全合规组', '数据保护组', '隐私计算组'],
   ];
-  
+
   for (let teamIndex = 0; teamIndex < xmTeams.length; teamIndex++) {
     const teamGroupNames = groupNamesPerTeam[teamIndex];
     const teamName = teamNames[teamIndex];
-    
+
     for (let groupIndex = 0; groupIndex < teamGroupNames.length; groupIndex++) {
       const groupName = `${teamName}-${teamGroupNames[groupIndex]}`;
       const plIndex = (teamIndex * 3 + groupIndex) % plUsers.length;
       const seIndex = (teamIndex * 3 + groupIndex) % seUsers.length;
-      
+
       const group = await prisma.group.upsert({
         where: { name: groupName },
         update: {
@@ -479,26 +510,26 @@ async function main() {
       groups.push(group);
     }
   }
-  
+
   console.log(`✓ 已生成 ${groups.length} 个责任组`);
   console.log(`✓ 每个XM团队都有对应的责任组`);
 
   // 2.8 将所有用户分配到责任组中
   console.log('📝 将用户分配到责任组...');
-  
+
   const allUsers = await prisma.user.findMany();
   const allGroups = await prisma.group.findMany();
-  
+
   // 找到seuser（可登录SE用户）所在的组
   const seUserEmail = 'seuser@example.com';
   const seUserGroup = allGroups.find(g => g.seId === seUserEmail);
-  
+
   // 找到testuser
   const testUserForGroup = allUsers.find(u => u.email === 'testuser@example.com');
-  
+
   for (let i = 0; i < allUsers.length; i++) {
     const user = allUsers[i];
-    
+
     // 如果是testuser，优先分配到seuser所在的组
     let targetGroup;
     if (user.email === 'testuser@example.com' && seUserGroup) {
@@ -507,7 +538,7 @@ async function main() {
       const groupIndex = i % allGroups.length;
       targetGroup = allGroups[groupIndex];
     }
-    
+
     await prisma.group.update({
       where: { id: targetGroup.id },
       data: {
@@ -517,7 +548,7 @@ async function main() {
       }
     });
   }
-  
+
   if (testUserForGroup && seUserGroup) {
     console.log(`✓ 已将 testuser 分配到 SE为seuser 的责任组: ${seUserGroup.name}`);
   }
@@ -533,7 +564,7 @@ async function main() {
     '虚拟化项目', '容器化项目', '大云山项目', '穿戴内存优化项目',
     '物联网项目', '嵌入式项目', '8G内存哟话项目', '分布式文件项目',
   ];
-  
+
   for (let i = 0; i < 20; i++) {
     const projectName = `${projectNames[i % projectNames.length]}`;
     const owner = users[Math.floor(Math.random() * users.length)];
@@ -555,12 +586,12 @@ async function main() {
   // 4. 创建User和Project之间的关联关系 (每个项目5-10个成员)
   console.log('📝 生成用户和项目关联数据...');
   let projectMemberCount = 0;
-  
+
   for (const project of projects) {
     const memberCount = Math.floor(Math.random() * 6) + 5; // 5-10个成员
     const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
     const selectedUsers = shuffledUsers.slice(0, memberCount);
-    
+
     // 使用Prisma的update方法建立多对多关系
     // User主键已改为email，使用email关联
     await prisma.project.update({
@@ -578,10 +609,10 @@ async function main() {
   // 5. 创建分支数据 (6条: hione_dev, hione_main, 4个商用分支)
   console.log('📝 生成分支数据...');
   const branches: ReviewBranch[] = [];
-  
+
   // 找到产品经理角色的用户
   const productManagers = users.filter(user => user.role === Role.PRODUCT_PM);
-  
+
   const branchConfigs = [
     { name: 'hione_dev', type: BranchType.HIONE_DEV, description: 'HIONE开发分支，用于日常开发和功能迭代', wikiUrl: 'https://wiki.huawei.com/hione/dev' },
     { name: 'hione_main', type: BranchType.HIONE_MAIN, description: 'HIONE主线分支，用于代码合并和版本发布', wikiUrl: 'https://wiki.huawei.com/hione/main' },
@@ -591,12 +622,12 @@ async function main() {
     { name: '1214_commercial', type: BranchType.COMMERCIAL, description: '1214商用分支，用于12月14日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/1214' },
     { name: 'hmcc', type: BranchType.INTERNAL, description: 'HMCC内部分支，用于内部功能开发和测试', wikiUrl: 'https://wiki.huawei.com/internal/hmcc' },
   ];
-  
+
   for (let i = 0; i < branchConfigs.length; i++) {
     const config = branchConfigs[i];
     // 为每个分支分配一个产品经理作为PM Owner
     const pmOwner = productManagers.length > 0 ? productManagers[i % productManagers.length] : null;
-    
+
     const branch = await prisma.reviewBranch.upsert({
       where: { name: config.name },
       update: {
@@ -627,7 +658,7 @@ async function main() {
     { name: '配置错误', description: '配置文件或参数相关的问题，如配置项错误、缺失等' },
     { name: '接口变更', description: 'API接口相关的问题，如接口不兼容、参数变更等' },
   ];
-  
+
   for (const config of problemTagConfigs) {
     const problemTag = await prisma.problemTag.upsert({
       where: { name: config.name },
@@ -647,30 +678,30 @@ async function main() {
   console.log('📝 生成MR记录数据...');
   const mrRecords: MRRecord[] = [];
   const problemTypeOptions = ['2Cbeta', 'weekly必解', '主干', '其他'];
-  
+
   // 计算最近10天的时间范围
   const endDate = new Date();
   const startDate = new Date();
   startDate.setDate(endDate.getDate() - 10);
-  
+
   for (let i = 0; i < 2000; i++) {
     const project = projects[i % projects.length];
     const user = users[i % users.length];
     const arNumbers = [`AR${String(i + 1).padStart(6, '0')}`];
     const dtsNumbers = [`DTS${String(i + 1).padStart(6, '0')}`];
-    
+
     // 随机选择1-3个活跃分支ID
     const activeBranches = branches.filter(b => b.status === BranchStatus.ACTIVE);
     const branchCount = Math.floor(Math.random() * 3) + 1; // 1-3个分支
     const shuffledBranches = [...activeBranches].sort(() => 0.5 - Math.random());
     const selectedBranchIds = shuffledBranches.slice(0, branchCount).map(b => b.id);
-    
+
     // 确保第一个分支是hione_dev（如果有的话）
     const hioneDevBranch = activeBranches.find(b => b.name === 'hione_dev');
     if (hioneDevBranch && !selectedBranchIds.includes(hioneDevBranch.id)) {
       selectedBranchIds.unshift(hioneDevBranch.id);
     }
-    
+
     // 随机生成MR类型
     const mrTypeOptions = ['PERFORMANCE_OPTIMIZATION', 'POWER_OPTIMIZATION', 'FEATURE_COMPLETION', 'BUGFIX', 'OTHER'];
     const mrTypeCount = Math.floor(Math.random() * 2) + 1;
@@ -678,7 +709,7 @@ async function main() {
 
     // 生成最近10天内的创建时间
     const createdAt = generateRandomDate(startDate, endDate);
-    
+
     // 生成计划评审时间，比创建时间晚，可以是未来的时间
     const reviewDateStart = createdAt;
     const reviewDateEnd = new Date();
@@ -692,16 +723,16 @@ async function main() {
     const otherMrUrlsCount = Math.random() < 0.3 ? Math.floor(Math.random() * 2) + 1 : 0;
     const otherMrUrls: Record<string, string> = {};
     const usedBranchIds: string[] = [];
-    
+
     // 获取除第一个分支外的其他分支（用于其他MR URL）
     const otherBranches = shuffledBranches.slice(1);
-    
+
     for (let j = 0; j < otherMrUrlsCount && j < otherBranches.length; j++) {
       const branchId = otherBranches[j].id.toString();
       otherMrUrls[branchId] = `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`;
       usedBranchIds.push(branchId);
     }
-    
+
     // 生成规划商评日期和规划主干评审日期
     const plannedCommercialReviewDate = generateRandomDate(new Date(2024, 0, 1), new Date(2024, 11, 31));
     const plannedMainReviewDate = new Date(plannedCommercialReviewDate);
@@ -745,7 +776,7 @@ async function main() {
         reviewStatus: ReviewStatus.PENDING,
       },
     });
-    
+
     mrRecords.push(mrRecord);
   }
   console.log(`✓ 已生成 ${mrRecords.length} 条MR记录数据`);
@@ -754,16 +785,16 @@ async function main() {
   console.log('📝 生成评审结果数据...');
   const reviewRecords: ReviewRecord[] = [];
   const reviewStatuses = Object.values(ReviewStatus);
-  
+
   for (const mrRecord of mrRecords) {
     const branch = branches[Math.floor(Math.random() * branches.length)];
     const status = reviewStatuses[Math.floor(Math.random() * reviewStatuses.length)];
-    
+
     // 随机选择1-3个评审人
     const reviewerCount = Math.floor(Math.random() * 3) + 1;
     const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
     const selectedReviewers = shuffledUsers.slice(0, reviewerCount);
-    
+
     const reviewRecord = await prisma.reviewRecord.create({
       data: {
         mrRecordId: mrRecord.id,
@@ -788,12 +819,12 @@ async function main() {
   const approvalRecords: ApprovalRecord[] = [];
   const approvalStatuses = Object.values(ApprovalStatus);
   let approvalIdCounter = 1;
-  
+
   for (const mrRecord of mrRecords) {
     const approver = users[Math.floor(Math.random() * users.length)];
     const status = approvalStatuses[Math.floor(Math.random() * approvalStatuses.length)];
     const reviewRecord = reviewRecords[Math.floor(Math.random() * reviewRecords.length)];
-    
+
     const approvalRecord = await prisma.approvalRecord.upsert({
       where: { id: approvalIdCounter },
       update: {},
@@ -815,13 +846,13 @@ async function main() {
   const buildTasks: BuildTask[] = [];
   const buildStatuses = Object.values(BuildStatus);
   let buildIdCounter = 1;
-  
+
   for (let i = 0; i < mrRecords.length; i += 10) {
     const user = users[Math.floor(Math.random() * users.length)];
     const status = buildStatuses[Math.floor(Math.random() * buildStatuses.length)];
     const buildType = generateRandomEnum<BranchType>(BranchType);
     const mrRecord = mrRecords[i];
-    
+
     const buildTask = await prisma.buildTask.upsert({
       where: { id: buildIdCounter },
       update: {},
@@ -845,14 +876,14 @@ async function main() {
   const testTypes = ['CIDA', 'CONSIST', 'LONG_RUN', 'MICRO_PERF', 'SYSTEM_FUNC', 'SYSTEM_STABILITY', 'SYSTEM_PERF', 'COMPATIBILITY', 'FUZZING', 'MODULE'];
   const deviceTypes = ['Phone', 'Tablet', 'PC', 'Other'];
   let testIdCounter = 1;
-  
+
   for (let i = 0; i < mrRecords.length; i += 10) {
     const user = users[Math.floor(Math.random() * users.length)];
     const status = testStatuses[Math.floor(Math.random() * testStatuses.length)];
     const testType = generateRandomEnum<TestType>(TestType);
     const versionType = generateRandomEnum<BranchType>(BranchType);
     const mrRecord = mrRecords[i];
-    
+
     const testResult = await prisma.testResult.upsert({
       where: { id: testIdCounter },
       update: {},
@@ -876,11 +907,11 @@ async function main() {
   const auditLogs: AuditLog[] = [];
   const actions = ['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'APPROVE', 'REJECT', 'REVIEW'];
   let auditIdCounter = 1;
-  
+
   for (let i = 0; i < 10; i++) {
     const user = users[Math.floor(Math.random() * users.length)];
     const action = actions[Math.floor(Math.random() * actions.length)];
-    
+
     const auditLog = await prisma.auditLog.upsert({
       where: { id: auditIdCounter },
       update: {},
@@ -900,46 +931,46 @@ async function main() {
   // 13. 创建评审排班数据 (30条)
   console.log('📝 生成评审排班数据...');
   const reviewSchedules: any[] = [];
-  
+
   // 获取所有活跃的分支
   const activeBranches = branches.filter(b => b.status === BranchStatus.ACTIVE);
-  
+
   // 生成最近30天的排班数据
   for (let i = 0; i < 30; i++) {
     const scheduleDate = new Date();
     scheduleDate.setDate(scheduleDate.getDate() + i);
     scheduleDate.setHours(0, 0, 0, 0); // 设置为当天的开始时间
-    
+
     // 检查该日期是否已存在排班记录
     const existingSchedule = await prisma.reviewSchedule.findFirst({
       where: { scheduleDate },
     });
-    
+
     if (existingSchedule) {
       reviewSchedules.push(existingSchedule);
       continue; // 跳过已存在的日期
     }
-    
+
     // 随机选择1-3个活跃分支
     const branchCount = Math.floor(Math.random() * 3) + 1;
     const shuffledBranches = [...activeBranches].sort(() => 0.5 - Math.random());
     const selectedBranches = shuffledBranches.slice(0, branchCount);
-    
+
     // 确保第一个分支是hione_dev（如果有的话）
     const hioneDevBranch = activeBranches.find(b => b.name === 'hione_dev');
     if (hioneDevBranch && !selectedBranches.some(b => b.id === hioneDevBranch.id)) {
       selectedBranches.unshift(hioneDevBranch);
     }
-    
+
     // 随机选择与会人
     const participantCount = Math.floor(Math.random() * 5) + 1; // 1-5个与会人
-    
+
     const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
     const selectedParticipants = shuffledUsers.slice(0, participantCount);
-    
+
     // 准备参与者数据
     const participantsData: any[] = [];
-    
+
     // 根据用户角色分配到对应的身份类型（现在使用Role枚举）
     selectedParticipants.forEach(user => {
       if (user.role === 'PL') {
@@ -958,7 +989,7 @@ async function main() {
         participantsData.push({ userEmail: user.email, participantType: Role.TSE });
       }
     });
-    
+
     // 创建排班记录
     const reviewSchedule = await prisma.reviewSchedule.create({
       data: {
@@ -970,10 +1001,10 @@ async function main() {
         }
       },
     });
-    
+
     reviewSchedules.push(reviewSchedule);
   }
-  
+
   console.log(`✓ 已生成 ${reviewSchedules.length} 条评审排班数据`);
 
   console.log('');
