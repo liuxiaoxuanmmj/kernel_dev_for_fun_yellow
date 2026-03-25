@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Row, Col, Upload } from 'antd'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, DatePicker, Row, Col, Upload, Grid } from 'antd'
 import { PlusOutlined, DeleteOutlined, EyeOutlined, EditOutlined, FilterOutlined, UploadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { mrService } from '../services/mr.service'
@@ -291,6 +291,25 @@ function MRPage() {
   const darkModeRef = useRef(false)
   const isFirstRender = useRef(true)
   const pendingPageReset = useRef(false)
+  
+  // 响应式断点
+  const screens = Grid.useBreakpoint()
+  const isMobile = !screens.md
+
+  // 当Modal打开/关闭时控制body滚动
+  useEffect(() => {
+    if (modalVisible || editVisible || detailVisible) {
+      document.body.classList.add('modal-open')
+      document.documentElement.style.overflow = 'hidden'
+    } else {
+      document.body.classList.remove('modal-open')
+      document.documentElement.style.overflow = ''
+    }
+    return () => {
+      document.body.classList.remove('modal-open')
+      document.documentElement.style.overflow = ''
+    }
+  }, [modalVisible, editVisible, detailVisible])
 
   const MR_TYPE_OPTIONS = [
     { value: 'PERFORMANCE_OPTIMIZATION', label: '性能优化' },
@@ -444,6 +463,11 @@ function MRPage() {
     setImpactFactors([])
     setOtherMrUrls([])
     setEditingMR(null)
+    // 设置默认值：规划主干评审日期为当天，规划商评日期为一周后
+    form.setFieldsValue({
+      plannedMainReviewDate: dayjs(),
+      plannedCommercialReviewDate: dayjs().add(7, 'day')
+    })
     setModalVisible(true)
   }
 
@@ -463,11 +487,20 @@ function MRPage() {
       }
     }
     
+    // 处理 hmcc 值（从 otherMrUrls 中提取）
+    const hmccBranchItem = getHmccBranch()
+    let hmccUrlValue = ''
+    if (hmccBranchItem && mr.otherMrUrls) {
+      const branchIdStr = String(hmccBranchItem.id)
+      hmccUrlValue = mr.otherMrUrls[branchIdStr] || ''
+    }
+    
     (form as any).setFieldsValue({
       projectId: mr.projectId,
       arOrDtsNumbers: mr.arOrDtsNumbers?.join(', ') || '',
       description: mr.description,
       mrUrl: mr.mrUrl,
+      hmccMrUrl: hmccUrlValue,  // 设置 hmcc 独立输入框的值
       mrTypes: mr.mrTypes || [],
       selfTestResult: mr.selfTestResult,
       problemTagIds: mr.problemTagIds || [],
@@ -500,29 +533,29 @@ function MRPage() {
     try {
       const formImpactFactors = values.impactFactors || []
       
-      // 校验其他分支MR：如果添加了行，必须填写MR链接
+      // 校验其他分支MR：如果添加了行，必须填写MR链接（排除hmcc）
+      const hmccBranch = getHmccBranch()
       for (let i = 0; i < otherMrUrls.length; i++) {
         const item = otherMrUrls[i]
+        // 跳过 hmcc 分支的校验（因为它是独立输入框）
+        if (item.branchId === hmccBranch?.id) continue
         if (item.branchId && !item.url.trim()) {
           message.error(`其他分支MR第${i + 1}行：请填写MR链接`)
           return
         }
       }
       
-      // 校验必须包含hmcc分支的MR链接
-      const hmccBranch = branches.find(b => b.name === 'hmcc')
-      if (hmccBranch) {
-        const hasHmccMr = otherMrUrls.some(item => item.branchId === hmccBranch.id && item.url.trim())
-        if (!hasHmccMr) {
-          message.error('必须填写hmcc分支的MR链接')
-          return
-        }
-      }
-      
       // 转换 otherMrUrls 为对象格式 { [branchId]: url }
       const otherMrUrlsObj: Record<string, string> = {}
+      
+      // 1. 先添加 hmcc 的值（从独立输入框获取）
+      if (hmccBranch && values.hmccMrUrl?.trim()) {
+        otherMrUrlsObj[hmccBranch.id] = values.hmccMrUrl.trim()
+      }
+      
+      // 2. 再添加其他分支的URL（排除hmcc，避免重复）
       for (const item of otherMrUrls) {
-        if (item.branchId && item.url) {
+        if (item.branchId && item.url && item.branchId !== hmccBranch?.id) {
           otherMrUrlsObj[item.branchId] = item.url
         }
       }
@@ -543,6 +576,9 @@ function MRPage() {
         consistencyImpact: formImpactFactors.includes('CONSISTENCY') ? values.consistencyImpact : null,
         createdBy: user?.id,
       }
+      // 移除前端临时字段
+      delete (submitData as any).hmccMrUrl
+      
       if (editingMR) {
         const updateData = {
           ...submitData,
@@ -587,14 +623,54 @@ function MRPage() {
     setOtherMrUrls(newUrls)
   }
 
-  // 获取可用于其他MR URL的分支（排除hione_dev）
+  // 获取 hmcc 分支
+  const getHmccBranch = () => branches.find(b => b.name === 'hmcc')
+  
+  // 获取可用于其他MR URL的分支（排除hione_dev和hmcc）
   const getAvailableBranchesForOtherMr = () => {
-    return branches.filter(b => b.status === 'ACTIVE' && b.name !== 'hione_dev')
+    return branches.filter(b => b.status === 'ACTIVE' && b.name !== 'hione_dev' && b.name !== 'hmcc')
   }
 
-  // 获取已被其他MR URL使用的分支ID
+  // 获取已被其他MR URL使用的分支ID（排除hmcc）
   const getUsedBranchIds = () => {
-    return otherMrUrls.map(item => item.branchId).filter(id => id)
+    const hmccBranch = getHmccBranch()
+    return otherMrUrls
+      .map(item => item.branchId)
+      .filter(id => id && id !== hmccBranch?.id)
+  }
+  
+  // 获取 hmcc MR URL 的值
+  const getHmccMrUrl = () => {
+    const hmccBranch = getHmccBranch()
+    if (!hmccBranch) return ''
+    const item = otherMrUrls.find(item => item.branchId === hmccBranch.id)
+    return item?.url || ''
+  }
+  
+  // 设置 hmcc MR URL 的值
+  const setHmccMrUrl = (url: string) => {
+    const hmccBranch = getHmccBranch()
+    if (!hmccBranch) return
+    
+    const newUrls = otherMrUrls.filter(item => item.branchId !== hmccBranch.id)
+    if (url.trim()) {
+      newUrls.push({ branchId: hmccBranch.id, url: url.trim() })
+    }
+    setOtherMrUrls(newUrls)
+  }
+  
+  // 编辑时初始化 hmcc 值到独立输入框
+  const initHmccFromOtherMrUrls = (urls: OtherMrUrlItem[]) => {
+    const hmccBranch = getHmccBranch()
+    if (!hmccBranch) return urls
+    
+    // 从 otherMrUrls 中提取 hmcc
+    const hmccItem = urls.find(item => item.branchId === hmccBranch.id)
+    if (hmccItem) {
+      // 保留在 otherMrUrls 中，但编辑时会在独立输入框显示
+      return urls
+    }
+    return urls
   }
 
   // 获取问题标签名称
@@ -696,16 +772,16 @@ function MRPage() {
       },
     },
     {
-      title: '规划商评日期',
-      dataIndex: 'plannedCommercialReviewDate',
-      key: 'plannedCommercialReviewDate',
+      title: '规划主干评审日期',
+      dataIndex: 'plannedMainReviewDate',
+      key: 'plannedMainReviewDate',
       width: 130,
       render: (date: string) => formatDateOnly(date),
     },
     {
-      title: '规划主干评审日期',
-      dataIndex: 'plannedMainReviewDate',
-      key: 'plannedMainReviewDate',
+      title: '规划商评日期',
+      dataIndex: 'plannedCommercialReviewDate',
+      key: 'plannedCommercialReviewDate',
       width: 130,
       render: (date: string) => formatDateOnly(date),
     },
@@ -910,15 +986,23 @@ function MRPage() {
       {/* 新增评审弹窗 */}
       <Modal
         className="mr-modal"
+        title=" "
         open={modalVisible}
         onCancel={() => setModalVisible(false)}
         footer={null}
-        width={800}
+        width={{ xs: '95%', sm: '90%', md: 1200 }}
+        style={{ maxWidth: '95vw', top: '3vh' }}
+        
         mask={{ closable: false }}
         closable={true}
       >
-        <Form form={form} layout="vertical" onFinish={handleSubmit}>
-          <Row gutter={16}>
+        <Form 
+          form={form} 
+          layout="vertical"
+          size="middle"
+          onFinish={handleSubmit}
+        >
+          <Row gutter={24}>
             <Col span={12}>
               <Form.Item label="项目" name="projectId" rules={[{ required: true, message: '请选择项目' }]}>
                 <Select placeholder="请选择项目" allowClear>
@@ -934,67 +1018,127 @@ function MRPage() {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item label="描述" name="description" rules={[{ required: true, message: '请输入描述' }]}>
-            <Input.TextArea placeholder="请输入MR描述" rows={3} allowClear />
-          </Form.Item>
-          <Form.Item 
-            label="hione_dev MR URL" 
-            name="mrUrl" 
-            rules={[
-              { required: true, message: '请输入hione_dev MR URL' }, 
-              { pattern: /change_id=/, message: '请填写带change_id的链接' }
-            ]}
-          >
-            <Input placeholder="请输入带change_id的hione_dev MR链接" allowClear />
-          </Form.Item>
+
+          <Row gutter={24}>
+            <Col span={12}>
+              <Form.Item 
+                label="规划主干评审日期" 
+                name="plannedMainReviewDate"
+                rules={[{ required: true, message: '请选择规划主干评审日期' }]}
+              >
+                <DatePicker style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item 
+                label="规划商评日期" 
+                name="plannedCommercialReviewDate"
+                rules={[{ required: true, message: '请选择规划商评日期' }]}
+              >
+                <DatePicker style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
           
-          {/* 其他MR URL */}
-          <Form.Item label={<span>其他分支MR <span style={{ color: '#ff4d4f' }}>*</span></span>}>
-            <Space direction="vertical" style={{ width: '100%' }}>
-              {otherMrUrls.map((item, index) => {
-                const usedBranchIds = getUsedBranchIds()
-                return (
-                  <div key={index} style={{ display: 'flex', gap: 8, width: '100%' }}>
-                    <Select
-                      value={item.branchId || undefined}
-                      onChange={(value) => handleOtherMrUrlBranchChange(index, value)}
-                      placeholder="选择分支"
-                      style={{ width: 180, flexShrink: 0 }}
-                      allowClear
-                    >
-                      {getAvailableBranchesForOtherMr().map(b => (
-                        <Select.Option 
-                          key={b.id} 
-                          value={b.id}
-                          disabled={usedBranchIds.includes(b.id) && b.id !== item.branchId}
+          <Row gutter={24}>
+            <Col span={12}>
+              <Form.Item 
+                label="描述" 
+                name="description" 
+                rules={[{ required: true, message: '请输入描述' }]}
+              >
+                <Input.TextArea placeholder="请输入MR描述" autoSize={{ minRows: 5, maxRows: 6 }} allowClear />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item 
+                label="自测结果" 
+                name="selfTestResult" 
+                rules={[{ required: true, message: '请输入自测结果' }]}
+              >
+                <MarkdownEditor placeholder="请输入自测结果，支持 Markdown 格式，可拖拽或点击工具栏上传文件" height={120} />
+              </Form.Item>
+            </Col>
+          </Row>
+          
+          <Row gutter={24}>
+            <Col span={12}>
+              <Form.Item 
+                label="hione_dev MR URL" 
+                name="mrUrl" 
+                rules={[
+                  { required: true, message: '请输入hione_dev MR URL' }, 
+                  { pattern: /change_id=/, message: '请填写带change_id的链接' }
+                ]}
+              >
+                <Input placeholder="请输入带change_id的hione_dev MR链接" allowClear />
+              </Form.Item>
+            </Col>
+            {/* hmcc MR URL - 独立必填输入框 */}
+            {getHmccBranch() && (
+              <Col span={12}>
+                <Form.Item 
+                  label="hmcc MR URL" 
+                  name="hmccMrUrl"
+                  rules={[{ required: true, message: '请输入hmcc分支的MR链接' }]}
+                >
+                  <Input placeholder="请输入hmcc分支的MR链接" allowClear />
+                </Form.Item>
+              </Col>
+            )}
+          </Row>
+          
+          {/* 其他分支MR - 排除hmcc，内部滚动 */}
+          <Form.Item label="其他分支MR">
+            <div className="other-mr-scroll-container">
+              <Space direction="vertical" style={{ width: '100%' }}>
+                {otherMrUrls
+                  .filter(item => item.branchId !== getHmccBranch()?.id)
+                  .map((item, index) => {
+                    const usedBranchIds = getUsedBranchIds()
+                    return (
+                      <div key={index} style={{ display: 'flex', gap: 8, width: '100%' }}>
+                        <Select
+                          value={item.branchId || undefined}
+                          onChange={(value) => handleOtherMrUrlBranchChange(index, value)}
+                          placeholder="选择分支"
+                          style={{ width: 180, flexShrink: 0 }}
+                          allowClear
                         >
-                          {b.name}
-                        </Select.Option>
-                      ))}
-                    </Select>
-                    <Input
-                      value={item.url}
-                      onChange={(e) => handleOtherMrUrlChange(index, e.target.value)}
-                      placeholder="请输入对应所选分支的MR链接"
-                      style={{ flex: 1 }}
-                    />
-                    <Button
-                      type="text"
-                      danger
-                      icon={<DeleteOutlined />}
-                      style={{ flexShrink: 0 }}
-                      onClick={() => handleRemoveOtherMrUrl(index)}
-                    />
-                  </div>
-                )
-              })}
-              <Button type="dashed" onClick={handleAddOtherMrUrl} icon={<PlusOutlined />}>
-                添加其他分支MR
-              </Button>
-            </Space>
+                          {getAvailableBranchesForOtherMr().map(b => (
+                            <Select.Option 
+                              key={b.id} 
+                              value={b.id}
+                              disabled={usedBranchIds.includes(b.id) && b.id !== item.branchId}
+                            >
+                              {b.name}
+                            </Select.Option>
+                          ))}
+                        </Select>
+                        <Input
+                          value={item.url}
+                          onChange={(e) => handleOtherMrUrlChange(index, e.target.value)}
+                          placeholder="请输入对应所选分支的MR链接"
+                          style={{ flex: 1 }}
+                        />
+                        <Button
+                          type="text"
+                          danger
+                          icon={<DeleteOutlined />}
+                          style={{ flexShrink: 0 }}
+                          onClick={() => handleRemoveOtherMrUrl(index)}
+                        />
+                      </div>
+                    )
+                  })}
+                <Button type="dashed" onClick={handleAddOtherMrUrl} icon={<PlusOutlined />}>
+                  添加其他分支MR
+                </Button>
+              </Space>
+            </div>
           </Form.Item>
           
-          <Row gutter={16}>
+          <Row gutter={24}>
             <Col span={12}>
               <Form.Item label="MR类型" name="mrTypes" rules={[{ required: true, message: '请选择MR类型' }]}>
                 <Select placeholder="请选择MR类型" mode="multiple" allowClear>
@@ -1023,45 +1167,20 @@ function MRPage() {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item label="自测结果" name="selfTestResult" rules={[{ required: true, message: '请输入自测结果' }]}>
-            <MarkdownEditor placeholder="请输入自测结果，支持 Markdown 格式，可拖拽或点击工具栏上传文件" height={200} />
+          
+          <Form.Item label="影响因素" name="impactFactors">
+            <Select 
+              placeholder="请选择影响因素" 
+              mode="multiple"
+              onChange={(values) => setImpactFactors(values)}
+              allowClear
+            >
+              {IMPACT_FACTOR_OPTIONS.map(opt => (
+                <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+              ))}
+            </Select>
           </Form.Item>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="影响因素" name="impactFactors">
-                <Select 
-                  placeholder="请选择影响因素" 
-                  mode="multiple"
-                  onChange={(values) => setImpactFactors(values)}
-                  allowClear
-                >
-                  {IMPACT_FACTOR_OPTIONS.map(opt => (
-                    <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item 
-                label="规划商评日期" 
-                name="plannedCommercialReviewDate"
-                rules={[{ required: true, message: '请选择规划商评日期' }]}
-              >
-                <DatePicker style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item 
-                label="规划主干评审日期" 
-                name="plannedMainReviewDate"
-                rules={[{ required: true, message: '请选择规划主干评审日期' }]}
-              >
-                <DatePicker style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-          </Row>
+          
           {impactFactors.includes('PERFORMANCE') && (
             <Form.Item label="性能影响" name="performanceImpact">
               <Input.TextArea placeholder="请输入性能影响" rows={2} allowClear />
@@ -1087,10 +1206,16 @@ function MRPage() {
               <Input.TextArea placeholder="请输入一致性影响" rows={2} allowClear />
             </Form.Item>
           )}
+          
           <Form.Item>
-            <Button type="primary" htmlType="submit" block loading={loading}>
-              创建
-            </Button>
+            <Space style={{ float: 'right' }}>
+              <Button type="primary" htmlType="submit" loading={loading}>
+                创建
+              </Button>
+              <Button onClick={() => setModalVisible(false)}>
+                取消
+              </Button>
+            </Space>
           </Form.Item>
         </Form>
       </Modal>
@@ -1101,12 +1226,19 @@ function MRPage() {
         open={editVisible}
         onCancel={() => setEditVisible(false)}
         footer={null}
-        width={800}
+        width={{ xs: '95%', sm: '90%', md: 1200 }}
+        style={{ maxWidth: '95vw', top: '3vh' }}
+        
         mask={{ closable: false }}
         closable={true}
       >
-        <Form form={form} layout="vertical" onFinish={handleSubmit}>
-          <Row gutter={16}>
+        <Form 
+          form={form} 
+          layout="vertical"
+          size="middle"
+          onFinish={handleSubmit}
+        >
+          <Row gutter={24}>
             <Col span={12}>
               <Form.Item label="项目" name="projectId" rules={[{ required: true, message: '请选择项目' }]}>
                 <Select placeholder="请选择项目" allowClear>
@@ -1122,67 +1254,127 @@ function MRPage() {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item label="描述" name="description" rules={[{ required: true, message: '请输入描述' }]}>
-            <Input.TextArea placeholder="请输入MR描述" rows={3} allowClear />
-          </Form.Item>
-          <Form.Item 
-            label="hione_dev MR URL" 
-            name="mrUrl" 
-            rules={[
-              { required: true, message: '请输入hione_dev MR URL' }, 
-              { pattern: /change_id=/, message: '请填写带change_id的链接' }
-            ]}
-          >
-            <Input placeholder="请输入带change_id的hione_dev MR链接" allowClear />
-          </Form.Item>
           
-          {/* 其他MR URL */}
-          <Form.Item label={<span>其他分支MR <span style={{ color: '#ff4d4f' }}>*</span></span>}>
-            <Space direction="vertical" style={{ width: '100%' }}>
-              {otherMrUrls.map((item, index) => {
-                const usedBranchIds = getUsedBranchIds()
-                return (
-                  <div key={index} style={{ display: 'flex', gap: 8, width: '100%' }}>
-                    <Select
-                      value={item.branchId || undefined}
-                      onChange={(value) => handleOtherMrUrlBranchChange(index, value)}
-                      placeholder="选择分支"
-                      style={{ width: 180, flexShrink: 0 }}
-                      allowClear
-                    >
-                      {getAvailableBranchesForOtherMr().map(b => (
-                        <Select.Option 
-                          key={b.id} 
-                          value={b.id}
-                          disabled={usedBranchIds.includes(b.id) && b.id !== item.branchId}
+          <Row gutter={24}>
+            <Col span={12}>
+              <Form.Item 
+                label="规划主干评审日期" 
+                name="plannedMainReviewDate"
+                rules={[{ required: true, message: '请选择规划主干评审日期' }]}
+              >
+                <DatePicker style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item 
+                label="规划商评日期" 
+                name="plannedCommercialReviewDate"
+                rules={[{ required: true, message: '请选择规划商评日期' }]}
+              >
+                <DatePicker style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
+          
+          <Row gutter={24}>
+            <Col span={12}>
+              <Form.Item 
+                label="描述" 
+                name="description" 
+                rules={[{ required: true, message: '请输入描述' }]}
+              >
+                <Input.TextArea placeholder="请输入MR描述" autoSize={{ minRows: 5, maxRows: 6 }} allowClear />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item 
+                label="自测结果" 
+                name="selfTestResult" 
+                rules={[{ required: true, message: '请输入自测结果' }]}
+              >
+                <MarkdownEditor placeholder="请输入自测结果，支持 Markdown 格式，可拖拽或点击工具栏上传文件" height={120} />
+              </Form.Item>
+            </Col>
+          </Row>
+          
+          <Row gutter={24}>
+            <Col span={12}>
+              <Form.Item 
+                label="hione_dev MR URL" 
+                name="mrUrl" 
+                rules={[
+                  { required: true, message: '请输入hione_dev MR URL' }, 
+                  { pattern: /change_id=/, message: '请填写带change_id的链接' }
+                ]}
+              >
+                <Input placeholder="请输入带change_id的hione_dev MR链接" allowClear />
+              </Form.Item>
+            </Col>
+            {/* hmcc MR URL - 独立必填输入框 */}
+            {getHmccBranch() && (
+              <Col span={12}>
+                <Form.Item 
+                  label="hmcc MR URL" 
+                  name="hmccMrUrl"
+                  rules={[{ required: true, message: '请输入hmcc分支的MR链接' }]}
+                >
+                  <Input placeholder="请输入hmcc分支的MR链接" allowClear />
+                </Form.Item>
+              </Col>
+            )}
+          </Row>
+          
+          {/* 其他分支MR - 排除hmcc，内部滚动 */}
+          <Form.Item label="其他分支MR">
+            <div className="other-mr-scroll-container">
+              <Space direction="vertical" style={{ width: '100%' }}>
+                {otherMrUrls
+                  .filter(item => item.branchId !== getHmccBranch()?.id)
+                  .map((item, index) => {
+                    const usedBranchIds = getUsedBranchIds()
+                    return (
+                      <div key={index} style={{ display: 'flex', gap: 8, width: '100%' }}>
+                        <Select
+                          value={item.branchId || undefined}
+                          onChange={(value) => handleOtherMrUrlBranchChange(index, value)}
+                          placeholder="选择分支"
+                          style={{ width: 180, flexShrink: 0 }}
+                          allowClear
                         >
-                          {b.name}
-                        </Select.Option>
-                      ))}
-                    </Select>
-                    <Input
-                      value={item.url}
-                      onChange={(e) => handleOtherMrUrlChange(index, e.target.value)}
-                      placeholder="请输入对应所选分支的MR链接"
-                      style={{ flex: 1 }}
-                    />
-                    <Button
-                      type="text"
-                      danger
-                      icon={<DeleteOutlined />}
-                      style={{ flexShrink: 0 }}
-                      onClick={() => handleRemoveOtherMrUrl(index)}
-                    />
-                  </div>
-                )
-              })}
-              <Button type="dashed" onClick={handleAddOtherMrUrl} icon={<PlusOutlined />}>
-                添加其他分支MR
-              </Button>
-            </Space>
+                          {getAvailableBranchesForOtherMr().map(b => (
+                            <Select.Option 
+                              key={b.id} 
+                              value={b.id}
+                              disabled={usedBranchIds.includes(b.id) && b.id !== item.branchId}
+                            >
+                              {b.name}
+                            </Select.Option>
+                          ))}
+                        </Select>
+                        <Input
+                          value={item.url}
+                          onChange={(e) => handleOtherMrUrlChange(index, e.target.value)}
+                          placeholder="请输入对应所选分支的MR链接"
+                          style={{ flex: 1 }}
+                        />
+                        <Button
+                          type="text"
+                          danger
+                          icon={<DeleteOutlined />}
+                          style={{ flexShrink: 0 }}
+                          onClick={() => handleRemoveOtherMrUrl(index)}
+                        />
+                      </div>
+                    )
+                  })}
+                <Button type="dashed" onClick={handleAddOtherMrUrl} icon={<PlusOutlined />}>
+                  添加其他分支MR
+                </Button>
+              </Space>
+            </div>
           </Form.Item>
           
-          <Row gutter={16}>
+          <Row gutter={24}>
             <Col span={12}>
               <Form.Item label="MR类型" name="mrTypes" rules={[{ required: true, message: '请选择MR类型' }]}>
                 <Select placeholder="请选择MR类型" mode="multiple" allowClear>
@@ -1211,45 +1403,20 @@ function MRPage() {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item label="自测结果" name="selfTestResult" rules={[{ required: true, message: '请输入自测结果' }]}>
-            <MarkdownEditor placeholder="请输入自测结果，支持 Markdown 格式，可拖拽或点击工具栏上传文件" height={200} />
+          
+          <Form.Item label="影响因素" name="impactFactors">
+            <Select 
+              placeholder="请选择影响因素" 
+              mode="multiple"
+              onChange={(values) => setImpactFactors(values)}
+              allowClear
+            >
+              {IMPACT_FACTOR_OPTIONS.map(opt => (
+                <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+              ))}
+            </Select>
           </Form.Item>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="影响因素" name="impactFactors">
-                <Select 
-                  placeholder="请选择影响因素" 
-                  mode="multiple"
-                  onChange={(values) => setImpactFactors(values)}
-                  allowClear
-                >
-                  {IMPACT_FACTOR_OPTIONS.map(opt => (
-                    <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item 
-                label="规划商评日期" 
-                name="plannedCommercialReviewDate"
-                rules={[{ required: true, message: '请选择规划商评日期' }]}
-              >
-                <DatePicker style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item 
-                label="规划主干评审日期" 
-                name="plannedMainReviewDate"
-                rules={[{ required: true, message: '请选择规划主干评审日期' }]}
-              >
-                <DatePicker style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-          </Row>
+          
           {impactFactors.includes('PERFORMANCE') && (
             <Form.Item label="性能影响" name="performanceImpact">
               <Input.TextArea placeholder="请输入性能影响" rows={2} allowClear />
@@ -1275,26 +1442,24 @@ function MRPage() {
               <Input.TextArea placeholder="请输入一致性影响" rows={2} allowClear />
             </Form.Item>
           )}
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item>
-                <Button type="primary" htmlType="submit" block loading={loading}>
-                  保存
-                </Button>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
+          
+          <Form.Item>
+            <Space style={{ float: 'right' }}>
+              <Button type="primary" htmlType="submit" loading={loading}>
+                保存
+              </Button>
+              <Button onClick={() => setEditVisible(false)}>
+                取消
+              </Button>
               {editingMR && (user?.role === 'ADMINISTRATOR' || user?.id === editingMR.createdBy) && (
-                <Form.Item>
-                  <Popconfirm title="确认删除" description="确定要删除这个MR吗？" onConfirm={() => handleDelete(editingMR.id)} okText="确定" cancelText="取消">
-                    <Button danger block>
-                      删除
-                    </Button>
-                  </Popconfirm>
-                </Form.Item>
+                <Popconfirm title="确认删除" description="确定要删除这个MR吗？" onConfirm={() => handleDelete(editingMR.id)} okText="确定" cancelText="取消">
+                  <Button danger>
+                    删除
+                  </Button>
+                </Popconfirm>
               )}
-            </Col>
-          </Row>
+            </Space>
+          </Form.Item>
         </Form>
       </Modal>
 

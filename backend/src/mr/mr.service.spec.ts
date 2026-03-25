@@ -1407,6 +1407,88 @@ Unicode: 中文 🎉 émojis
       });
     });
 
+    // ==================== Update hmcc 独立输入框测试 ====================
+    describe('update with hmcc separate input', () => {
+      it('should update MR with hmcc value from separate input field', async () => {
+        const hmccBranch = { id: BigInt(3), name: 'hmcc' };
+        jest
+          .spyOn(prisma.reviewBranch, 'findUnique')
+          .mockResolvedValueOnce(hmccBranch as any);
+
+        // 模拟前端传 hmccMrUrl 字段（实际上后端直接使用 otherMrUrls）
+        const updateData = {
+          otherMrUrls: { '3': 'https://example.com/change_id=hmcc_new' },
+        };
+
+        jest
+          .spyOn(prisma.mRRecord, 'findUnique')
+          .mockResolvedValue(existingMR as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+          expect(args.data.otherMrUrls).toEqual({
+            '3': 'https://example.com/change_id=hmcc_new',
+          });
+          return Promise.resolve({ ...existingMR, ...args.data });
+        });
+
+        const result = await service.update(
+          BigInt(1),
+          updateData,
+          'TEST001',
+          'ADMINISTRATOR',
+        );
+        expect(result).toBeDefined();
+      });
+
+      it('should handle hmcc update without other branches', async () => {
+        const hmccBranch = { id: BigInt(3), name: 'hmcc' };
+        jest
+          .spyOn(prisma.reviewBranch, 'findUnique')
+          .mockResolvedValueOnce(hmccBranch as any);
+
+        const updateData = {
+          otherMrUrls: { '3': 'https://example.com/change_id=hmcc_only_update' },
+        };
+
+        jest
+          .spyOn(prisma.mRRecord, 'findUnique')
+          .mockResolvedValue(existingMR as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+          expect(args.data.otherMrUrls).toEqual({
+            '3': 'https://example.com/change_id=hmcc_only_update',
+          });
+          expect(args.data.branchIds).toContainEqual(BigInt(1)); // hione_dev
+          expect(args.data.branchIds).toContainEqual(BigInt(3)); // hmcc
+          return Promise.resolve({ ...existingMR, ...args.data });
+        });
+
+        await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+      });
+
+      it('should remove hmcc when otherMrUrls does not contain hmcc branch', async () => {
+        const existingMRWithHmcc = {
+          ...existingMR,
+          otherMrUrls: { '3': 'https://example.com/change_id=hmcc_old' },
+          branchIds: [BigInt(1), BigInt(3)],
+        };
+
+        // 更新时不包含 hmcc
+        const updateData = {
+          otherMrUrls: {},
+        };
+
+        jest
+          .spyOn(prisma.mRRecord, 'findUnique')
+          .mockResolvedValue(existingMRWithHmcc as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+          expect(args.data.otherMrUrls).toEqual({});
+          expect(args.data.branchIds).toEqual([BigInt(1)]); // only hione_dev
+          return Promise.resolve({ ...existingMRWithHmcc, ...args.data });
+        });
+
+        await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
+      });
+    });
+
     // ==================== Update 日期字段测试 ====================
     describe('update date fields', () => {
       it('should update MR with new plannedCommercialReviewDate', async () => {
