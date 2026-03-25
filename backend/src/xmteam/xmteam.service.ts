@@ -172,7 +172,7 @@ export class XmTeamService {
       }
     }
 
-    if (updateXmTeamDto.xmId !== undefined && updateXmTeamDto.xmId !== null) {
+    if (updateXmTeamDto.xmId !== undefined && updateXmTeamDto.xmId !== null && updateXmTeamDto.xmId !== team.xmId) {
       const xmUser = await this.prisma.user.findFirst({
         where: {
           OR: [

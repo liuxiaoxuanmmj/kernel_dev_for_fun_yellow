@@ -277,7 +277,7 @@ export class GroupService {
       }
     }
 
-    if (updateGroupDto.plId !== undefined && updateGroupDto.plId !== null) {
+    if (updateGroupDto.plId !== undefined && updateGroupDto.plId !== null && updateGroupDto.plId !== group.plId) {
       const plUser = await this.prisma.user.findUnique({
         where: { email: updateGroupDto.plId },
       });
@@ -291,7 +291,7 @@ export class GroupService {
       }
     }
 
-    if (updateGroupDto.seId !== undefined && updateGroupDto.seId !== null) {
+    if (updateGroupDto.seId !== undefined && updateGroupDto.seId !== null && updateGroupDto.seId !== group.seId) {
       const seUser = await this.prisma.user.findUnique({
         where: { email: updateGroupDto.seId },
       });
@@ -719,6 +719,13 @@ export class GroupService {
     if (currentUser.role === 'PL') {
       if (group.plId !== currentUser.userId) {
         throw new ForbiddenException('PL只能管理自己担任PL的责任组');
+      }
+      return;
+    }
+
+    if (currentUser.role === 'SE') {
+      if (group.seId !== currentUser.userId) {
+        throw new ForbiddenException('SE只能管理自己担任SE的责任组');
       }
       return;
     }

@@ -34,22 +34,8 @@ export class GroupController {
   }
 
   @Get()
-  findAll(
-    @Query('page') page?: string,
-    @Query('pageSize') pageSize?: string,
-    @Query('active') active?: string,
-    @Query('xmteamId') xmteamId?: string,
-  ) {
-    const processedQuery: QueryGroupDto = {
-      page: page ? Number(page) : 1,
-      pageSize: pageSize ? Number(pageSize) : 10,
-      active:
-        active !== undefined
-          ? active === 'true'
-          : undefined,
-      xmteamId: xmteamId ? Number(xmteamId) : undefined,
-    };
-    return this.groupService.findAll(processedQuery);
+  findAll(@Query() query: QueryGroupDto) {
+    return this.groupService.findAll(query);
   }
 
   @Get('pl-users')
@@ -80,16 +66,7 @@ export class GroupController {
 
   @Get('export')
   async exportExcel(@Query() query: QueryGroupDto, @Res() res: Response) {
-    const processedQuery = {
-      ...query,
-      active:
-        query.active !== undefined
-          ? typeof query.active === 'boolean'
-            ? query.active
-            : query.active === 'true'
-          : undefined,
-    };
-    const buffer = await this.groupService.exportExcel(processedQuery);
+    const buffer = await this.groupService.exportExcel(query);
 
     res.setHeader(
       'Content-Type',
