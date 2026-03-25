@@ -125,6 +125,10 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       taskId,
     );
 
+    const flashOptions = taskData.getFlashOptions?.() || taskData.flashOptions || taskData.flash_options;
+    const enableFlash = flashOptions?.enableFlash || flashOptions?.enable_flash || false;
+    const imageUrl = flashOptions?.imageUrl || flashOptions?.image_url || '';
+
     const task = {
       taskId,
       device_id: taskData.getDeviceId?.() || taskData.deviceId || taskData.device_id,
@@ -133,11 +137,9 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       test_cases: taskData.getTestCases?.() || taskData.testCases || taskData.test_cases,
       test_type: taskData.getTestType?.() || taskData.testType || taskData.test_type,
       is_remote: isRemote,
-      ...((taskData.getFlashOptions?.() || taskData.flashOptions || taskData.flash_options) && {
-        enable_flash: (taskData.getFlashOptions?.()?.enableFlash || taskData.flashOptions?.enableFlash || taskData.flash_options?.enable_flash),
-        image_url: (taskData.getFlashOptions?.()?.imageUrl || taskData.flashOptions?.imageUrl || taskData.flash_options?.image_url),
-        hm_test_branch: (taskData.getFlashOptions?.()?.hmTestBranch || taskData.flashOptions?.hmTestBranch || taskData.flash_options?.hm_test_branch)
-      }),
+      enable_flash: enableFlash,
+      image_url: imageUrl,
+      hm_test_branch: (flashOptions?.hmTestBranch || flashOptions?.hm_test_branch),
       run_duration: taskData.getRunDuration?.() || taskData.runDuration || taskData.run_duration,
       command_args: taskData.getCommandArgs?.() || taskData.command_args || taskData.commandArgs,
       commands: taskData.getCommands?.() || taskData.commands || [],
@@ -156,6 +158,43 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       progress: 0,
       currentTest: null,
     });
+
+    // 如果需要刷机，先执行刷机操作
+    if (enableFlash && imageUrl) {
+      this.logger.log(`[${taskId}] Flash required before task execution`);
+      
+      await this.taskStatusService.update(taskId, {
+        status: 'FLASHING',
+      });
+      
+      const flashResult = await this.forwarderService.executeFlash({
+        deviceSn: task.device_sn,
+        deviceIp: task.device_ip,
+        isRemote: isRemote,
+        imageUrl: imageUrl,
+        taskId: taskId,
+        forwarderId: forwarder?.forwarder_id,
+      });
+      
+      if (!flashResult.success) {
+        this.logger.error(`[${taskId}] Flash failed: ${flashResult.message}`);
+        await this.taskStatusService.update(taskId, {
+          status: 'FAILED',
+          error: `Flash failed: ${flashResult.message}`,
+        });
+        await this.deviceStatusService.markDeviceFree(
+          task.device_ip,
+          task.device_sn,
+        );
+        return { 
+          success: false, 
+          message: `Flash failed: ${flashResult.message}`,
+          task_id: taskId,
+        };
+      }
+      
+      this.logger.log(`[${taskId}] Flash completed successfully, proceeding with task`);
+    }
 
     let result: any;
     

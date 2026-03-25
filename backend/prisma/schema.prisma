@@ -485,6 +485,7 @@ model TestCase {
   id           BigInt    @id @default(autoincrement()) // 测试用例ID，自增主键
   name         String    @map("name") // 测试用例名称
   suiteName    String    @map("suite_name") // 测试套件名称
+  prefix       String?   @map("prefix") // suiteName 的前缀部分（第一个斜杠前的内容）
   description  String?   @db.Text // 测试用例描述
   cidaId       String?   @map("cida_id") // CIDA ID
   level        String?   // 测试级别
@@ -504,6 +505,7 @@ model TestCase {
   @@index([suiteName])  // 按测试套件名称索引
   @@index([testType])   // 按测试类型索引
   @@index([owner])      // 按所有者索引
+  @@index([prefix, testType])  // 按前缀和测试类型复合索引
   @@map("test_case")
 }
 

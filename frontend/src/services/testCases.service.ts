@@ -56,17 +56,42 @@ export interface PrefixResponse {
 export interface Suite {
   name: string
   case_count: number
-  cases: {
-    id : number
-    name: string
-    level: string
-    owner: string
-  }[]
 }
 
 export interface SuiteResponse {
   prefix: string
   suites: Suite[]
+  total: number
+}
+
+export interface CaseItem {
+  id: number
+  name: string
+  level: string
+  owner: string
+}
+
+export interface CasesResponse {
+  suite: string
+  cases: CaseItem[]
+  total: number
+}
+
+export interface SelectionScope {
+  type: 'prefix' | 'suite' | 'case'
+  prefix?: string
+  suite?: string
+  caseId?: string
+  caseCount: number
+}
+
+export interface BatchCasesResponse {
+  cases: {
+    id: number
+    name: string
+    suiteName: string
+    prefix: string
+  }[]
   total: number
 }
 
@@ -107,15 +132,7 @@ const testCasesService = {
    *   suites: [               // 套件列表数组
    *     {
    *       name: string,           // 套件名称
-   *       case_count: number,     // 该套件下的用例数量
-   *       cases: [                // 用例列表数组
-   *         {
-   *           id: number,             // 用例ID
-   *           name: string,           // 用例名称
-   *           level: string,          // 用例级别 (P0/P1/P2/P3等)
-   *           owner: string           // 用例负责人
-   *         }
-   *       ]
+   *       case_count: number      // 该套件下的用例数量
    *     }
    *   ],
    *   total: number           // 套件总数
@@ -123,6 +140,43 @@ const testCasesService = {
    */
   getTestcaseSuites: async (prefix: string): Promise<SuiteResponse> => {
     const response = await api.get('/dispatcher/testcases/suites/', { params: { prefix } })
+    return response.data
+  },
+
+  /**
+   * 获取指定套件下的测试用例列表
+   * 
+   * @param suite - 测试套件名称
+   * 
+   * @returns Promise<CasesResponse>
+   * 后端需要返回的数据结构:
+   * {
+   *   suite: string,          // 当前查询的套件名称
+   *   cases: [                // 用例列表数组
+   *     {
+   *       id: number,             // 用例ID
+   *       name: string,           // 用例名称
+   *       level: string,          // 用例级别 (P0/P1/P2/P3等)
+   *       owner: string           // 用例负责人
+   *     }
+   *   ],
+   *   total: number           // 用例总数
+   * }
+   */
+  getCasesBySuite: async (suite: string): Promise<CasesResponse> => {
+    const response = await api.get('/dispatcher/testcases/cases/', { params: { suite } })
+    return response.data
+  },
+
+  /**
+   * 批量获取选中范围的测试用例
+   * 
+   * @param scopes - 选中范围数组
+   * 
+   * @returns Promise<BatchCasesResponse>
+   */
+  getCasesByScopes: async (scopes: SelectionScope[]): Promise<BatchCasesResponse> => {
+    const response = await api.post('/dispatcher/testcases/batch-ids/', { scopes })
     return response.data
   },
 

@@ -30,6 +30,23 @@
   transition-property: none !important;
 }
 
+/* 排除 Ant Design Modal 相关元素，确保关闭动画正常执行 */
+.ant-modal-wrap,
+.ant-modal-wrap *,
+.ant-modal-mask,
+.ant-modal,
+.ant-modal *,
+.ant-modal::before,
+.ant-modal::after,
+.ant-modal-mask::before,
+.ant-modal-mask::after {
+  animation-duration: 0.3s !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.3s !important;
+  transition-delay: 0s !important;
+  transition-property: all !important;
+}
+
 body {
   margin: 0;
   min-width: 320px;

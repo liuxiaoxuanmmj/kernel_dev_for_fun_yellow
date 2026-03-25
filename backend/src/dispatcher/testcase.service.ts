@@ -13,12 +13,19 @@ export class TestcaseService {
     private readonly cidaService: CidaService,
   ) {}
 
-  // 创建测试用例
+  private extractPrefix(suiteName: string): string {
+    if (!suiteName) return '';
+    return suiteName.split('/')[0] || '';
+  }
+
   async create(data: any): Promise<any> {
-    // 处理字段映射，确保使用正确的字段名
+    const suiteName = data.suiteName || data.suite_name;
+    const prefix = this.extractPrefix(suiteName);
+    
     const processedData = {
       name: data.name,
-      suiteName: data.suiteName || data.suite_name,
+      suiteName,
+      prefix,
       description: data.description,
       cidaId: data.cidaId,
       level: data.level,
@@ -33,7 +40,6 @@ export class TestcaseService {
     return this.prisma.testCase.create({ data: processedData });
   }
 
-  // 获取测试用例列表
   async findAll(params: {
     skip?: number;
     take?: number;
@@ -60,76 +66,55 @@ export class TestcaseService {
     return { testcases, total };
   }
 
-  // 获取单个测试用例
   async findOne(id: number): Promise<any | null> {
     return this.prisma.testCase.findUnique({ where: { id } });
   }
 
-  // 更新测试用例
   async update(id: number, data: any): Promise<any> {
-    return this.prisma.testCase.update({ where: { id }, data: data });
+    const updateData = { ...data };
+    if (data.suiteName || data.suite_name) {
+      updateData.prefix = this.extractPrefix(data.suiteName || data.suite_name);
+    }
+    return this.prisma.testCase.update({ where: { id }, data: updateData });
   }
 
-  // 删除测试用例
   async delete(id: number): Promise<any> {
     return this.prisma.testCase.delete({ where: { id } });
   }
 
-  // 获取前缀列表
   async getPrefixes(filter?: string): Promise<{ prefixes: { name: string; suite_count: number; case_count: number }[]; total: number }> {
     this.logger.log(`开始获取测试用例前缀列表，filter: ${filter || '无'}`);
     
-    // 验证filter是否在TestType枚举内
     if (filter && !Object.values(TestType).includes(filter as TestType)) {
       throw new Error(`Invalid test type: ${filter}. Valid types are: ${Object.values(TestType).join(', ')}`);
     }
     
-    // 构建查询条件
-    const sql_where = filter ? { testType: filter as TestType } : {};
-    this.logger.log(`查询条件: ${JSON.stringify(sql_where)}`);
+    const where = filter ? { testType: filter as TestType } : {};
     
-    // 从测试用例中提取 suiteName 字段
-    this.logger.log('正在查询测试用例的 suiteName 字段...');
-    const testcases = await this.prisma.testCase.findMany({
-      select: { suiteName: true },
-      where: sql_where,
+    const prefixStats = await this.prisma.testCase.groupBy({
+      by: ['prefix'],
+      where,
+      _count: {
+        id: true,
+      },
     });
-    this.logger.log(`查询到 ${testcases.length} 条测试用例记录`);
 
-    // 提取唯一的前缀
-    this.logger.log('正在提取唯一的前缀...');
-    const prefixSet = new Set<string>();
-    const prefixSuiteMap = new Map<string, Set<string>>();
-    
-    testcases.forEach((tc) => {
-      if (tc.suiteName) {
-        // 提取第一个斜杠之前的部分作为前缀
-        const prefix = tc.suiteName.split('/')[0];
-        if (prefix) {
-          prefixSet.add(prefix);
-          
-          // 统计每个前缀下的套件数量
-          if (!prefixSuiteMap.has(prefix)) {
-            prefixSuiteMap.set(prefix, new Set<string>());
-          }
-          prefixSuiteMap.get(prefix)?.add(tc.suiteName);
-        }
-      }
-    });
-    
-    // 构建前缀列表，包含套件数量和用例数量
-    const prefixes = Array.from(prefixSet).map(prefix => {
-      const suiteCount = prefixSuiteMap.get(prefix)?.size || 0;
-      const caseCount = testcases.filter(tc => tc.suiteName?.startsWith(`${prefix}/`)).length;
-      
+    const suiteCountPromises = prefixStats.map(async (item) => {
+      const suiteCount = await this.prisma.testCase.groupBy({
+        by: ['suiteName'],
+        where: { ...where, prefix: item.prefix },
+        _count: { id: true },
+      });
       return {
-        name: prefix,
-        suite_count: suiteCount,
-        case_count: caseCount
+        name: item.prefix || '',
+        suite_count: suiteCount.length,
+        case_count: item._count.id,
       };
     });
+
+    const prefixes = await Promise.all(suiteCountPromises);
     
-    this.logger.log(`成功提取 ${prefixes.length} 个唯一前缀: ${prefixes.map(p => p.name).join(', ')}`);
+    this.logger.log(`成功获取 ${prefixes.length} 个前缀`);
     
     return {
       prefixes,
@@ -137,46 +122,23 @@ export class TestcaseService {
     };
   }
 
-  // 获取指定前缀下的套件列表
-  async getSuitesByPrefix(prefix: string): Promise<{ prefix: string; suites: { name: string; case_count: number; cases: { id: number; name: string; level: string; owner: string }[] }[]; total: number }> {
-    // 从所有测试用例中提取套件名称和详细信息
-    const testcases = await this.prisma.testCase.findMany({
-      select: {
+  async getSuitesByPrefix(prefix: string): Promise<{ prefix: string; suites: { name: string; case_count: number }[]; total: number }> {
+    this.logger.log(`获取前缀 ${prefix} 下的套件列表`);
+    
+    const suiteStats = await this.prisma.testCase.groupBy({
+      by: ['suiteName'],
+      where: { prefix },
+      _count: {
         id: true,
-        name: true,
-        suiteName: true,
-        level: true,
-        owner: true
       },
     });
 
-    // 提取指定前缀下的唯一套件名称
-    const suiteMap = new Map<string, { id: number; name: string; level: string; owner: string }[]>();
-    
-    testcases.forEach((tc) => {
-      if (tc.suiteName) {
-        // 检查 suiteName 的前缀部分是否与传入的 prefix 匹配
-        const suitePrefix = tc.suiteName.split('/')[0];
-        if (suitePrefix === prefix) {
-          if (!suiteMap.has(tc.suiteName)) {
-            suiteMap.set(tc.suiteName, []);
-          }
-          suiteMap.get(tc.suiteName)?.push({
-            id: Number(tc.id),
-            name: tc.name,
-            level: tc.level || '',
-            owner: tc.owner || ''
-          });
-        }
-      }
-    });
-    
-    // 构建套件列表
-    const suites = Array.from(suiteMap.entries()).map(([suiteName, cases]) => ({
-      name: suiteName,
-      case_count: cases.length,
-      cases
+    const suites = suiteStats.map((item) => ({
+      name: item.suiteName,
+      case_count: item._count.id,
     }));
+
+    this.logger.log(`成功获取 ${suites.length} 个套件`);
     
     return {
       prefix,
@@ -185,7 +147,86 @@ export class TestcaseService {
     };
   }
 
-  // 从CIDA同步用例
+  async getCasesBySuite(suiteName: string): Promise<{ suite: string; cases: { id: number; name: string; level: string; owner: string }[]; total: number }> {
+    this.logger.log(`获取套件 ${suiteName} 下的测试用例列表`);
+    
+    const cases = await this.prisma.testCase.findMany({
+      where: { suiteName },
+      select: {
+        id: true,
+        name: true,
+        level: true,
+        owner: true,
+      },
+    });
+
+    const formattedCases = cases.map((c) => ({
+      id: Number(c.id),
+      name: c.name,
+      level: c.level || '',
+      owner: c.owner || '',
+    }));
+
+    this.logger.log(`成功获取 ${formattedCases.length} 个测试用例`);
+    
+    return {
+      suite: suiteName,
+      cases: formattedCases,
+      total: formattedCases.length,
+    };
+  }
+
+  async getCasesByScopes(scopes: { type: string; prefix?: string; suite?: string; caseId?: string }[]): Promise<{ cases: { id: number; name: string; suiteName: string; prefix: string }[]; total: number }> {
+    this.logger.log(`批量获取选中范围的测试用例，共 ${scopes.length} 个范围`);
+    
+    const allCases: { id: number; name: string; suiteName: string; prefix: string }[] = [];
+    const addedIds = new Set<number>();
+    
+    for (const scope of scopes) {
+      let cases: { id: bigint; name: string; suiteName: string; prefix: string | null }[] = [];
+      
+      if (scope.type === 'prefix' && scope.prefix) {
+        cases = await this.prisma.testCase.findMany({
+          where: { prefix: scope.prefix },
+          select: { id: true, name: true, suiteName: true, prefix: true },
+        });
+      } else if (scope.type === 'suite' && scope.suite) {
+        cases = await this.prisma.testCase.findMany({
+          where: { suiteName: scope.suite },
+          select: { id: true, name: true, suiteName: true, prefix: true },
+        });
+      } else if (scope.type === 'case' && scope.caseId) {
+        const caseData = await this.prisma.testCase.findUnique({
+          where: { id: BigInt(scope.caseId) },
+          select: { id: true, name: true, suiteName: true, prefix: true },
+        });
+        if (caseData) {
+          cases = [caseData];
+        }
+      }
+      
+      for (const c of cases) {
+        const id = Number(c.id);
+        if (!addedIds.has(id)) {
+          addedIds.add(id);
+          allCases.push({
+            id,
+            name: c.name,
+            suiteName: c.suiteName,
+            prefix: c.prefix || '',
+          });
+        }
+      }
+    }
+    
+    this.logger.log(`批量获取完成，共 ${allCases.length} 个测试用例`);
+    
+    return {
+      cases: allCases,
+      total: allCases.length,
+    };
+  }
+
   async syncFromCIDA(): Promise<{
     success: boolean;
     message: string;
@@ -196,26 +237,26 @@ export class TestcaseService {
     try {
       this.logger.log('开始从CIDA同步测试用例...');
       
-      // 从CIDA获取测试用例数据（包含套件关联）
       this.logger.log('正在从CIDA获取测试用例数据...');
       const cidaTestcasesData = await this.cidaService.getTestCaseInfo();
       this.logger.log(`成功获取到 ${cidaTestcasesData.length} 条测试用例数据`);
 
-      // 字段映射和关联逻辑
       const cidaTestcases: any[] = [];
       
-      // 处理用例
       this.logger.log('正在处理测试用例数据...');
       cidaTestcasesData.forEach((resource) => {
-        // 字段映射
+        const suiteName = resource.suite.name || '';
+        const prefix = this.extractPrefix(suiteName);
+        
         const testcase = {
           name: resource.name || '',
           level: resource.level || '',
           auto: resource.auto || false,
           uri: resource.uri,
           suite: {
-            name: resource.suite.name || ''
+            name: suiteName,
           },
+          prefix,
           location: resource.location || '',
           timeout: resource.timeout || '',
           owner: resource.owner || '',
@@ -228,15 +269,12 @@ export class TestcaseService {
       });
       this.logger.log(`处理完成 ${cidaTestcases.length} 条测试用例`);
 
-      // 第四步：同步到本地数据库
       let createdCount = 0;
       let updatedCount = 0;
       
       if (cidaTestcases.length > 0) {
-        // 构建用例名称和套件名称的组合键列表
         const caseKeys = cidaTestcases.map(tc => `${tc.name}-${tc.suite.name}`);
         
-        // 查询本地已存在的用例（分批查询，每批1000个）
         this.logger.log('正在查询本地已存在的测试用例...');
         const batchSize = 1000;
         const existingCases: { name: string; suiteName: string }[] = [];
@@ -263,58 +301,45 @@ export class TestcaseService {
         
         this.logger.log(`查询到 ${existingCases.length} 条已存在的测试用例`);
         
-        // 构建已存在用例的键映射
         const existingCaseMap = new Map<string, boolean>();
         existingCases.forEach(case_ => {
           existingCaseMap.set(`${case_.name}-${case_.suiteName}`, true);
         });
         
-        // 分离需要创建和更新的用例
         const casesToCreate: any[] = [];
         const casesToUpdate: any[] = [];
         
         this.logger.log('正在分离需要创建和更新的测试用例...');
         cidaTestcases.forEach(testcase => {
           const key = `${testcase.name}-${testcase.suite.name}`;
+          const commonData = {
+            name: testcase.name,
+            suiteName: testcase.suite.name,
+            prefix: testcase.prefix,
+            level: testcase.level,
+            auto: testcase.auto,
+            location: testcase.location,
+            timeout: testcase.timeout,
+            owner: testcase.owner,
+            description: testcase.description,
+            cidaId: testcase.cidaId,
+            commandArgs: testcase.commandArgs,
+            syncAt: new Date()
+          };
+          
           if (existingCaseMap.has(key)) {
-            // 已存在，需要更新
-            casesToUpdate.push({
-              name: testcase.name,
-              suiteName: testcase.suite.name,
-              level: testcase.level,
-              auto: testcase.auto,
-              location: testcase.location,
-              timeout: testcase.timeout,
-              owner: testcase.owner,
-              description: testcase.description,
-              cidaId: testcase.cidaId,
-              commandArgs: testcase.commandArgs,
-              syncAt: new Date()
-            });
+            casesToUpdate.push(commonData);
           } else {
-            // 不存在，需要创建
             casesToCreate.push({
-              name: testcase.name,
-              suiteName: testcase.suite.name,
-              level: testcase.level,
-              auto: testcase.auto,
-              location: testcase.location,
-              timeout: testcase.timeout,
-              owner: testcase.owner,
-              description: testcase.description,
-              cidaId: testcase.cidaId,
-              commandArgs: testcase.commandArgs,
-              syncAt: new Date(),
-              testType: 'CIDA' // 默认测试类型
+              ...commonData,
+              testType: 'CIDA'
             });
           }
         });
         this.logger.log(`需要创建 ${casesToCreate.length} 条测试用例，需要更新 ${casesToUpdate.length} 条测试用例`);
         
-        // 批量创建
         if (casesToCreate.length > 0) {
           this.logger.log(`正在批量创建 ${casesToCreate.length} 条测试用例...`);
-          // 分批创建，每批50条
           const createBatchSize = 50;
           for (let i = 0; i < casesToCreate.length; i += createBatchSize) {
             const batch = casesToCreate.slice(i, i + createBatchSize);
@@ -324,12 +349,11 @@ export class TestcaseService {
                 try {
                   await this.prisma.testCase.create({ data: case_ });
                 } catch (error) {
-                  // 检查是否是唯一性约束错误
                   if (error.code === 'P2002') {
-                    console.warn(`跳过创建测试用例: ${case_.name} (${case_.suiteName})，已存在`);
+                    this.logger.warn(`跳过创建测试用例: ${case_.name} (${case_.suiteName})，已存在`);
                   } else {
-                    console.error(`创建测试用例 ${case_.name} (${case_.suiteName}) 失败:`, error);
-                    throw error; // 非唯一性错误仍然抛出
+                    this.logger.error(`创建测试用例 ${case_.name} (${case_.suiteName}) 失败: ${error.message}`);
+                    throw error;
                   }
                 }
               })
@@ -339,10 +363,8 @@ export class TestcaseService {
           this.logger.log(`成功创建 ${createdCount} 条测试用例`);
         }
         
-        // 批量更新
         if (casesToUpdate.length > 0) {
           this.logger.log(`正在批量更新 ${casesToUpdate.length} 条测试用例...`);
-          // 分批更新，每批50条
           const updateBatchSize = 50;
           for (let i = 0; i < casesToUpdate.length; i += updateBatchSize) {
             const batch = casesToUpdate.slice(i, i + updateBatchSize);
@@ -353,7 +375,7 @@ export class TestcaseService {
                   where: {
                     name_suiteName: {
                       name: case_.name,
-                      suiteName: case_.suite.name
+                      suiteName: case_.suiteName
                     }
                   },
                   data: case_
@@ -379,8 +401,8 @@ export class TestcaseService {
         updated_count: updatedCount
       };
     } catch (error) {
-      console.error('从CIDA同步测试用例失败:', error);
-      console.error('错误堆栈:', error.stack);
+      this.logger.error(`从CIDA同步测试用例失败: ${error.message}`);
+      this.logger.error(`错误堆栈: ${error.stack}`);
       return {
         success: false,
         message: `Failed to sync from CIDA: ${error.message}`,
@@ -391,12 +413,42 @@ export class TestcaseService {
     }
   }
 
-  // 根据套件获取测试用例
   async getTestcasesBySuite(prefix: string, suite: string): Promise<any[]> {
     return this.prisma.testCase.findMany({
       where: {
         suiteName: suite,
       },
     });
+  }
+
+  async updateAllPrefixes(): Promise<{ updated: number }> {
+    this.logger.log('开始更新所有测试用例的 prefix 字段...');
+    
+    const testcases = await this.prisma.testCase.findMany({
+      where: { prefix: null },
+      select: { id: true, suiteName: true },
+    });
+
+    this.logger.log(`找到 ${testcases.length} 条需要更新 prefix 的测试用例`);
+
+    let updated = 0;
+    const batchSize = 100;
+    
+    for (let i = 0; i < testcases.length; i += batchSize) {
+      const batch = testcases.slice(i, i + batchSize);
+      await Promise.all(
+        batch.map(tc => 
+          this.prisma.testCase.update({
+            where: { id: tc.id },
+            data: { prefix: this.extractPrefix(tc.suiteName) }
+          })
+        )
+      );
+      updated += batch.length;
+      this.logger.log(`已更新 ${updated}/${testcases.length} 条记录`);
+    }
+
+    this.logger.log(`prefix 字段更新完成，共同步 ${updated} 条记录`);
+    return { updated };
   }
 }
