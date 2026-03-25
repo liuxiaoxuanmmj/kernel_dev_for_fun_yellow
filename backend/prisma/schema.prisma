@@ -214,6 +214,60 @@ model TestResult {
   @@index([deviceType]) // 按设备类型索引，用于快速查询特定设备类型的测试结果
 }
 
+// 基础测试结果表 - 记录基础测试相关测试结果
+model BaseTestResult {
+  id            BigInt          @id @unique // 结果序号，主键，唯一且不会变更
+  task          BigInt          // 关联测试任务id
+  version       String          // 版本信息
+  deviceType    String          @map("device_type")// 设备型号
+  sn            String          // SN（16位数字和大写英文组合）
+  testcaseId    BigInt          @map("testcase_id")// 测试用例编号
+  testsuite     String          // 测试套/测试范围
+  testcase      String          // 测试用例/测试应用
+  log           String?         // 测试结果日志链接
+  startTime     DateTime        @map("start_time") // 测试开始时间
+  testTime      Int             @map("test_time") // 有效测试时常
+  poweroffTimes Int             @default(0) @map("power_off_times") // 累计掉电次数
+  result        TestResultType? // 测试结果
+  conclusion    String?         // 分析结论
+  issueType     IssueType?      // 问题类型
+  dts           String?         // 关联dts单号
+  module        ModuleType      // 测试模块类型
+
+  // 关联关系
+  job         TaskStatus   @relation(fields: [task], references: [id])
+  device      Device       @relation(fields: [sn], references: [sn])
+  case        TestCase     @relation(fields: [testcaseId], references: [id])
+
+  // 定义索引
+  @@index([id]) // 按ID索引，用于快速查询单条测试结果
+  @@index([module])     // 按测试模块类型索引，用于快速查询特定测试模块的测试结果
+}
+
+// 性能测试结果表 - 记录性能测试相关测试结果
+model PerformanceTestResult {
+  id          BigInt          @id @unique // 结果序号，主键，唯一且不会变更
+  task        BigInt          // 关联测试任务id
+  version     String          // 版本信息
+  deviceType  String          @map("device_type")// 设备型号
+  sn          String          // SN（16位数字和大写英文组合）
+  testcaseId  BigInt          @map("testcase_id")// 测试用例编号
+  testcase    String          // 测试用例
+  result      TestResultType? // 测试结果
+  unit        String          // 数值单位
+  dts         String?         // 关联dts单号
+  module      ModuleType      // 测试模块类型
+
+  // 关联关系
+  job         TaskStatus   @relation(fields: [task], references: [id])
+  device      Device       @relation(fields: [sn], references: [sn])
+  case        TestCase     @relation(fields: [testcaseId], references: [id])
+
+  // 定义索引
+  @@index([id]) // 按ID索引，用于快速查询单条测试结果
+  @@index([module])     // 按测试模块类型索引，用于快速查询特定测试模块的测试结果
+}
+
 // 用户表 - 记录系统中的用户信息
 model User {
   email             String          @id @unique // 邮箱，主键，唯一且不会变更
@@ -321,6 +375,9 @@ model Device {
   createdAt       DateTime     @default(now()) // 创建时间
   updatedAt       DateTime     @updatedAt // 更新时间
 
+  baseResult    BaseTestResult[]
+  performanceTestResult PerformanceTestResult[]
+
   // 索引定义
   @@index([sn])              // 按SN索引，用于快速查询特定设备
   @@index([executor])        // 按执行机索引，用于快速查询特定执行机的设备
@@ -333,6 +390,36 @@ model Device {
   @@index([internalVersion]) // 按内部版本号索引，用于快速查询特定版本的设备
   @@index([remark])          // 按备注索引，用于快速查询特定备注的设备
   @@map("device")
+}
+
+// 测试结果类型枚举
+enum TestResultType {
+  PASS        // 成功
+  FAIL        // 失败
+  TIMEOUT     // 超时
+  UNEXECUTED  // 未执行
+  PANIC       // panic
+  FSCK        // 元数据一致性fsck失败
+  CONSISTENCY // 数据一致性问题
+}
+
+// 测试模块类型枚举
+enum ModuleType {
+  FUNCTION      // 功能测试
+  SYSTEM        // 整机测试
+  XTS           // xts测试
+  HMKCTS        // HongMengKCTS测试
+  LONGSTRESS    // 长稳压测
+  NOISE         // 底噪性能测试
+  BENCHMARK     // benchmark测试
+  MSUL          // msul测试
+}
+
+// 问题类型枚举
+enum IssueType {
+  TESTCASE     // 用例问题
+  VERSION      // 版本问题
+  ENVIRONMENT  // 环境问题
 }
 
 // 设备状态枚举
@@ -499,8 +586,12 @@ model TestCase {
   createdAt    DateTime  @default(now()) @map("created_at") // 创建时间
   updatedAt    DateTime  @updatedAt @map("updated_at") // 更新时间
 
+  basetestResult    BaseTestResult[]
+  performanceTestResult PerformanceTestResult[]
+
   // 索引定义
   @@unique([name, suiteName])  
+  @@index([id])         // 按测试用例编号索引
   @@index([suiteName])  // 按测试套件名称索引
   @@index([testType])   // 按测试类型索引
   @@index([owner])      // 按所有者索引
@@ -510,31 +601,29 @@ model TestCase {
 // 任务状态表 - 记录任务执行状态信息
 model TaskStatus {
   id              BigInt    @id @default(autoincrement()) // 任务状态ID，自增主键
-  taskId          String    @unique @map("task_id") // 任务ID
+  constructionId  String?   @map("construction_id") // 关联构建版本id
+  flashVersion    String?   @map("flash_version") // 刷机版本，个人任务必填，准出任务可以为空
   status          TaskStatusEnum  @default(CREATED) @map("status") // 任务状态
   message         String?   @db.Text // 任务状态消息
   progress        Json?     // 任务进度（百分比）
-  result          Json?     // 任务结果
   forwarder       Json?     // 转发器
   supertestTaskId String?   @map("supertest_task_id") // Supertest任务ID
   logLink         String?   @map("log_link") // 日志链接
   isLocal         Boolean   @default(false) @map("is_local") // 是否本地任务
-  testCases       Json      @map("test_cases") // 测试用例列表
   currentTest     Json?     @map("current_test") // 当前执行的测试
   testType        TestType  @map("test_type") // 测试类型
-  deviceId        String?   @map("device_id") // 设备ID
-  deviceSn        String?   @map("device_sn") // 设备序列号
-  deviceIp        String?   @map("device_ip") // 设备IP
+  deviceIdArray   String[]  @map("device_id_array") // 设备id群
   createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
   updatedAt       DateTime  @updatedAt @map("updated_at") // 更新时间
   submittedAt     DateTime? @map("submitted_at") // 提交时间
   completedAt     DateTime? @map("completed_at") // 完成时间
 
+  basetestResult    BaseTestResult[]
+  performanceTestResult PerformanceTestResult[]
+
   // 索引定义
-  @@index([deviceSn])  // 按设备sn索引
   @@index([status])   // 按状态索引
   @@index([testType]) // 按测试类型索引
-  @@index([deviceId]) // 按设备ID索引
   @@map("task_status")
 }
 
