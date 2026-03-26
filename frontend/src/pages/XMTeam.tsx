@@ -247,10 +247,7 @@ function XMTeamPage() {
       title: '团队名称',
       dataIndex: 'name',
       key: 'name',
-      width: 200,
-      render: (text: string) => (
-        <span className="xmteam-name">{text}</span>
-      )
+      width: 150,
     },
     {
       title: '团队XM',
@@ -306,14 +303,13 @@ function XMTeamPage() {
     {
       title: '操作',
       key: 'action',
-      width: 200,
+      width: 180,
       render: (_: any, record: XMTeam) => (
-        <Space className="xmteam-actions">
+        <Space>
           <Button
             type="link"
             icon={<EyeOutlined />}
             onClick={() => handleView(record)}
-            className="action-btn view-btn"
           >
             查看
           </Button>
@@ -322,7 +318,6 @@ function XMTeamPage() {
               type="link"
               icon={<EditOutlined />}
               onClick={() => handleEdit(record)}
-              className="action-btn edit-btn"
             >
               编辑
             </Button>
@@ -421,31 +416,6 @@ function XMTeamPage() {
         </div>
       </div>
 
-      {/* 统计卡片区域 */}
-      <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-icon teams">
-            <TeamOutlined />
-          </div>
-          <div className="stat-value">{stats.total}</div>
-          <div className="stat-label">团队总数</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon active">
-            <CheckCircleOutlined />
-          </div>
-          <div className="stat-value">{stats.activeTeams}</div>
-          <div className="stat-label">有效团队</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon inactive">
-            <CloseCircleOutlined />
-          </div>
-          <div className="stat-value">{stats.inactiveTeams}</div>
-          <div className="stat-label">无效团队</div>
-        </div>
-      </div>
-
       <div className="xmteam-table-wrapper">
         {loading ? (
           renderSkeleton()
@@ -457,16 +427,22 @@ function XMTeamPage() {
             columns={columns}
             dataSource={teams}
             rowKey="id"
+            size="small"
             loading={false}
+            scroll={{ x: 800, y: 'calc(100vh - 380px)' }}
             pagination={{
-              current: pagination.current,
-              pageSize: pagination.pageSize,
-              total: pagination.total,
+              ...pagination,
               showSizeChanger: true,
               showTotal: (total) => `共 ${total} 条`,
-              pageSizeOptions: ['10', '20', '50', '100']
+              pageSizeOptions: ['10', '20', '50', '100'],
+              onChange: (page, pageSize) => {
+                if (pageSize !== pagination.pageSize) {
+                  setPagination(prev => ({ ...prev, current: 1, pageSize }))
+                } else {
+                  setPagination(prev => ({ ...prev, current: page, pageSize }))
+                }
+              },
             }}
-            onChange={handleTableChange}
           />
         )}
       </div>

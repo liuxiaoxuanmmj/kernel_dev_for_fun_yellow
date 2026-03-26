@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Radio, Tabs, Upload, Alert } from 'antd'
-import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, FilterOutlined, UserOutlined, CheckCircleOutlined, CloseCircleOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tabs, Upload, Alert } from 'antd'
+import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import { groupService } from '../services/group.service'
 import { xmteamService } from '../services/xmteam.service'
 import type { Group, PlUser, SeUser, XMTeam, User, GroupImportResult } from '../types'
@@ -21,7 +21,24 @@ function GroupPage() {
   const [plUsers, setPlUsers] = useState<PlUser[]>([])
   const [seUsers, setSeUsers] = useState<SeUser[]>([])
   const [xmTeams, setXmTeams] = useState<XMTeam[]>([])
-  const [activeFilter, setActiveFilter] = useState<string>('true')
+  /**
+   * 分页状态管理
+   * current: 当前页码，默认为1
+   * pageSize: 每页显示条数，默认为10
+   * total: 数据总条数，初始为0，从API获取后更新
+   */
+  /**
+   * 分页状态管理
+   * current: 当前页码，默认为1
+   * pageSize: 每页显示条数，默认为10
+   * total: 数据总条数，初始为0，从API获取后更新
+   */
+  /**
+   * 分页状态管理
+   * current: 当前页码，默认为1
+   * pageSize: 每页显示条数，默认为10
+   * total: 数据总条数，初始为0，从API获取后更新
+   */
   const [pagination, setPagination] = useState({
     current: 1,
     pageSize: 10,
@@ -33,6 +50,10 @@ function GroupPage() {
   const [memberLoading, setMemberLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [searchResults, setSearchResults] = useState<User[]>([])
+  /**
+   * 成员搜索弹窗的分页状态
+   * 独立于主表格的分页状态，用于成员搜索功能
+   */
   const [searchPagination, setSearchPagination] = useState({
     current: 1,
     pageSize: 10,
@@ -42,13 +63,13 @@ function GroupPage() {
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [importResult, setImportResult] = useState<GroupImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
-
+  
   useEffect(() => {
     fetchGroups()
     fetchPlUsers()
     fetchSeUsers()
     fetchXmTeams()
-  }, [activeFilter, pagination.current, pagination.pageSize])
+  }, [pagination.current, pagination.pageSize])
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
@@ -82,12 +103,6 @@ function GroupPage() {
       const params: any = {
         page: pagination.current,
         pageSize: pagination.pageSize
-      }
-
-      if (activeFilter === 'true') {
-        params.active = true
-      } else if (activeFilter === 'false') {
-        params.active = false
       }
 
       const response = await groupService.getAll(params)
@@ -174,7 +189,6 @@ function GroupPage() {
     setManagingGroup(group)
     setMemberModalVisible(true)
     await fetchMembers(group.id)
-    // 默认加载用户列表
     await handleSearchUsers('', 1)
   }
 
@@ -193,7 +207,6 @@ function GroupPage() {
   const handleSearchUsers = async (keyword: string, page: number = 1) => {
     try {
       setSearchLoading(true)
-      // 调用API搜索用户，传入当前组ID以排除已在组中的成员
       const response = await groupService.searchUsers(
         keyword || '', 
         page, 
@@ -285,13 +298,7 @@ function GroupPage() {
 
   const handleExport = async () => {
     try {
-      const params: any = {}
-      if (activeFilter === 'true') {
-        params.active = true
-      } else if (activeFilter === 'false') {
-        params.active = false
-      }
-      const blob = await groupService.exportExcel(params)
+      const blob = await groupService.exportExcel({})
       const url = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -341,18 +348,6 @@ function GroupPage() {
     setImportModalVisible(true)
   }
 
-  const handleActiveFilterChange = (value: string) => {
-    setActiveFilter(value)
-    setPagination(prev => ({ ...prev, current: 1 }))
-  }
-
-  const stats = {
-    total: pagination.total,
-    activeGroups: groups.filter(g => g.active).length,
-    inactiveGroups: groups.filter(g => !g.active).length,
-    totalMembers: groups.reduce((sum, g) => sum + (g.memberCount || 0), 0)
-  }
-
   const formatUserOption = (user: PlUser | SeUser) => {
     const assignedGroups = user.groups?.filter(g => g.active) || []
     if (assignedGroups.length > 0) {
@@ -376,9 +371,6 @@ function GroupPage() {
       dataIndex: 'name',
       key: 'name',
       width: 180,
-      render: (text: string) => (
-        <span className="group-name">{text}</span>
-      )
     },
     {
       title: '所属XM团队',
@@ -438,23 +430,14 @@ function GroupPage() {
     {
       title: '操作',
       key: 'action',
-      width: 250,
+      width: 180,
       render: (_: any, record: Group) => (
-        <Space className="group-actions">
-          <Button
-            type="link"
-            icon={<EyeOutlined />}
-            onClick={() => handleView(record)}
-            className="action-btn view-btn"
-          >
-            查看
-          </Button>
+        <Space>
           {canManage(record) && (
             <Button
               type="link"
               icon={<TeamOutlined />}
               onClick={() => handleMemberManage(record)}
-              className="action-btn member-btn"
             >
               成员管理
             </Button>
@@ -464,7 +447,6 @@ function GroupPage() {
               type="link"
               icon={<EditOutlined />}
               onClick={() => handleEdit(record)}
-              className="action-btn edit-btn"
             >
               编辑
             </Button>
@@ -669,24 +651,16 @@ function GroupPage() {
           <h1 className="group-title">PL组管理</h1>
         </div>
         <div className="group-header-actions">
-          <Button
-            icon={<DownloadOutlined />}
-            onClick={handleExport}
-            style={{ marginRight: 8 }}
-          >
-            导出
-          </Button>
           {canImport() && (
-            <>
-              <Button
-                icon={<UploadOutlined />}
-                onClick={handleImportClick}
-                style={{ marginRight: 8 }}
-              >
-                导入
-              </Button>
-            </>
+            <button className="batch-action-btn" onClick={handleImportClick}>
+              <UploadOutlined />
+              <span>导入</span>
+            </button>
           )}
+          <button className="batch-action-btn" onClick={handleExport}>
+            <DownloadOutlined />
+            <span>导出</span>
+          </button>
           {canCreate() && (
             <button className="add-group-btn" onClick={handleAdd}>
               <PlusOutlined />
@@ -694,50 +668,6 @@ function GroupPage() {
             </button>
           )}
         </div>
-      </div>
-
-      <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-icon groups">
-            <TeamOutlined />
-          </div>
-          <div className="stat-value">{stats.total}</div>
-          <div className="stat-label">PL组总数</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon active">
-            <CheckCircleOutlined />
-          </div>
-          <div className="stat-value">{stats.activeGroups}</div>
-          <div className="stat-label">有效PL组</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon inactive">
-            <CloseCircleOutlined />
-          </div>
-          <div className="stat-value">{stats.inactiveGroups}</div>
-          <div className="stat-label">无效PL组</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon members">
-            <UserOutlined />
-          </div>
-          <div className="stat-value">{stats.totalMembers}</div>
-          <div className="stat-label">成员总数</div>
-        </div>
-      </div>
-
-      <div className="filter-section">
-        <div className="filter-label">筛选条件：</div>
-        <Radio.Group
-          value={activeFilter}
-          onChange={(e) => handleActiveFilterChange(e.target.value)}
-          buttonStyle="solid"
-        >
-          <Radio.Button value="all">全部</Radio.Button>
-          <Radio.Button value="true">有效</Radio.Button>
-          <Radio.Button value="false">无效</Radio.Button>
-        </Radio.Group>
       </div>
 
       <div className="group-table-wrapper">
@@ -751,16 +681,22 @@ function GroupPage() {
             columns={columns}
             dataSource={groups}
             rowKey="id"
+            size="small"
             loading={false}
+            scroll={{ x: 800, y: 'calc(100vh - 380px)' }}
             pagination={{
-              current: pagination.current,
-              pageSize: pagination.pageSize,
-              total: pagination.total,
+              ...pagination,
               showSizeChanger: true,
               showTotal: (total) => `共 ${total} 条`,
-              pageSizeOptions: ['10', '20', '50', '100']
+              pageSizeOptions: ['10', '20', '50', '100'],
+              onChange: (page, pageSize) => {
+                if (pageSize !== pagination.pageSize) {
+                  setPagination(prev => ({ ...prev, current: 1, pageSize }))
+                } else {
+                  setPagination(prev => ({ ...prev, current: page, pageSize }))
+                }
+              },
             }}
-            onChange={handleTableChange}
           />
         )}
       </div>

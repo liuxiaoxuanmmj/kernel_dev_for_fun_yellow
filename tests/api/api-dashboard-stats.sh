@@ -26,7 +26,7 @@ echo ""
 echo "2. 响应数据格式测试"
 RESPONSE=$(cat /tmp/response_body)
 echo "响应内容: $RESPONSE"
-
+echo "$RESPONSE" | jq -e .
 if echo "$RESPONSE" | jq -e . > /dev/null 2>&1; then
     echo "[PASS] 响应是有效的JSON格式"
 else
