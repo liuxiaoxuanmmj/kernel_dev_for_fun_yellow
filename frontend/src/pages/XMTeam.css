@@ -859,6 +859,34 @@
   }
 }
 
+.empty-state-table {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+
+.empty-state-table .empty-state-icon {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  opacity: 0.4;
+}
+
+.empty-state-table p {
+  font-size: 14px;
+  margin: 0;
+}
+
+.light .empty-state-table p {
+  color: #94a3b8;
+}
+
+.dark .empty-state-table p {
+  color: #64748b;
+}
+
 .empty-state {
   display: flex;
   flex-direction: column;

@@ -33,32 +33,12 @@ export class XmTeamController {
 
   @Get()
   findAll(@Query() query: QueryXmTeamDto) {
-    const processedQuery = {
-      ...query,
-      page: query.page ? Number(query.page) : 1,
-      pageSize: query.pageSize ? Number(query.pageSize) : 10,
-      active:
-        query.active !== undefined
-          ? typeof query.active === 'boolean'
-            ? query.active
-            : query.active === 'true'
-          : undefined,
-    };
-    return this.xmTeamService.findAll(processedQuery);
+    return this.xmTeamService.findAll(query);
   }
 
   @Get('export')
   async exportExcel(@Query() query: QueryXmTeamDto, @Res() res: Response) {
-    const processedQuery = {
-      ...query,
-      active:
-        query.active !== undefined
-          ? typeof query.active === 'boolean'
-            ? query.active
-            : query.active === 'true'
-          : undefined,
-    };
-    const buffer = await this.xmTeamService.exportExcel(processedQuery);
+    const buffer = await this.xmTeamService.exportExcel(query);
 
     res.setHeader(
       'Content-Type',

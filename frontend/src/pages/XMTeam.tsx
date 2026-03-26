@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Radio, Upload, Alert } from 'antd'
-import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, FilterOutlined, UserOutlined, CheckCircleOutlined, CloseCircleOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, FilterOutlined, UserOutlined, CheckCircleOutlined, CloseCircleOutlined, UploadOutlined, DownloadOutlined, UndoOutlined } from '@ant-design/icons'
 import { xmteamService } from '../services/xmteam.service'
 import type { XMTeam, XMUser, XMTeamImportResult } from '../types'
 import { useAuth } from '../contexts/AuthContext'
@@ -30,8 +30,11 @@ function XMTeamPage() {
 
   useEffect(() => {
     fetchTeams()
-    fetchXmUsers()
   }, [activeFilter, pagination.current, pagination.pageSize])
+
+  useEffect(() => {
+    fetchXmUsers()
+  }, [])
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
@@ -98,13 +101,13 @@ function XMTeamPage() {
 
   const canEdit = (team: XMTeam) => {
     if (user?.role === 'ADMINISTRATOR') return true
-    if (user?.role === 'XM') return team.xmId === user.id
+    if (user?.role === 'XM') return team.xmId === user.email
     return false
   }
 
   const canDelete = (team: XMTeam) => {
     if (user?.role === 'ADMINISTRATOR') return true
-    if (user?.role === 'XM') return team.xmId === user.id
+    if (user?.role === 'XM') return team.xmId === user.email
     return false
   }
 
@@ -137,6 +140,17 @@ function XMTeamPage() {
       fetchTeams()
     } catch (error: any) {
       const errorMessage = error?.response?.data?.message || '删除失败'
+      message.error(errorMessage)
+    }
+  }
+
+  const handleRestore = async (id: string) => {
+    try {
+      await xmteamService.update(id, { active: true })
+      message.success('恢复成功')
+      fetchTeams()
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.message || '恢复失败'
       message.error(errorMessage)
     }
   }
@@ -322,7 +336,7 @@ function XMTeamPage() {
               编辑
             </Button>
           )}
-          {canDelete(record) && (
+          {canDelete(record) && record.active && (
             <Popconfirm
               title="确认操作"
               description="是否将该XM团队设置为无效？"
@@ -337,6 +351,22 @@ function XMTeamPage() {
                 danger
               >
                 删除
+              </Button>
+            </Popconfirm>
+          )}
+          {canDelete(record) && !record.active && (
+            <Popconfirm
+              title="确认操作"
+              description="是否将该XM团队恢复为有效？"
+              onConfirm={() => handleRestore(record.id)}
+              okText="确定"
+              cancelText="取消"
+            >
+              <Button
+                type="link"
+                icon={<UndoOutlined />}
+              >
+                恢复
               </Button>
             </Popconfirm>
           )}
@@ -419,8 +449,6 @@ function XMTeamPage() {
       <div className="xmteam-table-wrapper">
         {loading ? (
           renderSkeleton()
-        ) : teams.length === 0 ? (
-          renderEmptyState()
         ) : (
           <Table
             className="xmteam-table"
@@ -430,6 +458,9 @@ function XMTeamPage() {
             size="small"
             loading={false}
             scroll={{ x: 800, y: 'calc(100vh - 380px)' }}
+            locale={{
+              emptyText: teams.length === 0 && pagination.total === 0 ? renderEmptyState() : '暂无数据'
+            }}
             pagination={{
               ...pagination,
               showSizeChanger: true,

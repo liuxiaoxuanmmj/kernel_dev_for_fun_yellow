@@ -230,17 +230,10 @@ describe('TestcaseService', () => {
         { prefix: 'hulk', _count: { id: 1 } },
       ];
 
-      const mockSuiteCounts = [
-        { suiteName: 'CIDA/system', _count: { id: 2 } },
-        { suiteName: 'CIDA/network', _count: { id: 1 } },
-      ];
-
       (prismaService.testCase.groupBy as jest.Mock)
         .mockResolvedValueOnce(mockPrefixStats)
-        .mockResolvedValueOnce(mockSuiteCounts)
-        .mockResolvedValueOnce([
-          { suiteName: 'hulk/cpu', _count: { id: 1 } },
-        ]);
+        .mockResolvedValueOnce([{ _count: { id: 2 } }])
+        .mockResolvedValueOnce([{ _count: { id: 1 } }]);
 
       const result = await service.getPrefixes();
 
@@ -257,13 +250,10 @@ describe('TestcaseService', () => {
       const mockPrefixStats = [
         { prefix: 'CIDA', _count: { id: 2 } },
       ];
-      const mockSuiteCounts = [
-        { suiteName: 'CIDA/system', _count: { id: 2 } },
-      ];
 
       (prismaService.testCase.groupBy as jest.Mock)
         .mockResolvedValueOnce(mockPrefixStats)
-        .mockResolvedValueOnce(mockSuiteCounts);
+        .mockResolvedValueOnce([{ _count: { id: 2 } }]);
 
       const result = await service.getPrefixes(filter);
 
@@ -282,7 +272,7 @@ describe('TestcaseService', () => {
     });
 
     it('should return empty array when no testcases found', async () => {
-      (prismaService.testCase.groupBy as jest.Mock).mockResolvedValue([]);
+      (prismaService.testCase.groupBy as jest.Mock).mockResolvedValueOnce([]);
 
       const result = await service.getPrefixes();
 
@@ -299,7 +289,7 @@ describe('TestcaseService', () => {
         { suiteName: 'CIDA/network', _count: { id: 1 } },
       ];
 
-      (prismaService.testCase.groupBy as jest.Mock).mockResolvedValue(mockSuiteStats);
+      (prismaService.testCase.groupBy as jest.Mock).mockResolvedValueOnce(mockSuiteStats);
 
       const result = await service.getSuitesByPrefix(prefix);
 
@@ -314,7 +304,7 @@ describe('TestcaseService', () => {
 
     it('should return empty suites for non-existent prefix', async () => {
       const prefix = 'NON_EXISTENT';
-      (prismaService.testCase.groupBy as jest.Mock).mockResolvedValue([]);
+      (prismaService.testCase.groupBy as jest.Mock).mockResolvedValueOnce([]);
 
       const result = await service.getSuitesByPrefix(prefix);
 

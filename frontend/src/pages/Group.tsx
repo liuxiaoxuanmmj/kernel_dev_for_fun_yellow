@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tabs, Upload, Alert } from 'antd'
-import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tabs, Upload, Alert, Radio } from 'antd'
+import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, DownloadOutlined, FilterOutlined, UndoOutlined } from '@ant-design/icons'
 import { groupService } from '../services/group.service'
 import { xmteamService } from '../services/xmteam.service'
 import type { Group, PlUser, SeUser, XMTeam, User, GroupImportResult } from '../types'
@@ -63,13 +63,17 @@ function GroupPage() {
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [importResult, setImportResult] = useState<GroupImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
+  const [activeFilter, setActiveFilter] = useState<string>('true')
   
   useEffect(() => {
-    fetchGroups()
     fetchPlUsers()
     fetchSeUsers()
     fetchXmTeams()
-  }, [pagination.current, pagination.pageSize])
+  }, [])
+
+  useEffect(() => {
+    fetchGroups()
+  }, [pagination.current, pagination.pageSize, activeFilter])
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
@@ -103,6 +107,12 @@ function GroupPage() {
       const params: any = {
         page: pagination.current,
         pageSize: pagination.pageSize
+      }
+
+      if (activeFilter === 'true') {
+        params.active = true
+      } else if (activeFilter === 'false') {
+        params.active = false
       }
 
       const response = await groupService.getAll(params)
@@ -153,10 +163,13 @@ function GroupPage() {
   const canManage = (group: Group) => {
     if (user?.role === 'ADMINISTRATOR') return true
     if (user?.role === 'XM') {
-      return group.xmteam?.xmId === user.id
+      return group.xmteam?.xmId === user.email
     }
     if (user?.role === 'PL') {
-      return group.plId === user.id
+      return group.plId === user.email
+    }
+    if (user?.role === 'SE') {
+      return group.seId === user.email
     }
     return false
   }
@@ -264,6 +277,17 @@ function GroupPage() {
     }
   }
 
+  const handleRestore = async (id: string) => {
+    try {
+      await groupService.update(id, { active: true })
+      message.success('恢复成功')
+      fetchGroups()
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.message || '恢复失败'
+      message.error(errorMessage)
+    }
+  }
+
   const handleSubmit = async (values: any) => {
     try {
       const submitData = {
@@ -348,6 +372,11 @@ function GroupPage() {
     setImportModalVisible(true)
   }
 
+  const handleActiveFilterChange = (value: string) => {
+    setActiveFilter(value)
+    setPagination(prev => ({ ...prev, current: 1 }))
+  }
+
   const formatUserOption = (user: PlUser | SeUser) => {
     const assignedGroups = user.groups?.filter(g => g.active) || []
     if (assignedGroups.length > 0) {
@@ -413,7 +442,28 @@ function GroupPage() {
       title: '是否有效',
       dataIndex: 'active',
       key: 'active',
-      width: 100,
+      width: 120,
+      filterDropdown: ({ close }: any) => (
+        <div style={{ padding: '8px' }}>
+          <Radio.Group
+            value={activeFilter}
+            onChange={(e) => {
+              handleActiveFilterChange(e.target.value)
+              close()
+            }}
+            style={{ display: 'flex', flexDirection: 'column' }}
+          >
+            <Radio value="all" style={{ margin: '4px 0' }}>全部</Radio>
+            <Radio value="true" style={{ margin: '4px 0' }}>有效</Radio>
+            <Radio value="false" style={{ margin: '4px 0' }}>无效</Radio>
+          </Radio.Group>
+        </div>
+      ),
+      filterIcon: () => (
+        <FilterOutlined 
+          style={{ color: activeFilter !== 'true' ? '#2563eb' : undefined }} 
+        />
+      ),
       render: (active: boolean) => (
         <Tag color={active ? 'success' : 'default'} className="group-tag">
           {active ? '有效' : '无效'}
@@ -424,7 +474,7 @@ function GroupPage() {
       title: '成员数量',
       dataIndex: 'memberCount',
       key: 'memberCount',
-      width: 80,
+      width: 100,
       render: (count: number) => count || 0
     },
     {
@@ -451,7 +501,7 @@ function GroupPage() {
               编辑
             </Button>
           )}
-          {canManage(record) && (
+          {canManage(record) && record.active && (
             <Popconfirm
               title="确认操作"
               description="是否将该PL组设置为无效？"
@@ -466,6 +516,22 @@ function GroupPage() {
                 danger
               >
                 删除
+              </Button>
+            </Popconfirm>
+          )}
+          {canManage(record) && !record.active && (
+            <Popconfirm
+              title="确认操作"
+              description="是否将该PL组恢复为有效？"
+              onConfirm={() => handleRestore(record.id)}
+              okText="确定"
+              cancelText="取消"
+            >
+              <Button
+                type="link"
+                icon={<UndoOutlined />}
+              >
+                恢复
               </Button>
             </Popconfirm>
           )}
@@ -651,16 +717,16 @@ function GroupPage() {
           <h1 className="group-title">PL组管理</h1>
         </div>
         <div className="group-header-actions">
+          <button className="batch-action-btn" onClick={handleExport}>
+            <DownloadOutlined />
+            <span>导出</span>
+          </button>
           {canImport() && (
             <button className="batch-action-btn" onClick={handleImportClick}>
               <UploadOutlined />
               <span>导入</span>
             </button>
           )}
-          <button className="batch-action-btn" onClick={handleExport}>
-            <DownloadOutlined />
-            <span>导出</span>
-          </button>
           {canCreate() && (
             <button className="add-group-btn" onClick={handleAdd}>
               <PlusOutlined />
@@ -673,8 +739,6 @@ function GroupPage() {
       <div className="group-table-wrapper">
         {loading ? (
           renderSkeleton()
-        ) : groups.length === 0 ? (
-          renderEmptyState()
         ) : (
           <Table
             className="group-table"
@@ -696,6 +760,12 @@ function GroupPage() {
                   setPagination(prev => ({ ...prev, current: page, pageSize }))
                 }
               },
+            }}
+            onChange={(pagination) => {
+              handleTableChange(pagination)
+            }}
+            locale={{
+              emptyText: groups.length === 0 ? renderEmptyState() : '暂无数据'
             }}
           />
         )}
