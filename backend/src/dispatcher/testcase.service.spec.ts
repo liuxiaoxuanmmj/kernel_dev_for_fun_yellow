@@ -232,7 +232,7 @@ describe('TestcaseService', () => {
 
       (prismaService.testCase.groupBy as jest.Mock)
         .mockResolvedValueOnce(mockPrefixStats)
-        .mockResolvedValueOnce([{ _count: { id: 2 } }])
+        .mockResolvedValueOnce([{ _count: { id: 1 } }, { _count: { id: 1 } }])
         .mockResolvedValueOnce([{ _count: { id: 1 } }]);
 
       const result = await service.getPrefixes();

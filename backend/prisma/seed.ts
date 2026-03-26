@@ -842,6 +842,7 @@ async function main() {
   console.log(`✓ 已生成 ${approvalRecords.length} 条审批记录数据`);
 
   // 10. 创建构建任务数据 (每10个MR生成1条构建任务，共200条)
+  // 现在BuildTask和MRRecord是多对多关系
   console.log('📝 生成构建任务数据...');
   const buildTasks: BuildTask[] = [];
   const buildStatuses = Object.values(BuildStatus);
@@ -851,13 +852,11 @@ async function main() {
     const user = users[Math.floor(Math.random() * users.length)];
     const status = buildStatuses[Math.floor(Math.random() * buildStatuses.length)];
     const buildType = generateRandomEnum<BranchType>(BranchType);
-    const mrRecord = mrRecords[i];
 
     const buildTask = await prisma.buildTask.upsert({
       where: { id: buildIdCounter },
       update: {},
       create: {
-        mrRecordId: mrRecord.id,
         buildType: buildType,
         status: status,
         buildUrl: status === BuildStatus.SUCCESS ? `https://build.example.com/build/${generateRandomString(10)}` : undefined,
@@ -868,6 +867,28 @@ async function main() {
     buildIdCounter++;
   }
   console.log(`✓ 已生成 ${buildTasks.length} 条构建任务数据`);
+
+  // 10.1 创建BuildTask和MRRecord的多对多关联
+  console.log('📝 生成构建任务-MR关联数据...');
+  let buildTaskMRCount = 0;
+  for (let i = 0; i < buildTasks.length; i++) {
+    const buildTask = buildTasks[i];
+    // 每个构建任务关联1-3个MR
+    const mrCount = Math.floor(Math.random() * 3) + 1;
+    const startIndex = i * 10;
+    
+    for (let j = 0; j < mrCount && startIndex + j < mrRecords.length; j++) {
+      const mrRecord = mrRecords[startIndex + j];
+      await prisma.buildTaskMRRecord.create({
+        data: {
+          buildTaskId: buildTask.id,
+          mrRecordId: mrRecord.id,
+        },
+      });
+      buildTaskMRCount++;
+    }
+  }
+  console.log(`✓ 已生成 ${buildTaskMRCount} 条构建任务-MR关联数据`);
 
   // 11. 创建测试结果数据 (每10个MR生成1条测试结果，共200条)
   console.log('📝 生成测试结果数据...');
@@ -1178,13 +1199,14 @@ async function main() {
   console.log(`  - 创建人: testuser (${testUserEmail})`);
   console.log(`  - 可用于测试：商分评审通过/拒绝、多分支状态聚合逻辑`);
   console.log(`  - 构建任务: ${buildTasks.length} 条`);
+  console.log(`  - 构建任务-MR关联: ${buildTaskMRCount} 条`);
   console.log(`  - 测试结果: ${testResults.length} 条`);
   console.log(`  - 审计日志: ${auditLogs.length} 条`);
   console.log(`  - 评审排班: ${reviewSchedules.length} 条`);
   console.log('');
   console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length +
               problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length +
-              buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length, '条数据');
+              buildTasks.length + buildTaskMRCount + testResults.length + auditLogs.length + reviewSchedules.length, '条数据');
   console.log('');
 
   // 14. 创建设备数据 (1001条)

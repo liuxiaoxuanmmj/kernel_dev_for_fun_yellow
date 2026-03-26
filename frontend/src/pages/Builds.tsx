@@ -1,30 +1,49 @@
-import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Select, message, Space, Tag, Popconfirm } from 'antd'
-import { PlusOutlined, DeleteOutlined, LinkOutlined, FilterOutlined } from '@ant-design/icons'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { Table, Button, Modal, Form, Select, message, Space, Tag, Popconfirm, Radio } from 'antd'
+import { PlusOutlined, DeleteOutlined, LinkOutlined, SearchOutlined, FilterOutlined } from '@ant-design/icons'
 import { buildsService } from '../services/builds.service'
 import { mrService } from '../services/mr.service'
 import type { Build, MR } from '../types'
 import { BUILD_STATUS_OPTIONS, BRANCH_TYPE_OPTIONS } from '../utils/constants'
 import { formatDate, getStatusColor, formatBuildStatus, formatBranchType } from '../utils/formatters'
 import './Builds.css'
+import { useAuth } from '@/contexts/AuthContext'
+
+function useDebounce<T extends (...args: any[]) => any>(fn: T, delay: number): T {
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  return useCallback((...args: Parameters<T>) => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current)
+    }
+    timerRef.current = setTimeout(() => {
+      fn(...args)
+    }, delay)
+  }, [fn, delay]) as T
+}
 
 function BuildsPage() {
   const [builds, setBuilds] = useState<Build[]>([])
-  const [mrs, setMRs] = useState<MR[]>([])
   const [loading, setLoading] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
   const [filterMR, setFilterMR] = useState<string | undefined>()
   const [filterStatus, setFilterStatus] = useState<string | undefined>()
+  const [filterBuildType, setFilterBuildType] = useState<string | undefined>()
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
+  const [total, setTotal] = useState(0)
   const [form] = Form.useForm()
   const [darkMode, setDarkMode] = useState(false)
   const darkModeRef = useRef(false)
+  const { user } = useAuth()
+  
+  const [mrOptions, setMrOptions] = useState<MR[]>([])
+  const [mrLoading, setMrLoading] = useState(false)
+  const [selectedMrInfo, setSelectedMrInfo] = useState<{ id: string; label: string } | null>(null)
+  const [filterMrOption, setFilterMrOption] = useState<MR | null>(null)
 
   useEffect(() => {
     fetchBuilds()
-    fetchMRs()
-  }, [])
+  }, [currentPage, pageSize, filterMR, filterStatus, filterBuildType])
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
@@ -55,16 +74,15 @@ function BuildsPage() {
   const fetchBuilds = async () => {
     try {
       setLoading(true)
-      const data = await buildsService.getAll()
-      let filtered = data
-      if (filterMR) {
-        filtered = filtered.filter(b => b.mrRecordId === filterMR)
-      }
-      if (filterStatus) {
-        filtered = filtered.filter(b => b.status === filterStatus)
-      }
-      setBuilds(filtered)
-      setCurrentPage(1)
+      const result = await buildsService.getAll({
+        mrRecordId: filterMR,
+        status: filterStatus,
+        buildType: filterBuildType,
+        page: currentPage,
+        pageSize: pageSize,
+      })
+      setBuilds(result.data)
+      setTotal(result.total)
     } catch (error) {
       message.error('获取构建列表失败')
     } finally {
@@ -72,17 +90,34 @@ function BuildsPage() {
     }
   }
 
-  const fetchMRs = async () => {
-    try {
-      const result = await mrService.getAll({ pageSize: 1000 })
-      setMRs(result.data)
-    } catch (error) {
-      message.error('获取MR列表失败')
+  const searchMRs = async (keyword: string) => {
+    if (!keyword || keyword.trim().length < 1) {
+      return
     }
+    try {
+      setMrLoading(true)
+      const result = await mrService.getAll({ 
+        keyword: keyword.trim(),
+        pageSize: 20 
+      })
+      setMrOptions(result.data)
+    } catch (error) {
+      console.error('搜索MR失败:', error)
+    } finally {
+      setMrLoading(false)
+    }
+  }
+
+  const debouncedSearchMR = useDebounce(searchMRs, 300)
+
+  const handleMRSearch = (value: string) => {
+    debouncedSearchMR(value)
   }
 
   const handleAdd = () => {
     form.resetFields()
+    setMrOptions([])
+    setSelectedMrInfo(null)
     setModalVisible(true)
   }
 
@@ -98,7 +133,11 @@ function BuildsPage() {
 
   const handleSubmit = async (values: any) => {
     try {
-      await buildsService.create(values)
+      await buildsService.create({
+        mrRecordId: values.mrRecordId,
+        buildType: values.buildType,
+        createdBy: user?.email || '',
+      })
       message.success('创建成功')
       setModalVisible(false)
       fetchBuilds()
@@ -110,65 +149,211 @@ function BuildsPage() {
   const handlePaginationChange = (page: number, size: number) => {
     if (size !== pageSize) {
       setCurrentPage(1)
+      setPageSize(size)
     } else {
       setCurrentPage(page)
     }
-    setPageSize(size)
-  }
-
-  const getPaginatedData = () => {
-    const startIndex = (currentPage - 1) * pageSize
-    const endIndex = startIndex + pageSize
-    return builds.slice(startIndex, endIndex)
   }
 
   const columns = [
     {
-      title: 'MR',
-      dataIndex: 'mrRecord',
-      key: 'mrRecord',
-      width: '12%',
-      render: (mr: MR) => mr ? `MR-${mr.id.slice(-6)}` : '-',
+      title: '关联MR',
+      dataIndex: 'mrRecords',
+      key: 'mrRecords',
+      width: 180,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => {
+        const displayOptions = filterMrOption 
+          ? [filterMrOption, ...mrOptions.filter(m => m.id !== filterMrOption.id)]
+          : mrOptions
+        
+        return (
+          <div style={{ padding: 8, width: 280 }}>
+            <Select
+              placeholder="输入关键词搜索MR"
+              style={{ width: '100%', marginBottom: 8 }}
+              value={selectedKeys[0]}
+              onChange={(value) => {
+                setSelectedKeys(value ? [value] : [])
+                if (value) {
+                  const selectedMr = displayOptions.find(m => m.id === value)
+                  if (selectedMr) {
+                    setFilterMrOption(selectedMr)
+                  }
+                } else {
+                  setFilterMrOption(null)
+                }
+              }}
+              showSearch
+              filterOption={false}
+              onSearch={handleMRSearch}
+              loading={mrLoading}
+              allowClear
+              notFoundContent={mrLoading ? '搜索中...' : '请输入关键词搜索'}
+            >
+              {displayOptions.map(m => (
+                <Select.Option 
+                  key={m.id} 
+                  value={m.id}
+                  title={`MR-${String(m.id).slice(-6)} - ${m.description || '无描述'}`}
+                >
+                  MR-{String(m.id).slice(-6)} - {m.description?.substring(0, 30) || '无描述'}
+                </Select.Option>
+              ))}
+            </Select>
+            <Space>
+              <Button
+                type="primary"
+                onClick={() => {
+                  confirm()
+                  setFilterMR(selectedKeys[0])
+                  setCurrentPage(1)
+                }}
+                icon={<SearchOutlined />}
+                size="small"
+                style={{ width: 90 }}
+              >
+                搜索
+              </Button>
+              <Button
+                onClick={() => {
+                  clearFilters()
+                  setFilterMR(undefined)
+                  setFilterMrOption(null)
+                  setCurrentPage(1)
+                }}
+                size="small"
+                style={{ width: 90 }}
+              >
+                重置
+              </Button>
+            </Space>
+          </div>
+        )
+      },
+      filterIcon: (filtered: boolean) => (
+        <SearchOutlined style={{ color: filtered ? '#2563eb' : undefined }} />
+      ),
+      render: (mrRecords: any[]) => {
+        if (!mrRecords || mrRecords.length === 0) return '-'
+        return (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+            {mrRecords.map((mrRecord: any) => {
+              const mr = mrRecord.MRRecord
+              if (!mr) return null
+              return (
+                <Tag key={mrRecord.id} color="blue" style={{ margin: 0 }}>
+                  MR-{String(mr.id).slice(-6)}
+                </Tag>
+              )
+            })}
+          </div>
+        )
+      },
     },
     {
       title: '构建类型',
       dataIndex: 'buildType',
       key: 'buildType',
-      width: '12%',
+      width: 150,
+      filters: BRANCH_TYPE_OPTIONS.map(opt => ({
+        text: opt.label,
+        value: opt.value,
+      })),
+      filteredValue: filterBuildType ? [filterBuildType] : null,
+      onFilter: () => true,
+      filterDropdown: ({ close }: any) => (
+        <div style={{ padding: '8px' }}>
+          <Radio.Group
+            value={filterBuildType || 'all'}
+            onChange={(e) => {
+              const value = e.target.value === 'all' ? undefined : e.target.value
+              setFilterBuildType(value)
+              setCurrentPage(1)
+              close()
+            }}
+            style={{ display: 'flex', flexDirection: 'column' }}
+          >
+            <Radio value="all" style={{ margin: '4px 0' }}>全部</Radio>
+            {BRANCH_TYPE_OPTIONS.map(opt => (
+              <Radio key={opt.value} value={opt.value} style={{ margin: '4px 0' }}>
+                {opt.label}
+              </Radio>
+            ))}
+          </Radio.Group>
+        </div>
+      ),
+      filterIcon: () => (
+        <FilterOutlined 
+          style={{ color: filterBuildType ? '#2563eb' : undefined }} 
+        />
+      ),
       render: (type: string) => <Tag color="blue">{formatBranchType(type)}</Tag>,
     },
     {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
-      width: '10%',
+      width: 120,
+      filters: BUILD_STATUS_OPTIONS.map(opt => ({
+        text: opt.label,
+        value: opt.value,
+      })),
+      filteredValue: filterStatus ? [filterStatus] : null,
+      onFilter: () => true,
+      filterDropdown: ({ close }: any) => (
+        <div style={{ padding: '8px' }}>
+          <Radio.Group
+            value={filterStatus || 'all'}
+            onChange={(e) => {
+              const value = e.target.value === 'all' ? undefined : e.target.value
+              setFilterStatus(value)
+              setCurrentPage(1)
+              close()
+            }}
+            style={{ display: 'flex', flexDirection: 'column' }}
+          >
+            <Radio value="all" style={{ margin: '4px 0' }}>全部</Radio>
+            {BUILD_STATUS_OPTIONS.map(opt => (
+              <Radio key={opt.value} value={opt.value} style={{ margin: '4px 0' }}>
+                {opt.label}
+              </Radio>
+            ))}
+          </Radio.Group>
+        </div>
+      ),
+      filterIcon: () => (
+        <FilterOutlined 
+          style={{ color: filterStatus ? '#2563eb' : undefined }} 
+        />
+      ),
       render: (status: string) => <Tag color={getStatusColor(status)}>{formatBuildStatus(status)}</Tag>,
     },
     {
       title: '构建URL',
       dataIndex: 'buildUrl',
       key: 'buildUrl',
-      width: '15%',
+      width: 150,
       render: (url: string) => url ? <a href={url} target="_blank" rel="noopener noreferrer" className="build-link"><LinkOutlined /> 查看构建</a> : '-',
     },
     {
       title: '创建人',
-      dataIndex: 'creator',
-      key: 'creator',
-      width: '12%',
-      render: (creator: any) => creator?.username || '-',
+      dataIndex: 'User',
+      key: 'User',
+      width: 120,
+      render: (user: any) => user?.username || '-',
     },
     {
       title: '创建时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: '15%',
+      width: 180,
       render: (date: string) => formatDate(date),
     },
     {
       title: '操作',
       key: 'action',
-      width: '10%',
+      width: 100,
+      fixed: 'right' as const,
       render: (_: any, record: Build) => (
         <Space size="small">
           <Popconfirm title="确认删除" description="确定要删除这个构建任务吗？" onConfirm={() => handleDelete(record.id)} okText="确定" cancelText="取消">
@@ -186,7 +371,7 @@ function BuildsPage() {
     <div className="skeleton-wrapper">
       {[...Array(5)].map((_, index) => (
         <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
-          <div className="skeleton-cell" style={{ width: '12%' }} />
+          <div className="skeleton-cell" style={{ width: '15%' }} />
           <div className="skeleton-cell" style={{ width: '12%' }} />
           <div className="skeleton-cell" style={{ width: '10%' }} />
           <div className="skeleton-cell" style={{ width: '15%' }} />
@@ -212,6 +397,8 @@ function BuildsPage() {
     </div>
   )
 
+  const hasFilters = filterMR || filterStatus || filterBuildType
+
   return (
     <div className={`builds-container ${darkMode ? 'dark' : 'light'}`}>
       <div className="builds-header">
@@ -229,53 +416,33 @@ function BuildsPage() {
         </div>
       </div>
 
-      <div className="filter-wrapper">
-        <div className="filter-title">
-          <FilterOutlined className="filter-icon" />
-          <span>筛选条件</span>
-        </div>
-        <div className="filter-row">
-          <div className="filter-item">
-            <Select placeholder="筛选MR" style={{ width: '100%' }} allowClear onChange={setFilterMR}>
-              {mrs.map(m => (
-                <Select.Option key={m.id} value={m.id}>MR-{m.id.slice(-6)}</Select.Option>
-              ))}
-            </Select>
-          </div>
-          <div className="filter-item">
-            <Select placeholder="筛选状态" style={{ width: '100%' }} allowClear onChange={setFilterStatus}>
-              {BUILD_STATUS_OPTIONS.map(opt => (
-                <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-              ))}
-            </Select>
-          </div>
-        </div>
-      </div>
-
       <div className="builds-table-wrapper">
         {loading ? (
           renderSkeleton()
-        ) : builds.length === 0 ? (
+        ) : builds.length === 0 && !hasFilters ? (
           renderEmptyState()
         ) : (
           <Table
             className="builds-table"
             columns={columns}
-            dataSource={getPaginatedData()}
+            dataSource={builds}
             rowKey="id"
-            loading={false}
+            loading={loading}
+            locale={{
+              emptyText: hasFilters ? '没有找到符合条件的数据，请尝试调整筛选条件' : '暂无数据'
+            }}
             pagination={{
               current: currentPage,
               pageSize: pageSize,
-              total: builds.length,
+              total: total,
               showSizeChanger: true,
               pageSizeOptions: ['10', '20', '50', '100'],
               showTotal: (total) => `共 ${total} 条`,
               onChange: handlePaginationChange,
             }}
             scroll={{
-              x: '100%',
-              y: 600,
+              x: 1200,
+              y: 'calc(100vh - 380px)',
             }}
           />
         )}
@@ -291,9 +458,24 @@ function BuildsPage() {
       >
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
           <Form.Item label="MR" name="mrRecordId" rules={[{ required: true, message: '请选择MR' }]}>
-            <Select placeholder="请选择MR" allowClear>
-              {mrs.map(m => (
-                <Select.Option key={m.id} value={m.id}>MR-{m.id.slice(-6)} - {m.description}</Select.Option>
+            <Select 
+              placeholder="请输入关键词搜索MR" 
+              allowClear 
+              showSearch 
+              filterOption={false}
+              onSearch={handleMRSearch}
+              loading={mrLoading}
+              notFoundContent={mrLoading ? '搜索中...' : '请输入关键词搜索'}
+              optionLabelProp="title"
+            >
+              {mrOptions.map(m => (
+                <Select.Option 
+                  key={m.id} 
+                  value={m.id}
+                  title={`MR-${String(m.id).slice(-6)} - ${m.description || '无描述'}`}
+                >
+                  MR-{String(m.id).slice(-6)} - {m.description?.substring(0, 50) || '无描述'}
+                </Select.Option>
               ))}
             </Select>
           </Form.Item>

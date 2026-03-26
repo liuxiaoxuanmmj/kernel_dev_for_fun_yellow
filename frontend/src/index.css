@@ -94,8 +94,7 @@ body {
   position: fixed !important;
 }
 
-/* 确保弹出层内容不被裁剪 */
-.ant-select-dropdown,
+/* 确保弹出层内容不被裁剪 - 但下拉菜单需要控制滚动 */
 .ant-dropdown-menu,
 .ant-picker-dropdown,
 .ant-picker-panel-container,
@@ -105,9 +104,23 @@ body {
   overflow: visible !important;
 }
 
-/* 确保弹出层内部滚动正常 */
-.ant-select-dropdown .rc-virtual-list-holder,
-.ant-dropdown-menu,
+/* Select 下拉菜单只保留内部滚动，禁用外部滚动 */
+.ant-select-dropdown {
+  overflow: hidden !important;
+}
+
+/* 确保弹出层内部滚动正常 - 只允许必要的滚动 */
+.ant-select-dropdown .rc-virtual-list-holder {
+  overflow-x: hidden !important;
+  overflow-y: hidden !important;
+  max-height: 256px;
+}
+
+.ant-dropdown-menu {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
 .ant-picker-panel-container .ant-picker-panel {
   overflow: auto !important;
 }
