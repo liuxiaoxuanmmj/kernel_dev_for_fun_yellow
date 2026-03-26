@@ -1,4 +1,5 @@
 #!/bin/bash
+# -*- coding: utf-8 -*-
 
 # OS内核质量服务平台 - 一键部署脚本
 # 功能：环境检查、依赖安装、数据库初始化、代码构建、服务启动、健康检查、测试验证
@@ -26,6 +27,7 @@ NGINX_PORT=80
 
 # 部署状态
 DEPLOY_SUCCESS=true
+SKIP_NVM=false
 SKIP_TESTS=false
 BACKEND_ONLY=false
 FRONTEND_ONLY=false
@@ -80,6 +82,10 @@ print_warning() {
 parse_arguments() {
     while [[ $# -gt 0 ]]; do
         case $1 in
+            --skip-nvm)
+                SKIP_NVM=true
+                shift
+                ;;
             --skip-tests)
                 SKIP_TESTS=true
                 shift
@@ -138,6 +144,7 @@ show_help() {
     echo "用法: ./deploy.sh [选项]"
     echo ""
     echo "选项:"
+    echo "  --skip-nvm          跳过 NVM 和 Node.js 安装"
     echo "  --skip-tests        跳过测试验证"
     echo "  --skip-postgresql   跳过PostgreSQL安装配置"
     echo "  --backend-only      仅部署后端服务"
@@ -152,6 +159,7 @@ show_help() {
     echo "示例:"
     echo "  ./deploy.sh                    # 完整部署（开发模式）"
     echo "  ./deploy.sh --nginx            # 完整部署（生产模式，使用 Nginx）"
+    echo "  ./deploy.sh --skip-nvm         # 跳过 NVM 安装"
     echo "  ./deploy.sh --skip-tests       # 跳过测试"
     echo "  ./deploy.sh --skip-postgresql  # 跳过PostgreSQL配置"
     echo "  ./deploy.sh --backend-only     # 仅部署后端"
@@ -160,6 +168,151 @@ show_help() {
     echo "  ./deploy.sh --status           # 查看状态"
     echo "  ./deploy.sh --clean            # 清理编译结果"
     echo ""
+}
+
+# NVM 和 Node.js 安装函数
+# 检测 shell 配置文件
+detect_shell_profile() {
+    if [ -n "$ZSH_VERSION" ]; then
+        SHELL_PROFILE="$HOME/.zshrc"
+    elif [ -n "$BASH_VERSION" ]; then
+        if [ -f "$HOME/.bashrc" ]; then
+            SHELL_PROFILE="$HOME/.bashrc"
+        else
+            SHELL_PROFILE="$HOME/.bash_profile"
+        fi
+    else
+        SHELL_PROFILE="$HOME/.profile"
+    fi
+    log "检测到 Shell 配置文件: $SHELL_PROFILE"
+}
+
+# 检查 nvm 是否已安装
+check_nvm_installed() {
+    # 检查目录是否存在且非空
+    if [ -d "$HOME/.nvm" ] && [ "$(ls -A $HOME/.nvm 2>/dev/null)" ]; then
+        # 检查是否为 git 仓库
+        if [ -d "$HOME/.nvm/.git" ]; then
+            print_warning "nvm 已经安装在 $HOME/.nvm (git 仓库)"
+            return 0
+        else
+            print_warning "$HOME/.nvm 目录存在但不是 git 仓库，将重新安装"
+            return 1
+        fi
+    fi
+    return 1
+}
+
+# 安装 nvm
+install_nvm() {
+    print_step "1" "开始安装 nvm..."
+    
+    # 使用 v0.39.7 版本
+    NVM_VERSION="v0.39.7"
+    
+    # 使用 Gitee 镜像仓库
+    NVM_GITEE_REPO="https://gitee.com/taohel/nvm.git"
+    
+    # 克隆 nvm 仓库到 ~/.nvm
+    if [ -d "$HOME/.nvm" ]; then
+        print_warning "$HOME/.nvm 目录已存在，删除后重新克隆..."
+        rm -rf "$HOME/.nvm"
+    fi
+    
+    log "从 Gitee 镜像克隆 nvm 仓库（完整仓库）..."
+    git clone "$NVM_GITEE_REPO" "$HOME/.nvm"
+    cd "$HOME/.nvm"
+    git checkout "$NVM_VERSION"
+    
+    print_success "nvm 安装完成"
+}
+
+# 配置 nvm 环境变量
+configure_nvm_env() {
+    print_step "2" "配置 nvm 环境变量..."
+    
+    # 检查配置文件中是否已有 nvm 配置
+    if grep -q 'export NVM_DIR="$HOME/.nvm"' "$SHELL_PROFILE" 2>/dev/null; then
+        print_success "Shell 配置文件中已存在 nvm 配置"
+    else
+        log "向 Shell 配置文件添加 nvm 配置..."
+        cat >> "$SHELL_PROFILE" << 'EOF'
+
+# NVM configuration
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
+[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+EOF
+        print_success "已添加 nvm 配置到 $SHELL_PROFILE"
+    fi
+}
+
+# 加载 nvm
+load_nvm() {
+    export NVM_DIR="$HOME/.nvm"
+    [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+}
+
+# 安装 Node.js
+install_nodejs() {
+    print_step "3" "安装 Node.js v22.22.0..."
+    
+    local NODE_VERSION="v22.22.0"
+    
+    # 安装指定版本
+    nvm install "$NODE_VERSION"
+    
+    # 设置为默认版本
+    nvm alias default "$NODE_VERSION"
+    
+    # 使用该版本
+    nvm use "$NODE_VERSION"
+    
+    print_success "Node.js $NODE_VERSION 安装完成并设置为默认版本"
+}
+
+# 配置 npm 镜像源
+configure_npm_registry() {
+    print_step "4" "配置 npm 使用淘宝镜像源..."
+    npm config set registry https://registry.npmmirror.com
+    print_success "npm 镜像源已配置为: https://registry.npmmirror.com"
+}
+
+# 安装 NVM 和 Node.js
+setup_nvm_nodejs() {
+    print_header "NVM 和 Node.js 环境配置"
+    
+    log "NVM 版本: v0.39.7 (Gitee 镜像)"
+    log "目标 Node.js 版本: v22.22.0"
+    
+    # 检测 shell 配置文件
+    detect_shell_profile
+    
+    # 检查并安装 nvm
+    if check_nvm_installed; then
+        print_success "跳过 nvm 安装"
+    else
+        install_nvm
+        configure_nvm_env
+    fi
+    
+    # 加载 nvm
+    load_nvm
+    
+    # 安装 Node.js
+    install_nodejs
+    
+    # 配置 npm 镜像源
+    configure_npm_registry
+    
+    # 验证安装
+    print_step "5" "验证安装..."
+    log "Node.js 版本: $(node -v)"
+    log "npm 版本: $(npm -v)"
+    log "nvm 版本: $(nvm --version)"
+    
+    print_success "NVM 和 Node.js 环境配置完成"
+    print_warning "请运行 'source $SHELL_PROFILE' 或重新打开终端以使环境变量生效"
 }
 
 # 环境检查
@@ -198,23 +351,15 @@ check_environment() {
         print_warning "PostgreSQL 未安装，将在依赖安装后自动配置"
     fi
     
-    # 检查环境变量文件
-    print_step "4" "检查环境变量文件..."
+    # 初始化环境变量文件
+    print_step "4" "初始化环境变量文件..."
     if [ ! -f "$BACKEND_DIR/.env" ]; then
-        print_error "未找到后端环境变量文件: $BACKEND_DIR/.env"
-        print_warning "请执行: cp $BACKEND_DIR/env.example $BACKEND_DIR/.env"
-        exit 1
+        cp $BACKEND_DIR/env.example $BACKEND_DIR/.env
     fi
-    print_success "后端环境变量文件存在"
-    
     if [ ! -f "$FRONTEND_DIR/.env" ]; then
-        print_error "未找到前端环境变量文件: $FRONTEND_DIR/.env"
-        print_warning "请执行: cp $FRONTEND_DIR/env.example $FRONTEND_DIR/.env"
-        exit 1
+        cp $FRONTEND_DIR/env.example $FRONTEND_DIR/.env
     fi
-    print_success "前端环境变量文件存在"
-    
-    print_success "环境检查通过"
+    print_success "环境变量初始化完成"
 }
 
 # 安装和配置 PostgreSQL
@@ -224,7 +369,36 @@ setup_postgresql() {
     DB_NAME="kernel_quality_db"
     DB_USER="postgres"
     DB_PASS="postgres"
-    PG_VERSION="14"
+    
+    # 检测操作系统版本并设置 PostgreSQL 版本
+    if [ -f /etc/os-release ]; then
+        . /etc/os-release
+        OS=$ID
+        VERSION=$VERSION_ID
+        log "检测到系统: $OS $VERSION"
+        
+        # 根据系统版本选择 PostgreSQL 版本
+        if [ "$OS" = "ubuntu" ]; then
+            if [ "$VERSION" = "22.04" ]; then
+                PG_VERSION="14"
+                log "Ubuntu 22.04 - 使用 PostgreSQL 14"
+            elif [ "$VERSION" = "24.04" ]; then
+                PG_VERSION="16"
+                log "Ubuntu 24.04 - 使用 PostgreSQL 16"
+            else
+                # 默认使用 14 版本
+                PG_VERSION="14"
+                log "Ubuntu $VERSION - 默认使用 PostgreSQL 14"
+            fi
+        else
+            # 其他系统默认使用 14 版本
+            PG_VERSION="14"
+            log "系统 $OS - 默认使用 PostgreSQL 14"
+        fi
+    else
+        print_error "无法检测操作系统"
+        exit 1
+    fi
     
     # 检查 PostgreSQL 是否已安装
     print_step "1" "检查 PostgreSQL 是否已安装..."
@@ -239,16 +413,6 @@ setup_postgresql() {
     # 未安装则自动安装
     if [ "$PG_INSTALLED" = false ]; then
         print_step "2" "自动安装 PostgreSQL $PG_VERSION..."
-        
-        if [ -f /etc/os-release ]; then
-            . /etc/os-release
-            OS=$ID
-            VERSION=$VERSION_ID
-            log "检测到系统: $OS $VERSION"
-        else
-            print_error "无法检测操作系统"
-            exit 1
-        fi
         
         if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
             sudo apt install -y postgresql-${PG_VERSION} postgresql-client-${PG_VERSION} 2>&1 | tee -a "$DEPLOY_LOG"
@@ -367,42 +531,24 @@ EOF
 install_dependencies() {
     print_header "安装依赖"
     
-    if [ "$FRONTEND_ONLY" = true ]; then
-        print_warning "跳过后端依赖安装（--frontend-only 模式）"
-    else
-        # 安装后端依赖
-        print_step "1" "安装后端依赖..."
-        cd "$BACKEND_DIR"
-        if [ -f "package.json" ]; then
-            if npm install --silent 2>&1 | tee -a "$DEPLOY_LOG"; then
-                print_success "后端依赖安装成功"
-            else
-                print_error "后端依赖安装失败"
-                exit 1
-            fi
-        else
-            print_error "未找到后端 package.json"
-            exit 1
-        fi
-    fi
+    # 在项目根目录安装依赖
+    print_step "1" "安装项目依赖..."
+    cd "$SCRIPT_DIR"
     
-    if [ "$BACKEND_ONLY" = true ]; then
-        print_warning "跳过前端依赖安装（--backend-only 模式）"
-    else
-        # 安装前端依赖
-        print_step "2" "安装前端依赖..."
-        cd "$FRONTEND_DIR"
-        if [ -f "package.json" ]; then
-            if npm install --silent 2>&1 | tee -a "$DEPLOY_LOG"; then
-                print_success "前端依赖安装成功"
-            else
-                print_error "前端依赖安装失败"
-                exit 1
-            fi
+    if [ -f "package.json" ]; then
+        # 设置环境变量跳过 Puppeteer 下载
+        # export PUPPETEER_SKIP_DOWNLOAD=true
+        # export PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+        
+        if npm install --legacy-peer-deps 2>&1 | tee -a "$DEPLOY_LOG"; then
+            print_success "项目依赖安装成功"
         else
-            print_error "未找到前端 package.json"
+            print_error "项目依赖安装失败"
             exit 1
         fi
+    else
+        print_error "未找到项目 package.json"
+        exit 1
     fi
     
     print_success "依赖安装完成"
@@ -1178,6 +1324,13 @@ main() {
     fi
 
     # 执行部署步骤
+    # 第一步：安装 NVM 和 Node.js
+    if [ "$SKIP_NVM" = false ]; then
+        setup_nvm_nodejs
+    else
+        print_warning "跳过 NVM 和 Node.js 安装（--skip-nvm）"
+    fi
+    
     check_environment
     if [ "$SKIP_POSTGRESQL" = false ]; then
         setup_postgresql

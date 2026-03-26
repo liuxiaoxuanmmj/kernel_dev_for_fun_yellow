@@ -255,6 +255,42 @@ npm run test:frontend -- --coverage
 
 欢迎提交Issue和Pull Request！
 
+## 依赖管理
+
+### 依赖更新说明
+
+**更新日期**: 2025-03-27
+
+项目已修复所有npm deprecated包告警，消除了内存泄漏、安全漏洞和版本支持风险。
+
+#### 修复的包
+- ✅ inflight@1.0.6 → 已移除（消除内存泄漏风险）
+- ✅ rimraf@2.7.1 → rimraf@6.1.3（版本支持）
+- ✅ glob@7.2.3 → glob@11.1.0（版本支持）
+- ✅ glob@10.5.0 → glob@11.1.0（安全漏洞）
+- ✅ puppeteer@23.11.1 → puppeteer@24.40.0（版本支持）
+- ✅ lodash.isequal@4.5.0 → 已移除（通过升级fast-csv）
+- ✅ fstream@1.0.12 → 已移除（通过升级unzipper）
+- ✅ whatwg-encoding@3.1.1 → 已移除（通过升级html-encoding-sniffer）
+
+#### 技术方案
+使用npm overrides强制升级间接依赖，无需修改代码，维护成本低。
+
+详细变更请参考 [DEPENDENCY_CHANGES.md](DEPENDENCY_CHANGES.md)
+
+### 依赖健康检查
+
+```bash
+# 检查deprecated告警
+npm install 2>&1 | grep deprecated
+
+# 安全扫描（需使用官方npm源）
+npm audit
+
+# 查看依赖树
+npm ls <package-name>
+```
+
 ## 许可证
 
 MIT License

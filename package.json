@@ -101,7 +101,7 @@
     "globals": "^16.0.0",
     "jest": "^30.3.0",
     "jest-environment-jsdom": "^30.2.0",
-    "jsdom": "^28.1.0",
+    "jsdom": "^29.0.1",
     "morgan": "^1.10.1",
     "prettier": "^3.4.2",
     "prisma": "^5.11.0",
@@ -119,6 +119,17 @@
   },
   "engines": {
     "node": ">=18.0.0"
+  },
+  "overrides": {
+    "glob": "^11.0.0",
+    "rimraf": "^6.0.0",
+    "puppeteer": "^24.15.0",
+    "unzipper": "^0.12.3",
+    "fast-csv": "^5.0.5",
+    "html-encoding-sniffer": "^6.0.0",
+    "jest-environment-jsdom": {
+      "jsdom": "^29.0.1"
+    }
   },
   "keywords": [
     "kernel",
