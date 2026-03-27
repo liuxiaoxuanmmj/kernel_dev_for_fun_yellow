@@ -137,21 +137,21 @@ export class DispatcherController {
   // 获取任务详情
   @Get('tasks/:task_id')
   @Get('tasks/:task_id/')
-  async getTaskDetail(@Param('task_id') taskId: string) {
+  async getTaskDetail(@Param('task_id') taskId: number) {
     return this.taskStatusService.findOne(taskId);
   }
 
   // 删除任务
   @Delete('tasks/:task_id')
   @Delete('tasks/:task_id/')
-  async deleteTask(@Param('task_id') taskId: string) {
+  async deleteTask(@Param('task_id') taskId: number) {
     return this.taskStatusService.delete(taskId);
   }
 
   // 获取任务结果
   @Get('tasks/:task_id/result')
   @Get('tasks/:task_id/result/')
-  async getTaskResult(@Param('task_id') taskId: string) {
+  async getTaskResult(@Param('task_id') taskId: number) {
     this.logger.log(`Getting task result for taskId: ${taskId}`);
     const task = await this.taskStatusService.findOne(taskId);
     if (!task) {
@@ -175,28 +175,28 @@ export class DispatcherController {
   // 取消任务
   @Post('tasks/:task_id/cancel')
   @Post('tasks/:task_id/cancel/')
-  async cancelTask(@Param('task_id') taskId: string) {
+  async cancelTask(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.stopTask(taskId);
   }
 
   // 暂停任务
   @Post('tasks/:task_id/pause')
   @Post('tasks/:task_id/pause/')
-  async pauseTask(@Param('task_id') taskId: string) {
+  async pauseTask(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.pauseTask(taskId);
   }
 
   // 继续任务
   @Post('tasks/:task_id/resume')
   @Post('tasks/:task_id/resume/')
-  async resumeTask(@Param('task_id') taskId: string) {
+  async resumeTask(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.resumeTask(taskId);
   }
 
   // 获取任务测试用例状态
   @Get('tasks/:task_id/testcases')
   @Get('tasks/:task_id/testcases/')
-  async getTaskTestCases(@Param('task_id') taskId: string) {
+  async getTaskTestCases(@Param('task_id') taskId: number) {
     const task = await this.taskStatusService.findOne(taskId);
     if (!task) {
       return { test_cases: [] };
@@ -245,7 +245,7 @@ export class DispatcherController {
   // 获取任务状态
   @Get('tasks/:task_id/status')
   @Get('tasks/:task_id/status/')
-  async getTaskStatus(@Param('task_id') taskId: string) {
+  async getTaskStatus(@Param('task_id') taskId: number) {
     const task = await this.taskStatusService.findOne(taskId);
     return { status: task?.status || 'not_found' };
   }
@@ -697,54 +697,54 @@ export class DispatcherController {
 
   // 停止压测任务
   @Post('stress/:task_id/stop')
-  async stopStressTask(@Param('task_id') taskId: string) {
+  async stopStressTask(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.stopStressTask(taskId);
   }
 
   // 获取压测日志
   @Get('stress/:task_id/log')
-  async getStressLog(@Param('task_id') taskId: string) {
+  async getStressLog(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.getStressLog(taskId);
   }
 
   // 获取压测状态
   @Get('stress/:task_id/status')
-  async getStressStatus(@Param('task_id') taskId: string) {
+  async getStressStatus(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.getStressStatus(taskId);
   }
 
   // 获取任务日志
   @Get('tasks/:task_id/log')
   @Get('tasks/:task_id/log/')
-  async getTaskLog(@Param('task_id') taskId: string) {
+  async getTaskLog(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.getTaskLog(taskId);
   }
 
   // 轮询任务日志
   @Get('tasks/:task_id/log/poll')
   @Get('tasks/:task_id/log/poll/')
-  async pollTaskLog(@Param('task_id') taskId: string, @Query('timeout') timeout?: number) {
+  async pollTaskLog(@Param('task_id') taskId: number, @Query('timeout') timeout?: number) {
     return this.customTaskSenderService.pollTaskLog(taskId, timeout);
   }
 
   // 更新任务进度
   @Put('tasks/:task_id/progress')
   @Put('tasks/:task_id/progress/')
-  async updateTaskProgress(@Param('task_id') taskId: string, @Body() data: { progress: number, currentTest: string }) {
+  async updateTaskProgress(@Param('task_id') taskId: number, @Body() data: { progress: number, currentTest: string }) {
     return this.customTaskSenderService.updateTaskProgress(taskId, data.progress, data.currentTest);
   }
 
   // 处理 CIDA 测试的日志分析和状态更新
   @Post('tasks/:task_id/cida/log/process')
   @Post('tasks/:task_id/cida/log/process/')
-  async processCidaLog(@Param('task_id') taskId: string) {
+  async processCidaLog(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.processCidaLog(taskId);
   }
 
   // 获取数据一致性测试统计信息
   @Get('tasks/:task_id/statistics')
   @Get('tasks/:task_id/statistics/')
-  async getConsistStatistics(@Param('task_id') taskId: string) {
+  async getConsistStatistics(@Param('task_id') taskId: number) {
     this.logger.log(`Getting consist statistics for task: ${taskId}`);
     const statistics = await this.statisticsService.getConsistStatistics(taskId);
     if (!statistics) {
@@ -762,8 +762,8 @@ export class DispatcherController {
   // 清除数据一致性统计缓存
   @Delete('tasks/:task_id/statistics/cache')
   @Delete('tasks/:task_id/statistics/cache/')
-  async clearStatisticsCache(@Param('task_id') taskId: string) {
-    await this.statisticsService.clearStatisticsCache(taskId);
+  async clearStatisticsCache(@Param('id') id: number) {
+    await this.statisticsService.clearStatisticsCache(id);
     return {
       success: true,
       message: '缓存已清除',

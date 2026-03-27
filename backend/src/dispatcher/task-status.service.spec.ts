@@ -17,6 +17,9 @@ describe('TaskStatusService', () => {
         deleteMany: jest.fn(),
         count: jest.fn(),
       },
+      device: {
+        findUnique: jest.fn(),
+      },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -111,11 +114,11 @@ describe('TaskStatusService', () => {
   });
 
   describe('findOne', () => {
-    it('should return a task by taskId with transformed fields', async () => {
-      const taskId = 'task_1';
+    it('should return a task by id with transformed fields', async () => {
+      const taskId = 1;
       const mockTask = {
         id: 1,
-        taskId,
+        taskId: 'task_1',
         status: 'RUNNING',
         testType: 'CIDA',
         isLocal: true,
@@ -138,17 +141,16 @@ describe('TaskStatusService', () => {
       const result = await service.findOne(taskId);
 
       expect(result).toBeDefined();
-      expect(result?.task_id).toBe(taskId);
-      expect(result?.device_id).toBe('device_1');
-      expect(result?.device_sn).toBe('SN123');
-      expect(result?.device_ip).toBe('192.168.1.1');
+      expect(result?.task_id).toBe(1);
+      expect(result?.deviceSn).toBe('SN123');
+      expect(result?.deviceIp).toBe('192.168.1.1');
       expect(result?.test_type).toBe('CIDA');
       expect(result?.log_link).toBe('http://log.example.com');
       expect(result?.supertest_task_id).toBe('super_1');
     });
 
     it('should return null for non-existent task', async () => {
-      const taskId = 'non_existent_task';
+      const taskId = 999;
 
       (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(null);
 
@@ -160,7 +162,7 @@ describe('TaskStatusService', () => {
 
   describe('update', () => {
     it('should update a task successfully', async () => {
-      const taskId = 'task_1';
+      const taskId = 1;
       const updateData = {
         status: 'COMPLETED',
         progress: 100,
@@ -169,7 +171,7 @@ describe('TaskStatusService', () => {
 
       const expectedResult = {
         id: 1,
-        taskId,
+        taskId: 'task_1',
         status: 'COMPLETED',
         progress: 100,
         result: { passed: 5, failed: 0 },
@@ -182,13 +184,13 @@ describe('TaskStatusService', () => {
 
       expect(result).toEqual(expectedResult);
       expect(prismaService.taskStatus.update).toHaveBeenCalledWith({
-        where: { taskId },
+        where: { id: taskId },
         data: updateData,
       });
     });
 
     it('should update task with completedAt', async () => {
-      const taskId = 'task_1';
+      const taskId = 1;
       const updateData = {
         status: 'COMPLETED',
         completedAt: new Date(),
@@ -196,7 +198,7 @@ describe('TaskStatusService', () => {
 
       const expectedResult = {
         id: 1,
-        taskId,
+        taskId: 'task_1',
         status: 'COMPLETED',
         completedAt: updateData.completedAt,
         updatedAt: new Date(),
@@ -212,11 +214,11 @@ describe('TaskStatusService', () => {
 
   describe('delete', () => {
     it('should delete a task successfully', async () => {
-      const taskId = 'task_1';
+      const taskId = 1;
 
       const expectedResult = {
         id: 1,
-        taskId,
+        taskId: 'task_1',
         status: 'COMPLETED',
       };
 
@@ -226,7 +228,7 @@ describe('TaskStatusService', () => {
 
       expect(result).toEqual(expectedResult);
       expect(prismaService.taskStatus.delete).toHaveBeenCalledWith({
-        where: { taskId },
+        where: { id: taskId },
       });
     });
   });
@@ -262,7 +264,7 @@ describe('TaskStatusService', () => {
 
       expect(result.tasks).toHaveLength(1);
       expect(result.total).toBe(1);
-      expect(result.tasks[0].task_id).toBe('task_1');
+      expect(result.tasks[0].task_id).toBe(1);
     });
 
     it('should return empty array when no tasks found', async () => {
@@ -299,15 +301,16 @@ describe('TaskStatusService', () => {
 
   describe('updateSupertestInfo', () => {
     it('should update supertest info for CIDA task', async () => {
-      const taskId = 'task_1';
+      const taskId = 1;
       const supertestTaskId = 'super_1';
 
       const mockTask = {
         id: 1,
-        taskId,
+        taskId: 'task_1',
         testType: 'CIDA',
         isLocal: true,
         deviceIp: null,
+        deviceIdArray: [],
       };
 
       const expectedResult = {
@@ -317,6 +320,7 @@ describe('TaskStatusService', () => {
       };
 
       (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.device.findUnique as jest.Mock).mockResolvedValue(null);
       (prismaService.taskStatus.update as jest.Mock).mockResolvedValue(expectedResult);
 
       const result = await service.updateSupertestInfo(taskId, supertestTaskId);
@@ -326,18 +330,25 @@ describe('TaskStatusService', () => {
     });
 
     it('should use device IP for remote task log link', async () => {
-      const taskId = 'task_1';
+      const taskId = 1;
       const supertestTaskId = 'super_1';
 
       const mockTask = {
         id: 1,
-        taskId,
+        taskId: 'task_1',
         testType: 'CIDA',
         isLocal: false,
         deviceIp: '192.168.1.100',
+        deviceIdArray: ['device_1'],
+      };
+
+      const mockDevice = {
+        id: 'device_1',
+        executor: '192.168.1.100/executor',
       };
 
       (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.device.findUnique as jest.Mock).mockResolvedValue(mockDevice);
       (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
         ...mockTask,
         supertestTaskId,
@@ -356,7 +367,7 @@ describe('TaskStatusService', () => {
     });
 
     it('should throw error if task not found', async () => {
-      const taskId = 'non_existent_task';
+      const taskId = 999;
       const supertestTaskId = 'super_1';
 
       (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(null);
@@ -416,35 +427,9 @@ describe('TaskStatusService', () => {
       const result = await service.getTasksByStatus(status);
 
       expect(result).toHaveLength(1);
-      expect(result[0].task_id).toBe('task_1');
+      expect(result[0].task_id).toBe(1);
       expect(result[0].status).toBe('RUNNING');
     });
   });
 
-  describe('getTasksByDeviceId', () => {
-    it('should return tasks by device ID', async () => {
-      const deviceId = 'device_1';
-      const mockTasks = [
-        {
-          id: 1,
-          taskId: 'task_1',
-          deviceId,
-          status: 'COMPLETED',
-          testType: 'CIDA',
-          testCases: ['test1'],
-          deviceSn: 'SN123',
-          deviceIp: '192.168.1.1',
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-      ];
-
-      (prismaService.taskStatus.findMany as jest.Mock).mockResolvedValue(mockTasks);
-
-      const result = await service.getTasksByDeviceId(deviceId);
-
-      expect(result).toHaveLength(1);
-      expect(result[0].device_id).toBe(deviceId);
-    });
-  });
 });

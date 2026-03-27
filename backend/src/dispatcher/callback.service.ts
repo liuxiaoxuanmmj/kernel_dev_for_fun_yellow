@@ -6,7 +6,7 @@ export class CallbackService {
   constructor(private readonly taskService: TaskStatusService) {}
 
   // 处理任务状态回调
-  async handleTaskCallback(taskId: string, data: any) {
+  async handleTaskCallback(taskId: number, data: any) {
     // 更新任务状态
     const task = await this.taskService.findOne(taskId);
     if (!task) {

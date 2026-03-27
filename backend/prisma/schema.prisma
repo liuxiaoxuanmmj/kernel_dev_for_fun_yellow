@@ -632,7 +632,7 @@ model TaskStatus {
   isLocal         Boolean   @default(false) @map("is_local") // 是否本地任务
   currentTest     Json?     @map("current_test") // 当前执行的测试
   testType        TestType  @map("test_type") // 测试类型
-  deviceIdArray   String[]  @map("device_id_array") // 设备id群
+  deviceIdArray   BigInt[]  @map("device_id_array") // 设备id群
   createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
   updatedAt       DateTime  @updatedAt @map("updated_at") // 更新时间
   submittedAt     DateTime? @map("submitted_at") // 提交时间

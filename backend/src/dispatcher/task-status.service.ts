@@ -53,20 +53,16 @@ export class TaskStatusService {
   }
 
   // 获取单个任务状态
-  async findOne(taskId: string): Promise<any | null> {
-    const task = await this.prisma.taskStatus.findUnique({ where: { taskId } });
+  async findOne(id: number): Promise<any | null> {
+    const task = await this.prisma.taskStatus.findUnique({ where: { id } });
     if (task) {
       // 转换字段名，确保符合前端期望
       return {
         ...task,
-        task_id: task.taskId,
+        task_id: task.id,
         taskId: undefined,
-        device_id: task.deviceId,
-        deviceId: undefined,
-        device_sn: task.deviceSn,
-        deviceSn: undefined,
-        device_ip: task.deviceIp,
-        deviceIp: undefined,
+        device_id_array: task.deviceIdArray,
+        deviceId_Array: undefined,
         created_at: task.createdAt,
         createdAt: undefined,
         updated_at: task.updatedAt,
@@ -77,8 +73,6 @@ export class TaskStatusService {
         completedAt: undefined,
         test_type: task.testType,
         testType: undefined,
-        test_cases: task.testCases,
-        testCases: undefined,
         current_test: task.currentTest,
         currentTest: undefined,
         log_link: task.logLink,
@@ -92,13 +86,13 @@ export class TaskStatusService {
   }
 
   // 更新任务状态
-  async update(taskId: string, data: any): Promise<any> {
-    return this.prisma.taskStatus.update({ where: { taskId }, data });
+  async update(id: number, data: any): Promise<any> {
+    return this.prisma.taskStatus.update({ where: { id }, data });
   }
 
   // 删除任务状态
-  async delete(taskId: string): Promise<any> {
-    return this.prisma.taskStatus.delete({ where: { taskId } });
+  async delete(id: number): Promise<any> {
+    return this.prisma.taskStatus.delete({ where: { id } });
   }
 
   // 获取任务列表
@@ -128,14 +122,10 @@ export class TaskStatusService {
     // 转换任务列表中的字段名，确保符合前端期望
     const transformedTasks = tasks.map(task => ({
       ...task,
-      task_id: task.taskId,
+      task_id: task.id,
       taskId: undefined,
-      device_id: task.deviceId,
-      deviceId: undefined,
-      device_sn: task.deviceSn,
-      deviceSn: undefined,
-      device_ip: task.deviceIp,
-      deviceIp: undefined,
+      device_id_array: task.deviceIdArray,
+      deviceId_Array: undefined,
       created_at: task.createdAt,
       createdAt: undefined,
       updated_at: task.updatedAt,
@@ -157,23 +147,25 @@ export class TaskStatusService {
 
   // 更新supertest信息
   async updateSupertestInfo(
-    taskId: string,
+    id: number,
     supertestTaskId: string,
   ): Promise<any> {
     // 先获取任务信息，以便知道任务类型和设备信息
-    const task = await this.prisma.taskStatus.findUnique({ where: { taskId } });
+    const task = await this.prisma.taskStatus.findUnique({ where: { id } });
     if (!task) {
       throw new Error('Task not found');
     }
+
+    const device = await this.prisma.device.findUnique({ where: { id: task.deviceIdArray[0] } });
 
     // 构建日志链接（如果是 CIDA 测试类型）
     let logLink: string | undefined;
     if (task.testType === 'CIDA') {
       // 构建 CIDA 测试类型的日志访问 URL
       let logHost: string;
-      if (!task.isLocal && task.deviceIp) {
+      if (!task.isLocal && device?.executor.split('/')[0]) {
         // 对于远程任务，使用远程设备的 IP
-        logHost = task.deviceIp;
+        logHost = device?.executor.split('/')[0];
       } else {
         // 对于本地任务，从配置中读取
         logHost = process.env.SUPERTEST_LOG_HOST || '10.30.221.182';
@@ -183,7 +175,7 @@ export class TaskStatusService {
 
     // 更新任务信息
     return this.prisma.taskStatus.update({
-      where: { taskId },
+      where: { id },
       data: {
         supertestTaskId,
         ...(logLink && { logLink }),
@@ -216,48 +208,10 @@ export class TaskStatusService {
     // 转换任务列表中的字段名，确保符合前端期望
     return tasks.map(task => ({
       ...task,
-      task_id: task.taskId,
+      task_id: task.id,
       taskId: undefined,
-      device_id: task.deviceId,
-      deviceId: undefined,
-      device_sn: task.deviceSn,
-      deviceSn: undefined,
-      device_ip: task.deviceIp,
-      deviceIp: undefined,
-      created_at: task.createdAt,
-      createdAt: undefined,
-      updated_at: task.updatedAt,
-      updatedAt: undefined,
-      submitted_at: task.submittedAt,
-      submittedAt: undefined,
-      completed_at: task.completedAt,
-      completedAt: undefined,
-      test_type: task.testType,
-      testType: undefined,
-      log_link: task.logLink,
-      logLink: undefined,
-      supertest_task_id: task.supertestTaskId,
-      supertestTaskId: undefined
-    }));
-  }
-
-  // 根据设备ID获取任务
-  async getTasksByDeviceId(deviceId: string): Promise<any[]> {
-    const tasks = await this.prisma.taskStatus.findMany({
-      where: { deviceId },
-    });
-
-    // 转换任务列表中的字段名，确保符合前端期望
-    return tasks.map(task => ({
-      ...task,
-      task_id: task.taskId,
-      taskId: undefined,
-      device_id: task.deviceId,
-      deviceId: undefined,
-      device_sn: task.deviceSn,
-      deviceSn: undefined,
-      device_ip: task.deviceIp,
-      deviceIp: undefined,
+      device_id_array: task.deviceIdArray,
+      deviceId_Array: undefined,
       created_at: task.createdAt,
       createdAt: undefined,
       updated_at: task.updatedAt,

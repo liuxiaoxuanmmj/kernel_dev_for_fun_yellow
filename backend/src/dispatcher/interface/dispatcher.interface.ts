@@ -148,7 +148,6 @@ export interface TaskStatusServiceInterface {
   updateSupertestInfo(taskId: string, supertestTaskId: string): Promise<any>;
   cleanupExpiredStatuses(): Promise<number>;
   getTasksByStatus(status: string): Promise<any[]>;
-  getTasksByDeviceId(deviceId: string): Promise<any[]>;
 }
 
 // 自定义任务发送服务接口

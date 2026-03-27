@@ -60,6 +60,7 @@ describe('CustomTaskSenderService', () => {
   describe('submitCustomTask', () => {
     it('should submit local task successfully without checking forwarder', async () => {
       const taskData = {
+        id: 'task_1',
         deviceId: 'test_device',
         deviceSn: 'SN123',
         deviceIp: '192.168.1.1',
@@ -88,6 +89,7 @@ describe('CustomTaskSenderService', () => {
 
     it('should submit remote task with forwarder check', async () => {
       const taskData = {
+        id: 'task_1',
         deviceId: 'test_device',
         deviceSn: 'SN123',
         deviceIp: '192.168.1.1',
@@ -119,6 +121,7 @@ describe('CustomTaskSenderService', () => {
 
     it('should return error when no forwarder found for remote task', async () => {
       const taskData = {
+        id: 'task_1',
         deviceId: 'test_device',
         deviceSn: 'SN123',
         deviceIp: '192.168.1.1',
@@ -463,6 +466,7 @@ describe('CustomTaskSenderService', () => {
   describe('submitCustomTask with flash options', () => {
     it('should submit task with flash options', async () => {
       const taskData = {
+        id: 'task_1',
         deviceId: 'test_device',
         deviceSn: 'SN123',
         deviceIp: '192.168.1.1',
@@ -492,6 +496,7 @@ describe('CustomTaskSenderService', () => {
   describe('submitCustomTask with run duration', () => {
     it('should submit task with run duration', async () => {
       const taskData = {
+        id: 'task_1',
         deviceId: 'test_device',
         deviceSn: 'SN123',
         deviceIp: '192.168.1.1',
