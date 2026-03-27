@@ -36,7 +36,7 @@ export class StatisticsService {
     private readonly taskStatusService: TaskStatusService,
   ) {}
 
-  async getConsistStatistics(taskId: string): Promise<ConsistStatistics | null> {
+  async getConsistStatistics(taskId: number): Promise<ConsistStatistics | null> {
     this.logger.log(`Getting consist statistics for task: ${taskId}`);
 
     const cacheKey = `${this.CACHE_PREFIX}${taskId}`;
@@ -201,7 +201,7 @@ export class StatisticsService {
     };
   }
 
-  async clearStatisticsCache(taskId: string): Promise<void> {
+  async clearStatisticsCache(taskId: number): Promise<void> {
     const cacheKey = `${this.CACHE_PREFIX}${taskId}`;
     try {
       await this.redisService.getClient().del(cacheKey);

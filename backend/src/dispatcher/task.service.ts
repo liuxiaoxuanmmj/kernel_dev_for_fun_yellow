@@ -42,24 +42,24 @@ export class TaskService {
   }
 
   // 获取单个任务
-  async findOne(taskId: string): Promise<any | null> {
-    return this.prisma.taskStatus.findUnique({ where: { taskId } });
+  async findOne(id: number): Promise<any | null> {
+    return this.prisma.taskStatus.findUnique({ where: { id } });
   }
 
   // 更新任务
-  async update(taskId: string, data: any): Promise<any> {
-    return this.prisma.taskStatus.update({ where: { taskId }, data });
+  async update(id: number, data: any): Promise<any> {
+    return this.prisma.taskStatus.update({ where: { id }, data });
   }
 
   // 删除任务
-  async delete(taskId: string): Promise<any> {
-    return this.prisma.taskStatus.delete({ where: { taskId } });
+  async delete(id: number): Promise<any> {
+    return this.prisma.taskStatus.delete({ where: { id } });
   }
 
   // 更新任务状态
-  async updateStatus(taskId: string, status: string): Promise<any> {
+  async updateStatus(id: number, status: string): Promise<any> {
     return this.prisma.taskStatus.update({
-      where: { taskId },
+      where: { id },
       data: {
         status: status as any,
         updatedAt: new Date(),

@@ -8,7 +8,7 @@ import {
 
 export class TaskCallbackDto {
   @IsString()
-  taskId: string;
+  taskId: number;
 
   @IsString()
   status: string;

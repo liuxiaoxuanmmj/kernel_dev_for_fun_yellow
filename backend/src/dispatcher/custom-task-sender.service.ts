@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/commo
 
 // 轮询任务接口
 interface PollingTask {
-  taskId: string;
+  taskId: number;
   intervalId: NodeJS.Timeout;
   startTime: Date;
   timeout: number; // 超时时间（毫秒）
@@ -15,7 +15,7 @@ import axios from 'axios';
 @Injectable()
 export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(CustomTaskSenderService.name);
-  private pollingTasks: Map<string, PollingTask> = new Map();
+  private pollingTasks: Map<number, PollingTask> = new Map();
   private readonly pollingInterval = 10000; // 10秒
   private readonly defaultTimeout = 3600000; // 1小时
   
@@ -41,7 +41,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 开始轮询任务状态
-  private startPolling(taskId: string) {
+  private startPolling(taskId: number) {
     // 检查是否已经在轮询
     if (this.pollingTasks.has(taskId)) {
       this.logger.log(`Task ${taskId} is already being polled`);
@@ -95,7 +95,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 停止轮询任务
-  private stopPolling(taskId: string) {
+  private stopPolling(taskId: number) {
     const task = this.pollingTasks.get(taskId);
     if (task) {
       clearInterval(task.intervalId);
@@ -117,7 +117,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    const taskId = `task_${Date.now()}`;
+    const taskId = taskData.id;
 
     await this.deviceStatusService.markDeviceBusy(
       taskData.getDeviceIp?.() || taskData.deviceIp || taskData.device_ip,
@@ -131,9 +131,6 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
 
     const task = {
       taskId,
-      device_id: taskData.getDeviceId?.() || taskData.deviceId || taskData.device_id,
-      device_sn: taskData.getDeviceSn?.() || taskData.deviceSn || taskData.device_sn,
-      device_ip: taskData.getDeviceIp?.() || taskData.deviceIp || taskData.device_ip,
       test_cases: taskData.getTestCases?.() || taskData.testCases || taskData.test_cases,
       test_type: taskData.getTestType?.() || taskData.testType || taskData.test_type,
       is_remote: isRemote,
@@ -150,9 +147,6 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       status: 'PENDING',
       testCases: taskData.getTestCases?.() || taskData.testCases || taskData.test_cases,
       testType: taskData.getTestType?.() || taskData.testType || taskData.test_type,
-      deviceId: taskData.getDeviceId?.() || taskData.deviceId || taskData.device_id,
-      deviceSn: taskData.getDeviceSn?.() || taskData.deviceSn || taskData.device_sn,
-      deviceIp: taskData.getDeviceIp?.() || taskData.deviceIp || taskData.device_ip,
       isLocal: !isRemote,
       submittedAt: new Date(),
       progress: 0,
@@ -168,8 +162,6 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       });
       
       const flashResult = await this.forwarderService.executeFlash({
-        deviceSn: task.device_sn,
-        deviceIp: task.device_ip,
         isRemote: isRemote,
         imageUrl: imageUrl,
         taskId: taskId,
@@ -182,9 +174,10 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
           status: 'FAILED',
           error: `Flash failed: ${flashResult.message}`,
         });
+        
         await this.deviceStatusService.markDeviceFree(
-          task.device_ip,
-          task.device_sn,
+          taskData.getDeviceIp?.() || taskData.deviceIp || taskData.device_ip,
+          taskData.getDeviceSn?.() || taskData.deviceSn || taskData.device_sn,
         );
         return { 
           success: false, 
@@ -344,7 +337,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 监控任务超时
-  private monitorTaskTimeout(taskId: string, duration: number) {
+  private monitorTaskTimeout(taskId: number, duration: number) {
     // 设置超时时间（秒）
     const timeoutMs = (duration * 1000) + 300000; // 额外添加5分钟缓冲
     
@@ -375,7 +368,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
 
   // 轮询任务结果
   async pollTaskResult(
-    taskId: string,
+    taskId: number,
     timeout: number = 3600000,
   ): Promise<any> {
     const startTime = Date.now();
@@ -407,7 +400,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 保存任务结果
-  async saveTaskResult(taskId: string, result: any): Promise<any> {
+  async saveTaskResult(taskId: number, result: any): Promise<any> {
     // 更新任务状态
     await this.taskStatusService.update(taskId, {
       status: result.status,
@@ -460,7 +453,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 停止任务
-  async stopTask(taskId: string): Promise<any> {
+  async stopTask(taskId: number): Promise<any> {
     // 获取任务状态
     const taskStatus = await this.taskStatusService.findOne(taskId);
     if (!taskStatus) {
@@ -490,7 +483,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 暂停任务
-  async pauseTask(taskId: string): Promise<any> {
+  async pauseTask(taskId: number): Promise<any> {
     // 获取任务状态
     const taskStatus = await this.taskStatusService.findOne(taskId);
     if (!taskStatus) {
@@ -515,7 +508,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 继续任务
-  async resumeTask(taskId: string): Promise<any> {
+  async resumeTask(taskId: number): Promise<any> {
     // 获取任务状态
     const taskStatus = await this.taskStatusService.findOne(taskId);
     if (!taskStatus) {
@@ -540,12 +533,12 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 停止压测任务（保持向后兼容）
-  async stopStressTask(taskId: string): Promise<any> {
+  async stopStressTask(taskId: number): Promise<any> {
     return this.stopTask(taskId);
   }
 
   // 获取压测日志
-  async getStressLog(taskId: string): Promise<any> {
+  async getStressLog(taskId: number): Promise<any> {
     // 获取任务状态
     const taskStatus = await this.taskStatusService.findOne(taskId);
     if (!taskStatus) {
@@ -562,7 +555,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 获取压测状态
-  async getStressStatus(taskId: string): Promise<any> {
+  async getStressStatus(taskId: number): Promise<any> {
     // 获取任务状态
     const taskStatus = await this.taskStatusService.findOne(taskId);
     if (!taskStatus) {
@@ -580,7 +573,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 获取任务日志
-  async getTaskLog(taskId: string): Promise<any> {
+  async getTaskLog(taskId: number): Promise<any> {
     // 获取任务状态
     const taskStatus = await this.taskStatusService.findOne(taskId);
     if (!taskStatus) {
@@ -615,7 +608,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 轮询任务日志
-  async pollTaskLog(taskId: string, timeout: number = 3600000): Promise<any> {
+  async pollTaskLog(taskId: number, timeout: number = 3600000): Promise<any> {
     const startTime = Date.now();
 
     while (Date.now() - startTime < timeout) {
@@ -632,7 +625,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 更新任务进度
-  async updateTaskProgress(taskId: string, progress: number, currentTest: string): Promise<any> {
+  async updateTaskProgress(taskId: number, progress: number, currentTest: string): Promise<any> {
     // 获取任务状态
     const taskStatus = await this.taskStatusService.findOne(taskId);
     if (!taskStatus) {
@@ -777,7 +770,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 处理 CIDA 测试的日志分析和状态更新
-  async processCidaLog(taskId: string): Promise<any> {
+  async processCidaLog(taskId: number): Promise<any> {
     this.logger.log(`Starting processCidaLog for task ${taskId}`);
     
     // 获取任务状态

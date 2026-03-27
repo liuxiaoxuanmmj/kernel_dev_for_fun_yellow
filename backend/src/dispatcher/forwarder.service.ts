@@ -1035,13 +1035,13 @@ export class ForwarderService {
       // 6. 构建日志链接并保存到数据库
       let logLink: string | undefined;
       try {
-        const taskStatus = await this.prismaService.taskStatus.findUnique({ where: { taskId: task.taskId } });
+        const taskStatus = await this.prismaService.taskStatus.findUnique({ where: { id: task.id } });
         if (taskStatus) {
           logLink = `http://${device_ip}:8080/logs/${task.taskId}.log`;
           this.logger.log('Built CONSIST log URL:', logLink);
           
           await this.prismaService.taskStatus.update({
-            where: { taskId: task.taskId },
+            where: { id: task.id },
             data: { logLink },
           });
           this.logger.log('Saved log link to database');
@@ -1146,16 +1146,17 @@ export class ForwarderService {
         // 保存到数据库并构建日志链接
         try {
           // 先获取任务信息，以便知道任务类型和设备信息
-          const taskStatus = await this.prismaService.taskStatus.findUnique({ where: { taskId: task.taskId } });
+          const taskStatus = await this.prismaService.taskStatus.findUnique({ where: { id: task.id } });
+          const device = await this.prismaService.device.findUnique({ where: { id: task.deviceIdArray[0] } });
           if (taskStatus) {
             // 构建日志链接（如果是 CIDA 测试类型）
             let logLink: string | undefined;
             if (taskStatus.testType === 'CIDA') {
               // 构建 CIDA 测试类型的日志访问 URL
               let logHost: string;
-              if (!taskStatus.isLocal && taskStatus.deviceIp) {
+              if (!taskStatus.isLocal && device?.executor.split('/')[0]) {
                 // 对于远程任务，使用远程设备的 IP
-                logHost = taskStatus.deviceIp;
+                logHost = device?.executor.split('/')[0];
               } else {
                 // 对于本地任务，从配置中读取
                 logHost = process.env.SUPERTEST_LOG_HOST || '10.30.221.182';
@@ -1166,7 +1167,7 @@ export class ForwarderService {
             
             // 更新任务信息
             await this.prismaService.taskStatus.update({
-              where: { taskId: task.taskId },
+              where: { id: task.id },
               data: {
                 supertestTaskId,
                 ...(logLink && { logLink }),
@@ -1322,7 +1323,7 @@ export class ForwarderService {
   }
 
   // 停止任务
-  async stopTask(forwarderId: string, taskId: string) {
+  async stopTask(forwarderId: string, taskId: number) {
     this.logger.log('=== Stopping task ===');
     this.logger.log('Forwarder ID:', forwarderId);
     this.logger.log('Task ID:', taskId);
@@ -1365,7 +1366,7 @@ export class ForwarderService {
   }
 
   // 暂停任务
-  async pauseTask(forwarderId: string, taskId: string) {
+  async pauseTask(forwarderId: string, taskId: number) {
     this.logger.log('=== Pausing task ===');
     this.logger.log('Forwarder ID:', forwarderId);
     this.logger.log('Task ID:', taskId);
@@ -1408,7 +1409,7 @@ export class ForwarderService {
   }
 
   // 继续任务
-  async resumeTask(forwarderId: string, taskId: string) {
+  async resumeTask(forwarderId: string, taskId: number) {
     this.logger.log('=== Resuming task ===');
     this.logger.log('Forwarder ID:', forwarderId);
     this.logger.log('Task ID:', taskId);
@@ -1488,18 +1489,14 @@ export class ForwarderService {
 
   // 执行刷机操作
   async executeFlash(options: {
-    deviceSn: string;
-    deviceIp: string;
     isRemote: boolean;
     imageUrl: string;
     taskId: string;
     forwarderId?: string;
   }): Promise<{ success: boolean; message: string }> {
-    const { deviceSn, deviceIp, isRemote, imageUrl, taskId, forwarderId } = options;
+    const { isRemote, imageUrl, taskId, forwarderId } = options;
     
     this.logger.log(`[${taskId}] === Starting flash operation ===`);
-    this.logger.log(`[${taskId}] Device SN: ${deviceSn}`);
-    this.logger.log(`[${taskId}] Device IP: ${deviceIp}`);
     this.logger.log(`[${taskId}] Is Remote: ${isRemote}`);
     this.logger.log(`[${taskId}] Image URL: ${imageUrl}`);
     
@@ -1510,8 +1507,6 @@ export class ForwarderService {
       
       if (isRemote) {
         result = await this.flashRemoteDevice({
-          deviceSn,
-          deviceIp,
           imageUrl,
           taskId,
           forwarderId,
@@ -1519,8 +1514,6 @@ export class ForwarderService {
         });
       } else {
         result = await this.flashLocalDevice({
-          deviceSn,
-          deviceIp,
           imageUrl,
           taskId,
           timeout: flashTimeout,
@@ -1544,13 +1537,11 @@ export class ForwarderService {
 
   // 本地设备刷机 - 调用本地刷机服务
   private async flashLocalDevice(options: {
-    deviceSn: string;
-    deviceIp: string;
     imageUrl: string;
     taskId: string;
     timeout: number;
   }): Promise<{ success: boolean; message: string }> {
-    const { deviceSn, deviceIp, imageUrl, taskId, timeout } = options;
+    const { imageUrl, taskId, timeout } = options;
     
     this.logger.log(`[${taskId}] Flashing local device via local flash service`);
     
@@ -1561,8 +1552,6 @@ export class ForwarderService {
     
     try {
       const response = await axios.post(flashApiUrl, {
-        device_sn: deviceSn,
-        device_ip: deviceIp,
         image_url: imageUrl,
         task_id: taskId,
       }, {
@@ -1589,14 +1578,12 @@ export class ForwarderService {
 
   // 远程设备刷机 - 通过Forwarder执行
   private async flashRemoteDevice(options: {
-    deviceSn: string;
-    deviceIp: string;
     imageUrl: string;
     taskId: string;
     forwarderId?: string;
     timeout: number;
   }): Promise<{ success: boolean; message: string }> {
-    const { deviceSn, deviceIp, imageUrl, taskId, forwarderId, timeout } = options;
+    const { imageUrl, taskId, forwarderId, timeout } = options;
     
     this.logger.log(`[${taskId}] Flashing remote device via forwarder`);
     
@@ -1615,7 +1602,7 @@ export class ForwarderService {
       return { success: false, message: `Forwarder ${targetForwarderId} not found` };
     }
     
-    const forwarderHost = forwarder.host || deviceIp;
+    const forwarderHost = forwarder.host;
     const forwarderPort = forwarder.port || 8080;
     const flashApiUrl = `http://${forwarderHost}:${forwarderPort}/api/v1/flash`;
     
@@ -1623,8 +1610,6 @@ export class ForwarderService {
     
     try {
       const response = await axios.post(flashApiUrl, {
-        device_sn: deviceSn,
-        device_ip: deviceIp,
         image_url: imageUrl,
         task_id: taskId,
       }, {
