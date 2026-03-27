@@ -3,9 +3,11 @@ import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty
 import type { TreeDataNode } from 'antd'
 import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined, PlusOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
-import devicesService, { LocalDevice, RemoteDevice } from '../services/devices.service'
+import devicesService, { LocalDevice, RemoteDevice, DevicePoolInfo, DevicePoolDetail, Device } from '../services/devices.service'
 import testCasesService, { SelectionScope } from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
+import DevicePoolList from '../components/DevicePoolList'
+import DeviceDetailModal from '../components/DeviceDetailModal'
 import './TaskDispatch.css'
 
 const { useForm } = Form
@@ -15,11 +17,12 @@ const TaskDispatchPage = () => {
   
   const [deviceType, setDeviceType] = useState<'local' | 'remote' | 'virtual'>('local')
   const [localDevices, setLocalDevices] = useState<LocalDevice[]>([])
-  const [remoteDevices, setRemoteDevices] = useState<RemoteDevice[]>([])
+  const [devicePool, setDevicePool] = useState<DevicePoolInfo[]>([])
   const [loading, setLoading] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
   const [selectedDevice, setSelectedDevice] = useState<LocalDevice | RemoteDevice | null>(null)
-  const [groupedDevices, setGroupedDevices] = useState<Record<string, RemoteDevice[]>>({})
+  const [selectedDevicePool, setSelectedDevicePool] = useState<DevicePoolInfo | null>(null)
+  const [deviceDetailModalVisible, setDeviceDetailModalVisible] = useState<boolean>(false)
 
   const [suitesByPrefix, setSuitesByPrefix] = useState<Record<string, any[]>>({})
   const [prefixesByType, setPrefixesByType] = useState<Record<string, any[]>>({})
@@ -128,9 +131,9 @@ const TaskDispatchPage = () => {
     }, timeoutMs)
 
     try {
-      const [localData, remoteData] = await Promise.all([
+      const [localData, poolData] = await Promise.all([
         devicesService.getLocalDevices(),
-        devicesService.getRemoteDevices()
+        devicesService.getDevicePool()
       ])
 
       if (refreshAbortControllerRef.current?.signal.aborted) {
@@ -138,17 +141,7 @@ const TaskDispatchPage = () => {
       }
 
       setLocalDevices(localData)
-      setRemoteDevices(remoteData)
-
-      const grouped = remoteData.reduce((acc, device) => {
-        const ip = device.ip_address
-        if (!acc[ip]) {
-          acc[ip] = []
-        }
-        acc[ip].push(device)
-        return acc
-      }, {} as Record<string, RemoteDevice[]>)
-      setGroupedDevices(grouped)
+      setDevicePool(poolData.device_pools || [])
     } catch (err) {
       if (refreshAbortControllerRef.current?.signal.aborted) {
         return
@@ -525,6 +518,28 @@ const TaskDispatchPage = () => {
     setDeviceModalVisible(true)
   }
 
+  const handleSelectDevicePool = (pool: DevicePoolInfo) => {
+    setSelectedDevicePool(pool)
+    setSelectedDevice({
+      device_id: pool.device_model,
+      device_sn: pool.device_model,
+      device_model: pool.device_model,
+      ip_address: 'remote',
+      forwarder_id: 'pool',
+    } as RemoteDevice)
+  }
+
+  const handleSelectDeviceFromPool = (device: Device) => {
+    setSelectedDevice({
+      device_id: device.device_id,
+      device_sn: device.device_sn,
+      device_model: device.device_model,
+      ip_address: device.ip_address,
+      forwarder_id: device.forwarder_id,
+    } as RemoteDevice)
+    setDeviceDetailModalVisible(false)
+  }
+
   const openCustomCaseModal = () => {
     setCustomCaseModalVisible(true)
   }
@@ -577,8 +592,6 @@ const TaskDispatchPage = () => {
   }
 
   const selectedDeviceInfo = getSelectedDeviceInfo()
-
-  const ipGroups = Object.keys(groupedDevices)
 
   const testCaseTypes = [
     { key: 'CIDA', title: '底层功能测试', desc: 'CIDA仓库对应的hm-test功能用例' },
@@ -643,26 +656,12 @@ const TaskDispatchPage = () => {
                   <Table columns={localDeviceColumns} dataSource={localDevices} rowKey="device_id" pagination={false} size="small" />
                 )
               ) : deviceType === 'remote' ? (
-                ipGroups.length === 0 ? (
-                  <Empty description="暂无远程设备" />
-                ) : (
-                  <div className="device-grid">
-                    {ipGroups.map(ip => {
-                      const devices = groupedDevices[ip]
-                      const onlineCount = devices.filter(d => d.status === 'online').length
-                      return (
-                        <div
-                          key={ip}
-                          className={`device-card ${selectedDevice?.ip_address === ip ? 'selected' : ''}`}
-                          onClick={() => openDeviceModal(ip)}
-                        >
-                          <h3 className="device-card-ip">{ip}</h3>
-                          <p className="device-card-status">{onlineCount}/{devices.length} 在线</p>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )
+                <DevicePoolList 
+                  pools={devicePool}
+                  onSelectPool={handleSelectDevicePool}
+                  selectedModel={selectedDevicePool?.device_model}
+                  loading={loading}
+                />
               ) : (
                 <div className="device-grid">
                   {virtualDevices.map(device => (
@@ -871,7 +870,7 @@ const TaskDispatchPage = () => {
       >
         <Table 
           columns={remoteDeviceColumns} 
-          dataSource={groupedDevices[selectedIpGroup] || []} 
+          dataSource={[]} 
           rowKey="device_id" 
           pagination={false} 
           size="small"
@@ -1268,6 +1267,14 @@ const TaskDispatchPage = () => {
           </Form.Item>
         </Form>
       </Modal>
+
+      <DeviceDetailModal
+        visible={deviceDetailModalVisible}
+        deviceModel={selectedDevicePool?.device_model || ''}
+        onClose={() => setDeviceDetailModalVisible(false)}
+        onSelectDevice={handleSelectDeviceFromPool}
+        selectedDeviceSn={selectedDevice?.device_sn}
+      />
     </div>
   )
 }

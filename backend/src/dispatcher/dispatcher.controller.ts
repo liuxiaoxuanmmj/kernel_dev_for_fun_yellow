@@ -16,11 +16,12 @@ import { DispatcherService } from './dispatcher.service';
 import { TestcaseService } from './testcase.service';
 import { TaskStatusService } from './task-status.service';
 import { CustomTaskSenderService } from './custom-task-sender.service';
-import { ForwarderService } from './forwarder.service';
 import { CallbackService } from './callback.service';
 import { DeviceService } from './device.service';
 import { DeviceStatusService } from './device-status.service';
 import { StatisticsService } from './statistics.service';
+import { DevicePoolService } from './device-pool.service';
+import { ExternalServiceClient } from './external-service.client';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
@@ -33,21 +34,20 @@ export class DispatcherController {
     private readonly testcaseService: TestcaseService,
     private readonly taskStatusService: TaskStatusService,
     private readonly customTaskSenderService: CustomTaskSenderService,
-    private readonly forwarderService: ForwarderService,
     private readonly callbackService: CallbackService,
     private readonly deviceService: DeviceService,
     private readonly deviceStatusService: DeviceStatusService,
     private readonly statisticsService: StatisticsService,
+    private readonly devicePoolService: DevicePoolService,
+    private readonly externalServiceClient: ExternalServiceClient,
   ) {}
 
-  // 获取测试用例前缀列表
   @Get('prefixes-list')
   @Get('prefixes-list/')
   async getTestcasePrefixes(@Query('filter') filter?: string) {
     return this.testcaseService.getPrefixes(filter);
   }
 
-  // 获取测试用例列表
   @Get('testcases')
   async getTestcases(
     @Query('skip') skip?: number,
@@ -60,37 +60,31 @@ export class DispatcherController {
     return this.testcaseService.findAll({ skip, take, where });
   }
 
-  // 创建测试用例
   @Post('testcases')
   async createTestcase(@Body() data: CreateTestcaseDto) {
     return this.testcaseService.create(data);
   }
 
-  // 获取指定前缀下的套件列表
   @Get('testcases/suites')
   async getTestcaseSuites(@Query('prefix') prefix: string) {
     return this.testcaseService.getSuitesByPrefix(prefix);
   }
 
-  // 获取指定套件下的测试用例列表
   @Get('testcases/cases')
   async getTestcaseCases(@Query('suite') suite: string) {
     return this.testcaseService.getCasesBySuite(suite);
   }
 
-  // 批量获取选中范围的测试用例
   @Post('testcases/batch-ids')
   async getCasesByScopes(@Body() body: { scopes: { type: string; prefix?: string; suite?: string; caseId?: string }[] }) {
     return this.testcaseService.getCasesByScopes(body.scopes || []);
   }
 
-  // 更新所有测试用例的 prefix 字段（数据迁移用）
   @Post('testcases/update-prefixes')
   async updateAllPrefixes() {
     return this.testcaseService.updateAllPrefixes();
   }
 
-  // 更新测试用例
   @Put('testcases/update/:id')
   async updateTestcase(
     @Param('id') id: number,
@@ -99,56 +93,64 @@ export class DispatcherController {
     return this.testcaseService.update(id, data);
   }
 
-  // 删除测试用例
   @Delete('testcases/delete/:id')
   async deleteTestcase(@Param('id') id: number) {
     return this.testcaseService.delete(id);
   }
 
-  // 删除测试用例（支持前端路径格式）
   @Delete('testcases/:id')
   async deleteTestcaseByPath(@Param('id') id: number) {
     return this.testcaseService.delete(id);
   }
 
-  // 从CIDA同步测试用例
   @Post('cida/sync')
   async syncFromCIDA() {
     return this.testcaseService.syncFromCIDA();
   }
 
-  // 获取任务列表
   @Get('tasks')
   async getTasks(
     @Query('skip') skip?: number,
     @Query('take') take?: number,
     @Query('status') status?: string,
   ) {
+    this.logger.log(`[getTasks] 查询任务列表, skip: ${skip}, take: ${take}, status: ${status}`);
     const where = status ? { status } : {};
-    return this.taskStatusService.getTasks({ skip, take, where });
+    const result = await this.taskStatusService.getTasks({ skip, take, where });
+    this.logger.log(`[getTasks] 查询结果: 共 ${result.total} 条任务`);
+    return result;
   }
 
-  // 创建任务
   @Post('tasks')
   async createTask(@Body() data: any) {
-    return this.taskStatusService.create(data);
+    this.logger.log(`[createTask] 创建任务, data: ${JSON.stringify(data)}`);
+    const result = await this.taskStatusService.create(data);
+    this.logger.log(`[createTask] 任务创建成功, taskId: ${result.id}`);
+    return result;
   }
 
-  // 获取任务详情
   @Get('tasks/:task_id')
   @Get('tasks/:task_id/')
   async getTaskDetail(@Param('task_id') taskId: number) {
-    return this.taskStatusService.findOne(taskId);
+    this.logger.log(`[getTaskDetail] 查询任务详情, taskId: ${taskId}`);
+    const task = await this.taskStatusService.findOne(taskId);
+    if (!task) {
+      this.logger.warn(`[getTaskDetail] 任务不存在, taskId: ${taskId}`);
+    } else {
+      this.logger.log(`[getTaskDetail] 查询成功, taskId: ${taskId}, status: ${task.status}`);
+    }
+    return task;
   }
 
-  // 删除任务
   @Delete('tasks/:task_id')
   @Delete('tasks/:task_id/')
   async deleteTask(@Param('task_id') taskId: number) {
-    return this.taskStatusService.delete(taskId);
+    this.logger.log(`[deleteTask] 删除任务, taskId: ${taskId}`);
+    const result = await this.taskStatusService.delete(taskId);
+    this.logger.log(`[deleteTask] 任务删除成功, taskId: ${taskId}`);
+    return result;
   }
 
-  // 获取任务结果
   @Get('tasks/:task_id/result')
   @Get('tasks/:task_id/result/')
   async getTaskResult(@Param('task_id') taskId: number) {
@@ -172,28 +174,33 @@ export class DispatcherController {
     };
   }
 
-  // 取消任务
   @Post('tasks/:task_id/cancel')
   @Post('tasks/:task_id/cancel/')
   async cancelTask(@Param('task_id') taskId: number) {
-    return this.customTaskSenderService.stopTask(taskId);
+    this.logger.log(`[cancelTask] 收到取消任务请求, taskId: ${taskId}`);
+    const result = await this.customTaskSenderService.stopTask(taskId);
+    this.logger.log(`[cancelTask] 取消任务结果: ${JSON.stringify(result)}`);
+    return result;
   }
 
-  // 暂停任务
   @Post('tasks/:task_id/pause')
   @Post('tasks/:task_id/pause/')
   async pauseTask(@Param('task_id') taskId: number) {
-    return this.customTaskSenderService.pauseTask(taskId);
+    this.logger.log(`[pauseTask] 收到暂停任务请求, taskId: ${taskId}`);
+    const result = await this.customTaskSenderService.pauseTask(taskId);
+    this.logger.log(`[pauseTask] 暂停任务结果: ${JSON.stringify(result)}`);
+    return result;
   }
 
-  // 继续任务
   @Post('tasks/:task_id/resume')
   @Post('tasks/:task_id/resume/')
   async resumeTask(@Param('task_id') taskId: number) {
-    return this.customTaskSenderService.resumeTask(taskId);
+    this.logger.log(`[resumeTask] 收到恢复任务请求, taskId: ${taskId}`);
+    const result = await this.customTaskSenderService.resumeTask(taskId);
+    this.logger.log(`[resumeTask] 恢复任务结果: ${JSON.stringify(result)}`);
+    return result;
   }
 
-  // 获取任务测试用例状态
   @Get('tasks/:task_id/testcases')
   @Get('tasks/:task_id/testcases/')
   async getTaskTestCases(@Param('task_id') taskId: number) {
@@ -202,7 +209,6 @@ export class DispatcherController {
       return { test_cases: [] };
     }
 
-    // 如果有实际的测试用例执行状态，则使用实际状态
     if (task.result && task.result.testCaseStatuses && task.result.testCaseStatuses.length > 0) {
       this.logger.log(`Using actual test case statuses from result for task ${taskId}`);
       const testCases = task.result.testCaseStatuses.map((tc: any) => ({
@@ -213,7 +219,6 @@ export class DispatcherController {
       return { test_cases: testCases };
     }
 
-    // 否则使用默认的模拟逻辑
     this.logger.log(`Using default test case statuses for task ${taskId}`);
     const testCases = (task.test_cases || []).map((testCase, index) => ({
       name: testCase,
@@ -242,7 +247,6 @@ export class DispatcherController {
     return { test_cases: testCases };
   }
 
-  // 获取任务状态
   @Get('tasks/:task_id/status')
   @Get('tasks/:task_id/status/')
   async getTaskStatus(@Param('task_id') taskId: number) {
@@ -250,7 +254,6 @@ export class DispatcherController {
     return { status: task?.status || 'not_found' };
   }
 
-  // 运行任务（简化接口）
   @Post('run/task')
   @Post('run/task/')
   async runTask(@Body() taskData: any) {
@@ -290,9 +293,11 @@ export class DispatcherController {
       }
       
       const processedTaskData = {
+        id: taskData.id || taskData.task_id || 0,
         deviceId: taskData.deviceId || taskData.device_id,
         deviceSn: taskData.deviceSn || taskData.device_sn,
         deviceIp: taskData.deviceIp || taskData.device_ip,
+        deviceModel: taskData.deviceModel || taskData.device_model,
         testCases: testCases,
         testType: testType,
         isRemote: taskData.isRemote || taskData.is_remote,
@@ -302,6 +307,7 @@ export class DispatcherController {
         getDeviceId: () => taskData.deviceId || taskData.device_id || '',
         getDeviceSn: () => taskData.deviceSn || taskData.device_sn || '',
         getDeviceIp: () => taskData.deviceIp || taskData.device_ip || '',
+        getDeviceModel: () => taskData.deviceModel || taskData.device_model || '',
         getTestCases: () => testCases || [],
         getTestType: () => testType || '',
         getIsRemote: () => taskData.isRemote || taskData.is_remote || false,
@@ -321,258 +327,148 @@ export class DispatcherController {
     }
   }
 
-  // 注册forwarder
   @Post('forwarder/register')
   @Post('forwarder/register/')
   async registerForwarder(@Body() body: any) {
-    // 处理嵌套在data字段中的转发器数据
     const forwarderData = body.data || body;
-    return this.forwarderService.register(forwarderData);
+    this.logger.log(`[registerForwarder] 注册转发器, forwarder_id: ${forwarderData.forwarder_id || forwarderData.client_id}`);
+    this.logger.log(`[registerForwarder] 转发器数据: ${JSON.stringify(forwarderData)}`);
+    
+    try {
+      const result = await this.externalServiceClient.forwardToDeviceService('POST', '/master/client/register', forwarderData);
+      this.logger.log(`[registerForwarder] 转发器注册成功`);
+      return result;
+    } catch (error) {
+      this.logger.error(`[registerForwarder] 转发器注册失败: ${error.message}`);
+      throw error;
+    }
   }
 
-  // 注销forwarder
   @Delete('forwarder/register')
   @Delete('forwarder/register/')
   async unregisterForwarder(@Body() data: { forwarder_id: string }) {
-    return this.forwarderService.unregister(data.forwarder_id);
+    this.logger.log(`[unregisterForwarder] 注销转发器, forwarder_id: ${data.forwarder_id}`);
+    
+    try {
+      const result = await this.externalServiceClient.forwardToDeviceService('DELETE', `/master/client/${data.forwarder_id}`);
+      this.logger.log(`[unregisterForwarder] 转发器注销成功, forwarder_id: ${data.forwarder_id}`);
+      return result;
+    } catch (error) {
+      this.logger.error(`[unregisterForwarder] 转发器注销失败: ${error.message}`);
+      throw error;
+    }
   }
 
-  // forwarder心跳
   @Post('forwarder/heartbeat')
   @Post('forwarder/heartbeat/')
   async forwarderHeartbeat(@Body() body: any) {
-    // 处理嵌套在data字段中的心跳数据
     const heartbeatData = body.data || body;
-    return this.forwarderService.heartbeat(heartbeatData.forwarderId || heartbeatData.forwarder_id);
+    this.logger.debug(`[forwarderHeartbeat] 转发器心跳, forwarder_id: ${heartbeatData.forwarder_id || heartbeatData.client_id}`);
+    
+    try {
+      const result = await this.externalServiceClient.forwardToDeviceService('POST', '/master/client/heartbeat', heartbeatData);
+      return result;
+    } catch (error) {
+      this.logger.error(`[forwarderHeartbeat] 心跳处理失败: ${error.message}`);
+      throw error;
+    }
   }
 
-  // 刷新设备列表
   @Put('forwarder/:forwarder_id/devices')
   async refreshDevices(
     @Param('forwarder_id') forwarderId: string,
     @Body() data: { devices: any[] },
   ) {
-    return this.forwarderService.refreshDevices(forwarderId, data.devices);
+    return this.externalServiceClient.forwardToDeviceService('PUT', `/master/client/${forwarderId}/devices`, data);
   }
 
-  // 更新设备状态
   @Put('forwarder/:forwarder_id/devices/:device_id/status')
   async updateDeviceStatus(
     @Param('forwarder_id') forwarderId: string,
     @Param('device_id') deviceId: string,
     @Body() data: { status: string, error_message?: string },
   ) {
-    return this.forwarderService.updateDeviceStatus(
-      forwarderId,
-      deviceId,
-      data.status,
-      data.error_message || '',
-    );
+    return this.externalServiceClient.forwardToDeviceService('PUT', `/master/client/${forwarderId}/devices/${deviceId}/status`, data);
   }
 
-  // 执行设备健康检查
-  @Post('forwarder/:forwarder_id/devices/:device_id/health')
-  async checkDeviceHealth(
-    @Param('forwarder_id') forwarderId: string,
-    @Param('device_id') deviceId: string,
-  ) {
-    return this.forwarderService.checkDeviceHealth(forwarderId, deviceId);
-  }
-
-  // 执行 Forwarder 健康检查
-  @Post('forwarder/:forwarder_id/health')
-  async checkForwarderHealth(
-    @Param('forwarder_id') forwarderId: string,
-  ) {
-    return this.forwarderService.checkForwarderHealth(forwarderId);
-  }
-
-  // 获取 Forwarder 健康状态报告
-  @Get('forwarder/:forwarder_id/health')
-  async getForwarderHealthReport(
-    @Param('forwarder_id') forwarderId: string,
-  ) {
-    return this.forwarderService.getForwarderHealthReport(forwarderId);
-  }
-
-  // 执行所有 Forwarder 的健康检查
-  @Post('forwarder/health/all')
-  async checkAllForwardersHealth() {
-    return this.forwarderService.checkAllForwardersHealth();
-  }
-
-  // 更新 Forwarder 状态
-  @Put('forwarder/:forwarder_id/status')
-  async updateForwarderStatus(
-    @Param('forwarder_id') forwarderId: string,
-    @Body() data: { status: string },
-  ) {
-    return this.forwarderService.updateStatus(forwarderId, data.status);
-  }
-
-  // 记录 Forwarder 性能指标
-  @Post('forwarder/:forwarder_id/performance')
-  async recordPerformanceMetrics(
-    @Param('forwarder_id') forwarderId: string,
-    @Body() metrics: any,
-  ) {
-    return this.forwarderService.recordPerformanceMetrics(forwarderId, metrics);
-  }
-
-  // 获取 Forwarder 性能统计
-  @Get('forwarder/:forwarder_id/performance')
-  async getPerformanceStats(
-    @Param('forwarder_id') forwarderId: string,
-    @Query('period') period: string = 'hour',
-  ) {
-    return this.forwarderService.getPerformanceStats(forwarderId, period);
-  }
-
-  // 检查性能告警
-  @Get('forwarder/:forwarder_id/performance/alerts')
-  async checkPerformanceAlerts(
-    @Param('forwarder_id') forwarderId: string,
-  ) {
-    return this.forwarderService.checkPerformanceAlerts(forwarderId);
-  }
-
-  // 获取所有 Forwarder 的性能统计
-  @Get('forwarder/performance/all')
-  async getAllPerformanceStats(
-    @Query('period') period: string = 'hour',
-  ) {
-    return this.forwarderService.getAllPerformanceStats(period);
-  }
-
-  // 获取 Forwarder 配置
-  @Get('forwarder/:forwarder_id/config')
-  async getForwarderConfig(
-    @Param('forwarder_id') forwarderId: string,
-  ) {
-    return this.forwarderService.getForwarderConfig(forwarderId);
-  }
-
-  // 更新 Forwarder 配置
-  @Put('forwarder/:forwarder_id/config')
-  async updateForwarderConfig(
-    @Param('forwarder_id') forwarderId: string,
-    @Body() config: any,
-  ) {
-    return this.forwarderService.updateForwarderConfig(forwarderId, config);
-  }
-
-  // 获取配置历史
-  @Get('forwarder/:forwarder_id/config/history')
-  async getConfigHistory(
-    @Param('forwarder_id') forwarderId: string,
-  ) {
-    return this.forwarderService.getConfigHistory(forwarderId);
-  }
-
-  // 回滚配置到指定版本
-  @Post('forwarder/:forwarder_id/config/rollback')
-  async rollbackConfig(
-    @Param('forwarder_id') forwarderId: string,
-    @Body() data: { version: number },
-  ) {
-    return this.forwarderService.rollbackConfig(forwarderId, data.version);
-  }
-
-  // 记录 Forwarder 日志
-  @Post('forwarder/:forwarder_id/logs')
-  async recordForwarderLog(
-    @Param('forwarder_id') forwarderId: string,
-    @Body() log: any,
-  ) {
-    return this.forwarderService.recordForwarderLog(forwarderId, log);
-  }
-
-  // 查询 Forwarder 日志
-  @Get('forwarder/:forwarder_id/logs')
-  async getForwarderLogs(
-    @Param('forwarder_id') forwarderId: string,
-    @Query('limit') limit: number = 50,
-    @Query('offset') offset: number = 0,
-    @Query('level') level?: string,
-    @Query('start_time') startTime?: string,
-    @Query('end_time') endTime?: string,
-  ) {
-    return this.forwarderService.getForwarderLogs(forwarderId, {
-      limit,
-      offset,
-      level,
-      start_time: startTime,
-      end_time: endTime,
-    });
-  }
-
-  // 清理 Forwarder 日志
-  @Post('forwarder/:forwarder_id/logs/cleanup')
-  async cleanupForwarderLogs(
-    @Param('forwarder_id') forwarderId: string,
-    @Body() data: { days: number } = { days: 7 },
-  ) {
-    return this.forwarderService.cleanupForwarderLogs(forwarderId, data.days);
-  }
-
-  // 获取 Forwarder 日志统计
-  @Get('forwarder/:forwarder_id/logs/stats')
-  async getLogStats(
-    @Param('forwarder_id') forwarderId: string,
-    @Query('period') period: string = 'day',
-  ) {
-    return this.forwarderService.getLogStats(forwarderId, period);
-  }
-
-  // 获取所有在线forwarder
   @Get('forwarder')
   async getForwarders() {
-    const forwarders = await this.forwarderService.getOnlineForwarders();
-    return {
-      forwarders,
-      total: forwarders.length,
-      online: forwarders.filter((f) => f.status === 'online').length,
-    };
+    return this.externalServiceClient.forwardToDeviceService('GET', '/master/clients');
   }
 
-  // 获取forwarder详情
   @Get('forwarder/:forwarder_id')
   async getForwarder(@Param('forwarder_id') forwarderId: string) {
-    return this.forwarderService.getForwarder(forwarderId);
+    return this.externalServiceClient.forwardToDeviceService('GET', `/master/client/${forwarderId}`);
   }
 
-
-
-  // 选择forwarder执行任务
-  @Post('forwarder/select')
-  async selectForwarder(@Body() criteria: any) {
-    return this.forwarderService.selectForwarder(criteria);
+  @Get('device-pool')
+  async getDevicePool() {
+    this.logger.log(`[getDevicePool] 获取设备池信息`);
+    
+    try {
+      const result = await this.externalServiceClient.getDevicePoolFromMaster();
+      this.logger.log(`[getDevicePool] 设备池查询成功, 总设备数: ${result.total_devices}, 可用设备数: ${result.total_available}`);
+      return result;
+    } catch (error) {
+      this.logger.error(`[getDevicePool] 获取设备池失败: ${error.message}`);
+      throw error;
+    }
   }
 
-  // 获取forwarder统计
-  @Get('forwarder/stats')
-  async getForwarderStats() {
-    return this.forwarderService.getDeviceStats();
+  @Get('device-pool/:model')
+  async getDevicePoolByModel(@Param('model') model: string) {
+    this.logger.log(`[getDevicePoolByModel] 获取指定型号设备池, model: ${model}`);
+    
+    try {
+      const result = await this.externalServiceClient.forwardToDeviceService('GET', `/master/device-pool/${encodeURIComponent(model)}`);
+      this.logger.log(`[getDevicePoolByModel] 查询成功, model: ${model}`);
+      return result;
+    } catch (error) {
+      this.logger.error(`[getDevicePoolByModel] 查询失败, model: ${model}, error: ${error.message}`);
+      throw error;
+    }
   }
 
-  // 接收任务结果回调
+  @Get('device-pool/:model/devices')
+  async getDevicesByModel(
+    @Param('model') model: string,
+    @Query('status') status?: string,
+    @Query('skip') skip?: number,
+    @Query('take') take?: number,
+  ) {
+    const params = new URLSearchParams();
+    if (status) params.append('status', status);
+    if (skip !== undefined) params.append('skip', String(skip));
+    if (take !== undefined) params.append('take', String(take));
+    const queryString = params.toString();
+    const path = `/master/device-pool/${encodeURIComponent(model)}/devices${queryString ? '?' + queryString : ''}`;
+    return this.externalServiceClient.forwardToDeviceService('GET', path);
+  }
+
   @Post('callback/result')
   async receiveTaskResult(@Body() data: TaskCallbackDto) {
-    return this.callbackService.handleTaskCallback(data.taskId, data);
+    this.logger.log(`[receiveTaskResult] 收到任务结果回调`);
+    this.logger.log(`[receiveTaskResult] taskId: ${data.taskId}`);
+    this.logger.log(`[receiveTaskResult] status: ${data.status}`);
+    this.logger.log(`[receiveTaskResult] progress: ${data.progress}`);
+    this.logger.log(`[receiveTaskResult] message: ${data.message}`);
+    this.logger.log(`[receiveTaskResult] 完整数据: ${JSON.stringify(data)}`);
+    
+    const result = await this.callbackService.handleTaskCallback(data.taskId, data);
+    
+    this.logger.log(`[receiveTaskResult] 回调处理结果: ${JSON.stringify(result)}`);
+    return result;
   }
 
-  // 回调健康检查
   @Get('callback/health')
   async callbackHealthCheck() {
     return { status: 'ok', message: 'Callback service is healthy' };
   }
 
-  // 检测本机hdc设备
   @Post('devices/local')
   async detectLocalHdcDevices(@Req() req: Request) {
     this.logger.log('开始检测本地HDC设备...');
 
-    // 从请求头中获取客户端IP
     const getClientIP = (request: Request): string => {
       return request.headers['x-forwarded-for'] as string ||
              request.headers['x-real-ip'] as string ||
@@ -584,14 +480,12 @@ export class DispatcherController {
     this.logger.log(`获取到客户端IP: ${clientIP}`);
 
     try {
-      // 执行hdc命令获取设备列表
       this.logger.log(`执行hdc命令获取设备列表: hdc -s ${clientIP}:8710 list targets`);
       const output = execSync(`hdc -s ${clientIP}:8710 list targets`, {
         encoding: 'utf8',
       });
       this.logger.debug(`hdc命令输出: ${output}`);
 
-      // 解析输出获取设备信息
       const devices: Array<{
         device_id: string;
         device_name: string;
@@ -605,22 +499,17 @@ export class DispatcherController {
 
       for (const line of lines) {
         const trimmedLine = line.trim();
-        // 过滤空行和 [empty] 输出（[empty] 表示没有设备连接）
-        // 使用 includes 匹配，防止前后有空格或其他不可见字符
         if (trimmedLine && !trimmedLine.toLowerCase().includes('[empty]')) {
           const sn = trimmedLine;
           this.logger.log(`发现设备SN: ${sn}`);
           
-          // 生成device_id
           const deviceId = `device_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
           this.logger.log(`生成设备ID: ${deviceId}`);
           
-          // 使用SN作为device_name
           const deviceName = sn;
           let deviceModel = 'Unknown';
 
           try {
-            // 获取设备型号
             this.logger.debug(`获取设备 ${sn} 型号...`);
             const modelOutput = execSync(`hdc -s ${clientIP}:8710 -t ${sn} shell param get const.product.model`, {
               encoding: 'utf8',
@@ -658,10 +547,8 @@ export class DispatcherController {
     }
   }
 
-  // 获取设备运行状态
   @Get('devices/:device_id/status')
   async getDeviceStatus(@Param('device_id') deviceId: string) {
-    // 获取设备信息
     const device = await this.deviceService.getDeviceById(deviceId);
 
     if (!device) {
@@ -671,7 +558,6 @@ export class DispatcherController {
       };
     }
 
-    // 获取设备状态
     const status = await this.deviceStatusService.getDeviceStatus(
       device.ip_address,
       device.device_sn,
@@ -686,62 +572,51 @@ export class DispatcherController {
     };
   }
 
-  // 发起压测任务
   @Post('run/stress')
   async runStressTask(@Body() taskData: any) {
-    // 设置测试类型为压测
     taskData.testType = 'HULK';
-    // 调用自定义任务提交方法
     return this.customTaskSenderService.submitCustomTask(taskData);
   }
 
-  // 停止压测任务
   @Post('stress/:task_id/stop')
   async stopStressTask(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.stopStressTask(taskId);
   }
 
-  // 获取压测日志
   @Get('stress/:task_id/log')
   async getStressLog(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.getStressLog(taskId);
   }
 
-  // 获取压测状态
   @Get('stress/:task_id/status')
   async getStressStatus(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.getStressStatus(taskId);
   }
 
-  // 获取任务日志
   @Get('tasks/:task_id/log')
   @Get('tasks/:task_id/log/')
   async getTaskLog(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.getTaskLog(taskId);
   }
 
-  // 轮询任务日志
   @Get('tasks/:task_id/log/poll')
   @Get('tasks/:task_id/log/poll/')
   async pollTaskLog(@Param('task_id') taskId: number, @Query('timeout') timeout?: number) {
     return this.customTaskSenderService.pollTaskLog(taskId, timeout);
   }
 
-  // 更新任务进度
   @Put('tasks/:task_id/progress')
   @Put('tasks/:task_id/progress/')
   async updateTaskProgress(@Param('task_id') taskId: number, @Body() data: { progress: number, currentTest: string }) {
     return this.customTaskSenderService.updateTaskProgress(taskId, data.progress, data.currentTest);
   }
 
-  // 处理 CIDA 测试的日志分析和状态更新
   @Post('tasks/:task_id/cida/log/process')
   @Post('tasks/:task_id/cida/log/process/')
   async processCidaLog(@Param('task_id') taskId: number) {
     return this.customTaskSenderService.processCidaLog(taskId);
   }
 
-  // 获取数据一致性测试统计信息
   @Get('tasks/:task_id/statistics')
   @Get('tasks/:task_id/statistics/')
   async getConsistStatistics(@Param('task_id') taskId: number) {
@@ -759,7 +634,6 @@ export class DispatcherController {
     };
   }
 
-  // 清除数据一致性统计缓存
   @Delete('tasks/:task_id/statistics/cache')
   @Delete('tasks/:task_id/statistics/cache/')
   async clearStatisticsCache(@Param('id') id: number) {

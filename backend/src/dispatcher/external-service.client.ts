@@ -1,0 +1,337 @@
+import { Injectable, Logger } from '@nestjs/common';
+import axios, { AxiosInstance } from 'axios';
+
+export interface ServiceConfig {
+  deviceServiceUrl?: string;
+  taskServiceUrl?: string;
+}
+
+export interface TaskSubmitRequest {
+  task_id: string;
+  callback_url: string;
+  device_selection: {
+    mode: 'specific' | 'pool';
+    device_ids?: number[];
+    device_model?: string;
+  };
+  test_type: string;
+  test_cases: string[];
+  flash_options?: any;
+  run_duration?: number;
+}
+
+export interface DeviceSelectRequest {
+  device_model?: string;
+  device_id?: string;
+}
+
+export interface DeviceSelectResponse {
+  success: boolean;
+  device?: {
+    device_id: string;
+    device_sn: string;
+    device_model: string;
+    status: string;
+  };
+  message?: string;
+}
+
+export interface DevicePoolInfo {
+  device_model: string;
+  total_count: number;
+  available_count: number;
+  busy_count: number;
+  offline_count: number;
+  error_count: number;
+}
+
+export interface DevicePoolResponse {
+  device_pools: DevicePoolInfo[];
+  total_devices: number;
+  total_available: number;
+}
+
+export interface DevicePoolRawData {
+  [deviceModel: string]: string[];
+}
+
+@Injectable()
+export class ExternalServiceClient {
+  private readonly logger = new Logger(ExternalServiceClient.name);
+  private deviceServiceClient: AxiosInstance | null = null;
+  private taskServiceClient: AxiosInstance | null = null;
+
+  constructor() {
+    const deviceServiceUrl = process.env.DEVICE_SERVICE_URL;
+    const taskServiceUrl = process.env.TASK_SERVICE_URL;
+
+    if (deviceServiceUrl) {
+      this.deviceServiceClient = axios.create({
+        baseURL: deviceServiceUrl,
+        timeout: 30000,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      this.logger.log(`Device service client initialized: ${deviceServiceUrl}`);
+    } else {
+      this.logger.warn('DEVICE_SERVICE_URL is not configured');
+    }
+
+    if (taskServiceUrl) {
+      this.taskServiceClient = axios.create({
+        baseURL: taskServiceUrl,
+        timeout: 30000,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      this.logger.log(`Task service client initialized: ${taskServiceUrl}`);
+    } else {
+      this.logger.warn('TASK_SERVICE_URL is not configured');
+    }
+  }
+
+  isDeviceServiceAvailable(): boolean {
+    return this.deviceServiceClient !== null;
+  }
+
+  isTaskServiceAvailable(): boolean {
+    return this.taskServiceClient !== null;
+  }
+
+  getDeviceClient(): AxiosInstance | null {
+    return this.deviceServiceClient;
+  }
+
+  getTaskClient(): AxiosInstance | null {
+    return this.taskServiceClient;
+  }
+
+  async healthCheck(): Promise<{ device: boolean; task: boolean }> {
+    const result = { device: false, task: false };
+
+    if (this.deviceServiceClient) {
+      try {
+        await this.deviceServiceClient.get('/health');
+        result.device = true;
+      } catch (error) {
+        this.logger.warn('Device service health check failed');
+      }
+    }
+
+    if (this.taskServiceClient) {
+      try {
+        await this.taskServiceClient.get('/health');
+        result.task = true;
+      } catch (error) {
+        this.logger.warn('Task service health check failed');
+      }
+    }
+
+    return result;
+  }
+
+  async forwardToDeviceService(method: string, path: string, data?: any): Promise<any> {
+    this.logger.log(`[forwardToDeviceService] 转发请求到Device Service`);
+    this.logger.log(`[forwardToDeviceService] method: ${method}, path: ${path}`);
+    this.logger.log(`[forwardToDeviceService] data: ${JSON.stringify(data)}`);
+
+    if (!this.deviceServiceClient) {
+      this.logger.error(`[forwardToDeviceService] Device service未配置, 请设置DEVICE_SERVICE_URL环境变量`);
+      throw new Error('Device service is not configured. Please set DEVICE_SERVICE_URL environment variable.');
+    }
+
+    try {
+      this.logger.log(`[forwardToDeviceService] 发送请求...`);
+      const response = await this.deviceServiceClient.request({
+        method,
+        url: path,
+        data,
+      });
+      this.logger.log(`[forwardToDeviceService] 请求成功, path: ${path}`);
+      this.logger.log(`[forwardToDeviceService] 响应数据: ${JSON.stringify(response.data)}`);
+      return response.data;
+    } catch (error) {
+      this.logger.error(`[forwardToDeviceService] 请求失败, method: ${method}, path: ${path}`);
+      this.logger.error(`[forwardToDeviceService] 错误信息: ${error.message}`);
+      if (error.response) {
+        this.logger.error(`[forwardToDeviceService] 响应状态: ${error.response.status}`);
+        this.logger.error(`[forwardToDeviceService] 响应数据: ${JSON.stringify(error.response.data)}`);
+      }
+      throw error;
+    }
+  }
+
+  async forwardToTaskService(method: string, path: string, data?: any): Promise<any> {
+    this.logger.log(`[forwardToTaskService] 转发请求到Task Service`);
+    this.logger.log(`[forwardToTaskService] method: ${method}, path: ${path}`);
+    this.logger.log(`[forwardToTaskService] data: ${JSON.stringify(data)}`);
+
+    if (!this.taskServiceClient) {
+      this.logger.error(`[forwardToTaskService] Task service未配置, 请设置TASK_SERVICE_URL环境变量`);
+      throw new Error('Task service is not configured. Please set TASK_SERVICE_URL environment variable.');
+    }
+
+    try {
+      this.logger.log(`[forwardToTaskService] 发送请求...`);
+      const response = await this.taskServiceClient.request({
+        method,
+        url: path,
+        data,
+      });
+      this.logger.log(`[forwardToTaskService] 请求成功, path: ${path}`);
+      this.logger.log(`[forwardToTaskService] 响应数据: ${JSON.stringify(response.data)}`);
+      return response.data;
+    } catch (error) {
+      this.logger.error(`[forwardToTaskService] 请求失败, method: ${method}, path: ${path}`);
+      this.logger.error(`[forwardToTaskService] 错误信息: ${error.message}`);
+      if (error.response) {
+        this.logger.error(`[forwardToTaskService] 响应状态: ${error.response.status}`);
+        this.logger.error(`[forwardToTaskService] 响应数据: ${JSON.stringify(error.response.data)}`);
+      }
+      throw error;
+    }
+  }
+
+  async submitTaskToMaster(taskData: TaskSubmitRequest): Promise<any> {
+    this.logger.log(`[submitTaskToMaster] ========== 提交任务到Master ==========`);
+    this.logger.log(`[submitTaskToMaster] task_id: ${taskData.task_id}`);
+    this.logger.log(`[submitTaskToMaster] test_type: ${taskData.test_type}`);
+    this.logger.log(`[submitTaskToMaster] callback_url: ${taskData.callback_url}`);
+    this.logger.log(`[submitTaskToMaster] device_selection: ${JSON.stringify(taskData.device_selection)}`);
+    this.logger.log(`[submitTaskToMaster] test_cases count: ${taskData.test_cases?.length || 0}`);
+    this.logger.log(`[submitTaskToMaster] test_cases: ${JSON.stringify(taskData.test_cases)}`);
+    this.logger.log(`[submitTaskToMaster] flash_options: ${JSON.stringify(taskData.flash_options)}`);
+    this.logger.log(`[submitTaskToMaster] run_duration: ${taskData.run_duration}`);
+
+    if (!this.taskServiceClient) {
+      this.logger.error(`[submitTaskToMaster] Task service未配置, 请设置TASK_SERVICE_URL环境变量`);
+      throw new Error('Task service is not configured. Please set TASK_SERVICE_URL environment variable.');
+    }
+
+    try {
+      this.logger.log(`[submitTaskToMaster] 发送POST请求到 /master/task/submit`);
+      const response = await this.taskServiceClient.post('/master/task/submit', taskData);
+      this.logger.log(`[submitTaskToMaster] 任务提交成功, task_id: ${taskData.task_id}`);
+      this.logger.log(`[submitTaskToMaster] 响应数据: ${JSON.stringify(response.data)}`);
+      return response.data;
+    } catch (error) {
+      this.logger.error(`[submitTaskToMaster] 任务提交失败, task_id: ${taskData.task_id}`);
+      this.logger.error(`[submitTaskToMaster] 错误信息: ${error.message}`);
+      if (error.response) {
+        this.logger.error(`[submitTaskToMaster] 响应状态: ${error.response.status}`);
+        this.logger.error(`[submitTaskToMaster] 响应数据: ${JSON.stringify(error.response.data)}`);
+      }
+      throw error;
+    }
+  }
+
+  async selectDeviceFromMaster(request: DeviceSelectRequest): Promise<DeviceSelectResponse> {
+    if (!this.deviceServiceClient) {
+      throw new Error('Device service is not configured. Please set DEVICE_SERVICE_URL environment variable.');
+    }
+
+    try {
+      this.logger.log(`Selecting device from master: ${JSON.stringify(request)}`);
+      const response = await this.deviceServiceClient.post('/master/device/select', request);
+      this.logger.log(`Device selected from master: ${JSON.stringify(response.data)}`);
+      return response.data;
+    } catch (error) {
+      this.logger.error('Failed to select device from master', error);
+      throw error;
+    }
+  }
+
+  async getDevicePoolFromMaster(): Promise<DevicePoolResponse> {
+    if (!this.deviceServiceClient) {
+      throw new Error('Device service is not configured. Please set DEVICE_SERVICE_URL environment variable.');
+    }
+
+    try {
+      this.logger.log('Fetching device pool from master...');
+      const response = await this.deviceServiceClient.get('/master/device-pool');
+      const rawData = response.data;
+
+      this.logger.log(`Raw device pool response: ${JSON.stringify(rawData)}`);
+
+      if (!rawData || !rawData.pools) {
+        this.logger.warn('No pools data found in response');
+        return { device_pools: [], total_devices: 0, total_available: 0 };
+      }
+
+      const excludeKeys = ['hdc_device', 'fastboot_device'];
+      const devicePools: DevicePoolInfo[] = [];
+      let totalDevices = 0;
+      let totalAvailable = 0;
+
+      for (const [key, devices] of Object.entries(rawData.pools)) {
+        if (!excludeKeys.includes(key) && Array.isArray(devices)) {
+          const deviceCount = devices.length;
+          totalDevices += deviceCount;
+          totalAvailable += deviceCount;
+
+          devicePools.push({
+            device_model: key,
+            total_count: deviceCount,
+            available_count: deviceCount,
+            busy_count: 0,
+            offline_count: 0,
+            error_count: 0,
+          });
+
+          this.logger.log(`Device model '${key}': ${deviceCount} devices`);
+        } else if (excludeKeys.includes(key)) {
+          this.logger.debug(`Excluded connection type '${key}' from result`);
+        }
+      }
+
+      const result: DevicePoolResponse = {
+        device_pools: devicePools,
+        total_devices: totalDevices,
+        total_available: totalAvailable,
+      };
+
+      this.logger.log(`Filtered device pool result: ${JSON.stringify(result)}`);
+      return result;
+    } catch (error) {
+      this.logger.error('Failed to get device pool from master', error);
+      throw error;
+    }
+  }
+
+  async updateDeviceStatus(deviceSn: string, status: string, taskId?: string): Promise<any> {
+    if (!this.deviceServiceClient) {
+      throw new Error('Device service is not configured. Please set DEVICE_SERVICE_URL environment variable.');
+    }
+
+    try {
+      const response = await this.deviceServiceClient.post('/master/device/status', {
+        device_sn: deviceSn,
+        status,
+        task_id: taskId,
+      });
+      return response.data;
+    } catch (error) {
+      this.logger.error(`Failed to update device status: ${deviceSn}`, error);
+      throw error;
+    }
+  }
+
+  async registerClientToMaster(clientData: {
+    client_id: string;
+    ip: string;
+    port: number;
+    devices: any[];
+  }): Promise<any> {
+    if (!this.deviceServiceClient) {
+      throw new Error('Device service is not configured. Please set DEVICE_SERVICE_URL environment variable.');
+    }
+
+    try {
+      this.logger.log(`Registering client to master: ${clientData.client_id}`);
+      const response = await this.deviceServiceClient.post('/master/client/register', clientData);
+      this.logger.log(`Client registered to master: ${clientData.client_id}`);
+      return response.data;
+    } catch (error) {
+      this.logger.error(`Failed to register client to master: ${clientData.client_id}`, error);
+      throw error;
+    }
+  }
+}
