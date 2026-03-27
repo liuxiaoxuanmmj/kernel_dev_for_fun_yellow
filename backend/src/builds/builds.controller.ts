@@ -21,14 +21,22 @@ export class BuildsController {
   create(
     @Body()
     createBuildDto: {
-      mrRecordId: string;
+      mrRecordIds?: string[];
+      mrRecordId?: string;
       buildType: string;
       createdBy: string;
     },
   ) {
+    const mrRecordIds = createBuildDto.mrRecordIds
+      ? createBuildDto.mrRecordIds.map((id) => BigInt(id))
+      : createBuildDto.mrRecordId
+        ? [BigInt(createBuildDto.mrRecordId)]
+        : [];
+    
     return this.buildsService.create({
-      ...createBuildDto,
-      mrRecordId: BigInt(createBuildDto.mrRecordId),
+      mrRecordIds,
+      buildType: createBuildDto.buildType,
+      createdBy: createBuildDto.createdBy,
     });
   }
 
@@ -38,12 +46,16 @@ export class BuildsController {
     @Query('buildType') buildType?: string,
     @Query('status') status?: string,
     @Query('createdBy') createdBy?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ) {
     return this.buildsService.findAll({
       mrRecordId: mrRecordId ? BigInt(mrRecordId) : undefined,
       buildType,
       status,
       createdBy,
+      page: page ? parseInt(page, 10) : 1,
+      pageSize: pageSize ? parseInt(pageSize, 10) : 10,
     });
   }
 
@@ -98,6 +110,28 @@ export class BuildsController {
   @Put(':id/fail')
   failBuild(@Param('id') id: string, @Body() body: { buildUrl?: string }) {
     return this.buildsService.failBuild(BigInt(id), body.buildUrl);
+  }
+
+  @Post(':buildTaskId/mrs/:mrRecordId')
+  addMRToBuild(
+    @Param('buildTaskId') buildTaskId: string,
+    @Param('mrRecordId') mrRecordId: string,
+  ) {
+    return this.buildsService.addMRToBuild(
+      BigInt(buildTaskId),
+      BigInt(mrRecordId),
+    );
+  }
+
+  @Delete(':buildTaskId/mrs/:mrRecordId')
+  removeMRFromBuild(
+    @Param('buildTaskId') buildTaskId: string,
+    @Param('mrRecordId') mrRecordId: string,
+  ) {
+    return this.buildsService.removeMRFromBuild(
+      BigInt(buildTaskId),
+      BigInt(mrRecordId),
+    );
   }
 
   @Delete(':id')

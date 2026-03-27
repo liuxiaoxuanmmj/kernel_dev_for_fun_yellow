@@ -1,9 +1,23 @@
 import api from './api'
 import type { Build, ApiResponse } from '../types'
 
+export interface BuildListResponse {
+  data: Build[]
+  total: number
+  page: number
+  pageSize: number
+}
+
 export const buildsService = {
-  async getAll() {
-    const response = await api.get<Build[]>('/builds')
+  async getAll(params?: {
+    mrRecordId?: string
+    buildType?: string
+    status?: string
+    createdBy?: string
+    page?: number
+    pageSize?: number
+  }): Promise<BuildListResponse> {
+    const response = await api.get<BuildListResponse>('/builds', { params })
     return response.data
   },
 
@@ -13,15 +27,36 @@ export const buildsService = {
   },
 
   async create(data: {
-    mrRecordId: string
+    mrRecordIds?: string[]
+    mrRecordId?: string
     buildType: string
+    createdBy: string
   }) {
     const response = await api.post<Build>('/builds', data)
     return response.data
   },
 
+  async update(id: string, data: {
+    buildType?: string
+    status?: string
+    buildUrl?: string
+  }) {
+    const response = await api.put<Build>(`/builds/${id}`, data)
+    return response.data
+  },
+
   async delete(id: string) {
     const response = await api.delete<ApiResponse<Build>>(`/builds/${id}`)
+    return response.data
+  },
+
+  async addMRToBuild(buildTaskId: string, mrRecordId: string) {
+    const response = await api.post<Build>(`/builds/${buildTaskId}/mrs/${mrRecordId}`)
+    return response.data
+  },
+
+  async removeMRFromBuild(buildTaskId: string, mrRecordId: string) {
+    const response = await api.delete<Build>(`/builds/${buildTaskId}/mrs/${mrRecordId}`)
     return response.data
   },
 }

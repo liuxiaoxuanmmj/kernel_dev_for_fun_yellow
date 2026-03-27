@@ -528,7 +528,15 @@ export class MRService {
         User: true,
         Project: true,
         ReviewRecord: true,
-        BuildTask: true,
+        buildTasks: {
+          include: {
+            BuildTask: {
+              include: {
+                User: true,
+              },
+            },
+          },
+        },
         TestResult: true,
         ApprovalRecord: true,
       },
@@ -562,9 +570,13 @@ export class MRService {
             },
           },
         },
-        BuildTask: {
+        buildTasks: {
           include: {
-            User: true,
+            BuildTask: {
+              include: {
+                User: true,
+              },
+            },
           },
         },
         TestResult: {

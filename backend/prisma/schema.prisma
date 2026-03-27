@@ -58,21 +58,39 @@ model AuditLog {
   @@index([userId])     // 按用户ID索引，用于快速查询特定用户的操作日志
 }
 
+// 构建任务-MR记录关联表 - 记录构建任务与MR的多对多关系
+model BuildTaskMRRecord {
+  id          BigInt   @id @default(autoincrement()) // 关联记录ID，自增主键
+  buildTaskId BigInt   // 构建任务ID
+  mrRecordId  BigInt   // MR记录ID
+
+  // 关联关系
+  BuildTask   BuildTask @relation(fields: [buildTaskId], references: [id], onDelete: Cascade)
+  MRRecord    MRRecord  @relation(fields: [mrRecordId], references: [id], onDelete: Cascade)
+
+  // 约束：同一构建任务中，同一MR只能关联一次
+  @@unique([buildTaskId, mrRecordId])
+
+  // 索引定义
+  @@index([buildTaskId]) // 按构建任务ID索引
+  @@index([mrRecordId])  // 按MR记录ID索引
+}
+
 // 构建任务表 - 记录MR的构建任务信息
 model BuildTask {
   id         BigInt     @id @default(autoincrement()) // 构建任务ID，自增主键
-  mrRecordId BigInt     // 关联的MR记录ID
   buildType  BranchType  // 构建类型（对应不同的）分支或版本）
   status     BuildStatus @default(PENDING) // 构建状态：待构建、构建中、成功、失败
   buildUrl   String?     // 构建结果URL
   createdBy  String      // 创建人ID
   createdAt  DateTime    @default(now()) // 创建时间
+  finishedAt DateTime?   // 构建完成时间
   User       User        @relation(fields: [createdBy], references: [email], onDelete: Cascade) // 关联创建人
-  MRRecord   MRRecord    @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
+
+  mrRecords  BuildTaskMRRecord[] // 关联的MR记录列表（多对多）
 
   // 索引定义
   @@index([buildType])  // 按构建类型索引，用于快速查询特定类型的构建任务
-  @@index([mrRecordId]) // 按MR记录ID索引，用于快速查询特定MR的构建任务
   @@index([status])     // 按构建状态索引，用于快速查询特定状态的构建任务
 }
 
@@ -120,7 +138,7 @@ model MRRecord {
   plannedCommercialReviewDate DateTime    // 规划商评日期（规划商分版本评审日期）
   plannedMainReviewDate DateTime          // 规划主干评审日期
   reviewStatus   ReviewStatus    @default(PENDING) // 整体评审状态
-  BuildTask      BuildTask[]     // 关联的构建任务列表
+  buildTasks     BuildTaskMRRecord[] // 关联的构建任务列表（多对多）
   User           User            @relation(fields: [createdBy], references: [email]) // 关联MR提交人/创建人
   Project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade) // 关联所属项目
   ReviewRecord   ReviewRecord[]  // 关联的评审结果列表

@@ -6,15 +6,36 @@ export class BuildsService {
   constructor(private prisma: PrismaService) {}
 
   async create(data: {
-    mrRecordId: bigint;
+    mrRecordIds?: bigint[];
     buildType: string;
     createdBy: string;
   }) {
+    const { mrRecordIds, ...rest } = data;
+    
     return this.prisma.buildTask.create({
       data: {
-        mrRecordId: data.mrRecordId,
-        buildType: data.buildType as any,
-        createdBy: data.createdBy,
+        buildType: rest.buildType as any,
+        createdBy: rest.createdBy,
+        ...(mrRecordIds && mrRecordIds.length > 0 ? {
+          mrRecords: {
+            create: mrRecordIds.map(mrId => ({
+              mrRecordId: mrId,
+            })),
+          },
+        } : {}),
+      },
+      include: {
+        mrRecords: {
+          include: {
+            MRRecord: {
+              include: {
+                User: true,
+                Project: true,
+              },
+            },
+          },
+        },
+        User: true,
       },
     });
   }
@@ -24,11 +45,17 @@ export class BuildsService {
     buildType?: string;
     status?: string;
     createdBy?: string;
+    page?: number;
+    pageSize?: number;
   }) {
     const where: any = {};
 
     if (filters?.mrRecordId) {
-      where.mrRecordId = filters.mrRecordId;
+      where.mrRecords = {
+        some: {
+          mrRecordId: filters.mrRecordId,
+        },
+      };
     }
 
     if (filters?.buildType) {
@@ -43,28 +70,54 @@ export class BuildsService {
       where.createdBy = filters.createdBy;
     }
 
-    return this.prisma.buildTask.findMany({
+    const page = filters?.page || 1;
+    const pageSize = filters?.pageSize || 10;
+    const skip = (page - 1) * pageSize;
+
+    const total = await this.prisma.buildTask.count({ where });
+
+    const data = await this.prisma.buildTask.findMany({
       where,
       include: {
-        MRRecord: {
+        mrRecords: {
           include: {
-            User: true,
-            Project: true,
+            MRRecord: {
+              include: {
+                User: true,
+                Project: true,
+              },
+            },
           },
         },
         User: true,
       },
+      orderBy: {
+        id: 'desc',
+      },
+      skip,
+      take: pageSize,
     });
+
+    return {
+      data,
+      total,
+      page,
+      pageSize,
+    };
   }
 
   async findOne(id: bigint) {
     const build = await this.prisma.buildTask.findUnique({
       where: { id },
       include: {
-        MRRecord: {
+        mrRecords: {
           include: {
-            User: true,
-            Project: true,
+            MRRecord: {
+              include: {
+                User: true,
+                Project: true,
+              },
+            },
           },
         },
         User: true,
@@ -173,10 +226,18 @@ export class BuildsService {
   async getBuildsByMR(mrRecordId: bigint) {
     return this.prisma.buildTask.findMany({
       where: {
-        mrRecordId,
+        mrRecords: {
+          some: {
+            mrRecordId,
+          },
+        },
       },
       include: {
-        MRRecord: true,
+        mrRecords: {
+          include: {
+            MRRecord: true,
+          },
+        },
         User: true,
       },
     });
@@ -188,7 +249,11 @@ export class BuildsService {
         createdBy,
       },
       include: {
-        MRRecord: true,
+        mrRecords: {
+          include: {
+            MRRecord: true,
+          },
+        },
         User: true,
       },
     });
@@ -200,8 +265,35 @@ export class BuildsService {
         status: status as any,
       },
       include: {
-        MRRecord: true,
+        mrRecords: {
+          include: {
+            MRRecord: true,
+          },
+        },
         User: true,
+      },
+    });
+  }
+
+  async addMRToBuild(buildTaskId: bigint, mrRecordId: bigint) {
+    const build = await this.prisma.buildTask.findUnique({ where: { id: buildTaskId } });
+    if (!build) {
+      throw new NotFoundException('Build task not found');
+    }
+
+    return this.prisma.buildTaskMRRecord.create({
+      data: {
+        buildTaskId,
+        mrRecordId,
+      },
+    });
+  }
+
+  async removeMRFromBuild(buildTaskId: bigint, mrRecordId: bigint) {
+    return this.prisma.buildTaskMRRecord.deleteMany({
+      where: {
+        buildTaskId,
+        mrRecordId,
       },
     });
   }
