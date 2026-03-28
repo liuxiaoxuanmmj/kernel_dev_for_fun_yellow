@@ -40,28 +40,26 @@ export interface ForwarderResponse {
   online: number
 }
 
+export interface DevicePoolInfo {
+  device_model: string
+  total_count: number
+  available_count: number
+  busy_count: number
+  offline_count: number
+  error_count: number
+}
+
+export interface DevicePoolResponse {
+  device_pools: DevicePoolInfo[]
+  total_devices: number
+  total_available: number
+}
+
+export interface DevicePoolDetail extends DevicePoolInfo {
+  devices: Device[]
+}
+
 const devicesService = {
-  /**
-   * 获取本地设备列表
-   * 
-   * @returns Promise<LocalDevice[]>
-   * 后端需要返回的数据结构:
-   * {
-   *   success: boolean,       // 请求是否成功
-   *   devices: [              // 本地设备列表数组
-   *     {
-   *       device_id: string,        // 设备唯一标识符
-   *       device_sn: string,        // 设备序列号
-   *       device_name?: string,     // 设备名称 (可选)
-   *       device_model?: string,    // 设备型号 (可选)
-   *       ip_address: string,       // 设备IP地址
-   *       status: string            // 设备状态 (online/offline/busy等)
-   *     }
-   *   ],
-   *   ip_address: string,     // 本地IP地址
-   *   error?: string          // 错误信息 (可选)
-   * }
-   */
   getLocalDevices: async (): Promise<LocalDevice[]> => {
     try {
       const response = await api.post('/dispatcher/devices/local/')
@@ -78,40 +76,6 @@ const devicesService = {
     }
   },
 
-  /**
-   * 获取远程设备列表（通过forwarder）
-   * 
-   * @returns Promise<RemoteDevice[]>
-   * 后端需要返回的数据结构:
-   * {
-   *   forwarders: [           // Forwarder列表数组
-   *     {
-   *       forwarder_id: string,    // Forwarder唯一标识符
-   *       name: string,            // Forwarder名称
-   *       host: string,            // 主机地址
-   *       port: number,            // 端口号
-   *       supertest_port: number,  // Supertest端口
-   *       callback_url: string,    // 回调URL
-   *       devices: [               // 该Forwarder下的设备列表
-   *         {
-   *           device_id: string,        // 设备唯一标识符
-   *           device_sn: string,        // 设备序列号
-   *           device_name: string,      // 设备名称
-   *           device_model: string,     // 设备型号
-   *           ip_address: string,       // 设备IP地址
-   *           status: string,           // 设备状态
-   *           forwarder_id: string      // 所属Forwarder ID
-   *         }
-   *       ],
-   *       status: string,          // Forwarder状态 (online/offline)
-   *       registered_at: string,   // 注册时间 (ISO 8601格式)
-   *       last_heartbeat: string   // 最后心跳时间 (ISO 8601格式)
-   *     }
-   *   ],
-   *   total: number,         // Forwarder总数
-   *   online: number         // 在线Forwarder数量
-   * }
-   */
   getRemoteDevices: async (): Promise<RemoteDevice[]> => {
     try {
       const response = await api.get<ForwarderResponse>('/dispatcher/forwarder/')
@@ -129,7 +93,59 @@ const devicesService = {
       console.error('Error fetching remote devices:', err)
       return []
     }
-  }
+  },
+
+  getDevicePool: async (): Promise<DevicePoolResponse> => {
+    try {
+      const response = await api.get<DevicePoolResponse>('/dispatcher/device-pool/')
+      return response.data
+    } catch (err) {
+      console.error('Error fetching device pool:', err)
+      return {
+        device_pools: [],
+        total_devices: 0,
+        total_available: 0,
+      }
+    }
+  },
+
+  getDevicePoolByModel: async (model: string): Promise<{ success: boolean; data?: DevicePoolDetail; message?: string }> => {
+    try {
+      const response = await api.get(`/dispatcher/device-pool/${encodeURIComponent(model)}/`)
+      return response.data
+    } catch (err) {
+      console.error('Error fetching device pool by model:', err)
+      return {
+        success: false,
+        message: '获取设备详情失败',
+      }
+    }
+  },
+
+  getDevicesByModel: async (
+    model: string,
+    params?: { status?: string; skip?: number; take?: number }
+  ): Promise<{ success: boolean; devices: Device[]; total: number; message?: string }> => {
+    try {
+      const queryParams = new URLSearchParams()
+      if (params?.status) queryParams.append('status', params.status)
+      if (params?.skip !== undefined) queryParams.append('skip', String(params.skip))
+      if (params?.take !== undefined) queryParams.append('take', String(params.take))
+      
+      const queryString = queryParams.toString()
+      const url = `/dispatcher/device-pool/${encodeURIComponent(model)}/devices/${queryString ? '?' + queryString : ''}`
+      const response = await api.get(url)
+      return response.data
+    } catch (err) {
+      console.error('Error fetching devices by model:', err)
+      return {
+        success: false,
+        devices: [],
+        total: 0,
+        message: '获取设备列表失败',
+      }
+    }
+  },
 }
 
 export default devicesService

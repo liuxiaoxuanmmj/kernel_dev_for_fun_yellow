@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 type TaskStatus = {
   id: number;
@@ -25,69 +25,110 @@ type TaskStatus = {
 
 @Injectable()
 export class TaskStatusService {
+  private readonly logger = new Logger(TaskStatusService.name);
   constructor(private readonly prisma: PrismaService) {}
 
-  // 创建任务状态
   async create(data: any): Promise<any> {
-    // 转换下划线命名到驼峰命名
-    const prismaData = {
-      taskId: data.task_id,
-      deviceId: data.device_id,
-      deviceSn: data.device_sn,
-      deviceIp: data.device_ip,
-      testCases: data.test_cases,
-      testType: data.test_type,
-      isLocal: data.is_local,
-      status: data.status,
-      message: data.message,
-      progress: data.progress,
-      result: data.result,
-      forwarder: data.forwarder,
-      supertestTaskId: data.supertest_task_id,
-      logLink: data.log_link,
-      currentTest: data.current_test,
-      submittedAt: data.submitted_at,
-      completedAt: data.completed_at,
-    };
-    return this.prisma.taskStatus.create({ data: prismaData });
-  }
-
-  // 获取单个任务状态
-  async findOne(id: number): Promise<any | null> {
-    const task = await this.prisma.taskStatus.findUnique({ where: { id } });
-    if (task) {
-      // 转换字段名，确保符合前端期望
-      return {
-        ...task,
-        task_id: task.id,
-        taskId: undefined,
-        device_id_array: task.deviceIdArray,
-        deviceId_Array: undefined,
-        created_at: task.createdAt,
-        createdAt: undefined,
-        updated_at: task.updatedAt,
-        updatedAt: undefined,
-        submitted_at: task.submittedAt,
-        submittedAt: undefined,
-        completed_at: task.completedAt,
-        completedAt: undefined,
-        test_type: task.testType,
-        testType: undefined,
-        current_test: task.currentTest,
-        currentTest: undefined,
-        log_link: task.logLink,
-        logLink: undefined,
-        supertest_task_id: task.supertestTaskId,
-        supertestTaskId: undefined,
-        progress: task.progress,
-      };
+    this.logger.log(`[create] 开始创建任务状态, data: ${JSON.stringify(data)}`);
+    
+    const prismaData: any = {};
+    
+    if (data.status !== undefined) {
+      prismaData.status = data.status;
     }
-    return null;
+    if (data.message !== undefined) {
+      prismaData.message = data.message;
+    }
+    if (data.progress !== undefined) {
+      prismaData.progress = data.progress;
+    }
+    if (data.result !== undefined) {
+      prismaData.result = data.result;
+    }
+    if (data.forwarder !== undefined) {
+      prismaData.forwarder = data.forwarder;
+    }
+    if (data.currentTest !== undefined || data.current_test !== undefined) {
+      prismaData.currentTest = data.currentTest ?? data.current_test;
+    }
+    if (data.testType !== undefined || data.test_type !== undefined) {
+      prismaData.testType = data.testType ?? data.test_type;
+    }
+    if (data.isLocal !== undefined || data.is_local !== undefined) {
+      prismaData.isLocal = data.isLocal ?? data.is_local;
+    }
+    if (data.deviceIdArray !== undefined || data.device_id_array !== undefined) {
+      prismaData.deviceIdArray = data.deviceIdArray ?? data.device_id_array;
+    }
+    if (data.supertestTaskId !== undefined || data.supertest_task_id !== undefined) {
+      prismaData.supertestTaskId = data.supertestTaskId ?? data.supertest_task_id;
+    }
+    if (data.logLink !== undefined || data.log_link !== undefined) {
+      prismaData.logLink = data.logLink ?? data.log_link;
+    }
+    if (data.submittedAt !== undefined || data.submitted_at !== undefined) {
+      prismaData.submittedAt = data.submittedAt ?? data.submitted_at;
+    }
+    if (data.completedAt !== undefined || data.completed_at !== undefined) {
+      prismaData.completedAt = data.completedAt ?? data.completed_at;
+    }
+    if (data.constructionId !== undefined || data.construction_id !== undefined) {
+      prismaData.constructionId = data.constructionId ?? data.construction_id;
+    }
+    if (data.flashVersion !== undefined || data.flash_version !== undefined) {
+      prismaData.flashVersion = data.flashVersion ?? data.flash_version;
+    }
+    
+    this.logger.log(`[create] 转换后的prisma数据: ${JSON.stringify(prismaData)}`);
+    
+    try {
+      const result = await this.prisma.taskStatus.create({ data: prismaData });
+      this.logger.log(`[create] 任务状态创建成功, id: ${result.id}`);
+      return result;
+    } catch (error) {
+      this.logger.error(`[create] 创建任务状态失败: ${error.message}`, error.stack);
+      throw error;
+    }
   }
 
-  // 更新任务状态
+  async findOne(id: number): Promise<any | null> {
+    this.logger.log(`[findOne] 查询任务状态, id: ${id}`);
+    
+    const task = await this.prisma.taskStatus.findUnique({ where: { id } });
+    
+    if (!task) {
+      this.logger.warn(`[findOne] 任务不存在, id: ${id}`);
+      return null;
+    }
+    
+    this.logger.log(`[findOne] 查询到任务: id=${id}, status=${task.status}, testType=${task.testType}`);
+    
+    return {
+      ...task,
+      task_id: task.id,
+      device_id_array: task.deviceIdArray,
+      created_at: task.createdAt,
+      updated_at: task.updatedAt,
+      submitted_at: task.submittedAt,
+      completed_at: task.completedAt,
+      test_type: task.testType,
+      current_test: task.currentTest,
+      log_link: task.logLink,
+      supertest_task_id: task.supertestTaskId,
+    };
+  }
+
   async update(id: number, data: any): Promise<any> {
-    return this.prisma.taskStatus.update({ where: { id }, data });
+    this.logger.log(`[update] 更新任务状态, id: ${id}, data: ${JSON.stringify(data)}`);
+    
+    try {
+      const result = await this.prisma.taskStatus.update({ where: { id }, data });
+      this.logger.log(`[update] 任务状态更新成功, id: ${id}, 新状态: ${result.status}`);
+      return result;
+    } catch (error) {
+      this.logger.error(`[update] 更新任务状态失败, id: ${id}, error: ${error.message}`, error.stack);
+      throw error;
+    }
   }
 
   // 删除任务状态
@@ -95,7 +136,6 @@ export class TaskStatusService {
     return this.prisma.taskStatus.delete({ where: { id } });
   }
 
-  // 获取任务列表
   async getTasks(params?: {
     skip?: number;
     take?: number;
@@ -109,78 +149,114 @@ export class TaskStatusService {
       orderBy = { createdAt: 'desc' },
     } = params || {};
 
-    const [tasks, total] = await Promise.all([
-      this.prisma.taskStatus.findMany({
-        skip,
-        take,
-        where,
-        orderBy,
-      }),
-      this.prisma.taskStatus.count({ where }),
-    ]);
+    this.logger.log(`[getTasks] 查询任务列表, skip: ${skip}, take: ${take}, where: ${JSON.stringify(where)}`);
 
-    // 转换任务列表中的字段名，确保符合前端期望
-    const transformedTasks = tasks.map(task => ({
-      ...task,
-      task_id: task.id,
-      taskId: undefined,
-      device_id_array: task.deviceIdArray,
-      deviceId_Array: undefined,
-      created_at: task.createdAt,
-      createdAt: undefined,
-      updated_at: task.updatedAt,
-      updatedAt: undefined,
-      submitted_at: task.submittedAt,
-      submittedAt: undefined,
-      completed_at: task.completedAt,
-      completedAt: undefined,
-      test_type: task.testType,
-      testType: undefined,
-      log_link: task.logLink,
-      logLink: undefined,
-      supertest_task_id: task.supertestTaskId,
-      supertestTaskId: undefined
-    }));
+    try {
+      const [tasks, total] = await Promise.all([
+        this.prisma.taskStatus.findMany({
+          skip,
+          take,
+          where,
+          orderBy,
+        }),
+        this.prisma.taskStatus.count({ where }),
+      ]);
 
-    return { tasks: transformedTasks, total };
+      this.logger.log(`[getTasks] 查询到 ${tasks.length} 条任务, 总数: ${total}`);
+
+      const transformedTasks = tasks.map(task => ({
+        ...task,
+        task_id: task.id,
+        device_id_array: task.deviceIdArray,
+        created_at: task.createdAt,
+        updated_at: task.updatedAt,
+        submitted_at: task.submittedAt,
+        completed_at: task.completedAt,
+        test_type: task.testType,
+        log_link: task.logLink,
+        supertest_task_id: task.supertestTaskId,
+      }));
+
+      return { tasks: transformedTasks, total };
+    } catch (error) {
+      this.logger.error(`[getTasks] 查询任务列表失败: ${error.message}`, error.stack);
+      throw error;
+    }
   }
 
-  // 更新supertest信息
   async updateSupertestInfo(
     id: number,
     supertestTaskId: string,
   ): Promise<any> {
-    // 先获取任务信息，以便知道任务类型和设备信息
+    this.logger.log(`[updateSupertestInfo] 更新Supertest信息, id: ${id}, supertestTaskId: ${supertestTaskId}`);
+    
     const task = await this.prisma.taskStatus.findUnique({ where: { id } });
     if (!task) {
+      this.logger.error(`[updateSupertestInfo] 任务不存在, id: ${id}`);
       throw new Error('Task not found');
     }
 
-    const device = await this.prisma.device.findUnique({ where: { id: task.deviceIdArray[0] } });
+    this.logger.log(`[updateSupertestInfo] 任务信息: id=${id}, testType=${task.testType}, isLocal=${task.isLocal}`);
+    this.logger.log(`[updateSupertestInfo] 设备ID数组: ${JSON.stringify(task.deviceIdArray)}`);
 
-    // 构建日志链接（如果是 CIDA 测试类型）
     let logLink: string | undefined;
     if (task.testType === 'CIDA') {
-      // 构建 CIDA 测试类型的日志访问 URL
+      this.logger.log(`[updateSupertestInfo] CIDA测试类型，构建日志链接`);
+      
       let logHost: string;
-      if (!task.isLocal && device?.executor.split('/')[0]) {
-        // 对于远程任务，使用远程设备的 IP
-        logHost = device?.executor.split('/')[0];
+      
+      if (!task.isLocal && task.deviceIdArray && task.deviceIdArray.length > 0) {
+        this.logger.log(`[updateSupertestInfo] 远程任务，查询设备信息`);
+        
+        const deviceIds = task.deviceIdArray.map(id => Number(id));
+        this.logger.log(`[updateSupertestInfo] 设备ID列表: ${JSON.stringify(deviceIds)}`);
+        
+        const devices = await this.prisma.device.findMany({
+          where: {
+            id: { in: deviceIds }
+          }
+        });
+        
+        this.logger.log(`[updateSupertestInfo] 查询到 ${devices.length} 个设备`);
+        
+        if (devices.length > 0) {
+          const deviceIps = devices
+            .map(d => d.executor?.split('/')[0])
+            .filter(ip => ip);
+          
+          this.logger.log(`[updateSupertestInfo] 设备IP列表: ${JSON.stringify(deviceIps)}`);
+          
+          if (deviceIps.length > 0) {
+            logHost = deviceIps[0];
+            this.logger.log(`[updateSupertestInfo] 使用第一个设备IP作为日志主机: ${logHost}`);
+          } else {
+            logHost = process.env.SUPERTEST_LOG_HOST || '10.30.221.182';
+            this.logger.log(`[updateSupertestInfo] 设备无有效IP，使用默认日志主机: ${logHost}`);
+          }
+        } else {
+          logHost = process.env.SUPERTEST_LOG_HOST || '10.30.221.182';
+          this.logger.log(`[updateSupertestInfo] 未查询到设备，使用默认日志主机: ${logHost}`);
+        }
       } else {
-        // 对于本地任务，从配置中读取
         logHost = process.env.SUPERTEST_LOG_HOST || '10.30.221.182';
+        this.logger.log(`[updateSupertestInfo] 本地任务，使用配置的日志主机: ${logHost}`);
       }
+      
       logLink = `http://${logHost}/robot/${supertestTaskId}/0/log`;
+      this.logger.log(`[updateSupertestInfo] 构建的日志链接: ${logLink}`);
     }
 
-    // 更新任务信息
-    return this.prisma.taskStatus.update({
+    this.logger.log(`[updateSupertestInfo] 更新任务信息, id: ${id}`);
+    const result = await this.prisma.taskStatus.update({
       where: { id },
       data: {
         supertestTaskId,
         ...(logLink && { logLink }),
       },
     });
+    
+    this.logger.log(`[updateSupertestInfo] 更新完成, id: ${id}`);
+    return result;
   }
 
   // 清理过期状态（7天前）
@@ -199,33 +275,26 @@ export class TaskStatusService {
     return result.count;
   }
 
-  // 根据状态获取任务
   async getTasksByStatus(status: string): Promise<any[]> {
+    this.logger.log(`[getTasksByStatus] 查询指定状态的任务, status: ${status}`);
+    
     const tasks = await this.prisma.taskStatus.findMany({
       where: { status: status as any },
     });
 
-    // 转换任务列表中的字段名，确保符合前端期望
+    this.logger.log(`[getTasksByStatus] 查询到 ${tasks.length} 条任务`);
+
     return tasks.map(task => ({
       ...task,
       task_id: task.id,
-      taskId: undefined,
       device_id_array: task.deviceIdArray,
-      deviceId_Array: undefined,
       created_at: task.createdAt,
-      createdAt: undefined,
       updated_at: task.updatedAt,
-      updatedAt: undefined,
       submitted_at: task.submittedAt,
-      submittedAt: undefined,
       completed_at: task.completedAt,
-      completedAt: undefined,
       test_type: task.testType,
-      testType: undefined,
       log_link: task.logLink,
-      logLink: undefined,
       supertest_task_id: task.supertestTaskId,
-      supertestTaskId: undefined
     }));
   }
 }

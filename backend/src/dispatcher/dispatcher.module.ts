@@ -4,7 +4,6 @@ import { TestcasePrefixController } from './testcase-prefix.controller';
 import { DispatcherService } from './dispatcher.service';
 import { TestcaseService } from './testcase.service';
 import { TaskService } from './task.service';
-import { ForwarderService } from './forwarder.service';
 import { DeviceService } from './device.service';
 import { CallbackService } from './callback.service';
 import { DeviceStatusService } from './device-status.service';
@@ -12,6 +11,8 @@ import { TaskStatusService } from './task-status.service';
 import { CustomTaskSenderService } from './custom-task-sender.service';
 import { CidaService } from './cida.service';
 import { StatisticsService } from './statistics.service';
+import { DevicePoolService } from './device-pool.service';
+import { ExternalServiceClient } from './external-service.client';
 import { PrismaModule } from '../prisma/prisma.module';
 import { RedisModule } from '../redis/redis.module';
 
@@ -22,7 +23,6 @@ import { RedisModule } from '../redis/redis.module';
     DispatcherService,
     TestcaseService,
     TaskService,
-    ForwarderService,
     DeviceService,
     CallbackService,
     DeviceStatusService,
@@ -30,11 +30,12 @@ import { RedisModule } from '../redis/redis.module';
     CustomTaskSenderService,
     CidaService,
     StatisticsService,
+    DevicePoolService,
+    ExternalServiceClient,
   ],
   exports: [
     TestcaseService,
     TaskService,
-    ForwarderService,
     DeviceService,
     CallbackService,
     DeviceStatusService,
@@ -42,6 +43,8 @@ import { RedisModule } from '../redis/redis.module';
     CustomTaskSenderService,
     CidaService,
     StatisticsService,
+    DevicePoolService,
+    ExternalServiceClient,
   ],
 })
 export class DispatcherModule {}

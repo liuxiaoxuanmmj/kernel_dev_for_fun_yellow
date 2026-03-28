@@ -1,0 +1,1239 @@
+<mxfile host="app.diagrams.net" modified="2024-01-01T00:00:00.000Z" agent="Mozilla/5.0" version="22.1.0" type="device">
+  <diagram name="系统架构总览" id="system-architecture">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1200" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        
+        <!-- 前端 -->
+        <mxCell id="frontend" value="前端&#xa;(React + Ant Design)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="40" y="200" width="160" height="80" as="geometry" />
+        </mxCell>
+        
+        <!-- 后端 -->
+        <mxCell id="backend" value="后端&#xa;(NestJS + Prisma)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="280" y="200" width="160" height="80" as="geometry" />
+        </mxCell>
+        
+        <!-- 数据库 -->
+        <mxCell id="database" value="PostgreSQL&#xa;数据库" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="290" y="380" width="140" height="80" as="geometry" />
+        </mxCell>
+        
+        <!-- Redis -->
+        <mxCell id="redis" value="Redis&#xa;设备状态缓存" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="520" y="380" width="140" height="80" as="geometry" />
+        </mxCell>
+        
+        <!-- Master -->
+        <mxCell id="master" value="Master&#xa;(设备管理 + 任务调度)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="520" y="200" width="180" height="80" as="geometry" />
+        </mxCell>
+        
+        <!-- Kafka -->
+        <mxCell id="kafka" value="Kafka&#xa;消息队列" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="760" y="200" width="120" height="80" as="geometry" />
+        </mxCell>
+        
+        <!-- Worker 1 -->
+        <mxCell id="worker1" value="Worker 1&#xa;(任务执行)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="940" y="120" width="120" height="60" as="geometry" />
+        </mxCell>
+        
+        <!-- Worker 2 -->
+        <mxCell id="worker2" value="Worker 2&#xa;(任务执行)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="940" y="200" width="120" height="60" as="geometry" />
+        </mxCell>
+        
+        <!-- Worker 3 -->
+        <mxCell id="worker3" value="Worker 3&#xa;(任务执行)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="940" y="280" width="120" height="60" as="geometry" />
+        </mxCell>
+        
+        <!-- Client 1 -->
+        <mxCell id="client1" value="Client 1&#xa;(设备转发)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="1120" y="80" width="100" height="50" as="geometry" />
+        </mxCell>
+        
+        <!-- Client 2 -->
+        <mxCell id="client2" value="Client 2&#xa;(设备转发)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="1120" y="150" width="100" height="50" as="geometry" />
+        </mxCell>
+        
+        <!-- Client 3 -->
+        <mxCell id="client3" value="Client 3&#xa;(设备转发)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="1120" y="220" width="100" height="50" as="geometry" />
+        </mxCell>
+        
+        <!-- Client 4 -->
+        <mxCell id="client4" value="Client 4&#xa;(设备转发)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="1120" y="290" width="100" height="50" as="geometry" />
+        </mxCell>
+        
+        <!-- 设备组 -->
+        <mxCell id="devices" value="HDC 设备&#xa;(OpenHarmony)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;dashed=1" vertex="1" parent="1">
+          <mxGeometry x="1280" y="100" width="100" height="220" as="geometry" />
+        </mxCell>
+        
+        <!-- Supertest -->
+        <mxCell id="supertest" value="Supertest&#xa;测试平台" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="520" y="60" width="100" height="50" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接线：前端 -> 后端 -->
+        <mxCell id="edge-fe-be" value="HTTP REST API" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="frontend" target="backend">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接线：后端 -> 数据库 -->
+        <mxCell id="edge-be-db" value="Prisma ORM" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="backend" target="database">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接线：后端 -> Master -->
+        <mxCell id="edge-be-master" value="HTTP REST API" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="backend" target="master">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接线：Master -> Redis -->
+        <mxCell id="edge-master-redis" value="读写设备状态" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="master" target="redis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接线：Master -> Kafka -->
+        <mxCell id="edge-master-kafka" value="JSON消息&#xa;(任务下发，单向)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="master" target="kafka">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接线：Kafka -> Workers -->
+        <mxCell id="edge-kafka-workers" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontSize=10" edge="1" parent="1" source="kafka" target="worker1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-kafka-worker2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontSize=10" edge="1" parent="1" source="kafka" target="worker2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-kafka-worker3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontSize=10" edge="1" parent="1" source="kafka" target="worker3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接线：Workers -> Clients (WebSocket) -->
+        <mxCell id="edge-worker-client" value="WebSocket&#xa;(任务执行+状态返回)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#0066CC;fontColor=#0066CC;fontSize=9;dashed=1" edge="1" parent="1" source="worker1" target="client1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接线：Clients -> Devices -->
+        <mxCell id="edge-client-device" value="HDC协议" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=9" edge="1" parent="1" source="client1" target="devices">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接线：Master -> Supertest -->
+        <mxCell id="edge-master-supertest" value="API调用&#xa;(CIDA任务)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="master" target="supertest">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- Worker -> Master Kafka 状态返回 -->
+        <mxCell id="edge-worker-master-kafka" value="Kafka&#xa;(状态更新)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d6b656;fontColor=#d6b656;fontSize=9;dashed=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;exitX=0;exitY=0.5;exitDx=0;exitDy=0" edge="1" parent="1" source="worker2" target="master">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="700" y="230" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 标题 -->
+        <mxCell id="title1" value="系统架构总览" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="600" y="20" width="200" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- 图例 -->
+        <mxCell id="legend" value="图例说明：&#xa;• 蓝色：前端/Client层&#xa;• 绿色：后端层&#xa;• 紫色：Master调度层&#xa;• 灰色：Worker执行层&#xa;• 黄色：消息队列/外部平台&#xa;• 蓝色虚线：WebSocket连接&#xa;&#xa;通信协议：&#xa;• HTTP REST：前端↔后端、后端↔Master&#xa;• Kafka：Master→Worker（任务下发）、Worker→Master（状态更新）&#xa;• WebSocket：Worker↔Client（设备操作）" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top" vertex="1" parent="1">
+          <mxGeometry x="40" y="380" width="250" height="180" as="geometry" />
+        </mxCell>
+        
+      </root>
+    </mxGraphModel>
+  </diagram>
+  
+  <diagram name="任务下发流程" id="task-submit-flow">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1400" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        
+        <!-- 标题 -->
+        <mxCell id="title2" value="任务下发流程（异步执行）" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="550" y="20" width="300" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- 阶段一：任务提交 -->
+        <mxCell id="phase1" value="阶段一：任务提交（立即返回）" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;align=left;verticalAlign=middle" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="920" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- 参与者 -->
+        <mxCell id="actor-fe" value="前端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#dae8fc;strokeColor=#6c8ebf;size=40" vertex="1" parent="1">
+          <mxGeometry x="80" y="100" width="100" height="300" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="actor-be" value="后端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#d5e8d4;strokeColor=#82b366;size=40" vertex="1" parent="1">
+          <mxGeometry x="240" y="100" width="100" height="300" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="actor-master" value="Master" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#e1d5e7;strokeColor=#9673a6;size=40" vertex="1" parent="1">
+          <mxGeometry x="420" y="100" width="100" height="300" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="actor-kafka" value="Kafka" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#fff2cc;strokeColor=#d6b656;size=40" vertex="1" parent="1">
+          <mxGeometry x="600" y="100" width="100" height="300" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="actor-worker" value="Worker" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#f5f5f5;strokeColor=#666666;size=40" vertex="1" parent="1">
+          <mxGeometry x="780" y="100" width="100" height="300" as="geometry" />
+        </mxCell>
+        
+        <!-- 消息流：阶段一 -->
+        <!-- 1. 用户提交任务 -->
+        <mxCell id="msg1" value="1. POST /dispatcher/run/task&#xa;TaskSubmitRequest" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="130" y="150" as="sourcePoint" />
+            <mxPoint x="290" y="150" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 2. 创建任务记录 -->
+        <mxCell id="msg2" value="2. 创建TaskStatus&#xa;status=CREATED" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="290" y="180" as="sourcePoint" />
+            <mxPoint x="370" y="180" as="targetPoint" />
+            <Array as="points">
+              <mxPoint x="330" y="180" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 3. 转发到Master -->
+        <mxCell id="msg3" value="3. POST /master/task/submit" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="290" y="210" as="sourcePoint" />
+            <mxPoint x="470" y="210" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 4. 选择Worker -->
+        <mxCell id="msg4" value="4. 负载均衡选择Worker&#xa;分配设备" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="470" y="240" as="sourcePoint" />
+            <mxPoint x="550" y="240" as="targetPoint" />
+            <Array as="points">
+              <mxPoint x="510" y="240" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 5. 发送到Kafka -->
+        <mxCell id="msg5" value="5. 发送任务消息" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="470" y="270" as="sourcePoint" />
+            <mxPoint x="650" y="270" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 6. 返回task_id -->
+        <mxCell id="msg6" value="6. 返回 task_id" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="470" y="300" as="sourcePoint" />
+            <mxPoint x="290" y="300" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 7. 返回给前端 -->
+        <mxCell id="msg7" value="7. 返回 task_id&#xa;(立即响应)" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="290" y="330" as="sourcePoint" />
+            <mxPoint x="130" y="330" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 阶段二：异步执行 -->
+        <mxCell id="phase2" value="阶段二：异步执行（后台运行）" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontStyle=1;align=left;verticalAlign=middle" vertex="1" parent="1">
+          <mxGeometry x="40" y="420" width="920" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- 阶段二参与者 -->
+        <mxCell id="actor-fe2" value="前端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#dae8fc;strokeColor=#6c8ebf;size=40" vertex="1" parent="1">
+          <mxGeometry x="80" y="460" width="100" height="400" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="actor-be2" value="后端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#d5e8d4;strokeColor=#82b366;size=40" vertex="1" parent="1">
+          <mxGeometry x="240" y="460" width="100" height="400" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="actor-master2" value="Master" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#e1d5e7;strokeColor=#9673a6;size=40" vertex="1" parent="1">
+          <mxGeometry x="420" y="460" width="100" height="400" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="actor-worker2" value="Worker" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#f5f5f5;strokeColor=#666666;size=40" vertex="1" parent="1">
+          <mxGeometry x="600" y="460" width="100" height="400" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="actor-client2" value="Client" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#dae8fc;strokeColor=#6c8ebf;size=40" vertex="1" parent="1">
+          <mxGeometry x="780" y="460" width="100" height="400" as="geometry" />
+        </mxCell>
+        
+        <!-- 阶段二消息流 -->
+        <!-- 8. Worker消费消息 -->
+        <mxCell id="msg8" value="8. 消费任务消息&#xa;(从Kafka)" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="600" y="460" as="sourcePoint" />
+            <mxPoint x="650" y="500" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 9. 建立WebSocket -->
+        <mxCell id="msg9" value="9. 建立WebSocket连接" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;strokeColor=#0066CC" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="530" as="sourcePoint" />
+            <mxPoint x="830" y="530" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 10. 执行测试 -->
+        <mxCell id="msg10" value="10. 发送测试命令&#xa;HDC操作" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="570" as="sourcePoint" />
+            <mxPoint x="830" y="570" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 11. 设备执行 -->
+        <mxCell id="msg11" value="11. 设备执行测试" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="830" y="600" as="sourcePoint" />
+            <mxPoint x="880" y="600" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 12. 返回执行结果 -->
+        <mxCell id="msg12" value="12. 返回测试结果&#xa;(WebSocket)" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;strokeColor=#0066CC;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="830" y="640" as="sourcePoint" />
+            <mxPoint x="650" y="640" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 13. 状态更新到Master -->
+        <mxCell id="msg13" value="13. 发送状态更新&#xa;(Kafka)" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;strokeColor=#d6b656;fontColor=#d6b656;fontStyle=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="680" as="sourcePoint" />
+            <mxPoint x="470" y="680" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 14. Master更新数据库 -->
+        <mxCell id="msg14" value="14. 更新TaskStatus&#xa;写入测试结果" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;fontStyle=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="470" y="720" as="sourcePoint" />
+            <mxPoint x="290" y="720" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 15. 前端轮询状态 -->
+        <mxCell id="msg15" value="15. GET /dispatcher/tasks/{id}/status&#xa;(轮询或WebSocket推送)" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="130" y="760" as="sourcePoint" />
+            <mxPoint x="290" y="760" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 16. 返回最新状态 -->
+        <mxCell id="msg16" value="16. 返回任务状态&#xa;progress/result" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="290" y="800" as="sourcePoint" />
+            <mxPoint x="130" y="800" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 说明框 -->
+        <mxCell id="note1" value="关键说明：&#xa;• 任务提交后立即返回task_id，不等待执行完成&#xa;• 前端通过轮询或WebSocket获取实时状态&#xa;• Worker ↔ Client：WebSocket（任务执行+设备操作）&#xa;• Worker → Master：Kafka（状态更新）&#xa;• Master → Worker：Kafka（任务下发）" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top" vertex="1" parent="1">
+          <mxGeometry x="40" y="880" width="320" height="110" as="geometry" />
+        </mxCell>
+        
+      </root>
+    </mxGraphModel>
+  </diagram>
+  
+  <diagram name="设备状态同步流程" id="device-status-flow">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        
+        <!-- 标题 -->
+        <mxCell id="title3" value="设备状态同步流程" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="600" y="20" width="200" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- Client -->
+        <mxCell id="dev-client" value="Client" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="80" y="100" width="120" height="60" as="geometry" />
+        </mxCell>
+        
+        <!-- 设备 -->
+        <mxCell id="dev-device" value="HDC设备" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="80" y="200" width="120" height="50" as="geometry" />
+        </mxCell>
+        
+        <!-- Redis -->
+        <mxCell id="dev-redis" value="Redis" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="280" y="95" width="100" height="70" as="geometry" />
+        </mxCell>
+        
+        <!-- Master -->
+        <mxCell id="dev-master" value="Master" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="460" y="100" width="120" height="60" as="geometry" />
+        </mxCell>
+        
+        <!-- 后端 -->
+        <mxCell id="dev-backend" value="后端" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="660" y="100" width="120" height="60" as="geometry" />
+        </mxCell>
+        
+        <!-- 数据库 -->
+        <mxCell id="dev-db" value="PostgreSQL" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="860" y="95" width="100" height="70" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接线 -->
+        <mxCell id="dev-edge1" value="1. 监控设备状态&#xa;HDC命令" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="dev-client" target="dev-device">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="dev-edge2" value="2. 状态变化时写入Redis&#xa;设备信息JSON" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="dev-client" target="dev-redis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="dev-edge3" value="3. 订阅Redis变更&#xa;或定时轮询" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="dev-redis" target="dev-master">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="dev-edge4" value="4. 通知后端更新&#xa;设备状态变更" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="dev-master" target="dev-backend">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="dev-edge5" value="5. 更新Device表&#xa;status字段" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="dev-backend" target="dev-db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- 数据格式说明 -->
+        <mxCell id="dev-format" value="设备信息JSON格式：&#xa;{&#xa;  &quot;sn&quot;: &quot;ABC123...&quot;,&#xa;  &quot;device_model&quot;: &quot;Mate60&quot;,&#xa;  &quot;status&quot;: &quot;NORMAL|OFFLINE&quot;,&#xa;  &quot;executor&quot;: &quot;10.x.x.x&quot;,&#xa;  &quot;client_id&quot;: &quot;client_001&quot;&#xa;}" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top;fontFamily=Courier New" vertex="1" parent="1">
+          <mxGeometry x="80" y="280" width="200" height="130" as="geometry" />
+        </mxCell>
+        
+        <!-- Redis Key说明 -->
+        <mxCell id="dev-redis-key" value="Redis Key格式：&#xa;device:{sn} → 设备信息JSON&#xa;device:pool:{model} → 设备池统计&#xa;device:client:{client_id} → Client设备列表" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top;fontFamily=Courier New" vertex="1" parent="1">
+          <mxGeometry x="280" y="180" width="220" height="90" as="geometry" />
+        </mxCell>
+        
+      </root>
+    </mxGraphModel>
+  </diagram>
+  
+  <diagram name="Client注册流程" id="client-register-flow">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        
+        <!-- 标题 -->
+        <mxCell id="title4" value="Client注册与Worker分配流程" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="550" y="20" width="300" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- Client启动 -->
+        <mxCell id="reg-start" value="Client启动" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="80" y="100" width="100" height="50" as="geometry" />
+        </mxCell>
+        
+        <!-- 发现本地设备 -->
+        <mxCell id="reg-discover" value="发现本地HDC设备&#xa;获取设备列表" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="80" y="180" width="120" height="60" as="geometry" />
+        </mxCell>
+        
+        <!-- 注册请求 -->
+        <mxCell id="reg-request" value="POST /master/client/register&#xa;注册信息" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="80" y="280" width="150" height="50" as="geometry" />
+        </mxCell>
+        
+        <!-- Master -->
+        <mxCell id="reg-master" value="Master" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="320" y="180" width="120" height="60" as="geometry" />
+        </mxCell>
+        
+        <!-- 负载均衡 -->
+        <mxCell id="reg-balance" value="负载均衡算法&#xa;选择Worker" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="300" y="280" width="140" height="80" as="geometry" />
+        </mxCell>
+        
+        <!-- 数据库 -->
+        <mxCell id="reg-db" value="PostgreSQL&#xa;存储注册信息" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="320" y="400" width="100" height="70" as="geometry" />
+        </mxCell>
+        
+        <!-- Worker -->
+        <mxCell id="reg-worker" value="Worker" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="540" y="280" width="100" height="60" as="geometry" />
+        </mxCell>
+        
+        <!-- Kafka -->
+        <mxCell id="reg-kafka" value="Kafka&#xa;分配消息" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="540" y="180" width="100" height="50" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接建立 -->
+        <mxCell id="reg-conn" value="Client-Worker&#xa;WebSocket连接" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="720" y="280" width="110" height="60" as="geometry" />
+        </mxCell>
+        
+        <!-- 连接线 -->
+        <mxCell id="reg-e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontSize=10" edge="1" parent="1" source="reg-start" target="reg-discover">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontSize=10" edge="1" parent="1" source="reg-discover" target="reg-request">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e3" value="HTTP" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="reg-request" target="reg-master">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontSize=10" edge="1" parent="1" source="reg-master" target="reg-balance">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e5" value="存储" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="reg-balance" target="reg-db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e6" value="分配" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="reg-balance" target="reg-worker">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e7" value="通知" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="reg-master" target="reg-kafka">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e8" value="Kafka" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="reg-kafka" target="reg-worker">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="reg-e9" value="WebSocket" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#0066CC;fontColor=#0066CC;fontSize=10" edge="1" parent="1" source="reg-worker" target="reg-conn">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- 注册信息格式 -->
+        <mxCell id="reg-format" value="Client注册信息：&#xa;{&#xa;  &quot;client_id&quot;: &quot;client_001&quot;,&#xa;  &quot;host&quot;: &quot;10.x.x.x&quot;,&#xa;  &quot;port&quot;: 8080,&#xa;  &quot;devices&quot;: [{&quot;sn&quot;: &quot;...&quot;, ...}],&#xa;  &quot;capabilities&quot;: [&quot;hdc&quot;, &quot;flash&quot;]&#xa;}" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top;fontFamily=Courier New" vertex="1" parent="1">
+          <mxGeometry x="80" y="360" width="200" height="130" as="geometry" />
+        </mxCell>
+        
+      </root>
+    </mxGraphModel>
+  </diagram>
+  
+  <diagram name="消息格式定义" id="message-format">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1200" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        
+        <!-- 标题 -->
+        <mxCell id="title5" value="Kafka消息格式定义" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="600" y="20" width="200" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- Topic说明 -->
+        <mxCell id="topic-title" value="Topic: master-worker (Master → Worker 任务下发)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="300" height="30" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="topic1-msg" value="任务下发消息：&#xa;{&#xa;  &quot;action&quot;: &quot;task_submit&quot;,&#xa;  &quot;task_id&quot;: &quot;task_123456&quot;,&#xa;  &quot;test_type&quot;: &quot;CIDA|CONSIST|...&quot;,&#xa;  &quot;test_cases&quot;: [&quot;suite/case1&quot;, ...],&#xa;  &quot;devices&quot;: [{&#xa;    &quot;sn&quot;: &quot;ABC123&quot;,&#xa;    &quot;device_model&quot;: &quot;Mate60&quot;,&#xa;    &quot;client_id&quot;: &quot;client_001&quot;&#xa;  }],&#xa;  &quot;flash_options&quot;: {...},&#xa;  &quot;run_duration&quot;: 3600&#xa;}" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top;fontFamily=Courier New" vertex="1" parent="1">
+          <mxGeometry x="40" y="120" width="300" height="240" as="geometry" />
+        </mxCell>
+        
+        <!-- Worker -> Master Kafka Topic -->
+        <mxCell id="topic2-title" value="Topic: worker-master (Worker → Master 状态更新)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="40" y="380" width="300" height="30" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="topic2-msg" value="状态更新消息：&#xa;{&#xa;  &quot;action&quot;: &quot;status_update&quot;,&#xa;  &quot;task_id&quot;: &quot;task_123456&quot;,&#xa;  &quot;status&quot;: &quot;RUNNING|COMPLETED|FAILED&quot;,&#xa;  &quot;progress&quot;: 50,&#xa;  &quot;device_sn&quot;: &quot;ABC123&quot;,&#xa;  &quot;result&quot;: {&#xa;    &quot;testcase&quot;: &quot;suite/case1&quot;,&#xa;    &quot;result&quot;: &quot;PASS|FAIL&quot;,&#xa;    &quot;log&quot;: &quot;...&quot;&#xa;  }&#xa;}" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top;fontFamily=Courier New" vertex="1" parent="1">
+          <mxGeometry x="40" y="420" width="300" height="200" as="geometry" />
+        </mxCell>
+        
+        <!-- WebSocket消息格式 -->
+        <mxCell id="ws-title" value="WebSocket消息格式 (Worker ↔ Client)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="400" y="80" width="350" height="30" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="ws-msg" value="【设备操作】Worker → Client：&#xa;{&#xa;  &quot;action&quot;: &quot;execute|flash|status&quot;,&#xa;  &quot;device_sn&quot;: &quot;ABC123&quot;,&#xa;  &quot;command&quot;: &quot;hdc shell ...&quot;,&#xa;  &quot;timeout&quot;: 30000&#xa;}&#xa;&#xa;【设备响应】Client → Worker：&#xa;{&#xa;  &quot;action&quot;: &quot;response&quot;,&#xa;  &quot;device_sn&quot;: &quot;ABC123&quot;,&#xa;  &quot;result&quot;: &quot;success|fail&quot;,&#xa;  &quot;output&quot;: &quot;命令输出...&#xa;}&#xa;&#xa;注：设备操作消息通过WebSocket传输&#xa;    不经过Kafka！" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top;fontFamily=Courier New" vertex="1" parent="1">
+          <mxGeometry x="400" y="120" width="350" height="260" as="geometry" />
+        </mxCell>
+        
+        <!-- HTTP API格式 -->
+        <mxCell id="http-title" value="HTTP REST API 格式" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="40" y="440" width="710" height="30" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="http-frontend" value="前端 → 后端：POST /dispatcher/run/task&#xa;{&#xa;  &quot;device_id&quot;: &quot;device_001&quot;,          // 指定设备ID&#xa;  &quot;device_sn&quot;: &quot;ABC123...&quot;,           // 设备SN&#xa;  &quot;device_ip&quot;: &quot;10.x.x.x&quot;,            // 设备IP&#xa;  &quot;test_cases&quot;: [&quot;suite/case1&quot;],      // 测试用例列表&#xa;  &quot;test_type&quot;: &quot;CIDA&quot;,                // 测试类型&#xa;  &quot;is_remote&quot;: true,                  // 是否远程设备&#xa;  &quot;flash_options&quot;: {...},             // 刷机选项&#xa;  &quot;run_duration&quot;: 3600                // 运行时长(秒)&#xa;}&#xa;&#xa;响应（立即返回）：&#xa;{&#xa;  &quot;task_id&quot;: 123456,&#xa;  &quot;status&quot;: &quot;CREATED&quot;,&#xa;  &quot;message&quot;: &quot;任务已创建，正在后台执行&quot;&#xa;}" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top;fontFamily=Courier New" vertex="1" parent="1">
+          <mxGeometry x="40" y="480" width="350" height="300" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="http-master" value="后端 → Master：POST /master/task/submit&#xa;{&#xa;  &quot;task_id&quot;: &quot;task_123456&quot;,           // 后端生成的任务ID&#xa;  &quot;callback_url&quot;: &quot;http://backend/callback&quot;,&#xa;  &quot;device_selection&quot;: {&#xa;    &quot;mode&quot;: &quot;specific|pool&quot;,         // 指定设备或设备池&#xa;    &quot;device_ids&quot;: [1, 2, 3],         // 指定模式：设备ID列表&#xa;    &quot;device_model&quot;: &quot;Mate60&quot;         // 设备池模式：型号&#xa;  },&#xa;  &quot;test_type&quot;: &quot;CIDA&quot;,&#xa;  &quot;test_cases&quot;: [...],&#xa;  &quot;flash_options&quot;: {...},&#xa;  &quot;run_duration&quot;: 3600&#xa;}" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top;fontFamily=Courier New" vertex="1" parent="1">
+          <mxGeometry x="410" y="480" width="340" height="220" as="geometry" />
+        </mxCell>
+        
+        <!-- 说明 -->
+        <mxCell id="note-msg" value="关键说明：&#xa;• Kafka双向通信：&#xa;  - Master → Worker：任务下发&#xa;  - Worker → Master：状态更新&#xa;• 设备操作消息：Worker ↔ Client 通过 WebSocket&#xa;• 任务执行时间长，创建后立即返回，后续异步更新状态" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;align=left;verticalAlign=top" vertex="1" parent="1">
+          <mxGeometry x="40" y="780" width="350" height="100" as="geometry" />
+        </mxCell>
+        
+      </root>
+    </mxGraphModel>
+  </diagram>
+  
+  <diagram name="数据库表关系" id="database-schema">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        
+        <!-- 标题 -->
+        <mxCell id="title6" value="核心数据库表关系" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="600" y="20" width="200" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- TaskStatus表 -->
+        <mxCell id="table-task" value="TaskStatus" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="80" y="100" width="220" height="280" as="geometry" />
+        </mxCell>
+        <mxCell id="task-id" value="id: BigInt (PK)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="26" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="task-status" value="status: TaskStatusEnum" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="46" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="task-testtype" value="testType: TestType" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="66" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="task-devices" value="deviceIdArray: BigInt[]" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="86" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="task-supertest" value="supertestTaskId: String?" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="106" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="task-log" value="logLink: String?" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="126" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="task-progress" value="progress: Json?" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="146" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="task-islocal" value="isLocal: Boolean" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="166" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="task-created" value="createdAt: DateTime" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="186" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="task-submitted" value="submittedAt: DateTime?" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="206" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="task-completed" value="completedAt: DateTime?" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="226" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="task-flash" value="flashVersion: String?" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-task">
+          <mxGeometry y="246" width="220" height="20" as="geometry" />
+        </mxCell>
+        
+        <!-- Device表 -->
+        <mxCell id="table-device" value="Device" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="400" y="100" width="200" height="260" as="geometry" />
+        </mxCell>
+        <mxCell id="dev-id" value="id: BigInt (PK)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-device">
+          <mxGeometry y="26" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="dev-sn" value="sn: String (UK)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-device">
+          <mxGeometry y="46" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="dev-executor" value="executor: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-device">
+          <mxGeometry y="66" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="dev-status" value="status: DeviceStatus" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-device">
+          <mxGeometry y="86" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="dev-model" value="deviceModel: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-device">
+          <mxGeometry y="106" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="dev-name" value="deviceName: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-device">
+          <mxGeometry y="126" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="dev-cpu" value="cpu: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-device">
+          <mxGeometry y="146" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="dev-ram" value="ram: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-device">
+          <mxGeometry y="166" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="dev-rom" value="rom: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-device">
+          <mxGeometry y="186" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="dev-battery" value="batteryLevel: Int" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-device">
+          <mxGeometry y="206" width="200" height="20" as="geometry" />
+        </mxCell>
+        
+        <!-- TestCase表 -->
+        <mxCell id="table-testcase" value="TestCase" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="700" y="100" width="200" height="220" as="geometry" />
+        </mxCell>
+        <mxCell id="tc-id" value="id: BigInt (PK)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-testcase">
+          <mxGeometry y="26" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="tc-name" value="name: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-testcase">
+          <mxGeometry y="46" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="tc-suite" value="suiteName: String" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-testcase">
+          <mxGeometry y="66" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="tc-prefix" value="prefix: String?" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-testcase">
+          <mxGeometry y="86" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="tc-type" value="testType: TestType" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-testcase">
+          <mxGeometry y="106" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="tc-cmd" value="command: String?" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-testcase">
+          <mxGeometry y="126" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="tc-desc" value="description: String?" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-testcase">
+          <mxGeometry y="146" width="200" height="20" as="geometry" />
+        </mxCell>
+        
+        <!-- BaseTestResult表 -->
+        <mxCell id="table-result" value="BaseTestResult" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="80" y="440" width="200" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="res-id" value="id: BigInt (PK)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-result">
+          <mxGeometry y="26" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="res-task" value="task: BigInt (FK→TaskStatus)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-result">
+          <mxGeometry y="46" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="res-sn" value="sn: String (FK→Device)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-result">
+          <mxGeometry y="66" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="res-case" value="testcaseId: BigInt (FK→TestCase)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-result">
+          <mxGeometry y="86" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="res-result" value="result: TestResultType?" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-result">
+          <mxGeometry y="106" width="200" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="res-log" value="log: String?" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=10" vertex="1" parent="table-result">
+          <mxGeometry y="126" width="200" height="20" as="geometry" />
+        </mxCell>
+        
+        <!-- 关系线 -->
+        <mxCell id="rel-task-result" value="1:N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="table-task" target="table-result">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rel-device-result" value="1:N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="table-device" target="table-result">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="rel-case-result" value="1:N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;fontColor=#333333;fontSize=10" edge="1" parent="1" source="table-testcase" target="table-result">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <!-- 说明 -->
+        <mxCell id="note" value="说明：&#xa;• TaskStatus.deviceIdArray 存储关联的 Device.id 列表&#xa;• BaseTestResult 记录每个测试用例的执行结果&#xa;• Device.sn 与 Redis 中的设备信息对应&#xa;• supertestTaskId 用于 CIDA 类型任务关联 Supertest 平台" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top" vertex="1" parent="1">
+          <mxGeometry x="400" y="440" width="400" height="100" as="geometry" />
+        </mxCell>
+        
+      </root>
+    </mxGraphModel>
+  </diagram>
+  
+  <diagram name="底层功能测试流程(CIDA)" id="cida-task-flow">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1200" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        
+        <!-- 标题 -->
+        <mxCell id="title-cida" value="底层功能测试流程（CIDA类型 - 特殊流程）" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="500" y="20" width="400" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- 说明框 -->
+        <mxCell id="cida-note-top" value="特殊说明：CIDA类型任务不需要Worker执行，Master直接调用Supertest平台" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;align=center;verticalAlign=middle" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="920" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- 参与者 -->
+        <mxCell id="cida-fe" value="前端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#dae8fc;strokeColor=#6c8ebf;size=40" vertex="1" parent="1">
+          <mxGeometry x="80" y="110" width="100" height="500" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="cida-be" value="后端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#d5e8d4;strokeColor=#82b366;size=40" vertex="1" parent="1">
+          <mxGeometry x="240" y="110" width="100" height="500" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="cida-master" value="Master" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#e1d5e7;strokeColor=#9673a6;size=40" vertex="1" parent="1">
+          <mxGeometry x="420" y="110" width="100" height="500" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="cida-redis" value="Redis" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#f8cecc;strokeColor=#b85450;size=40" vertex="1" parent="1">
+          <mxGeometry x="600" y="110" width="100" height="500" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="cida-supertest" value="Supertest" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#fff2cc;strokeColor=#d6b656;size=40" vertex="1" parent="1">
+          <mxGeometry x="780" y="110" width="100" height="500" as="geometry" />
+        </mxCell>
+        
+        <!-- 消息流 -->
+        <!-- 1. 用户提交CIDA任务 -->
+        <mxCell id="cida-msg1" value="1. POST /dispatcher/run/task&#xa;test_type=CIDA&#xa;device_id? (可选)" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="130" y="160" as="sourcePoint" />
+            <mxPoint x="290" y="160" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 2. 创建任务记录 -->
+        <mxCell id="cida-msg2" value="2. 创建TaskStatus&#xa;status=CREATED&#xa;testType=CIDA" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="290" y="190" as="sourcePoint" />
+            <mxPoint x="370" y="190" as="targetPoint" />
+            <Array as="points">
+              <mxPoint x="330" y="190" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 3. 转发到Master -->
+        <mxCell id="cida-msg3" value="3. POST /master/task/submit&#xa;test_type=CIDA&#xa;device_id? (可选)" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="290" y="220" as="sourcePoint" />
+            <mxPoint x="470" y="220" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 4. 检查/选择设备 -->
+        <mxCell id="cida-msg4" value="4. 检查设备状态/选择空闲设备" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;fontStyle=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="470" y="260" as="sourcePoint" />
+            <mxPoint x="650" y="260" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 分支：指定设备 vs 设备池选择 -->
+        <mxCell id="cida-branch" value="设备选择逻辑" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10" vertex="1" parent="1">
+          <mxGeometry x="430" y="290" width="140" height="60" as="geometry" />
+        </mxCell>
+        
+        <!-- 5a. 指定设备 - 检查空闲 -->
+        <mxCell id="cida-msg5a" value="5a. 检查指定设备是否空闲" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=9;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="500" y="360" as="sourcePoint" />
+            <mxPoint x="650" y="360" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 5b. 设备池选择 -->
+        <mxCell id="cida-msg5b" value="5b. 从设备池随机选择空闲设备" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=9;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="500" y="390" as="sourcePoint" />
+            <mxPoint x="650" y="390" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 6. 返回选中的设备 -->
+        <mxCell id="cida-msg6" value="6. 返回设备信息&#xa;device_sn, status=BUSY" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=9;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="420" as="sourcePoint" />
+            <mxPoint x="500" y="420" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 7. 更新设备状态为占用 -->
+        <mxCell id="cida-msg7" value="7. 更新设备状态&#xa;status=BUSY" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;strokeColor=#CC0000;fontColor=#CC0000;fontStyle=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="500" y="450" as="sourcePoint" />
+            <mxPoint x="650" y="450" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 8. 调用Supertest -->
+        <mxCell id="cida-msg8" value="8. POST /supertest/task/submit&#xa;device_sn, test_cases" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;fontStyle=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="470" y="490" as="sourcePoint" />
+            <mxPoint x="830" y="490" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 9. 返回supertest_task_id -->
+        <mxCell id="cida-msg9" value="9. 返回 supertest_task_id" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="830" y="520" as="sourcePoint" />
+            <mxPoint x="470" y="520" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 10. 更新任务状态 -->
+        <mxCell id="cida-msg10" value="10. 更新TaskStatus&#xa;supertestTaskId, status=SUBMITTED" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="470" y="550" as="sourcePoint" />
+            <mxPoint x="290" y="550" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 11. 返回给前端 -->
+        <mxCell id="cida-msg11" value="11. 返回 task_id&#xa;(立即响应)" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="290" y="580" as="sourcePoint" />
+            <mxPoint x="130" y="580" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 设备选择逻辑说明 -->
+        <mxCell id="cida-device-logic" value="设备选择逻辑：&#xa;&#xa;【指定设备模式】&#xa;• 前端传入device_id&#xa;• 检查该设备是否空闲&#xa;• 空闲：使用该设备&#xa;• 忙碌：返回错误，提示选择其他设备&#xa;&#xa;【设备池模式】&#xa;• 前端未指定device_id&#xa;• 从设备池中筛选：&#xa;  - device_model匹配&#xa;  - status=NORMAL（空闲）&#xa;• 随机选择一个设备&#xa;• 更新设备状态为BUSY" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top" vertex="1" parent="1">
+          <mxGeometry x="40" y="640" width="280" height="220" as="geometry" />
+        </mxCell>
+        
+        <!-- Redis设备状态更新说明 -->
+        <mxCell id="cida-redis-note" value="Redis设备状态更新：&#xa;&#xa;设备占用时：&#xa;• device:{sn}.status = &quot;BUSY&quot;&#xa;• device:{sn}.task_id = &quot;task_xxx&quot;&#xa;&#xa;设备释放时（任务完成）：&#xa;• device:{sn}.status = &quot;NORMAL&quot;&#xa;• device:{sn}.task_id = null&#xa;&#xa;设备池统计更新：&#xa;• device:pool:{model}.available_count - 1&#xa;• device:pool:{model}.busy_count + 1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;align=left;verticalAlign=top;fontFamily=Courier New" vertex="1" parent="1">
+          <mxGeometry x="360" y="640" width="280" height="200" as="geometry" />
+        </mxCell>
+        
+        <!-- 与普通任务的区别 -->
+        <mxCell id="cida-diff" value="CIDA任务 vs 普通任务区别：&#xa;&#xa;【CIDA任务】&#xa;• 不经过Worker&#xa;• Master直接调用Supertest平台&#xa;• 必须指定/选择设备&#xa;• 设备状态需更新为BUSY&#xa;• 任务状态由Supertest回调更新&#xa;&#xa;【普通任务】&#xa;• 通过Kafka下发到Worker&#xa;• Worker执行测试&#xa;• Worker通过Kafka更新状态" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;align=left;verticalAlign=top" vertex="1" parent="1">
+          <mxGeometry x="680" y="640" width="280" height="200" as="geometry" />
+        </mxCell>
+        
+      </root>
+    </mxGraphModel>
+  </diagram>
+  
+  <diagram name="前后端交互流程" id="frontend-backend-flow">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1400" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        
+        <!-- 标题 -->
+        <mxCell id="fe-title" value="任务下发模块 - 前后端交互完整流程" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="500" y="20" width="400" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- 阶段一：页面初始化 -->
+        <mxCell id="fe-phase1" value="阶段一：页面初始化" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;align=left;verticalAlign=middle" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="1120" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- 参与者 -->
+        <mxCell id="fe-actor-fe" value="前端&#xa;(TaskDispatch)" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#dae8fc;strokeColor=#6c8ebf;size=40" vertex="1" parent="1">
+          <mxGeometry x="80" y="100" width="120" height="200" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-be" value="后端&#xa;(DispatcherController)" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#d5e8d4;strokeColor=#82b366;size=40" vertex="1" parent="1">
+          <mxGeometry x="280" y="100" width="120" height="200" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-db" value="PostgreSQL" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#ffe6cc;strokeColor=#d79b00;size=40" vertex="1" parent="1">
+          <mxGeometry x="480" y="100" width="100" height="200" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-redis" value="Redis" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#f8cecc;strokeColor=#b85450;size=40" vertex="1" parent="1">
+          <mxGeometry x="660" y="100" width="100" height="200" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-master" value="Master&#xa;(外部服务)" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#e1d5e7;strokeColor=#9673a6;size=40" vertex="1" parent="1">
+          <mxGeometry x="840" y="100" width="100" height="200" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-cida" value="CIDA API" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#fff2cc;strokeColor=#d6b656;size=40" vertex="1" parent="1">
+          <mxGeometry x="1020" y="100" width="100" height="200" as="geometry" />
+        </mxCell>
+        
+        <!-- 消息流：页面初始化 -->
+        <mxCell id="fe-msg1" value="1. useEffect() 页面加载" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="140" as="sourcePoint" />
+            <mxPoint x="200" y="140" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 1a. 获取本地设备 -->
+        <mxCell id="fe-msg1a" value="1a. POST /dispatcher/devices/local&#xa;检测本地HDC设备" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="170" as="sourcePoint" />
+            <mxPoint x="340" y="170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg1a-res" value="返回本地设备列表" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="340" y="200" as="sourcePoint" />
+            <mxPoint x="140" y="200" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 1b. 获取设备池 -->
+        <mxCell id="fe-msg1b" value="1b. GET /dispatcher/device-pool&#xa;获取远程设备池" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="230" as="sourcePoint" />
+            <mxPoint x="340" y="230" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg1b-forward" value="转发到Master (可选)" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;strokeColor=#9673a6;fontColor=#9673a6;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="340" y="260" as="sourcePoint" />
+            <mxPoint x="890" y="260" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg1b-redis" value="查询Redis设备缓存" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="340" y="280" as="sourcePoint" />
+            <mxPoint x="710" y="280" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 阶段二：测试用例选择 -->
+        <mxCell id="fe-phase2" value="阶段二：测试用例选择" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontStyle=1;align=left;verticalAlign=middle" vertex="1" parent="1">
+          <mxGeometry x="40" y="320" width="1120" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- 参与者 -->
+        <mxCell id="fe-actor-fe2" value="前端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#dae8fc;strokeColor=#6c8ebf;size=40" vertex="1" parent="1">
+          <mxGeometry x="80" y="360" width="120" height="280" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-be2" value="后端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#d5e8d4;strokeColor=#82b366;size=40" vertex="1" parent="1">
+          <mxGeometry x="280" y="360" width="120" height="280" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-db2" value="PostgreSQL" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#ffe6cc;strokeColor=#d79b00;size=40" vertex="1" parent="1">
+          <mxGeometry x="480" y="360" width="100" height="280" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-cida2" value="CIDA API" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#fff2cc;strokeColor=#d6b656;size=40" vertex="1" parent="1">
+          <mxGeometry x="1020" y="360" width="100" height="280" as="geometry" />
+        </mxCell>
+        
+        <!-- 消息流：测试用例 -->
+        <mxCell id="fe-msg2a" value="2a. GET /dispatcher/prefixes-list?filter=CIDA&#xa;获取测试用例前缀" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="400" as="sourcePoint" />
+            <mxPoint x="340" y="400" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg2a-db" value="查询TestCase表&#xa;GROUP BY prefix" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="340" y="430" as="sourcePoint" />
+            <mxPoint x="530" y="430" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg2b" value="2b. GET /dispatcher/testcases/suites?prefix=xxx&#xa;展开前缀获取套件" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="470" as="sourcePoint" />
+            <mxPoint x="340" y="470" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg2c" value="2c. GET /dispatcher/testcases/cases?suite=xxx&#xa;展开套件获取用例" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="510" as="sourcePoint" />
+            <mxPoint x="340" y="510" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg2d" value="2d. POST /dispatcher/cida/sync&#xa;同步CIDA用例（可选）" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;strokeColor=#d6b656;fontColor=#d6b656" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="560" as="sourcePoint" />
+            <mxPoint x="340" y="560" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg2d-cida" value="调用CIDA API获取用例" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;strokeColor=#d6b656;fontColor=#d6b656;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="340" y="590" as="sourcePoint" />
+            <mxPoint x="1070" y="590" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 阶段三：任务提交 -->
+        <mxCell id="fe-phase3" value="阶段三：任务提交（核心流程）" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;align=left;verticalAlign=middle" vertex="1" parent="1">
+          <mxGeometry x="40" y="660" width="1120" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- 参与者 -->
+        <mxCell id="fe-actor-fe3" value="前端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#dae8fc;strokeColor=#6c8ebf;size=40" vertex="1" parent="1">
+          <mxGeometry x="80" y="700" width="120" height="400" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-be3" value="后端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#d5e8d4;strokeColor=#82b366;size=40" vertex="1" parent="1">
+          <mxGeometry x="280" y="700" width="120" height="400" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-db3" value="PostgreSQL" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#ffe6cc;strokeColor=#d79b00;size=40" vertex="1" parent="1">
+          <mxGeometry x="480" y="700" width="100" height="400" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-redis3" value="Redis" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#f8cecc;strokeColor=#b85450;size=40" vertex="1" parent="1">
+          <mxGeometry x="660" y="700" width="100" height="400" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-master3" value="Master" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#e1d5e7;strokeColor=#9673a6;size=40" vertex="1" parent="1">
+          <mxGeometry x="840" y="700" width="100" height="400" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-supertest3" value="Supertest" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#fff2cc;strokeColor=#d6b656;size=40" vertex="1" parent="1">
+          <mxGeometry x="1020" y="700" width="100" height="400" as="geometry" />
+        </mxCell>
+        
+        <!-- 消息流：任务提交 -->
+        <mxCell id="fe-msg3a" value="3a. 用户选择设备 + 测试用例&#xa;点击「提交任务」" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="740" as="sourcePoint" />
+            <mxPoint x="200" y="740" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg3b" value="3b. 显示刷机选项弹窗&#xa;配置刷机链接/运行时长" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="770" as="sourcePoint" />
+            <mxPoint x="200" y="770" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg3c" value="3c. POST /dispatcher/run/task&#xa;提交任务数据" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;fontStyle=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="810" as="sourcePoint" />
+            <mxPoint x="340" y="810" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg3d" value="3d. 创建TaskStatus记录&#xa;status=CREATED" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="340" y="840" as="sourcePoint" />
+            <mxPoint x="530" y="840" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg3e" value="3e. 标记设备为BUSY&#xa;(DeviceStatusService)" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;strokeColor=#b85450;fontColor=#b85450" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="340" y="870" as="sourcePoint" />
+            <mxPoint x="710" y="870" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 分支：CIDA任务 vs 普通任务 -->
+        <mxCell id="fe-branch" value="任务类型判断" style="rhombus;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10" vertex="1" parent="1">
+          <mxGeometry x="300" y="900" width="100" height="50" as="geometry" />
+        </mxCell>
+        
+        <!-- CIDA任务分支 -->
+        <mxCell id="fe-msg-cida1" value="CIDA任务：转发到Master" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;strokeColor=#9673a6;fontColor=#9673a6" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="340" y="960" as="sourcePoint" />
+            <mxPoint x="890" y="960" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg-cida2" value="Master选择设备&#xa;调用Supertest" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;strokeColor=#9673a6;fontColor=#9673a6;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="890" y="990" as="sourcePoint" />
+            <mxPoint x="1070" y="990" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 普通任务分支 -->
+        <mxCell id="fe-msg-normal1" value="普通任务：通过Kafka下发" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;strokeColor=#d6b656;fontColor=#d6b656" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="340" y="1030" as="sourcePoint" />
+            <mxPoint x="890" y="1030" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 返回响应 -->
+        <mxCell id="fe-msg3f" value="3f. 返回task_id&#xa;(立即响应，不等待执行)" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;fontStyle=1;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="340" y="1070" as="sourcePoint" />
+            <mxPoint x="140" y="1070" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 阶段四：任务状态查询 -->
+        <mxCell id="fe-phase4" value="阶段四：任务状态查询（轮询/WebSocket）" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontStyle=1;align=left;verticalAlign=middle" vertex="1" parent="1">
+          <mxGeometry x="40" y="1120" width="1120" height="30" as="geometry" />
+        </mxCell>
+        
+        <!-- 参与者 -->
+        <mxCell id="fe-actor-fe4" value="前端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#dae8fc;strokeColor=#6c8ebf;size=40" vertex="1" parent="1">
+          <mxGeometry x="80" y="1160" width="120" height="200" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-be4" value="后端" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#d5e8d4;strokeColor=#82b366;size=40" vertex="1" parent="1">
+          <mxGeometry x="280" y="1160" width="120" height="200" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="fe-actor-db4" value="PostgreSQL" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#ffe6cc;strokeColor=#d79b00;size=40" vertex="1" parent="1">
+          <mxGeometry x="480" y="1160" width="100" height="200" as="geometry" />
+        </mxCell>
+        
+        <!-- 消息流：状态查询 -->
+        <mxCell id="fe-msg4a" value="4a. 跳转到任务详情页&#xa;/task-detail/:task_id" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10;dashed=1" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="1200" as="sourcePoint" />
+            <mxPoint x="200" y="1200" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg4b" value="4b. GET /dispatcher/tasks/:task_id&#xa;获取任务详情" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="1240" as="sourcePoint" />
+            <mxPoint x="340" y="1240" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg4c" value="4c. GET /dispatcher/tasks/:task_id/status&#xa;轮询任务状态" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="1280" as="sourcePoint" />
+            <mxPoint x="340" y="1280" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <mxCell id="fe-msg4d" value="4d. GET /dispatcher/tasks/:task_id/log&#xa;获取任务日志" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;fontSize=10" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="1320" as="sourcePoint" />
+            <mxPoint x="340" y="1320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        
+        <!-- 说明框 -->
+        <mxCell id="fe-note1" value="关键说明：&#xa;• 任务提交后立即返回task_id&#xa;• 前端通过轮询获取任务状态&#xa;• CIDA任务：后端→Master→Supertest&#xa;• 普通任务：后端→Master→Kafka→Worker&#xa;• 设备状态通过Redis缓存管理" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;verticalAlign=top" vertex="1" parent="1">
+          <mxGeometry x="40" y="1380" width="300" height="110" as="geometry" />
+        </mxCell>
+        
+        <!-- API列表 -->
+        <mxCell id="fe-api-list" value="前端调用的API列表：&#xa;&#xa;【设备相关】&#xa;• POST /dispatcher/devices/local&#xa;• GET /dispatcher/device-pool&#xa;• GET /dispatcher/device-pool/:model&#xa;&#xa;【测试用例相关】&#xa;• GET /dispatcher/prefixes-list&#xa;• GET /dispatcher/testcases/suites&#xa;• GET /dispatcher/testcases/cases&#xa;• POST /dispatcher/cida/sync&#xa;&#xa;【任务相关】&#xa;• POST /dispatcher/run/task&#xa;• GET /dispatcher/tasks/:id&#xa;• GET /dispatcher/tasks/:id/status&#xa;• GET /dispatcher/tasks/:id/log&#xa;• POST /dispatcher/tasks/:id/cancel" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;align=left;verticalAlign=top;fontFamily=Courier New" vertex="1" parent="1">
+          <mxGeometry x="380" y="1380" width="280" height="260" as="geometry" />
+        </mxCell>
+        
+        <!-- 数据流向 -->
+        <mxCell id="fe-data-flow" value="数据流向：&#xa;&#xa;【本地设备】&#xa;前端 → 后端 → HDC命令 → 返回设备列表&#xa;&#xa;【远程设备池】&#xa;前端 → 后端 → Redis/Master → 返回设备池统计&#xa;&#xa;【CIDA任务】&#xa;前端 → 后端 → Master → Supertest&#xa;       ↓&#xa;    后端 ← Master ← Supertest回调&#xa;&#xa;【普通任务】&#xa;前端 → 后端 → Master → Kafka → Worker&#xa;       ↓&#xa;    后端 ← Master ← Kafka ← Worker" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;align=left;verticalAlign=top" vertex="1" parent="1">
+          <mxGeometry x="700" y="1380" width="280" height="260" as="geometry" />
+        </mxCell>
+        
+      </root>
+    </mxGraphModel>
+  </diagram>
+  
+</mxfile>

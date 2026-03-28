@@ -1,19 +1,22 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { TaskStatusService } from './task-status.service';
 
 @Injectable()
 export class CallbackService {
+  private readonly logger = new Logger(CallbackService.name);
   constructor(private readonly taskService: TaskStatusService) {}
 
-  // 处理任务状态回调
   async handleTaskCallback(taskId: number, data: any) {
-    // 更新任务状态
+    this.logger.log(`[handleTaskCallback] 收到任务回调, taskId: ${taskId}, data: ${JSON.stringify(data)}`);
+    
     const task = await this.taskService.findOne(taskId);
     if (!task) {
+      this.logger.warn(`[handleTaskCallback] 任务不存在, taskId: ${taskId}`);
       return { success: false, message: 'Task not found' };
     }
 
-    // 构建更新数据
+    this.logger.log(`[handleTaskCallback] 当前任务状态: ${task.status}, 新状态: ${data.status}`);
+
     const updateData: any = {
       status: data.status,
       progress: data.progress,
@@ -21,34 +24,35 @@ export class CallbackService {
       currentTest: data.currentTest,
     };
 
-    // 如果任务完成，更新结果和完成时间
     if (
       data.status === 'COMPLETED' ||
       data.status === 'FAILED' ||
       data.status === 'CANCELLED'
     ) {
+      this.logger.log(`[handleTaskCallback] 任务结束, status: ${data.status}, 更新结果和完成时间`);
       updateData.result = data.result;
       updateData.completedAt = new Date().toISOString();
       if (data.logLink) {
         updateData.logLink = data.logLink;
+        this.logger.log(`[handleTaskCallback] 日志链接: ${data.logLink}`);
       }
     }
 
-    // 更新任务
+    this.logger.log(`[handleTaskCallback] 更新任务数据: ${JSON.stringify(updateData)}`);
+    
     await this.taskService.update(taskId, updateData);
+    
+    this.logger.log(`[handleTaskCallback] 任务回调处理完成, taskId: ${taskId}`);
     return { success: true, message: 'Callback handled successfully' };
   }
 
-  // 处理设备状态回调
   handleDeviceCallback(deviceId: string, data: any) {
-    // 这里可以添加设备状态更新逻辑
-    // 例如：更新设备状态、心跳时间等
+    this.logger.log(`[handleDeviceCallback] 收到设备回调, deviceId: ${deviceId}, data: ${JSON.stringify(data)}`);
     return { success: true, message: 'Device callback handled successfully' };
   }
 
-  // 处理转发器心跳回调
   handleForwarderCallback(forwarderId: string, data: any) {
-    // 这里可以添加转发器心跳更新逻辑
+    this.logger.log(`[handleForwarderCallback] 收到转发器回调, forwarderId: ${forwarderId}, data: ${JSON.stringify(data)}`);
     return {
       success: true,
       message: 'Forwarder callback handled successfully',
