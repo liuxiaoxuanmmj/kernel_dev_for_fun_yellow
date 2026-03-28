@@ -1,5 +1,4 @@
 .issue-tracker-container {
-  padding: 24px;
   background: #f0f2f5;
 }
 
@@ -22,7 +21,6 @@
 .issue-tracker-table {
   background: white;
   border-radius: 8px;
-  padding: 16px;
 }
 
 .issue-tracker-table .ant-table-thead {
@@ -78,4 +76,21 @@
 
 .import-modal .ant-modal-header {
   border-bottom: 1px solid #f0f0f0;
+}
+
+.issue-tracker-table .ant-table-thead > tr > th {
+  white-space: nowrap;
+}
+
+.issue-tracker-table .ant-table-tbody > tr > td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.issue-tracker-table .ant-table-tbody > tr > td.cell-wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: visible;
+  text-overflow: unset;
 }

@@ -3,6 +3,7 @@ import { Table, Select, Button, Upload, message, Modal, Form, Input, Tag, Space,
 import { UploadOutlined, SyncOutlined, FileExcelOutlined, PlusOutlined, ExportOutlined } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import { useNavigate } from 'react-router-dom';
+import './IssueTracker.css';
 
 interface Issue {
   id: string;
@@ -399,14 +400,15 @@ const IssueTracker: React.FC = () => {
       title: '问题描述',
       dataIndex: 'description',
       key: 'description',
-      width: 300,
+      width: 200,
       sorter: true,
+      className: 'cell-wrap',
     },
     {
       title: '领域',
       dataIndex: 'domain',
       key: 'domain',
-      width: 100,
+      width: 80,
       sorter: true,
     },
     {
@@ -417,18 +419,19 @@ const IssueTracker: React.FC = () => {
       sorter: true,
       render: (text: string) => {
         const colorMap: Record<string, string> = {
-          '严重': 'red',
-          '一般': 'orange',
-          '提示': 'yellow',
+          '严重': '#D8383A',
+          '一般': '#F3D266',
+          '提示': '#2F7FC1',
         };
-        return <span style={{ color: colorMap[text as keyof typeof colorMap] || 'black' }}>{text}</span>;
+        // return <span style={{ color: colorMap[text as keyof typeof colorMap] || 'black' }}>{text}</span>;
+        return <Tag color={ colorMap[text as keyof typeof colorMap] || 'black' }>{text}</Tag>;
       },
     },
     {
       title: '标签属性',
       dataIndex: 'tags',
       key: 'tags',
-      width: 150,
+      width: 120,
       render: (tags: string[]) => (
         <div>
           {tags.map((tag, index) => (
@@ -443,12 +446,17 @@ const IssueTracker: React.FC = () => {
       key: 'status',
       width: 120,
       sorter: true,
+      render: (status: string) => (
+        <div>
+          <Tag key={`status_${status}`} color="green">{status}</Tag>
+        </div>
+      ),
     },
     {
       title: '版本',
       dataIndex: 'version',
       key: 'version',
-      width: 100,
+      width: 130,
       sorter: true,
     },
     {
@@ -462,21 +470,21 @@ const IssueTracker: React.FC = () => {
       title: 'PL',
       dataIndex: 'pl',
       key: 'pl',
-      width: 100,
+      width: 80,
       sorter: true,
     },
     {
       title: 'XM',
       dataIndex: 'xm',
       key: 'xm',
-      width: 100,
+      width: 80,
       sorter: true,
     },
     {
       title: '计划解决时间',
       dataIndex: 'plannedResolutionTime',
       key: 'plannedResolutionTime',
-      width: 120,
+      width: 130,
       sorter: true,
     },
     {
@@ -485,15 +493,16 @@ const IssueTracker: React.FC = () => {
       key: 'isCriticalIssue',
       width: 100,
       render: (isCritical: boolean) => (
-        isCritical ? <Tag color="red">关键问题</Tag> : <Tag>普通问题</Tag>
+        isCritical ? <Tag color="#FA7F6F">关键问题</Tag> : <Tag color="#82B0D2">一般问题</Tag>
       ),
     },
     {
       title: '自提单影响和原因',
       dataIndex: 'impactScope',
       key: 'impactScope',
-      width: 200,
+      width: 160,
       sorter: true,
+      className: 'cell-wrap',
     },
   ];
 
@@ -554,7 +563,7 @@ const IssueTracker: React.FC = () => {
   };
 
   return (
-    <div style={{ padding: '24px' }}>
+    <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
       <h1 style={{ margin: 0 }}>问题单</h1>
         
@@ -596,6 +605,7 @@ const IssueTracker: React.FC = () => {
       </div>
 
       <Table
+        className="issue-tracker-table"
         columns={columns}
         dataSource={issues}
         rowSelection={rowSelection}
