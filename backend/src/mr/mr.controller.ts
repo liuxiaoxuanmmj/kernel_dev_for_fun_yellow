@@ -63,9 +63,9 @@ export class MRController {
       'plannedMainReviewDate（计划主线评审日期）',
     );
 
-    // 将 string[] 转换为 bigint[]
+    // 将 string[] 转换为 number[]
     const problemTagIds = createMRDto.problemTagIds
-      ? createMRDto.problemTagIds.map((id) => BigInt(id))
+      ? createMRDto.problemTagIds.map((id) => Number(id))
       : undefined;
 
     return this.mrService.create({
@@ -83,10 +83,15 @@ export class MRController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('createdBy') createdBy?: string,
+    @Query('createdByIds') createdByIds?: string,
     @Query('projectId') projectId?: string,
+    @Query('projectIds') projectIds?: string,
     @Query('reviewStatus') reviewStatus?: string,
+    @Query('reviewStatuses') reviewStatuses?: string,
     @Query('branchId') branchId?: string,
+    @Query('branchIds') branchIds?: string,
     @Query('mrType') mrType?: string,
+    @Query('mrTypes') mrTypes?: string,
     @Query('problemTagIds') problemTagIds?: string,
     @Query('problemTagKeyword') problemTagKeyword?: string,
     @Query('impactFactor') impactFactor?: string,
@@ -96,22 +101,33 @@ export class MRController {
     @Query('commercialEndDate') commercialEndDate?: string,
     @Query('mainStartDate') mainStartDate?: string,
     @Query('mainEndDate') mainEndDate?: string,
+    @Query('plannedMainReviewDateStart') plannedMainReviewDateStart?: string,
+    @Query('plannedMainReviewDateEnd') plannedMainReviewDateEnd?: string,
+    @Query('plannedCommercialReviewDateStart') plannedCommercialReviewDateStart?: string,
+    @Query('plannedCommercialReviewDateEnd') plannedCommercialReviewDateEnd?: string,
+    @Query('createdAtStart') createdAtStart?: string,
+    @Query('createdAtEnd') createdAtEnd?: string,
     @Query('keyword') keyword?: string,
     @Query('excludeWithCommercialReview') excludeWithCommercialReview?: string,
   ) {
     // 支持逗号分隔的多个标签ID
     const parsedProblemTagIds = problemTagIds
-      ? problemTagIds.split(',').map((id) => BigInt(id.trim()))
+      ? problemTagIds.split(',').map((id) => Number(id.trim()))
       : undefined;
 
     return this.mrService.findAll({
       page: page ? parseInt(page, 10) : undefined,
       pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
       createdBy,
+      createdByIds: createdByIds ? createdByIds.split(',') : undefined,
       projectId: projectId ? BigInt(projectId) : undefined,
+      projectIds: projectIds ? projectIds.split(',').map((id) => Number(id.trim())) : undefined,
       reviewStatus,
+      reviewStatuses: reviewStatuses ? reviewStatuses.split(',') : undefined,
       branchId: branchId ? BigInt(branchId) : undefined,
+      branchIds: branchIds ? branchIds.split(',').map((id) => Number(id.trim())) : undefined,
       mrType,
+      mrTypes: mrTypes ? mrTypes.split(',') : undefined,
       problemTagIds: parsedProblemTagIds,
       problemTagKeyword,
       impactFactor,
@@ -125,6 +141,12 @@ export class MRController {
         : undefined,
       mainStartDate: mainStartDate ? new Date(mainStartDate) : undefined,
       mainEndDate: mainEndDate ? new Date(mainEndDate) : undefined,
+      plannedMainReviewDateStart: plannedMainReviewDateStart ? new Date(plannedMainReviewDateStart) : undefined,
+      plannedMainReviewDateEnd: plannedMainReviewDateEnd ? new Date(plannedMainReviewDateEnd) : undefined,
+      plannedCommercialReviewDateStart: plannedCommercialReviewDateStart ? new Date(plannedCommercialReviewDateStart) : undefined,
+      plannedCommercialReviewDateEnd: plannedCommercialReviewDateEnd ? new Date(plannedCommercialReviewDateEnd) : undefined,
+      createdAtStart: createdAtStart ? new Date(createdAtStart) : undefined,
+      createdAtEnd: createdAtEnd ? new Date(createdAtEnd) : undefined,
       keyword,
       excludeWithCommercialReview: excludeWithCommercialReview === 'true',
     });
@@ -175,9 +197,9 @@ export class MRController {
     },
     @Request() req,
   ) {
-    // 将 string[] 转换为 bigint[]
+    // 将 string[] 转换为 number[]
     const problemTagIds = updateMRDto.problemTagIds
-      ? updateMRDto.problemTagIds.map((id) => BigInt(id))
+      ? updateMRDto.problemTagIds.map((id) => Number(id))
       : undefined;
 
     return this.mrService.update(

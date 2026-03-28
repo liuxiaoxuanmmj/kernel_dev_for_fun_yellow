@@ -4,12 +4,6 @@
   position: relative;
   min-height: 100%;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  box-sizing: border-box;
-  padding: 20px;
 }
 
 .mr-container.light {
@@ -24,7 +18,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
+  flex-shrink: 0;
 }
 
 @keyframes fadeInDown {
@@ -105,250 +100,65 @@
   transform: none;
 }
 
-.filter-wrapper {
-  position: relative;
-  padding: 16px;
-  border-radius: 16px;
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 0.5px solid;
-  margin-bottom: 20px;
-}
-
-.light .filter-wrapper {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(248, 250, 252, 0.88));
-  border-color: rgba(255, 255, 255, 0.8);
-  box-shadow: 
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    0 1px 3px rgba(0, 0, 0, 0.06),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
-}
-
-.dark .filter-wrapper {
-  background: linear-gradient(135deg, rgba(30, 41, 59, 0.88), rgba(15, 23, 42, 0.82));
-  border-color: rgba(148, 163, 184, 0.15);
-  box-shadow: 
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    0 1px 3px rgba(0, 0, 0, 0.06),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.05);
-}
-
-.filter-wrapper::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
-  transition: left 0.5s ease-out;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: 16px;
-}
-
-.filter-wrapper:hover::before {
-  left: 100%;
-}
-
-.filter-wrapper:hover {
-  transform: scale(1.01) translateY(-2px);
-}
-
-.light .filter-wrapper:hover {
-  border-color: rgba(37, 99, 235, 0.2);
-  box-shadow: 
-    0 4px 6px rgba(0, 0, 0, 0.05),
-    0 10px 20px rgba(0, 0, 0, 0.08);
-}
-
-.dark .filter-wrapper:hover {
-  border-color: rgba(59, 130, 246, 0.25);
-  box-shadow: 
-    0 4px 6px rgba(0, 0, 0, 0.2),
-    0 10px 20px rgba(0, 0, 0, 0.3);
-}
-
-.filter-title {
-  font-size: clamp(12px, 2cqw, 14px);
-  font-weight: 600;
-  margin-bottom: 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.light .filter-title {
-  color: #475569;
-}
-
-.dark .filter-title {
-  color: #94a3b8;
-}
-
-.filter-icon {
-  width: 16px;
-  height: 16px;
-}
-
-.filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: clamp(8px, 2cqw, 12px);
-}
-
-.filter-item {
-  flex: 1;
-  min-width: min(100%, 180px);
-}
-
 .mr-table-wrapper {
   position: relative;
-  padding: 20px;
+  padding: 24px;
   border-radius: 16px;
-  border: 0.5px solid;
+  border: 1px solid;
   flex: 1;
   display: flex;
   flex-direction: column;
   overflow: visible;
   min-height: 0;
+  box-sizing: border-box;
 }
 
 .light .mr-table-wrapper {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(248, 250, 252, 0.88));
-  border-color: rgba(255, 255, 255, 0.8);
-  box-shadow: 
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    0 1px 3px rgba(0, 0, 0, 0.06),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
 .dark .mr-table-wrapper {
-  background: linear-gradient(135deg, rgba(30, 41, 59, 0.88), rgba(15, 23, 42, 0.82));
-  border-color: rgba(148, 163, 184, 0.15);
-  box-shadow: 
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    0 1px 3px rgba(0, 0, 0, 0.06),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.05);
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.1);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 
 .mr-table-wrapper::before {
   content: '';
   position: absolute;
   top: 0;
-  left: -100%;
+  left: 0;
   width: 100%;
   height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
-  transition: left 0.5s ease-out;
+  background: linear-gradient(135deg, transparent 0%, rgba(255, 255, 255, 0.05) 50%, transparent 100%);
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
   z-index: 0;
   pointer-events: none;
-  border-radius: 16px;
 }
 
 .mr-table-wrapper:hover::before {
-  left: 100%;
+  opacity: 1;
 }
 
-.light .mr-table-wrapper:hover {
-  border-color: rgba(37, 99, 235, 0.2);
-  box-shadow: 
-    0 4px 6px rgba(0, 0, 0, 0.05),
-    0 10px 20px rgba(0, 0, 0, 0.08);
+.mr-table-wrapper:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+  transform: translateY(-2px);
 }
 
-.dark .mr-table-wrapper:hover {
-  border-color: rgba(59, 130, 246, 0.25);
-  box-shadow: 
-    0 4px 6px rgba(0, 0, 0, 0.2),
-    0 10px 20px rgba(0, 0, 0, 0.3);
-}
-
-.mr-table .ant-table {
-  background: transparent;
-  width: 100%;
-  max-width: 100%;
-  position: relative;
-  z-index: 1;
-  table-layout: fixed;
-}
-
-.mr-table .ant-table-wrapper {
-  width: 100%;
-  max-width: 100%;
-}
-
-.mr-table .ant-table-container {
-  width: 100%;
-  max-width: 100%;
-}
-
-.mr-table {
-  width: 100%;
-}
-
-.mr-table .ant-table-wrapper {
-  width: 100%;
-}
-
-.mr-table .ant-table-content {
-  max-width: 100%;
-}
-
-.mr-table .ant-table-body {
-  overflow: auto !important;
-}
-
+/* 表格样式 - 使用 Ant Design 默认样式，只保留必要的主题色 */
 .mr-table .ant-table-thead > tr > th {
-  background: transparent !important;
   font-weight: 600;
-  font-size: 14px;
-  border-bottom: 2px solid;
-  white-space: nowrap;
-  transition: all 150ms ease-out;
 }
 
 .light .mr-table .ant-table-thead > tr > th {
   color: #1e293b;
-  border-bottom-color: rgba(37, 99, 235, 0.2);
 }
 
-.dark .mr-table .ant-table-thead > tr > th {
-  color: #f1f5f9;
-  border-bottom-color: rgba(59, 130, 246, 0.3);
-}
-
-.mr-table .ant-table-tbody > tr > td {
-  border-bottom: 1px solid;
-  transition: all 150ms ease-out;
-}
-
-.light .mr-table .ant-table-tbody > tr > td:not(.ant-table-cell-fix-right):not(.ant-table-cell-fix-left) {
-  background: transparent !important;
-  color: #0f172a;
-  border-bottom-color: rgba(148, 163, 184, 0.1);
-}
-
-.dark .mr-table .ant-table-tbody > tr > td:not(.ant-table-cell-fix-right):not(.ant-table-cell-fix-left) {
-  background: transparent !important;
+.dark .mr-table .ant-table-tbody > tr > td {
   color: #e2e8f0;
-  border-bottom-color: rgba(148, 163, 184, 0.1);
-}
-
-.mr-table .ant-table-tbody > tr:hover > td {
-  /* 不设置通用背景，让固定列有自己的背景 */
-}
-
-.light .mr-table .ant-table-tbody > tr:hover > td:not(.ant-table-cell-fix-right):not(.ant-table-cell-fix-left) {
-  background: rgba(37, 99, 235, 0.05) !important;
-}
-
-.dark .mr-table .ant-table-tbody > tr:hover > td:not(.ant-table-cell-fix-right):not(.ant-table-cell-fix-left) {
-  background: rgba(59, 130, 246, 0.1) !important;
-}
-
-.mr-table .ant-table-tbody > tr {
-  transition: all 150ms ease-out;
 }
 
 .mr-table .ant-pagination {
@@ -961,69 +771,14 @@ body.modal-open {
   }
 }
 
-/* 固定操作列样式 - 最高特异性 */
-.light .mr-table .ant-table-tbody > tr > td.ant-table-cell-fix-right:not(.ant-table-cell-fix-left),
-.light .mr-table .ant-table-tbody > tr > td.ant-table-cell-fix-left:not(.ant-table-cell-fix-right) {
-  position: sticky !important;
-  z-index: 2 !important;
-  background: #ffffff !important;
-}
-
-.dark .mr-table .ant-table-tbody > tr > td.ant-table-cell-fix-right:not(.ant-table-cell-fix-left),
-.dark .mr-table .ant-table-tbody > tr > td.ant-table-cell-fix-left:not(.ant-table-cell-fix-right) {
-  position: sticky !important;
-  z-index: 2 !important;
-  background: #1e293b !important;
-}
-
-/* 表头固定列 - 最高特异性 */
-.light .mr-table .ant-table-thead > tr > th.ant-table-cell-fix-right:not(.ant-table-cell-fix-left),
-.light .mr-table .ant-table-thead > tr > th.ant-table-cell-fix-left:not(.ant-table-cell-fix-right) {
-  position: sticky !important;
-  z-index: 3 !important;
-  background: #ffffff !important;
-}
-
-.dark .mr-table .ant-table-thead > tr > th.ant-table-cell-fix-right:not(.ant-table-cell-fix-left),
-.dark .mr-table .ant-table-thead > tr > th.ant-table-cell-fix-left:not(.ant-table-cell-fix-right) {
-  position: sticky !important;
-  z-index: 3 !important;
-  background: #1e293b !important;
-}
-
-/* 固定列阴影效果 */
-.mr-table .ant-table-cell-fix-right-first::after {
-  box-shadow: inset 10px 0 8px -8px rgba(0, 0, 0, 0.1);
-}
-
-.mr-table .ant-table-cell-fix-left-last::after {
-  box-shadow: inset -10px 0 8px -8px rgba(0, 0, 0, 0.1);
-}
-
-/* 固定列悬停效果 - 最高特异性 */
-.light .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right:not(.ant-table-cell-fix-left),
-.light .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left:not(.ant-table-cell-fix-right) {
-  background: #f1f5f9 !important;
-}
-
-.dark .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right:not(.ant-table-cell-fix-left),
-.dark .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left:not(.ant-table-cell-fix-right) {
-  background: #334155 !important;
-}
-
 /* 性能优化 - GPU加速 */
-.filter-wrapper,
 .mr-modal .ant-modal-content,
 .stat-card {
   will-change: transform, opacity;
   transform: translateZ(0);
 }
 
-/* 表格容器不使用GPU加速，避免影响固定列 */
-.mr-table-wrapper {
-  will-change: auto;
-  transform: none;
-}
+
 
 /* 减少动画 - 尊重用户偏好 */
 @media (prefers-reduced-motion: reduce) {

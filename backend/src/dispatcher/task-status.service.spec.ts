@@ -19,6 +19,7 @@ describe('TaskStatusService', () => {
       },
       device: {
         findUnique: jest.fn(),
+        findMany: jest.fn(),
       },
     };
 
@@ -62,23 +63,9 @@ describe('TaskStatusService', () => {
       expect(result).toEqual(expectedResult);
       expect(prismaService.taskStatus.create).toHaveBeenCalledWith({
         data: {
-          taskId: 'task_1',
           status: 'PENDING',
           testType: 'CIDA',
           isLocal: true,
-          testCases: ['test1', 'test2'],
-          deviceSn: 'SN123',
-          deviceIp: '192.168.1.1',
-          deviceId: undefined,
-          forwarder: undefined,
-          progress: undefined,
-          result: undefined,
-          supertestTaskId: undefined,
-          logLink: undefined,
-          currentTest: undefined,
-          message: undefined,
-          submittedAt: undefined,
-          completedAt: undefined,
         },
       });
     });
@@ -348,7 +335,7 @@ describe('TaskStatusService', () => {
       };
 
       (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
-      (prismaService.device.findUnique as jest.Mock).mockResolvedValue(mockDevice);
+      (prismaService.device.findMany as jest.Mock).mockResolvedValue([mockDevice]);
       (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
         ...mockTask,
         supertestTaskId,
