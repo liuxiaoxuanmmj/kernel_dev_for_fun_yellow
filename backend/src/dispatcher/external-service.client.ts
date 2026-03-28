@@ -16,6 +16,7 @@ export interface TaskSubmitRequest {
   };
   test_type: string;
   test_cases: string[];
+  test_commands: string[];
   flash_options?: any;
   run_duration?: number;
 }
@@ -333,5 +334,56 @@ export class ExternalServiceClient {
       this.logger.error(`Failed to register client to master: ${clientData.client_id}`, error);
       throw error;
     }
+  }
+
+  async getTaskStatusFromMaster(taskId: number): Promise<any> {
+    this.logger.log(`[getTaskStatusFromMaster] 查询Master任务状态, taskId: ${taskId}`);
+
+    if (!this.taskServiceClient) {
+      this.logger.warn(`[getTaskStatusFromMaster] Task service未配置, 返回null`);
+      return null;
+    }
+
+    try {
+      this.logger.log(`[getTaskStatusFromMaster] 发送GET请求到 /master/task/${taskId}/status`);
+      const response = await this.taskServiceClient.get(`/master/task/${taskId}/status`);
+      this.logger.log(`[getTaskStatusFromMaster] 查询成功, taskId: ${taskId}, 响应: ${JSON.stringify(response.data)}`);
+      return response.data;
+    } catch (error) {
+      this.logger.error(`[getTaskStatusFromMaster] 查询失败, taskId: ${taskId}`);
+      this.logger.error(`[getTaskStatusFromMaster] 错误信息: ${error.message}`);
+      if (error.response) {
+        this.logger.error(`[getTaskStatusFromMaster] 响应状态: ${error.response.status}`);
+        this.logger.error(`[getTaskStatusFromMaster] 响应数据: ${JSON.stringify(error.response.data)}`);
+      }
+      return null;
+    }
+  }
+
+  async batchGetTaskStatusFromMaster(taskIds: bigint[]): Promise<Map<bigint, any>> {
+    this.logger.log(`[batchGetTaskStatusFromMaster] 批量查询Master任务状态, taskIds: ${JSON.stringify(taskIds)}`);
+    
+    const results = new Map<bigint, any>();
+    
+    if (!this.taskServiceClient) {
+      this.logger.warn(`[batchGetTaskStatusFromMaster] Task service未配置, 返回空结果`);
+      return results;
+    }
+
+    const promises = taskIds.map(async (taskId) => {
+      try {
+        const status = await this.getTaskStatusFromMaster(Number(taskId));
+        if (status) {
+          results.set(taskId, status);
+        }
+      } catch (error) {
+        this.logger.warn(`[batchGetTaskStatusFromMaster] 查询任务状态失败, taskId: ${taskId}, error: ${error.message}`);
+      }
+    });
+
+    await Promise.all(promises);
+    
+    this.logger.log(`[batchGetTaskStatusFromMaster] 批量查询完成, 成功: ${results.size}/${taskIds.length}`);
+    return results;
   }
 }

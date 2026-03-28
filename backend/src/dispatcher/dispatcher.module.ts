@@ -13,6 +13,7 @@ import { CidaService } from './cida.service';
 import { StatisticsService } from './statistics.service';
 import { DevicePoolService } from './device-pool.service';
 import { ExternalServiceClient } from './external-service.client';
+import { DeviceSyncService } from './device-sync.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { RedisModule } from '../redis/redis.module';
 
@@ -32,6 +33,7 @@ import { RedisModule } from '../redis/redis.module';
     StatisticsService,
     DevicePoolService,
     ExternalServiceClient,
+    DeviceSyncService,
   ],
   exports: [
     TestcaseService,
@@ -45,6 +47,7 @@ import { RedisModule } from '../redis/redis.module';
     StatisticsService,
     DevicePoolService,
     ExternalServiceClient,
+    DeviceSyncService,
   ],
 })
 export class DispatcherModule {}

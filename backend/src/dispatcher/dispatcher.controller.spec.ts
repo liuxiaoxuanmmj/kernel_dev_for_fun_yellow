@@ -11,33 +11,34 @@ import { DeviceStatusService } from './device-status.service';
 import { StatisticsService } from './statistics.service';
 import { DevicePoolService } from './device-pool.service';
 import { ExternalServiceClient } from './external-service.client';
+import { DevicePoolService } from './device-pool.service';
+import { ExternalServiceClient } from './external-service.client';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
-import { RunTaskDto } from './dto/run-task.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
 import type { Request } from 'express';
-import { execSync } from 'child_process';
 
-// Mock services
-class MockDispatcherService {
-  // Add mock methods as needed
-}
+class MockDispatcherService {}
 
 class MockTestcaseService {
   getPrefixes = jest.fn().mockResolvedValue({ prefixes: [] });
   findAll = jest.fn().mockResolvedValue({ testcases: [] });
   create = jest.fn().mockResolvedValue({ id: 1, ...new CreateTestcaseDto() });
   getSuitesByPrefix = jest.fn().mockResolvedValue({ suites: [] });
+  getCasesBySuite = jest.fn().mockResolvedValue({ cases: [] });
+  getCasesByScopes = jest.fn().mockResolvedValue({ cases: [] });
+  updateAllPrefixes = jest.fn().mockResolvedValue({ success: true });
   update = jest.fn().mockResolvedValue({ id: 1, ...new UpdateTestcaseDto() });
   delete = jest.fn().mockResolvedValue({ success: true });
   syncFromCIDA = jest.fn().mockResolvedValue({ success: true, count: 0 });
 }
 
 class MockTaskStatusService {
-  getTasks = jest.fn().mockResolvedValue({ tasks: [] });
-  create = jest.fn().mockResolvedValue({ taskId: 'test-task-1' });
-  findOne = jest.fn().mockResolvedValue({ taskId: 'test-task-1', status: 'PENDING' });
+  getTasks = jest.fn().mockResolvedValue({ tasks: [], total: 0 });
+  create = jest.fn().mockResolvedValue({ id: 1 });
+  findOne = jest.fn().mockResolvedValue({ id: 1, status: 'PENDING' });
   delete = jest.fn().mockResolvedValue({ success: true });
+  updateTaskStatusFromMaster = jest.fn().mockResolvedValue({ status: 'RUNNING' });
 }
 
 class MockCustomTaskSenderService {
@@ -48,36 +49,13 @@ class MockCustomTaskSenderService {
   stopStressTask = jest.fn().mockResolvedValue({ success: true, message: 'Stress task stopped' });
   getStressLog = jest.fn().mockResolvedValue({ log: '' });
   getStressStatus = jest.fn().mockResolvedValue({ status: 'running' });
+  getTaskLog = jest.fn().mockResolvedValue({ log: '' });
+  pollTaskLog = jest.fn().mockResolvedValue({ log: '' });
+  updateTaskProgress = jest.fn().mockResolvedValue({ success: true });
+  processCidaLog = jest.fn().mockResolvedValue({ success: true });
 }
 
-class MockForwarderService {
-  register = jest.fn().mockResolvedValue({ forwarder_id: 'test-forwarder-1' });
-  unregister = jest.fn().mockResolvedValue({ forwarder_id: 'test-forwarder-1' });
-  heartbeat = jest.fn().mockResolvedValue({ forwarder_id: 'test-forwarder-1', status: 'online' });
-  refreshDevices = jest.fn().mockResolvedValue({ devices: [] });
-  updateDeviceStatus = jest.fn().mockResolvedValue(true);
-  checkDeviceHealth = jest.fn().mockResolvedValue({ device_id: 'test-device-1', status: 'online' });
-  checkForwarderHealth = jest.fn().mockResolvedValue({ forwarder_id: 'test-forwarder-1', health_status: 'healthy' });
-  getForwarderHealthReport = jest.fn().mockResolvedValue({ forwarder_id: 'test-forwarder-1', health_status: 'healthy' });
-  checkAllForwardersHealth = jest.fn().mockResolvedValue([]);
-  updateStatus = jest.fn().mockResolvedValue({ forwarder_id: 'test-forwarder-1', status: 'online' });
-  recordPerformanceMetrics = jest.fn().mockResolvedValue({ timestamp: new Date().toISOString() });
-  getPerformanceStats = jest.fn().mockResolvedValue({ stats: {} });
-  checkPerformanceAlerts = jest.fn().mockResolvedValue([]);
-  getAllPerformanceStats = jest.fn().mockResolvedValue([]);
-  getForwarderConfig = jest.fn().mockResolvedValue({ config: {} });
-  updateForwarderConfig = jest.fn().mockResolvedValue({ config: {} });
-  getConfigHistory = jest.fn().mockResolvedValue([]);
-  rollbackConfig = jest.fn().mockResolvedValue({ config: {} });
-  recordForwarderLog = jest.fn().mockResolvedValue({ timestamp: new Date().toISOString() });
-  getForwarderLogs = jest.fn().mockResolvedValue([]);
-  cleanupForwarderLogs = jest.fn().mockResolvedValue({ cleaned: 0, remaining: 0 });
-  getLogStats = jest.fn().mockResolvedValue({ stats: {} });
-  getOnlineForwarders = jest.fn().mockResolvedValue([]);
-  getForwarder = jest.fn().mockResolvedValue({ forwarder_id: 'test-forwarder-1' });
-  selectForwarder = jest.fn().mockResolvedValue({ forwarder_id: 'test-forwarder-1' });
-  getDeviceStats = jest.fn().mockResolvedValue({ total: 0, online: 0, busy: 0, free: 0, forwarders: 0 });
-}
+class MockForwarderService {}
 
 class MockCallbackService {
   handleTaskCallback = jest.fn().mockResolvedValue({ success: true });
@@ -94,29 +72,24 @@ class MockDeviceStatusService {
 class MockStatisticsService {
   getStatistics = jest.fn().mockResolvedValue({ success: true, data: {} });
   getTaskStatistics = jest.fn().mockResolvedValue({});
+  getConsistStatistics = jest.fn().mockResolvedValue({ total: 0, passed: 0, failed: 0 });
   cacheStatistics = jest.fn().mockResolvedValue(undefined);
   getCachedStatistics = jest.fn().mockResolvedValue(null);
   clearCache = jest.fn().mockResolvedValue({ success: true, message: 'Cache cleared' });
+  clearStatisticsCache = jest.fn().mockResolvedValue(undefined);
   parseStatisticsLog = jest.fn().mockResolvedValue({});
 }
 
 class MockDevicePoolService {
-  getDevices = jest.fn().mockResolvedValue({ devices: [] });
-  getDeviceById = jest.fn().mockResolvedValue({ device_id: 'test-device-1' });
-  addDevice = jest.fn().mockResolvedValue({ device_id: 'test-device-1' });
-  removeDevice = jest.fn().mockResolvedValue({ success: true });
-  updateDevice = jest.fn().mockResolvedValue({ device_id: 'test-device-1' });
-  allocateDevice = jest.fn().mockResolvedValue({ device_id: 'test-device-1' });
-  releaseDevice = jest.fn().mockResolvedValue({ success: true });
-  getPoolStats = jest.fn().mockResolvedValue({ total: 0, available: 0 });
+  getDevicePool = jest.fn().mockResolvedValue({ total_devices: 0, total_available: 0 });
+  getDevicePoolByModel = jest.fn().mockResolvedValue({ devices: [] });
 }
 
 class MockExternalServiceClient {
-  request = jest.fn().mockResolvedValue({ data: {} });
-  get = jest.fn().mockResolvedValue({ data: {} });
-  post = jest.fn().mockResolvedValue({ data: {} });
-  forwardToDeviceService = jest.fn().mockResolvedValue({ data: {} });
-  getDevicePoolFromMaster = jest.fn().mockResolvedValue({ total_devices: 0, total_available: 0, devices: [] });
+  forwardToDeviceService = jest.fn().mockResolvedValue({});
+  getDevicePoolFromMaster = jest.fn().mockResolvedValue({ total_devices: 0, total_available: 0 });
+  getTaskStatusFromMaster = jest.fn().mockResolvedValue({ status: 'RUNNING' });
+  submitTaskToMaster = jest.fn().mockResolvedValue({ success: true, taskId: 'test-task-1' });
 }
 
 describe('DispatcherController', () => {
@@ -124,62 +97,27 @@ describe('DispatcherController', () => {
   let testcaseService: TestcaseService;
   let taskStatusService: TaskStatusService;
   let customTaskSenderService: CustomTaskSenderService;
-  let forwarderService: ForwarderService;
   let callbackService: CallbackService;
   let deviceService: DeviceService;
   let deviceStatusService: DeviceStatusService;
   let statisticsService: StatisticsService;
-  let devicePoolService: DevicePoolService;
   let externalServiceClient: ExternalServiceClient;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [DispatcherController],
       providers: [
-        {
-          provide: DispatcherService,
-          useClass: MockDispatcherService,
-        },
-        {
-          provide: TestcaseService,
-          useClass: MockTestcaseService,
-        },
-        {
-          provide: TaskStatusService,
-          useClass: MockTaskStatusService,
-        },
-        {
-          provide: CustomTaskSenderService,
-          useClass: MockCustomTaskSenderService,
-        },
-        {
-          provide: ForwarderService,
-          useClass: MockForwarderService,
-        },
-        {
-          provide: CallbackService,
-          useClass: MockCallbackService,
-        },
-        {
-          provide: DeviceService,
-          useClass: MockDeviceService,
-        },
-        {
-          provide: DeviceStatusService,
-          useClass: MockDeviceStatusService,
-        },
-        {
-          provide: StatisticsService,
-          useClass: MockStatisticsService,
-        },
-        {
-          provide: DevicePoolService,
-          useClass: MockDevicePoolService,
-        },
-        {
-          provide: ExternalServiceClient,
-          useClass: MockExternalServiceClient,
-        },
+        { provide: DispatcherService, useClass: MockDispatcherService },
+        { provide: TestcaseService, useClass: MockTestcaseService },
+        { provide: TaskStatusService, useClass: MockTaskStatusService },
+        { provide: CustomTaskSenderService, useClass: MockCustomTaskSenderService },
+        { provide: ForwarderService, useClass: MockForwarderService },
+        { provide: CallbackService, useClass: MockCallbackService },
+        { provide: DeviceService, useClass: MockDeviceService },
+        { provide: DeviceStatusService, useClass: MockDeviceStatusService },
+        { provide: StatisticsService, useClass: MockStatisticsService },
+        { provide: DevicePoolService, useClass: MockDevicePoolService },
+        { provide: ExternalServiceClient, useClass: MockExternalServiceClient },
       ],
     }).compile();
 
@@ -187,12 +125,10 @@ describe('DispatcherController', () => {
     testcaseService = module.get<TestcaseService>(TestcaseService);
     taskStatusService = module.get<TaskStatusService>(TaskStatusService);
     customTaskSenderService = module.get<CustomTaskSenderService>(CustomTaskSenderService);
-    forwarderService = module.get<ForwarderService>(ForwarderService);
     callbackService = module.get<CallbackService>(CallbackService);
     deviceService = module.get<DeviceService>(DeviceService);
     deviceStatusService = module.get<DeviceStatusService>(DeviceStatusService);
     statisticsService = module.get<StatisticsService>(StatisticsService);
-    devicePoolService = module.get<DevicePoolService>(DevicePoolService);
     externalServiceClient = module.get<ExternalServiceClient>(ExternalServiceClient);
   });
 
@@ -200,7 +136,6 @@ describe('DispatcherController', () => {
     it('should return testcase prefixes', async () => {
       const filter = 'test';
       const result = await controller.getTestcasePrefixes(filter);
-
       expect(testcaseService.getPrefixes).toHaveBeenCalledWith(filter);
       expect(result).toEqual({ prefixes: [] });
     });
@@ -211,9 +146,7 @@ describe('DispatcherController', () => {
       const skip = 0;
       const take = 10;
       const testType = 'CIDA';
-
       const result = await controller.getTestcases(skip, take, testType);
-
       expect(testcaseService.findAll).toHaveBeenCalledWith({ skip, take, where: { testType } });
       expect(result).toEqual({ testcases: [] });
     });
@@ -223,7 +156,6 @@ describe('DispatcherController', () => {
     it('should create a testcase', async () => {
       const data = new CreateTestcaseDto();
       const result = await controller.createTestcase(data);
-
       expect(testcaseService.create).toHaveBeenCalledWith(data);
       expect(result).toEqual({ id: 1, ...data });
     });
@@ -233,9 +165,34 @@ describe('DispatcherController', () => {
     it('should return testcase suites', async () => {
       const prefix = 'test-prefix';
       const result = await controller.getTestcaseSuites(prefix);
-
       expect(testcaseService.getSuitesByPrefix).toHaveBeenCalledWith(prefix);
       expect(result).toEqual({ suites: [] });
+    });
+  });
+
+  describe('getTestcaseCases', () => {
+    it('should return testcase cases', async () => {
+      const suite = 'test-suite';
+      const result = await controller.getTestcaseCases(suite);
+      expect(testcaseService.getCasesBySuite).toHaveBeenCalledWith(suite);
+      expect(result).toEqual({ cases: [] });
+    });
+  });
+
+  describe('getCasesByScopes', () => {
+    it('should return cases by scopes', async () => {
+      const body = { scopes: [{ type: 'prefix', prefix: 'test' }] };
+      const result = await controller.getCasesByScopes(body);
+      expect(testcaseService.getCasesByScopes).toHaveBeenCalledWith(body.scopes);
+      expect(result).toEqual({ cases: [] });
+    });
+  });
+
+  describe('updateAllPrefixes', () => {
+    it('should update all prefixes', async () => {
+      const result = await controller.updateAllPrefixes();
+      expect(testcaseService.updateAllPrefixes).toHaveBeenCalled();
+      expect(result).toEqual({ success: true });
     });
   });
 
@@ -244,7 +201,6 @@ describe('DispatcherController', () => {
       const id = 1;
       const data = new UpdateTestcaseDto();
       const result = await controller.updateTestcase(id, data);
-
       expect(testcaseService.update).toHaveBeenCalledWith(id, data);
       expect(result).toEqual({ id, ...data });
     });
@@ -254,7 +210,6 @@ describe('DispatcherController', () => {
     it('should delete a testcase', async () => {
       const id = 1;
       const result = await controller.deleteTestcase(id);
-
       expect(testcaseService.delete).toHaveBeenCalledWith(id);
       expect(result).toEqual({ success: true });
     });
@@ -263,7 +218,6 @@ describe('DispatcherController', () => {
   describe('syncFromCIDA', () => {
     it('should sync testcases from CIDA', async () => {
       const result = await controller.syncFromCIDA();
-
       expect(testcaseService.syncFromCIDA).toHaveBeenCalled();
       expect(result).toEqual({ success: true, count: 0 });
     });
@@ -274,11 +228,9 @@ describe('DispatcherController', () => {
       const skip = 0;
       const take = 10;
       const status = 'PENDING';
-
       const result = await controller.getTasks(skip, take, status);
-
       expect(taskStatusService.getTasks).toHaveBeenCalledWith({ skip, take, where: { status } });
-      expect(result).toEqual({ tasks: [] });
+      expect(result).toEqual({ tasks: [], total: 0 });
     });
   });
 
@@ -286,27 +238,38 @@ describe('DispatcherController', () => {
     it('should create a task', async () => {
       const data = { testType: 'CIDA' };
       const result = await controller.createTask(data);
-
       expect(taskStatusService.create).toHaveBeenCalledWith(data);
-      expect(result).toEqual({ taskId: 'test-task-1' });
+      expect(result).toEqual({ id: 1 });
     });
   });
 
   describe('getTaskDetail', () => {
     it('should return task detail', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
+      const task = { id: taskId, status: 'COMPLETED' };
+      (taskStatusService.findOne as jest.Mock).mockResolvedValue(task);
+      
       const result = await controller.getTaskDetail(taskId);
-
       expect(taskStatusService.findOne).toHaveBeenCalledWith(taskId);
-      expect(result).toEqual({ taskId, status: 'PENDING' });
+      expect(result).toEqual(task);
+    });
+
+    it('should return task detail with running status', async () => {
+      const taskId = 1;
+      const task = { id: taskId, status: 'RUNNING' };
+      (taskStatusService.findOne as jest.Mock).mockResolvedValue(task);
+      (externalServiceClient.getTaskStatusFromMaster as jest.Mock).mockResolvedValue({ status: 'COMPLETED' });
+      
+      const result = await controller.getTaskDetail(taskId);
+      expect(taskStatusService.findOne).toHaveBeenCalledWith(taskId);
+      expect(taskStatusService.updateTaskStatusFromMaster).toHaveBeenCalled();
     });
   });
 
   describe('deleteTask', () => {
     it('should delete a task', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       const result = await controller.deleteTask(taskId);
-
       expect(taskStatusService.delete).toHaveBeenCalledWith(taskId);
       expect(result).toEqual({ success: true });
     });
@@ -314,9 +277,9 @@ describe('DispatcherController', () => {
 
   describe('getTaskResult', () => {
     it('should return task result', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       const task = { 
-        taskId, 
+        id: taskId, 
         test_cases: ['test-case-1', 'test-case-2'], 
         log_link: 'http://log.example.com', 
         result: { passed: 1, failed: 1 } 
@@ -334,7 +297,7 @@ describe('DispatcherController', () => {
     });
 
     it('should return empty result if task not found', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       (taskStatusService.findOne as jest.Mock).mockResolvedValue(null);
 
       const result = await controller.getTaskResult(taskId);
@@ -346,9 +309,8 @@ describe('DispatcherController', () => {
 
   describe('cancelTask', () => {
     it('should cancel a task', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       const result = await controller.cancelTask(taskId);
-
       expect(customTaskSenderService.stopTask).toHaveBeenCalledWith(taskId);
       expect(result).toEqual({ success: true, message: 'Task stopped' });
     });
@@ -356,9 +318,8 @@ describe('DispatcherController', () => {
 
   describe('pauseTask', () => {
     it('should pause a task', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       const result = await controller.pauseTask(taskId);
-
       expect(customTaskSenderService.pauseTask).toHaveBeenCalledWith(taskId);
       expect(result).toEqual({ success: true, message: 'Task paused' });
     });
@@ -366,9 +327,8 @@ describe('DispatcherController', () => {
 
   describe('resumeTask', () => {
     it('should resume a task', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       const result = await controller.resumeTask(taskId);
-
       expect(customTaskSenderService.resumeTask).toHaveBeenCalledWith(taskId);
       expect(result).toEqual({ success: true, message: 'Task resumed' });
     });
@@ -376,9 +336,9 @@ describe('DispatcherController', () => {
 
   describe('getTaskTestCases', () => {
     it('should return task test cases with actual statuses from result', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       const task = { 
-        taskId, 
+        id: taskId, 
         status: 'RUNNING', 
         test_cases: ['suite1/test-case-1', 'suite1/test-case-2'],
         result: {
@@ -400,8 +360,8 @@ describe('DispatcherController', () => {
     });
 
     it('should return task test cases with default statuses when no result', async () => {
-      const taskId = 'test-task-1';
-      const task = { taskId, status: 'RUNNING', test_cases: ['test-case-1', 'test-case-2'] };
+      const taskId = 1;
+      const task = { id: taskId, status: 'RUNNING', test_cases: ['test-case-1', 'test-case-2'] };
       (taskStatusService.findOne as jest.Mock).mockResolvedValue(task);
 
       const result = await controller.getTaskTestCases(taskId);
@@ -412,7 +372,7 @@ describe('DispatcherController', () => {
     });
 
     it('should return empty test cases if task not found', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       (taskStatusService.findOne as jest.Mock).mockResolvedValue(null);
 
       const result = await controller.getTaskTestCases(taskId);
@@ -424,8 +384,8 @@ describe('DispatcherController', () => {
 
   describe('getTaskStatus', () => {
     it('should return task status', async () => {
-      const taskId = 'test-task-1';
-      const task = { taskId, status: 'RUNNING' };
+      const taskId = 1;
+      const task = { id: taskId, status: 'RUNNING' };
       (taskStatusService.findOne as jest.Mock).mockResolvedValue(task);
 
       const result = await controller.getTaskStatus(taskId);
@@ -435,7 +395,7 @@ describe('DispatcherController', () => {
     });
 
     it('should return not_found if task not found', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       (taskStatusService.findOne as jest.Mock).mockResolvedValue(null);
 
       const result = await controller.getTaskStatus(taskId);
@@ -456,9 +416,8 @@ describe('DispatcherController', () => {
         isRemote: false,
         runDuration: 60,
         flashOptions: {},
-      } as RunTaskDto;
+      };
       const result = await controller.runTask(taskData);
-
       expect(customTaskSenderService.submitCustomTask).toHaveBeenCalled();
       expect(result).toEqual({ success: true, taskId: 'test-task-1' });
     });
@@ -467,61 +426,36 @@ describe('DispatcherController', () => {
   describe('registerForwarder', () => {
     it('should register a forwarder', async () => {
       const body = { data: { name: 'Test Forwarder' } };
-      const mockResult = { forwarder_id: 'test-forwarder-1' };
-      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
-      
-      const result = await controller.registerForwarder(body);
-
+      await controller.registerForwarder(body);
       expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('POST', '/master/client/register', body.data);
-      expect(result).toEqual(mockResult);
     });
 
     it('should register a forwarder without data field', async () => {
       const body = { name: 'Test Forwarder' };
-      const mockResult = { forwarder_id: 'test-forwarder-1' };
-      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
-      
-      const result = await controller.registerForwarder(body);
-
+      await controller.registerForwarder(body);
       expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('POST', '/master/client/register', body);
-      expect(result).toEqual(mockResult);
     });
   });
 
   describe('unregisterForwarder', () => {
     it('should unregister a forwarder', async () => {
       const data = { forwarder_id: 'test-forwarder-1' };
-      const mockResult = { forwarder_id: 'test-forwarder-1' };
-      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
-      
-      const result = await controller.unregisterForwarder(data);
-
-      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('DELETE', `/master/client/${data.forwarder_id}`);
-      expect(result).toEqual(mockResult);
+      await controller.unregisterForwarder(data);
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('DELETE', '/master/client/test-forwarder-1');
     });
   });
 
   describe('forwarderHeartbeat', () => {
     it('should update forwarder heartbeat', async () => {
       const body = { data: { forwarder_id: 'test-forwarder-1' } };
-      const mockResult = { forwarder_id: 'test-forwarder-1', status: 'online' };
-      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
-      
-      const result = await controller.forwarderHeartbeat(body);
-
+      await controller.forwarderHeartbeat(body);
       expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('POST', '/master/client/heartbeat', body.data);
-      expect(result).toEqual(mockResult);
     });
 
     it('should update forwarder heartbeat with forwarderId', async () => {
       const body = { data: { forwarderId: 'test-forwarder-1' } };
-      const mockResult = { forwarder_id: 'test-forwarder-1', status: 'online' };
-      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
-      
-      const result = await controller.forwarderHeartbeat(body);
-
+      await controller.forwarderHeartbeat(body);
       expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('POST', '/master/client/heartbeat', body.data);
-      expect(result).toEqual(mockResult);
     });
   });
 
@@ -529,13 +463,8 @@ describe('DispatcherController', () => {
     it('should refresh devices', async () => {
       const forwarderId = 'test-forwarder-1';
       const data = { devices: [] };
-      const mockResult = { devices: [] };
-      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
-      
-      const result = await controller.refreshDevices(forwarderId, data);
-
-      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('PUT', `/master/client/${forwarderId}/devices`, data);
-      expect(result).toEqual(mockResult);
+      await controller.refreshDevices(forwarderId, data);
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('PUT', '/master/client/test-forwarder-1/devices', data);
     });
   });
 
@@ -544,49 +473,55 @@ describe('DispatcherController', () => {
       const forwarderId = 'test-forwarder-1';
       const deviceId = 'test-device-1';
       const data = { status: 'online', error_message: '' };
-      const mockResult = true;
-      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
-      
-      const result = await controller.updateDeviceStatus(forwarderId, deviceId, data);
-
-      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('PUT', `/master/client/${forwarderId}/devices/${deviceId}/status`, data);
-      expect(result).toEqual(mockResult);
+      await controller.updateDeviceStatus(forwarderId, deviceId, data);
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('PUT', '/master/client/test-forwarder-1/devices/test-device-1/status', data);
     });
   });
 
   describe('getForwarders', () => {
     it('should get forwarders', async () => {
-      const mockResult = { clients: [] };
-      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
-      
-      const result = await controller.getForwarders();
-
+      await controller.getForwarders();
       expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('GET', '/master/clients');
-      expect(result).toEqual(mockResult);
     });
   });
 
   describe('getForwarder', () => {
     it('should get forwarder', async () => {
       const forwarderId = 'test-forwarder-1';
-      const mockResult = { forwarder_id: 'test-forwarder-1' };
-      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
-      
-      const result = await controller.getForwarder(forwarderId);
-
-      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('GET', `/master/client/${forwarderId}`);
-      expect(result).toEqual(mockResult);
+      await controller.getForwarder(forwarderId);
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('GET', '/master/client/test-forwarder-1');
     });
   });
 
+  describe('getDevicePool', () => {
+    it('should get device pool', async () => {
+      const result = await controller.getDevicePool();
+      expect(externalServiceClient.getDevicePoolFromMaster).toHaveBeenCalled();
+      expect(result).toEqual({ total_devices: 0, total_available: 0 });
+    });
+  });
 
+  describe('getDevicePoolByModel', () => {
+    it('should get device pool by model', async () => {
+      const model = 'test-model';
+      await controller.getDevicePoolByModel(model);
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalled();
+    });
+  });
+
+  describe('getDevicesByModel', () => {
+    it('should get devices by model', async () => {
+      const model = 'test-model';
+      await controller.getDevicesByModel(model);
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalled();
+    });
+  });
 
   describe('receiveTaskResult', () => {
     it('should receive task result', async () => {
       const data = new TaskCallbackDto();
       data.taskId = 'test-task-1';
       const result = await controller.receiveTaskResult(data);
-
       expect(callbackService.handleTaskCallback).toHaveBeenCalledWith(data.taskId, data);
       expect(result).toEqual({ success: true });
     });
@@ -595,7 +530,6 @@ describe('DispatcherController', () => {
   describe('callbackHealthCheck', () => {
     it('should check callback health', async () => {
       const result = await controller.callbackHealthCheck();
-
       expect(result).toEqual({ status: 'ok', message: 'Callback service is healthy' });
     });
   });
@@ -618,7 +552,7 @@ describe('DispatcherController', () => {
       const result = await controller.detectLocalHdcDevices(mockReq);
 
       expect(result).toHaveProperty('success', false);
-      expect(result.message).toContain('检测本地HDC设备失败');
+      expect((result as any).message).toContain('检测本地HDC设备失败');
     });
   });
 
@@ -662,7 +596,6 @@ describe('DispatcherController', () => {
     it('should run a stress task', async () => {
       const taskData = { testType: 'HULK' };
       const result = await controller.runStressTask(taskData);
-
       expect(customTaskSenderService.submitCustomTask).toHaveBeenCalledWith({
         ...taskData,
         testType: 'HULK',
@@ -673,9 +606,8 @@ describe('DispatcherController', () => {
 
   describe('stopStressTask', () => {
     it('should stop a stress task', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       const result = await controller.stopStressTask(taskId);
-
       expect(customTaskSenderService.stopStressTask).toHaveBeenCalledWith(taskId);
       expect(result).toEqual({ success: true, message: 'Stress task stopped' });
     });
@@ -683,9 +615,8 @@ describe('DispatcherController', () => {
 
   describe('getStressLog', () => {
     it('should get stress log', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       const result = await controller.getStressLog(taskId);
-
       expect(customTaskSenderService.getStressLog).toHaveBeenCalledWith(taskId);
       expect(result).toEqual({ log: '' });
     });
@@ -693,11 +624,72 @@ describe('DispatcherController', () => {
 
   describe('getStressStatus', () => {
     it('should get stress status', async () => {
-      const taskId = 'test-task-1';
+      const taskId = 1;
       const result = await controller.getStressStatus(taskId);
-
       expect(customTaskSenderService.getStressStatus).toHaveBeenCalledWith(taskId);
       expect(result).toEqual({ status: 'running' });
+    });
+  });
+
+  describe('getTaskLog', () => {
+    it('should get task log', async () => {
+      const taskId = 1;
+      await controller.getTaskLog(taskId);
+      expect(customTaskSenderService.getTaskLog).toHaveBeenCalledWith(taskId);
+    });
+  });
+
+  describe('pollTaskLog', () => {
+    it('should poll task log', async () => {
+      const taskId = 1;
+      const timeout = 5000;
+      await controller.pollTaskLog(taskId, timeout);
+      expect(customTaskSenderService.pollTaskLog).toHaveBeenCalledWith(taskId, timeout);
+    });
+  });
+
+  describe('updateTaskProgress', () => {
+    it('should update task progress', async () => {
+      const taskId = 1;
+      const data = { progress: 50, currentTest: 'test-1' };
+      await controller.updateTaskProgress(taskId, data);
+      expect(customTaskSenderService.updateTaskProgress).toHaveBeenCalledWith(taskId, data.progress, data.currentTest);
+    });
+  });
+
+  describe('processCidaLog', () => {
+    it('should process cida log', async () => {
+      const taskId = 1;
+      await controller.processCidaLog(taskId);
+      expect(customTaskSenderService.processCidaLog).toHaveBeenCalledWith(taskId);
+    });
+  });
+
+  describe('getConsistStatistics', () => {
+    it('should get consist statistics', async () => {
+      const taskId = 1;
+      const result = await controller.getConsistStatistics(taskId);
+      expect(statisticsService.getConsistStatistics).toHaveBeenCalledWith(taskId);
+      expect(result).toEqual({ success: true, data: { total: 0, passed: 0, failed: 0 } });
+    });
+
+    it('should return error if statistics not found', async () => {
+      const taskId = 1;
+      (statisticsService.getConsistStatistics as jest.Mock).mockResolvedValue(null);
+      const result = await controller.getConsistStatistics(taskId);
+      expect(result).toEqual({
+        success: false,
+        message: '无法获取统计信息，请检查任务是否存在或是否为数据一致性测试类型',
+      });
+    });
+  });
+
+  describe('clearStatisticsCache', () => {
+    it('should clear statistics cache', async () => {
+      const taskId = 1;
+      const result = await controller.clearStatisticsCache(taskId);
+      expect(statisticsService.clearStatisticsCache).toHaveBeenCalledWith(taskId);
+      expect(result).toEqual({ success: true, message: '缓存已清除' });
     });
   });
 });

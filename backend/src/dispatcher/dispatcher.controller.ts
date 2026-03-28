@@ -22,6 +22,7 @@ import { DeviceStatusService } from './device-status.service';
 import { StatisticsService } from './statistics.service';
 import { DevicePoolService } from './device-pool.service';
 import { ExternalServiceClient } from './external-service.client';
+import { DeviceSyncService } from './device-sync.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
@@ -40,6 +41,7 @@ export class DispatcherController {
     private readonly statisticsService: StatisticsService,
     private readonly devicePoolService: DevicePoolService,
     private readonly externalServiceClient: ExternalServiceClient,
+    private readonly deviceSyncService: DeviceSyncService,
   ) {}
 
   @Get('prefixes-list')
@@ -136,9 +138,35 @@ export class DispatcherController {
     const task = await this.taskStatusService.findOne(taskId);
     if (!task) {
       this.logger.warn(`[getTaskDetail] 任务不存在, taskId: ${taskId}`);
-    } else {
-      this.logger.log(`[getTaskDetail] 查询成功, taskId: ${taskId}, status: ${task.status}`);
+      return task;
     }
+
+    // 查询 Master 获取实时状态
+    const runningStatuses = ['CREATED', 'PENDING', 'QUEUED', 'RUNNING'];
+    if (runningStatuses.includes(task.status)) {
+      this.logger.log(`[getTaskDetail] 任务 ${taskId} 正在执行，查询 Master 实时状态`);
+      try {
+        const masterStatus = await this.externalServiceClient.getTaskStatusFromMaster(taskId);
+        if (masterStatus && masterStatus.status && masterStatus.status !== task.status) {
+          this.logger.log(`[getTaskDetail] 任务 ${taskId} 状态变更: ${task.status} -> ${masterStatus.status}`);
+          await this.taskStatusService.updateTaskStatusFromMaster(taskId, masterStatus);
+          task.status = masterStatus.status;
+          if (masterStatus.progress !== undefined) {
+            task.progress = masterStatus.progress;
+          }
+          if (masterStatus.currentTest !== undefined) {
+            task.currentTest = masterStatus.currentTest;
+          }
+          if (masterStatus.message !== undefined) {
+            task.message = masterStatus.message;
+          }
+        }
+      } catch (error) {
+        this.logger.error(`[getTaskDetail] 查询 Master 状态失败: ${error.message}`);
+      }
+    }
+
+    this.logger.log(`[getTaskDetail] 查询成功, taskId: ${taskId}, status: ${task.status}`);
     return task;
   }
 
@@ -408,6 +436,18 @@ export class DispatcherController {
     try {
       const result = await this.externalServiceClient.getDevicePoolFromMaster();
       this.logger.log(`[getDevicePool] 设备池查询成功, 总设备数: ${result.total_devices}, 可用设备数: ${result.total_available}`);
+      
+      // 同步设备数据到数据库
+      try {
+        this.logger.log(`[getDevicePool] 开始同步设备数据到数据库`);
+        await this.deviceSyncService.syncDevicesFromPool(result);
+        this.logger.log(`[getDevicePool] 设备数据同步成功`);
+      } catch (syncError) {
+        this.logger.error(`[getDevicePool] 设备数据同步失败: ${syncError.message}`);
+        this.logger.error(`[getDevicePool] 同步错误堆栈: ${syncError.stack}`);
+        // 不抛出异常，允许返回Master的原始数据
+      }
+      
       return result;
     } catch (error) {
       this.logger.error(`[getDevicePool] 获取设备池失败: ${error.message}`);
