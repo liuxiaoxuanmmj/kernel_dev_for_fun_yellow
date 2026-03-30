@@ -48,7 +48,7 @@ USERS_BODY=$(extract_response_body "$USERS_RESPONSE")
 
 if [ "$HTTP_CODE" = "200" ]; then
   print_success "步骤3通过: 获取用户列表成功！"
-  USER_EMAIL=$(echo "$USERS_BODY" | jq -r '.[0].email // empty')
+  USER_EMAIL=$(echo "$USERS_BODY" | jq -r '.data[0].email // empty')
   if [ -z "$USER_EMAIL" ] || [ "$USER_EMAIL" = "null" ]; then
     print_failure "步骤3失败: 没有找到用户！"
     print_test_failed "项目更新API测试"

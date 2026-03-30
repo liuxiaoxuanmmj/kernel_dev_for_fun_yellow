@@ -24,8 +24,22 @@ export class UsersController {
   }
 
   @Get()
-  findAll(@Query('keyword') keyword?: string) {
-    return this.usersService.findAll(keyword);
+  findAll(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('keyword') keyword?: string,
+    @Query('id') id?: string,
+    @Query('username') username?: string,
+    @Query('roles') roles?: string,
+  ) {
+    return this.usersService.findAll({
+      page: page ? parseInt(page, 10) : undefined,
+      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      keyword,
+      id,
+      username,
+      roles: roles ? roles.split(',') : undefined,
+    });
   }
 
   @Get(':id')

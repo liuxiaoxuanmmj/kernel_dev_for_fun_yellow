@@ -20,26 +20,71 @@ export class UsersService {
     });
   }
 
-  async findAll(keyword?: string) {
+  async findAll(filters?: {
+    page?: number;
+    pageSize?: number;
+    keyword?: string;
+    id?: string;
+    username?: string;
+    roles?: string[];
+  }) {
     const where: any = {};
     
-    if (keyword) {
+    // 关键词搜索（工号、用户名、邮箱）
+    if (filters?.keyword) {
       where.OR = [
-        { id: { contains: keyword, mode: 'insensitive' } },
-        { username: { contains: keyword, mode: 'insensitive' } },
-        { email: { contains: keyword, mode: 'insensitive' } },
+        { id: { contains: filters.keyword, mode: 'insensitive' } },
+        { username: { contains: filters.keyword, mode: 'insensitive' } },
+        { email: { contains: filters.keyword, mode: 'insensitive' } },
       ];
     }
     
-    return this.prisma.user.findMany({
+    // 工号模糊筛选
+    if (filters?.id) {
+      where.id = { contains: filters.id, mode: 'insensitive' };
+    }
+    
+    // 用户名模糊筛选
+    if (filters?.username) {
+      where.username = { contains: filters.username, mode: 'insensitive' };
+    }
+    
+    // 角色筛选
+    if (filters?.roles && filters.roles.length > 0) {
+      where.role = { in: filters.roles };
+    }
+    
+    // 分页参数处理
+    const page = filters?.page || 1;
+    const pageSize = filters?.pageSize || 10;
+    const skip = (page - 1) * pageSize;
+    
+    // 查询总数
+    const total = await this.prisma.user.count({ where });
+    
+    // 查询分页数据
+    const users = await this.prisma.user.findMany({
       where,
-      take: keyword ? 20 : undefined, // 搜索时限制返回数量
       select: {
-        email: true,
         id: true,
         username: true,
+        email: true,
+        role: true,
+        createdAt: true,
       },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      skip,
+      take: pageSize,
     });
+    
+    return {
+      data: users,
+      total,
+      page,
+      pageSize,
+    };
   }
 
   async findOne(id: string) {
