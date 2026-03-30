@@ -25,6 +25,8 @@ import GroupPage from './pages/Group'
 import ProblemTagsPage from './pages/ProblemTags/index'
 import ReviewSchedulePage from './pages/ReviewSchedule'
 import DevicesPage from './pages/Devices'
+import { CompatTestOverviewPage } from './pages/CompatTest/CompatTestOverview'
+import AITestPage from './pages/AITest/AITestPage'
 
 function App() {
   return (
@@ -49,7 +51,7 @@ function App() {
                 <Route path="approvals" element={<ApprovalsPage />} />
                 <Route path="builds" element={<BuildsPage />} />
                 <Route path="tests" element={<TestsPage />} />
-              	<Route path="devices" element={<DevicesPage />} />
+                <Route path="devices" element={<DevicesPage />} />
                 <Route path="task-dispatch" element={<TaskDispatchPage />} />
                 <Route path="tasks" element={<TaskListPage />} />
                 <Route path="issues" element={<IssueTrackerPage />} />
@@ -59,6 +61,8 @@ function App() {
                 <Route path="group" element={<GroupPage />} />
                 <Route path="problem-tags" element={<ProblemTagsPage />} />
                 <Route path="review-schedule" element={<ReviewSchedulePage />} />
+                <Route path="compat-overview" element={<CompatTestOverviewPage />} />
+                <Route path="ai-test" element={<AITestPage />} />
               </Route>
             </Routes>
           </BrowserRouter>

@@ -17,6 +17,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     return {
       userId: payload.sub,
       username: payload.username,
+      email: payload.sub, // 使用 sub 作为 email
       role: payload.role,
     };
   }

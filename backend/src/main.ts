@@ -37,7 +37,7 @@ async function bootstrap() {
     origin: corsOrigins,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
-    allowedHeaders: 'Content-Type,Authorization,Accept',
+    allowedHeaders: 'Content-Type,Authorization,Accept,x-api-key',
   });
 
   app.setGlobalPrefix('api');
@@ -52,6 +52,29 @@ async function bootstrap() {
     }),
   );
 
+  // 配置前端静态文件服务
+  const frontendDistPath = path.join(process.cwd(), '..', 'frontend', 'dist');
+  if (require('fs').existsSync(frontendDistPath)) {
+    // 对于所有非 API 的请求，返回 index.html
+    const expressApp = app.getHttpAdapter().getInstance();
+    expressApp.use((req: any, res: any, next: any) => {
+      // 如果是 API 请求，跳过
+      if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+        return next();
+      }
+      // 其他请求返回前端静态文件
+      express.static(frontendDistPath)(req, res, next);
+    });
+
+    // 如果没有匹配到静态文件，返回 index.html
+    expressApp.use((req: any, res: any, next: any) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+        return next();
+      }
+      res.sendFile(path.join(frontendDistPath, 'index.html'));
+    });
+  }
+
   // 配置morgan中间件，输出访问日志
   app.use(morgan('combined'));
 
@@ -61,6 +84,9 @@ async function bootstrap() {
       whitelist: true,
       transform: true,
       forbidNonWhitelisted: false,
+      transformOptions: {
+        enableImplicitConversion: true,
+      },
     }),
   );
 

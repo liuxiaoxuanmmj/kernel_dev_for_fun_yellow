@@ -322,6 +322,15 @@ model User {
   groupsAsMember    Group[]         @relation("GroupMembers") // 作为组员的责任组
   reviewScheduleParticipants ReviewScheduleParticipant[] // 关联的评审排班参与记录列表
   reviewRecordReviewers ReviewRecordReviewer[] // 作为评审人参与的评审记录
+  CompatTestNotifications CompatTestNotification[] // 关联的兼容性测试通知列表
+  SyscallCoverages  SyscallCoverage[] // 关联的系统调用覆盖率记录列表
+  SyscallCoverageStatsList SyscallCoverageStats[] // 关联的系统调用覆盖率统计列表
+  ProcSysCoverages  ProcSysCoverage[] // 关联的proc/sys节点覆盖率记录列表
+  ProcSysCoverageStatsList ProcSysCoverageStats[] // 关联的proc/sys节点覆盖率统计列表
+  LdkCoverages      LdkCoverage[] // 关联的ldk覆盖率记录列表
+  LdkCoverageStatsList LdkCoverageStats[] // 关联的ldk覆盖率统计列表
+  CompatTestReports CompatTestReport[] // 关联的兼容性测试报告列表
+  AIAgentTasks      AIAgentTask[] // 关联的AI智能体任务列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -691,4 +700,281 @@ model ReviewScheduleParticipant {
   @@index([userEmail]) // 按用户邮箱索引，用于快速查询特定用户参与的所有排班
   @@index([participantType]) // 按参与者类型索引，用于快速查询特定类型的参与者
   @@map("review_schedule_participant")
+}
+
+// 兼容性测试智能体任务表
+model CompatTestTask {
+  id               BigInt          @id @default(autoincrement())
+  taskId           String          @unique @map("task_id")
+  agentType        AgentType       @map("agent_type")
+  deviceId         String?         @map("device_id")
+  serverId         String?         @map("server_id")
+  version          String?
+  status           TaskStatusEnum  @default(CREATED) @map("status")
+  progress         Json?
+  errorMessage     String?         @db.Text @map("error_message")
+  createdBy        String          @map("created_by")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+  submittedAt      DateTime?       @map("submitted_at")
+  completedAt      DateTime?       @map("completed_at")
+
+  CompatTestResult CompatTestResult[]
+
+  @@index([taskId])
+  @@index([agentType])
+  @@index([status])
+  @@index([createdBy])
+  @@map("compat_test_tasks")
+}
+
+// 兼容性测试结果记录表
+model CompatTestResult {
+  id               BigInt      @id @default(autoincrement())
+  taskId           String      @map("task_id")
+  time             DateTime    @map("time")
+  stage            String      @map("stage")
+  testcases        String      @map("testcases")
+  testcasePath     String      @map("testcase_path")
+  summary          String      @map("summary")
+  detail           String?     @db.Text @map("detail")
+  createdAt        DateTime    @default(now()) @map("created_at")
+
+  CompatTestTask   CompatTestTask @relation(fields: [taskId], references: [taskId], onDelete: Cascade)
+  CompatTestNotification CompatTestNotification[]
+
+  @@index([taskId])
+  @@index([time])
+  @@index([stage])
+  @@map("compat_test_results")
+}
+
+// 兼容性测试通知记录表
+model CompatTestNotification {
+  id               BigInt      @id @default(autoincrement())
+  resultId         BigInt      @map("result_id")
+  userId           String      @map("user_id")
+  content          String      @db.Text @map("content")
+  isRead           Boolean     @default(false) @map("is_read")
+  readAt           DateTime?   @map("read_at")
+  createdAt        DateTime    @default(now()) @map("created_at")
+
+  CompatTestResult CompatTestResult @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  User             User @relation(fields: [userId], references: [email], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+  @@map("compat_test_notifications")
+}
+
+// 系统调用覆盖率记录表
+model SyscallCoverage {
+  id               BigInt      @id @default(autoincrement())
+  syscallName      String      @map("syscall_name")
+  parameter        String      @map("parameter")
+  parameterOption  String?     @map("parameter_option")
+  isCovered        Boolean     @default(false) @map("is_covered")
+  importBatchId    String      @map("import_batch_id")
+  importedBy       String      @map("imported_by")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
+
+  @@index([importBatchId])
+  @@index([importedBy])
+  @@index([isCovered])
+  @@index([syscallName])
+  @@map("syscall_coverage")
+}
+
+// 系统调用覆盖率统计表
+model SyscallCoverageStats {
+  id               BigInt      @id @default(autoincrement())
+  importBatchId    String      @unique @map("import_batch_id")
+  totalSyscalls    Int         @map("total_syscalls")
+  coveredSyscalls  Int         @map("covered_syscalls")
+  coverageRate     Float       @map("coverage_rate")
+  previousCoverage Float?      @map("previous_coverage")
+  coverageChange   Float?      @map("coverage_change")
+  importedBy       String      @map("imported_by")
+  createdAt        DateTime    @default(now()) @map("created_at")
+
+  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
+
+  @@index([importBatchId])
+  @@index([importedBy])
+  @@index([createdAt])
+  @@map("syscall_coverage_stats")
+}
+
+// Proc/Sys节点覆盖率记录表
+model ProcSysCoverage {
+  id               BigInt      @id @default(autoincrement())
+  path             String      @map("path")
+  isCovered        Boolean     @default(false) @map("is_covered")
+  importBatchId    String      @map("import_batch_id")
+  importedBy       String      @map("imported_by")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
+
+  @@index([importBatchId])
+  @@index([importedBy])
+  @@index([isCovered])
+  @@index([path])
+  @@map("proc_sys_coverage")
+}
+
+// Proc/Sys节点覆盖率统计表
+model ProcSysCoverageStats {
+  id               BigInt      @id @default(autoincrement())
+  importBatchId    String      @unique @map("import_batch_id")
+  totalPaths       Int         @map("total_paths")
+  coveredPaths     Int         @map("covered_paths")
+  coverageRate     Float       @map("coverage_rate")
+  previousCoverage Float?      @map("previous_coverage")
+  coverageChange   Float?      @map("coverage_change")
+  importedBy       String      @map("imported_by")
+  createdAt        DateTime    @default(now()) @map("created_at")
+
+  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
+
+  @@index([importBatchId])
+  @@index([importedBy])
+  @@index([createdAt])
+  @@map("proc_sys_coverage_stats")
+}
+
+// LDK覆盖率记录表
+model LdkCoverage {
+  id               BigInt      @id @default(autoincrement())
+  kapi             String      @map("kapi")
+  isCovered        Boolean     @default(false) @map("is_covered")
+  importBatchId    String      @map("import_batch_id")
+  importedBy       String      @map("imported_by")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
+
+  @@index([importBatchId])
+  @@index([importedBy])
+  @@index([isCovered])
+  @@index([kapi])
+  @@map("ldk_coverage")
+}
+
+// LDK覆盖率统计表
+model LdkCoverageStats {
+  id               BigInt      @id @default(autoincrement())
+  importBatchId    String      @unique @map("import_batch_id")
+  totalKapis       Int         @map("total_kapis")
+  coveredKapis     Int         @map("covered_kapis")
+  coverageRate     Float       @map("coverage_rate")
+  previousCoverage Float?      @map("previous_coverage")
+  coverageChange   Float?      @map("coverage_change")
+  importedBy       String      @map("imported_by")
+  createdAt        DateTime    @default(now()) @map("created_at")
+
+  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
+
+  @@index([importBatchId])
+  @@index([importedBy])
+  @@index([createdAt])
+  @@map("ldk_coverage_stats")
+}
+
+// 智能体类型枚举
+enum AgentType {
+  GENERATE // 生成阶段
+  CHECK    // 检查阶段
+  REFACTOR // 重构阶段
+  FIX      // 修复阶段
+}
+
+// 兼容性测试报告表
+model CompatTestReport {
+  id               BigInt              @id @default(autoincrement())
+  taskId           String              @map("task_id")
+  version          String
+  deviceModel      String              @map("device_model")
+  deviceSn         String              @map("device_sn")
+  testSuite        CompatTestSuite     @map("test_suite")
+  testCase         String              @map("test_case")
+  logLink          String?             @map("log_link")
+  testResult       CompatTestStatus    @map("test_result")
+  problemType      String?             @map("problem_type") // 改为String类型，直接存储Excel中的原始值
+  importBatchId    String              @map("import_batch_id")
+  importedBy       String              @map("imported_by")
+  createdAt        DateTime            @default(now()) @map("created_at")
+
+  User             User                @relation(fields: [importedBy], references: [email], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([testSuite])
+  @@index([testResult])
+  @@index([importBatchId])
+  @@index([importedBy])
+  @@map("compat_test_reports")
+}
+
+// 测试套枚举（用于兼容性测试报告）
+enum CompatTestSuite {
+  SYSCALL  // 系统调用
+  PROCFS   // proc文件系统
+  SYSFS    // sys文件系统
+  LDK      // LDK
+}
+
+// 测试结果枚举（用于兼容性测试报告）
+enum CompatTestStatus {
+  SUCCESS  // 成功
+  FAILED   // 失败
+  TIMEOUT  // 超时
+  NOT_EXECUTED // 未执行
+}
+
+// AI智能体类型枚举
+enum AIAgentType {
+  GENERATE  // 用例生成智能体
+  REVIEW    // 用例审查智能体
+  FIX       // 代码修复智能体
+}
+
+// AI智能体任务来源枚举
+enum AITaskSource {
+  AUTO     // 自主运行
+  MANUAL   // 人工创建
+}
+
+// AI智能体任务状态枚举
+enum AITaskStatus {
+  PENDING    // 待处理
+  RUNNING    // 运行中
+  COMPLETED  // 已完成
+  FAILED     // 失败
+}
+
+// AI智能体任务表 - 记录AI智能体执行的任务
+model AIAgentTask {
+  id              BigInt        @id @default(autoincrement())
+  taskId          String        @unique @map("task_id")
+  agentType       AIAgentType   @map("agent_type")
+  source          AITaskSource  @default(AUTO) @map("source")
+  result          String?       @db.Text
+  status          AITaskStatus  @default(PENDING) @map("status")
+  createdBy       String        @map("created_by")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  completedAt     DateTime?     @map("completed_at")
+
+  User            User          @relation(fields: [createdBy], references: [email], onDelete: Cascade)
+
+  @@index([agentType])
+  @@index([status])
+  @@index([createdAt])
+  @@map("ai_agent_task")
 }

@@ -20,6 +20,8 @@ import { ProblemTagsModule } from './problem-tags/problem-tags.module.js';
 import { UploadModule } from './upload/upload.module.js';
 import { ReviewScheduleModule } from './review-schedule/review-schedule.module.js';
 import { DevicesModule } from './devices/devices.module.js';
+import { AIAgentModule } from './ai-agent/ai-agent.module.js';
+import { CompatTestModule } from './compat-test/compat-test.module.js';
 
 @Module({
   imports: [
@@ -42,6 +44,8 @@ import { DevicesModule } from './devices/devices.module.js';
     UploadModule,
     ReviewScheduleModule,
     DevicesModule,
+    AIAgentModule,
+    CompatTestModule,
   ],
   controllers: [AppController],
   providers: [AppService],

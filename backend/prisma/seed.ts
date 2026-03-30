@@ -1028,6 +1028,131 @@ async function main() {
 
   console.log(`✓ 已生成 ${reviewSchedules.length} 条评审排班数据`);
 
+  // 14. 创建AI智能体任务数据 (2000条，更多已完成任务用于统计)
+  console.log('📝 生成AI智能体任务数据...');
+  const aiAgentTasks: any[] = [];
+  const aiAgentTypes = ['GENERATE', 'REVIEW', 'FIX'];
+  const aiTaskSources = ['AUTO', 'MANUAL'];
+  
+  const resultMessages = {
+    'GENERATE': [
+      '成功生成新的测试用例，用例编号 test_0001\n详情链接: https://gitlab.com/test-cases/issue-1001\n审查报告: https://reports.example.com/review/2026/03/abc001',
+      '成功生成边界值测试用例3个\n代码仓库: https://github.com/org/repo/pull/101\nCI构建: https://jenkins.company.com/job/test-build/101/',
+      '成功生成异常场景测试用例5个\n问题追踪: https://jira.company.com/browse/GEN-101\n详细报告: https://docs.google.com/document/d/gen101',
+      '成功生成性能测试用例2个\n性能报告: https://grafana.company.com/d/perf101\n代码变更: https://gitlab.com/org/repo/merge_requests/101',
+      '成功生成安全测试用例4个\n安全扫描: https://sonar.company.com/project/security?id=sec101\n漏洞报告: https://security.example.com/report/101',
+    ],
+    'REVIEW': [
+      '发现3个测试用例存在语法错误\n问题详情: https://jira.company.com/browse/REV-201\n修复建议: https://docs.google.com/document/d/rev201',
+      '发现2个测试用例覆盖率不足\n覆盖率报告: https://codecov.io/gh/org/repo/pull/201\n改进方案: https://wiki.company.com/pages/coverage201',
+      '发现1个重复的测试用例\n重复分析: https://reports.example.com/duplicate/201\n清理建议: https://gitlab.com/org/repo/issues/201',
+      '审查通过，所有测试用例符合规范\n审查报告: https://reports.example.com/review/2026/03/rev204\n通过证书: https://certs.example.com/review/204',
+      '发现4个测试用例缺少断言\n问题列表: https://jira.company.com/browse/REV-205\n修复指南: https://docs.google.com/document/d/rev205',
+    ],
+    'FIX': [
+      '成功修复测试用例 test_0001 的断言错误\n修复提交: https://github.com/org/repo/commit/fix301\n代码审查: https://gitlab.com/org/repo/merge_requests/301',
+      '成功修复依赖注入问题\n依赖更新: https://deps.company.com/update/302\n变更日志: https://docs.google.com/document/d/fix302',
+      '成功修复环境配置问题\n配置变更: https://config.company.com/changes/303\n部署记录: https://jenkins.company.com/job/deploy/303/',
+      '成功修复超时问题\n性能优化: https://grafana.company.com/d/fix304\n监控告警: https://alerts.company.com/incident/304',
+      '成功修复并发问题\n并发分析: https://reports.example.com/concurrent/305\n代码审查: https://gitlab.com/org/repo/merge_requests/305',
+    ],
+  };
+  
+  // 生成更多已完成的任务用于统计图表
+  for (let i = 0; i < 2000; i++) {
+    const agentType = aiAgentTypes[i % 3];
+    const source = aiTaskSources[Math.floor(Math.random() * 2)];
+    // 85%的任务已完成，15%待处理
+    const status = Math.random() < 0.85 ? 'COMPLETED' : 'PENDING';
+    const user = users[i % users.length];
+    
+    const results = resultMessages[agentType as keyof typeof resultMessages];
+    const result = status === 'COMPLETED' ? results[Math.floor(Math.random() * results.length)] : null;
+    
+    const taskId = (i + 1).toString();
+    
+    const aiTask = await prisma.aIAgentTask.create({
+      data: {
+        taskId: taskId,
+        agentType: agentType as any,
+        source: source as any,
+        result: result,
+        status: status as any,
+        createdBy: user.email,
+        completedAt: status === 'COMPLETED' ? new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000) : null,
+      },
+    });
+    aiAgentTasks.push(aiTask);
+    
+    // 每500条打印进度
+    if ((i + 1) % 500 === 0) {
+      console.log(`  已生成 ${i + 1} 条AI智能体任务数据...`);
+    }
+  }
+  console.log(`✓ 已生成 ${aiAgentTasks.length} 条AI智能体任务数据`);
+
+  // 14. 创建系统调用覆盖率数据
+  console.log('📝 生成系统调用覆盖率数据...');
+  const syscallCoverages: any[] = [];
+  const syscallNames = ['open', 'close', 'read', 'write', 'ioctl', 'mmap', 'munmap', 'fork', 'execve', 'waitpid', 
+    'socket', 'bind', 'listen', 'accept', 'connect', 'send', 'recv', 'select', 'poll', 'epoll_wait'];
+  const syscallBatchId = `syscall_batch_${Date.now()}`;
+  
+  for (let i = 0; i < 100; i++) {
+    const coverage = await prisma.syscallCoverage.create({
+      data: {
+        syscallName: syscallNames[i % syscallNames.length],
+        parameter: `param_${i % 10}`,
+        parameterOption: i % 3 === 0 ? `option_${i}` : null,
+        isCovered: Math.random() > 0.3,
+        importBatchId: syscallBatchId,
+        importedBy: users[i % users.length].email,
+      },
+    });
+    syscallCoverages.push(coverage);
+  }
+  console.log(`✓ 已生成 ${syscallCoverages.length} 条系统调用覆盖率数据`);
+
+  // 16. 创建proc/sys覆盖率数据
+  console.log('📝 生成proc/sys覆盖率数据...');
+  const procSysCoverages: any[] = [];
+  const procSysPaths = ['/proc/cpuinfo', '/proc/meminfo', '/proc/version', '/proc/stat', '/proc/loadavg',
+    '/sys/kernel/version', '/sys/devices/system/cpu', '/sys/block/sda', '/sys/class/net', '/sys/fs'];
+  const procSysBatchId = `procsys_batch_${Date.now()}`;
+  
+  for (let i = 0; i < 50; i++) {
+    const coverage = await prisma.procSysCoverage.create({
+      data: {
+        path: procSysPaths[i % procSysPaths.length] + (i >= 10 ? `_${Math.floor(i/10)}` : ''),
+        isCovered: Math.random() > 0.3,
+        importBatchId: procSysBatchId,
+        importedBy: users[i % users.length].email,
+      },
+    });
+    procSysCoverages.push(coverage);
+  }
+  console.log(`✓ 已生成 ${procSysCoverages.length} 条proc/sys覆盖率数据`);
+
+  // 17. 创建ldk覆盖率数据
+  console.log('📝 生成ldk覆盖率数据...');
+  const ldkCoverages: any[] = [];
+  const ldkKapis = ['kapi_memory', 'kapi_thread', 'kapi_timer', 'kapi_mutex', 'kapi_semaphore',
+    'kapi_queue', 'kapi_event', 'kapi_mailbox', 'kapi_task', 'kapi_signal'];
+  const ldkBatchId = `ldk_batch_${Date.now()}`;
+  
+  for (let i = 0; i < 50; i++) {
+    const coverage = await prisma.ldkCoverage.create({
+      data: {
+        kapi: ldkKapis[i % ldkKapis.length] + (i >= 10 ? `_${Math.floor(i/10)}` : ''),
+        isCovered: Math.random() > 0.3,
+        importBatchId: ldkBatchId,
+        importedBy: users[i % users.length].email,
+      },
+    });
+    ldkCoverages.push(coverage);
+  }
+  console.log(`✓ 已生成 ${ldkCoverages.length} 条ldk覆盖率数据`);
+
   console.log('');
   console.log('========================================');
   console.log('🎉 测试数据生成完成！');
@@ -1207,6 +1332,15 @@ async function main() {
   console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length +
               problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length +
               buildTasks.length + buildTaskMRCount + testResults.length + auditLogs.length + reviewSchedules.length, '条数据');
+  console.log(`  - AI智能体任务: ${aiAgentTasks.length} 条`);
+  console.log(`  - 系统调用覆盖率: ${syscallCoverages.length} 条`);
+  console.log(`  - proc/sys覆盖率: ${procSysCoverages.length} 条`);
+  console.log(`  - ldk覆盖率: ${ldkCoverages.length} 条`);
+  console.log('');
+  console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length + 
+              problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length + 
+              buildTasks.length + testResults.length + auditLogs.length + aiAgentTasks.length + 
+              syscallCoverages.length + procSysCoverages.length + ldkCoverages.length, '条数据');
   console.log('');
 
   // 14. 创建设备数据 (1001条)

@@ -20,7 +20,9 @@
 
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "echarts-for-react": ["../node_modules/echarts-for-react"],
+      "echarts": ["../node_modules/echarts"]
     },
     "types": ["vite/client", "jest"]
   },

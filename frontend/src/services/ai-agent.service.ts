@@ -1,0 +1,129 @@
+import api from './api';
+
+export enum AIAgentType {
+  GENERATE = 'GENERATE',
+  REVIEW = 'REVIEW',
+  FIX = 'FIX',
+}
+
+export enum AITaskSource {
+  AUTO = 'AUTO',
+  MANUAL = 'MANUAL',
+}
+
+export enum AITaskStatus {
+  PENDING = 'PENDING',
+  RUNNING = 'RUNNING',
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED',
+}
+
+export interface AIAgentTask {
+  id: string;
+  taskId: string;
+  agentType: AIAgentType;
+  source: AITaskSource;
+  result: string | null;
+  status: AITaskStatus;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface AgentStatus {
+  agentType: AIAgentType;
+  status: 'running' | 'stopped';
+  taskCount: number;
+}
+
+export interface AIStatistics {
+  generateCount: number;
+  reviewIssueCount: number;
+  fixIssueCount: number;
+  generateAdopted: number;
+  reviewAdopted: number;
+  fixAdopted: number;
+}
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data?: T;
+  error?: {
+    code: string;
+    message: string;
+  };
+}
+
+export const aiAgentService = {
+  async getAgentStatus(): Promise<AgentStatus[]> {
+    const response = await api.get<ApiResponse<AgentStatus[]>>('/ai-agent/status');
+    return response.data.data || [];
+  },
+
+  async getStatistics(): Promise<AIStatistics> {
+    const response = await api.get<ApiResponse<AIStatistics>>('/ai-agent/statistics');
+    return response.data.data || {
+      generateCount: 0,
+      reviewIssueCount: 0,
+      fixIssueCount: 0,
+      generateAdopted: 0,
+      reviewAdopted: 0,
+      fixAdopted: 0,
+    };
+  },
+
+  async getTaskList(params: {
+    agentType?: AIAgentType;
+    status?: AITaskStatus;
+    page?: number;
+    limit?: number;
+  }): Promise<{ items: AIAgentTask[]; total: number; page: number; limit: number }> {
+    const response = await api.get<ApiResponse<{ items: AIAgentTask[]; total: number; page: number; limit: number }>>('/ai-agent/tasks', { params });
+    return response.data.data || { items: [], total: 0, page: 1, limit: 20 };
+  },
+
+  async createTask(data: {
+    agentType: AIAgentType;
+    source?: AITaskSource;
+    result?: string;
+  }): Promise<AIAgentTask> {
+    const response = await api.post<ApiResponse<AIAgentTask>>('/ai-agent/tasks', data);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '创建任务失败');
+    }
+    return response.data.data;
+  },
+
+  async startTask(id: string): Promise<AIAgentTask> {
+    const response = await api.post<ApiResponse<AIAgentTask>>(`/ai-agent/tasks/${id}/start`);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '启动任务失败');
+    }
+    return response.data.data;
+  },
+
+  async stopTask(id: string): Promise<AIAgentTask> {
+    const response = await api.post<ApiResponse<AIAgentTask>>(`/ai-agent/tasks/${id}/stop`);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '停止任务失败');
+    }
+    return response.data.data;
+  },
+
+  async getTaskById(id: string): Promise<AIAgentTask> {
+    const response = await api.get<ApiResponse<AIAgentTask>>(`/ai-agent/tasks/${id}`);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '获取任务详情失败');
+    }
+    return response.data.data;
+  },
+
+  async updateTask(id: string, data: { status?: AITaskStatus; result?: string }): Promise<AIAgentTask> {
+    const response = await api.post<ApiResponse<AIAgentTask>>(`/ai-agent/tasks/${id}`, data);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '更新任务失败');
+    }
+    return response.data.data;
+  },
+};
