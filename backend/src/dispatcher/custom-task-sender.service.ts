@@ -10,6 +10,8 @@ interface PollingTask {
 import { TaskStatusService } from './task-status.service';
 import { DeviceStatusService } from './device-status.service';
 import { ExternalServiceClient, TaskSubmitRequest } from './external-service.client';
+import { PrismaService } from '../prisma/prisma.service';
+import { DeviceStatus } from '../../generated/prisma';
 
 @Injectable()
 export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
@@ -22,6 +24,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
     private readonly taskStatusService: TaskStatusService,
     private readonly deviceStatusService: DeviceStatusService,
     private readonly externalServiceClient: ExternalServiceClient,
+    private readonly prisma: PrismaService,
   ) {}
 
   onModuleInit() {
@@ -120,11 +123,12 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       const deviceSn = taskData.getDeviceSn?.() || taskData.deviceSn || taskData.device_sn;
       const deviceModel = taskData.getDeviceModel?.() || taskData.deviceModel || taskData.device_model;
       const deviceId = taskData.getDeviceId?.() || taskData.deviceId || taskData.device_id;
+      const isRemote = taskData.getIsRemote?.() ?? taskData.isRemote ?? taskData.is_remote;
       const testCases = taskData.getTestCases?.() || taskData.testCases || taskData.test_cases;
       const flashOptions = taskData.getFlashOptions?.() || taskData.flashOptions || taskData.flash_options;
       const runDuration = taskData.getRunDuration?.() || taskData.runDuration || taskData.run_duration || 3600;
 
-      this.logger.log(`[submitTaskToMaster] 设备信息: deviceId=${deviceId}, deviceSn=${deviceSn}, deviceModel=${deviceModel}`);
+      this.logger.log(`[submitTaskToMaster] 设备信息: deviceId=${deviceId}, deviceSn=${deviceSn}, deviceModel=${deviceModel}, isRemote=${isRemote}`);
       this.logger.log(`[submitTaskToMaster] 测试用例数量: ${testCases?.length || 0}`);
       this.logger.log(`[submitTaskToMaster] 测试用例: ${JSON.stringify(testCases)}`);
       this.logger.log(`[submitTaskToMaster] flashOptions: ${JSON.stringify(flashOptions)}`);
@@ -132,13 +136,18 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
 
       this.logger.log(`[submitTaskToMaster] 步骤1: 构建Master请求`);
 
+      const parsedDeviceId = deviceId ? parseInt(deviceId) : NaN;
+      const isSpecificDevice = !isNaN(parsedDeviceId) && isRemote !== false;
+      
+      this.logger.log(`[submitTaskToMaster] parsedDeviceId=${parsedDeviceId}, isSpecificDevice=${isSpecificDevice}`);
+
       const masterRequest: TaskSubmitRequest = {
         task_id: `task_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
         callback_url: `${process.env.BACKEND_URL || 'http://localhost:3000'}/dispatcher/callback/result`,
-        device_selection: deviceId
+        device_selection: isSpecificDevice
           ? {
               mode: 'specific' as const,
-              device_ids: [parseInt(deviceId)],
+              device_ids: [parsedDeviceId],
             }
           : {
               mode: 'pool' as const,
@@ -146,6 +155,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
             },
         test_type: testType,
         test_cases: testCases,
+        test_commands: taskData.commands || [],
         flash_options: flashOptions,
         run_duration: runDuration,
       };
@@ -162,19 +172,81 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       
       const masterTaskId = masterResponse?.task_id || masterResponse?.taskId || masterResponse?.id;
       const masterDeviceId = masterResponse?.device_id || masterResponse?.deviceId;
-      const masterDeviceIds = masterResponse?.device_ids || masterResponse?.deviceIds || [];
       
       this.logger.log(`[submitTaskToMaster] Master返回的任务ID: ${masterTaskId}`);
       this.logger.log(`[submitTaskToMaster] Master返回的设备ID: ${masterDeviceId}`);
-      this.logger.log(`[submitTaskToMaster] Master返回的设备ID数组: ${JSON.stringify(masterDeviceIds)}`);
 
-      const deviceIdArray: number[] = [];
-      if (masterDeviceIds && masterDeviceIds.length > 0) {
-        deviceIdArray.push(...masterDeviceIds.map((id: any) => Number(id)));
-      } else if (masterDeviceId) {
-        deviceIdArray.push(Number(masterDeviceId));
+      const deviceIdArray: bigint[] = [];
+      
+      // 处理Master返回的设备ID（格式：hdc:sn号）
+      if (masterDeviceId) {
+        this.logger.log(`[submitTaskToMaster] 处理Master设备ID: ${masterDeviceId}`);
+        
+        // 从masterDeviceId中提取SN号（格式：hdc:sn号）
+        const deviceSn = masterDeviceId.includes(':') 
+          ? masterDeviceId.split(':')[1] 
+          : masterDeviceId;
+        
+        this.logger.log(`[submitTaskToMaster] 提取的设备SN: ${deviceSn}`);
+        
+        // 根据SN号在数据库中查找设备
+        try {
+          const device = await this.prisma.device.findFirst({
+            where: { sn: deviceSn },
+            select: { id: true, sn: true }
+          });
+          
+          if (device) {
+            this.logger.log(`[submitTaskToMaster] 在数据库中找到设备: id=${device.id}, sn=${device.sn}`);
+            deviceIdArray.push(device.id);
+          } else {
+            this.logger.warn(`[submitTaskToMaster] 在数据库中未找到SN为 ${deviceSn} 的设备，自动创建新设备`);
+            
+            // 设备不存在，自动创建新设备
+            try {
+              const newDevice = await this.prisma.device.create({
+                data: {
+                  sn: deviceSn,
+                  deviceModel: deviceModel || 'Unknown',
+                  deviceName: deviceModel || `Device-${deviceSn}`,
+                  executor: 'unknown',
+                  assetCode: deviceSn,
+                  cpu: 'unknown',
+                  ram: 'unknown',
+                  rom: 'unknown',
+                  status: DeviceStatus.NORMAL,
+                },
+              });
+              
+              this.logger.log(`[submitTaskToMaster] 设备创建成功: id=${newDevice.id}, sn=${deviceSn}`);
+              deviceIdArray.push(newDevice.id);
+            } catch (createError) {
+              this.logger.error(`[submitTaskToMaster] 创建设备失败: ${createError.message}`);
+            }
+          }
+        } catch (error) {
+          this.logger.error(`[submitTaskToMaster] 查询设备失败: ${error.message}`);
+        }
       } else if (deviceId) {
-        deviceIdArray.push(parseInt(deviceId));
+        // 如果没有masterDeviceId，使用前端传入的deviceId
+        this.logger.log(`[submitTaskToMaster] 使用前端传入的设备ID: ${deviceId}`);
+        
+        // 尝试根据deviceId查找设备
+        try {
+          const deviceIdBigInt = BigInt(deviceId);
+          const device = await this.prisma.device.findUnique({
+            where: { id: deviceIdBigInt },
+            select: { id: true }
+          });
+          
+          if (device) {
+            deviceIdArray.push(device.id);
+          } else {
+            this.logger.warn(`[submitTaskToMaster] 设备ID ${deviceId} 在数据库中不存在`);
+          }
+        } catch (error) {
+          this.logger.error(`[submitTaskToMaster] 查询设备失败: ${error.message}`);
+        }
       }
       
       this.logger.log(`[submitTaskToMaster] 最终设备ID数组: ${JSON.stringify(deviceIdArray)}`);

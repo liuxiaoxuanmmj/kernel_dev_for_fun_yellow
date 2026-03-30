@@ -28,6 +28,7 @@ export interface FlashOptions {
 export interface TaskSubmitRequest {
   device_id: string
   device_sn: string
+  device_model?: string
   device_ip: string
   test_cases: string[]
   test_type: string

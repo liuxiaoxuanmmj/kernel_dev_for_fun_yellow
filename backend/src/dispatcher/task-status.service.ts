@@ -297,4 +297,65 @@ export class TaskStatusService {
       supertest_task_id: task.supertestTaskId,
     }));
   }
+
+  async getRunningTaskIds(): Promise<bigint[]> {
+    this.logger.log(`[getRunningTaskIds] 查询正在执行的任务ID列表`);
+    
+    const runningStatuses = ['CREATED', 'PENDING', 'QUEUED', 'RUNNING'];
+    
+    const tasks = await this.prisma.taskStatus.findMany({
+      where: {
+        status: { in: runningStatuses as any },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    const taskIds = tasks.map(task => task.id);
+    this.logger.log(`[getRunningTaskIds] 查询到 ${taskIds.length} 个正在执行的任务`);
+
+    return taskIds;
+  }
+
+  async updateTaskStatusFromMaster(taskId: number, masterStatus: any): Promise<any> {
+    this.logger.log(`[updateTaskStatusFromMaster] 更新任务状态, taskId: ${taskId}, masterStatus: ${JSON.stringify(masterStatus)}`);
+    
+    if (!masterStatus || !masterStatus.status) {
+      this.logger.warn(`[updateTaskStatusFromMaster] masterStatus无效, 跳过更新`);
+      return null;
+    }
+
+    const updateData: any = {
+      status: masterStatus.status,
+    };
+
+    if (masterStatus.progress !== undefined) {
+      updateData.progress = masterStatus.progress;
+    }
+
+    if (masterStatus.currentTest !== undefined) {
+      updateData.currentTest = masterStatus.currentTest;
+    }
+
+    if (masterStatus.message !== undefined) {
+      updateData.message = masterStatus.message;
+    }
+
+    if (masterStatus.status === 'COMPLETED' || masterStatus.status === 'FAILED' || masterStatus.status === 'CANCELLED') {
+      updateData.completedAt = new Date();
+    }
+
+    try {
+      const result = await this.prisma.taskStatus.update({
+        where: { id: taskId },
+        data: updateData,
+      });
+      this.logger.log(`[updateTaskStatusFromMaster] 任务状态更新成功, taskId: ${taskId}, 新状态: ${result.status}`);
+      return result;
+    } catch (error) {
+      this.logger.error(`[updateTaskStatusFromMaster] 更新任务状态失败, taskId: ${taskId}, error: ${error.message}`);
+      return null;
+    }
+  }
 }

@@ -403,6 +403,7 @@ const TaskDispatchPage = () => {
       const taskData: TaskSubmitRequest = {
         device_id: selectedDevice!.device_id,
         device_sn: isRemote ? selectedDevice!.device_id : selectedDevice!.device_sn,
+        device_model: selectedDevice!.device_model,
         device_ip: selectedDevice!.ip_address,
         test_cases: formattedTestCases,
         test_type: selectedTestCaseType,

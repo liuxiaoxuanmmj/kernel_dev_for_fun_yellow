@@ -1,0 +1,228 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { DeviceStatus } from '../../generated/prisma';
+
+export interface MasterDeviceData {
+  device_id: string; // 格式：hdc:sn号
+  device_sn?: string;
+  device_model?: string;
+  device_name?: string;
+  status?: string;
+  forwarder_id?: string;
+  [key: string]: any;
+}
+
+export interface MasterDevicePoolData {
+  total_devices: number;
+  total_available: number;
+  devices?: MasterDeviceData[];
+  device_pool?: Record<string, MasterDeviceData[]>;
+  [key: string]: any;
+}
+
+@Injectable()
+export class DeviceSyncService {
+  private readonly logger = new Logger(DeviceSyncService.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * 从Master设备ID中提取SN号
+   * @param masterDeviceId Master返回的设备ID，格式：hdc:sn号
+   * @returns SN号
+   */
+  private extractSnFromMasterDeviceId(masterDeviceId: string): string {
+    if (masterDeviceId.includes(':')) {
+      return masterDeviceId.split(':')[1];
+    }
+    return masterDeviceId;
+  }
+
+  /**
+   * 映射设备状态
+   * @param status Master返回的设备状态
+   * @returns 数据库设备状态枚举
+   */
+  private mapDeviceStatus(status?: string): DeviceStatus {
+    if (!status) {
+      return DeviceStatus.NORMAL;
+    }
+    
+    const statusMap: Record<string, DeviceStatus> = {
+      'available': DeviceStatus.NORMAL,
+      'busy': DeviceStatus.NORMAL,
+      'offline': DeviceStatus.OFFLINE,
+      'normal': DeviceStatus.NORMAL,
+      'fastboot': DeviceStatus.FASTBOOT,
+      'recovery': DeviceStatus.RECOVERY,
+    };
+    
+    return statusMap[status.toLowerCase()] || DeviceStatus.NORMAL;
+  }
+
+  /**
+   * 同步单个设备数据到数据库
+   * @param deviceData Master返回的设备数据
+   * @returns 数据库中的设备ID
+   */
+  async syncDeviceFromMaster(deviceData: MasterDeviceData): Promise<bigint | null> {
+    this.logger.log(`[syncDeviceFromMaster] 开始同步设备: ${JSON.stringify(deviceData)}`);
+
+    try {
+      // 从device_id中提取SN号
+      const deviceSn = this.extractSnFromMasterDeviceId(deviceData.device_id);
+      
+      this.logger.log(`[syncDeviceFromMaster] 提取的SN: ${deviceSn}`);
+
+      // 查找现有设备
+      const existingDevice = await this.prisma.device.findFirst({
+        where: { sn: deviceSn },
+      });
+
+      if (existingDevice) {
+        // 设备已存在，更新设备信息
+        this.logger.log(`[syncDeviceFromMaster] 设备已存在，更新设备: id=${existingDevice.id}, sn=${deviceSn}`);
+        
+        const updateData: any = {};
+        
+        // 只更新有值的字段
+        if (deviceData.device_model) {
+          updateData.deviceModel = deviceData.device_model;
+        }
+        if (deviceData.device_name) {
+          updateData.deviceName = deviceData.device_name;
+        }
+        if (deviceData.status) {
+          updateData.status = deviceData.status.toUpperCase();
+        }
+
+        // 如果有更新字段，执行更新
+        if (Object.keys(updateData).length > 0) {
+          await this.prisma.device.update({
+            where: { id: existingDevice.id },
+            data: updateData,
+          });
+          this.logger.log(`[syncDeviceFromMaster] 设备更新成功: id=${existingDevice.id}`);
+        }
+        
+        return existingDevice.id;
+      } else {
+        // 设备不存在，自动创建新设备
+        this.logger.log(`[syncDeviceFromMaster] 设备不存在，创建新设备: sn=${deviceSn}`);
+        
+        try {
+          const newDevice = await this.prisma.device.create({
+            data: {
+              sn: deviceSn,
+              deviceModel: deviceData.device_model || 'Unknown',
+              deviceName: deviceData.device_name || deviceData.device_model || `Device-${deviceSn}`,
+              executor: deviceData.forwarder_id || 'unknown',
+              assetCode: deviceSn, // 使用SN作为默认资产编码
+              cpu: 'unknown',
+              ram: 'unknown',
+              rom: 'unknown',
+              status: this.mapDeviceStatus(deviceData.status),
+            },
+          });
+          
+          this.logger.log(`[syncDeviceFromMaster] 设备创建成功: id=${newDevice.id}, sn=${deviceSn}`);
+          return newDevice.id;
+        } catch (createError) {
+          this.logger.error(`[syncDeviceFromMaster] 创建设备失败: ${createError.message}`);
+          return null;
+        }
+      }
+    } catch (error) {
+      this.logger.error(`[syncDeviceFromMaster] 同步设备失败: ${error.message}`);
+      this.logger.error(`[syncDeviceFromMaster] 设备数据: ${JSON.stringify(deviceData)}`);
+      return null;
+    }
+  }
+
+  /**
+   * 批量同步设备池数据到数据库
+   * @param poolData Master返回的设备池数据
+   */
+  async syncDevicesFromPool(poolData: MasterDevicePoolData): Promise<void> {
+    this.logger.log(`[syncDevicesFromPool] 开始同步设备池数据`);
+    this.logger.log(`[syncDevicesFromPool] 总设备数: ${poolData.total_devices}, 可用设备数: ${poolData.total_available}`);
+
+    try {
+      let syncCount = 0;
+      let updateCount = 0;
+      let failCount = 0;
+
+      // 处理devices数组格式
+      if (poolData.devices && Array.isArray(poolData.devices)) {
+        this.logger.log(`[syncDevicesFromPool] 处理devices数组，共 ${poolData.devices.length} 个设备`);
+        
+        for (const deviceData of poolData.devices) {
+          const result = await this.syncDeviceFromMaster(deviceData);
+          if (result) {
+            syncCount++;
+          } else {
+            failCount++;
+          }
+        }
+      }
+
+      // 处理device_pool对象格式（按型号分组）
+      if (poolData.device_pool && typeof poolData.device_pool === 'object') {
+        this.logger.log(`[syncDevicesFromPool] 处理device_pool对象`);
+        
+        for (const [model, devices] of Object.entries(poolData.device_pool)) {
+          if (Array.isArray(devices)) {
+            this.logger.log(`[syncDevicesFromPool] 处理型号 ${model} 的设备，共 ${devices.length} 个`);
+            
+            for (const deviceData of devices) {
+              const result = await this.syncDeviceFromMaster(deviceData);
+              if (result) {
+                syncCount++;
+              } else {
+                failCount++;
+              }
+            }
+          }
+        }
+      }
+
+      this.logger.log(`[syncDevicesFromPool] 设备同步完成: 成功=${syncCount}, 失败=${failCount}`);
+    } catch (error) {
+      this.logger.error(`[syncDevicesFromPool] 同步设备池失败: ${error.message}`);
+      this.logger.error(`[syncDevicesFromPool] 设备池数据: ${JSON.stringify(poolData)}`);
+    }
+  }
+
+  /**
+   * 根据Master设备ID查找数据库中的设备ID
+   * @param masterDeviceId Master返回的设备ID，格式：hdc:sn号
+   * @returns 数据库中的设备ID，如果未找到返回null
+   */
+  async findDeviceIdByMasterId(masterDeviceId: string): Promise<bigint | null> {
+    this.logger.log(`[findDeviceIdByMasterId] 查找设备: masterDeviceId=${masterDeviceId}`);
+
+    try {
+      // 从masterDeviceId中提取SN号
+      const deviceSn = this.extractSnFromMasterDeviceId(masterDeviceId);
+      
+      this.logger.log(`[findDeviceIdByMasterId] 提取的SN: ${deviceSn}`);
+
+      // 根据SN查找设备
+      const device = await this.prisma.device.findFirst({
+        where: { sn: deviceSn },
+        select: { id: true, sn: true }
+      });
+
+      if (device) {
+        this.logger.log(`[findDeviceIdByMasterId] 找到设备: id=${device.id}, sn=${device.sn}`);
+        return device.id;
+      } else {
+        this.logger.warn(`[findDeviceIdByMasterId] 未找到设备: sn=${deviceSn}`);
+        return null;
+      }
+    } catch (error) {
+      this.logger.error(`[findDeviceIdByMasterId] 查找设备失败: ${error.message}`);
+      return null;
+    }
+  }
+}
