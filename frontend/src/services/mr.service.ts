@@ -11,9 +11,14 @@ export interface MRListResponse {
 export const mrService = {
   async getAll(filters?: {
     projectId?: string
+    projectIds?: string[]
     branchId?: string
+    branchIds?: string[]
     reviewStatus?: string
+    reviewStatuses?: string[]
     mrType?: string
+    mrTypes?: string[]
+    createdByIds?: string[]
     problemTagIds?: string[]
     problemTagKeyword?: string
     impactFactor?: string
@@ -23,6 +28,12 @@ export const mrService = {
     commercialEndDate?: string
     mainStartDate?: string
     mainEndDate?: string
+    plannedMainReviewDateStart?: string
+    plannedMainReviewDateEnd?: string
+    plannedCommercialReviewDateStart?: string
+    plannedCommercialReviewDateEnd?: string
+    createdAtStart?: string
+    createdAtEnd?: string
     keyword?: string
     excludeWithCommercialReview?: boolean
     page?: number
@@ -33,9 +44,21 @@ export const mrService = {
     
     // 只传递有值的字段
     if (filters?.projectId) params.projectId = filters.projectId
+    if (filters?.projectIds && filters.projectIds.length > 0) {
+      params.projectIds = filters.projectIds.join(',')
+    }
     if (filters?.branchId) params.branchId = filters.branchId
+    if (filters?.branchIds && filters.branchIds.length > 0) {
+      params.branchIds = filters.branchIds.join(',')
+    }
     if (filters?.reviewStatus) params.reviewStatus = filters.reviewStatus
+    if (filters?.reviewStatuses && filters.reviewStatuses.length > 0) {
+      params.reviewStatuses = filters.reviewStatuses.join(',')
+    }
     if (filters?.mrType) params.mrType = filters.mrType
+    if (filters?.mrTypes && filters.mrTypes.length > 0) {
+      params.mrTypes = filters.mrTypes.join(',')
+    }
     if (filters?.impactFactor) params.impactFactor = filters.impactFactor
     if (filters?.startDate) params.startDate = filters.startDate
     if (filters?.endDate) params.endDate = filters.endDate
@@ -43,10 +66,19 @@ export const mrService = {
     if (filters?.commercialEndDate) params.commercialEndDate = filters.commercialEndDate
     if (filters?.mainStartDate) params.mainStartDate = filters.mainStartDate
     if (filters?.mainEndDate) params.mainEndDate = filters.mainEndDate
+    if (filters?.plannedMainReviewDateStart) params.plannedMainReviewDateStart = filters.plannedMainReviewDateStart
+    if (filters?.plannedMainReviewDateEnd) params.plannedMainReviewDateEnd = filters.plannedMainReviewDateEnd
+    if (filters?.plannedCommercialReviewDateStart) params.plannedCommercialReviewDateStart = filters.plannedCommercialReviewDateStart
+    if (filters?.plannedCommercialReviewDateEnd) params.plannedCommercialReviewDateEnd = filters.plannedCommercialReviewDateEnd
+    if (filters?.createdAtStart) params.createdAtStart = filters.createdAtStart
+    if (filters?.createdAtEnd) params.createdAtEnd = filters.createdAtEnd
     if (filters?.page) params.page = filters.page
     if (filters?.pageSize) params.pageSize = filters.pageSize
     
     // 将数组转换为逗号分隔的字符串，以匹配后端期望的格式
+    if (filters?.createdByIds && filters.createdByIds.length > 0) {
+      params.createdByIds = filters.createdByIds.join(',')
+    }
     if (filters?.problemTagIds && filters.problemTagIds.length > 0) {
       params.problemTagIds = filters.problemTagIds.join(',')
     }

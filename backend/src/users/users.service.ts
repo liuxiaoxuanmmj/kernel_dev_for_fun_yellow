@@ -20,8 +20,26 @@ export class UsersService {
     });
   }
 
-  async findAll() {
-    return this.prisma.user.findMany();
+  async findAll(keyword?: string) {
+    const where: any = {};
+    
+    if (keyword) {
+      where.OR = [
+        { id: { contains: keyword, mode: 'insensitive' } },
+        { username: { contains: keyword, mode: 'insensitive' } },
+        { email: { contains: keyword, mode: 'insensitive' } },
+      ];
+    }
+    
+    return this.prisma.user.findMany({
+      where,
+      take: keyword ? 20 : undefined, // 搜索时限制返回数量
+      select: {
+        email: true,
+        id: true,
+        username: true,
+      },
+    });
   }
 
   async findOne(id: string) {

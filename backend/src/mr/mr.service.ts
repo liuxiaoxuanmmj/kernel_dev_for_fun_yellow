@@ -182,7 +182,7 @@ export class MRService {
     otherMrUrls?: Record<string, string>;
     mrTypes: string[];
     selfTestResult: string;
-    problemTagIds?: bigint[];
+    problemTagIds?: number[];
     createdBy: string;
     impactFactors?: string[];
     performanceImpact?: string;
@@ -348,11 +348,16 @@ export class MRService {
 
   async findAll(filters?: {
     createdBy?: string;
+    createdByIds?: string[];
     projectId?: bigint;
+    projectIds?: number[];
     reviewStatus?: string;
+    reviewStatuses?: string[];
     branchId?: bigint;
+    branchIds?: number[];
     mrType?: string;
-    problemTagIds?: bigint[];
+    mrTypes?: string[];
+    problemTagIds?: number[];
     problemTagKeyword?: string;
     impactFactor?: string;
     startDate?: Date;
@@ -361,6 +366,12 @@ export class MRService {
     commercialEndDate?: Date;
     mainStartDate?: Date;
     mainEndDate?: Date;
+    plannedMainReviewDateStart?: Date;
+    plannedMainReviewDateEnd?: Date;
+    plannedCommercialReviewDateStart?: Date;
+    plannedCommercialReviewDateEnd?: Date;
+    createdAtStart?: Date;
+    createdAtEnd?: Date;
     keyword?: string;
     excludeWithCommercialReview?: boolean;
     page?: number;
@@ -370,22 +381,47 @@ export class MRService {
     if (filters?.createdBy) {
       where.createdBy = filters.createdBy;
     }
+    if (filters?.createdByIds && filters.createdByIds.length > 0) {
+      where.createdBy = {
+        in: filters.createdByIds,
+      };
+    }
 
     if (filters?.projectId) {
       where.projectId = filters.projectId;
     }
+    if (filters?.projectIds && filters.projectIds.length > 0) {
+      where.projectId = {
+        in: filters.projectIds,
+      };
+    }
 
     if (filters?.reviewStatus) {
       where.reviewStatus = filters.reviewStatus as any;
+    }
+    if (filters?.reviewStatuses && filters.reviewStatuses.length > 0) {
+      where.reviewStatus = {
+        in: filters.reviewStatuses,
+      };
     }
     if (filters?.branchId) {
       where.branchIds = {
         has: filters.branchId,
       };
     }
+    if (filters?.branchIds && filters.branchIds.length > 0) {
+      where.branchIds = {
+        hasSome: filters.branchIds,
+      };
+    }
     if (filters?.mrType) {
       where.mrTypes = {
         has: filters.mrType,
+      };
+    }
+    if (filters?.mrTypes && filters.mrTypes.length > 0) {
+      where.mrTypes = {
+        hasSome: filters.mrTypes,
       };
     }
     // 问题标签过滤逻辑
@@ -425,13 +461,13 @@ export class MRService {
               (matchId) => matchId.toString() === id.toString(),
             ),
           );
-          targetTagIds = intersection.length > 0 ? intersection : [];
+          targetTagIds = intersection.length > 0 ? intersection.map(id => BigInt(id)) : [];
           where.problemTagIds = { hasSome: targetTagIds };
         }
       } else if (hasProblemTagIds) {
         // 只指定了ID列表：包含任意一个选中标签
         where.problemTagIds = {
-          hasSome: filters.problemTagIds,
+          hasSome: filters.problemTagIds?.map(id => BigInt(id)) ?? [],
         };
       } else if (hasProblemTagKeyword) {
         // 只指定了关键词：查询标签名称包含关键词的标签
@@ -483,6 +519,36 @@ export class MRService {
       }
       if (filters?.mainEndDate) {
         where.plannedMainReviewDate.lte = filters.mainEndDate;
+      }
+    }
+    // 规划主干评审日期范围筛选（新参数）
+    if (filters?.plannedMainReviewDateStart || filters?.plannedMainReviewDateEnd) {
+      where.plannedMainReviewDate = where.plannedMainReviewDate || {};
+      if (filters?.plannedMainReviewDateStart) {
+        where.plannedMainReviewDate.gte = filters.plannedMainReviewDateStart;
+      }
+      if (filters?.plannedMainReviewDateEnd) {
+        where.plannedMainReviewDate.lte = filters.plannedMainReviewDateEnd;
+      }
+    }
+    // 规划商评日期范围筛选
+    if (filters?.plannedCommercialReviewDateStart || filters?.plannedCommercialReviewDateEnd) {
+      where.plannedCommercialReviewDate = {};
+      if (filters?.plannedCommercialReviewDateStart) {
+        where.plannedCommercialReviewDate.gte = filters.plannedCommercialReviewDateStart;
+      }
+      if (filters?.plannedCommercialReviewDateEnd) {
+        where.plannedCommercialReviewDate.lte = filters.plannedCommercialReviewDateEnd;
+      }
+    }
+    // 创建时间范围筛选
+    if (filters?.createdAtStart || filters?.createdAtEnd) {
+      where.createdAt = {};
+      if (filters?.createdAtStart) {
+        where.createdAt.gte = filters.createdAtStart;
+      }
+      if (filters?.createdAtEnd) {
+        where.createdAt.lte = filters.createdAtEnd;
       }
     }
 
@@ -604,7 +670,7 @@ export class MRService {
       otherMrUrls?: Record<string, string>;
       mrTypes?: string[];
       selfTestResult?: string;
-      problemTagIds?: bigint[];
+      problemTagIds?: number[];
       impactFactors?: string[];
       performanceImpact?: string | null;
       powerImpact?: string | null;

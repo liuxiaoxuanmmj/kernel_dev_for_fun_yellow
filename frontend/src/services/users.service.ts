@@ -2,8 +2,9 @@ import api from './api'
 import type { User, ApiResponse } from '../types'
 
 export const usersService = {
-  async getAll() {
-    const response = await api.get<User[]>('/users')
+  async getAll(keyword?: string) {
+    const params = keyword ? { keyword } : {}
+    const response = await api.get<User[]>('/users', { params })
     return response.data
   },
 

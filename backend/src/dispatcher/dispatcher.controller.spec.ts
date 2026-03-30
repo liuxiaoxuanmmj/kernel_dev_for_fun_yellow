@@ -9,6 +9,8 @@ import { CallbackService } from './callback.service';
 import { DeviceService } from './device.service';
 import { DeviceStatusService } from './device-status.service';
 import { StatisticsService } from './statistics.service';
+import { DevicePoolService } from './device-pool.service';
+import { ExternalServiceClient } from './external-service.client';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { RunTaskDto } from './dto/run-task.dto';
@@ -98,6 +100,25 @@ class MockStatisticsService {
   parseStatisticsLog = jest.fn().mockResolvedValue({});
 }
 
+class MockDevicePoolService {
+  getDevices = jest.fn().mockResolvedValue({ devices: [] });
+  getDeviceById = jest.fn().mockResolvedValue({ device_id: 'test-device-1' });
+  addDevice = jest.fn().mockResolvedValue({ device_id: 'test-device-1' });
+  removeDevice = jest.fn().mockResolvedValue({ success: true });
+  updateDevice = jest.fn().mockResolvedValue({ device_id: 'test-device-1' });
+  allocateDevice = jest.fn().mockResolvedValue({ device_id: 'test-device-1' });
+  releaseDevice = jest.fn().mockResolvedValue({ success: true });
+  getPoolStats = jest.fn().mockResolvedValue({ total: 0, available: 0 });
+}
+
+class MockExternalServiceClient {
+  request = jest.fn().mockResolvedValue({ data: {} });
+  get = jest.fn().mockResolvedValue({ data: {} });
+  post = jest.fn().mockResolvedValue({ data: {} });
+  forwardToDeviceService = jest.fn().mockResolvedValue({ data: {} });
+  getDevicePoolFromMaster = jest.fn().mockResolvedValue({ total_devices: 0, total_available: 0, devices: [] });
+}
+
 describe('DispatcherController', () => {
   let controller: DispatcherController;
   let testcaseService: TestcaseService;
@@ -108,6 +129,8 @@ describe('DispatcherController', () => {
   let deviceService: DeviceService;
   let deviceStatusService: DeviceStatusService;
   let statisticsService: StatisticsService;
+  let devicePoolService: DevicePoolService;
+  let externalServiceClient: ExternalServiceClient;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -149,6 +172,14 @@ describe('DispatcherController', () => {
           provide: StatisticsService,
           useClass: MockStatisticsService,
         },
+        {
+          provide: DevicePoolService,
+          useClass: MockDevicePoolService,
+        },
+        {
+          provide: ExternalServiceClient,
+          useClass: MockExternalServiceClient,
+        },
       ],
     }).compile();
 
@@ -161,6 +192,8 @@ describe('DispatcherController', () => {
     deviceService = module.get<DeviceService>(DeviceService);
     deviceStatusService = module.get<DeviceStatusService>(DeviceStatusService);
     statisticsService = module.get<StatisticsService>(StatisticsService);
+    devicePoolService = module.get<DevicePoolService>(DevicePoolService);
+    externalServiceClient = module.get<ExternalServiceClient>(ExternalServiceClient);
   });
 
   describe('getTestcasePrefixes', () => {
@@ -434,46 +467,61 @@ describe('DispatcherController', () => {
   describe('registerForwarder', () => {
     it('should register a forwarder', async () => {
       const body = { data: { name: 'Test Forwarder' } };
+      const mockResult = { forwarder_id: 'test-forwarder-1' };
+      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
+      
       const result = await controller.registerForwarder(body);
 
-      expect(forwarderService.register).toHaveBeenCalledWith(body.data);
-      expect(result).toEqual({ forwarder_id: 'test-forwarder-1' });
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('POST', '/master/client/register', body.data);
+      expect(result).toEqual(mockResult);
     });
 
     it('should register a forwarder without data field', async () => {
       const body = { name: 'Test Forwarder' };
+      const mockResult = { forwarder_id: 'test-forwarder-1' };
+      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
+      
       const result = await controller.registerForwarder(body);
 
-      expect(forwarderService.register).toHaveBeenCalledWith(body);
-      expect(result).toEqual({ forwarder_id: 'test-forwarder-1' });
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('POST', '/master/client/register', body);
+      expect(result).toEqual(mockResult);
     });
   });
 
   describe('unregisterForwarder', () => {
     it('should unregister a forwarder', async () => {
       const data = { forwarder_id: 'test-forwarder-1' };
+      const mockResult = { forwarder_id: 'test-forwarder-1' };
+      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
+      
       const result = await controller.unregisterForwarder(data);
 
-      expect(forwarderService.unregister).toHaveBeenCalledWith(data.forwarder_id);
-      expect(result).toEqual({ forwarder_id: 'test-forwarder-1' });
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('DELETE', `/master/client/${data.forwarder_id}`);
+      expect(result).toEqual(mockResult);
     });
   });
 
   describe('forwarderHeartbeat', () => {
     it('should update forwarder heartbeat', async () => {
       const body = { data: { forwarder_id: 'test-forwarder-1' } };
+      const mockResult = { forwarder_id: 'test-forwarder-1', status: 'online' };
+      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
+      
       const result = await controller.forwarderHeartbeat(body);
 
-      expect(forwarderService.heartbeat).toHaveBeenCalledWith(body.data.forwarder_id);
-      expect(result).toEqual({ forwarder_id: 'test-forwarder-1', status: 'online' });
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('POST', '/master/client/heartbeat', body.data);
+      expect(result).toEqual(mockResult);
     });
 
     it('should update forwarder heartbeat with forwarderId', async () => {
       const body = { data: { forwarderId: 'test-forwarder-1' } };
+      const mockResult = { forwarder_id: 'test-forwarder-1', status: 'online' };
+      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
+      
       const result = await controller.forwarderHeartbeat(body);
 
-      expect(forwarderService.heartbeat).toHaveBeenCalledWith(body.data.forwarderId);
-      expect(result).toEqual({ forwarder_id: 'test-forwarder-1', status: 'online' });
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('POST', '/master/client/heartbeat', body.data);
+      expect(result).toEqual(mockResult);
     });
   });
 
@@ -481,10 +529,13 @@ describe('DispatcherController', () => {
     it('should refresh devices', async () => {
       const forwarderId = 'test-forwarder-1';
       const data = { devices: [] };
+      const mockResult = { devices: [] };
+      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
+      
       const result = await controller.refreshDevices(forwarderId, data);
 
-      expect(forwarderService.refreshDevices).toHaveBeenCalledWith(forwarderId, data.devices);
-      expect(result).toEqual({ devices: [] });
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('PUT', `/master/client/${forwarderId}/devices`, data);
+      expect(result).toEqual(mockResult);
     });
   });
 
@@ -493,252 +544,42 @@ describe('DispatcherController', () => {
       const forwarderId = 'test-forwarder-1';
       const deviceId = 'test-device-1';
       const data = { status: 'online', error_message: '' };
+      const mockResult = true;
+      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
+      
       const result = await controller.updateDeviceStatus(forwarderId, deviceId, data);
 
-      expect(forwarderService.updateDeviceStatus).toHaveBeenCalledWith(forwarderId, deviceId, data.status, data.error_message);
-      expect(result).toBe(true);
-    });
-  });
-
-  describe('checkDeviceHealth', () => {
-    it('should check device health', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const deviceId = 'test-device-1';
-      const result = await controller.checkDeviceHealth(forwarderId, deviceId);
-
-      expect(forwarderService.checkDeviceHealth).toHaveBeenCalledWith(forwarderId, deviceId);
-      expect(result).toEqual({ device_id: 'test-device-1', status: 'online' });
-    });
-  });
-
-  describe('checkForwarderHealth', () => {
-    it('should check forwarder health', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const result = await controller.checkForwarderHealth(forwarderId);
-
-      expect(forwarderService.checkForwarderHealth).toHaveBeenCalledWith(forwarderId);
-      expect(result).toEqual({ forwarder_id: 'test-forwarder-1', health_status: 'healthy' });
-    });
-  });
-
-  describe('getForwarderHealthReport', () => {
-    it('should get forwarder health report', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const result = await controller.getForwarderHealthReport(forwarderId);
-
-      expect(forwarderService.getForwarderHealthReport).toHaveBeenCalledWith(forwarderId);
-      expect(result).toEqual({ forwarder_id: 'test-forwarder-1', health_status: 'healthy' });
-    });
-  });
-
-  describe('checkAllForwardersHealth', () => {
-    it('should check all forwarders health', async () => {
-      const result = await controller.checkAllForwardersHealth();
-
-      expect(forwarderService.checkAllForwardersHealth).toHaveBeenCalled();
-      expect(result).toEqual([]);
-    });
-  });
-
-  describe('updateForwarderStatus', () => {
-    it('should update forwarder status', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const data = { status: 'online' };
-      const result = await controller.updateForwarderStatus(forwarderId, data);
-
-      expect(forwarderService.updateStatus).toHaveBeenCalledWith(forwarderId, data.status);
-      expect(result).toEqual({ forwarder_id: 'test-forwarder-1', status: 'online' });
-    });
-  });
-
-  describe('recordPerformanceMetrics', () => {
-    it('should record performance metrics', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const metrics = { cpu: 50, memory: 60 };
-      const result = await controller.recordPerformanceMetrics(forwarderId, metrics);
-
-      expect(forwarderService.recordPerformanceMetrics).toHaveBeenCalledWith(forwarderId, metrics);
-      expect(result).toHaveProperty('timestamp');
-    });
-  });
-
-  describe('getPerformanceStats', () => {
-    it('should get performance stats', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const period = 'hour';
-      const result = await controller.getPerformanceStats(forwarderId, period);
-
-      expect(forwarderService.getPerformanceStats).toHaveBeenCalledWith(forwarderId, period);
-      expect(result).toEqual({ stats: {} });
-    });
-  });
-
-  describe('checkPerformanceAlerts', () => {
-    it('should check performance alerts', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const result = await controller.checkPerformanceAlerts(forwarderId);
-
-      expect(forwarderService.checkPerformanceAlerts).toHaveBeenCalledWith(forwarderId);
-      expect(result).toEqual([]);
-    });
-  });
-
-  describe('getAllPerformanceStats', () => {
-    it('should get all performance stats', async () => {
-      const period = 'hour';
-      const result = await controller.getAllPerformanceStats(period);
-
-      expect(forwarderService.getAllPerformanceStats).toHaveBeenCalledWith(period);
-      expect(result).toEqual([]);
-    });
-  });
-
-  describe('getForwarderConfig', () => {
-    it('should get forwarder config', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const result = await controller.getForwarderConfig(forwarderId);
-
-      expect(forwarderService.getForwarderConfig).toHaveBeenCalledWith(forwarderId);
-      expect(result).toEqual({ config: {} });
-    });
-  });
-
-  describe('updateForwarderConfig', () => {
-    it('should update forwarder config', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const config = { heartbeat_interval: 60 };
-      const result = await controller.updateForwarderConfig(forwarderId, config);
-
-      expect(forwarderService.updateForwarderConfig).toHaveBeenCalledWith(forwarderId, config);
-      expect(result).toEqual({ config: {} });
-    });
-  });
-
-  describe('getConfigHistory', () => {
-    it('should get config history', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const result = await controller.getConfigHistory(forwarderId);
-
-      expect(forwarderService.getConfigHistory).toHaveBeenCalledWith(forwarderId);
-      expect(result).toEqual([]);
-    });
-  });
-
-  describe('rollbackConfig', () => {
-    it('should rollback config', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const data = { version: 1 };
-      const result = await controller.rollbackConfig(forwarderId, data);
-
-      expect(forwarderService.rollbackConfig).toHaveBeenCalledWith(forwarderId, data.version);
-      expect(result).toEqual({ config: {} });
-    });
-  });
-
-  describe('recordForwarderLog', () => {
-    it('should record forwarder log', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const log = { level: 'info', message: 'Test log' };
-      const result = await controller.recordForwarderLog(forwarderId, log);
-
-      expect(forwarderService.recordForwarderLog).toHaveBeenCalledWith(forwarderId, log);
-      expect(result).toHaveProperty('timestamp');
-    });
-  });
-
-  describe('getForwarderLogs', () => {
-    it('should get forwarder logs', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const limit = 50;
-      const offset = 0;
-      const level = 'info';
-      const startTime = '2023-01-01';
-      const endTime = '2023-01-31';
-
-      const result = await controller.getForwarderLogs(forwarderId, limit, offset, level, startTime, endTime);
-
-      expect(forwarderService.getForwarderLogs).toHaveBeenCalledWith(forwarderId, {
-        limit,
-        offset,
-        level,
-        start_time: startTime,
-        end_time: endTime,
-      });
-      expect(result).toEqual([]);
-    });
-  });
-
-  describe('cleanupForwarderLogs', () => {
-    it('should cleanup forwarder logs', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const data = { days: 7 };
-      const result = await controller.cleanupForwarderLogs(forwarderId, data);
-
-      expect(forwarderService.cleanupForwarderLogs).toHaveBeenCalledWith(forwarderId, data.days);
-      expect(result).toEqual({ cleaned: 0, remaining: 0 });
-    });
-
-    it('should cleanup forwarder logs with default days', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const result = await controller.cleanupForwarderLogs(forwarderId, {});
-
-      expect(forwarderService.cleanupForwarderLogs).toHaveBeenCalledWith(forwarderId, undefined);
-      expect(result).toEqual({ cleaned: 0, remaining: 0 });
-    });
-  });
-
-  describe('getLogStats', () => {
-    it('should get log stats', async () => {
-      const forwarderId = 'test-forwarder-1';
-      const period = 'day';
-      const result = await controller.getLogStats(forwarderId, period);
-
-      expect(forwarderService.getLogStats).toHaveBeenCalledWith(forwarderId, period);
-      expect(result).toEqual({ stats: {} });
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('PUT', `/master/client/${forwarderId}/devices/${deviceId}/status`, data);
+      expect(result).toEqual(mockResult);
     });
   });
 
   describe('getForwarders', () => {
     it('should get forwarders', async () => {
+      const mockResult = { clients: [] };
+      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
+      
       const result = await controller.getForwarders();
 
-      expect(forwarderService.getOnlineForwarders).toHaveBeenCalled();
-      expect(result).toEqual({
-        forwarders: [],
-        total: 0,
-        online: 0,
-      });
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('GET', '/master/clients');
+      expect(result).toEqual(mockResult);
     });
   });
 
   describe('getForwarder', () => {
     it('should get forwarder', async () => {
       const forwarderId = 'test-forwarder-1';
+      const mockResult = { forwarder_id: 'test-forwarder-1' };
+      (externalServiceClient.forwardToDeviceService as jest.Mock).mockResolvedValue(mockResult);
+      
       const result = await controller.getForwarder(forwarderId);
 
-      expect(forwarderService.getForwarder).toHaveBeenCalledWith(forwarderId);
-      expect(result).toEqual({ forwarder_id: 'test-forwarder-1' });
+      expect(externalServiceClient.forwardToDeviceService).toHaveBeenCalledWith('GET', `/master/client/${forwarderId}`);
+      expect(result).toEqual(mockResult);
     });
   });
 
-  describe('selectForwarder', () => {
-    it('should select forwarder', async () => {
-      const criteria = { capabilities: ['test'] };
-      const result = await controller.selectForwarder(criteria);
 
-      expect(forwarderService.selectForwarder).toHaveBeenCalledWith(criteria);
-      expect(result).toEqual({ forwarder_id: 'test-forwarder-1' });
-    });
-  });
-
-  describe('getForwarderStats', () => {
-    it('should get forwarder stats', async () => {
-      const result = await controller.getForwarderStats();
-
-      expect(forwarderService.getDeviceStats).toHaveBeenCalled();
-      expect(result).toEqual({ total: 0, online: 0, busy: 0, free: 0, forwarders: 0 });
-    });
-  });
 
   describe('receiveTaskResult', () => {
     it('should receive task result', async () => {
