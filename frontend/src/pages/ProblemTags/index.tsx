@@ -1,30 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
-import {
-  Table,
-  Button,
-  Input,
-  Modal,
-  Form,
-  message,
-  Popconfirm,
-  Space,
-  Empty,
-  Card,
-  Tag,
-} from 'antd';
-import {
-  PlusOutlined,
-  EditOutlined,
-  DeleteOutlined,
-  TagsOutlined,
-} from '@ant-design/icons';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { Table, Button, Input, Modal, Form, message, Popconfirm, Space } from 'antd';
+import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import {
   problemTagService,
   ProblemTag,
   CreateProblemTagData,
   UpdateProblemTagData,
 } from '../../services/problemTag.service';
-import type { ColumnsType } from 'antd/es/table';
 import { useTheme } from '../../hooks/useTheme';
 import './styles.css';
 
@@ -36,49 +18,78 @@ interface FormData {
 function ProblemTags() {
   const { theme } = useTheme();
   const [tags, setTags] = useState<ProblemTag[]>([]);
-  const [loading, setLoading] = useState(false);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [loading, setLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
-  const [modalTitle, setModalTitle] = useState('');
   const [editingTag, setEditingTag] = useState<ProblemTag | null>(null);
   const [form] = Form.useForm<FormData>();
   const [submitLoading, setSubmitLoading] = useState(false);
+  const isFirstRender = useRef(true);
+  const isFetching = useRef(false);
+  const lastRequestParams = useRef('');
 
-  const fetchTags = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await problemTagService.getProblemTags({
-        page,
-        pageSize,
+  const fetchTags = useCallback(
+    async (currentPage: number, currentPageSize: number) => {
+      const requestSignature = JSON.stringify({
+        page: currentPage,
+        pageSize: currentPageSize,
       });
-      setTags(result.data);
-      setTotal(result.total);
-    } catch (error) {
-      message.error('获取标签列表失败');
-      console.error(error);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, pageSize]);
+
+      if (isFetching.current && requestSignature === lastRequestParams.current) {
+        return;
+      }
+
+      lastRequestParams.current = requestSignature;
+      isFetching.current = true;
+
+      setLoading(true);
+      try {
+        const result = await problemTagService.getProblemTags({
+          page: currentPage,
+          pageSize: currentPageSize,
+        });
+        setTags(result.data);
+        setTotal(result.total);
+      } catch (error) {
+        message.error('获取标签列表失败');
+        console.error(error);
+      } finally {
+        setLoading(false);
+        isFetching.current = false;
+      }
+    },
+    []
+  );
 
   useEffect(() => {
-    fetchTags();
-  }, [fetchTags]);
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      fetchTags(1, pageSize);
+      return;
+    }
+    fetchTags(page, pageSize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, pageSize]);
 
-  // 打开创建模态框
+  const handlePaginationChange = (newPage: number, newPageSize: number) => {
+    if (newPageSize !== pageSize) {
+      setPageSize(newPageSize);
+      setPage(1);
+    } else {
+      setPage(newPage);
+    }
+  };
+
   const openCreateModal = () => {
     setEditingTag(null);
-    setModalTitle('创建标签');
     form.resetFields();
     setModalVisible(true);
   };
 
-  // 打开编辑模态框
   const openEditModal = (tag: ProblemTag) => {
     setEditingTag(tag);
-    setModalTitle('编辑标签');
     form.setFieldsValue({
       name: tag.name,
       description: tag.description,
@@ -86,7 +97,6 @@ function ProblemTags() {
     setModalVisible(true);
   };
 
-  // 提交表单
   const handleSubmit = async (values: FormData) => {
     setSubmitLoading(true);
     try {
@@ -101,7 +111,7 @@ function ProblemTags() {
         message.success('标签创建成功');
       }
       setModalVisible(false);
-      fetchTags();
+      fetchTags(page, pageSize);
     } catch (error: any) {
       const errorMsg = error.response?.data?.message || '操作失败';
       message.error(errorMsg);
@@ -110,57 +120,79 @@ function ProblemTags() {
     }
   };
 
-  // 删除标签
   const handleDelete = async (id: string) => {
     try {
       await problemTagService.deleteProblemTag(id);
       message.success('标签删除成功');
-      fetchTags();
+      fetchTags(page, pageSize);
     } catch (error: any) {
       const errorMsg = error.response?.data?.message || '删除失败';
       message.error(errorMsg);
     }
   };
 
-  const columns: ColumnsType<ProblemTag> = [
+  const renderSkeleton = () => (
+    <div className="skeleton-wrapper">
+      {[...Array(5)].map((_, index) => (
+        <div
+          key={index}
+          className="skeleton-row"
+          style={{ animationDelay: `${index * 0.1}s` }}
+        >
+          <div className="skeleton-cell" style={{ width: '20%' }} />
+          <div className="skeleton-cell" style={{ width: '60%' }} />
+          <div className="skeleton-cell" style={{ width: '20%' }} />
+        </div>
+      ))}
+    </div>
+  );
+
+  const renderEmptyState = () => (
+    <div className="empty-state">
+      <svg
+        className="empty-state-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      >
+        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+        <line x1="7" y1="7" x2="7.01" y2="7" />
+      </svg>
+      <h3 className="empty-state-title">暂无问题标签</h3>
+      <p className="empty-state-description">
+        系统中还没有问题标签，点击下方按钮创建第一个标签
+      </p>
+      <button className="empty-state-btn" onClick={openCreateModal}>
+        <PlusOutlined />
+        <span>创建标签</span>
+      </button>
+    </div>
+  );
+
+  const columns = [
     {
       title: '标签名称',
       dataIndex: 'name',
       key: 'name',
-      width: 180,
-      render: (text) => (
-        <Tag 
-          icon={<TagsOutlined />} 
-          className={`problem-tag-item ${theme}`}
-        >
-          {text}
-        </Tag>
-      ),
+      width: 200,
     },
     {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
-      render: (text) => (
-        <span className={`tag-description-cell ${theme}`}>
-          {text || '-'}
-        </span>
-      ),
+      render: (text: string) => text || '-',
     },
     {
       title: '操作',
       key: 'action',
-      width: 150,
-      align: 'center',
-      fixed: 'right',
-      render: (_, record) => (
-        <Space size="small">
+      width: 180,
+      render: (_: any, record: ProblemTag) => (
+        <Space>
           <Button
             type="link"
-            size="small"
             icon={<EditOutlined />}
             onClick={() => openEditModal(record)}
-            className={`action-btn-edit ${theme}`}
           >
             编辑
           </Button>
@@ -171,13 +203,7 @@ function ProblemTags() {
             okText="确定"
             cancelText="取消"
           >
-            <Button
-              type="link"
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-              className={`action-btn-delete ${theme}`}
-            >
+            <Button type="link" danger icon={<DeleteOutlined />}>
               删除
             </Button>
           </Popconfirm>
@@ -188,107 +214,77 @@ function ProblemTags() {
 
   return (
     <div className={`problem-tags-container ${theme}`}>
-      {/* 页面头部 */}
-      <div className={`page-header-section ${theme}`}>
-        <div className="page-title-wrapper">
-          <div className={`page-title-icon-wrapper ${theme}`}>
-            <TagsOutlined className="page-title-icon" />
-          </div>
-          <h1 className={`page-title ${theme}`}>问题标签管理</h1>
+      <div className="problem-tags-header">
+        <div className="problem-tags-header-left">
+          <svg
+            className="problem-tags-header-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+            <line x1="7" y1="7" x2="7.01" y2="7" />
+          </svg>
+          <h1 className="problem-tags-title">问题标签管理</h1>
         </div>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={openCreateModal}
-          className={`create-btn ${theme}`}
-          size="large"
-        >
-          创建标签
-        </Button>
+        <div className="problem-tags-header-actions">
+          <button className="add-tag-btn" onClick={openCreateModal}>
+            <PlusOutlined />
+            <span>创建标签</span>
+          </button>
+        </div>
       </div>
 
-      {/* 表格区域 */}
-      <Card 
-        className={`table-card ${theme}`} 
-        variant="borderless"
-      >
-        <Table
-          columns={columns}
-          dataSource={tags}
-          rowKey="id"
-          loading={loading}
-          scroll={{ x: 800 }}
-          pagination={{
-            current: page,
-            pageSize,
-            total,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (t) => `共 ${t} 条`,
-            pageSizeOptions: ['10', '20', '50', '100'],
-            onChange: (newPage, newPageSize) => {
-              setPage(newPage);
-              if (newPageSize) setPageSize(newPageSize);
-            },
-          }}
-          className={`problem-tags-table ${theme}`}
-          locale={{
-            emptyText: (
-              <Empty
-                image={
-                  <div className={`empty-icon-wrapper ${theme}`}>
-                    <TagsOutlined className="empty-icon" />
-                  </div>
-                }
-                description={
-                  <div className="empty-text-wrapper">
-                    <p className={`empty-title ${theme}`}>暂无问题标签</p>
-                    <p className={`empty-subtitle ${theme}`}>
-                      点击右上角按钮创建第一个标签
-                    </p>
-                  </div>
-                }
-              />
-            ),
-          }}
-        />
-      </Card>
+      <div className="problem-tags-table-wrapper">
+        {loading ? (
+          renderSkeleton()
+        ) : (
+          <Table
+            className="problem-tags-table"
+            columns={columns}
+            dataSource={tags}
+            rowKey="id"
+            size="small"
+            loading={false}
+            scroll={{ x: 800, y: 'calc(100vh - 380px)' }}
+            pagination={{
+              current: page,
+              pageSize: pageSize,
+              total: total,
+              showSizeChanger: true,
+              showTotal: (total) => `共 ${total} 条`,
+              pageSizeOptions: ['10', '20', '50', '100'],
+              onChange: handlePaginationChange,
+            }}
+            locale={{ emptyText: renderEmptyState() }}
+          />
+        )}
+      </div>
 
-      {/* 创建/编辑模态框 */}
       <Modal
-        title={modalTitle}
+        className="problem-tags-modal"
+        title={null}
         open={modalVisible}
         onCancel={() => setModalVisible(false)}
         footer={null}
-        destroyOnHidden
-        width={480}
-        className={`tag-modal ${theme}`}
-        centered
+        width={520}
       >
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={handleSubmit}
-          className={`tag-form ${theme}`}
-        >
+        <Form form={form} layout="vertical" onFinish={handleSubmit}>
           <Form.Item
-            name="name"
             label="标签名称"
+            name="name"
             rules={[
               { required: true, message: '请输入标签名称' },
               { max: 50, message: '标签名称最多50个字符' },
             ]}
           >
-            <Input 
-              placeholder="请输入标签名称" 
-              size="large" 
-              className={`form-input ${theme}`}
-            />
+            <Input placeholder="请输入标签名称" />
           </Form.Item>
 
           <Form.Item
-            name="description"
             label="描述"
+            name="description"
             rules={[{ max: 200, message: '描述最多200个字符' }]}
           >
             <Input.TextArea
@@ -296,30 +292,18 @@ function ProblemTags() {
               placeholder="请输入描述（可选）"
               showCount
               maxLength={200}
-              size="large"
-              className={`form-textarea ${theme}`}
             />
           </Form.Item>
 
-          <Form.Item className="form-footer">
-            <Space>
-              <Button
-                onClick={() => setModalVisible(false)}
-                size="large"
-                className={`cancel-btn ${theme}`}
-              >
-                取消
-              </Button>
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={submitLoading}
-                size="large"
-                className={`submit-btn ${theme}`}
-              >
-                确定
-              </Button>
-            </Space>
+          <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
+            <Button
+              type="primary"
+              htmlType="submit"
+              block
+              loading={submitLoading}
+            >
+              {editingTag ? '更新' : '创建'}
+            </Button>
           </Form.Item>
         </Form>
       </Modal>
