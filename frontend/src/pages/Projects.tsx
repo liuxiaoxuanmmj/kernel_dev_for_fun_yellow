@@ -79,8 +79,8 @@ function ProjectsPage() {
   const fetchUsers = async () => {
     try {
       setUsersLoading(true)
-      const response = await usersService.getAll()
-      setUsers(response)
+      const result = await usersService.getAll({ pageSize: 1000 })
+      setUsers(result.data)
     } catch (error) {
       message.error('获取用户列表失败')
     } finally {

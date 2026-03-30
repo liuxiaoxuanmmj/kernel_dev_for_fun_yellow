@@ -68,8 +68,8 @@ function BranchesPage() {
 
   const fetchUsers = async () => {
     try {
-      const data = await usersService.getAll()
-      setUsers(data)
+      const result = await usersService.getAll({ pageSize: 1000 })
+      setUsers(result.data)
     } catch (error) {
       message.error('获取用户列表失败')
     }

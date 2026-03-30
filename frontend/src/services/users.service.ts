@@ -1,10 +1,34 @@
 import api from './api'
 import type { User, ApiResponse } from '../types'
 
+export interface UserListResponse {
+  data: User[]
+  total: number
+  page: number
+  pageSize: number
+}
+
 export const usersService = {
-  async getAll(keyword?: string) {
-    const params = keyword ? { keyword } : {}
-    const response = await api.get<User[]>('/users', { params })
+  async getAll(filters?: {
+    keyword?: string
+    id?: string
+    username?: string
+    roles?: string[]
+    page?: number
+    pageSize?: number
+  }) {
+    const params: Record<string, any> = {}
+    
+    if (filters?.keyword) params.keyword = filters.keyword
+    if (filters?.id) params.id = filters.id
+    if (filters?.username) params.username = filters.username
+    if (filters?.roles && filters.roles.length > 0) {
+      params.roles = filters.roles.join(',')
+    }
+    if (filters?.page) params.page = filters.page
+    if (filters?.pageSize) params.pageSize = filters.pageSize
+    
+    const response = await api.get<UserListResponse>('/users', { params })
     return response.data
   },
 

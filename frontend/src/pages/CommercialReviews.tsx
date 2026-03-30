@@ -119,8 +119,8 @@ function CommercialReviewsPage() {
 
   const fetchUsers = async () => {
     try {
-      const result = await usersService.getAll()
-      setUsers(result || [])
+      const result = await usersService.getAll({ pageSize: 1000 })
+      setUsers(result.data)
     } catch (error) {
       console.error('获取用户列表失败', error)
     }

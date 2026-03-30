@@ -1,6 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react'
 import api from '../services/api'
 
+// 模块级变量，用于防止 StrictMode 导致的重复请求
+let globalIsFetchingUser = false
+
 interface UserGroup {
   id: number
   name: string
@@ -42,19 +45,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    if (token) {
+    if (token && !globalIsFetchingUser) {
       api.defaults.headers.common['Authorization'] = `Bearer ${token}`
       fetchUserInfo()
     }
   }, [token])
 
   const fetchUserInfo = async () => {
+    if (globalIsFetchingUser) return
+    globalIsFetchingUser = true
     try {
       const response = await api.get('/auth/me')
       setUser(response.data)
     } catch (error) {
       console.error('Failed to fetch user info:', error)
       logout()
+    } finally {
+      globalIsFetchingUser = false
     }
   }
 

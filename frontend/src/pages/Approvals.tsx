@@ -83,10 +83,10 @@ function ApprovalsPage() {
 
   const fetchUsers = async () => {
     try {
-      const data = await usersService.getAll()
-      setUsers(data)
+      const result = await usersService.getAll({ pageSize: 1000 })
+      setUsers(result.data)
       const map: Record<string, User> = {}
-      data.forEach(user => {
+      result.data.forEach(user => {
         map[user.id] = user
       })
       setUserMap(map)
