@@ -329,7 +329,6 @@ model User {
   ProcSysCoverageStatsList ProcSysCoverageStats[] // 关联的proc/sys节点覆盖率统计列表
   LdkCoverages      LdkCoverage[] // 关联的ldk覆盖率记录列表
   LdkCoverageStatsList LdkCoverageStats[] // 关联的ldk覆盖率统计列表
-  CompatTestReports CompatTestReport[] // 关联的兼容性测试报告列表
   AIAgentTasks      AIAgentTask[] // 关联的AI智能体任务列表
 
   // 索引定义
@@ -440,6 +439,7 @@ enum ModuleType {
   NOISE         // 底噪性能测试
   BENCHMARK     // benchmark测试
   MSUL          // msul测试
+  COMPAT_TEST   // 兼容性测试
 }
 
 // 问题类型枚举
@@ -893,48 +893,6 @@ enum AgentType {
   CHECK    // 检查阶段
   REFACTOR // 重构阶段
   FIX      // 修复阶段
-}
-
-// 兼容性测试报告表
-model CompatTestReport {
-  id               BigInt              @id @default(autoincrement())
-  taskId           String              @map("task_id")
-  version          String
-  deviceModel      String              @map("device_model")
-  deviceSn         String              @map("device_sn")
-  testSuite        CompatTestSuite     @map("test_suite")
-  testCase         String              @map("test_case")
-  logLink          String?             @map("log_link")
-  testResult       CompatTestStatus    @map("test_result")
-  problemType      String?             @map("problem_type") // 改为String类型，直接存储Excel中的原始值
-  importBatchId    String              @map("import_batch_id")
-  importedBy       String              @map("imported_by")
-  createdAt        DateTime            @default(now()) @map("created_at")
-
-  User             User                @relation(fields: [importedBy], references: [email], onDelete: Cascade)
-
-  @@index([taskId])
-  @@index([testSuite])
-  @@index([testResult])
-  @@index([importBatchId])
-  @@index([importedBy])
-  @@map("compat_test_reports")
-}
-
-// 测试套枚举（用于兼容性测试报告）
-enum CompatTestSuite {
-  SYSCALL  // 系统调用
-  PROCFS   // proc文件系统
-  SYSFS    // sys文件系统
-  LDK      // LDK
-}
-
-// 测试结果枚举（用于兼容性测试报告）
-enum CompatTestStatus {
-  SUCCESS  // 成功
-  FAILED   // 失败
-  TIMEOUT  // 超时
-  NOT_EXECUTED // 未执行
 }
 
 // AI智能体类型枚举
