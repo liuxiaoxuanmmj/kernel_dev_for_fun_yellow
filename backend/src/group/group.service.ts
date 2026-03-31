@@ -37,6 +37,7 @@ export class GroupService {
       throw new ConflictException('责任组名称已存在');
     }
 
+    // 校验PL用户是否存在（不再强制要求角色必须是PL）
     if (createGroupDto.plId) {
       const plUser = await this.prisma.user.findUnique({
         where: { email: createGroupDto.plId },
@@ -45,12 +46,9 @@ export class GroupService {
       if (!plUser) {
         throw new NotFoundException('指定的PL用户不存在');
       }
-
-      if (plUser.role !== 'PL') {
-        throw new BadRequestException('指定的用户角色不是PL');
-      }
     }
 
+    // 校验SE用户是否存在（不再强制要求角色必须是SE）
     if (createGroupDto.seId) {
       const seUser = await this.prisma.user.findUnique({
         where: { email: createGroupDto.seId },
@@ -59,9 +57,16 @@ export class GroupService {
       if (!seUser) {
         throw new NotFoundException('指定的SE用户不存在');
       }
+    }
 
-      if (seUser.role !== 'SE') {
-        throw new BadRequestException('指定的用户角色不是SE');
+    // 校验属地SE用户是否存在（不强制校验角色是否为LOCAL_CHIEF_SE）
+    if (createGroupDto.localChiefSeId) {
+      const localChiefSeUser = await this.prisma.user.findUnique({
+        where: { email: createGroupDto.localChiefSeId },
+      });
+
+      if (!localChiefSeUser) {
+        throw new NotFoundException('指定的属地SE用户不存在');
       }
     }
 
@@ -80,6 +85,7 @@ export class GroupService {
         name: createGroupDto.name,
         plId: createGroupDto.plId,
         seId: createGroupDto.seId,
+        localChiefSeId: createGroupDto.localChiefSeId || null,
         xmteamId: createGroupDto.xmteamId
           ? BigInt(createGroupDto.xmteamId)
           : null,
@@ -100,6 +106,15 @@ export class GroupService {
           },
         },
         se: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            email: true,
+          },
+        },
+        // 关联查询属地SE用户信息
+        localChiefSe: {
           select: {
             id: true,
             username: true,
@@ -143,8 +158,23 @@ export class GroupService {
     const skip = (page - 1) * pageSize;
 
     const where: any = {};
+    // 处理是否有效筛选：支持单值或多值数组
     if (query.active !== undefined) {
-      where.active = query.active;
+      if (Array.isArray(query.active)) {
+        // 如果数组同时包含 true 和 false，相当于查询全部，不需要加筛选条件
+        const hasTrue = query.active.includes(true);
+        const hasFalse = query.active.includes(false);
+        // 只有单值时才添加筛选条件
+        if (hasTrue && !hasFalse) {
+          where.active = true;
+        } else if (!hasTrue && hasFalse) {
+          where.active = false;
+        }
+        // 如果同时有true和false，或者数组为空，则不添加筛选条件（查询全部）
+      } else {
+        // 单值直接筛选
+        where.active = query.active;
+      }
     }
     if (query.xmteamId !== undefined) {
       where.xmteamId = BigInt(query.xmteamId);
@@ -163,6 +193,15 @@ export class GroupService {
             },
           },
           se: {
+            select: {
+              id: true,
+              username: true,
+              displayName: true,
+              email: true,
+            },
+          },
+          // 关联查询属地SE用户信息
+          localChiefSe: {
             select: {
               id: true,
               username: true,
@@ -227,6 +266,15 @@ export class GroupService {
             email: true,
           },
         },
+        // 关联查询属地SE用户信息
+        localChiefSe: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            email: true,
+          },
+        },
         xmteam: {
           select: {
             id: true,
@@ -277,6 +325,7 @@ export class GroupService {
       }
     }
 
+    // 校验PL用户是否存在（不再强制要求角色必须是PL）
     if (updateGroupDto.plId !== undefined && updateGroupDto.plId !== null && updateGroupDto.plId !== group.plId) {
       const plUser = await this.prisma.user.findUnique({
         where: { email: updateGroupDto.plId },
@@ -285,12 +334,9 @@ export class GroupService {
       if (!plUser) {
         throw new NotFoundException('指定的PL用户不存在');
       }
-
-      if (plUser.role !== 'PL') {
-        throw new BadRequestException('指定的用户角色不是PL');
-      }
     }
 
+    // 校验SE用户是否存在（不再强制要求角色必须是SE）
     if (updateGroupDto.seId !== undefined && updateGroupDto.seId !== null && updateGroupDto.seId !== group.seId) {
       const seUser = await this.prisma.user.findUnique({
         where: { email: updateGroupDto.seId },
@@ -299,9 +345,16 @@ export class GroupService {
       if (!seUser) {
         throw new NotFoundException('指定的SE用户不存在');
       }
+    }
 
-      if (seUser.role !== 'SE') {
-        throw new BadRequestException('指定的用户角色不是SE');
+    // 校验属地SE用户是否存在（不强制校验角色是否为LOCAL_CHIEF_SE）
+    if (updateGroupDto.localChiefSeId !== undefined && updateGroupDto.localChiefSeId !== null && updateGroupDto.localChiefSeId !== group.localChiefSeId) {
+      const localChiefSeUser = await this.prisma.user.findUnique({
+        where: { email: updateGroupDto.localChiefSeId },
+      });
+
+      if (!localChiefSeUser) {
+        throw new NotFoundException('指定的属地SE用户不存在');
       }
     }
 
@@ -311,9 +364,13 @@ export class GroupService {
         name: updateGroupDto.name,
         plId: updateGroupDto.plId,
         seId: updateGroupDto.seId,
+        localChiefSeId:
+          updateGroupDto.localChiefSeId !== undefined
+            ? updateGroupDto.localChiefSeId
+            : undefined,
         xmteamId:
           updateGroupDto.xmteamId !== undefined
-            ? BigInt(updateGroupDto.xmteamId)
+            ? (updateGroupDto.xmteamId === null ? null : BigInt(updateGroupDto.xmteamId))
             : undefined,
         active: updateGroupDto.active,
         description: updateGroupDto.description,
@@ -328,6 +385,15 @@ export class GroupService {
           },
         },
         se: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            email: true,
+          },
+        },
+        // 关联查询属地SE用户信息
+        localChiefSe: {
           select: {
             id: true,
             username: true,
@@ -446,6 +512,128 @@ export class GroupService {
     }));
   }
 
+  /**
+   * 搜索候选用户（用于PL/SE/属地SE字段选择）
+   * 支持按工号、用户名、邮箱搜索，返回用户及其所属组信息
+   * 不再限制用户角色，任何人都可以被指定为PL/SE/属地SE
+   */
+  async searchCandidates(keyword: string, page: number = 1, pageSize: number = 20) {
+    const skip = (page - 1) * pageSize;
+
+    // 构建搜索条件
+    const where: any = {};
+    if (keyword && keyword.trim()) {
+      const searchKeyword = keyword.trim();
+      where.OR = [
+        { id: { contains: searchKeyword, mode: 'insensitive' } },
+        { username: { contains: searchKeyword, mode: 'insensitive' } },
+        { email: { contains: searchKeyword, mode: 'insensitive' } },
+      ];
+    }
+
+    // 查询用户及其在各组中的角色信息
+    const [users, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          email: true,
+          role: true,
+          // 作为PL的组
+          groupsAsPL: {
+            select: {
+              id: true,
+              name: true,
+              active: true,
+            },
+          },
+          // 作为SE的组
+          groupsAsSE: {
+            select: {
+              id: true,
+              name: true,
+              active: true,
+            },
+          },
+          // 作为属地SE的组
+          groupsAsLocalChiefSE: {
+            select: {
+              id: true,
+              name: true,
+              active: true,
+            },
+          },
+          // 作为普通成员的组
+          groupsAsMember: {
+            select: {
+              id: true,
+              name: true,
+              active: true,
+            },
+          },
+        },
+        skip,
+        take: pageSize,
+        orderBy: {
+          username: 'asc',
+        },
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+
+    // 组装返回数据，包含用户在各组中的角色信息
+    const data = users.map((user) => {
+      // 合并所有组信息，并标注角色
+      const groups: Array<{ name: string; roleInGroup: string }> = [];
+
+      // 作为PL的组
+      user.groupsAsPL.forEach((g) => {
+        if (g.active) {
+          groups.push({ name: g.name, roleInGroup: 'PL' });
+        }
+      });
+
+      // 作为SE的组
+      user.groupsAsSE.forEach((g) => {
+        if (g.active) {
+          groups.push({ name: g.name, roleInGroup: 'SE' });
+        }
+      });
+
+      // 作为属地SE的组
+      user.groupsAsLocalChiefSE.forEach((g) => {
+        if (g.active) {
+          groups.push({ name: g.name, roleInGroup: '属地SE' });
+        }
+      });
+
+      // 作为普通成员的组
+      user.groupsAsMember.forEach((g) => {
+        if (g.active) {
+          groups.push({ name: g.name, roleInGroup: '成员' });
+        }
+      });
+
+      return {
+        email: user.email,
+        username: user.username,
+        id: user.id,
+        role: user.role,
+        groups,
+      };
+    });
+
+    return {
+      data,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+    };
+  }
+
   async searchUsers(keyword: string, page: number = 1, pageSize: number = 10) {
     const skip = (page - 1) * pageSize;
 
@@ -512,6 +700,16 @@ export class GroupService {
             role: true,
           },
         },
+        // 关联查询属地SE用户信息，用于在成员列表中展示
+        localChiefSe: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            email: true,
+            role: true,
+          },
+        },
         members: {
           select: {
             id: true,
@@ -535,12 +733,45 @@ export class GroupService {
     if (group.se) {
       members.push({ ...group.se, isSE: true });
     }
+    // 将属地SE作为特殊身份加入成员列表
+    if (group.localChiefSe) {
+      members.push({ ...group.localChiefSe, isLocalChiefSE: true });
+    }
     members.push(...group.members.map((m) => ({ ...m, isMember: true })));
 
     return members;
   }
 
+  /**
+   * 添加成员到责任组
+   * @param id - 责任组ID
+   * @param addMembersDto - 添加成员请求DTO
+   * @param currentUser - 当前操作用户信息
+   * @returns 更新后的责任组信息
+   * @throws NotFoundException - 责任组不存在时抛出
+   * @throws BadRequestException - 请求参数无效时抛出
+   * @throws ForbiddenException - 用户无权限时抛出
+   */
   async addMembers(id: bigint, addMembersDto: AddMembersDto, currentUser: any) {
+    // 防御性检查：验证 addMembersDto 是否存在
+    if (!addMembersDto) {
+      throw new BadRequestException('请求体不能为空');
+    }
+
+    // 防御性检查：验证 memberIds 是否存在且为数组
+    if (!addMembersDto.memberIds) {
+      throw new BadRequestException('成员ID列表(memberIds)不能为空');
+    }
+
+    if (!Array.isArray(addMembersDto.memberIds)) {
+      throw new BadRequestException('成员ID列表(memberIds)必须是数组格式');
+    }
+
+    // 防御性检查：验证数组不为空
+    if (addMembersDto.memberIds.length === 0) {
+      throw new BadRequestException('成员ID列表(memberIds)不能为空数组');
+    }
+
     const group = await this.prisma.group.findUnique({
       where: { id },
       include: {
@@ -730,6 +961,14 @@ export class GroupService {
       return;
     }
 
+    // 属地SE可以管理自己担任属地SE的责任组
+    if (currentUser.role === 'LOCAL_CHIEF_SE') {
+      if (group.localChiefSeId !== currentUser.userId) {
+        throw new ForbiddenException('属地SE只能管理自己担任属地SE的责任组');
+      }
+      return;
+    }
+
     throw new ForbiddenException('没有权限操作此责任组');
   }
 
@@ -772,6 +1011,15 @@ export class GroupService {
             email: true,
           },
         },
+        // 关联查询属地SE用户信息，用于导出Excel
+        localChiefSe: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            email: true,
+          },
+        },
         xmteam: {
           select: {
             id: true,
@@ -795,13 +1043,14 @@ export class GroupService {
     });
 
     const data = [
-      ['名称', '所属XM团队', 'PL', 'SE', '组员', '描述'],
+      ['名称', '所属XM团队', 'PL', 'SE', '属地SE', '组员', '描述'],
     ];
 
     for (const group of groups) {
       const xmteamName = group.xmteam?.name || '';
       const plDisplay = group.pl ? `${group.pl.username} ${group.pl.id}` : '';
       const seDisplay = group.se ? `${group.se.username} ${group.se.id}` : '';
+      const localChiefSeDisplay = group.localChiefSe ? `${group.localChiefSe.username} ${group.localChiefSe.id}` : '';
       const membersDisplay = group.members
         .map((m) => `${m.username} ${m.id}`)
         .join('\n');
@@ -811,6 +1060,7 @@ export class GroupService {
         xmteamName,
         plDisplay,
         seDisplay,
+        localChiefSeDisplay,
         membersDisplay,
         group.description || '',
       ]);
@@ -821,6 +1071,7 @@ export class GroupService {
 
     worksheet['!cols'] = [
       { wch: 30 },
+      { wch: 25 },
       { wch: 25 },
       { wch: 25 },
       { wch: 25 },
@@ -835,10 +1086,10 @@ export class GroupService {
 
   async downloadTemplate(): Promise<Buffer> {
     const data = [
-      ['名称', '所属XM团队', 'PL', 'SE', '组员', '描述'],
-      ['示例组1', 'XM团队1', '张三 EMP001', '李四 EMP002', '王五 EMP003\n赵六 EMP004', '这是一个示例PL组'],
-      ['示例组2', '', '', '', '', '只有名称必填，其他可选'],
-      ['示例组3', 'XM团队2', '张三 EMP001', '', '', 'PL和SE可选'],
+      ['名称', '所属XM团队', 'PL', 'SE', '属地SE', '组员', '描述'],
+      ['示例组1', 'XM团队1', '张三 EMP001', '李四 EMP002', '王五 EMP005', '王五 EMP003\n赵六 EMP004', '这是一个示例PL组'],
+      ['示例组2', '', '', '', '', '', '只有名称必填，其他可选'],
+      ['示例组3', 'XM团队2', '张三 EMP001', '', '', '', 'PL、SE和属地SE可选'],
     ];
 
     const workbook = xlsx.utils.book_new();
@@ -846,6 +1097,7 @@ export class GroupService {
 
     worksheet['!cols'] = [
       { wch: 30 },
+      { wch: 25 },
       { wch: 25 },
       { wch: 25 },
       { wch: 25 },
@@ -907,8 +1159,9 @@ export class GroupService {
           const xmteamName = row[1]?.toString().trim() || '';
           const plStr = row[2]?.toString().trim() || '';
           const seStr = row[3]?.toString().trim() || '';
-          const membersStr = row[4]?.toString().trim() || '';
-          const description = row[5]?.toString().trim() || '';
+          const localChiefSeStr = row[4]?.toString().trim() || '';
+          const membersStr = row[5]?.toString().trim() || '';
+          const description = row[6]?.toString().trim() || '';
 
           // 验证名称
           if (!name) {
@@ -960,6 +1213,18 @@ export class GroupService {
             seId = seResult.email!;
           }
 
+          // 解析并验证属地SE（仅校验用户存在性，不强制校验角色）
+          let localChiefSeId: string | null = null;
+          if (localChiefSeStr) {
+            const localChiefSeResult = this.parseUserString(localChiefSeStr, userMap, null);
+            if (localChiefSeResult.error) {
+              errors.push({ row: rowNum, groupName: name, reason: `属地SE${localChiefSeResult.error}` });
+              failedCount++;
+              continue;
+            }
+            localChiefSeId = localChiefSeResult.email!;
+          }
+
           // 解析并验证组员
           const memberEmails: string[] = [];
           if (membersStr) {
@@ -1007,6 +1272,7 @@ export class GroupService {
               name,
               plId,
               seId,
+              localChiefSeId,
               xmteamId,
               description: description || null,
               active: true,

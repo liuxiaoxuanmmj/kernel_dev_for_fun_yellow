@@ -1,5 +1,5 @@
 import api from './api'
-import type { User, ApiResponse } from '../types'
+import type { User, UserCandidate } from '../types'
 
 export interface UserListResponse {
   data: User[]
@@ -63,6 +63,15 @@ export const usersService = {
 
   async assignRole(id: string, role: string) {
     const response = await api.put<User>(`/users/${id}/role`, { role })
+    return response.data
+  },
+
+  /**
+   * 获取用户简要信息（用于编辑回填）
+   * 传入邮箱，返回用户基本信息及其在各组中的角色
+   */
+  async getMiniProfile(email: string): Promise<UserCandidate> {
+    const response = await api.get<UserCandidate>(`/users/${email}/mini-profile`)
     return response.data
   },
 }

@@ -48,6 +48,23 @@ export class GroupController {
     return this.groupService.getSeUsers();
   }
 
+  /**
+   * 搜索候选用户（用于PL/SE/属地SE字段选择）
+   * 支持按工号、用户名、邮箱搜索，返回用户及其所属组信息
+   */
+  @Get('search-candidates')
+  searchCandidates(
+    @Query('keyword') keyword?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return this.groupService.searchCandidates(
+      keyword || '',
+      page ? Number(page) : 1,
+      pageSize ? Number(pageSize) : 20,
+    );
+  }
+
   @Get('search-users')
   searchUsers(
     @Query('keyword') keyword?: string,

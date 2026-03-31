@@ -274,4 +274,92 @@ export class UsersService {
     
     return buffer;
   }
+
+  /**
+   * 获取用户简要信息（用于编辑回填）
+   * 返回用户基本信息及其在各组中的角色
+   */
+  async getMiniProfile(email: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        username: true,
+        displayName: true,
+        email: true,
+        role: true,
+        // 作为PL的组
+        groupsAsPL: {
+          select: {
+            id: true,
+            name: true,
+            active: true,
+          },
+        },
+        // 作为SE的组
+        groupsAsSE: {
+          select: {
+            id: true,
+            name: true,
+            active: true,
+          },
+        },
+        // 作为属地SE的组
+        groupsAsLocalChiefSE: {
+          select: {
+            id: true,
+            name: true,
+            active: true,
+          },
+        },
+        // 作为普通成员的组
+        groupsAsMember: {
+          select: {
+            id: true,
+            name: true,
+            active: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException('用户不存在');
+    }
+
+    // 组装组信息
+    const groups: Array<{ name: string; roleInGroup: string }> = [];
+
+    user.groupsAsPL.forEach((g) => {
+      if (g.active) {
+        groups.push({ name: g.name, roleInGroup: 'PL' });
+      }
+    });
+
+    user.groupsAsSE.forEach((g) => {
+      if (g.active) {
+        groups.push({ name: g.name, roleInGroup: 'SE' });
+      }
+    });
+
+    user.groupsAsLocalChiefSE.forEach((g) => {
+      if (g.active) {
+        groups.push({ name: g.name, roleInGroup: '属地SE' });
+      }
+    });
+
+    user.groupsAsMember.forEach((g) => {
+      if (g.active) {
+        groups.push({ name: g.name, roleInGroup: '成员' });
+      }
+    });
+
+    return {
+      email: user.email,
+      username: user.username,
+      id: user.id,
+      role: user.role,
+      groups,
+    };
+  }
 }
