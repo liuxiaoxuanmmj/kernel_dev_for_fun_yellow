@@ -49,14 +49,6 @@ export class GroupController {
   }
 
   /**
-   * 获取属地SE用户列表（作为前端下拉候选）
-   */
-  @Get('local-chief-se-users')
-  getLocalChiefSeUsers() {
-    return this.groupService.getLocalChiefSeUsers();
-  }
-
-  /**
    * 搜索候选用户（用于PL/SE/属地SE字段选择）
    * 支持按工号、用户名、邮箱搜索，返回用户及其所属组信息
    */

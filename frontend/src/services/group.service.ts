@@ -68,11 +68,6 @@ export const groupService = {
     return response.data
   },
 
-  async getLocalChiefSeUsers(): Promise<SeUser[]> {
-    const response = await api.get<SeUser[]>('/groups/local-chief-se-users')
-    return response.data
-  },
-
   /**
    * 搜索候选用户（用于PL/SE/属地SE字段选择）
    * 支持按工号、用户名、邮箱搜索

@@ -513,38 +513,6 @@ export class GroupService {
   }
 
   /**
-   * 获取属地SE用户列表（作为前端下拉候选，创建/编辑时不强制要求角色必须为LOCAL_CHIEF_SE）
-   */
-  async getLocalChiefSeUsers() {
-    const localChiefSeUsers = await this.prisma.user.findMany({
-      where: {
-        role: 'LOCAL_CHIEF_SE',
-      },
-      select: {
-        id: true,
-        username: true,
-        displayName: true,
-        email: true,
-        groupsAsLocalChiefSE: {
-          select: {
-            id: true,
-            name: true,
-            active: true,
-          },
-        },
-      },
-      orderBy: {
-        username: 'asc',
-      },
-    });
-
-    return localChiefSeUsers.map((user) => ({
-      ...user,
-      groups: user.groupsAsLocalChiefSE,
-    }));
-  }
-
-  /**
    * 搜索候选用户（用于PL/SE/属地SE字段选择）
    * 支持按工号、用户名、邮箱搜索，返回用户及其所属组信息
    * 不再限制用户角色，任何人都可以被指定为PL/SE/属地SE
