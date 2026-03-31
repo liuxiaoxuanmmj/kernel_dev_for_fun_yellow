@@ -47,6 +47,15 @@ export class UsersController {
     return this.usersService.findOne(id);
   }
 
+  /**
+   * 获取用户简要信息（用于编辑回填）
+   * 传入邮箱作为ID，返回用户基本信息及其在各组中的角色
+   */
+  @Get(':email/mini-profile')
+  getMiniProfile(@Param('email') email: string) {
+    return this.usersService.getMiniProfile(email);
+  }
+
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateUserDto: any) {
     return this.usersService.update(id, updateUserDto);

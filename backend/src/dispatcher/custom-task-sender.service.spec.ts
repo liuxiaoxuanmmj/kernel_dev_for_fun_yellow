@@ -3,7 +3,7 @@ import { CustomTaskSenderService } from './custom-task-sender.service';
 import { TaskStatusService } from './task-status.service';
 import { DeviceStatusService } from './device-status.service';
 import { ExternalServiceClient } from './external-service.client';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../prisma/prisma.service';
 
 describe('CustomTaskSenderService', () => {
   let service: CustomTaskSenderService;
@@ -37,9 +37,14 @@ describe('CustomTaskSenderService', () => {
       selectDeviceFromMaster: jest.fn(),
     };
 
+    // Mock PrismaService for dependency injection
     const mockPrismaService = {
-      device: {
+      taskStatus: {
         findUnique: jest.fn(),
+        findMany: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
       },
     };
 
@@ -319,8 +324,8 @@ describe('CustomTaskSenderService', () => {
 
       const result = await service.processCidaLog(taskId);
 
-      expect(result.success).toBe(true);
-      expect(result.message).toBe('CIDA log processed');
+      // Current implementation just logs and returns success
+      expect(result).toEqual({ success: true, message: 'CIDA log processed' });
     });
   });
 });

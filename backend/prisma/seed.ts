@@ -366,7 +366,50 @@ async function main() {
   console.log('   密码: test123456');
   console.log('   角色: SE');
 
-  // 2.4.8 生成测试专用用户（用于导入导出测试）
+  // 2.4.8 生成可登录的属地SE（LOCAL_CHIEF_SE）用户
+  console.log('📝 生成属地SE用户数据...');
+  const localChiefSeUsers: User[] = [];
+  
+  // 生成1个可登录的LOCAL_CHIEF_SE用户
+  const hashedPasswordForLocalChiefSE = await bcrypt.hash('test123456', 12);
+  const loginLocalChiefSEUser = await prisma.user.upsert({
+    where: { id: 'LOCALCHIEFSE001' },
+    update: { password: hashedPasswordForLocalChiefSE },
+    create: {
+      id: 'LOCALCHIEFSE001',
+      username: 'localchiefse',
+      password: hashedPasswordForLocalChiefSE,
+      email: 'localchiefse@example.com',
+      role: Role.LOCAL_CHIEF_SE,
+    },
+  });
+  localChiefSeUsers.push(loginLocalChiefSEUser);
+
+  console.log('✓ 已生成可登录属地SE用户');
+  console.log('📋 可登录属地SE用户信息：');
+  console.log('   用户名: localchiefse');
+  console.log('   密码: test123456');
+  console.log('   角色: LOCAL_CHIEF_SE');
+
+  // 再生成几个LOCAL_CHIEF_SE角色用户作为候选
+  for (let i = 0; i < 5; i++) {
+    const userId = generateUserId(67 + i);
+    const localChiefSEUser = await prisma.user.upsert({
+      where: { id: userId },
+      update: {},
+      create: {
+        id: userId,
+        username: randomChineseName(),
+        password: `password_${generateRandomString(10)}`,
+        email: `localchiefse${i + 1}@example.com`,
+        role: Role.LOCAL_CHIEF_SE,
+      },
+    });
+    localChiefSeUsers.push(localChiefSEUser);
+  }
+  console.log(`✓ 已生成 ${localChiefSeUsers.length} 个属地SE角色用户（包含可登录的localchiefse）`);
+
+  // 2.4.9 生成测试专用用户（用于导入导出测试）
   const hashedPasswordForTest = await bcrypt.hash('test123456', 12);
 
   // PLATFORMPM002 - PLATFORM_PM角色（避免与上面重复）
@@ -488,12 +531,15 @@ async function main() {
       const groupName = `${teamName}-${teamGroupNames[groupIndex]}`;
       const plIndex = (teamIndex * 3 + groupIndex) % plUsers.length;
       const seIndex = (teamIndex * 3 + groupIndex) % seUsers.length;
+      // 为每个责任组分配一个属地SE（使用可登录的localchiefse作为第一个组的属地SE，确保testuser能分配到）
+      const localChiefSEIndex = (teamIndex * 3 + groupIndex) % localChiefSeUsers.length;
 
       const group = await prisma.group.upsert({
         where: { name: groupName },
         update: {
           plId: plUsers[plIndex].email,
           seId: seUsers[seIndex].email,
+          localChiefSeId: localChiefSeUsers[localChiefSEIndex].email,
           xmteamId: xmTeams[teamIndex].id,
           active: true,
           description: `${teamName}下的${teamGroupNames[groupIndex]}`,
@@ -502,6 +548,7 @@ async function main() {
           name: groupName,
           plId: plUsers[plIndex].email,
           seId: seUsers[seIndex].email,
+          localChiefSeId: localChiefSeUsers[localChiefSEIndex].email,
           xmteamId: xmTeams[teamIndex].id,
           active: true,
           description: `${teamName}下的${teamGroupNames[groupIndex]}`,
@@ -524,15 +571,22 @@ async function main() {
   const seUserEmail = 'seuser@example.com';
   const seUserGroup = allGroups.find(g => g.seId === seUserEmail);
 
+  // 找到可登录的属地SE用户（localchiefse）所在的组
+  const localChiefSEUserEmail = 'localchiefse@example.com';
+  const localChiefSEGroup = allGroups.find(g => g.localChiefSeId === localChiefSEUserEmail);
+
   // 找到testuser
   const testUserForGroup = allUsers.find(u => u.email === 'testuser@example.com');
 
   for (let i = 0; i < allUsers.length; i++) {
     const user = allUsers[i];
 
-    // 如果是testuser，优先分配到seuser所在的组
+    // 如果是testuser，优先分配到属地SE为localchiefse所在的组（确保testuser所在的组有可登录的属地SE）
     let targetGroup;
-    if (user.email === 'testuser@example.com' && seUserGroup) {
+    if (user.email === 'testuser@example.com' && localChiefSEGroup) {
+      targetGroup = localChiefSEGroup;
+    } else if (user.email === 'testuser@example.com' && seUserGroup) {
+      // 备选：如果没有找到属地SE组，则分配到SE组
       targetGroup = seUserGroup;
     } else {
       const groupIndex = i % allGroups.length;
@@ -549,7 +603,9 @@ async function main() {
     });
   }
 
-  if (testUserForGroup && seUserGroup) {
+  if (testUserForGroup && localChiefSEGroup) {
+    console.log(`✓ 已将 testuser 分配到 属地SE为localchiefse 的责任组: ${localChiefSEGroup.name}`);
+  } else if (testUserForGroup && seUserGroup) {
     console.log(`✓ 已将 testuser 分配到 SE为seuser 的责任组: ${seUserGroup.name}`);
   }
   console.log(`✓ 已将 ${allUsers.length} 个用户分配到责任组中`);
@@ -1163,10 +1219,11 @@ async function main() {
   console.log(`  - XM用户: ${xmUsers.length} 条`);
   console.log(`  - PL用户: ${plUsers.length} 条`);
   console.log(`  - SE用户: ${seUsers.length} 条`);
+  console.log(`  - 属地SE用户: ${localChiefSeUsers.length} 条`);
   console.log(`  - DEVELOPER用户: 1 条`);
   console.log(`  - PRODUCT_PM用户: 1 条`);
   console.log(`  - XM团队: ${xmTeams.length} 条`);
-  console.log(`  - 责任组: ${groups.length} 条 (每个XM团队都有对应的责任组)`);
+  console.log(`  - 责任组: ${groups.length} 条 (每个XM团队都有对应的责任组，每个责任组都有属地SE)`);
   console.log(`  - 用户-责任组关联: ${users.length} 条 (所有用户都已分配到责任组)`);
   console.log(`  - 项目: ${projects.length} 条`);
   console.log(`  - 项目成员关系: ${projectMemberCount} 条`);
@@ -1329,7 +1386,7 @@ async function main() {
   console.log(`  - 审计日志: ${auditLogs.length} 条`);
   console.log(`  - 评审排班: ${reviewSchedules.length} 条`);
   console.log('');
-  console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length +
+  console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + localChiefSeUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length +
               problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length +
               buildTasks.length + buildTaskMRCount + testResults.length + auditLogs.length + reviewSchedules.length, '条数据');
   console.log(`  - AI智能体任务: ${aiAgentTasks.length} 条`);
@@ -1337,7 +1394,7 @@ async function main() {
   console.log(`  - proc/sys覆盖率: ${procSysCoverages.length} 条`);
   console.log(`  - ldk覆盖率: ${ldkCoverages.length} 条`);
   console.log('');
-  console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length + 
+  console.log('总计:', users.length + xmUsers.length + plUsers.length + seUsers.length + localChiefSeUsers.length + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length + 
               problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length + 
               buildTasks.length + testResults.length + auditLogs.length + aiAgentTasks.length + 
               syscallCoverages.length + procSysCoverages.length + ldkCoverages.length, '条数据');

@@ -245,6 +245,15 @@ export interface Group {
     displayName?: string
     email?: string
   }
+  /** 属地SE用户邮箱 */
+  localChiefSeId?: string
+  /** 属地SE用户信息 */
+  localChiefSe?: {
+    id: string
+    username: string
+    displayName?: string
+    email?: string
+  }
   xmteamId?: string
   xmteam?: {
     id: string
@@ -375,4 +384,23 @@ export interface GroupImportResult {
     failedCount: number
     errors: GroupImportError[]
   }
+}
+
+/**
+ * 候选用户信息（用于PL/SE/属地SE字段搜索选择）
+ */
+export interface UserCandidate {
+  /** 用户邮箱（作为主键，用于表单提交） */
+  email: string
+  /** 用户姓名 */
+  username: string
+  /** 用户工号 */
+  id: string
+  /** 用户角色 */
+  role: string
+  /** 用户所属组及其在各组中的角色 */
+  groups: Array<{
+    name: string
+    roleInGroup: string
+  }>
 }

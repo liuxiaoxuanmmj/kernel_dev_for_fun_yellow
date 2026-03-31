@@ -14,6 +14,11 @@ export class UpdateGroupDto {
   @IsString()
   seId?: string;
 
+  /** 属地SE用户邮箱（外键关联User），非必填 */
+  @IsOptional()
+  @IsString()
+  localChiefSeId?: string;
+
   @IsOptional()
   @Type(() => Number)
   @IsNumber()

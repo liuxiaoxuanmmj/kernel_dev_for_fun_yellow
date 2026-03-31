@@ -91,8 +91,9 @@ class MockExternalServiceClient {
   submitTaskToMaster = jest.fn().mockResolvedValue({ success: true, taskId: 'test-task-1' });
 }
 
+// Mock DeviceSyncService for dependency injection
 class MockDeviceSyncService {
-  syncDevicesFromPool = jest.fn().mockResolvedValue(undefined);
+  syncDevices = jest.fn().mockResolvedValue({ success: true });
 }
 
 describe('DispatcherController', () => {

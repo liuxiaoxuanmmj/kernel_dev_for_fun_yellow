@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tabs, Upload, Alert, Radio } from 'antd'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tabs, Upload, Alert } from 'antd'
 import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, DownloadOutlined, FilterOutlined, UndoOutlined } from '@ant-design/icons'
 import { groupService } from '../services/group.service'
 import { xmteamService } from '../services/xmteam.service'
-import type { Group, PlUser, SeUser, XMTeam, User, GroupImportResult } from '../types'
+import type { Group, XMTeam, User, GroupImportResult } from '../types'
 import { useAuth } from '../contexts/AuthContext'
+import { SearchUserSelect } from '../components/SearchUserSelect'
 import './Group.css'
 
 function GroupPage() {
@@ -18,8 +19,6 @@ function GroupPage() {
   const [viewingGroup, setViewingGroup] = useState<Group | null>(null)
   const [managingGroup, setManagingGroup] = useState<Group | null>(null)
   const [form] = Form.useForm()
-  const [plUsers, setPlUsers] = useState<PlUser[]>([])
-  const [seUsers, setSeUsers] = useState<SeUser[]>([])
   const [xmTeams, setXmTeams] = useState<XMTeam[]>([])
   /**
    * 分页状态管理
@@ -63,11 +62,19 @@ function GroupPage() {
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [importResult, setImportResult] = useState<GroupImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
-  const [activeFilter, setActiveFilter] = useState<string>('true')
+  /**
+   * 是否有效筛选状态
+   * 使用数组支持多选：
+   * - [true]：只显示有效（默认）
+   * - [false]：只显示无效
+   * - [true, false]：显示全部
+   * - []：显示全部
+   */
+  const [activeFilter, setActiveFilter] = useState<boolean[]>([true])
+  // 成员管理弹窗当前激活的标签页key，用于控制标签页切换
+  const [activeMemberTab, setActiveMemberTab] = useState<string>('current')
   
   useEffect(() => {
-    fetchPlUsers()
-    fetchSeUsers()
     fetchXmTeams()
   }, [])
 
@@ -109,11 +116,17 @@ function GroupPage() {
         pageSize: pagination.pageSize
       }
 
-      if (activeFilter === 'true') {
-        params.active = true
-      } else if (activeFilter === 'false') {
-        params.active = false
+          // 处理是否有效筛选
+      // activeFilter 为 [true, false] 或 [] 时，查询全部，不传递 active 参数
+      if (activeFilter.length === 1) {
+        // 单选时传递具体值
+        params.active = activeFilter[0]
+      } else if (activeFilter.length === 2) {
+        // 同时选中了有效和无效，查询全部
+        // 不传递 active 参数，或者传递 [true, false]
+        params.active = [true, false]
       }
+      // activeFilter 为空数组时也查询全部，不传递参数
 
       const response = await groupService.getAll(params)
       setGroups(response.data)
@@ -122,24 +135,6 @@ function GroupPage() {
       message.error('获取PL组列表失败')
     } finally {
       setLoading(false)
-    }
-  }
-
-  const fetchPlUsers = async () => {
-    try {
-      const users = await groupService.getPlUsers()
-      setPlUsers(users)
-    } catch (error) {
-      console.error('获取PL用户列表失败:', error)
-    }
-  }
-
-  const fetchSeUsers = async () => {
-    try {
-      const users = await groupService.getSeUsers()
-      setSeUsers(users)
-    } catch (error) {
-      console.error('获取SE用户列表失败:', error)
     }
   }
 
@@ -171,6 +166,10 @@ function GroupPage() {
     if (user?.role === 'SE') {
       return group.seId === user.email
     }
+    // 属地SE可以管理自己担任属地SE的责任组
+    if (user?.role === 'LOCAL_CHIEF_SE') {
+      return group.localChiefSeId === user.email
+    }
     return false
   }
 
@@ -186,6 +185,7 @@ function GroupPage() {
       name: group.name,
       plId: group.plId,
       seId: group.seId,
+      localChiefSeId: group.localChiefSeId,
       xmteamId: group.xmteamId ? Number(group.xmteamId) : undefined,
       description: group.description,
       active: group.active
@@ -198,11 +198,17 @@ function GroupPage() {
     setViewModalVisible(true)
   }
 
+  /**
+   * 打开成员管理弹窗
+   * @param group - 要管理的责任组
+   * 同时加载当前成员列表和可添加的用户列表（排除当前组已有成员）
+   */
   const handleMemberManage = async (group: Group) => {
     setManagingGroup(group)
     setMemberModalVisible(true)
     await fetchMembers(group.id)
-    await handleSearchUsers('', 1)
+    // 传入 group.id 作为明确参数，避免 React 状态异步更新导致的查询不一致
+    await handleSearchUsers('', 1, group.id)
   }
 
   const fetchMembers = async (groupId: string) => {
@@ -217,14 +223,24 @@ function GroupPage() {
     }
   }
 
-  const handleSearchUsers = async (keyword: string, page: number = 1) => {
+  /**
+   * 搜索可添加的用户
+   * @param keyword - 搜索关键词
+   * @param page - 页码，默认为1
+   * @param explicitGroupId - 可选，明确指定要排除的责任组ID。
+   *                         如果不传，则使用当前管理的责任组ID（managingGroup?.id）。
+   *                         用于解决React状态异步更新导致的查询不一致问题。
+   */
+  const handleSearchUsers = async (keyword: string, page: number = 1, explicitGroupId?: string) => {
     try {
       setSearchLoading(true)
+      // 优先使用传入的 explicitGroupId，解决状态异步更新问题
+      const excludeGroupId = explicitGroupId !== undefined ? explicitGroupId : managingGroup?.id
       const response = await groupService.searchUsers(
         keyword || '', 
         page, 
         searchPagination.pageSize,
-        managingGroup?.id
+        excludeGroupId
       )
       setSearchResults(response.data)
       setSearchPagination(prev => ({
@@ -252,14 +268,24 @@ function GroupPage() {
     }
   }
 
+  /**
+   * 添加单个成员到当前管理的责任组
+   * @param userEmail - 要添加的成员邮箱
+   * 添加成功后刷新成员列表和搜索结果，确保用户切换到"当前成员"标签页时能看到最新数据
+   */
   const handleAddSingleMember = async (userEmail: string) => {
     if (!managingGroup) return
     try {
       await groupService.addMembers(managingGroup.id, [userEmail])
       message.success('添加成员成功')
+      // 重新获取成员列表，确保"当前成员"标签页显示最新数据
       await fetchMembers(managingGroup.id)
+      // 刷新责任组列表，更新成员数量显示
       fetchGroups()
-      await handleSearchUsers(searchKeyword, searchPagination.current)
+      // 刷新搜索结果，更新"已添加"状态
+      // 传入 managingGroup.id 确保排除条件正确，避免状态异步问题
+      await handleSearchUsers(searchKeyword, searchPagination.current, managingGroup.id)
+      // 注意：不自动切换标签页，保持在当前"添加成员"标签页，让用户自行决定是否查看
     } catch (error: any) {
       const errorMessage = error?.response?.data?.message || '添加成员失败'
       message.error(errorMessage)
@@ -294,6 +320,7 @@ function GroupPage() {
         ...values,
         plId: values.plId || null,
         seId: values.seId || null,
+        localChiefSeId: values.localChiefSeId || null,
         xmteamId: values.xmteamId || null
       }
 
@@ -372,27 +399,13 @@ function GroupPage() {
     setImportModalVisible(true)
   }
 
-  const handleActiveFilterChange = (value: string) => {
+  /**
+   * 处理是否有效筛选变化
+   */
+  const handleActiveFilterChange = (value: boolean[]) => {
     setActiveFilter(value)
     setPagination(prev => ({ ...prev, current: 1 }))
   }
-
-  const formatUserOption = (user: PlUser | SeUser) => {
-    const assignedGroups = user.groups?.filter(g => g.active) || []
-    if (assignedGroups.length > 0) {
-      return {
-        label: `${user.displayName || user.username} (${assignedGroups.map(g => g.name).join(', ')})`,
-        value: user.email
-      }
-    }
-    return {
-      label: user.displayName || user.username,
-      value: user.email
-    }
-  }
-
-  const plUserOptions = plUsers.map(formatUserOption)
-  const seUserOptions = seUsers.map(formatUserOption)
 
   const columns = [
     {
@@ -431,6 +444,17 @@ function GroupPage() {
       )
     },
     {
+      title: '属地SE',
+      dataIndex: 'localChiefSe',
+      key: 'localChiefSe',
+      width: 150,
+      render: (localChiefSe: any) => (
+        <span className="group-leader">
+          {localChiefSe ? `${localChiefSe.username} ${localChiefSe.id}` : '-'}
+        </span>
+      )
+    },
+    {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
@@ -443,25 +467,60 @@ function GroupPage() {
       dataIndex: 'active',
       key: 'active',
       width: 120,
-      filterDropdown: ({ close }: any) => (
-        <div style={{ padding: '8px' }}>
-          <Radio.Group
-            value={activeFilter}
-            onChange={(e) => {
-              handleActiveFilterChange(e.target.value)
-              close()
-            }}
-            style={{ display: 'flex', flexDirection: 'column' }}
-          >
-            <Radio value="all" style={{ margin: '4px 0' }}>全部</Radio>
-            <Radio value="true" style={{ margin: '4px 0' }}>有效</Radio>
-            <Radio value="false" style={{ margin: '4px 0' }}>无效</Radio>
-          </Radio.Group>
+      /**
+       * 是否有效列的筛选下拉面板
+       * 支持多选：可以同时选择有效和无效
+       * 默认选中：[true]（只显示有效）
+       */
+      filteredValue: activeFilter,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="选择状态"
+            mode="multiple"
+            allowClear
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            // 下拉框宽度与按钮组（重置90 + 间隙8 + 确定90）对齐
+            style={{ width: 196, marginBottom: 8 }}
+            options={[
+              { label: '有效', value: true },
+              { label: '无效', value: false },
+            ]}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                // 重置：清空筛选，显示全部
+                clearFilters?.()
+                confirm()
+                handleActiveFilterChange([])
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                // 确定：应用筛选
+                confirm()
+                const values = (selectedKeys || []) as boolean[]
+                handleActiveFilterChange(values)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
         </div>
       ),
+      filtered: activeFilter.length > 0,
       filterIcon: () => (
         <FilterOutlined 
-          style={{ color: activeFilter !== 'true' ? '#2563eb' : undefined }} 
+          style={{ color: activeFilter.length > 0 ? '#2563eb' : undefined }} 
         />
       ),
       render: (active: boolean) => (
@@ -480,9 +539,12 @@ function GroupPage() {
     {
       title: '操作',
       key: 'action',
-      width: 180,
+      // 操作列右固定，设置足够宽度让按钮在一行内显示
+      width: 260,
+      fixed: 'right' as const,
       render: (_: any, record: Group) => (
-        <Space>
+        // 按钮在一行内显示，不自动换行
+        <Space size="small">
           {canManage(record) && (
             <Button
               type="link"
@@ -576,10 +638,17 @@ function GroupPage() {
     </div>
   )
 
+  /**
+   * 成员管理弹窗的标签页配置
+   * - current: 当前成员列表，显示已添加的成员
+   * - add: 添加成员，搜索并添加新成员到责任组
+   */
   const memberModalTabs = [
     {
       key: 'current',
       label: '当前成员',
+      // 当前成员标签页：显示责任组的所有现有成员列表
+      // 支持移除成员操作（PL和SE成员不可移除）
       children: (
         <div className="member-list">
           {memberLoading ? (
@@ -602,6 +671,7 @@ function GroupPage() {
                       {text}
                       {record.isPL && <Tag color="blue" style={{ marginLeft: 4 }}>PL</Tag>}
                       {record.isSE && <Tag color="green" style={{ marginLeft: 4 }}>SE</Tag>}
+                      {record.isLocalChiefSE && <Tag color="orange" style={{ marginLeft: 4 }}>属地SE</Tag>}
                     </span>
                   )
                 },
@@ -640,6 +710,8 @@ function GroupPage() {
     {
       key: 'add',
       label: '添加成员',
+      // 添加成员标签页：提供搜索功能，允许用户搜索并添加新成员到责任组
+      // 添加成功后自动切换到"当前成员"标签页显示结果
       children: (
         <div className="add-member-panel">
           <Input.Search
@@ -747,7 +819,10 @@ function GroupPage() {
             rowKey="id"
             size="small"
             loading={false}
-            scroll={{ x: 800, y: 'calc(100vh - 380px)' }}
+            // 设置列宽总和（约1500）确保横向滚动条出现，操作列右固定正常工作
+            scroll={{ x: 1500, y: 'calc(100vh - 380px)' }}
+            // 固定表格布局，确保列宽设置生效，配合固定列功能正常工作
+            tableLayout="fixed"
             pagination={{
               ...pagination,
               showSizeChanger: true,
@@ -773,7 +848,6 @@ function GroupPage() {
 
       <Modal
         className="group-modal"
-        title={editingGroup ? '编辑PL组' : '新增PL组'}
         open={modalVisible}
         onCancel={() => setModalVisible(false)}
         footer={null}
@@ -813,24 +887,24 @@ function GroupPage() {
             label="PL"
             name="plId"
           >
-            <Select
-              placeholder="请选择PL"
-              allowClear
-              showSearch
-              optionFilterProp="children"
-              options={plUserOptions}
+            <SearchUserSelect
+              placeholder="请输入工号、姓名或邮箱搜索PL"
             />
           </Form.Item>
           <Form.Item
             label="SE"
             name="seId"
           >
-            <Select
-              placeholder="请选择SE"
-              allowClear
-              showSearch
-              optionFilterProp="children"
-              options={seUserOptions}
+            <SearchUserSelect
+              placeholder="请输入工号、姓名或邮箱搜索SE"
+            />
+          </Form.Item>
+          <Form.Item
+            label="属地SE"
+            name="localChiefSeId"
+          >
+            <SearchUserSelect
+              placeholder="请输入工号、姓名或邮箱搜索属地SE"
             />
           </Form.Item>
           <Form.Item
@@ -899,6 +973,12 @@ function GroupPage() {
               </span>
             </div>
             <div className="detail-item">
+              <span className="detail-label">属地SE：</span>
+              <span className="detail-value">
+                {viewingGroup.localChiefSe ? (viewingGroup.localChiefSe.displayName || viewingGroup.localChiefSe.username) : '-'}
+              </span>
+            </div>
+            <div className="detail-item">
               <span className="detail-label">描述：</span>
               <span className="detail-value">{viewingGroup.description || '-'}</span>
             </div>
@@ -918,7 +998,6 @@ function GroupPage() {
 
       <Modal
         className="group-modal member-modal"
-        title={`成员管理 - ${managingGroup?.name || ''}`}
         open={memberModalVisible}
         onCancel={() => {
           setMemberModalVisible(false)
@@ -926,12 +1005,18 @@ function GroupPage() {
           setSearchKeyword('')
           setSearchResults([])
           setSearchPagination({ current: 1, pageSize: 10, total: 0 })
+          // 关闭弹窗时重置标签页到"当前成员"，确保下次打开时显示正确
+          setActiveMemberTab('current')
         }}
         footer={null}
         width={800}
         maskClosable={false}
       >
-        <Tabs items={memberModalTabs} />
+        <Tabs 
+          activeKey={activeMemberTab} 
+          onChange={setActiveMemberTab}
+          items={memberModalTabs} 
+        />
       </Modal>
 
       <Modal

@@ -1,10 +1,18 @@
 import api from './api'
-import type { Group, PlUser, SeUser, PaginatedResponse, User, GroupImportResult } from '../types'
+import type { Group, PlUser, SeUser, PaginatedResponse, User, GroupImportResult, UserCandidate } from '../types'
 
+/**
+ * 查询责任组参数
+ */
 export interface GroupQueryParams {
   page?: number
   pageSize?: number
-  active?: boolean
+  /**
+   * 是否有效筛选
+   * 支持单值：true 或 false
+   * 支持多值：[true, false] 表示全部
+   */
+  active?: boolean | boolean[]
   xmteamId?: number
 }
 
@@ -23,6 +31,7 @@ export const groupService = {
     name: string
     plId?: string
     seId?: string
+    localChiefSeId?: string
     xmteamId?: number
     description?: string
     memberIds?: string[]
@@ -35,6 +44,7 @@ export const groupService = {
     name: string
     plId: string | null
     seId: string | null
+    localChiefSeId: string | null
     xmteamId: number
     description: string
     active: boolean
@@ -55,6 +65,22 @@ export const groupService = {
 
   async getSeUsers(): Promise<SeUser[]> {
     const response = await api.get<SeUser[]>('/groups/se-users')
+    return response.data
+  },
+
+  async getLocalChiefSeUsers(): Promise<SeUser[]> {
+    const response = await api.get<SeUser[]>('/groups/local-chief-se-users')
+    return response.data
+  },
+
+  /**
+   * 搜索候选用户（用于PL/SE/属地SE字段选择）
+   * 支持按工号、用户名、邮箱搜索
+   */
+  async searchCandidates(keyword: string, page: number = 1, pageSize: number = 20): Promise<PaginatedResponse<UserCandidate>> {
+    const response = await api.get<PaginatedResponse<UserCandidate>>('/groups/search-candidates', {
+      params: { keyword, page, pageSize }
+    })
     return response.data
   },
 

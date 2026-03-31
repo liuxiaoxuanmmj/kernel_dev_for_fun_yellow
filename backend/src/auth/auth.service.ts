@@ -102,6 +102,11 @@ export class AuthService {
           where: { active: true },
           select: { id: true, name: true },
         },
+        // 查询用户作为属地SE的责任组
+        groupsAsLocalChiefSE: {
+          where: { active: true },
+          select: { id: true, name: true },
+        },
         groupsAsMember: {
           where: { active: true },
           select: { id: true, name: true },
@@ -117,10 +122,11 @@ export class AuthService {
       throw new UnauthorizedException('用户不存在');
     }
 
-    // 合并所有责任组（去重）
+    // 合并所有责任组（去重），包含PL、SE、属地SE和组员身份
     const allGroups = [
       ...fullUser.groupsAsPL.map((g) => ({ ...g, role: 'PL' })),
       ...fullUser.groupsAsSE.map((g) => ({ ...g, role: 'SE' })),
+      ...fullUser.groupsAsLocalChiefSE.map((g) => ({ ...g, role: 'LOCAL_CHIEF_SE' })),
       ...fullUser.groupsAsMember.map((g) => ({ ...g, role: 'MEMBER' })),
     ];
     // 根据id去重
