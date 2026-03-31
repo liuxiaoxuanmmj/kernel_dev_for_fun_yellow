@@ -148,7 +148,7 @@ export class UsersService {
 
   async batchImport(file: Express.Multer.File) {
     const xlsx = require('xlsx');
-    const workbook = xlsx.read(file.buffer);
+    const workbook = xlsx.read(file.buffer, { type: 'buffer', codepage: 65001, raw: false });
     const worksheet = workbook.Sheets[workbook.SheetNames[0]];
     const jsonData = xlsx.utils.sheet_to_json(worksheet);
     

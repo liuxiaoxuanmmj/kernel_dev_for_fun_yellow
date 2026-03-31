@@ -67,11 +67,13 @@ import { PlusOutlined, EditOutlined, TeamOutlined, DownloadOutlined, UploadOutli
  * - ROLE_OPTIONS: 角色选项配置数组
  * - getRoleLabel: 根据角色值获取显示标签
  * - getRoleColor: 根据角色值获取标签颜色
+ * - useAuth: 认证上下文钩子，用于获取当前登录用户信息
  * ============================================================================
  */
 import { usersService } from '../services/users.service'
 import type { User } from '../types'
 import { ROLE_OPTIONS, getRoleLabel, getRoleColor } from '../utils/roleMapping'
+import { useAuth } from '../contexts/AuthContext'
 
 /* ============================================================================
  * 样式文件导入
@@ -92,6 +94,14 @@ import './Users.css'
  * ============================================================================
  */
 function UsersPage() {
+  /* ============================================================================
+   * 认证状态
+   * ============================================================================
+   * 获取当前登录用户信息，用于权限控制
+   * ============================================================================
+   */
+  const { user: currentUser } = useAuth()
+
   /* ============================================================================
    * 状态定义区域
    * ============================================================================
@@ -865,29 +875,32 @@ function UsersPage() {
       },
     },
     /**
-     * 操作列
-     * @description 提供编辑用户的功能按钮
-     */
-    {
-      title: '操作',
-      key: 'action',
-      width: 180,
-      /**
-       * 渲染函数
-       * @description 渲染编辑按钮
+       * 操作列
+       * @description 提供编辑用户的功能按钮
        */
-      render: (_: any, record: User) => (
-        <Space>
-          <Button
-            type="link"
-            icon={<EditOutlined />}
-            onClick={() => handleEdit(record)}
-          >
-            编辑
-          </Button>
-        </Space>
-      ),
-    },
+      {
+        title: '操作',
+        key: 'action',
+        width: 180,
+        /**
+         * 渲染函数
+         * @description 渲染编辑按钮，只有系统管理员可以编辑
+         */
+        render: (_: any, record: User) => {
+          // 检查当前用户是否为系统管理员
+          const isAdmin = currentUser?.role === 'ADMINISTRATOR'
+          return (
+            <Button
+                type="link"
+                icon={<EditOutlined />}
+                onClick={() => handleEdit(record)}
+                disabled={!isAdmin}
+              >
+                编辑
+              </Button>
+          )
+        },
+      },
   ]
 
   /**

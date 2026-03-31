@@ -11,8 +11,7 @@ import { DeviceStatusService } from './device-status.service';
 import { StatisticsService } from './statistics.service';
 import { DevicePoolService } from './device-pool.service';
 import { ExternalServiceClient } from './external-service.client';
-import { DevicePoolService } from './device-pool.service';
-import { ExternalServiceClient } from './external-service.client';
+import { DeviceSyncService } from './device-sync.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
@@ -92,6 +91,10 @@ class MockExternalServiceClient {
   submitTaskToMaster = jest.fn().mockResolvedValue({ success: true, taskId: 'test-task-1' });
 }
 
+class MockDeviceSyncService {
+  syncDevicesFromPool = jest.fn().mockResolvedValue(undefined);
+}
+
 describe('DispatcherController', () => {
   let controller: DispatcherController;
   let testcaseService: TestcaseService;
@@ -118,6 +121,7 @@ describe('DispatcherController', () => {
         { provide: StatisticsService, useClass: MockStatisticsService },
         { provide: DevicePoolService, useClass: MockDevicePoolService },
         { provide: ExternalServiceClient, useClass: MockExternalServiceClient },
+        { provide: DeviceSyncService, useClass: MockDeviceSyncService },
       ],
     }).compile();
 

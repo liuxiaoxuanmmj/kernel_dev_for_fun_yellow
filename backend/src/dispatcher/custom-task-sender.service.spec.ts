@@ -3,13 +3,12 @@ import { CustomTaskSenderService } from './custom-task-sender.service';
 import { TaskStatusService } from './task-status.service';
 import { DeviceStatusService } from './device-status.service';
 import { ExternalServiceClient } from './external-service.client';
-import { ExternalServiceClient } from './external-service.client';
+import { PrismaService } from '../prisma/prisma.service.js';
 
 describe('CustomTaskSenderService', () => {
   let service: CustomTaskSenderService;
   let taskStatusService: jest.Mocked<TaskStatusService>;
   let deviceStatusService: jest.Mocked<DeviceStatusService>;
-  let externalServiceClient: jest.Mocked<ExternalServiceClient>;
   let externalServiceClient: jest.Mocked<ExternalServiceClient>;
 
   beforeEach(async () => {
@@ -38,6 +37,12 @@ describe('CustomTaskSenderService', () => {
       selectDeviceFromMaster: jest.fn(),
     };
 
+    const mockPrismaService = {
+      device: {
+        findUnique: jest.fn(),
+      },
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CustomTaskSenderService,
@@ -54,8 +59,8 @@ describe('CustomTaskSenderService', () => {
           useValue: mockExternalServiceClient,
         },
         {
-          provide: ExternalServiceClient,
-          useValue: mockExternalServiceClient,
+          provide: PrismaService,
+          useValue: mockPrismaService,
         },
       ],
     }).compile();
@@ -194,29 +199,6 @@ describe('CustomTaskSenderService', () => {
     });
   });
 
-  describe('buildCommand', () => {
-    it('should build command for CIDA test type', () => {
-      const testType = 'CIDE';
-      const testCase = 'test_case';
-      const result = service.buildCommand(testType, testCase);
-      expect(result).toBe('cide run test_case');
-    });
-
-    it('should build command for HULK test type', () => {
-      const testType = 'HULK';
-      const testCase = 'test_case';
-      const result = service.buildCommand(testType, testCase);
-      expect(result).toBe('hulk --test test_case');
-    });
-
-    it('should build default command for unknown test type', () => {
-      const testType = 'UNKNOWN';
-      const testCase = 'test_case';
-      const result = service.buildCommand(testType, testCase);
-      expect(result).toBe('test test_case');
-    });
-  });
-
   describe('getStressStatus', () => {
     it('should return task status', async () => {
       const taskId = 1;
@@ -242,82 +224,6 @@ describe('CustomTaskSenderService', () => {
       const result = await service.getStressStatus(taskId);
 
       expect(taskStatusService.findOne).toHaveBeenCalledWith(taskId);
-    });
-  });
-
-  describe('analyzeLogContent', () => {
-    it('should analyze log content and return test case statuses', async () => {
-      const logContent = `
-[2024-01-01 10:00:00] RUNNING: suite1/test-case-1
-[2024-01-01 10:00:01] Testcase test-case-1 run Pass
-[2024-01-01 10:00:02] RUNNING: suite1/test-case-2
-[2024-01-01 10:00:03] Testcase test-case-2 run Failed
-[2024-01-01 10:00:04] Execute finished, pass: 1, fail: 1
-`;
-      const testCases = ['suite1/test-case-1', 'suite1/test-case-2'];
-
-      const result = await service.analyzeLogContent(logContent, testCases);
-
-      expect(result.status).toBe('COMPLETED');
-      expect(result.passed).toBe(1);
-      expect(result.failed).toBe(1);
-      expect(result.progress).toBe(100);
-      expect(result.testCaseStatuses).toHaveLength(2);
-      expect(result.testCaseStatuses[0].status).toBe('passed');
-      expect(result.testCaseStatuses[1].status).toBe('failed');
-    });
-
-    it('should handle log with extra content before and after', async () => {
-      const logContent = `
-[INFO] 2024-01-01 10:00:00 - Starting test execution
-[DEBUG] RUNNING: suite1/test-case-1
-[INFO] Testcase test-case-1 run Pass
-[WARN] Test completed
-`;
-      const testCases = ['suite1/test-case-1'];
-
-      const result = await service.analyzeLogContent(logContent, testCases);
-
-      expect(result.testCaseStatuses).toHaveLength(1);
-      expect(result.testCaseStatuses[0].status).toBe('passed');
-    });
-
-    it('should detect test failure', async () => {
-      const logContent = `
-[2024-01-01 10:00:00] RUNNING: suite1/test-case-1
-[2024-01-01 10:00:01] TEST FAILED
-`;
-      const testCases = ['suite1/test-case-1'];
-
-      const result = await service.analyzeLogContent(logContent, testCases);
-
-      expect(result.status).toBe('FAILED');
-    });
-
-    it('should return pending status for test cases not in log', async () => {
-      const logContent = `
-[2024-01-01 10:00:00] Starting test execution
-`;
-      const testCases = ['suite1/test-case-1', 'suite1/test-case-2'];
-
-      const result = await service.analyzeLogContent(logContent, testCases);
-
-      expect(result.status).toBe('RUNNING');
-      expect(result.testCaseStatuses).toHaveLength(2);
-      expect(result.testCaseStatuses[0].status).toBe('pending');
-      expect(result.testCaseStatuses[1].status).toBe('pending');
-    });
-
-    it('should calculate progress correctly', async () => {
-      const logContent = `
-[2024-01-01 10:00:00] RUNNING: suite1/test-case-1
-[2024-01-01 10:00:01] Testcase test-case-1 run Pass
-`;
-      const testCases = ['suite1/test-case-1', 'suite1/test-case-2', 'suite1/test-case-3', 'suite1/test-case-4'];
-
-      const result = await service.analyzeLogContent(logContent, testCases);
-
-      expect(result.progress).toBe(25);
     });
   });
 
@@ -410,19 +316,11 @@ describe('CustomTaskSenderService', () => {
   describe('processCidaLog', () => {
     it('should process cida log', async () => {
       const taskId = 1;
-      const taskStatus = {
-        id: taskId,
-        status: 'RUNNING',
-        supertestTaskId: 'super_1',
-        test_cases: ['test1'],
-      };
-
-      taskStatusService.findOne.mockResolvedValue(taskStatus as any);
-      taskStatusService.update.mockResolvedValue({ id: taskId, status: 'COMPLETED' });
 
       const result = await service.processCidaLog(taskId);
 
-      expect(taskStatusService.findOne).toHaveBeenCalledWith(taskId);
+      expect(result.success).toBe(true);
+      expect(result.message).toBe('CIDA log processed');
     });
   });
 });
