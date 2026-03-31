@@ -98,6 +98,21 @@ function TaskDetailPage() {
     }
   }
 
+  const getTestCaseStatusColor = (status: string): string => {
+    switch (status) {
+      case 'passed':
+        return '#52c41a'
+      case 'failed':
+        return '#f5222d'
+      case 'running':
+        return '#faad14'
+      case 'pending':
+        return '#d9d9d9'
+      default:
+        return '#d9d9d9'
+    }
+  }
+
   const stopPolling = useCallback(() => {
     if (pollingIntervalRef.current) {
       clearInterval(pollingIntervalRef.current)
@@ -362,13 +377,20 @@ function TaskDetailPage() {
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
                 {testCaseStatuses.map((tc, index) => (
-                  <Tooltip key={index} title={tc.message || tc.status}>
-                    <Tag 
-                      color={getStatusColor(tc.status)} 
-                      style={{ margin: 0, cursor: 'pointer' }}
+                  <Tooltip key={index} title={`${tc.name}: ${tc.status}`}>
+                    <div
+                      style={{
+                        backgroundColor: getTestCaseStatusColor(tc.status),
+                        color: '#fff',
+                        padding: '2px 8px',
+                        borderRadius: '2px',
+                        fontSize: '12px',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
                     >
                       {tc.name}
-                    </Tag>
+                    </div>
                   </Tooltip>
                 ))}
               </div>
@@ -413,13 +435,20 @@ function TaskDetailPage() {
           <span style={{ color: '#999' }}>暂无测试用例</span>
         ) : (
           testCaseStatuses.map((tc, index) => (
-            <Tooltip key={index} title={tc.message || tc.status}>
-              <Tag 
-                color={getStatusColor(tc.status)} 
-                style={{ margin: 0, cursor: 'pointer' }}
+            <Tooltip key={index} title={`${tc.name}: ${tc.status}`}>
+              <div
+                style={{
+                  backgroundColor: getTestCaseStatusColor(tc.status),
+                  color: '#fff',
+                  padding: '2px 8px',
+                  borderRadius: '2px',
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
               >
                 {tc.name}
-              </Tag>
+              </div>
             </Tooltip>
           ))
         )}

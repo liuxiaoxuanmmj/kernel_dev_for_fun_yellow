@@ -331,6 +331,7 @@ model User {
   LdkCoverages      LdkCoverage[] // 关联的ldk覆盖率记录列表
   LdkCoverageStatsList LdkCoverageStats[] // 关联的ldk覆盖率统计列表
   AIAgentTasks      AIAgentTask[] // 关联的AI智能体任务列表
+  tasks TaskStatus[] // 关联的任务列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -591,11 +592,20 @@ enum TaskStatusEnum {
   CREATED     // 创建
   PENDING     // 待处理
   QUEUED      // 排队中
+  SCHEDULED   // 已调度
   RUNNING     // 运行中
+  TERMINATED  // 终止
   COMPLETED   // 已完成
   FAILED      // 失败
   CANCELLED   // 已取消
   ERROR       // 错误
+}
+
+// 任务来源枚举
+enum TaskSource {
+  PERSONAL   // 个人手动创建
+  VERSION    // 版本自动生成
+  PULLREQ    // PR提交触发
 }
 
 // 测试用例表 - 记录测试用例信息
@@ -631,33 +641,89 @@ model TestCase {
   @@map("test_case")
 }
 
-// 任务状态表 - 记录任务执行状态信息
+// 任务表 - 记录所有类型的任务信息
 model TaskStatus {
-  id              BigInt    @id @default(autoincrement()) // 任务状态ID，自增主键
-  constructionId  String?   @map("construction_id") // 关联构建版本id
-  flashVersion    String?   @map("flash_version") // 刷机版本，个人任务必填，准出任务可以为空
-  status          TaskStatusEnum  @default(CREATED) @map("status") // 任务状态
-  message         String?   @db.Text // 任务状态消息
-  progress        Json?     // 任务进度（百分比）
-  forwarder       Json?     // 转发器
-  supertestTaskId String?   @map("supertest_task_id") // Supertest任务ID
-  logLink         String?   @map("log_link") // 日志链接
-  isLocal         Boolean   @default(false) @map("is_local") // 是否本地任务
-  currentTest     Json?     @map("current_test") // 当前执行的测试
-  testType        TestType  @map("test_type") // 测试类型
-  deviceIdArray   BigInt[]  @map("device_id_array") // 设备id群
-  createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
-  updatedAt       DateTime  @updatedAt @map("updated_at") // 更新时间
-  submittedAt     DateTime? @map("submitted_at") // 提交时间
-  completedAt     DateTime? @map("completed_at") // 完成时间
+  id              BigInt            @id @default(autoincrement()) // 任务ID，自增主键
+  taskId          String            @unique @map("task_id") // 任务唯一标识
+  taskName        String?           @map("task_name") // 任务名称
+  versionAlias    String?           @map("version_alias") // 版本别称，可自定义修改
+  versionType     VersionType?      @map("version_type") // 版本类型（版本任务）
+  creatorId       String?           @map("creator_id") // 创建人ID（个人任务）
+  creatorName     String?           @map("creator_name") // 创建人名称（个人任务）
+  createdBy       String                                 // 创建人ID
+  taskSource      TaskSource?       @default(PERSONAL) @map("task_source") // 任务来源
+  scheduleDate    DateTime?         @map("schedule_date") // 计划执行日期（版本任务）
+  testServices    Json?             @map("test_services") // 测试服务配置
+  testStrategy    Json?             @map("test_strategy") // 测试策略（版本任务）
+  testResults     Json?             @map("test_results") // 测试结果（版本任务）
+  tasklogLinks    Json?             @map("log_links") // 任务日志链接
+  taskreportLinks Json?             @map("report_links") // 任务报告链接
+  cancelledAt     DateTime?         @map("cancelled_at") // 取消时间
+  startedAt       DateTime?         @map("started_at") // 开始时间（版本任务）
+  constructionId  String?           @map("construction_id") // 关联构建版本id
+  flashVersion    String?           @map("flash_version") // 刷机版本，个人任务必填，准出任务可以为空
+  status          TaskStatusEnum    @default(CREATED) @map("status") // 任务状态
+  message         String?           @db.Text // 任务状态消息
+  progress        Json?             // 任务进度（百分比）
+  forwarder       Json?             // 转发器
+  supertestTaskId String?           @map("supertest_task_id") // Supertest任务ID
+  logLink         String?           @map("log_link") // 测试服务工程日志链接
+  isLocal         Boolean           @default(false) @map("is_local") // 是否本地任务
+  currentTest     Json?             @map("current_test") // 当前执行的测试
+  testType        TestType?         @map("test_type") // 测试类型
+  deviceIdArray   BigInt[]          @map("device_id_array") // 设备id群
+  createdAt       DateTime          @default(now()) @map("created_at") // 创建时间
+  updatedAt       DateTime          @updatedAt @map("updated_at") // 更新时间
+  submittedAt     DateTime?         @default(now()) @map("submitted_at") // 提交时间
+  completedAt     DateTime?         @map("completed_at") // 完成时间
+  currentDuration BigInt?           @map("current_duration") // 当前执行时长，不用存数据库，根据当前时间减去submittedAt计算得出
 
   basetestResult    BaseTestResult[]
   performanceTestResult PerformanceTestResult[]
 
+  User            User              @relation(fields: [createdBy], references: [email], onDelete: Cascade) // 关联创建人
+
   // 索引定义
   @@index([status])   // 按状态索引
-  @@index([testType]) // 按测试类型索引
-  @@map("task_status")
+  @@index([id]) // 按任务ID索引
+  @@index([createdBy]) // 按创建人ID索引
+  @@index([versionType]) // 按版本类型索引
+  @@index([taskName]) // 按任务名称
+  @@index([createdAt]) // 按创建时间索引
+  @@map("tasks")
+}
+
+
+
+
+
+
+// 版本类型枚举
+enum VersionType {
+  HMDEV         // hmdev
+  HMCC          // hmcc
+  TRUNKXBS      // trunkxbs
+  XBS0830       // 0830xbs
+  XBS0212       // 0212xbs
+  COMMERCIAL_6_0  // 6.0商分
+  COMMERCIAL_6_1  // 6.1商分
+}
+
+// 测试服务项状态枚举
+enum TestServiceStatus {
+  NOT_EXECUTED  // 未执行
+  WAITING       // 等待中
+  EXECUTING     // 执行中
+  FINISHED      // 执行结束
+  ERROR         // 执行异常
+}
+
+// 版本测试结果枚举
+enum VersionTestResult {
+  SUCCESS       // 成功
+  FAILED        // 失败
+  RUNNING       // 执行中
+  NOT_EXECUTED  // 未执行
 }
 
 // 评审排班表 - 记录评审排班信息

@@ -30,9 +30,9 @@ export class TaskStatusService {
 
   async create(data: any): Promise<any> {
     this.logger.log(`[create] 开始创建任务状态, data: ${JSON.stringify(data)}`);
-    
+
     const prismaData: any = {};
-    
+
     if (data.status !== undefined) {
       prismaData.status = data.status;
     }
@@ -78,9 +78,15 @@ export class TaskStatusService {
     if (data.flashVersion !== undefined || data.flash_version !== undefined) {
       prismaData.flashVersion = data.flashVersion ?? data.flash_version;
     }
-    
+    // 添加 createdBy 字段
+    if (data.createdBy !== undefined || data.created_by !== undefined) {
+      prismaData.createdBy = data.createdBy ?? data.created_by;
+    } else {
+      prismaData.createdBy = 'system@example.com';
+    }
+
     this.logger.log(`[create] 转换后的prisma数据: ${JSON.stringify(prismaData)}`);
-    
+
     try {
       const result = await this.prisma.taskStatus.create({ data: prismaData });
       this.logger.log(`[create] 任务状态创建成功, id: ${result.id}`);

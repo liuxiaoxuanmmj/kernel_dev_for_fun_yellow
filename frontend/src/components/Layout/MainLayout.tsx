@@ -301,7 +301,13 @@ function MainLayout() {
           <line x1="14" y1="17" x2="14" y2="17"/>
         </svg>
       ),
-      label: '任务列表',
+      label: '任务管理',
+      children: [
+        {
+          key: 'tasks',
+          label: '任务列表',
+        },
+      ],
     },
     {
       key: 'version-release',
