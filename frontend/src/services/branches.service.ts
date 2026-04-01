@@ -69,4 +69,13 @@ export const branchesService = {
     const response = await api.delete<ApiResponse<Branch>>(`/branches/${id}`)
     return response.data
   },
+
+  /**
+   * 获取分支统计信息
+   * @returns 分支统计信息 { total, active, inactive }
+   */
+  async getStats() {
+    const response = await api.get<{ total: number; active: number; inactive: number }>('/branches/stats/summary')
+    return response.data
+  },
 }

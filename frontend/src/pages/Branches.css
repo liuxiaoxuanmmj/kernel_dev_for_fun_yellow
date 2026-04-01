@@ -130,6 +130,10 @@ html, body, #root {
   transition: all 0.3s ease-out;
   overflow: hidden;
   cursor: pointer;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
 }
 
 .branches-container .stat-card::before {
@@ -222,10 +226,10 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: clamp(12px, 2cqw, 16px);
   font-size: clamp(20px, 3cqw, 26px);
   position: relative;
   transition: all 0.3s ease-out;
+  flex-shrink: 0;
 }
 
 .branches-container .stat-icon::after {
@@ -264,10 +268,15 @@ html, body, #root {
   transform: scale(1.05) rotate(-2deg);
 }
 
+.branches-container .stat-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .branches-container .stat-value {
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 700;
-  margin-bottom: 4px;
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
@@ -418,6 +427,11 @@ html, body, #root {
   overflow: hidden !important;
 }
 
+/* 
+ * 表格主体样式
+ * 当设置了 scroll.y 时，Ant Design 会自动创建固定表头布局
+ * 这里确保表格主体区域可以正确滚动
+ */
 .branches-table-wrapper .ant-spin-container > .ant-table {
   flex: 1 !important;
   overflow: hidden !important;
@@ -426,6 +440,11 @@ html, body, #root {
   min-height: 0 !important;
 }
 
+/* 
+ * 表格容器样式
+ * 支持 scroll.y 设置的固定高度，当内容超出时出现纵向滚动条
+ * max-height: none 确保 Ant Design 可以根据 scroll.y 值控制高度
+ */
 .branches-table-wrapper .ant-table-container {
   flex: 1 !important;
   display: flex !important;
@@ -434,11 +453,15 @@ html, body, #root {
   max-height: none !important;
 }
 
+/* 
+ * 表格内容区域样式
+ * overflow: auto 允许内容区域在超出高度时出现滚动条
+ * 这是实现固定表头 + 纵向滚动的关键样式
+ */
 .branches-table-wrapper .ant-table-container > .ant-table-content {
   flex: 1 !important;
   overflow: auto !important;
   min-height: 0 !important;
-  height: 100% !important;
 }
 
 /* 分页器固定在底部 */
@@ -447,28 +470,96 @@ html, body, #root {
   flex-shrink: 0 !important;
 }
 
+/* 
+ * 固定表头样式
+ * 当 scroll.y 有值时，Ant Design 会添加 .ant-table-scroll-horizontal 类
+ * position: sticky 让表头在滚动时固定在顶部
+ * z-index 确保表头位于内容之上
+ */
+.branches-table .ant-table-thead {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+/* 
+ * 表头单元格样式
+ * background 设置为半透明背景色，与页面主题保持一致
+ * 固定表头滚动时需要不透明背景，防止内容透过显示
+ */
 .branches-table .ant-table-thead > tr > th {
-  background: transparent;
   font-weight: 600;
   font-size: 14px;
   border-bottom: 2px solid;
   transition: all 0.3s ease-out;
 }
 
+/* 亮色模式下表头背景 - 使用与卡片一致的背景色 */
 .light .branches-table .ant-table-thead > tr > th {
   color: #1e293b;
   border-bottom-color: rgba(37, 99, 235, 0.2);
+  background: linear-gradient(135deg, 
+    rgba(255, 255, 255, 0.95) 0%, 
+    rgba(248, 250, 252, 0.95) 100%) !important;
 }
 
+/* 暗色模式下表头背景 - 使用与卡片一致的背景色 */
 .dark .branches-table .ant-table-thead > tr > th {
   color: #f1f5f9;
   border-bottom-color: rgba(59, 130, 246, 0.3);
+  background: linear-gradient(135deg, 
+    rgba(30, 41, 59, 0.95) 0%, 
+    rgba(15, 23, 42, 0.95) 100%) !important;
 }
 
+/* 
+ * 表格主体单元格样式
+ * 透明背景让表格整体背景色显示
+ */
 .branches-table .ant-table-tbody > tr > td {
   background: transparent !important;
   border-bottom: 1px solid;
   transition: all 0.3s ease-out;
+}
+
+/* 
+ * Ant Design 固定表头时的特殊样式
+ * 当设置 scroll.y 时，Ant Design 会在表头上添加 .ant-table-cell-fix-top 类
+ * 这些样式确保固定表头正确显示在滚动内容之上
+ */
+.branches-table .ant-table-cell-fix-top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+/* 
+ * 表格纵向滚动条样式
+ * 自定义滚动条外观，使其与页面整体风格一致
+ */
+.branches-table-wrapper .ant-table-body {
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+
+/* Webkit 浏览器滚动条样式 */
+.branches-table-wrapper .ant-table-body::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.branches-table-wrapper .ant-table-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.branches-table-wrapper .ant-table-body::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 3px;
+}
+
+.branches-table-wrapper .ant-table-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
 }
 
 .light .branches-table .ant-table-tbody > tr > td {
@@ -566,155 +657,7 @@ html, body, #root {
   border-color: rgba(148, 163, 184, 0.2) !important;
 }
 
-.branches-modal .ant-modal-content {
-  border-radius: 16px;
-  backdrop-filter: blur(20px);
-  border: 1px solid;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
-}
-
-.light .branches-modal .ant-modal-content {
-  background: rgba(255, 255, 255, 0.95);
-  border-color: rgba(255, 255, 255, 0.5);
-}
-
-.dark .branches-modal .ant-modal-content {
-  background: rgba(30, 41, 59, 0.95);
-  border-color: rgba(148, 163, 184, 0.1);
-}
-
-.branches-modal .ant-modal-header {
-  background: transparent;
-  border-bottom: 1px solid;
-}
-
-.light .branches-modal .ant-modal-header {
-  border-bottom-color: rgba(0, 0, 0, 0.06);
-}
-
-.dark .branches-modal .ant-modal-header {
-  border-bottom-color: rgba(148, 163, 184, 0.1);
-}
-
-.branches-modal .ant-modal-title {
-  font-weight: 600;
-  font-size: 18px;
-}
-
-.light .branches-modal .ant-modal-title {
-  color: #0f172a;
-}
-
-.dark .branches-modal .ant-modal-title {
-  color: #f1f5f9;
-}
-
-.branches-modal .ant-modal-close {
-  /* 无标题时，关闭按钮靠右上角定位 */
-  top: 0;
-  right: 0;
-  width: 48px;
-  height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.branches-modal .ant-modal-close-x {
-  width: 32px;
-  height: 32px;
-  line-height: 32px;
-  font-size: 16px;
-  transition: color 0.3s ease-out;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.light .branches-modal .ant-modal-close-x {
-  color: #64748b;
-}
-
-.dark .branches-modal .ant-modal-close-x {
-  color: #94a3b8;
-}
-
-.branches-modal .ant-modal-close:hover .ant-modal-close-x {
-  color: #2563eb;
-}
-
-.branches-modal .ant-modal-body {
-  padding: 24px;
-}
-
-.branches-modal .ant-form-item-label > label {
-  font-weight: 500;
-  transition: color 0.3s ease-out;
-}
-
-.light .branches-modal .ant-form-item-label > label {
-  color: #0f172a;
-}
-
-.dark .branches-modal .ant-form-item-label > label {
-  color: #f1f5f9;
-}
-
-.branches-modal .ant-input,
-.branches-modal .ant-input-number,
-.branches-modal .ant-select-selector,
-.branches-modal .ant-picker {
-  border-radius: 10px;
-  transition: all 0.3s ease-out;
-}
-
-.light .branches-modal .ant-input,
-.light .branches-modal .ant-input-number,
-.light .branches-modal .ant-select-selector,
-.light .branches-modal .ant-picker {
-  background: rgba(255, 255, 255, 0.8);
-  border-color: rgba(0, 0, 0, 0.1);
-}
-
-.dark .branches-modal .ant-input,
-.dark .branches-modal .ant-input-number,
-.dark .branches-modal .ant-select-selector,
-.dark .branches-modal .ant-picker {
-  background: rgba(30, 41, 59, 0.8);
-  border-color: rgba(148, 163, 184, 0.2);
-  color: #f1f5f9;
-}
-
-.branches-modal .ant-input:focus,
-.branches-modal .ant-input-focused,
-.branches-modal .ant-input-number:focus,
-.branches-modal .ant-input-number-focused,
-.branches-modal .ant-select-focused .ant-select-selector,
-.branches-modal .ant-picker-focused {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
-}
-
-.branches-modal .ant-input::placeholder {
-  color: #94a3b8;
-}
-
-.branches-modal .ant-btn {
-  border-radius: 10px;
-  font-weight: 500;
-  transition: all 0.3s ease-out;
-}
-
-.branches-modal .ant-btn-primary {
-  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
-  border: none;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
-}
-
-.branches-modal .ant-btn-primary:hover {
-  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.4);
-}
+/* Modal 和表单使用 Ant Design 默认样式 */
 
 .skeleton-wrapper {
   padding: 16px 0;

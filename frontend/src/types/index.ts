@@ -61,15 +61,30 @@ export interface Project {
   memberCount?: number
 }
 
+/**
+ * 分支-PM Owner关联接口（对应中间表）
+ */
+export interface BranchPMOwner {
+  id: string
+  branchId: string
+  pmOwnerId: string
+  pmOwner: User  // 关联的PM Owner用户信息
+}
+
+/**
+ * 分支接口
+ * 包含分支基本信息及多对多关联的PM Owner列表
+ */
 export interface Branch {
   id: string
-  name: string
+  name: string                    // 分支俗称（如 HIONE_MAIN）
+  branchName?: string             // Git代码仓中的分支名
   type: BranchType
   status: BranchStatus
   description?: string
-  pmOwnerId?: string
-  pmOwner?: User
   wikiUrl?: string
+  repoUrl?: string                // 代码仓克隆地址（SSH或HTTPS）
+  pmOwners?: BranchPMOwner[]      // 多对多关联的PM Owner列表（通过中间表）
   createdAt?: string
   updatedAt?: string
 }

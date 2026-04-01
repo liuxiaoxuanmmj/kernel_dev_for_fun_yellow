@@ -662,47 +662,118 @@ async function main() {
   }
   console.log(`✓ 已生成 ${projectMemberCount} 条用户和项目关联数据`);
 
-  // 5. 创建分支数据 (6条: hione_dev, hione_main, 4个商用分支)
+  // 5. 创建分支数据 (7条: hione_dev, hione_main, 4个商用分支, 1个内部分支)
   console.log('📝 生成分支数据...');
   const branches: ReviewBranch[] = [];
 
-  // 找到产品经理角色的用户
+  // 找到产品经理角色的用户作为PM Owner候选人
   const productManagers = users.filter(user => user.role === Role.PRODUCT_PM);
 
+  // 分支配置（包含新字段branchName和repoUrl）
   const branchConfigs = [
-    { name: 'hione_dev', type: BranchType.HIONE_DEV, description: 'HIONE开发分支，用于日常开发和功能迭代', wikiUrl: 'https://wiki.huawei.com/hione/dev' },
-    { name: 'hione_main', type: BranchType.HIONE_MAIN, description: 'HIONE主线分支，用于代码合并和版本发布', wikiUrl: 'https://wiki.huawei.com/hione/main' },
-    { name: '0903_commercial', type: BranchType.COMMERCIAL, description: '0903商用分支，用于9月3日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/0903' },
-    { name: '0510_commercial', type: BranchType.COMMERCIAL, description: '0510商用分支，用于5月10日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/0510' },
-    { name: '0830_commercial', type: BranchType.COMMERCIAL, description: '0830商用分支，用于8月30日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/0830' },
-    { name: '1214_commercial', type: BranchType.COMMERCIAL, description: '1214商用分支，用于12月14日商用版本', wikiUrl: 'https://wiki.huawei.com/commercial/1214' },
-    { name: 'hmcc', type: BranchType.INTERNAL, description: 'HMCC内部分支，用于内部功能开发和测试', wikiUrl: 'https://wiki.huawei.com/internal/hmcc' },
+    { 
+      name: 'hione_dev', 
+      branchName: 'develop',
+      type: BranchType.HIONE_DEV, 
+      description: 'HIONE开发分支，用于日常开发和功能迭代', 
+      wikiUrl: 'https://wiki.huawei.com/hione/dev',
+      repoUrl: 'git@github.com:openeuler/hione.git'
+    },
+    { 
+      name: 'hione_main', 
+      branchName: 'master',
+      type: BranchType.HIONE_MAIN, 
+      description: 'HIONE主线分支，用于代码合并和版本发布', 
+      wikiUrl: 'https://wiki.huawei.com/hione/main',
+      repoUrl: 'git@github.com:openeuler/hione.git'
+    },
+    { 
+      name: '0903_commercial', 
+      branchName: 'release/v0903',
+      type: BranchType.COMMERCIAL, 
+      description: '0903商用分支，用于9月3日商用版本', 
+      wikiUrl: 'https://wiki.huawei.com/commercial/0903',
+      repoUrl: 'git@github.com:openeuler/commercial.git'
+    },
+    { 
+      name: '0510_commercial', 
+      branchName: 'release/v0510',
+      type: BranchType.COMMERCIAL, 
+      description: '0510商用分支，用于5月10日商用版本', 
+      wikiUrl: 'https://wiki.huawei.com/commercial/0510',
+      repoUrl: 'git@github.com:openeuler/commercial.git'
+    },
+    { 
+      name: '0830_commercial', 
+      branchName: 'release/v0830',
+      type: BranchType.COMMERCIAL, 
+      description: '0830商用分支，用于8月30日商用版本', 
+      wikiUrl: 'https://wiki.huawei.com/commercial/0830',
+      repoUrl: 'git@github.com:openeuler/commercial.git'
+    },
+    { 
+      name: '1214_commercial', 
+      branchName: 'release/v1214',
+      type: BranchType.COMMERCIAL, 
+      description: '1214商用分支，用于12月14日商用版本', 
+      wikiUrl: 'https://wiki.huawei.com/commercial/1214',
+      repoUrl: 'git@github.com:openeuler/commercial.git'
+    },
+    { 
+      name: 'hmcc', 
+      branchName: 'internal/hmcc',
+      type: BranchType.INTERNAL, 
+      description: 'HMCC内部分支，用于内部功能开发和测试', 
+      wikiUrl: 'https://wiki.huawei.com/internal/hmcc',
+      repoUrl: 'git@github.com:openeuler/internal.git'
+    },
   ];
 
   for (let i = 0; i < branchConfigs.length; i++) {
     const config = branchConfigs[i];
-    // 为每个分支分配一个产品经理作为PM Owner
-    const pmOwner = productManagers.length > 0 ? productManagers[i % productManagers.length] : null;
+    // 为每个分支分配1-2个产品经理作为PM Owner（测试多对多关系）
+    const pmCount = Math.min(1 + (i % 2), productManagers.length); // 1或2个PM
+    const selectedPMs = productManagers.slice(0, pmCount);
 
     const branch = await prisma.reviewBranch.upsert({
       where: { name: config.name },
       update: {
         description: config.description,
-        pmOwnerId: pmOwner?.email, // User主键已改为email，使用email关联
         wikiUrl: config.wikiUrl,
+        branchName: config.branchName,
+        repoUrl: config.repoUrl,
       },
       create: {
         name: config.name,
+        branchName: config.branchName,
         type: config.type,
         status: BranchStatus.ACTIVE,
         description: config.description,
-        pmOwnerId: pmOwner?.email, // User主键已改为email，使用email关联
         wikiUrl: config.wikiUrl,
+        repoUrl: config.repoUrl,
+        // 创建PM Owner关联（通过中间表）
+        pmOwners: selectedPMs.length > 0 ? {
+          create: selectedPMs.map(pm => ({
+            pmOwnerId: pm.email,
+          })),
+        } : undefined,
+      },
+      include: {
+        pmOwners: {
+          include: {
+            pmOwner: {
+              select: {
+                email: true,
+                username: true,
+              },
+            },
+          },
+        },
       },
     });
     branches.push(branch);
   }
-  console.log(`✓ 已生成 ${branches.length} 条分支数据`);
+  console.log(`✓ 已生成 ${branches.length} 条分支数据（支持多PM Owner）`);
 
   // 6.5 创建问题标签数据 (5条)
   console.log('📝 生成问题标签数据...');
