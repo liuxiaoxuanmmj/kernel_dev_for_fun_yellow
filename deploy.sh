@@ -37,6 +37,7 @@ STOP_ONLY=false
 STATUS_ONLY=false
 CLEAN_ONLY=false
 USE_NGINX=false
+USE_UBUNTU_MIRROR=false
 
 # 创建日志目录
 mkdir -p "$LOG_DIR"
@@ -122,6 +123,10 @@ parse_arguments() {
                 USE_NGINX=true
                 shift
                 ;;
+            --ubuntu-mirror)
+                USE_UBUNTU_MIRROR=true
+                shift
+                ;;
             --help|-h)
                 show_help
                 exit 0
@@ -154,6 +159,7 @@ show_help() {
     echo "  --status            查看服务运行状态"
     echo "  --clean             清理编译结果（dist、node_modules等）"
     echo "  --nginx             使用 Nginx 部署（生产环境推荐）"
+    echo "  --ubuntu-mirror     配置 Ubuntu 清华源"
     echo "  --help, -h          显示帮助信息"
     echo ""
     echo "示例:"
@@ -167,6 +173,7 @@ show_help() {
     echo "  ./deploy.sh --stop             # 停止服务"
     echo "  ./deploy.sh --status           # 查看状态"
     echo "  ./deploy.sh --clean            # 清理编译结果"
+    echo "  ./deploy.sh --ubuntu-mirror    # 配置 Ubuntu 清华源"
     echo ""
 }
 
@@ -313,6 +320,79 @@ setup_nvm_nodejs() {
     
     print_success "NVM 和 Node.js 环境配置完成"
     print_warning "请运行 'source $SHELL_PROFILE' 或重新打开终端以使环境变量生效"
+}
+
+# 配置 Ubuntu 清华源
+setup_ubuntu_mirror() {
+    print_header "配置 Ubuntu 清华源"
+    
+    # 检测 Ubuntu 版本
+    if [ -f /etc/os-release ]; then
+        . /etc/os-release
+        if [ "$ID" = "ubuntu" ]; then
+            UBUNTU_VERSION=$VERSION_ID
+            UBUNTU_CODENAME=$UBUNTU_CODENAME
+            
+            print_step "1" "检测到 Ubuntu $UBUNTU_VERSION ($UBUNTU_CODENAME)"
+            
+            # 清华源地址
+            TSINGHUA_MIRROR="https://mirrors.tuna.tsinghua.edu.cn/ubuntu"
+            
+            # 检查是否已经配置为清华源
+            if grep -q "mirrors.tuna.tsinghua.edu.cn" /etc/apt/sources.list 2>/dev/null; then
+                print_success "已配置为清华源，跳过配置"
+                return 0
+            fi
+            
+            print_step "2" "备份原有源配置..."
+            sudo cp /etc/apt/sources.list /etc/apt/sources.list.backup.$(date +%Y%m%d%H%M%S) 2>/dev/null || true
+            print_success "已备份原有配置"
+            
+            print_step "3" "配置清华源..."
+            
+            # 根据Ubuntu版本生成源配置
+            if [ "$UBUNTU_VERSION" = "24.04" ]; then
+                # Ubuntu 24.04 (Noble)
+                sudo tee /etc/apt/sources.list > /dev/null <<EOF
+# 清华大学开源软件镜像站 - Ubuntu $UBUNTU_VERSION
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME main restricted universe multiverse
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME-updates main restricted universe multiverse
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME-backports main restricted universe multiverse
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME-security main restricted universe multiverse
+EOF
+            elif [ "$UBUNTU_VERSION" = "22.04" ]; then
+                # Ubuntu 22.04 (Jammy)
+                sudo tee /etc/apt/sources.list > /dev/null <<EOF
+# 清华大学开源软件镜像站 - Ubuntu $UBUNTU_VERSION
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME main restricted universe multiverse
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME-updates main restricted universe multiverse
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME-backports main restricted universe multiverse
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME-security main restricted universe multiverse
+EOF
+            else
+                # 其他版本使用通用配置
+                sudo tee /etc/apt/sources.list > /dev/null <<EOF
+# 清华大学开源软件镜像站 - Ubuntu $UBUNTU_VERSION
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME main restricted universe multiverse
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME-updates main restricted universe multiverse
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME-backports main restricted universe multiverse
+deb $TSINGHUA_MIRROR $UBUNTU_CODENAME-security main restricted universe multiverse
+EOF
+            fi
+            
+            print_success "清华源配置完成"
+            
+            # 更新软件包列表
+            print_step "4" "更新软件包列表..."
+            sudo apt update 2>&1 | tee -a "$DEPLOY_LOG"
+            print_success "软件包列表已更新"
+            
+        else
+            print_warning "非 Ubuntu 系统，跳过清华源配置"
+        fi
+    else
+        print_warning "无法检测操作系统，跳过清华源配置"
+    fi
 }
 
 # 环境检查
@@ -530,6 +610,44 @@ EOF
 # 安装依赖
 install_dependencies() {
     print_header "安装依赖"
+    
+    # 安装 Chromium 浏览器（用于 Prisma ERD 生成）
+    print_step "0" "安装 Chromium 浏览器..."
+    if command -v chromium-browser &> /dev/null; then
+        print_success "Chromium 已安装: $(chromium-browser --version 2>&1 | head -1)"
+    else
+        print_warning "Chromium 未安装，开始自动安装..."
+        sudo apt update
+        sudo apt install -y chromium-browser 2>&1 | tee -a "$DEPLOY_LOG"
+        print_success "Chromium 安装完成"
+    fi
+    
+    # 设置 Puppeteer 环境变量，使用系统 Chromium
+    export PUPPETEER_EXECUTABLE_PATH=$(which chromium-browser)
+    print_success "Puppeteer 环境变量已设置: PUPPETEER_EXECUTABLE_PATH=$PUPPETEER_EXECUTABLE_PATH"
+    
+    # 将环境变量配置添加到 .bashrc（确保不重复添加）
+    print_step "0.1" "配置 .bashrc 环境变量..."
+    local BASHRC_FILE="$HOME/.bashrc"
+    local CHROMIUM_PATH=$(which chromium-browser)
+    local ENV_CONFIG="export PUPPETEER_EXECUTABLE_PATH=$CHROMIUM_PATH"
+    
+    if grep -q "PUPPETEER_EXECUTABLE_PATH" "$BASHRC_FILE" 2>/dev/null; then
+        # 如果已存在配置，检查路径是否正确
+        if grep -q "$ENV_CONFIG" "$BASHRC_FILE" 2>/dev/null; then
+            print_success ".bashrc 中已存在正确的 Puppeteer 配置"
+        else
+            # 更新现有配置
+            sed -i "s|export PUPPETEER_EXECUTABLE_PATH=.*|$ENV_CONFIG|g" "$BASHRC_FILE"
+            print_success "已更新 .bashrc 中的 Puppeteer 配置"
+        fi
+    else
+        # 添加新配置
+        echo "" >> "$BASHRC_FILE"
+        echo "# Puppeteer configuration - use system Chromium" >> "$BASHRC_FILE"
+        echo "$ENV_CONFIG" >> "$BASHRC_FILE"
+        print_success "已添加 Puppeteer 配置到 .bashrc"
+    fi
     
     # 在项目根目录安装依赖
     print_step "1" "安装项目依赖..."
@@ -1324,7 +1442,14 @@ main() {
     fi
 
     # 执行部署步骤
-    # 第一步：安装 NVM 和 Node.js
+    # 第一步：配置 Ubuntu 清华源（可选）
+    if [ "$USE_UBUNTU_MIRROR" = true ]; then
+        setup_ubuntu_mirror
+    else
+        print_warning "跳过 Ubuntu 清华源配置（未指定 --ubuntu-mirror）"
+    fi
+    
+    # 第二步：安装 NVM 和 Node.js
     if [ "$SKIP_NVM" = false ]; then
         setup_nvm_nodejs
     else
