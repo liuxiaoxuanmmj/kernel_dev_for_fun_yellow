@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { BranchesService } from './branches.service.js';
@@ -30,9 +31,33 @@ export class BranchesController {
     return this.branchesService.create(createBranchDto);
   }
 
+  /**
+   * 获取分支列表（支持分页、过滤和排序）
+   * 示例：/branches?page=1&pageSize=10&statuses=ACTIVE&types=HIONE_DEV,HIONE_MAIN&sortField=createdAt&sortOrder=desc
+   */
   @Get()
-  findAll() {
-    return this.branchesService.findAll();
+  findAll(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('status') status?: string,
+    @Query('statuses') statuses?: string,
+    @Query('type') type?: string,
+    @Query('types') types?: string,
+    @Query('keyword') keyword?: string,
+    @Query('sortField') sortField?: string,
+    @Query('sortOrder') sortOrder?: 'asc' | 'desc',
+  ) {
+    return this.branchesService.findAll({
+      page: page ? parseInt(page, 10) : undefined,
+      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      status,
+      statuses: statuses ? statuses.split(',') : undefined,
+      type,
+      types: types ? types.split(',') : undefined,
+      keyword,
+      sortField,
+      sortOrder,
+    });
   }
 
   @Get(':id')
