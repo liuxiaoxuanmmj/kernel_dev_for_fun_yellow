@@ -444,10 +444,14 @@ function MRPage() {
     }
   }
 
+  /**
+   * 获取分支列表
+   * 注意：branchesService.getAll() 返回格式为 { data, total, page, pageSize }
+   */
   const fetchBranches = async () => {
     try {
-      const data = await branchesService.getAll()
-      setBranches(data)
+      const result = await branchesService.getAll()
+      setBranches(result.data)
     } catch (error) {
       message.error('获取分支列表失败')
     }

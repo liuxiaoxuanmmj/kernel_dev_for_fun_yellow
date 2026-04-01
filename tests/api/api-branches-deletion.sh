@@ -344,9 +344,18 @@ BRANCHES_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches" \
 EXISTING_BRANCH_ID=$(echo "$BRANCHES_RESPONSE" | python3 -c "
 import sys
 import json
-data = json.load(sys.stdin)
-if data:
-    print(data[0].get('id'))
+try:
+    data = json.load(sys.stdin)
+    # 处理分页格式 { data: [...], total: ... }
+    if isinstance(data, dict) and 'data' in data:
+        branches = data['data']
+        if branches and len(branches) > 0:
+            print(branches[0].get('id', ''))
+    # 处理旧格式（直接数组）
+    elif isinstance(data, list) and len(data) > 0:
+        print(data[0].get('id', ''))
+except Exception as e:
+    print('')
 ")
 
 if [ -n "$EXISTING_BRANCH_ID" ]; then

@@ -1,0 +1,3 @@
+[migration]
+timestamp = 20260401144153
+name = "adjust_branch_table"

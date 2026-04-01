@@ -66,6 +66,7 @@ describe('TaskStatusService', () => {
           status: 'PENDING',
           testType: 'CIDA',
           isLocal: true,
+          createdBy: 'system@example.com',
         },
       });
     });

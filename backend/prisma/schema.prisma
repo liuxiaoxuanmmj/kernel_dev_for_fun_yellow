@@ -98,19 +98,38 @@ model BuildTask {
 model ReviewBranch {
   id        BigInt         @id @default(autoincrement()) // 分支ID，自增主键
   name      String         @unique // 分支名称（如HIONE_MAIN, COMMERCIAL_0903等）
+  branchName String?       // Git代码仓分支名
+  repoUrl   String? @db.VarChar(300) // 克隆项目代码仓地址（SSH或HTTPS）
   type      BranchType     // 分支类型（HIONE或COMMERCIAL）
   status    BranchStatus   @default(ACTIVE) // 分支状态（活跃或 inactive）
   description String?      // 分支描述，描述分支功能
-  pmOwnerId String?        // 分支PM Owner的员工ID
   wikiUrl   String?        // 分支wiki URL地址
   createdAt DateTime       @default(now()) // 创建时间
   ReviewRecords ReviewRecord[] // 关联的评审记录列表
-  User       User?         @relation(fields: [pmOwnerId], references: [email], onDelete: SetNull) // 关联分支PM Owner
+  pmOwners  ReviewBranchPMOwner[] // 关联的PM Owner列表（多对多）
 
   // 索引定义
   @@index([type]) // 按分支类型索引，用于快速查询特定类型的分支
   @@index([status]) // 按分支状态索引，用于快速查询特定状态的分支
   @@index([name]) // 按分支名称，用于快速查询特定名称的分支
+}
+
+// 分支-PM Owner关联表 - 记录分支与PM的多对多关系
+model ReviewBranchPMOwner {
+  id          BigInt   @id @default(autoincrement()) // 关联记录ID，自增主键
+  branchId    BigInt   // 分支ID
+  pmOwnerId   String   // PM Owner用户邮箱
+  
+  // 关联关系
+  branch      ReviewBranch @relation(fields: [branchId], references: [id], onDelete: Cascade) // 关联分支
+  pmOwner     User         @relation(fields: [pmOwnerId], references: [email], onDelete: Cascade) // 关联PM Owner用户
+  
+  // 约束：同一分支中，同一PM只能关联一次
+  @@unique([branchId, pmOwnerId])
+  
+  // 索引定义
+  @@index([branchId]) // 按分支ID索引，用于快速查询特定分支的所有PM
+  @@index([pmOwnerId]) // 按PM邮箱索引，用于快速查询特定PM管理的所有分支
 }
 
 
@@ -315,7 +334,7 @@ model User {
   Projects          Project[]       @relation("ProjectMembers") // 关联的项目成员列表
   ownedProjects     Project[]       @relation("ProjectOwner") // 关联的项目负责人列表
   TestResult        TestResult[]    // 关联的测试结果列表
-  managedBranches   ReviewBranch[]  // 关联的分支PM Owner管理的分支列表
+  branchPMOwners    ReviewBranchPMOwner[] // 关联的分支PM Owner中间表记录
   xmTeams           XMTeam[]        // 关联的XM团队列表（作为XM）
   groupsAsPL        Group[]         @relation("GroupPL") // 作为PL的责任组
   groupsAsSE        Group[]         @relation("GroupSE") // 作为SE的责任组
