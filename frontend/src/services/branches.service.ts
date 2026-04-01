@@ -49,11 +49,25 @@ export const branchesService = {
     return response.data
   },
 
+  /**
+   * 创建分支
+   * @param data 分支创建参数
+   * @param data.name 分支俗称（如 HIONE_MAIN）
+   * @param data.type 分支类型（HIONE_DEV/HIONE_MAIN/COMMERCIAL/INTERNAL）
+   * @param data.description 分支描述（可选）
+   * @param data.branchName Git代码仓中的分支名（可选）
+   * @param data.repoUrl 代码仓克隆地址（SSH或HTTPS）（可选）
+   * @param data.pmOwnerIds PM Owner用户邮箱列表（多选）（可选）
+   * @param data.wikiUrl Wiki地址（可选）
+   * @returns 创建成功的分支对象
+   */
   async create(data: {
     name: string
     type: string
     description?: string
-    pmOwnerId?: string
+    branchName?: string
+    repoUrl?: string
+    pmOwnerIds?: string[]
     wikiUrl?: string
   }) {
     const response = await api.post<Branch>('/branches', data)

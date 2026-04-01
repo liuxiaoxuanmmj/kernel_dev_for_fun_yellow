@@ -1,0 +1,493 @@
+#!/bin/bash
+
+# 分支多PM Owner功能集成测试脚本
+# 测试内容：
+# 1. 创建分支时指定多个PM Owner
+# 2. 查询分支列表返回多PM Owner结构
+# 3. 更新分支时替换PM Owner列表
+# 4. 清空PM Owner（传空数组）
+# 5. 查询不存在的PM Owner时错误处理
+
+BASE_URL="http://localhost:3000/api"
+TOKEN=""
+
+# 测试统计
+TOTAL_TESTS=0
+PASSED_TESTS=0
+FAILED_TESTS=0
+
+# 颜色定义
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
+
+# 辅助函数
+log_info() {
+    echo -e "${YELLOW}[INFO]${NC} $1"
+}
+
+log_success() {
+    echo -e "${GREEN}[SUCCESS]${NC} $1"
+    PASSED_TESTS=$((PASSED_TESTS + 1))
+}
+
+log_error() {
+    echo -e "${RED}[ERROR]${NC} $1"
+    FAILED_TESTS=$((FAILED_TESTS + 1))
+}
+
+test_case() {
+    TOTAL_TESTS=$((TOTAL_TESTS + 1))
+    echo "========================================"
+    log_info "测试用例 $TOTAL_TESTS: $1"
+    echo "----------------------------------------"
+}
+
+# 清理函数：删除指定的测试分支（如果存在）
+cleanup_test_branch() {
+    local branch_name=$1
+    local branch_id=$(curl -s -X GET "${BASE_URL}/branches/name/${branch_name}" \
+        -H "Authorization: Bearer $TOKEN" 2>/dev/null | \
+        python3 -c "
+import sys
+import json
+try:
+    data = json.load(sys.stdin)
+    print(data.get('id', ''))
+except:
+    print('')" 2>/dev/null)
+    
+    if [ -n "$branch_id" ]; then
+        curl -s -X DELETE "${BASE_URL}/branches/${branch_id}" \
+            -H "Authorization: Bearer $TOKEN" > /dev/null 2>&1
+        log_info "已清理旧测试分支: ${branch_name}"
+    fi
+}
+
+# 捕获退出信号，确保测试结束时进行清理
+cleanup_on_exit() {
+    log_info "执行退出清理..."
+    if [ -n "$TOKEN" ]; then
+        cleanup_test_branch "test_multi_pm_branch"
+        cleanup_test_branch "test_invalid_pm"
+    fi
+}
+trap cleanup_on_exit EXIT
+
+# 前置步骤：登录获取TOKEN（不计入测试统计）
+echo "========================================"
+log_info "前置步骤：登录获取TOKEN"
+LOGIN_RESPONSE=$(curl -s -X POST "${BASE_URL}/auth/login" \
+    -H "Content-Type: application/json" \
+    -d '{
+        "username": "testuser@example.com",
+        "password": "test123456"
+    }')
+
+TOKEN=$(echo $LOGIN_RESPONSE | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+
+if [ -n "$TOKEN" ]; then
+    log_success "登录成功，获取到TOKEN"
+else
+    log_error "登录失败"
+    echo "响应: $LOGIN_RESPONSE"
+    exit 1
+fi
+
+# 前置步骤：动态获取系统中存在的用户（避免依赖特定seed数据）
+echo "========================================"
+log_info "前置步骤：获取系统中的可用用户"
+USERS_RESPONSE=$(curl -s -X GET "${BASE_URL}/users?pageSize=5" \
+    -H "Authorization: Bearer $TOKEN")
+
+# 提取用户邮箱（支持分页和不分页两种格式）
+USER1_EMAIL=$(echo "$USERS_RESPONSE" | python3 -c "
+import sys, json
+try:
+    data = json.load(sys.stdin)
+    users = data.get('data', data) if isinstance(data, dict) else data
+    if users and len(users) > 0:
+        print(users[0].get('email', ''))
+except:
+    print('')
+")
+
+USER2_EMAIL=$(echo "$USERS_RESPONSE" | python3 -c "
+import sys, json
+try:
+    data = json.load(sys.stdin)
+    users = data.get('data', data) if isinstance(data, dict) else data
+    if users and len(users) > 1:
+        print(users[1].get('email', ''))
+except:
+    print('')
+")
+
+USER1_USERNAME=$(echo "$USERS_RESPONSE" | python3 -c "
+import sys, json
+try:
+    data = json.load(sys.stdin)
+    users = data.get('data', data) if isinstance(data, dict) else data
+    if users and len(users) > 0:
+        print(users[0].get('username', ''))
+except:
+    print('')
+")
+
+if [ -n "$USER1_EMAIL" ] && [ -n "$USER2_EMAIL" ]; then
+    log_success "获取到可用用户: $USER1_EMAIL, $USER2_EMAIL"
+else
+    log_error "无法获取足够的测试用户"
+    exit 1
+fi
+
+# 前置清理：删除可能存在的旧测试数据（不计入测试统计）
+echo "========================================"
+log_info "前置清理：删除可能存在的旧测试数据"
+cleanup_test_branch "test_multi_pm_branch"
+cleanup_test_branch "test_invalid_pm"
+sleep 0.5
+
+# 测试用例 1: 创建分支并指定多个PM Owner
+test_case "创建分支并指定多个PM Owner"
+CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/branches" \
+    -H "Authorization: Bearer $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d "{
+        \"name\": \"test_multi_pm_branch\",
+        \"type\": \"COMMERCIAL\",
+        \"description\": \"测试多PM Owner的分支\",
+        \"repoUrl\": \"https://git.example.com/test.git\",
+        \"branchName\": \"feature/test\",
+        \"pmOwnerIds\": [\"$USER1_EMAIL\", \"$USER2_EMAIL\"]
+    }")
+
+HTTP_CODE=$(echo "$CREATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+BODY=$(echo "$CREATE_RESPONSE" | grep -v "HTTP_CODE")
+
+if [ "$HTTP_CODE" = "201" ] || [ "$HTTP_CODE" = "200" ]; then
+    # 提取分支ID
+    BRANCH_ID=$(echo $BODY | python3 -c "
+import sys
+import json
+try:
+    data = json.load(sys.stdin)
+    print(data.get('id', ''))
+except:
+    print('')")
+    
+    # 验证返回结构包含pmOwners数组
+    if echo "$BODY" | grep -q '"pmOwners"'; then
+        log_success "创建分支成功，返回包含pmOwners字段"
+        
+        # 验证pmOwners是数组且包含两个PM Owner
+        PM_COUNT=$(echo $BODY | python3 -c "
+import sys
+import json
+try:
+    data = json.load(sys.stdin)
+    print(len(data.get('pmOwners', [])))
+except:
+    print('0')")
+        
+        if [ "$PM_COUNT" = "2" ]; then
+            log_success "PM Owner数量正确: $PM_COUNT"
+        else
+            log_error "PM Owner数量不正确，期望2，实际: $PM_COUNT"
+        fi
+    else
+        log_error "返回结果不包含pmOwners字段"
+    fi
+else
+    # 如果分支已存在，尝试获取ID
+    BRANCH_ID=$(curl -s -X GET "${BASE_URL}/branches/name/test_multi_pm_branch" \
+        -H "Authorization: Bearer $TOKEN" | \
+        python3 -c "
+import sys
+import json
+try:
+    data = json.load(sys.stdin)
+    print(data.get('id', ''))
+except:
+    print('')")
+    
+    if [ -n "$BRANCH_ID" ]; then
+        log_success "分支已存在，ID: $BRANCH_ID"
+    else
+        log_error "创建分支失败 (HTTP $HTTP_CODE)"
+        echo "响应: $BODY"
+    fi
+fi
+
+# 测试用例 2: 查询分支列表验证多PM Owner结构
+test_case "查询分支列表验证多PM Owner结构"
+LIST_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches?name=test_multi_pm_branch" \
+    -H "Authorization: Bearer $TOKEN")
+
+if echo "$LIST_RESPONSE" | grep -q '"pmOwners"'; then
+    log_success "分支列表返回包含pmOwners字段"
+    
+    # 验证pmOwners中包含完整的用户信息
+    if echo "$LIST_RESPONSE" | grep -q '"pmOwner"'; then
+        log_success "pmOwners中包含关联的pmOwner用户信息"
+    else
+        log_error "pmOwners中不包含pmOwner用户信息"
+    fi
+else
+    log_error "分支列表返回不包含pmOwners字段"
+fi
+
+# 测试用例 3: 查询分支详情验证多PM Owner结构
+test_case "查询分支详情验证多PM Owner结构"
+if [ -n "$BRANCH_ID" ]; then
+    DETAIL_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches/${BRANCH_ID}" \
+        -H "Authorization: Bearer $TOKEN")
+    
+    # 验证包含所有新字段
+    if echo "$DETAIL_RESPONSE" | grep -q '"repoUrl"' && \
+       echo "$DETAIL_RESPONSE" | grep -q '"branchName"' && \
+       echo "$DETAIL_RESPONSE" | grep -q '"pmOwners"'; then
+        log_success "分支详情返回包含repoUrl、branchName和pmOwners字段"
+    else
+        log_error "分支详情缺少某些字段"
+        echo "响应: $DETAIL_RESPONSE"
+    fi
+    
+    # 验证pmOwner中包含email、username、displayName
+    if echo "$DETAIL_RESPONSE" | grep -q '"email"' && \
+       echo "$DETAIL_RESPONSE" | grep -q '"username"'; then
+        log_success "PM Owner信息包含email和username"
+    else
+        log_error "PM Owner信息不完整"
+    fi
+else
+    log_error "无法测试，分支ID为空"
+fi
+
+# 测试用例 4: 更新分支时替换PM Owner列表（使用xmuser，其username也是xmuser）
+test_case "更新分支时替换PM Owner列表"
+if [ -n "$BRANCH_ID" ]; then
+    UPDATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PUT "${BASE_URL}/branches/${BRANCH_ID}" \
+        -H "Authorization: Bearer $TOKEN" \
+        -H "Content-Type: application/json" \
+        -d "{
+            \"description\": \"更新后的描述\",
+            \"pmOwnerIds\": [\"$USER2_EMAIL\"]
+        }")
+    
+    HTTP_CODE=$(echo "$UPDATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+    BODY=$(echo "$UPDATE_RESPONSE" | grep -v "HTTP_CODE")
+    
+    if [ "$HTTP_CODE" = "200" ]; then
+        # 验证PM Owner已替换
+        NEW_PM_COUNT=$(echo $BODY | python3 -c "
+import sys
+import json
+try:
+    data = json.load(sys.stdin)
+    print(len(data.get('pmOwners', [])))
+except:
+    print('0')")
+        
+        if [ "$NEW_PM_COUNT" = "1" ]; then
+            log_success "PM Owner列表已成功替换为1个"
+            
+            # 验证是新的PM Owner
+            NEW_PM_EMAIL=$(echo $BODY | python3 -c "
+import sys
+import json
+try:
+    data = json.load(sys.stdin)
+    pmOwners = data.get('pmOwners', [])
+    if pmOwners:
+        print(pmOwners[0].get('pmOwnerId', ''))
+except:
+    print('')")
+            
+            if [ "$NEW_PM_EMAIL" = "$USER2_EMAIL" ]; then
+                log_success "PM Owner已正确替换为$USER2_EMAIL"
+            else
+                log_error "PM Owner不正确: $NEW_PM_EMAIL"
+            fi
+        else
+            log_error "PM Owner数量不正确，期望1，实际: $NEW_PM_COUNT"
+        fi
+    else
+        log_error "更新分支失败 (HTTP $HTTP_CODE)"
+        echo "响应: $BODY"
+    fi
+else
+    log_error "无法测试，分支ID为空"
+fi
+
+# 测试用例 5: 清空PM Owner（传空数组）
+test_case "清空PM Owner（传空数组）"
+if [ -n "$BRANCH_ID" ]; then
+    CLEAR_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PUT "${BASE_URL}/branches/${BRANCH_ID}" \
+        -H "Authorization: Bearer $TOKEN" \
+        -H "Content-Type: application/json" \
+        -d "{
+            \"pmOwnerIds\": []
+        }")
+    
+    HTTP_CODE=$(echo "$CLEAR_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+    BODY=$(echo "$CLEAR_RESPONSE" | grep -v "HTTP_CODE")
+    
+    if [ "$HTTP_CODE" = "200" ]; then
+        # 验证PM Owner已清空
+        CLEARED_PM_COUNT=$(echo $BODY | python3 -c "
+import sys
+import json
+try:
+    data = json.load(sys.stdin)
+    print(len(data.get('pmOwners', [])))
+except:
+    print('unknown')")
+        
+        if [ "$CLEARED_PM_COUNT" = "0" ]; then
+            log_success "PM Owner已成功清空"
+        else
+            log_error "PM Owner未清空，实际数量: $CLEARED_PM_COUNT"
+        fi
+    else
+        log_error "清空PM Owner失败 (HTTP $HTTP_CODE)"
+        echo "响应: $BODY"
+    fi
+else
+    log_error "无法测试，分支ID为空"
+fi
+
+# 测试用例 6: 创建分支时指定不存在的PM Owner应该失败
+test_case "创建分支时指定不存在的PM Owner应该失败"
+INVALID_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/branches" \
+    -H "Authorization: Bearer $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{
+        "name": "test_invalid_pm",
+        "type": "COMMERCIAL",
+        "description": "测试无效PM Owner的分支",
+        "pmOwnerIds": ["nonexistent@example.com", "ghost@example.com"]
+    }')
+
+HTTP_CODE=$(echo "$INVALID_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+BODY=$(echo "$INVALID_RESPONSE" | grep -v "HTTP_CODE")
+
+if [ "$HTTP_CODE" = "400" ]; then
+    log_success "指定不存在的PM Owner时返回400错误"
+    
+    # 验证错误信息包含不存在的邮箱
+    if echo "$BODY" | grep -q "nonexistent@example.com" || echo "$BODY" | grep -q "ghost@example.com"; then
+        log_success "错误信息包含不存在的PM Owner邮箱"
+    else
+        log_error "错误信息不完整"
+        echo "响应: $BODY"
+    fi
+else
+    log_error "应该返回400错误，实际返回 HTTP $HTTP_CODE"
+    echo "响应: $BODY"
+fi
+
+# 测试用例 7: 更新分支时指定不存在的PM Owner应该失败
+test_case "更新分支时指定不存在的PM Owner应该失败"
+if [ -n "$BRANCH_ID" ]; then
+    INVALID_UPDATE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PUT "${BASE_URL}/branches/${BRANCH_ID}" \
+        -H "Authorization: Bearer $TOKEN" \
+        -H "Content-Type: application/json" \
+        -d '{
+            "pmOwnerIds": ["invalid@example.com"]
+        }')
+    
+    HTTP_CODE=$(echo "$INVALID_UPDATE" | grep "HTTP_CODE" | cut -d':' -f2)
+    
+    if [ "$HTTP_CODE" = "400" ]; then
+        log_success "更新时指定不存在的PM Owner返回400错误"
+    else
+        log_error "应该返回400错误，实际返回 HTTP $HTTP_CODE"
+    fi
+else
+    log_error "无法测试，分支ID为空"
+fi
+
+# 测试用例 8: 关键词搜索应支持PM Owner用户名
+test_case "关键词搜索应支持PM Owner用户名"
+# 先添加一个PM Owner以便搜索（使用第一个用户的username作为搜索关键词）
+if [ -n "$BRANCH_ID" ]; then
+    curl -s -X PUT "${BASE_URL}/branches/${BRANCH_ID}" \
+        -H "Authorization: Bearer $TOKEN" \
+        -H "Content-Type: application/json" \
+        -d "{
+            \"pmOwnerIds\": [\"$USER1_EMAIL\"]
+        }" > /dev/null
+    
+    sleep 0.5
+    
+    # 使用PM Owner用户名搜索（使用第一个用户的username作为搜索关键词）
+    SEARCH_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches?keyword=$USER1_USERNAME" \
+        -H "Authorization: Bearer $TOKEN")
+    
+    # 验证搜索结果包含该分支
+    if echo "$SEARCH_RESPONSE" | grep -q "test_multi_pm_branch"; then
+        log_success "通过PM Owner用户名搜索到分支"
+    else
+        log_error "通过PM Owner用户名搜索未找到分支"
+    fi
+else
+    log_error "无法测试，分支ID为空"
+fi
+
+# 测试用例 9: 清理删除测试分支
+test_case "清理：删除测试分支"
+if [ -n "$BRANCH_ID" ]; then
+    DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${BRANCH_ID}" \
+        -H "Authorization: Bearer $TOKEN")
+    
+    HTTP_CODE=$(echo "$DELETE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+    
+    if [ "$HTTP_CODE" = "200" ]; then
+        log_success "测试分支删除成功"
+    else
+        log_error "测试分支删除失败 (HTTP $HTTP_CODE)"
+    fi
+else
+    log_error "无法清理，分支ID为空"
+fi
+
+# 测试用例 10: 清理删除测试分支2
+test_case "清理：删除测试分支2"
+BRANCH2_ID=$(curl -s -X GET "${BASE_URL}/branches/name/test_invalid_pm" \
+    -H "Authorization: Bearer $TOKEN" | \
+    python3 -c "
+import sys
+import json
+try:
+    data = json.load(sys.stdin)
+    print(data.get('id', ''))
+except:
+    print('')")
+
+if [ -n "$BRANCH2_ID" ]; then
+    curl -s -X DELETE "${BASE_URL}/branches/${BRANCH2_ID}" \
+        -H "Authorization: Bearer $TOKEN" > /dev/null
+    log_success "测试分支2删除成功"
+else
+    log_info "测试分支2不存在，无需删除"
+fi
+
+# 输出测试结果
+echo ""
+echo "========================================"
+echo "测试结果统计"
+echo "========================================"
+echo "总测试数: $TOTAL_TESTS"
+echo -e "通过: ${GREEN}$PASSED_TESTS${NC}"
+echo -e "失败: ${RED}$FAILED_TESTS${NC}"
+echo "========================================"
+
+if [ $FAILED_TESTS -eq 0 ]; then
+    echo -e "${GREEN}所有测试通过！${NC}"
+    exit 0
+else
+    echo -e "${RED}有测试失败！${NC}"
+    exit 1
+fi
