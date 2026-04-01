@@ -70,7 +70,7 @@ describe('MRService', () => {
                 id: BigInt(1),
                 email: 'test@example.com',
                 groupsAsMember: [
-                  { id: BigInt(1), active: true, seId: 'se@example.com', se: { email: 'se@example.com' } },
+                  { id: BigInt(1), active: true, localChiefSeId: 'localchiefse@example.com', localChiefSe: { email: 'localchiefse@example.com' } },
                 ],
               }),
             },

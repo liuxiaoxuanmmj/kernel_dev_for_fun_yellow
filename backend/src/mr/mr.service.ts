@@ -102,17 +102,17 @@ export class MRService {
   }
 
   /**
-   * 获取创建人所属责任组的SE列表
+   * 获取创建人所属责任组的属地SE列表
    * @param creatorEmail 创建人邮箱
-   * @returns SE邮箱列表（去重）
+   * @returns 属地SE邮箱列表（去重）
    */
-  private async getCreatorSEs(creatorEmail: string): Promise<string[]> {
+  private async getCreatorLocalChiefSEs(creatorEmail: string): Promise<string[]> {
     const user = await this.prisma.user.findUnique({
       where: { email: creatorEmail },
       include: {
         groupsAsMember: {
           where: { active: true },
-          include: { se: true },
+          include: { localChiefSe: true },
         },
       },
     });
@@ -123,20 +123,20 @@ export class MRService {
       );
     }
 
-    const seEmails = new Set<string>();
+    const localChiefSeEmails = new Set<string>();
     for (const group of user.groupsAsMember) {
-      if (group.seId && group.se) {
-        seEmails.add(group.seId);
+      if (group.localChiefSeId && group.localChiefSe) {
+        localChiefSeEmails.add(group.localChiefSeId);
       }
     }
 
-    if (seEmails.size === 0) {
+    if (localChiefSeEmails.size === 0) {
       throw new BadRequestException(
-        '您所属的责任组未配置SE，无法创建MR。请联系管理员为责任组配置SE',
+        '您所属的责任组未配置属地SE，无法创建MR。请联系PL为您所属的责任组配置属地SE',
       );
     }
 
-    return Array.from(seEmails);
+    return Array.from(localChiefSeEmails);
   }
 
   /**
@@ -272,8 +272,8 @@ export class MRService {
     // 获取 hione_main 分支（用于创建主干评审记录）
     const hioneMainBranch = await this.getHioneMainBranch();
 
-    // 获取创建人责任组的SE列表（用于主干评审的评审人）
-    const seEmails = await this.getCreatorSEs(data.createdBy);
+    // 获取创建人责任组的属地SE列表（用于主干评审的评审人）
+    const localChiefSeEmails = await this.getCreatorLocalChiefSEs(data.createdBy);
 
     // 【新增】检查plannedCommercialReviewDate是否有评审排班
     await this.checkReviewScheduleExists(data.plannedCommercialReviewDate);
@@ -335,7 +335,7 @@ export class MRService {
           status: 'PENDING',
           reviewTime: data.plannedMainReviewDate,
           reviewers: {
-            create: seEmails.map((email) => ({ reviewerId: email })),
+            create: localChiefSeEmails.map((email) => ({ reviewerId: email })),
           },
         },
       });
