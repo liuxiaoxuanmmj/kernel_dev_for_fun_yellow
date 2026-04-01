@@ -34,6 +34,14 @@ function App() {
   return (
     <AntConfigProvider
       getPopupContainer={() => document.body}
+      theme={{
+        // 全局配置 message 的最大堆叠顺序，确保在 Modal 之上显示
+        components: {
+          Message: {
+            zIndexPopup: 9999,
+          },
+        },
+      }}
     >
       <ConfigProvider>
         <AuthProvider>

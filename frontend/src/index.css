@@ -82,6 +82,11 @@ body {
   z-index: 99999 !important;
 }
 
+/* message 通知需要比 Modal 更高的层级 */
+.ant-message {
+  z-index: 100000 !important;
+}
+
 /* 确保弹出层使用 fixed 定位 */
 .ant-select-dropdown,
 .ant-dropdown,
