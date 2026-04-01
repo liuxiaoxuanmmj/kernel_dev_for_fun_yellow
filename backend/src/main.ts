@@ -6,6 +6,7 @@ import morgan from 'morgan';
 import express from 'express';
 import path from 'path';
 import session from 'express-session';
+import bodyParser from 'body-parser';
 
 (BigInt.prototype as any).toJSON = function () {
   return this.toString();
@@ -13,6 +14,10 @@ import session from 'express-session';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+
+  // 增加请求体大小限制,支持大批量数据导入
+  app.use(bodyParser.json({ limit: '50mb' }));
+  app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
 
   // 添加session支持（OAuth需要）
   app.use(

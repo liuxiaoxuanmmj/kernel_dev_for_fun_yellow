@@ -4,11 +4,45 @@ import { TestResultType, ModuleType, IssueType } from '../../../generated/prisma
 
 type TestSuiteType = 'SYSCALL' | 'PROCFS' | 'SYSFS' | 'LDK';
 
+// 批量处理配置
+interface BatchConfig {
+  batchSize: number;      // 每批次处理的最大记录数
+  timeout: number;        // 批量操作超时时间(毫秒)
+  maxRetries: number;     // 失败后的最大重试次数
+}
+
+// 默认批量处理配置
+const DEFAULT_BATCH_CONFIG: BatchConfig = {
+  batchSize: parseInt(process.env.BATCH_SIZE || '500', 10),
+  timeout: parseInt(process.env.BATCH_TIMEOUT || '30000', 10),
+  maxRetries: parseInt(process.env.BATCH_MAX_RETRIES || '0', 10),
+};
+
 @Injectable()
 export class CompatTestReportService {
   private readonly logger = new Logger(CompatTestReportService.name);
+  private readonly batchConfig: BatchConfig;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {
+    // 初始化批量处理配置
+    this.batchConfig = { ...DEFAULT_BATCH_CONFIG };
+    
+    // 验证配置值
+    if (this.batchConfig.batchSize <= 0 || this.batchConfig.batchSize > 1000) {
+      this.logger.warn(`Invalid batch size ${this.batchConfig.batchSize}, using default 500`);
+      this.batchConfig.batchSize = 500;
+    }
+    if (this.batchConfig.timeout <= 0 || this.batchConfig.timeout > 60000) {
+      this.logger.warn(`Invalid timeout ${this.batchConfig.timeout}, using default 30000`);
+      this.batchConfig.timeout = 30000;
+    }
+    if (this.batchConfig.maxRetries < 0 || this.batchConfig.maxRetries > 3) {
+      this.logger.warn(`Invalid max retries ${this.batchConfig.maxRetries}, using default 0`);
+      this.batchConfig.maxRetries = 0;
+    }
+    
+    this.logger.log(`Batch config initialized: ${JSON.stringify(this.batchConfig)}`);
+  }
 
   private testSuiteToString(suite: TestSuiteType): string {
     const mapping: Record<TestSuiteType, string> = {
@@ -488,25 +522,94 @@ export class CompatTestReportService {
   async importSyscallCoverage(data: any, userEmail: string) {
     const { data: items } = data;
     const importBatchId = `batch_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const startTime = Date.now();
+
+    // 数据验证
+    if (!items || !Array.isArray(items)) {
+      this.logger.error('Invalid data format: items is not an array');
+      return {
+        success: false,
+        message: 'Invalid data format: items must be an array',
+      };
+    }
+
+    if (items.length === 0) {
+      this.logger.error('No data to import');
+      return {
+        success: false,
+        message: 'No data to import',
+      };
+    }
+
+    // 验证数据项格式
+    const invalidItems = items.filter(item => 
+      !item || 
+      typeof item.syscallName !== 'string' || 
+      typeof item.parameter !== 'string' ||
+      typeof item.isCovered !== 'boolean'
+    );
+    
+    if (invalidItems.length > 0) {
+      this.logger.error(`Found ${invalidItems.length} invalid items`);
+      this.logger.debug('Sample invalid items:', invalidItems.slice(0, 3));
+      return {
+        success: false,
+        message: `Found ${invalidItems.length} invalid items. Each item must have syscallName (string), parameter (string), and isCovered (boolean)`,
+      };
+    }
 
     let totalSyscalls = 0;
     let coveredSyscalls = 0;
+    let successCount = 0;
+    let failedCount = 0;
+    const errors: any[] = [];
 
-    for (const item of items) {
-      await this.prisma.syscallCoverage.create({
-        data: {
+    // 计算批次数量
+    const totalBatches = Math.ceil(items.length / this.batchConfig.batchSize);
+    this.logger.log(`Starting syscall coverage import: ${items.length} records, ${totalBatches} batches, batch size: ${this.batchConfig.batchSize}`);
+
+    // 分批处理数据
+    for (let i = 0; i < items.length; i += this.batchConfig.batchSize) {
+      const batchNumber = Math.floor(i / this.batchConfig.batchSize) + 1;
+      const batch = items.slice(i, i + this.batchConfig.batchSize);
+      
+      try {
+        // 准备批量插入数据
+        const batchData = batch.map(item => ({
           syscallName: item.syscallName,
           parameter: item.parameter,
           parameterOption: item.parameterOption || null,
           isCovered: item.isCovered,
           importBatchId,
           importedBy: userEmail,
-        },
-      });
-      totalSyscalls++;
-      if (item.isCovered) coveredSyscalls++;
+        }));
+
+        // 使用createMany批量插入
+        const result = await this.prisma.syscallCoverage.createMany({
+          data: batchData,
+          skipDuplicates: true,
+        });
+
+        successCount += result.count;
+        totalSyscalls += batch.length;
+        coveredSyscalls += batch.filter(item => item.isCovered).length;
+
+        // 记录进度日志
+        const elapsed = Date.now() - startTime;
+        this.logger.log(`Batch ${batchNumber}/${totalBatches} completed: ${result.count} records inserted, elapsed: ${elapsed}ms`);
+      } catch (error) {
+        failedCount += batch.length;
+        const errorMsg = `Batch ${batchNumber}/${totalBatches} failed: ${error}`;
+        this.logger.error(errorMsg);
+        errors.push({
+          batch: batchNumber,
+          error: String(error),
+          count: batch.length,
+        });
+      }
     }
 
+    // 创建统计记录
     const previousStats = await this.prisma.syscallCoverageStats.findFirst({
       orderBy: { createdAt: 'desc' },
     });
@@ -527,30 +630,91 @@ export class CompatTestReportService {
       },
     });
 
-    this.logger.log(`Imported ${items.length} syscall coverage records with batch ID: ${importBatchId}`);
-    return { success: true, data: { importBatchId, count: items.length, coverageRate } };
+    const duration = Date.now() - startTime;
+    this.logger.log(`Syscall coverage import completed: ${successCount} success, ${failedCount} failed, duration: ${duration}ms`);
+
+    // 返回结果
+    if (failedCount > 0) {
+      return {
+        success: false,
+        data: {
+          importBatchId,
+          count: successCount,
+          failedCount,
+          coverageRate,
+          duration,
+          errors,
+        },
+        message: `Import partially failed: ${successCount} success, ${failedCount} failed`,
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        importBatchId,
+        count: successCount,
+        coverageRate,
+        duration,
+      },
+    };
   }
 
   async importProcSysCoverage(data: any, userEmail: string) {
     const { data: items } = data;
     const importBatchId = `batch_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const startTime = Date.now();
 
     let totalPaths = 0;
     let coveredPaths = 0;
+    let successCount = 0;
+    let failedCount = 0;
+    const errors: any[] = [];
 
-    for (const item of items) {
-      await this.prisma.procSysCoverage.create({
-        data: {
+    // 计算批次数量
+    const totalBatches = Math.ceil(items.length / this.batchConfig.batchSize);
+    this.logger.log(`Starting proc/sys coverage import: ${items.length} records, ${totalBatches} batches, batch size: ${this.batchConfig.batchSize}`);
+
+    // 分批处理数据
+    for (let i = 0; i < items.length; i += this.batchConfig.batchSize) {
+      const batchNumber = Math.floor(i / this.batchConfig.batchSize) + 1;
+      const batch = items.slice(i, i + this.batchConfig.batchSize);
+      
+      try {
+        // 准备批量插入数据
+        const batchData = batch.map(item => ({
           path: item.path,
           isCovered: item.isCovered,
           importBatchId,
           importedBy: userEmail,
-        },
-      });
-      totalPaths++;
-      if (item.isCovered) coveredPaths++;
+        }));
+
+        // 使用createMany批量插入
+        const result = await this.prisma.procSysCoverage.createMany({
+          data: batchData,
+          skipDuplicates: true,
+        });
+
+        successCount += result.count;
+        totalPaths += batch.length;
+        coveredPaths += batch.filter(item => item.isCovered).length;
+
+        // 记录进度日志
+        const elapsed = Date.now() - startTime;
+        this.logger.log(`Batch ${batchNumber}/${totalBatches} completed: ${result.count} records inserted, elapsed: ${elapsed}ms`);
+      } catch (error) {
+        failedCount += batch.length;
+        const errorMsg = `Batch ${batchNumber}/${totalBatches} failed: ${error}`;
+        this.logger.error(errorMsg);
+        errors.push({
+          batch: batchNumber,
+          error: String(error),
+          count: batch.length,
+        });
+      }
     }
 
+    // 创建统计记录
     const previousStats = await this.prisma.procSysCoverageStats.findFirst({
       orderBy: { createdAt: 'desc' },
     });
@@ -571,30 +735,91 @@ export class CompatTestReportService {
       },
     });
 
-    this.logger.log(`Imported ${items.length} proc/sys coverage records with batch ID: ${importBatchId}`);
-    return { success: true, data: { importBatchId, count: items.length, coverageRate } };
+    const duration = Date.now() - startTime;
+    this.logger.log(`Proc/sys coverage import completed: ${successCount} success, ${failedCount} failed, duration: ${duration}ms`);
+
+    // 返回结果
+    if (failedCount > 0) {
+      return {
+        success: false,
+        data: {
+          importBatchId,
+          count: successCount,
+          failedCount,
+          coverageRate,
+          duration,
+          errors,
+        },
+        message: `Import partially failed: ${successCount} success, ${failedCount} failed`,
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        importBatchId,
+        count: successCount,
+        coverageRate,
+        duration,
+      },
+    };
   }
 
   async importLdkCoverage(data: any, userEmail: string) {
     const { data: items } = data;
     const importBatchId = `batch_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const startTime = Date.now();
 
     let totalKapis = 0;
     let coveredKapis = 0;
+    let successCount = 0;
+    let failedCount = 0;
+    const errors: any[] = [];
 
-    for (const item of items) {
-      await this.prisma.ldkCoverage.create({
-        data: {
+    // 计算批次数量
+    const totalBatches = Math.ceil(items.length / this.batchConfig.batchSize);
+    this.logger.log(`Starting ldk coverage import: ${items.length} records, ${totalBatches} batches, batch size: ${this.batchConfig.batchSize}`);
+
+    // 分批处理数据
+    for (let i = 0; i < items.length; i += this.batchConfig.batchSize) {
+      const batchNumber = Math.floor(i / this.batchConfig.batchSize) + 1;
+      const batch = items.slice(i, i + this.batchConfig.batchSize);
+      
+      try {
+        // 准备批量插入数据
+        const batchData = batch.map(item => ({
           kapi: item.kapi,
           isCovered: item.isCovered,
           importBatchId,
           importedBy: userEmail,
-        },
-      });
-      totalKapis++;
-      if (item.isCovered) coveredKapis++;
+        }));
+
+        // 使用createMany批量插入
+        const result = await this.prisma.ldkCoverage.createMany({
+          data: batchData,
+          skipDuplicates: true,
+        });
+
+        successCount += result.count;
+        totalKapis += batch.length;
+        coveredKapis += batch.filter(item => item.isCovered).length;
+
+        // 记录进度日志
+        const elapsed = Date.now() - startTime;
+        this.logger.log(`Batch ${batchNumber}/${totalBatches} completed: ${result.count} records inserted, elapsed: ${elapsed}ms`);
+      } catch (error) {
+        failedCount += batch.length;
+        const errorMsg = `Batch ${batchNumber}/${totalBatches} failed: ${error}`;
+        this.logger.error(errorMsg);
+        errors.push({
+          batch: batchNumber,
+          error: String(error),
+          count: batch.length,
+        });
+      }
     }
 
+    // 创建统计记录
     const previousStats = await this.prisma.ldkCoverageStats.findFirst({
       orderBy: { createdAt: 'desc' },
     });
@@ -615,7 +840,33 @@ export class CompatTestReportService {
       },
     });
 
-    this.logger.log(`Imported ${items.length} ldk coverage records with batch ID: ${importBatchId}`);
-    return { success: true, data: { importBatchId, count: items.length, coverageRate } };
+    const duration = Date.now() - startTime;
+    this.logger.log(`Ldk coverage import completed: ${successCount} success, ${failedCount} failed, duration: ${duration}ms`);
+
+    // 返回结果
+    if (failedCount > 0) {
+      return {
+        success: false,
+        data: {
+          importBatchId,
+          count: successCount,
+          failedCount,
+          coverageRate,
+          duration,
+          errors,
+        },
+        message: `Import partially failed: ${successCount} success, ${failedCount} failed`,
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        importBatchId,
+        count: successCount,
+        coverageRate,
+        duration,
+      },
+    };
   }
 }
