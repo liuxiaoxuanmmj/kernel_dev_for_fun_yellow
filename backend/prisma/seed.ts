@@ -851,8 +851,20 @@ async function main() {
     const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
     const selectedReviewers = shuffledUsers.slice(0, reviewerCount);
 
-    const reviewRecord = await prisma.reviewRecord.create({
-      data: {
+    // 使用upsert避免重复数据
+    const reviewRecord = await prisma.reviewRecord.upsert({
+      where: {
+        mrRecordId_branchId: {
+          mrRecordId: mrRecord.id,
+          branchId: branch.id,
+        },
+      },
+      update: {
+        status: status,
+        reviewTime: status !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
+        content: `评审意见：代码质量良好，建议优化部分性能问题`,
+      },
+      create: {
         mrRecordId: mrRecord.id,
         branchId: branch.id,
         branchType: branch.type,
@@ -1562,6 +1574,144 @@ async function main() {
   statusStats.forEach((stat) => {
     console.log(`${stat.status}: ${stat._count} 条`);
   });
+
+  // 15. 生成个人任务数据
+  console.log('📝 生成个人任务数据...');
+  const personalTaskCount = 100;
+  const personalTasks: any[] = [];
+  const personalStatuses = ['RUNNING', 'COMPLETED', 'TERMINATED', 'CANCELLED'];
+  // 测试服务项状态：执行结束、执行中、等待中、执行终止、执行异常、未执行、取消执行
+  const testServiceStatuses = ['FINISHED', 'EXECUTING', 'WAITING', 'TERMINATED', 'ERROR', 'NOT_EXECUTED', 'CANCELLED'];
+
+  for (let i = 0; i < personalTaskCount; i++) {
+    const user = users[Math.floor(Math.random() * users.length)];
+    const status = personalStatuses[Math.floor(Math.random() * personalStatuses.length)];
+
+    // 生成测试服务数据，确保每个任务包含所有状态
+    const testServices: Record<string, any> = {};
+    const serviceTypes = [
+      'hm-test白盒功能',
+      '整机功能',
+      'hmbenchmark',
+      'muslbenchmark',
+      '底层白盒长稳',
+      'device_test底层数据一致性压测',
+      '整机稳定性压测',
+      '存储模块压测',
+      '内存模块压测',
+      '快照模块压测',
+      '7*24h长稳压测',
+      'XTS',
+      '应用兼容性',
+      'hm-kcts',
+      'rHongmeng',
+      'hm-fuzz',
+      'hm-syzkaller',
+      'hm-dt-fuzz',
+      'hm-trinity',
+    ];
+
+    // 为每个服务类型分配状态
+    serviceTypes.forEach((serviceType) => {
+      const serviceStatus = testServiceStatuses[Math.floor(Math.random() * testServiceStatuses.length)];
+      testServices[serviceType] = {
+        status: serviceStatus,
+        passed: Math.floor(Math.random() * 100),
+        failed: Math.floor(Math.random() * 10),
+      };
+    });
+
+    const createdAt = generateRandomDate(new Date(2024, 0, 1), new Date());
+    const completedAt = status === 'COMPLETED' ? new Date(createdAt.getTime() + Math.random() * 86400000) : null;
+
+    const personalTask = await prisma.taskStatus.upsert({
+      where: { id: i + 1 },
+      update: {},
+      create: {
+        id: i + 1,
+        taskId: `PERSONAL-${String(i + 1).padStart(5, '0')}`,
+        taskName: `个人测试任务-${i + 1}`,
+        creatorId: user.email,
+        creatorName: user.username,
+        taskSource: 'PERSONAL',
+        createdBy: user.email,
+        createdAt: createdAt,
+        currentDuration: completedAt ? Math.floor((completedAt.getTime() - createdAt.getTime()) / 1000) : null,
+        testServices: testServices,
+        status: status as any,
+        completedAt: completedAt,
+        cancelledAt: status === 'CANCELLED' ? new Date(createdAt.getTime() + Math.random() * 86400000) : null,
+        tasklogLinks: status === 'COMPLETED' ? [`https://log.example.com/personal/${i + 1}`] : [],
+        taskreportLinks: status === 'COMPLETED' ? [`https://report.example.com/personal/${i + 1}`] : [],
+      },
+    });
+    personalTasks.push(personalTask);
+  }
+  console.log(`✓ 已生成 ${personalTasks.length} 条个人任务数据`);
+
+  // 16. 生成版本任务数据
+  console.log('📝 生成版本任务数据...');
+  const versionTaskCount = 100;
+  const versionTasks: any[] = [];
+  const versionStatuses = ['SCHEDULED', 'RUNNING', 'COMPLETED', 'FAILED'];
+  const versionTypes = ['HMDEV', 'HMCC', 'TRUNKXBS', 'XBS0830', 'XBS0212', 'COMMERCIAL_6_0', 'COMMERCIAL_6_1'];
+  const testItems = ['白盒功能', '整机功能', '内核功能', '系统功能', '性能测试', '压力测试', '稳定性测试', '兼容性测试', 'hmbenchmark', 'sysbench', 'iozone', 'fio'];
+
+  for (let i = 0; i < versionTaskCount; i++) {
+    const user = users[Math.floor(Math.random() * users.length)];
+    const status = versionStatuses[Math.floor(Math.random() * versionStatuses.length)];
+    const versionType = versionTypes[Math.floor(Math.random() * versionTypes.length)];
+
+    // 生成测试结果数据
+    const testResults: Record<string, string> = {};
+    const selectedTestItems = testItems.filter(() => Math.random() > 0.2);
+
+    selectedTestItems.forEach(item => {
+      testResults[item] = status === 'COMPLETED' ? (Math.random() > 0.1 ? 'SUCCESS' : 'FAILED') : 'RUNNING';
+    });
+
+    const scheduleDate = generateRandomDate(new Date(2024, 0, 1), new Date());
+    const createdAt = scheduleDate;
+    const startedAt = status !== 'SCHEDULED' ? new Date(scheduleDate.getTime() + Math.random() * 86400000) : null;
+    const completedAt = status === 'COMPLETED' || status === 'FAILED' ? new Date(scheduleDate.getTime() + Math.random() * 86400000 * 2) : null;
+
+    const versionTask = await prisma.taskStatus.upsert({
+      where: { id: i + 101 },
+      update: {},
+      create: {
+        id: i + 101,
+        taskId: `VERSION-${scheduleDate.toISOString().split('T')[0].replace(/-/g, '')}-${String(i + 1).padStart(3, '0')}`,
+        versionAlias: `v${Math.floor(Math.random() * 10)}.${Math.floor(Math.random() * 10)}.${Math.floor(Math.random() * 10)}`,
+        versionType: versionType as any,
+        createdBy: user.email,
+        taskSource: 'VERSION',
+        scheduleDate: scheduleDate,
+        createdAt: createdAt,
+        testStrategy: {
+          testItems: selectedTestItems,
+          priority: Math.random() > 0.5 ? 'HIGH' : 'NORMAL',
+        },
+        status: status as any,
+        startedAt: startedAt,
+        completedAt: completedAt,
+        testResults: testResults,
+      },
+    });
+    versionTasks.push(versionTask);
+  }
+  console.log(`✓ 已生成 ${versionTasks.length} 条版本任务数据`);
+
+  // 最终统计信息
+  console.log('');
+  console.log('📊 最终数据统计:');
+  console.log(`  - 设备: ${totalDevices} 条`);
+  console.log(`  - 个人任务: ${personalTasks.length} 条`);
+  console.log(`  - 版本任务: ${versionTasks.length} 条`);
+  console.log('');
+  console.log('总计数据:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length +
+              problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length +
+              buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length + totalDevices + personalTasks.length + versionTasks.length, '条');
+  console.log('');
 }
 
 main()

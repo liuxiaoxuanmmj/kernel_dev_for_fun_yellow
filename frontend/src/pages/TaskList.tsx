@@ -1,392 +1,1796 @@
 import { useState, useEffect, useRef } from 'react'
-import { Table, Tag, Select, Badge, Input, message } from 'antd'
-import { ReloadOutlined, EyeOutlined, SearchOutlined, FilterOutlined, UnorderedListOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined } from '@ant-design/icons'
-import { useNavigate } from 'react-router-dom'
-import tasksService, { Task } from '../services/tasks.service'
+import { createPortal } from 'react-dom'
+import { Tabs, Table, Tag, Progress, Button, Select, DatePicker, Input, message, Checkbox, Drawer, Descriptions, Spin, Alert, Dropdown } from 'antd'
+import { ProTable, ProColumns } from '@ant-design/pro-components'
+import {
+  ReloadOutlined,
+  EyeOutlined,
+  SearchOutlined,
+  FilterOutlined,
+  UnorderedListOutlined,
+  ClockCircleOutlined,
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  LoadingOutlined,
+CalendarOutlined,
+  FileTextOutlined,
+  DownloadOutlined,
+  ArrowUpOutlined,
+  ArrowDownOutlined,
+} from '@ant-design/icons'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import personalTasksService, {
+  PersonalTask,
+  TaskStatusEnumEnum,
+  TestServiceStatus,
+  PersonalTaskStatistics,
+} from '../services/personal-tasks.service'
+import versionTasksService, {
+  VersionTask,
+  VersionTestResult,
+  VersionType,
+  VersionTaskStatistics,
+} from '../services/version-tasks.service'
 import type { ColumnsType } from 'antd/es/table'
+import dayjs from 'dayjs'
 import './TaskList.css'
+
+const { RangePicker } = DatePicker
 
 const TaskListPage = () => {
   const navigate = useNavigate()
-  
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [loading, setLoading] = useState<boolean>(false)
-  const [searchText, setSearchText] = useState<string>('')
-  const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined)
-  const [pagination, setPagination] = useState({
-    current: 1,
-    pageSize: 10,
-    total: 0
-  })
-  const [darkMode, setDarkMode] = useState(false)
-  const darkModeRef = useRef(false)
+  const [searchParams] = useSearchParams()
+  const tabFromUrl = searchParams.get('tab')
+  const [activeTab, setActiveTab] = useState(tabFromUrl || 'personal')
+  const searchIconRefs = useRef<Record<string, HTMLSpanElement | null>>({})
 
+  // 监听 URL 参数变化更新标签页
   useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
+    if (tabFromUrl) {
+      setActiveTab(tabFromUrl)
     }
+  }, [tabFromUrl])
 
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
+  // 测试执行抽屉状态
+  const [testExecutionDrawer, setTestExecutionDrawer] = useState<{
+    visible: boolean
+    taskId: string
+    serviceName: string
+    status: TestServiceStatus
+  }>({
+    visible: false,
+    taskId: '',
+    serviceName: '',
+    status: TestServiceStatus.NOT_EXECUTED,
+  })
+
+  // 测试服务显示选项
+  const [visibleTestCategories, setVisibleTestCategories] = useState<string[]>(['功能', '性能', '稳定性', '兼容性'])
+
+  // 个人任务列宽状态
+  const [personalColumnWidths, setPersonalColumnWidths] = useState<Record<string, number>>({
+    index: 50,
+    taskId: 140,
+    taskName: 120,
+    creatorName: 80,
+    createdAt: 120,
+    currentDuration: 60,
+    testServices: 400,
+    status: 80,
+    progress: 100,
+    action: 60,
+  })
+
+  // 版本任务列宽状态
+  const [versionColumnWidths, setVersionColumnWidths] = useState<Record<string, number>>({
+    index: 60,
+    taskId: 160,
+    versionAlias: 140,
+    versionType: 110,
+    createdAt: 130,
+    scheduleDate: 110,
+    status: 90,
+    testResults: 280,
+    action: 70,
+  })
+
+  const searchBoxRef = useRef<HTMLDivElement>(null)
+  const statusFilterRef = useRef<HTMLDivElement>(null)
+  const statusFilterIconRef = useRef<HTMLSpanElement>(null)
+
+  // 搜索弹框状态
+  const [searchPopover, setSearchPopover] = useState<{
+    visible: boolean
+    field: 'taskId' | 'taskName' | 'creatorName' | ''
+    value: string
+  }>({
+    visible: false,
+    field: '',
+    value: '',
+  })
+
+  // 状态筛选弹框状态
+  const [statusFilterVisible, setStatusFilterVisible] = useState(false)
+  const [statusFilterSearch, setStatusFilterSearch] = useState('')
+  const [tempSelectedStatus, setTempSelectedStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
+
+  const statusOptions = [
+    { value: TaskStatusEnumEnum.RUNNING, label: '执行中' },
+    { value: TaskStatusEnumEnum.COMPLETED, label: '已完成' },
+    { value: TaskStatusEnumEnum.TERMINATED, label: '已终止' },
+    { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
+  ]
+
+  const filteredStatusOptions = statusOptions.filter(opt => 
+    opt.label.includes(statusFilterSearch)
+  )
+
+  // 打开状态筛选弹框
+  const openStatusFilter = () => {
+    setTempSelectedStatus(personalFilters.status)
+    setStatusFilterSearch('')
+    setStatusFilterVisible(true)
+  }
+
+  // 确认状态筛选
+  const confirmStatusFilter = () => {
+    setPersonalFilters({ ...personalFilters, status: tempSelectedStatus })
+    setStatusFilterVisible(false)
+    fetchPersonalTasks(1, personalPagination.pageSize, undefined, personalSortOrder, tempSelectedStatus)
+  }
+
+  // 重置状态筛选
+  const resetStatusFilter = () => {
+    setTempSelectedStatus(undefined)
+    setStatusFilterSearch('')
+  }
+
+  // 点击外部关闭状态筛选弹框
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (statusFilterRef.current && !statusFilterRef.current.contains(event.target as Node)) {
+        setStatusFilterVisible(false)
       }
     }
-
-    window.addEventListener('storage', handleStorageChange)
-    
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
+    if (statusFilterVisible) {
+      setTimeout(() => {
+        document.addEventListener('click', handleClickOutside)
+      }, 0)
     }
-  }, [])
+    return () => {
+      document.removeEventListener('click', handleClickOutside)
+    }
+  }, [statusFilterVisible])
 
-  const fetchTasks = async (page: number = 1, pageSize: number = 10) => {
-    setLoading(true)
+  // 执行搜索
+  const doSearch = () => {
+    const searchValue = searchPopover.value
+    setPersonalFilters(prev => ({ ...prev, search: searchValue }))
+    setSearchPopover({ visible: false, field: '', value: '' })
+    fetchPersonalTasks(1, personalPagination.pageSize, searchValue)
+  }
+
+  // 重置搜索
+  const doReset = () => {
+    setSearchPopover(prev => ({ ...prev, value: '' }))
+  }
+
+  // 关闭弹框
+  const closePopover = () => {
+    setSearchPopover({ visible: false, field: '', value: '' })
+  }
+
+  // 个人任务状态
+  const [personalTasks, setPersonalTasks] = useState<PersonalTask[]>([])
+  const [personalLoading, setPersonalLoading] = useState(false)
+  const [personalStats, setPersonalStats] = useState<PersonalTaskStatistics>({
+    total: 0,
+    running: 0,
+    completed: 0,
+    terminated: 0,
+    cancelled: 0,
+  })
+  const [personalPagination, setPersonalPagination] = useState({
+    current: 1,
+    pageSize: 10,
+    total: 0,
+  })
+  const [personalFilters, setPersonalFilters] = useState({
+    status: undefined as TaskStatusEnumEnum | undefined,
+    dateRange: undefined as any,
+    search: '',
+  })
+  const [personalSortOrder, setPersonalSortOrder] = useState<'desc' | 'asc'>('desc')
+
+  // 版本任务状态
+  const [versionTasks, setVersionTasks] = useState<VersionTask[]>([])
+  const [versionLoading, setVersionLoading] = useState(false)
+  const [versionStats, setVersionStats] = useState<VersionTaskStatistics>({
+    total: 0,
+    scheduled: 0,
+    running: 0,
+    completed: 0,
+    failed: 0,
+    cancelled: 0,
+  })
+  const [versionPagination, setVersionPagination] = useState({
+    current: 1,
+    pageSize: 10,
+    total: 0,
+  })
+  const [versionFilters, setVersionFilters] = useState({
+    versionType: undefined as VersionType | undefined,
+    status: undefined as TaskStatusEnumEnum | undefined,
+    dateRange: undefined as any,
+    search: '',
+  })
+  const [versionSortOrder, setVersionSortOrder] = useState<'desc' | 'asc'>('desc')
+
+  // 版本任务搜索弹框状态
+  const versionSearchIconRefs = useRef<Record<string, HTMLSpanElement | null>>({})
+  const versionSearchBoxRef = useRef<HTMLDivElement>(null)
+  const [versionSearchPopover, setVersionSearchPopover] = useState<{
+    visible: boolean
+    field: 'taskId' | 'versionAlias' | ''
+    value: string
+  }>({
+    visible: false,
+    field: '',
+    value: '',
+  })
+
+  // 版本任务搜索弹框点击外部关闭
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (versionSearchBoxRef.current && !versionSearchBoxRef.current.contains(event.target as Node)) {
+        setVersionSearchPopover({ visible: false, field: '', value: '' })
+      }
+    }
+    if (versionSearchPopover.visible) {
+      setTimeout(() => {
+        document.addEventListener('click', handleClickOutside)
+      }, 0)
+    }
+    return () => {
+      document.removeEventListener('click', handleClickOutside)
+    }
+  }, [versionSearchPopover.visible])
+
+  // 版本任务执行搜索
+  const doVersionSearch = () => {
+    const searchValue = versionSearchPopover.value
+    setVersionFilters(prev => ({ ...prev, search: searchValue }))
+    setVersionSearchPopover({ visible: false, field: '', value: '' })
+    fetchVersionTasks(1, versionPagination.pageSize, searchValue, versionSortOrder)
+  }
+
+  // 版本任务重置搜索
+  const doVersionSearchReset = () => {
+    setVersionSearchPopover(prev => ({ ...prev, value: '' }))
+  }
+
+  // 版本任务状态筛选弹框状态
+  const versionStatusFilterRef = useRef<HTMLDivElement>(null)
+  const versionStatusFilterIconRef = useRef<HTMLSpanElement>(null)
+  const [versionStatusFilterVisible, setVersionStatusFilterVisible] = useState(false)
+  const [versionStatusFilterSearch, setVersionStatusFilterSearch] = useState('')
+  const [tempVersionStatus, setTempVersionStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
+
+  const versionStatusOptions = [
+    { value: TaskStatusEnumEnum.SCHEDULED, label: '已计划' },
+    { value: TaskStatusEnumEnum.RUNNING, label: '执行中' },
+    { value: TaskStatusEnumEnum.COMPLETED, label: '已完成' },
+    { value: TaskStatusEnumEnum.FAILED, label: '失败' },
+    { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
+  ]
+
+  const filteredVersionStatusOptions = versionStatusOptions.filter(opt => 
+    opt.label.includes(versionStatusFilterSearch)
+  )
+
+  // 打开版本状态筛选弹框
+  const openVersionStatusFilter = () => {
+    setTempVersionStatus(versionFilters.status)
+    setVersionStatusFilterSearch('')
+    setVersionStatusFilterVisible(true)
+  }
+
+  // 确认版本状态筛选
+  const confirmVersionStatusFilter = () => {
+    setVersionFilters({ ...versionFilters, status: tempVersionStatus })
+    setVersionStatusFilterVisible(false)
+    fetchVersionTasks(1, versionPagination.pageSize, undefined, versionSortOrder, undefined, tempVersionStatus)
+  }
+
+  // 重置版本状态筛选
+  const resetVersionStatusFilter = () => {
+    setTempVersionStatus(undefined)
+    setVersionStatusFilterSearch('')
+  }
+
+  // 版本任务类型筛选弹框状态
+  const versionTypeFilterRef = useRef<HTMLDivElement>(null)
+  const versionTypeFilterIconRef = useRef<HTMLSpanElement>(null)
+  const [versionTypeFilterVisible, setVersionTypeFilterVisible] = useState(false)
+  const [versionTypeFilterSearch, setVersionTypeFilterSearch] = useState('')
+  const [tempVersionType, setTempVersionType] = useState<VersionType | undefined>(undefined)
+
+  const versionTypeOptions = [
+    { value: VersionType.HMDEV, label: 'hmdev' },
+    { value: VersionType.HMCC, label: 'hmcc' },
+    { value: VersionType.TRUNKXBS, label: 'trunkxbs' },
+    { value: VersionType.XBS0830, label: '0830xbs' },
+    { value: VersionType.XBS0212, label: '0212xbs' },
+    { value: VersionType.COMMERCIAL_6_0, label: '6.0商分' },
+    { value: VersionType.COMMERCIAL_6_1, label: '6.1商分' },
+  ]
+
+  const filteredVersionTypeOptions = versionTypeOptions.filter(opt => 
+    opt.label.includes(versionTypeFilterSearch)
+  )
+
+  // 打开版本类型筛选弹框
+  const openVersionTypeFilter = () => {
+    setTempVersionType(versionFilters.versionType)
+    setVersionTypeFilterSearch('')
+    setVersionTypeFilterVisible(true)
+  }
+
+  // 确认版本类型筛选
+  const confirmVersionTypeFilter = () => {
+    setVersionFilters({ ...versionFilters, versionType: tempVersionType })
+    setVersionTypeFilterVisible(false)
+    fetchVersionTasks(1, versionPagination.pageSize, undefined, versionSortOrder, tempVersionType)
+  }
+
+  // 重置版本类型筛选
+  const resetVersionTypeFilter = () => {
+    setTempVersionType(undefined)
+    setVersionTypeFilterSearch('')
+  }
+
+  // 渲染版本任务搜索弹框
+  const renderVersionSearchPopover = (field: 'taskId' | 'versionAlias', title: string) => {
+    if (!versionSearchPopover.visible || versionSearchPopover.field !== field) return null
+    
+    const iconElement = versionSearchIconRefs.current[field]
+    if (!iconElement) return null
+    
+    const rect = iconElement.getBoundingClientRect()
+    
+    return createPortal(
+      <>
+        <div 
+          style={{ 
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 9998
+          }}
+          onClick={() => setVersionSearchPopover({ visible: false, field: '', value: '' })}
+        />
+        <div 
+          ref={versionSearchBoxRef}
+          style={{ 
+            position: 'fixed', 
+            top: rect.bottom + 4, 
+            left: rect.left, 
+            zIndex: 9999,
+            width: 280, 
+            background: '#fff', 
+            borderRadius: 8, 
+            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+            padding: 16
+          }}
+        >
+          <div style={{ marginBottom: 8, fontWeight: 600 }}>{title}</div>
+          <div style={{ marginBottom: 16 }}>
+            <Input
+              placeholder="请输入"
+              value={versionSearchPopover.value}
+              onChange={(e) => setVersionSearchPopover(prev => ({ ...prev, value: e.target.value }))}
+              onPressEnter={doVersionSearch}
+              autoFocus
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={doVersionSearchReset}>重 置</Button>
+            <Button type="primary" onClick={doVersionSearch}>搜 索</Button>
+          </div>
+        </div>
+      </>,
+      document.body
+    )
+  }
+
+  // 获取个人任务列表
+  const fetchPersonalTasks = async (page: number = 1, pageSize: number = 10, searchValue?: string, sortOrder?: 'desc' | 'asc', statusValue?: TaskStatusEnumEnum) => {
+    setPersonalLoading(true)
     try {
-      const response = await tasksService.getTasks({
-        page,
-        page_size: pageSize,
-        status: statusFilter
-      })
-      setTasks(response.tasks || [])
-      setPagination(prev => ({
-        ...prev,
+      const params: any = { page, pageSize }
+
+      const actualStatus = statusValue !== undefined ? statusValue : personalFilters.status
+      if (actualStatus) {
+        params.status = actualStatus
+      }
+
+      if (personalFilters.dateRange) {
+        params.startDate = personalFilters.dateRange[0].format('YYYY-MM-DD')
+        params.endDate = personalFilters.dateRange[1].format('YYYY-MM-DD')
+      }
+
+      const actualSearch = searchValue !== undefined ? searchValue : personalFilters.search
+      if (actualSearch) {
+        params.search = actualSearch
+      }
+
+      const actualSortOrder = sortOrder || personalSortOrder
+      params.orderBy = actualSortOrder
+
+      const response = await personalTasksService.getTasks(params)
+      setPersonalTasks(response.tasks || [])
+      setPersonalPagination({
         current: page,
         pageSize: pageSize,
-        total: response.total || 0
-      }))
+        total: response.total || 0,
+      })
     } catch (err) {
-      console.error('Error fetching tasks:', err)
-      message.error('获取任务列表失败')
+      console.error('Error fetching personal tasks:', err)
+      message.error('获取个人任务列表失败')
     } finally {
-      setLoading(false)
+      setPersonalLoading(false)
+    }
+  }
+
+  // 获取个人任务统计
+  const fetchPersonalStats = async () => {
+    try {
+      const stats = await personalTasksService.getStatistics()
+      setPersonalStats(stats)
+    } catch (err) {
+      console.error('Error fetching personal stats:', err)
+    }
+  }
+
+  // 获取版本任务列表
+  const fetchVersionTasks = async (page: number = 1, pageSize: number = 10, searchValue?: string, sortOrder?: 'desc' | 'asc', versionTypeValue?: VersionType, statusValue?: TaskStatusEnumEnum) => {
+    setVersionLoading(true)
+    try {
+      const params: any = { page, pageSize }
+
+      const actualVersionType = versionTypeValue !== undefined ? versionTypeValue : versionFilters.versionType
+      if (actualVersionType) {
+        params.versionType = actualVersionType
+      }
+
+      const actualStatus = statusValue !== undefined ? statusValue : versionFilters.status
+      if (actualStatus) {
+        params.status = actualStatus
+      }
+
+      if (versionFilters.dateRange) {
+        params.startDate = versionFilters.dateRange[0].format('YYYY-MM-DD')
+        params.endDate = versionFilters.dateRange[1].format('YYYY-MM-DD')
+      }
+
+      const actualSearch = searchValue !== undefined ? searchValue : versionFilters.search
+      if (actualSearch) {
+        params.search = actualSearch
+      }
+
+      const actualSortOrder = sortOrder || versionSortOrder
+      params.orderBy = actualSortOrder
+
+      const response = await versionTasksService.getTasks(params)
+      setVersionTasks(response.tasks || [])
+      setVersionPagination({
+        current: page,
+        pageSize: pageSize,
+        total: response.total || 0,
+      })
+    } catch (err) {
+      console.error('Error fetching version tasks:', err)
+      message.error('获取版本任务列表失败')
+    } finally {
+      setVersionLoading(false)
+    }
+  }
+
+  // 获取版本任务统计
+  const fetchVersionStats = async () => {
+    try {
+      const stats = await versionTasksService.getStatistics()
+      setVersionStats(stats)
+    } catch (err) {
+      console.error('Error fetching version stats:', err)
     }
   }
 
   useEffect(() => {
-    fetchTasks()
-  }, [statusFilter])
+    if (activeTab === 'personal') {
+      fetchPersonalTasks()
+      fetchPersonalStats()
+    } else {
+      fetchVersionTasks()
+      fetchVersionStats()
+    }
+  }, [activeTab])
 
-  const getStatusColor = (status: string) => {
+  // 个人任务状态颜色
+  const getPersonalStatusColor = (status: TaskStatusEnumEnum) => {
     switch (status) {
-      case 'COMPLETED':
+      case TaskStatusEnumEnum.COMPLETED:
         return 'success'
-      case 'RUNNING':
+      case TaskStatusEnumEnum.RUNNING:
         return 'processing'
-      case 'FAILED':
-      case 'ERROR':
+      case TaskStatusEnumEnum.TERMINATED:
         return 'error'
-      case 'PENDING':
-      case 'CREATED':
-      case 'QUEUED':
-        return 'warning'
+      case TaskStatusEnumEnum.CANCELLED:
+        return 'default'
       default:
         return 'default'
     }
   }
 
-  const getStatusText = (status: string) => {
+  const getPersonalStatusText = (status: TaskStatusEnumEnum) => {
     switch (status) {
-      case 'COMPLETED':
+      case TaskStatusEnumEnum.COMPLETED:
         return '已完成'
-      case 'RUNNING':
-        return '运行中'
-      case 'FAILED':
-      case 'ERROR':
-        return '失败'
-      case 'PENDING':
-      case 'CREATED':
-      case 'QUEUED':
-        return '待执行'
-      case 'CANCELLED':
+      case TaskStatusEnumEnum.RUNNING:
+        return '执行中'
+      case TaskStatusEnumEnum.TERMINATED:
+        return '已终止'
+      case TaskStatusEnumEnum.CANCELLED:
         return '已取消'
-      case 'PAUSED':
-        return '已暂停'
       default:
         return status
     }
   }
 
-  const getTestTypeText = (testType: string) => {
-    const testTypeMap: Record<string, string> = {
-      'CIDA': '底层功能测试',
-      'hulk': '数据一致性压测',
-      'long-run': '底层长稳压测',
-      'micro-perf': '微观性能测试',
-      'system-func': '整机功能测试',
-      'system-stability': '整机稳定性压测',
-      'system-perf': '整机性能测试',
-      'compatibility': '兼容性测试',
-      'fuzzing': '模糊测试',
-      'module-specific': '模块专项测试'
+  // 测试服务项状态颜色
+  const getTestServiceColor = (status: TestServiceStatus): string => {
+    switch (status) {
+      case TestServiceStatus.NOT_EXECUTED:
+        return '#8c8c8c' // 灰色 - 未执行
+      case TestServiceStatus.WAITING:
+        return '#faad14' // 黄色 - 等待中
+      case TestServiceStatus.EXECUTING:
+        return '#1890ff' // 蓝色 - 执行中
+      case TestServiceStatus.FINISHED:
+        return '#1890ff' // 浅蓝色 - 执行结束
+      case TestServiceStatus.TERMINATED:
+        return '#ff7a45' // 橙色 - 执行终止
+      case TestServiceStatus.ERROR:
+        return '#f5222d' // 红色 - 执行异常
+      default:
+        return '#8c8c8c'
     }
-    return testTypeMap[testType] || testType || '-'
   }
 
-  const formatTime = (time: string) => {
-    if (!time) return '-'
-    return new Date(time).toLocaleString('zh-CN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit'
+  // 版本任务状态颜色
+  const getVersionStatusColor = (status: TaskStatusEnumEnum) => {
+    switch (status) {
+      case TaskStatusEnumEnum.COMPLETED:
+        return 'success'
+      case TaskStatusEnumEnum.RUNNING:
+        return 'processing'
+      case TaskStatusEnumEnum.FAILED:
+        return 'error'
+      case TaskStatusEnumEnum.SCHEDULED:
+        return 'warning'
+      case TaskStatusEnumEnum.CANCELLED:
+        return 'default'
+      default:
+        return 'default'
+    }
+  }
+
+  const getVersionStatusText = (status: TaskStatusEnumEnum) => {
+    switch (status) {
+      case TaskStatusEnumEnum.COMPLETED:
+        return '已完成'
+      case TaskStatusEnumEnum.RUNNING:
+        return '执行中'
+      case TaskStatusEnumEnum.FAILED:
+        return '失败'
+      case TaskStatusEnumEnum.SCHEDULED:
+        return '已调度'
+      case TaskStatusEnumEnum.CANCELLED:
+        return '已取消'
+      default:
+        return status
+    }
+  }
+
+  // 版本测试结果颜色
+  const getVersionTestResultColor = (result: VersionTestResult): string => {
+    switch (result) {
+      case VersionTestResult.SUCCESS:
+        return '#52c41a' // 绿色
+      case VersionTestResult.FAILED:
+        return '#f5222d' // 红色
+      case VersionTestResult.RUNNING:
+        return '#faad14' // 黄色
+      case VersionTestResult.NOT_EXECUTED:
+        return '#d9d9d9' // 灰色
+      default:
+        return '#d9d9d9'
+    }
+  }
+
+  // 版本类型颜色和文本
+  const getVersionTypeColor = (type: VersionType) => {
+    switch (type) {
+      case VersionType.HMDEV:
+        return 'blue'
+      case VersionType.HMCC:
+        return 'purple'
+      case VersionType.TRUNKXBS:
+        return 'green'
+      case VersionType.XBS0830:
+        return 'orange'
+      case VersionType.XBS0212:
+        return 'cyan'
+      case VersionType.COMMERCIAL_6_0:
+        return 'red'
+      case VersionType.COMMERCIAL_6_1:
+        return 'magenta'
+      default:
+        return 'default'
+    }
+  }
+
+  const getVersionTypeText = (type: VersionType) => {
+    switch (type) {
+      case VersionType.HMDEV:
+        return 'HMDev'
+      case VersionType.HMCC:
+        return 'HMCC'
+      case VersionType.TRUNKXBS:
+        return 'TrunkXBS'
+      case VersionType.XBS0830:
+        return '0830XBS'
+      case VersionType.XBS0212:
+        return '0212XBS'
+      case VersionType.COMMERCIAL_6_0:
+        return '6.0商分'
+      case VersionType.COMMERCIAL_6_1:
+        return '6.1商分'
+      default:
+        return type
+    }
+  }
+
+  // 计算测试项完成进度
+  const calculateProgress = (testServices: Record<string, TestServiceStatus[]>): number => {
+    let total = 0
+    let completed = 0
+
+    Object.values(testServices).forEach((services) => {
+      // services可能是一个对象（包含status、passed、failed）或者一个数组
+      const serviceObj = services as any
+      if (Array.isArray(serviceObj)) {
+        serviceObj.forEach((status) => {
+          total++
+          if (status === TestServiceStatus.FINISHED) {
+            completed++
+          }
+        })
+      } else if (serviceObj.status) {
+        total++
+        if (serviceObj.status === TestServiceStatus.FINISHED) {
+          completed++
+        }
+      }
     })
+
+    return total > 0 ? Math.round((completed / total) * 100) : 0
   }
 
-  const columns: ColumnsType<Task> = [
+  // 计算测试项数量
+  const calculateTestCount = (testServices: Record<string, TestServiceStatus[]>): [number, number] => {
+    let total = 0
+    let completed = 0
+
+    Object.values(testServices).forEach((services) => {
+      // services可能是一个对象（包含status、passed、failed）或者一个数组
+      const serviceObj = services as any
+      if (Array.isArray(serviceObj)) {
+        serviceObj.forEach((status) => {
+          total++
+          if (status === TestServiceStatus.FINISHED) {
+            completed++
+          }
+        })
+      } else if (serviceObj.status) {
+        total++
+        if (serviceObj.status === TestServiceStatus.FINISHED) {
+          completed++
+        }
+      }
+    })
+
+    return [completed, total]
+  }
+
+  // 格式化时长
+  const formatDuration = (duration?: bigint): string => {
+    if (!duration) return '-'
+    const seconds = Number(duration)
+    const hours = Math.floor(seconds / 3600)
+    const minutes = Math.floor((seconds % 3600) / 60)
+    const secs = seconds % 60
+
+    if (hours > 0) {
+      return `${hours}h${minutes}m`
+    } else if (minutes > 0) {
+      return `${minutes}m${secs}s`
+    } else {
+      return `${secs}s`
+    }
+  }
+
+  // 格式化时间
+  const formatTime = (time: string): string => {
+    if (!time) return '-'
+    return dayjs(time).format('YYYY-MM-DD HH:mm')
+  }
+
+  // 渲染搜索弹框
+  const renderSearchPopover = (field: 'taskId' | 'taskName' | 'creatorName', title: string) => {
+    if (!searchPopover.visible || searchPopover.field !== field) return null
+    
+    const iconElement = searchIconRefs.current[field]
+    if (!iconElement) return null
+    
+    const rect = iconElement.getBoundingClientRect()
+    
+    return createPortal(
+      <>
+        <div 
+          style={{ 
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 9998
+          }}
+          onClick={closePopover}
+        />
+        <div 
+          ref={searchBoxRef}
+          style={{ 
+            position: 'fixed', 
+            top: rect.bottom + 4, 
+            left: rect.left, 
+            zIndex: 9999,
+            width: 280, 
+            background: '#fff', 
+            borderRadius: 8, 
+            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+            padding: 16
+          }}
+        >
+          <div style={{ marginBottom: 8, fontWeight: 600 }}>{title}</div>
+          <div style={{ marginBottom: 16 }}>
+            <Input
+              placeholder="请输入"
+              value={searchPopover.value}
+              onChange={(e) => setSearchPopover(prev => ({ ...prev, value: e.target.value }))}
+              onPressEnter={doSearch}
+              autoFocus
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={doReset}>重 置</Button>
+            <Button type="primary" onClick={doSearch}>搜 索</Button>
+          </div>
+        </div>
+      </>,
+      document.body
+    )
+  }
+
+  // 个人任务列定义
+  const personalColumns: ProColumns<PersonalTask>[] = [
     {
-      title: '任务ID',
-      dataIndex: 'task_id',
-      key: 'task_id',
-      width: 120,
-      render: (text: string) => <span className="task-id-cell">{text}</span>
+      title: '序号',
+      key: 'index',
+      width: personalColumnWidths.index,
+      fixed: 'left',
+      align: 'center',
+      render: (_: any, __: any, index: number) => (
+        <span style={{ fontWeight: 600, color: '#6b7280', fontSize: '13px' }}>
+          {(personalPagination.current - 1) * personalPagination.pageSize + index + 1}
+        </span>
+      ),
     },
     {
-      title: '设备ID',
-      dataIndex: 'device_id',
-      key: 'device_id',
-      width: 120,
-      render: (text: string) => <span className="device-id-cell">{text}</span>
+      title: (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span>任务ID</span>
+          <SearchOutlined 
+            ref={(el) => { searchIconRefs.current['taskId'] = el }}
+            style={{ cursor: 'pointer', color: '#1890ff' }} 
+            onClick={(e) => {
+              e.stopPropagation()
+              setSearchPopover({ visible: true, field: 'taskId', value: personalFilters.search })
+            }}
+          />
+          {renderSearchPopover('taskId', '搜索任务ID')}
+        </div>
+      ),
+      dataIndex: 'taskId',
+      key: 'taskId',
+      width: personalColumnWidths.taskId,
+      fixed: 'left',
+      render: (text: string) => <span className="task-id-cell">{text}</span>,
     },
     {
-      title: '测试类型',
-      dataIndex: 'test_type',
-      key: 'test_type',
-      width: 140,
-      render: (testType: string) => (
-        <Tag className="test-type-tag" color="blue">{getTestTypeText(testType)}</Tag>
-      )
+      title: (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span>任务名称</span>
+          <SearchOutlined 
+            ref={(el) => { searchIconRefs.current['taskName'] = el }}
+            style={{ cursor: 'pointer', color: '#1890ff' }} 
+            onClick={(e) => {
+              e.stopPropagation()
+              setSearchPopover({ visible: true, field: 'taskName', value: personalFilters.search })
+            }}
+          />
+          {renderSearchPopover('taskName', '搜索任务名称')}
+        </div>
+      ),
+      dataIndex: 'taskName',
+      key: 'taskName',
+      width: personalColumnWidths.taskName,
+      ellipsis: true,
+      render: (text: string) => (
+        <span style={{ fontWeight: 600, color: '#1f2937', fontSize: '13px' }}>{text}</span>
+      ),
     },
     {
-      title: '用例数',
-      dataIndex: 'test_cases',
-      key: 'test_cases_count',
-      width: 80,
-      render: (testCases: string[]) => (
-        <span className="case-count-badge">{testCases?.length || 0}</span>
-      )
+      title: (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span>创建人</span>
+          <SearchOutlined 
+            ref={(el) => { searchIconRefs.current['creatorName'] = el }}
+            style={{ cursor: 'pointer', color: '#1890ff' }} 
+            onClick={(e) => {
+              e.stopPropagation()
+              setSearchPopover({ visible: true, field: 'creatorName', value: personalFilters.search })
+            }}
+          />
+          {renderSearchPopover('creatorName', '搜索创建人')}
+        </div>
+      ),
+      dataIndex: 'creatorName',
+      key: 'creatorName',
+      width: personalColumnWidths.creatorName,
+      render: (text: string) => (
+        <span style={{ fontWeight: 600, color: '#1f2937', fontSize: '13px' }}>{text || '-'}</span>
+      ),
     },
     {
-      title: '状态',
+      title: (
+        <div 
+          style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
+          onClick={() => {
+            const newOrder = personalSortOrder === 'desc' ? 'asc' : 'desc'
+            setPersonalSortOrder(newOrder)
+            fetchPersonalTasks(1, personalPagination.pageSize, undefined, newOrder)
+          }}
+        >
+          <span>创建时间</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 0, marginLeft: 2 }}>
+            <svg viewBox="0 0 1024 1024" width="10" height="10" fill={personalSortOrder === 'asc' ? '#1890ff' : '#bfbfbf'}>
+              <path d="M858.9 689L530.5 308.2c-9.4-10.9-27.5-10.9-37 0L165.1 689c-12.2 14.2-1.2 35 18.5 35h656.8c19.7 0 30.7-20.8 18.5-35z" />
+            </svg>
+            <svg viewBox="0 0 1024 1024" width="10" height="10" fill={personalSortOrder === 'desc' ? '#1890ff' : '#bfbfbf'} style={{ marginTop: -2 }}>
+              <path d="M165.1 335l328.4 380.8c9.4 10.9 27.5 10.9 37 0L858.9 335c12.2-14.2 1.2-35-18.5-35H183.6c-19.7 0-30.7 20.8-18.5 35z" />
+            </svg>
+          </div>
+        </div>
+      ),
+      dataIndex: 'createdAt',
+      key: 'createdAt',
+      width: personalColumnWidths.createdAt,
+      render: (time: string) => (
+        <span className="time-cell" style={{ fontSize: '13px' }}>
+          {dayjs(time).format('YYYY-MM-DD HH:mm')}
+        </span>
+      ),
+    },
+    {
+      title: '时长',
+      dataIndex: 'currentDuration',
+      key: 'currentDuration',
+      width: personalColumnWidths.currentDuration,
+      render: (duration: bigint) => (
+        <span className="case-count-badge" style={{ fontSize: '12px' }}>{formatDuration(duration)}</span>
+      ),
+    },
+    {
+      title: '各测试项执行状态',
+      dataIndex: 'testServices',
+      key: 'testServices',
+      width: personalColumnWidths.testServices,
+      render: (_: any, record: PersonalTask) => (
+        <div className="test-results-container">
+          {Object.entries(record.testServices).map(([serviceName, statuses]) => {
+            const serviceObj = statuses as any
+            const status = Array.isArray(serviceObj) ? serviceObj[0] : serviceObj.status
+            return (
+              <div
+                key={serviceName}
+                className="test-result-item"
+                style={{
+                  backgroundColor: getTestServiceColor(status),
+                  cursor: 'pointer',
+                }}
+                title={`${serviceName}: ${status}`}
+                onClick={() => {
+                  if (status === TestServiceStatus.FINISHED) {
+                    navigate(`/test-detail/${record.taskId}/${serviceName}`)
+                  } else {
+                    setTestExecutionDrawer({
+                      visible: true,
+                      taskId: record.taskId,
+                      serviceName,
+                      status,
+                    })
+                  }
+                }}
+              >
+                {serviceName}
+              </div>
+            )
+          })}
+        </div>
+      ),
+    },
+    {
+      title: (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative' }}>
+          <span>任务状态</span>
+          <FilterOutlined 
+            ref={statusFilterIconRef}
+            style={{ cursor: 'pointer', color: personalFilters.status ? '#1890ff' : '#666' }}
+            onClick={(e) => {
+              e.stopPropagation()
+              openStatusFilter()
+            }}
+          />
+          {statusFilterVisible && (() => {
+            const iconRect = statusFilterIconRef.current?.getBoundingClientRect()
+            const top = iconRect ? iconRect.bottom + 4 : 100
+            const left = iconRect ? iconRect.left : 400
+            return createPortal(
+              <>
+                <div 
+                  style={{ 
+                    position: 'fixed',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    zIndex: 9998
+                  }}
+                  onClick={() => setStatusFilterVisible(false)}
+                />
+                <div 
+                  ref={statusFilterRef}
+                  style={{ 
+                    position: 'fixed',
+                    top: top,
+                    left: left,
+                    zIndex: 9999,
+                    width: 220,
+                    background: '#fff',
+                    borderRadius: 8,
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+                    padding: 12
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div style={{ marginBottom: 8 }}>
+                    <Input
+                      placeholder="搜索状态"
+                      prefix={<SearchOutlined style={{ color: '#999' }} />}
+                      value={statusFilterSearch}
+                      onChange={(e) => setStatusFilterSearch(e.target.value)}
+                      allowClear
+                      size="small"
+                    />
+                  </div>
+                  <div style={{ marginBottom: 12, maxHeight: 200, overflowY: 'auto' }}>
+                    {filteredStatusOptions.map(opt => (
+                      <div 
+                        key={opt.value}
+                        style={{ 
+                          display: 'flex', 
+                          alignItems: 'center', 
+                          padding: '6px 8px',
+                          cursor: 'pointer',
+                          borderRadius: 4,
+                          background: tempSelectedStatus === opt.value ? '#e6f7ff' : 'transparent'
+                        }}
+                        onClick={() => {
+                          setTempSelectedStatus(tempSelectedStatus === opt.value ? undefined : opt.value)
+                        }}
+                      >
+                        <div style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: '50%',
+                          border: `2px solid ${tempSelectedStatus === opt.value ? '#1890ff' : '#d9d9d9'}`,
+                          background: tempSelectedStatus === opt.value ? '#1890ff' : 'transparent',
+                          marginRight: 8,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}>
+                          {tempSelectedStatus === opt.value && (
+                            <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#fff' }} />
+                          )}
+                        </div>
+                        <span>{opt.label}</span>
+                      </div>
+                    ))}
+                    {filteredStatusOptions.length === 0 && (
+                      <div style={{ padding: '8px 0', color: '#999', textAlign: 'center' }}>无匹配结果</div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
+                    <Button size="small" onClick={() => {
+                      resetStatusFilter()
+                      setPersonalFilters({ ...personalFilters, status: undefined })
+                      setStatusFilterVisible(false)
+                      fetchPersonalTasks(1, personalPagination.pageSize, undefined, personalSortOrder, undefined)
+                    }}>重 置</Button>
+                    <Button size="small" type="primary" onClick={confirmStatusFilter}>确 认</Button>
+                  </div>
+                </div>
+              </>,
+              document.body
+            )
+          })()}
+        </div>
+      ),
       dataIndex: 'status',
       key: 'status',
-      width: 90,
-      render: (status: string) => (
-        <Tag className="status-tag" color={getStatusColor(status)}>
-          {getStatusText(status)}
+      width: personalColumnWidths.status,
+      render: (status: TaskStatusEnumEnum, record: PersonalTask) => (
+        <Tag
+          className="status-tag"
+          color={getPersonalStatusColor(status)}
+          style={{ cursor: 'pointer' }}
+          onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+        >
+          {getPersonalStatusText(status)}
         </Tag>
-      )
+      ),
     },
     {
-      title: '创建时间',
-      dataIndex: 'created_at',
-      key: 'created_at',
-      width: 130,
-      render: (time: string) => <span className="time-cell">{formatTime(time)}</span>
-    },
-    {
-      title: '开始时间',
-      dataIndex: 'started_at',
-      key: 'started_at',
-      width: 130,
-      render: (time: string) => <span className="time-cell">{formatTime(time)}</span>
-    },
-    {
-      title: '完成时间',
-      dataIndex: 'completed_at',
-      key: 'completed_at',
-      width: 130,
-      render: (time: string) => <span className="time-cell">{formatTime(time)}</span>
+      title: '进度',
+      dataIndex: 'testServices',
+      key: 'progress',
+      width: personalColumnWidths.progress,
+      render: (_: any, record: PersonalTask) => {
+        const [completed, total] = calculateTestCount(record.testServices)
+        const percentage = calculateProgress(record.testServices)
+        return (
+          <div className="progress-container">
+            <Progress
+              percent={percentage}
+              size="small"
+              status={percentage === 100 ? 'success' : 'active'}
+              strokeColor={{
+                '0%': '#108ee9',
+                '100%': '#87d068',
+              }}
+            />
+            <div className="progress-text" style={{ fontSize: '11px' }}>
+              {completed}/{total}
+            </div>
+          </div>
+        )
+      },
     },
     {
       title: '操作',
       key: 'action',
-      width: 90,
+      width: personalColumnWidths.action,
       fixed: 'right',
+      align: 'center',
       render: (_, record) => (
-        <button className="detail-btn" onClick={() => navigate(`/task-detail/${record.task_id}`)}>
-          <EyeOutlined />
-          <span>详情</span>
-        </button>
-      )
-    }
+        <div className="action-buttons">
+          <Button
+            type="link"
+            size="small"
+            icon={<FileTextOutlined />}
+            onClick={() => {
+              if (record.logLinks) {
+                const links = Object.entries(record.logLinks)
+                if (links.length > 0) {
+                  const [serviceName, url] = links[0]
+                  window.open(url, '_blank')
+                }
+              }
+            }}
+            disabled={!record.logLinks || Object.keys(record.logLinks).length === 0}
+            style={{ fontSize: '13px' }}
+          >
+            日志
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            icon={<DownloadOutlined />}
+            onClick={() => {
+              if (record.reportLinks) {
+                const links = Object.entries(record.reportLinks)
+                if (links.length > 0) {
+                  const [serviceName, url] = links[0]
+                  window.open(url, '_blank')
+                }
+              }
+            }}
+            disabled={!record.reportLinks || Object.keys(record.reportLinks).length === 0}
+            style={{ fontSize: '13px' }}
+          >
+            报告
+          </Button>
+        </div>
+      ),
+    },
   ]
 
-  const handleTableChange = (newPagination: any) => {
-    fetchTasks(newPagination.current, newPagination.pageSize)
-  }
-
-  const handleRefresh = () => {
-    fetchTasks(pagination.current, pagination.pageSize)
-  }
-
-  const handleSearch = () => {
-    fetchTasks(1, pagination.pageSize)
-  }
-
-  const renderSkeleton = () => (
-    <div className="skeleton-wrapper">
-      {[...Array(5)].map((_, index) => (
-        <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
-          <div className="skeleton-cell" style={{ width: '10%' }} />
-          <div className="skeleton-cell" style={{ width: '10%' }} />
-          <div className="skeleton-cell" style={{ width: '14%' }} />
-          <div className="skeleton-cell" style={{ width: '8%' }} />
-          <div className="skeleton-cell" style={{ width: '9%' }} />
-          <div className="skeleton-cell" style={{ width: '13%' }} />
-          <div className="skeleton-cell" style={{ width: '13%' }} />
-          <div className="skeleton-cell" style={{ width: '13%' }} />
-          <div className="skeleton-cell" style={{ width: '9%' }} />
-        </div>
-      ))}
-    </div>
-  )
-
-  const renderEmptyState = () => (
-    <div className="empty-state">
-      <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
-      </svg>
-      <h3 className="empty-state-title">暂无任务记录</h3>
-      <p className="empty-state-description">系统中还没有任务记录</p>
-    </div>
-  )
-
-  const filteredTasks = tasks.filter(task => 
-    searchText === '' || 
-    task.task_id.includes(searchText) || 
-    task.device_id.includes(searchText)
-  )
-
-  const taskStats = {
-    total: tasks.length,
-    running: tasks.filter(t => t.status === 'RUNNING').length,
-    completed: tasks.filter(t => t.status === 'COMPLETED').length,
-    failed: tasks.filter(t => t.status === 'FAILED' || t.status === 'ERROR').length
-  }
-
-  return (
-    <div className={`task-list-container ${darkMode ? 'dark' : 'light'}`}>
-      <div className="task-list-header">
-        <div className="task-list-header-left">
-          <svg className="task-list-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
-          </svg>
-          <h1 className="task-list-title">任务列表</h1>
-        </div>
-        <div className="task-list-header-actions">
-          <button className="refresh-btn" onClick={handleRefresh} disabled={loading}>
-            <ReloadOutlined spin={loading} />
-            <span>刷新</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="stats-row">
-        <div className="stat-card">
-          <div className="stat-icon total">
-            <UnorderedListOutlined />
-          </div>
-          <div className="stat-content">
-            <span className="stat-value">{taskStats.total}</span>
-            <span className="stat-label">总任务数</span>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon running">
-            <LoadingOutlined />
-          </div>
-          <div className="stat-content">
-            <span className="stat-value">{taskStats.running}</span>
-            <span className="stat-label">运行中</span>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon completed">
-            <CheckCircleOutlined />
-          </div>
-          <div className="stat-content">
-            <span className="stat-value">{taskStats.completed}</span>
-            <span className="stat-label">已完成</span>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon failed">
-            <CloseCircleOutlined />
-          </div>
-          <div className="stat-content">
-            <span className="stat-value">{taskStats.failed}</span>
-            <span className="stat-label">失败</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="filter-wrapper">
-        <div className="filter-title">
-          <FilterOutlined className="filter-icon" />
-          <span>筛选条件</span>
-        </div>
-        <div className="filter-row">
-          <div className="filter-item">
-            <Input
-              placeholder="搜索任务ID或设备ID"
-              prefix={<SearchOutlined />}
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              onPressEnter={handleSearch}
-            />
-          </div>
-          <div className="filter-item">
-            <Select
-              placeholder="选择状态"
-              value={statusFilter}
-              onChange={setStatusFilter}
-              allowClear
-              style={{ width: '100%' }}
-            >
-              <Select.Option value="PENDING">待执行</Select.Option>
-              <Select.Option value="RUNNING">运行中</Select.Option>
-              <Select.Option value="COMPLETED">已完成</Select.Option>
-              <Select.Option value="FAILED">失败</Select.Option>
-              <Select.Option value="CANCELLED">已取消</Select.Option>
-              <Select.Option value="PAUSED">已暂停</Select.Option>
-            </Select>
-          </div>
-        </div>
-      </div>
-
-      <div className="task-list-table-wrapper">
-        {loading ? (
-          renderSkeleton()
-        ) : filteredTasks.length === 0 ? (
-          renderEmptyState()
-        ) : (
-          <Table
-            className="task-list-table"
-            columns={columns}
-            dataSource={filteredTasks}
-            rowKey="task_id"
-            loading={false}
-            pagination={{
-              ...pagination,
-              showSizeChanger: true,
-              showQuickJumper: true,
-              showTotal: (total) => `共 ${total} 条记录`,
-              pageSizeOptions: ['10', '20', '50', '100'],
-              onChange: (page, pageSize) => handleTableChange({ current: page, pageSize })
+  // 版本任务列定义
+  const versionColumns: ProColumns<VersionTask>[] = [
+    {
+      title: '序号',
+      key: 'index',
+      width: versionColumnWidths.index,
+      fixed: 'left',
+      align: 'center',
+      render: (_: any, __: any, index: number) => (
+        <span style={{ fontWeight: 600, color: '#6b7280', fontSize: '13px' }}>
+          {(versionPagination.current - 1) * versionPagination.pageSize + index + 1}
+        </span>
+      ),
+    },
+    {
+      title: (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span>任务ID</span>
+          <SearchOutlined 
+            ref={(el) => { versionSearchIconRefs.current['taskId'] = el }}
+            style={{ cursor: 'pointer', color: versionFilters.search ? '#1890ff' : '#666' }} 
+            onClick={(e) => {
+              e.stopPropagation()
+              setVersionSearchPopover({ visible: true, field: 'taskId', value: versionFilters.search })
             }}
-            scroll={{ x: 1200 }}
           />
+          {renderVersionSearchPopover('taskId', '搜索任务ID')}
+        </div>
+      ),
+      dataIndex: 'taskId',
+      key: 'taskId',
+      width: versionColumnWidths.taskId,
+      fixed: 'left',
+      render: (text: string) => <span className="task-id-cell">{text}</span>,
+    },
+    {
+      title: (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span>版本名称</span>
+          <SearchOutlined 
+            ref={(el) => { versionSearchIconRefs.current['versionAlias'] = el }}
+            style={{ cursor: 'pointer', color: versionFilters.search ? '#1890ff' : '#666' }} 
+            onClick={(e) => {
+              e.stopPropagation()
+              setVersionSearchPopover({ visible: true, field: 'versionAlias', value: versionFilters.search })
+            }}
+          />
+          {renderVersionSearchPopover('versionAlias', '搜索版本名称')}
+        </div>
+      ),
+      dataIndex: 'versionAlias',
+      key: 'versionAlias',
+      width: versionColumnWidths.versionAlias,
+      ellipsis: true,
+      render: (text: string) => (
+        <span style={{ fontWeight: 600, color: '#1f2937', fontSize: '13px' }}>{text}</span>
+      ),
+    },
+    {
+      title: (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative' }}>
+          <span>版本类型</span>
+          <FilterOutlined 
+            ref={versionTypeFilterIconRef}
+            style={{ cursor: 'pointer', color: versionFilters.versionType ? '#1890ff' : '#666' }}
+            onClick={(e) => {
+              e.stopPropagation()
+              openVersionTypeFilter()
+            }}
+          />
+          {versionTypeFilterVisible && (() => {
+            const iconRect = versionTypeFilterIconRef.current?.getBoundingClientRect()
+            const top = iconRect ? iconRect.bottom + 4 : 100
+            const left = iconRect ? iconRect.left : 400
+            return createPortal(
+              <>
+                <div 
+                  style={{ 
+                    position: 'fixed',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    zIndex: 9998
+                  }}
+                  onClick={() => setVersionTypeFilterVisible(false)}
+                />
+                <div 
+                  ref={versionTypeFilterRef}
+                  style={{ 
+                    position: 'fixed',
+                    top: top,
+                    left: left,
+                    zIndex: 9999,
+                    width: 220,
+                    background: '#fff',
+                    borderRadius: 8,
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+                    padding: 12
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div style={{ marginBottom: 8 }}>
+                    <Input
+                      placeholder="搜索类型"
+                      prefix={<SearchOutlined style={{ color: '#999' }} />}
+                      value={versionTypeFilterSearch}
+                      onChange={(e) => setVersionTypeFilterSearch(e.target.value)}
+                      allowClear
+                      size="small"
+                    />
+                  </div>
+                  <div style={{ marginBottom: 12, maxHeight: 200, overflowY: 'auto' }}>
+                    {filteredVersionTypeOptions.map(opt => (
+                      <div 
+                        key={opt.value}
+                        style={{ 
+                          display: 'flex', 
+                          alignItems: 'center', 
+                          padding: '6px 8px',
+                          cursor: 'pointer',
+                          borderRadius: 4,
+                          background: tempVersionType === opt.value ? '#e6f7ff' : 'transparent'
+                        }}
+                        onClick={() => {
+                          setTempVersionType(tempVersionType === opt.value ? undefined : opt.value)
+                        }}
+                      >
+                        <div style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: '50%',
+                          border: `2px solid ${tempVersionType === opt.value ? '#1890ff' : '#d9d9d9'}`,
+                          background: tempVersionType === opt.value ? '#1890ff' : 'transparent',
+                          marginRight: 8,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}>
+                          {tempVersionType === opt.value && (
+                            <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#fff' }} />
+                          )}
+                        </div>
+                        <span>{opt.label}</span>
+                      </div>
+                    ))}
+                    {filteredVersionTypeOptions.length === 0 && (
+                      <div style={{ padding: '8px 0', color: '#999', textAlign: 'center' }}>无匹配结果</div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
+                    <Button size="small" onClick={() => {
+                      resetVersionTypeFilter()
+                      setVersionFilters({ ...versionFilters, versionType: undefined })
+                      setVersionTypeFilterVisible(false)
+                      fetchVersionTasks(1, versionPagination.pageSize, undefined, versionSortOrder, undefined)
+                    }}>重 置</Button>
+                    <Button size="small" type="primary" onClick={confirmVersionTypeFilter}>确 认</Button>
+                  </div>
+                </div>
+              </>,
+              document.body
+            )
+          })()}
+        </div>
+      ),
+      dataIndex: 'versionType',
+      key: 'versionType',
+      width: versionColumnWidths.versionType,
+      render: (type: VersionType) => (
+        <Tag className="test-type-tag" color={getVersionTypeColor(type)} style={{ fontSize: '12px' }}>
+          {getVersionTypeText(type)}
+        </Tag>
+      ),
+    },
+    {
+      title: (
+        <div 
+          style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
+          onClick={() => {
+            const newOrder = versionSortOrder === 'desc' ? 'asc' : 'desc'
+            setVersionSortOrder(newOrder)
+            fetchVersionTasks(1, versionPagination.pageSize, undefined, newOrder)
+          }}
+        >
+          <span>创建时间</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 0, marginLeft: 2 }}>
+            <svg viewBox="0 0 1024 1024" width="10" height="10" fill={versionSortOrder === 'asc' ? '#1890ff' : '#bfbfbf'}>
+              <path d="M858.9 689L530.5 308.2c-9.4-10.9-27.5-10.9-37 0L165.1 689c-12.2 14.2-1.2 35 18.5 35h656.8c19.7 0 30.7-20.8 18.5-35z" />
+            </svg>
+            <svg viewBox="0 0 1024 1024" width="10" height="10" fill={versionSortOrder === 'desc' ? '#1890ff' : '#bfbfbf'} style={{ marginTop: -2 }}>
+              <path d="M165.1 335l328.4 380.8c9.4 10.9 27.5 10.9 37 0L858.9 335c12.2-14.2 1.2-35-18.5-35H183.6c-19.7 0-30.7 20.8-18.5 35z" />
+            </svg>
+          </div>
+        </div>
+      ),
+      dataIndex: 'createdAt',
+      key: 'createdAt',
+      width: versionColumnWidths.createdAt,
+      render: (time: string) => (
+        <span className="time-cell" style={{ fontSize: '13px' }}>
+          {dayjs(time).format('YYYY-MM-DD HH:mm')}
+        </span>
+      ),
+    },
+    {
+      title: (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative' }}>
+          <span>任务状态</span>
+          <FilterOutlined 
+            ref={versionStatusFilterIconRef}
+            style={{ cursor: 'pointer', color: versionFilters.status ? '#1890ff' : '#666' }}
+            onClick={(e) => {
+              e.stopPropagation()
+              openVersionStatusFilter()
+            }}
+          />
+          {versionStatusFilterVisible && (() => {
+            const iconRect = versionStatusFilterIconRef.current?.getBoundingClientRect()
+            const top = iconRect ? iconRect.bottom + 4 : 100
+            const left = iconRect ? iconRect.left : 400
+            return createPortal(
+              <>
+                <div 
+                  style={{ 
+                    position: 'fixed',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    zIndex: 9998
+                  }}
+                  onClick={() => setVersionStatusFilterVisible(false)}
+                />
+                <div 
+                  ref={versionStatusFilterRef}
+                  style={{ 
+                    position: 'fixed',
+                    top: top,
+                    left: left,
+                    zIndex: 9999,
+                    width: 220,
+                    background: '#fff',
+                    borderRadius: 8,
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+                    padding: 12
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div style={{ marginBottom: 8 }}>
+                    <Input
+                      placeholder="搜索状态"
+                      prefix={<SearchOutlined style={{ color: '#999' }} />}
+                      value={versionStatusFilterSearch}
+                      onChange={(e) => setVersionStatusFilterSearch(e.target.value)}
+                      allowClear
+                      size="small"
+                    />
+                  </div>
+                  <div style={{ marginBottom: 12, maxHeight: 200, overflowY: 'auto' }}>
+                    {filteredVersionStatusOptions.map(opt => (
+                      <div 
+                        key={opt.value}
+                        style={{ 
+                          display: 'flex', 
+                          alignItems: 'center', 
+                          padding: '6px 8px',
+                          cursor: 'pointer',
+                          borderRadius: 4,
+                          background: tempVersionStatus === opt.value ? '#e6f7ff' : 'transparent'
+                        }}
+                        onClick={() => {
+                          setTempVersionStatus(tempVersionStatus === opt.value ? undefined : opt.value)
+                        }}
+                      >
+                        <div style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: '50%',
+                          border: `2px solid ${tempVersionStatus === opt.value ? '#1890ff' : '#d9d9d9'}`,
+                          background: tempVersionStatus === opt.value ? '#1890ff' : 'transparent',
+                          marginRight: 8,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}>
+                          {tempVersionStatus === opt.value && (
+                            <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#fff' }} />
+                          )}
+                        </div>
+                        <span>{opt.label}</span>
+                      </div>
+                    ))}
+                    {filteredVersionStatusOptions.length === 0 && (
+                      <div style={{ padding: '8px 0', color: '#999', textAlign: 'center' }}>无匹配结果</div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
+                    <Button size="small" onClick={() => {
+                      resetVersionStatusFilter()
+                      setVersionFilters({ ...versionFilters, status: undefined })
+                      setVersionStatusFilterVisible(false)
+                      fetchVersionTasks(1, versionPagination.pageSize, undefined, versionSortOrder, undefined, undefined)
+                    }}>重 置</Button>
+                    <Button size="small" type="primary" onClick={confirmVersionStatusFilter}>确 认</Button>
+                  </div>
+                </div>
+              </>,
+              document.body
+            )
+          })()}
+        </div>
+      ),
+      dataIndex: 'status',
+      key: 'status',
+      width: versionColumnWidths.status,
+      render: (status: TaskStatusEnumEnum, record: VersionTask) => (
+        <Tag
+          className="status-tag"
+          color={getVersionStatusColor(status)}
+          style={{ cursor: 'pointer' }}
+          onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+        >
+          {getVersionStatusText(status)}
+        </Tag>
+      ),
+    },
+    {
+      title: '测试项结果',
+      dataIndex: 'testResults',
+      key: 'testResults',
+      width: versionColumnWidths.testResults,
+      render: (_: any, record: VersionTask) => (
+        <div className="test-results-container">
+          {record.testResults &&
+            Object.entries(record.testResults).map(([serviceName, result]) => (
+              <div
+                key={serviceName}
+                className="test-result-item"
+                style={{
+                  backgroundColor: getVersionTestResultColor(result),
+                  cursor: 'pointer',
+                }}
+                title={`${serviceName}: ${result}`}
+                onClick={() => navigate(`/test-detail/${record.taskId}/${serviceName}`)}
+              >
+                {serviceName}
+              </div>
+            ))}
+        </div>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: versionColumnWidths.action,
+      fixed: 'right',
+      align: 'center',
+      render: (_, record) => (
+        <div className="action-buttons">
+          <Button
+            type="link"
+            size="small"
+            icon={<FileTextOutlined />}
+            onClick={() => {
+              if (record.logLinks) {
+                const links = Object.entries(record.logLinks)
+                if (links.length > 0) {
+                  const [serviceName, url] = links[0]
+                  window.open(url, '_blank')
+                }
+              }
+            }}
+            disabled={!record.logLinks || Object.keys(record.logLinks).length === 0}
+            style={{ fontSize: '13px' }}
+          >
+            日志
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            icon={<DownloadOutlined />}
+            onClick={() => {
+              if (record.reportLinks) {
+                const links = Object.entries(record.reportLinks)
+                if (links.length > 0) {
+                  const [serviceName, url] = links[0]
+                  window.open(url, '_blank')
+                }
+              }
+            }}
+            disabled={!record.reportLinks || Object.keys(record.reportLinks).length === 0}
+            style={{ fontSize: '13px' }}
+          >
+            报告
+          </Button>
+        </div>
+      ),
+    },
+  ]
+
+  // 状态指示器组件
+  const StatusIndicator = () => (
+    <div className="status-indicator-container">
+      <div className="status-indicator-wrapper">
+        {activeTab === 'personal' ? (
+          <>
+            <div className="status-indicator-item">
+              <div className="status-indicator-dot finished"></div>
+              <span className="status-indicator-label">执行结束</span>
+            </div>
+            <div className="status-indicator-item">
+              <div className="status-indicator-dot executing"></div>
+              <span className="status-indicator-label">执行中</span>
+            </div>
+            <div className="status-indicator-item">
+              <div className="status-indicator-dot waiting"></div>
+              <span className="status-indicator-label">等待中</span>
+            </div>
+            <div className="status-indicator-item">
+              <div className="status-indicator-dot terminated"></div>
+              <span className="status-indicator-label">执行终止</span>
+            </div>
+            <div className="status-indicator-item">
+              <div className="status-indicator-dot error"></div>
+              <span className="status-indicator-label">执行异常</span>
+            </div>
+            <div className="status-indicator-item">
+              <div className="status-indicator-dot not-executed"></div>
+              <span className="status-indicator-label">未执行</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="status-indicator-item">
+              <div className="status-indicator-dot success"></div>
+              <span className="status-indicator-label">成功</span>
+            </div>
+            <div className="status-indicator-item">
+              <div className="status-indicator-dot failed"></div>
+              <span className="status-indicator-label">失败</span>
+            </div>
+            <div className="status-indicator-item">
+              <div className="status-indicator-dot running"></div>
+              <span className="status-indicator-label">执行中</span>
+            </div>
+            <div className="status-indicator-item">
+              <div className="status-indicator-dot not-executed"></div>
+              <span className="status-indicator-label">未执行</span>
+            </div>
+          </>
         )}
       </div>
+    </div>
+  )
+
+  return (
+    <div className="extended-task-list-container">
+      <div className="task-list-header">
+        <div className="task-list-header-left">
+          <UnorderedListOutlined className="task-list-header-icon" />
+          <h1 className="task-list-title">任务列表</h1>
+        </div>
+        <div className="task-list-header-right">
+          <StatusIndicator />
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => {
+              if (activeTab === 'personal') {
+                fetchPersonalTasks(personalPagination.current, personalPagination.pageSize)
+              } else {
+                fetchVersionTasks(versionPagination.current, versionPagination.pageSize)
+              }
+            }}
+            loading={activeTab === 'personal' ? personalLoading : versionLoading}
+          >
+            刷新
+          </Button>
+        </div>
+        {/* 统计卡片 */}
+        <div className="stats-row">
+          <div className="stat-card">
+            <div className="stat-icon total">
+              <UnorderedListOutlined />
+            </div>
+            <div className="stat-content">
+              <span className="stat-value">{activeTab === 'personal' ? personalStats.total : versionStats.total}</span>
+              <span className="stat-label">总任务数</span>
+            </div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon running">
+              <LoadingOutlined />
+            </div>
+            <div className="stat-content">
+              <span className="stat-value">{activeTab === 'personal' ? personalStats.running : versionStats.running}</span>
+              <span className="stat-label">执行中</span>
+            </div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon completed">
+              <CheckCircleOutlined />
+            </div>
+            <div className="stat-content">
+              <span className="stat-value">{activeTab === 'personal' ? personalStats.completed : versionStats.completed}</span>
+              <span className="stat-label">已完成</span>
+            </div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon failed">
+              <CloseCircleOutlined />
+            </div>
+            <div className="stat-content">
+              <span className="stat-value">{activeTab === 'personal' ? personalStats.terminated + personalStats.cancelled : versionStats.failed + versionStats.cancelled}</span>
+              <span className="stat-label">已终止/取消</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <Tabs
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        items={[
+          {
+            key: 'personal',
+            label: '个人任务',
+            children: (
+              <>
+                {/* 个人任务表格 */}
+                <ProTable
+                  columns={personalColumns}
+                  dataSource={personalTasks}
+                  rowKey="taskId"
+                  loading={personalLoading}
+                  search={false}
+                  options={false}
+                  pagination={{
+                    ...personalPagination,
+                    showSizeChanger: true,
+                    showQuickJumper: true,
+                    showTotal: (total) => `共 ${total} 条记录`,
+                    pageSizeOptions: ['10', '20', '50', '100'],
+                    onChange: (page, pageSize) => fetchPersonalTasks(page, pageSize),
+                  }}
+                  scroll={{ x: 1200 }}
+                  headerTitle={false}
+                />
+              </>
+            ),
+          },
+          {
+            key: 'version',
+            label: '版本任务',
+            children: (
+              <>
+                {/* 版本任务表格 */}
+                <ProTable
+                  columns={versionColumns}
+                  dataSource={versionTasks}
+                  rowKey="taskId"
+                  loading={versionLoading}
+                  search={false}
+                  options={false}
+                  pagination={{
+                    ...versionPagination,
+                    showSizeChanger: true,
+                    showQuickJumper: true,
+                    showTotal: (total) => `共 ${total} 条记录`,
+                    pageSizeOptions: ['10', '20', '50', '100'],
+                    onChange: (page, pageSize) => fetchVersionTasks(page, pageSize),
+                  }}
+                  scroll={{ x: 1200 }}
+                  headerTitle={false}
+                />
+              </>
+            ),
+          },
+        ]}
+      />
+
+      {/* 测试执行抽屉 - 非完成状态 */}
+      <Drawer
+        title={
+          <span>
+            {testExecutionDrawer.serviceName} 测试执行情况
+            <span style={{ marginLeft: 8, fontSize: 14, color: '#666' }}>
+              （任务ID：{testExecutionDrawer.taskId}）
+            </span>
+          </span>
+        }
+        placement="bottom"
+        height={400}
+        open={testExecutionDrawer.visible && testExecutionDrawer.status !== TestServiceStatus.FINISHED}
+        onClose={() => setTestExecutionDrawer({ ...testExecutionDrawer, visible: false })}
+      >
+        <div style={{ display: 'flex', gap: 24 }}>
+          {/* 左侧：测试基本信息 */}
+          <div style={{ flex: 1 }}>
+            <Descriptions title={`${testExecutionDrawer.serviceName}测试基本信息`} bordered column={1}>
+              <Descriptions.Item label="子任务ID">{testExecutionDrawer.taskId}</Descriptions.Item>
+              <Descriptions.Item label="执行时长">-</Descriptions.Item>
+              <Descriptions.Item label="执行状态">
+                <Tag color={getTestServiceColor(testExecutionDrawer.status)}>
+                  {testExecutionDrawer.status}
+                </Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="执行进度">
+                <Progress percent={0} size="small" />
+              </Descriptions.Item>
+            </Descriptions>
+          </div>
+
+          {/* 右侧：执行步骤 */}
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 600, marginBottom: 12 }}>执行步骤</div>
+            <div style={{ background: '#f5f5f5', padding: 12, borderRadius: 4, fontFamily: 'monospace', fontSize: 12, minHeight: 200 }}>
+              <div>[{dayjs().format('YYYY-MM-DD HH:mm:ss')}][{testExecutionDrawer.serviceName}]初始化子任务...</div>
+            </div>
+          </div>
+        </div>
+      </Drawer>
+
+      {/* 测试执行抽屉 - 完成状态 */}
+      <Drawer
+        title={
+          <span>
+            {testExecutionDrawer.serviceName} 测试执行情况
+            <span style={{ marginLeft: 8, fontSize: 14, color: '#666' }}>
+              （任务ID：{testExecutionDrawer.taskId}）
+            </span>
+          </span>
+        }
+        placement="bottom"
+        height={600}
+        open={testExecutionDrawer.visible && testExecutionDrawer.status === TestServiceStatus.FINISHED}
+        onClose={() => setTestExecutionDrawer({ ...testExecutionDrawer, visible: false })}
+      >
+        <Spin spinning={false}>
+          <Alert message="暂无数据" type="info" />
+        </Spin>
+      </Drawer>
     </div>
   )
 }

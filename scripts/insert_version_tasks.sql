@@ -1,0 +1,8 @@
+-- 插入版本任务数据
+INSERT INTO version_tasks (task_id, version_name, version_type, schedule_date, created_at, test_strategy, status, started_at, completed_at, test_results)
+VALUES
+('VERSION-20260324-001', 'v1.0.0', 'HMDEV', NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day', '{"testItems": ["白盒功能", "整机功能", "内核功能"], "priority": "HIGH"}'::jsonb, 'COMPLETED', NOW() - INTERVAL '1 day', NOW(), '{"白盒功能": "SUCCESS", "整机功能": "SUCCESS", "内核功能": "FAILED"}'::jsonb),
+('VERSION-20260323-001', 'v1.0.1', 'HMCC', NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days', '{"testItems": ["白盒功能", "整机功能", "系统功能"], "priority": "NORMAL"}'::jsonb, 'COMPLETED', NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 day', '{"白盒功能": "SUCCESS", "整机功能": "FAILED", "系统功能": "SUCCESS"}'::jsonb),
+('VERSION-20260322-001', 'v1.0.2', 'TRUNKXBS', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days', '{"testItems": ["性能测试", "压力测试", "稳定性测试"], "priority": "HIGH"}'::jsonb, 'RUNNING', NOW() - INTERVAL '3 days', NULL, '{"性能测试": "RUNNING", "压力测试": "RUNNING", "稳定性测试": "RUNNING"}'::jsonb),
+('VERSION-20260321-001', 'v1.0.3', 'XBS0830', NOW() - INTERVAL '4 days', NOW() - INTERVAL '4 days', '{"testItems": ["白盒功能", "整机功能", "内核功能", "系统功能"], "priority": "HIGH"}'::jsonb, 'COMPLETED', NOW() - INTERVAL '4 days', NOW() - INTERVAL '3 days', '{"白盒功能": "SUCCESS", "整机功能": "SUCCESS", "内核功能": "SUCCESS", "系统功能": "SUCCESS"}'::jsonb),
+('VERSION-20260320-001', 'v1.0.4', 'COMMERCIAL_6_0', NOW() - INTERVAL '5 days', NOW() - INTERVAL '5 days', '{"testItems": ["兼容性测试", "性能测试"], "priority": "NORMAL"}'::jsonb, 'FAILED', NOW() - INTERVAL '5 days', NOW() - INTERVAL '4 days', '{"兼容性测试": "FAILED", "性能测试": "SUCCESS"}'::jsonb);

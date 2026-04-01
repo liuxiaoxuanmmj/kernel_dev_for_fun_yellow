@@ -22,6 +22,7 @@ import { ReviewScheduleModule } from './review-schedule/review-schedule.module.j
 import { DevicesModule } from './devices/devices.module.js';
 import { AIAgentModule } from './ai-agent/ai-agent.module.js';
 import { CompatTestModule } from './compat-test/compat-test.module.js';
+import { TasksModule } from './tasks/tasks.module.js';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { CompatTestModule } from './compat-test/compat-test.module.js';
     DevicesModule,
     AIAgentModule,
     CompatTestModule,
+    TasksModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -50,9 +50,10 @@ export class CompatTestReportService {
     if (!taskStatus) {
       taskStatus = await this.prisma.taskStatus.create({
         data: {
-          id: batchTaskId,
+          taskId: batchTaskId.toString(),
           testType: 'CIDA',
           status: 'COMPLETED',
+          createdBy: userEmail,
         },
       });
     }

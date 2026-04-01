@@ -12,6 +12,8 @@
     "test": "jest"
   },
   "dependencies": {
-    "@ant-design/plots": "^2.6.8"
+    "@ant-design/plots": "^2.6.8",
+    "dayjs": "^1.11.20",
+    "recharts": "^3.8.0"
   }
 }
