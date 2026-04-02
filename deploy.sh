@@ -607,6 +607,86 @@ EOF
     print_success "PostgreSQL 安装和配置完成"
 }
 
+# 安装和配置 Redis
+setup_redis() {
+    print_header "Redis 安装和配置"
+    
+    # 检查 Redis 是否已安装
+    print_step "1" "检查 Redis 是否已安装..."
+    if command -v redis-server &> /dev/null; then
+        print_success "Redis 已安装: $(redis-server --version | head -1)"
+        REDIS_INSTALLED=true
+    else
+        print_warning "Redis 未安装，开始自动安装..."
+        REDIS_INSTALLED=false
+    fi
+    
+    # 未安装则自动安装
+    if [ "$REDIS_INSTALLED" = false ]; then
+        print_step "2" "自动安装 Redis..."
+        
+        if [ -f /etc/os-release ]; then
+            . /etc/os-release
+            OS=$ID
+            
+            if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
+                sudo apt update
+                sudo apt install -y redis-server 2>&1 | tee -a "$DEPLOY_LOG"
+            else
+                print_error "不支持的操作系统: $OS"
+                exit 1
+            fi
+        else
+            print_error "无法检测操作系统"
+            exit 1
+        fi
+        
+        print_success "Redis 安装完成"
+    fi
+    
+    # 检查 Redis 服务状态
+    print_step "3" "检查 Redis 服务状态..."
+    if sudo systemctl is-active --quiet redis-server; then
+        print_success "Redis 服务已在运行"
+    else
+        print_warning "Redis 服务未运行，开始启动..."
+        sudo systemctl start redis-server 2>&1 | tee -a "$DEPLOY_LOG" || true
+        sudo systemctl enable redis-server 2>&1 | tee -a "$DEPLOY_LOG" || true
+        sleep 2
+        
+        if sudo systemctl is-active --quiet redis-server; then
+            print_success "Redis 服务已启动"
+        else
+            print_error "Redis 服务启动失败"
+            exit 1
+        fi
+    fi
+    
+    # 验证 Redis 连接
+    print_step "4" "验证 Redis 连接..."
+    if command -v redis-cli &> /dev/null; then
+        if redis-cli ping 2>&1 | grep -q "PONG"; then
+            print_success "Redis 连接正常 (PING -> PONG)"
+        else
+            print_warning "Redis 连接验证失败，但服务已启动"
+        fi
+    else
+        print_warning "未找到 redis-cli 命令"
+    fi
+    
+    # 显示 Redis 配置信息
+    print_step "5" "Redis 配置信息..."
+    if [ -f /etc/redis/redis.conf ]; then
+        REDIS_PORT=$(grep "^port " /etc/redis/redis.conf | awk '{print $2}' || echo "6379")
+        REDIS_BIND=$(grep "^bind " /etc/redis/redis.conf | awk '{print $2}' || echo "127.0.0.1")
+        log "配置文件: /etc/redis/redis.conf"
+        log "监听端口: $REDIS_PORT"
+        log "绑定地址: $REDIS_BIND"
+    fi
+    
+    print_success "Redis 安装和配置完成"
+}
+
 # 安装依赖
 install_dependencies() {
     print_header "安装依赖"
@@ -1462,6 +1542,10 @@ main() {
     else
         print_warning "跳过PostgreSQL安装配置（--skip-postgresql）"
     fi
+    
+    # 配置 Redis
+    setup_redis
+    
     install_dependencies
     init_database
     build_code
