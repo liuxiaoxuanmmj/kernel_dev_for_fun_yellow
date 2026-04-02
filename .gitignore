@@ -58,3 +58,7 @@ package-lock.json
 
 .arts/
 .codeartsdoer/
+
+results/
+test-results/
+.playwright-mcp/

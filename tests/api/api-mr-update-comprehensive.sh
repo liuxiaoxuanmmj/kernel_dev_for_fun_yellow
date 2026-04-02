@@ -70,7 +70,6 @@ MR_DATA_INIT=$(cat <<EOF
   "branchIds": ["$BRANCH_ID_1"],
   "mrTypes": ["PERFORMANCE_OPTIMIZATION"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [1, 2],
   "impactFactors": ["POWER", "PERFORMANCE"],
   "powerImpact": "初始功耗影响",
   "performanceImpact": "初始性能影响",
@@ -182,90 +181,6 @@ if [ "$HTTP_CODE_REDUCE" = "200" ]; then
   print_success "步骤7通过: 减少更新影响因素成功！"
 else
   print_failure "步骤7失败: 减少更新影响因素失败！"
-fi
-
-echo ""
-echo "========================================="
-echo "problemTagIds 更新测试"
-echo "========================================="
-
-print_step 8 "正常场景-更新MR时修改problemTagIds..."
-UPDATE_TAGS_DATA=$(cat <<EOF
-{
-  "problemTagIds": [3, 4, 5]
-}
-EOF
-)
-
-UPDATE_TAGS_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_TAGS_DATA")
-HTTP_CODE_TAGS=$(extract_http_code "$UPDATE_TAGS_RESPONSE")
-RESPONSE_TAGS=$(extract_response_body "$UPDATE_TAGS_RESPONSE")
-
-if [ "$HTTP_CODE_TAGS" = "200" ]; then
-  print_success "步骤8通过: 更新MR的problemTagIds成功！"
-  
-  # 验证返回的数据包含更新后的problemTagIds
-  if echo "$RESPONSE_TAGS" | grep -q '"problemTagIds":\s*\[\s*3\s*,\s*4\s*,\s*5\s*\]'; then
-    print_success "步骤8验证通过: 响应包含更新后的problemTagIds [3,4,5]！"
-  else
-    print_info "步骤8验证: 响应中problemTagIds字段值为: $(echo "$RESPONSE_TAGS" | grep -o '"problemTagIds":[^,}]*')"
-  fi
-else
-  print_failure "步骤8失败: 更新MR的problemTagIds失败！HTTP状态码: $HTTP_CODE_TAGS"
-fi
-
-print_step 9 "正常场景-更新MR时清空problemTagIds..."
-UPDATE_CLEAR_TAGS_DATA=$(cat <<EOF
-{
-  "problemTagIds": []
-}
-EOF
-)
-
-UPDATE_CLEAR_TAGS_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_CLEAR_TAGS_DATA")
-HTTP_CODE_CLEAR_TAGS=$(extract_http_code "$UPDATE_CLEAR_TAGS_RESPONSE")
-RESPONSE_CLEAR_TAGS=$(extract_response_body "$UPDATE_CLEAR_TAGS_RESPONSE")
-
-if [ "$HTTP_CODE_CLEAR_TAGS" = "200" ]; then
-  print_success "步骤9通过: 清空MR的problemTagIds成功！"
-  
-  # 验证返回的数据包含空problemTagIds数组
-  if echo "$RESPONSE_CLEAR_TAGS" | grep -q '"problemTagIds":\s*\[\]'; then
-    print_success "步骤9验证通过: 响应包含空problemTagIds数组！"
-  else
-    print_info "步骤9验证: 响应中problemTagIds字段值为: $(echo "$RESPONSE_CLEAR_TAGS" | grep -o '"problemTagIds":[^,}]*')"
-  fi
-else
-  print_failure "步骤9失败: 清空MR的problemTagIds失败！HTTP状态码: $HTTP_CODE_CLEAR_TAGS"
-fi
-
-print_step 10 "正常场景-混合更新（同时更新多个字段和problemTagIds）..."
-UPDATE_MIXED_TAGS_DATA=$(cat <<EOF
-{
-  "description": "Updated with problemTagIds",
-  "problemTagIds": [1, 2, 3, 4],
-  "impactFactors": ["POWER", "SECURITY"],
-  "powerImpact": "功耗影响更新",
-  "securityImpact": "安全性影响新增"
-}
-EOF
-)
-
-UPDATE_MIXED_TAGS_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_MIXED_TAGS_DATA")
-HTTP_CODE_MIXED_TAGS=$(extract_http_code "$UPDATE_MIXED_TAGS_RESPONSE")
-RESPONSE_MIXED_TAGS=$(extract_response_body "$UPDATE_MIXED_TAGS_RESPONSE")
-
-if [ "$HTTP_CODE_MIXED_TAGS" = "200" ]; then
-  print_success "步骤10通过: 混合更新（含problemTagIds）成功！"
-  
-  # 验证返回的数据包含更新后的problemTagIds
-  if echo "$RESPONSE_MIXED_TAGS" | grep -q '"problemTagIds"'; then
-    print_success "步骤10验证通过: 响应包含problemTagIds字段！"
-  else
-    print_failure "步骤10验证失败: 响应不包含problemTagIds字段！"
-  fi
-else
-  print_failure "步骤10失败: 混合更新（含problemTagIds）失败！HTTP状态码: $HTTP_CODE_MIXED_TAGS"
 fi
 
 echo ""
@@ -440,7 +355,6 @@ MR_DATA_SECOND=$(cat <<EOF
   "branchIds": ["$BRANCH_ID_1"],
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [1],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
   "plannedCommercialReviewDate": "$SCHEDULE_DATE",

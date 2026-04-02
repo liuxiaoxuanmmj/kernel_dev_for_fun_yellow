@@ -610,6 +610,26 @@ async function main() {
   }
   console.log(`✓ 已将 ${allUsers.length} 个用户分配到责任组中`);
 
+  // 2.9 构建用户到属地SE的映射，确保后续MR创建人都有属地SE
+  const userLocalChiefSEMap = new Map<string, string[]>();
+  for (const group of allGroups) {
+    const groupWithMembers = await prisma.group.findUnique({
+      where: { id: group.id },
+      include: { members: true },
+    });
+    if (groupWithMembers && group.localChiefSeId) {
+      for (const member of groupWithMembers.members) {
+        const existing = userLocalChiefSEMap.get(member.email) || [];
+        if (!existing.includes(group.localChiefSeId)) {
+          existing.push(group.localChiefSeId);
+        }
+        userLocalChiefSEMap.set(member.email, existing);
+      }
+    }
+  }
+  const eligibleCreatorUsers = allUsers.filter(u => userLocalChiefSEMap.has(u.email));
+  console.log(`✓ 已筛选出 ${eligibleCreatorUsers.length} 个有属地SE的用户作为MR创建人`);
+
   // 3. 创建项目数据 (50条)
   console.log('📝 生成项目数据...');
   const projects: Project[] = [];
@@ -813,7 +833,7 @@ async function main() {
 
   for (let i = 0; i < 2000; i++) {
     const project = projects[i % projects.length];
-    const user = users[i % users.length];
+    const user = eligibleCreatorUsers[i % eligibleCreatorUsers.length];
     const arNumbers = [`AR${String(i + 1).padStart(6, '0')}`];
     const dtsNumbers = [`DTS${String(i + 1).padStart(6, '0')}`];
 
@@ -917,10 +937,23 @@ async function main() {
     const branch = branches[Math.floor(Math.random() * branches.length)];
     const status = reviewStatuses[Math.floor(Math.random() * reviewStatuses.length)];
 
-    // 随机选择1-3个评审人
-    const reviewerCount = Math.floor(Math.random() * 3) + 1;
-    const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
-    const selectedReviewers = shuffledUsers.slice(0, reviewerCount);
+    let selectedReviewers: { email: string }[] = [];
+
+    if (branch.type === BranchType.HIONE_MAIN) {
+      // HIONE_MAIN分支的评审人为创建人所在组的属地SE
+      const localChiefSeEmails = userLocalChiefSEMap.get(mrRecord.createdBy) || [];
+      if (localChiefSeEmails.length === 0) {
+        throw new Error(
+          `MR ${mrRecord.id} 的创建人 ${mrRecord.createdBy} 没有配置属地SE，无法生成HIONE_MAIN评审记录。请检查责任组配置`,
+        );
+      }
+      selectedReviewers = localChiefSeEmails.map(email => ({ email }));
+    } else {
+      // 其他分支随机选择1-3个评审人
+      const reviewerCount = Math.floor(Math.random() * 3) + 1;
+      const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
+      selectedReviewers = shuffledUsers.slice(0, reviewerCount);
+    }
 
     // 使用upsert避免重复数据
     const reviewRecord = await prisma.reviewRecord.upsert({
