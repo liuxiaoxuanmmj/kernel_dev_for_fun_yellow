@@ -1,5 +1,5 @@
 import { IsEnum, IsOptional, IsString } from 'class-validator';
-import { AITaskStatus } from '../../../generated/prisma/index.js';
+import { AITaskStatus, AITaskReviewResult } from '../../../generated/prisma/index.js';
 
 export class UpdateAIAgentTaskDto {
   @IsOptional()
@@ -9,4 +9,8 @@ export class UpdateAIAgentTaskDto {
   @IsOptional()
   @IsString()
   result?: string;
+
+  @IsOptional()
+  @IsEnum(AITaskReviewResult)
+  reviewResult?: AITaskReviewResult;
 }

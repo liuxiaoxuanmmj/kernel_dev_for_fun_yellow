@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Card, Button, Table, Tag, Space, Row, Col, Badge, message, Modal, Descriptions, Statistic, Empty } from 'antd';
-import { PlayCircleOutlined, PauseCircleOutlined, RobotOutlined, CodeOutlined, AuditOutlined, BugOutlined, SyncOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined } from '@ant-design/icons';
+import type { ModalProps } from 'antd';
+import { RobotOutlined, CodeOutlined, AuditOutlined, BugOutlined, SyncOutlined, StopOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
-import { aiAgentService, AIAgentType, AITaskSource, AITaskStatus, AIAgentTask, AgentStatus, AIStatistics } from '../../services/ai-agent.service';
+import { aiAgentService, AIAgentType, AITaskSource, AITaskStatus, AITaskReviewResult, AIAgentTask, AgentStatus, AIStatistics } from '../../services/ai-agent.service';
 import './AITestPage.css';
 
 const AGENT_CONFIG = {
@@ -36,6 +37,11 @@ export const AITestPage: React.FC = () => {
     generateAdopted: 0,
     reviewAdopted: 0,
     fixAdopted: 0,
+    pendingTasks: 0,
+    processedTasks: 0,
+    generateRejected: 0,
+    reviewRejected: 0,
+    fixRejected: 0,
   });
   const [loading, setLoading] = useState(false);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
@@ -47,24 +53,61 @@ export const AITestPage: React.FC = () => {
 
   useEffect(() => {
     fetchData();
-    const interval = setInterval(fetchData, 30000);
+    // 修改说明：将刷新频率从30秒改为10秒，以匹配后端AgentMonitorService的监控频率
+    // 后端每10秒检查一次任务列表并更新智能体状态，前端也需要以相同频率刷新以获得实时状态
+    const interval = setInterval(fetchData, 10000);
     return () => clearInterval(interval);
   }, [pagination.current, pagination.pageSize]);
 
   const fetchData = async () => {
     try {
-      const [statusData, taskData, statsData] = await Promise.all([
+      const [statusData, taskData, allTasksData] = await Promise.all([
         aiAgentService.getAgentStatus(),
         aiAgentService.getTaskList({ page: pagination.current, limit: pagination.pageSize }),
-        aiAgentService.getStatistics(),
+        // 获取所有任务用于统计（设置一个很大的limit）
+        aiAgentService.getTaskList({ page: 1, limit: 10000 }),
       ]);
       setAgentStatuses(statusData);
       setTasks(taskData.items);
       setPagination(prev => ({ ...prev, total: taskData.total }));
-      setStatistics(statsData);
+      // 从所有任务中计算统计数据
+      calculateStatistics(allTasksData.items);
     } catch (error) {
       console.error('Failed to fetch data:', error);
     }
+  };
+
+  const calculateStatistics = (taskList: AIAgentTask[]) => {
+    // 1. 计算待处理和已处理的数量
+    const pendingTasks = taskList.filter(t => !t.reviewResult || t.reviewResult === AITaskReviewResult.PENDING).length;
+    const processedTasks = taskList.filter(t => t.reviewResult === AITaskReviewResult.ADOPTED || t.reviewResult === AITaskReviewResult.REJECTED).length;
+
+    // 2. 计算每个智能体的任务数量
+    const generateCount = taskList.filter(t => t.agentType === AIAgentType.GENERATE).length;
+    const reviewIssueCount = taskList.filter(t => t.agentType === AIAgentType.REVIEW).length;
+    const fixIssueCount = taskList.filter(t => t.agentType === AIAgentType.FIX).length;
+
+    // 3. 计算每个智能体的采纳和不采纳数量
+    const generateAdopted = taskList.filter(t => t.agentType === AIAgentType.GENERATE && t.reviewResult === AITaskReviewResult.ADOPTED).length;
+    const generateRejected = taskList.filter(t => t.agentType === AIAgentType.GENERATE && t.reviewResult === AITaskReviewResult.REJECTED).length;
+    const reviewAdopted = taskList.filter(t => t.agentType === AIAgentType.REVIEW && t.reviewResult === AITaskReviewResult.ADOPTED).length;
+    const reviewRejected = taskList.filter(t => t.agentType === AIAgentType.REVIEW && t.reviewResult === AITaskReviewResult.REJECTED).length;
+    const fixAdopted = taskList.filter(t => t.agentType === AIAgentType.FIX && t.reviewResult === AITaskReviewResult.ADOPTED).length;
+    const fixRejected = taskList.filter(t => t.agentType === AIAgentType.FIX && t.reviewResult === AITaskReviewResult.REJECTED).length;
+
+    setStatistics({
+      generateCount,
+      reviewIssueCount,
+      fixIssueCount,
+      generateAdopted,
+      reviewAdopted,
+      fixAdopted,
+      pendingTasks,
+      processedTasks,
+      generateRejected,
+      reviewRejected,
+      fixRejected,
+    });
   };
 
   const handleTableChange = (p: any) => {
@@ -124,11 +167,47 @@ export const AITestPage: React.FC = () => {
     setBatchVisible(true);
   };
 
-  const handleMarkCompleted = async () => {
+  const handleBatchDelete = async () => {
+    Modal.confirm({
+      title: '确认删除',
+      content: `确定要删除选中的 ${selectedRowKeys.length} 个任务吗？此操作不可恢复。`,
+      okText: '确定',
+      cancelText: '取消',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await Promise.all(
+            selectedRowKeys.map(id => aiAgentService.deleteTask(String(id)))
+          );
+          message.success(`成功删除 ${selectedRowKeys.length} 个任务`);
+          setSelectedRowKeys([]);
+          fetchData();
+        } catch (error: any) {
+          message.error(error.message || '删除失败');
+        }
+      },
+    });
+  };
+
+  const handleBatchReviewResult = async (result: AITaskReviewResult) => {
+    try {
+      await Promise.all(
+        selectedRowKeys.map(id => aiAgentService.updateTask(String(id), { reviewResult: result }))
+      );
+      message.success(result === AITaskReviewResult.ADOPTED ? `已全部采纳 ${selectedRowKeys.length} 个任务` : `已全部不采纳 ${selectedRowKeys.length} 个任务`);
+      setBatchVisible(false);
+      setSelectedRowKeys([]);
+      fetchData();
+    } catch (error: any) {
+      message.error(error.message || '操作失败');
+    }
+  };
+
+  const handleReviewResult = async (result: AITaskReviewResult) => {
     if (!selectedTask) return;
     try {
-      await aiAgentService.updateTask(selectedTask.id, { status: AITaskStatus.COMPLETED });
-      message.success('任务已标记为已处理');
+      await aiAgentService.updateTask(selectedTask.id, { reviewResult: result });
+      message.success(result === AITaskReviewResult.ADOPTED ? '已采纳' : '已不采纳');
       setDetailVisible(false);
       fetchData();
     } catch (error: any) {
@@ -195,25 +274,27 @@ export const AITestPage: React.FC = () => {
     {
       title: '操作',
       key: 'action',
-      width: 80,
-      render: (_: any, record: AIAgentTask) => (
-        <Button type="link" size="small" onClick={() => handleReview(record)}>
-          审核
-        </Button>
-      ),
-    },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      key: 'status',
-      width: 100,
-      render: (status: AITaskStatus) => {
-        const isCompleted = status === AITaskStatus.COMPLETED;
-        return (
-          <Tag color={isCompleted ? 'success' : 'default'} icon={isCompleted ? <CheckCircleOutlined /> : <ClockCircleOutlined />}>
-            {isCompleted ? '完成' : '待处理'}
-          </Tag>
-        );
+      width: 120,
+      render: (_: any, record: AIAgentTask) => {
+        if (record.reviewResult === AITaskReviewResult.ADOPTED) {
+          return (
+            <Tag color="success" icon={<CheckOutlined />}>
+              采纳
+            </Tag>
+          );
+        } else if (record.reviewResult === AITaskReviewResult.REJECTED) {
+          return (
+            <Tag color="error" icon={<CloseOutlined />}>
+              不采纳
+            </Tag>
+          );
+        } else {
+          return (
+            <Button type="link" size="small" onClick={() => handleReview(record)}>
+              审核
+            </Button>
+          );
+        }
       },
     },
   ];
@@ -222,6 +303,11 @@ export const AITestPage: React.FC = () => {
     { type: '用例生成数', value: statistics.generateCount },
     { type: '审查问题数', value: statistics.reviewIssueCount },
     { type: '修复问题数', value: statistics.fixIssueCount },
+  ].filter(item => item.value > 0);
+
+  const statusPieData = [
+    { type: '待处理', value: statistics.pendingTasks },
+    { type: '已处理', value: statistics.processedTasks },
   ].filter(item => item.value > 0);
 
   return (
@@ -233,6 +319,7 @@ export const AITestPage: React.FC = () => {
         </div>
       </div>
 
+      {/* 1. 智能体运行状态 */}
       <div className="section-container">
         <div className="section-header">
           <h2 className="section-title">智能体运行状态</h2>
@@ -252,36 +339,22 @@ export const AITestPage: React.FC = () => {
                     </div>
                     <div className="agent-info">
                       <h3>{config.name}</h3>
-                      <Badge
-                        status={status === 'running' ? 'processing' : 'default'}
-                        text={status === 'running' ? '运行中' : '已停止'}
-                      />
+                      <div className="agent-status-display">
+                        {status === 'running' ? (
+                          <>
+                            <SyncOutlined style={{ fontSize: '20px', color: '#52c41a', marginRight: '8px' }} />
+                            <span className="status-text-running">运行中</span>
+                          </>
+                        ) : (
+                          <>
+                            <StopOutlined style={{ fontSize: '20px', color: '#8c8c8c', marginRight: '8px' }} />
+                            <span className="status-text-stopped">已停止</span>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <p className="agent-description">{config.description}</p>
-                  <div className="agent-actions">
-                    {status === 'running' && runningTaskId ? (
-                      <Button
-                        type="primary"
-                        danger
-                        icon={<PauseCircleOutlined />}
-                        onClick={() => handleStopAgent(runningTaskId)}
-                        loading={loading}
-                      >
-                        停止
-                      </Button>
-                    ) : (
-                      <Button
-                        type="primary"
-                        icon={<PlayCircleOutlined />}
-                        onClick={() => handleStartAgent(agentType)}
-                        loading={loading}
-                        style={{ backgroundColor: config.color, borderColor: config.color }}
-                      >
-                        运行
-                      </Button>
-                    )}
-                  </div>
                 </Card>
               </Col>
             );
@@ -289,43 +362,63 @@ export const AITestPage: React.FC = () => {
         </Row>
       </div>
 
-      <div className="section-container">
-        <div className="section-header">
-          <h2 className="section-title">任务列表</h2>
-          {selectedRowKeys.length > 0 && (
-            <Button type="primary" onClick={handleBatchReview}>
-              批量审核 ({selectedRowKeys.length})
-            </Button>
-          )}
-        </div>
-        <Table
-          columns={columns}
-          dataSource={tasks}
-          rowKey="id"
-          rowSelection={{
-            selectedRowKeys,
-            onChange: setSelectedRowKeys,
-          }}
-          pagination={{
-            current: pagination.current,
-            pageSize: pagination.pageSize,
-            total: pagination.total,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total) => `共 ${total} 条记录`,
-            pageSizeOptions: ['10', '20', '50', '100'],
-          }}
-          onChange={(p) => setPagination({ current: p.current || 1, pageSize: p.pageSize || 10, total: p.total || 0 })}
-          getPopupContainer={(triggerNode) => triggerNode.parentNode as HTMLElement}
-        />
-      </div>
-
+      {/* 2. 智能体运行统计 */}
       <div className="section-container">
         <div className="section-header">
           <h2 className="section-title">智能体运行统计</h2>
         </div>
         <Row gutter={[24, 24]}>
-          <Col xs={24} md={12}>
+          <Col xs={24} md={8}>
+            <Card title="任务处理状态" style={{ height: 400 }}>
+              {statusPieData.length > 0 ? (
+                <ReactECharts
+                  option={{
+                    tooltip: {
+                      trigger: 'item',
+                      formatter: '{b}: {c} ({d}%)'
+                    },
+                    legend: {
+                      bottom: 0,
+                      left: 'center'
+                    },
+                    color: ['#faad14', '#52c41a'],
+                    series: [
+                      {
+                        name: '任务处理状态',
+                        type: 'pie',
+                        radius: ['40%', '70%'],
+                        avoidLabelOverlap: false,
+                        itemStyle: {
+                          borderRadius: 10,
+                          borderColor: '#fff',
+                          borderWidth: 2
+                        },
+                        label: {
+                          show: true,
+                          formatter: '{b}\n{c}'
+                        },
+                        emphasis: {
+                          label: {
+                            show: true,
+                            fontSize: 14,
+                            fontWeight: 'bold'
+                          }
+                        },
+                        data: statusPieData.map(item => ({
+                          name: item.type,
+                          value: item.value
+                        }))
+                      }
+                    ]
+                  }}
+                  style={{ height: 300 }}
+                />
+              ) : (
+                <Empty description="暂无数据" />
+              )}
+            </Card>
+          </Col>
+          <Col xs={24} md={8}>
             <Card title="智能体产出" style={{ height: 400 }}>
               {pieData.length > 0 ? (
                 <ReactECharts
@@ -375,7 +468,7 @@ export const AITestPage: React.FC = () => {
               )}
             </Card>
           </Col>
-          <Col xs={24} md={12}>
+          <Col xs={24} md={8}>
             <Card title="智能体有效性" style={{ height: 400 }}>
               <div style={{ width: '100%', height: 320 }}>
                 <ReactECharts
@@ -415,14 +508,14 @@ export const AITestPage: React.FC = () => {
                         ]
                       },
                       {
-                        name: '未采纳',
+                        name: '不采纳',
                         type: 'bar',
                         stack: 'total',
                         itemStyle: { color: '#ff7875' },
                         data: [
-                          statistics.generateCount - statistics.generateAdopted,
-                          statistics.reviewIssueCount - statistics.reviewAdopted,
-                          statistics.fixIssueCount - statistics.fixAdopted
+                          statistics.generateRejected,
+                          statistics.reviewRejected,
+                          statistics.fixRejected
                         ]
                       }
                     ]
@@ -435,15 +528,57 @@ export const AITestPage: React.FC = () => {
         </Row>
       </div>
 
+      {/* 3. 任务列表 */}
+      <div className="section-container">
+        <div className="section-header">
+          <h2 className="section-title">任务列表</h2>
+          {selectedRowKeys.length > 0 && (
+            <Space>
+              <Button type="primary" onClick={handleBatchReview}>
+                批量审核 ({selectedRowKeys.length})
+              </Button>
+              <Button danger onClick={handleBatchDelete}>
+                批量删除 ({selectedRowKeys.length})
+              </Button>
+            </Space>
+          )}
+        </div>
+        <Table
+          columns={columns}
+          dataSource={tasks}
+          rowKey="id"
+          rowSelection={{
+            selectedRowKeys,
+            onChange: setSelectedRowKeys,
+          }}
+          pagination={{
+            current: pagination.current,
+            pageSize: pagination.pageSize,
+            total: pagination.total,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            showTotal: (total) => `共 ${total} 条记录`,
+            pageSizeOptions: ['10', '20', '50', '100'],
+          }}
+          onChange={(p) => setPagination({ current: p.current || 1, pageSize: p.pageSize || 10, total: p.total || 0 })}
+          getPopupContainer={(triggerNode) => triggerNode.parentNode as HTMLElement}
+        />
+      </div>
+
       <Modal
         title="任务详情"
         open={detailVisible}
         onCancel={() => setDetailVisible(false)}
         footer={
-          selectedTask?.status !== AITaskStatus.COMPLETED ? (
-            <Button type="primary" onClick={handleMarkCompleted}>
-              标记为已处理
-            </Button>
+          selectedTask?.reviewResult === undefined || selectedTask?.reviewResult === AITaskReviewResult.PENDING ? (
+            <Space>
+              <Button type="primary" onClick={() => handleReviewResult(AITaskReviewResult.ADOPTED)} style={{ backgroundColor: '#52c41a', borderColor: '#52c41a' }}>
+                采纳
+              </Button>
+              <Button danger onClick={() => handleReviewResult(AITaskReviewResult.REJECTED)}>
+                不采纳
+              </Button>
+            </Space>
           ) : null
         }
         width={700}
@@ -521,7 +656,19 @@ export const AITestPage: React.FC = () => {
         title="批量审核"
         open={batchVisible}
         onCancel={() => setBatchVisible(false)}
-        footer={null}
+        footer={
+          <Space>
+            <Button onClick={() => setBatchVisible(false)}>
+              取消
+            </Button>
+            <Button type="primary" onClick={() => handleBatchReviewResult(AITaskReviewResult.ADOPTED)} style={{ backgroundColor: '#52c41a', borderColor: '#52c41a' }}>
+              全部采纳
+            </Button>
+            <Button danger onClick={() => handleBatchReviewResult(AITaskReviewResult.REJECTED)}>
+              全部不采纳
+            </Button>
+          </Space>
+        }
         width={700}
       >
         <div style={{ marginBottom: 12, color: '#64748b' }}>
@@ -531,9 +678,9 @@ export const AITestPage: React.FC = () => {
           <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8, maxHeight: 400, overflow: 'auto' }}>
             {batchUrls.map((url, index) => (
               <div key={index} style={{ marginBottom: 8 }}>
-                <a 
-                  href={url} 
-                  target="_blank" 
+                <a
+                  href={url}
+                  target="_blank"
                   rel="noopener noreferrer"
                   style={{ color: '#2563eb', wordBreak: 'break-all' }}
                 >

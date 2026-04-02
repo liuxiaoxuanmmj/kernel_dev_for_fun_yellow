@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Delete,
   Body,
   Param,
   Query,
@@ -68,8 +69,16 @@ export class AIAgentController {
   async updateTask(
     @Param('id', ParseIntPipe) id: bigint,
     @Body() dto: UpdateAIAgentTaskDto,
+    @Req() req: any,
   ) {
-    const data = await this.aiAgentService.updateTask(id, dto);
+    const userEmail = req.user?.email || 'system';
+    const data = await this.aiAgentService.updateTask(id, dto, userEmail);
+    return { success: true, data };
+  }
+
+  @Delete('tasks/:id')
+  async deleteTask(@Param('id', ParseIntPipe) id: bigint) {
+    const data = await this.aiAgentService.deleteTask(id);
     return { success: true, data };
   }
 }
