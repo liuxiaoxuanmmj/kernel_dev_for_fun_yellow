@@ -170,35 +170,9 @@ describe('AuthService', () => {
       await expect(service.getCurrentUser({ userId: 'notexist@example.com' })).rejects.toThrow(UnauthorizedException);
     });
 
-    it('应只返回有效的责任组', async () => {
-      const mockUser = {
-        id: 'USER001',
-        username: 'testuser',
-        email: 'test@example.com',
-        role: 'LOCAL_CHIEF_SE',
-        displayName: '测试用户',
-        department: '测试部门',
-        groupsAsPL: [],
-        groupsAsSE: [],
-        groupsAsLocalChiefSE: [{ id: BigInt(1), name: '有效组' }],
-        groupsAsMember: [],
-        xmTeams: [],
-      };
-
-      mockPrismaService.user.findUnique.mockResolvedValue(mockUser);
-
-      const result = await service.getCurrentUser({ userId: 'test@example.com' });
-
-      // Prisma 查询中已经过滤了 active: true
-      expect(mockPrismaService.user.findUnique).toHaveBeenCalledWith(
-        expect.objectContaining({
-          include: expect.objectContaining({
-            groupsAsLocalChiefSE: expect.objectContaining({
-              where: { active: true },
-            }),
-          }),
-        }),
-      );
-    });
+    // 注意: active字段已删除,改为硬删除,无需过滤active状态
+    // it('应只返回有效的责任组', async () => {
+    //   该测试已废弃,因为Group模型不再有active字段
+    // });
   });
 });

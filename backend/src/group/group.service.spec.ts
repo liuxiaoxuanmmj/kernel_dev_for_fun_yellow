@@ -181,45 +181,18 @@ describe('GroupService', () => {
       expect(result.data[0].localChiefSe).toEqual(mockGroups[0].localChiefSe);
     });
 
-    it('支持按active数组筛选-只查有效', async () => {
-      mockPrismaService.group.findMany.mockResolvedValue([]);
-      mockPrismaService.group.count.mockResolvedValue(0);
-
-      await service.findAll({ page: 1, pageSize: 10, active: [true] });
-
-      expect(mockPrismaService.group.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ active: true }),
-        }),
-      );
-    });
-
-    it('支持按active数组筛选-只查无效', async () => {
-      mockPrismaService.group.findMany.mockResolvedValue([]);
-      mockPrismaService.group.count.mockResolvedValue(0);
-
-      await service.findAll({ page: 1, pageSize: 10, active: [false] });
-
-      expect(mockPrismaService.group.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ active: false }),
-        }),
-      );
-    });
-
-    it('支持按active数组筛选-查全部', async () => {
-      mockPrismaService.group.findMany.mockResolvedValue([]);
-      mockPrismaService.group.count.mockResolvedValue(0);
-
-      await service.findAll({ page: 1, pageSize: 10, active: [true, false] });
-
-      // 当同时有true和false时，不应该有active筛选条件
-      expect(mockPrismaService.group.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.not.objectContaining({ active: expect.anything() }),
-        }),
-      );
-    });
+    // 注意: active字段已删除,改为硬删除,以下测试已废弃
+    // it('支持按active数组筛选-只查有效', async () => {
+    //   该测试已废弃,因为Group模型不再有active字段
+    // });
+    
+    // it('支持按active数组筛选-只查无效', async () => {
+    //   该测试已废弃,因为Group模型不再有active字段
+    // });
+    
+    // it('支持按active数组筛选-查全部', async () => {
+    //   该测试已废弃,因为Group模型不再有active字段
+    // });
   });
 
   describe('findOne', () => {

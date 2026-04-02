@@ -174,29 +174,10 @@ describe('UsersService', () => {
       expect(result.groups).toContainEqual({ name: '成员组', roleInGroup: '成员' });
     });
 
-    it('应过滤掉无效的组', async () => {
-      const mockUser = {
-        id: 'USER001',
-        username: 'testuser',
-        displayName: '测试用户',
-        email: 'test@example.com',
-        role: 'PL',
-        groupsAsPL: [
-          { id: BigInt(1), name: '有效组', active: true },
-          { id: BigInt(2), name: '无效组', active: false },
-        ],
-        groupsAsSE: [],
-        groupsAsLocalChiefSE: [],
-        groupsAsMember: [],
-      };
-
-      mockPrismaService.user.findUnique.mockResolvedValue(mockUser);
-
-      const result = await service.getMiniProfile('test@example.com');
-
-      expect(result.groups).toHaveLength(1);
-      expect(result.groups[0]).toEqual({ name: '有效组', roleInGroup: 'PL' });
-    });
+    // 注意: active字段已删除,改为硬删除,无需过滤无效组
+    // it('应过滤掉无效的组', async () => {
+    //   该测试已废弃,因为Group模型不再有active字段
+    // });
 
     it('用户不存在时应抛出 NotFoundException', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
