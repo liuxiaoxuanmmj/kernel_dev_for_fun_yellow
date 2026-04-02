@@ -95,24 +95,19 @@ export class AuthService {
       where: { email: user.userId },
       include: {
         groupsAsPL: {
-          where: { active: true },
           select: { id: true, name: true },
         },
         groupsAsSE: {
-          where: { active: true },
           select: { id: true, name: true },
         },
         // 查询用户作为属地SE的责任组
         groupsAsLocalChiefSE: {
-          where: { active: true },
           select: { id: true, name: true },
         },
         groupsAsMember: {
-          where: { active: true },
           select: { id: true, name: true },
         },
         xmTeams: {
-          where: { active: true },
           select: { id: true, name: true },
         },
       },

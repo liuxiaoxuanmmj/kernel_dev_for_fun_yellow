@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Radio, Upload, Alert } from 'antd'
-import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, FilterOutlined, UserOutlined, CheckCircleOutlined, CloseCircleOutlined, UploadOutlined, DownloadOutlined, UndoOutlined } from '@ant-design/icons'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Popconfirm, Upload, Alert } from 'antd'
+import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UserOutlined, CheckCircleOutlined, CloseCircleOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import { xmteamService } from '../services/xmteam.service'
 import type { XMTeam, XMUser, XMTeamImportResult } from '../types'
 import { useAuth } from '../contexts/AuthContext'
@@ -17,7 +17,7 @@ function XMTeamPage() {
   const [viewingTeam, setViewingTeam] = useState<XMTeam | null>(null)
   const [form] = Form.useForm()
   const [xmUsers, setXmUsers] = useState<XMUser[]>([])
-  const [activeFilter, setActiveFilter] = useState<string>('true')
+
   const [pagination, setPagination] = useState({
     current: 1,
     pageSize: 10,
@@ -30,7 +30,7 @@ function XMTeamPage() {
 
   useEffect(() => {
     fetchTeams()
-  }, [activeFilter, pagination.current, pagination.pageSize])
+  }, [pagination.current, pagination.pageSize])
 
   useEffect(() => {
     fetchXmUsers()
@@ -68,12 +68,6 @@ function XMTeamPage() {
       const params: any = {
         page: pagination.current,
         pageSize: pagination.pageSize
-      }
-
-      if (activeFilter === 'true') {
-        params.active = true
-      } else if (activeFilter === 'false') {
-        params.active = false
       }
 
       const response = await xmteamService.getAll(params)
@@ -122,8 +116,7 @@ function XMTeamPage() {
     form.setFieldsValue({
       name: team.name,
       xmId: team.xmId,
-      description: team.description,
-      active: team.active
+      description: team.description
     })
     setModalVisible(true)
   }
@@ -144,16 +137,7 @@ function XMTeamPage() {
     }
   }
 
-  const handleRestore = async (id: string) => {
-    try {
-      await xmteamService.update(id, { active: true })
-      message.success('恢复成功')
-      fetchTeams()
-    } catch (error: any) {
-      const errorMessage = error?.response?.data?.message || '恢复失败'
-      message.error(errorMessage)
-    }
-  }
+
 
   const handleSubmit = async (values: any) => {
     try {
@@ -185,19 +169,11 @@ function XMTeamPage() {
     }))
   }
 
-  const handleActiveFilterChange = (value: string) => {
-    setActiveFilter(value)
-    setPagination(prev => ({ ...prev, current: 1 }))
-  }
+
 
   const handleExport = async () => {
     try {
       const params: any = {}
-      if (activeFilter === 'true') {
-        params.active = true
-      } else if (activeFilter === 'false') {
-        params.active = false
-      }
       const blob = await xmteamService.exportExcel(params)
       const url = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -283,38 +259,6 @@ function XMTeamPage() {
       render: (text: string) => text || '-'
     },
     {
-      title: '是否有效',
-      dataIndex: 'active',
-      key: 'active',
-      width: 100,
-      filterDropdown: ({ close }: any) => (
-        <div style={{ padding: '8px' }}>
-          <Radio.Group
-            value={activeFilter}
-            onChange={(e) => {
-              handleActiveFilterChange(e.target.value)
-              close()
-            }}
-            style={{ display: 'flex', flexDirection: 'column' }}
-          >
-            <Radio value="all" style={{ margin: '4px 0' }}>全部</Radio>
-            <Radio value="true" style={{ margin: '4px 0' }}>有效</Radio>
-            <Radio value="false" style={{ margin: '4px 0' }}>无效</Radio>
-          </Radio.Group>
-        </div>
-      ),
-      filterIcon: () => (
-        <FilterOutlined 
-          style={{ color: activeFilter !== 'true' ? '#2563eb' : undefined }} 
-        />
-      ),
-      render: (active: boolean) => (
-        <Tag color={active ? 'success' : 'default'} className="xmteam-tag">
-          {active ? '有效' : '无效'}
-        </Tag>
-      )
-    },
-    {
       title: '操作',
       key: 'action',
       width: 180,
@@ -336,10 +280,10 @@ function XMTeamPage() {
               编辑
             </Button>
           )}
-          {canDelete(record) && record.active && (
+          {canDelete(record) && (
             <Popconfirm
               title="确认操作"
-              description="是否将该XM团队设置为无效？"
+              description="是否确认删除该XM团队？"
               onConfirm={() => handleDelete(record.id)}
               okText="确定"
               cancelText="取消"
@@ -351,22 +295,6 @@ function XMTeamPage() {
                 danger
               >
                 删除
-              </Button>
-            </Popconfirm>
-          )}
-          {canDelete(record) && !record.active && (
-            <Popconfirm
-              title="确认操作"
-              description="是否将该XM团队恢复为有效？"
-              onConfirm={() => handleRestore(record.id)}
-              okText="确定"
-              cancelText="取消"
-            >
-              <Button
-                type="link"
-                icon={<UndoOutlined />}
-              >
-                恢复
               </Button>
             </Popconfirm>
           )}
@@ -527,17 +455,6 @@ function XMTeamPage() {
               showCount
             />
           </Form.Item>
-          {editingTeam && (
-            <Form.Item
-              label="是否有效"
-              name="active"
-            >
-              <Select>
-                <Select.Option value={true}>有效</Select.Option>
-                <Select.Option value={false}>无效</Select.Option>
-              </Select>
-            </Form.Item>
-          )}
           <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
             <Button type="primary" htmlType="submit" block loading={loading}>
               {editingTeam ? '更新' : '创建'}
@@ -574,12 +491,6 @@ function XMTeamPage() {
             <div className="detail-item">
               <span className="detail-label">描述：</span>
               <span className="detail-value">{viewingTeam.description || '-'}</span>
-            </div>
-            <div className="detail-item">
-              <span className="detail-label">是否有效：</span>
-              <Tag color={viewingTeam.active ? 'success' : 'default'}>
-                {viewingTeam.active ? '有效' : '无效'}
-              </Tag>
             </div>
             {viewingTeam.createdAt && (
               <div className="detail-item">

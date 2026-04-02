@@ -365,16 +365,14 @@ model XMTeam {
   id          BigInt    @id @default(autoincrement()) // XM团队ID，自增主键
   name        String    @unique // XM团队名称，唯一约束
   xmId        String?   // XM团队XM邮箱（外键关联User）
-  active      Boolean   @default(true) // 是否有效，默认true
   description String?   // 团队描述，可选
-  
+
   // 关联关系
   xm          User?     @relation(fields: [xmId], references: [email], onDelete: SetNull) // 关联XM团队XM
   groups      Group[]   // 关联的责任组列表
-  
+
   // 索引定义
   @@index([xmId])    // 按XM邮箱索引，用于快速查询特定XM管理的团队
-  @@index([active])  // 按active状态索引，用于快速筛选有效/无效团队
   @@index([name])    // 按团队名称索引，用于快速查询特定名称的团队
 }
 
@@ -386,22 +384,20 @@ model Group {
   seId        String?   // SE用户邮箱（外键关联User）
   localChiefSeId String? // 属地SE用户邮箱（外键关联User）
   xmteamId    BigInt?   // 所属XM团队ID（外键关联XMTeam）
-  active      Boolean   @default(true) // 是否有效，默认true
   description String?   // 描述，可选
-  
+
   // 关联关系
   pl          User?     @relation("GroupPL", fields: [plId], references: [email], onDelete: SetNull) // 关联PL用户
   se          User?     @relation("GroupSE", fields: [seId], references: [email], onDelete: SetNull) // 关联SE用户
   localChiefSe User?    @relation("GroupLocalChiefSE", fields: [localChiefSeId], references: [email], onDelete: SetNull) // 关联属地SE用户
   xmteam      XMTeam?   @relation(fields: [xmteamId], references: [id], onDelete: SetNull) // 关联XM团队
   members     User[]    @relation("GroupMembers") // 组员（多对多关系）
-  
+
   // 索引定义
   @@index([plId])       // 按PL用户索引，用于快速查询特定PL负责的责任组
   @@index([seId])       // 按SE用户索引，用于快速查询特定SE负责的责任组
   @@index([localChiefSeId]) // 按属地SE用户索引，用于快速查询特定属地SE负责的责任组
   @@index([xmteamId])   // 按XM团队索引，用于快速查询特定团队的责任组
-  @@index([active])     // 按active状态索引，用于快速筛选有效/无效责任组
   @@index([name])       // 按责任组名称索引，用于快速查询特定名称的责任组
 }
 

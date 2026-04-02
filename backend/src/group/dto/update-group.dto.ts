@@ -1,5 +1,5 @@
-import { IsOptional, IsBoolean, IsString, IsNumber } from 'class-validator';
-import { Transform, Type } from 'class-transformer';
+import { IsOptional, IsString, IsNumber } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class UpdateGroupDto {
   @IsOptional()
@@ -27,13 +27,4 @@ export class UpdateGroupDto {
   @IsOptional()
   @IsString()
   description?: string;
-
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    return value;
-  })
-  @IsBoolean()
-  active?: boolean;
 }

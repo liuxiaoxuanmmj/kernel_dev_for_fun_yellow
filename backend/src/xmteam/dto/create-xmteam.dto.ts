@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsBoolean, IsNotEmpty } from 'class-validator';
+import { IsString, IsOptional, IsNotEmpty } from 'class-validator';
 
 export class CreateXmTeamDto {
   @IsString()
@@ -8,10 +8,6 @@ export class CreateXmTeamDto {
   @IsString()
   @IsOptional()
   xmId?: string;
-
-  @IsBoolean()
-  @IsOptional()
-  active?: boolean;
 
   @IsString()
   @IsOptional()

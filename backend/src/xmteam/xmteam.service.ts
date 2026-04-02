@@ -54,7 +54,6 @@ export class XmTeamService {
       data: {
         name: createXmTeamDto.name,
         xmId: createXmTeamDto.xmId,
-        active: createXmTeamDto.active ?? true,
         description: createXmTeamDto.description,
       },
       include: {
@@ -86,9 +85,6 @@ export class XmTeamService {
     const skip = (page - 1) * pageSize;
 
     const where: any = {};
-    if (query.active !== undefined) {
-      where.active = query.active;
-    }
 
     const [teams, total] = await Promise.all([
       this.prisma.xMTeam.findMany({
@@ -198,7 +194,6 @@ export class XmTeamService {
       data: {
         name: updateXmTeamDto.name,
         xmId: updateXmTeamDto.xmId,
-        active: updateXmTeamDto.active,
         description: updateXmTeamDto.description,
       },
       include: {
@@ -243,11 +238,8 @@ export class XmTeamService {
       throw new ForbiddenException('只有ADMINISTRATOR或XM角色可以删除XM团队');
     }
 
-    const updatedTeam = await this.prisma.xMTeam.update({
+    await this.prisma.xMTeam.delete({
       where: { id },
-      data: {
-        active: false,
-      },
     });
 
     await this.prisma.auditLog.create({
@@ -258,7 +250,7 @@ export class XmTeamService {
       },
     });
 
-    return updatedTeam;
+    return { message: '删除成功' };
   }
 
   async getXmUsers() {
@@ -276,7 +268,6 @@ export class XmTeamService {
           select: {
             id: true,
             name: true,
-            active: true,
           },
         },
       },
@@ -293,9 +284,6 @@ export class XmTeamService {
 
   async exportExcel(query: QueryXmTeamDto): Promise<Buffer> {
     const where: any = {};
-    if (query.active !== undefined) {
-      where.active = query.active;
-    }
 
     const teams = await this.prisma.xMTeam.findMany({
       where,
@@ -453,7 +441,6 @@ export class XmTeamService {
               name: teamName,
               xmId,
               description: description || null,
-              active: true,
             },
           });
 

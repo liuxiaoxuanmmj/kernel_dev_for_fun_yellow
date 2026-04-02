@@ -1,5 +1,4 @@
-import { IsOptional, IsBoolean, IsString, IsEmail } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { IsOptional, IsString } from 'class-validator';
 
 export class UpdateXmTeamDto {
   @IsOptional()
@@ -9,15 +8,6 @@ export class UpdateXmTeamDto {
   @IsOptional()
   @IsString()
   xmId?: string;
-
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    return value;
-  })
-  @IsBoolean()
-  active?: boolean;
 
   @IsOptional()
   @IsString()

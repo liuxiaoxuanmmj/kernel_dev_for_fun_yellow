@@ -158,24 +158,6 @@ export class GroupService {
     const skip = (page - 1) * pageSize;
 
     const where: any = {};
-    // 处理是否有效筛选：支持单值或多值数组
-    if (query.active !== undefined) {
-      if (Array.isArray(query.active)) {
-        // 如果数组同时包含 true 和 false，相当于查询全部，不需要加筛选条件
-        const hasTrue = query.active.includes(true);
-        const hasFalse = query.active.includes(false);
-        // 只有单值时才添加筛选条件
-        if (hasTrue && !hasFalse) {
-          where.active = true;
-        } else if (!hasTrue && hasFalse) {
-          where.active = false;
-        }
-        // 如果同时有true和false，或者数组为空，则不添加筛选条件（查询全部）
-      } else {
-        // 单值直接筛选
-        where.active = query.active;
-      }
-    }
     if (query.xmteamId !== undefined) {
       where.xmteamId = BigInt(query.xmteamId);
     }
@@ -372,7 +354,6 @@ export class GroupService {
           updateGroupDto.xmteamId !== undefined
             ? (updateGroupDto.xmteamId === null ? null : BigInt(updateGroupDto.xmteamId))
             : undefined,
-        active: updateGroupDto.active,
         description: updateGroupDto.description,
       },
       include: {
@@ -436,11 +417,8 @@ export class GroupService {
 
     this.checkManagePermission(group, currentUser);
 
-    const updatedGroup = await this.prisma.group.update({
+    await this.prisma.group.delete({
       where: { id },
-      data: {
-        active: false,
-      },
     });
 
     await this.prisma.auditLog.create({
@@ -451,7 +429,7 @@ export class GroupService {
       },
     });
 
-    return this.formatGroup(updatedGroup);
+    return { message: '删除成功' };
   }
 
   async getPlUsers() {
@@ -468,7 +446,6 @@ export class GroupService {
           select: {
             id: true,
             name: true,
-            active: true,
           },
         },
       },
@@ -497,7 +474,6 @@ export class GroupService {
           select: {
             id: true,
             name: true,
-            active: true,
           },
         },
       },
@@ -546,7 +522,6 @@ export class GroupService {
             select: {
               id: true,
               name: true,
-              active: true,
             },
           },
           // 作为SE的组
@@ -554,7 +529,6 @@ export class GroupService {
             select: {
               id: true,
               name: true,
-              active: true,
             },
           },
           // 作为属地SE的组
@@ -562,7 +536,6 @@ export class GroupService {
             select: {
               id: true,
               name: true,
-              active: true,
             },
           },
           // 作为普通成员的组
@@ -570,7 +543,6 @@ export class GroupService {
             select: {
               id: true,
               name: true,
-              active: true,
             },
           },
         },
@@ -590,30 +562,22 @@ export class GroupService {
 
       // 作为PL的组
       user.groupsAsPL.forEach((g) => {
-        if (g.active) {
-          groups.push({ name: g.name, roleInGroup: 'PL' });
-        }
+        groups.push({ name: g.name, roleInGroup: 'PL' });
       });
 
       // 作为SE的组
       user.groupsAsSE.forEach((g) => {
-        if (g.active) {
-          groups.push({ name: g.name, roleInGroup: 'SE' });
-        }
+        groups.push({ name: g.name, roleInGroup: 'SE' });
       });
 
       // 作为属地SE的组
       user.groupsAsLocalChiefSE.forEach((g) => {
-        if (g.active) {
-          groups.push({ name: g.name, roleInGroup: '属地SE' });
-        }
+        groups.push({ name: g.name, roleInGroup: '属地SE' });
       });
 
       // 作为普通成员的组
       user.groupsAsMember.forEach((g) => {
-        if (g.active) {
-          groups.push({ name: g.name, roleInGroup: '成员' });
-        }
+        groups.push({ name: g.name, roleInGroup: '成员' });
       });
 
       return {
@@ -988,9 +952,6 @@ export class GroupService {
 
   async exportExcel(query: QueryGroupDto): Promise<Buffer> {
     const where: any = {};
-    if (query.active !== undefined) {
-      where.active = query.active;
-    }
 
     const groups = await this.prisma.group.findMany({
       where,
@@ -1275,7 +1236,6 @@ export class GroupService {
               localChiefSeId,
               xmteamId,
               description: description || null,
-              active: true,
               members: memberEmails.length > 0 ? {
                 connect: memberEmails.map((email) => ({ email })),
               } : undefined,

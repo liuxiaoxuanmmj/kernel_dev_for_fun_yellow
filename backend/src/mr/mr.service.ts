@@ -111,7 +111,6 @@ export class MRService {
       where: { email: creatorEmail },
       include: {
         groupsAsMember: {
-          where: { active: true },
           include: { localChiefSe: true },
         },
       },

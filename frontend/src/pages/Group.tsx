@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tabs, Upload, Alert } from 'antd'
-import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, DownloadOutlined, FilterOutlined, UndoOutlined } from '@ant-design/icons'
+import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import { groupService } from '../services/group.service'
 import { xmteamService } from '../services/xmteam.service'
 import type { Group, XMTeam, User, GroupImportResult } from '../types'
@@ -62,15 +62,7 @@ function GroupPage() {
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [importResult, setImportResult] = useState<GroupImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
-  /**
-   * 是否有效筛选状态
-   * 使用数组支持多选：
-   * - [true]：只显示有效（默认）
-   * - [false]：只显示无效
-   * - [true, false]：显示全部
-   * - []：显示全部
-   */
-  const [activeFilter, setActiveFilter] = useState<boolean[]>([true])
+
   // 成员管理弹窗当前激活的标签页key，用于控制标签页切换
   const [activeMemberTab, setActiveMemberTab] = useState<string>('current')
   
@@ -80,7 +72,7 @@ function GroupPage() {
 
   useEffect(() => {
     fetchGroups()
-  }, [pagination.current, pagination.pageSize, activeFilter])
+  }, [pagination.current, pagination.pageSize])
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
@@ -115,18 +107,6 @@ function GroupPage() {
         page: pagination.current,
         pageSize: pagination.pageSize
       }
-
-          // 处理是否有效筛选
-      // activeFilter 为 [true, false] 或 [] 时，查询全部，不传递 active 参数
-      if (activeFilter.length === 1) {
-        // 单选时传递具体值
-        params.active = activeFilter[0]
-      } else if (activeFilter.length === 2) {
-        // 同时选中了有效和无效，查询全部
-        // 不传递 active 参数，或者传递 [true, false]
-        params.active = [true, false]
-      }
-      // activeFilter 为空数组时也查询全部，不传递参数
 
       const response = await groupService.getAll(params)
       setGroups(response.data)
@@ -187,8 +167,7 @@ function GroupPage() {
       seId: group.seId,
       localChiefSeId: group.localChiefSeId,
       xmteamId: group.xmteamId ? Number(group.xmteamId) : undefined,
-      description: group.description,
-      active: group.active
+      description: group.description
     })
     setModalVisible(true)
   }
@@ -303,16 +282,7 @@ function GroupPage() {
     }
   }
 
-  const handleRestore = async (id: string) => {
-    try {
-      await groupService.update(id, { active: true })
-      message.success('恢复成功')
-      fetchGroups()
-    } catch (error: any) {
-      const errorMessage = error?.response?.data?.message || '恢复失败'
-      message.error(errorMessage)
-    }
-  }
+
 
   const handleSubmit = async (values: any) => {
     try {
@@ -399,13 +369,7 @@ function GroupPage() {
     setImportModalVisible(true)
   }
 
-  /**
-   * 处理是否有效筛选变化
-   */
-  const handleActiveFilterChange = (value: boolean[]) => {
-    setActiveFilter(value)
-    setPagination(prev => ({ ...prev, current: 1 }))
-  }
+
 
   const columns = [
     {
@@ -463,73 +427,6 @@ function GroupPage() {
       render: (text: string) => text || '-'
     },
     {
-      title: '是否有效',
-      dataIndex: 'active',
-      key: 'active',
-      width: 120,
-      /**
-       * 是否有效列的筛选下拉面板
-       * 支持多选：可以同时选择有效和无效
-       * 默认选中：[true]（只显示有效）
-       */
-      filteredValue: activeFilter,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="选择状态"
-            mode="multiple"
-            allowClear
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            // 下拉框宽度与按钮组（重置90 + 间隙8 + 确定90）对齐
-            style={{ width: 196, marginBottom: 8 }}
-            options={[
-              { label: '有效', value: true },
-              { label: '无效', value: false },
-            ]}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                // 重置：清空筛选，显示全部
-                clearFilters?.()
-                confirm()
-                handleActiveFilterChange([])
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                // 确定：应用筛选
-                confirm()
-                const values = (selectedKeys || []) as boolean[]
-                handleActiveFilterChange(values)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filtered: activeFilter.length > 0,
-      filterIcon: () => (
-        <FilterOutlined 
-          style={{ color: activeFilter.length > 0 ? '#2563eb' : undefined }} 
-        />
-      ),
-      render: (active: boolean) => (
-        <Tag color={active ? 'success' : 'default'} className="group-tag">
-          {active ? '有效' : '无效'}
-        </Tag>
-      )
-    },
-    {
       title: '成员数量',
       dataIndex: 'memberCount',
       key: 'memberCount',
@@ -563,10 +460,10 @@ function GroupPage() {
               编辑
             </Button>
           )}
-          {canManage(record) && record.active && (
+          {canManage(record) && (
             <Popconfirm
               title="确认操作"
-              description="是否将该PL组设置为无效？"
+              description="是否确认删除该PL组？"
               onConfirm={() => handleDelete(record.id)}
               okText="确定"
               cancelText="取消"
@@ -578,22 +475,6 @@ function GroupPage() {
                 danger
               >
                 删除
-              </Button>
-            </Popconfirm>
-          )}
-          {canManage(record) && !record.active && (
-            <Popconfirm
-              title="确认操作"
-              description="是否将该PL组恢复为有效？"
-              onConfirm={() => handleRestore(record.id)}
-              okText="确定"
-              cancelText="取消"
-            >
-              <Button
-                type="link"
-                icon={<UndoOutlined />}
-              >
-                恢复
               </Button>
             </Popconfirm>
           )}
@@ -918,17 +799,6 @@ function GroupPage() {
               showCount
             />
           </Form.Item>
-          {editingGroup && (
-            <Form.Item
-              label="是否有效"
-              name="active"
-            >
-              <Select>
-                <Select.Option value={true}>有效</Select.Option>
-                <Select.Option value={false}>无效</Select.Option>
-              </Select>
-            </Form.Item>
-          )}
           <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
             <Button type="primary" htmlType="submit" block loading={loading}>
               {editingGroup ? '更新' : '创建'}
@@ -981,12 +851,6 @@ function GroupPage() {
             <div className="detail-item">
               <span className="detail-label">描述：</span>
               <span className="detail-value">{viewingGroup.description || '-'}</span>
-            </div>
-            <div className="detail-item">
-              <span className="detail-label">是否有效：</span>
-              <Tag color={viewingGroup.active ? 'success' : 'default'}>
-                {viewingGroup.active ? '有效' : '无效'}
-              </Tag>
             </div>
             <div className="detail-item">
               <span className="detail-label">成员数量：</span>

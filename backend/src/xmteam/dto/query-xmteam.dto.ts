@@ -1,5 +1,5 @@
-import { IsOptional, IsBoolean, IsNumber, IsString } from 'class-validator';
-import { Transform, Type } from 'class-transformer';
+import { IsOptional, IsNumber } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class QueryXmTeamDto {
   @IsOptional()
@@ -11,13 +11,4 @@ export class QueryXmTeamDto {
   @Type(() => Number)
   @IsNumber()
   pageSize?: number = 10;
-
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    return value;
-  })
-  @IsBoolean()
-  active?: boolean;
 }

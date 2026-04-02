@@ -239,7 +239,6 @@ export class UsersService {
               data: {
                 name: row.xmteams,
                 xmId: xmUser ? xmUser.email : null,
-                active: true,
               },
             });
             
@@ -293,7 +292,6 @@ export class UsersService {
           select: {
             id: true,
             name: true,
-            active: true,
           },
         },
         // 作为SE的组
@@ -301,7 +299,6 @@ export class UsersService {
           select: {
             id: true,
             name: true,
-            active: true,
           },
         },
         // 作为属地SE的组
@@ -309,7 +306,6 @@ export class UsersService {
           select: {
             id: true,
             name: true,
-            active: true,
           },
         },
         // 作为普通成员的组
@@ -317,7 +313,6 @@ export class UsersService {
           select: {
             id: true,
             name: true,
-            active: true,
           },
         },
       },
@@ -331,27 +326,19 @@ export class UsersService {
     const groups: Array<{ name: string; roleInGroup: string }> = [];
 
     user.groupsAsPL.forEach((g) => {
-      if (g.active) {
-        groups.push({ name: g.name, roleInGroup: 'PL' });
-      }
+      groups.push({ name: g.name, roleInGroup: 'PL' });
     });
 
     user.groupsAsSE.forEach((g) => {
-      if (g.active) {
-        groups.push({ name: g.name, roleInGroup: 'SE' });
-      }
+      groups.push({ name: g.name, roleInGroup: 'SE' });
     });
 
     user.groupsAsLocalChiefSE.forEach((g) => {
-      if (g.active) {
-        groups.push({ name: g.name, roleInGroup: '属地SE' });
-      }
+      groups.push({ name: g.name, roleInGroup: '属地SE' });
     });
 
     user.groupsAsMember.forEach((g) => {
-      if (g.active) {
-        groups.push({ name: g.name, roleInGroup: '成员' });
-      }
+      groups.push({ name: g.name, roleInGroup: '成员' });
     });
 
     return {
