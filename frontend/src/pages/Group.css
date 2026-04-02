@@ -285,6 +285,15 @@
   box-shadow: -4px 0 8px rgba(0, 0, 0, 0.15);
 }
 
+/* 固定列背景色 - 不透明，避免重叠显示 */
+.light .group-table .ant-table-cell-fix-right {
+  background: rgba(255, 255, 255, 0.95) !important;
+}
+
+.dark .group-table .ant-table-cell-fix-right {
+  background: rgba(30, 41, 59, 0.95) !important;
+}
+
 /* 深色模式下调整固定列阴影颜色 */
 .dark .group-table .ant-table-cell-fix-right {
   box-shadow: -4px 0 8px rgba(0, 0, 0, 0.3);
