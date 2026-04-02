@@ -687,6 +687,66 @@ setup_redis() {
     print_success "Redis 安装和配置完成"
 }
 
+# 安装 jq 工具
+setup_jq() {
+    print_header "jq 工具安装"
+    
+    # 检查 jq 是否已安装
+    print_step "1" "检查 jq 是否已安装..."
+    if command -v jq &> /dev/null; then
+        print_success "jq 已安装: $(jq --version)"
+        JQ_INSTALLED=true
+    else
+        print_warning "jq 未安装，开始自动安装..."
+        JQ_INSTALLED=false
+    fi
+    
+    # 未安装则自动安装
+    if [ "$JQ_INSTALLED" = false ]; then
+        print_step "2" "自动安装 jq..."
+        
+        if [ -f /etc/os-release ]; then
+            . /etc/os-release
+            OS=$ID
+            
+            if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
+                sudo apt update
+                sudo apt install -y jq 2>&1 | tee -a "$DEPLOY_LOG"
+            else
+                print_error "不支持的操作系统: $OS"
+                exit 1
+            fi
+        else
+            print_error "无法检测操作系统"
+            exit 1
+        fi
+        
+        print_success "jq 安装完成"
+    fi
+    
+    # 验证 jq 安装
+    print_step "3" "验证 jq 安装..."
+    if command -v jq &> /dev/null; then
+        JQ_VERSION=$(jq --version)
+        print_success "jq 版本: $JQ_VERSION"
+        
+        # 测试 jq 功能
+        print_step "4" "测试 jq 功能..."
+        TEST_JSON='{"test": "value"}'
+        if echo "$TEST_JSON" | jq . > /dev/null 2>&1; then
+            print_success "jq 功能正常"
+        else
+            print_error "jq 功能测试失败"
+            exit 1
+        fi
+    else
+        print_error "jq 安装验证失败"
+        exit 1
+    fi
+    
+    print_success "jq 工具安装完成"
+}
+
 # 安装依赖
 install_dependencies() {
     print_header "安装依赖"
@@ -1545,6 +1605,9 @@ main() {
     
     # 配置 Redis
     setup_redis
+    
+    # 安装 jq 工具
+    setup_jq
     
     install_dependencies
     init_database
