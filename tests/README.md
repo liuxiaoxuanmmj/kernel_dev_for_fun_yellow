@@ -39,6 +39,8 @@ tests/
 │   ├── api-mr-update-comprehensive.sh # MR综合更新功能测试
 │   ├── api-mr-review-dates.sh # MR日期字段专项测试
 │   ├── api-mr-date-filter.sh # MR日期筛选专项测试
+│   ├── api-mr-local-chief-se.sh # MR创建时属地SE分配专项测试
+│   ├── api-mr-hione-main-exclude.sh # hione_main分支排除验证测试
 │   ├── api-user-create.sh # API用户新增功能测试
 │   └── api-user-update.sh # API用户更新功能测试
 ├── database/
@@ -189,6 +191,51 @@ cd /home/chen/kernel_dev_for_fun
 - 单边界筛选功能正常
 - 边界值测试通过
 - 测试数据清理成功
+
+#### MR创建时属地SE分配专项测试 (api/api-mr-local-chief-se.sh)
+
+**测试内容：**
+- 登录获取Token（有责任组和属地SE的用户）
+- 正常场景：创建MR并验证属地SE成为评审人
+- 异常场景：无责任组用户创建MR应被阻止
+- 异常场景：责任组无属地SE时创建MR应被阻止
+- 验证错误提示信息包含"请联系PL为您所属的责任组配置属地SE"
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-mr-local-chief-se.sh
+```
+
+**预期结果：**
+- 登录成功
+- 正常用户创建MR成功
+- 主干评审记录自动创建
+- 评审人分配为属地SE
+- 无责任组用户创建MR被正确阻止（400错误）
+- 错误提示信息正确
+
+#### hione_main分支排除验证测试 (api/api-mr-hione-main-exclude.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取所有活跃分支列表
+- 验证hione_main分支存在于系统中
+- 验证hione_dev分支存在（MR创建必需）
+- 验证分支数据结构完整性
+- 说明前端过滤逻辑（排除hione_dev、hione_main、hmcc）
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-mr-hione-main-exclude.sh
+```
+
+**预期结果：**
+- 登录成功
+- hione_main分支存在于系统中
+- 前端正确过滤，不在"其他分支MR"选择器中显示
+- API返回完整的分支列表
 
 #### MR影响因素输入框修复测试 (api/api-mr-impact-factors-fix.sh)
 
@@ -949,7 +996,8 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v3.1** (2026-03-17): 评审排班模块测试用例更新，将5个与会人字段（项目经理、基础平台与会人、SE、安全SE、TSE）合并为统一的participants字段，Excel格式简化为4列
 - **v3.2** (2026-03-19): 新增XM团队导入导出功能测试用例，包含模板下载、导出、正常导入、异常场景（重复名称、空名称、不存在的XM用户）、权限控制测试
 - **v3.3** (2026-03-20): 新增数据一致性统计API测试用例，验证数据一致性任务详情页面的统计信息接口；重构评审记录表结构，将reviewerIds数组改为一对多关联表ReviewRecordReviewer，新增评审人管理API测试用例
-- **v3.4** (2026-03-22): 新增MR创建自动创建主干评审记录测试用例，验证MR创建时自动创建HIONE_MAIN分支类型的评审记录，评审人为创建人责任组的SE
+- **v3.4** (2026-03-22): 新增MR创建自动创建主干评审记录测试用例，验证MR创建时自动创建HIONE_MAIN分支类型的评审记录，评审人为创建人责任组的属地SE
+- **v3.5** (2026-04-01): 移除问题标签相关测试（前端已移除该功能），新增属地SE分配专项测试和hione_main分支排除验证测试
 - **v3.5** (2026-03-28): 新增AI智能体API测试用例，包含智能体状态、统计数据、任务列表、创建任务、筛选任务、分页查询等8个测试步骤
 
 #### MR创建自动创建主干评审记录测试 (api/api-mr-auto-create-review.sh)

@@ -108,9 +108,9 @@ if [ -z "$MR_ID" ] || [ "$MR_ID" = "null" ]; then
     ERROR_MSG=$(echo "$CREATE_MR_RESPONSE" | jq -r '.message // .error // "未知错误"')
     echo "❌ MR创建失败: $ERROR_MSG" | tee -a "$RESULT_FILE"
     
-    # 如果是因为没有责任组导致的失败，这是预期的异常场景
-    if [[ "$ERROR_MSG" == *"责任组"* ]] || [[ "$ERROR_MSG" == *"SE"* ]]; then
-        echo "ℹ️ 这是预期的错误（用户没有责任组或责任组没有SE）" | tee -a "$RESULT_FILE"
+    # 如果是因为没有责任组或没有属地SE导致的失败，这是预期的异常场景
+    if [[ "$ERROR_MSG" == *"责任组"* ]] || [[ "$ERROR_MSG" == *"属地SE"* ]] || [[ "$ERROR_MSG" == *"SE"* ]]; then
+        echo "ℹ️ 这是预期的错误（用户没有责任组或责任组没有属地SE）" | tee -a "$RESULT_FILE"
     fi
 else
     echo "✅ MR创建成功，ID: $MR_ID" | tee -a "$RESULT_FILE"
@@ -156,10 +156,18 @@ else
             echo "❌ 状态验证失败，预期PENDING，实际为$REVIEW_STATUS" | tee -a "$RESULT_FILE"
         fi
         
-        # 验证评审人
+        # 验证评审人（应为属地SE）
         REVIEWER_COUNT=$(echo "$HIONE_MAIN_REVIEW" | jq -r '.reviewers | length')
         if [ "$REVIEWER_COUNT" -gt 0 ]; then
-            echo "✅ 评审人已分配，共$REVIEWER_COUNT人" | tee -a "$RESULT_FILE"
+            echo "✅ 属地SE评审人已分配，共$REVIEWER_COUNT人" | tee -a "$RESULT_FILE"
+            
+            # 验证评审人角色为LOCAL_CHIEF_SE
+            REVIEWER_ROLE=$(echo "$HIONE_MAIN_REVIEW" | jq -r '.reviewers[0].role // empty')
+            if [ "$REVIEWER_ROLE" = "LOCAL_CHIEF_SE" ]; then
+                echo "✅ 评审人角色验证通过（LOCAL_CHIEF_SE）" | tee -a "$RESULT_FILE"
+            else
+                echo "ℹ️ 评审人角色: $REVIEWER_ROLE（预期: LOCAL_CHIEF_SE）" | tee -a "$RESULT_FILE"
+            fi
         else
             echo "⚠️ 评审人未分配" | tee -a "$RESULT_FILE"
         fi
@@ -208,8 +216,13 @@ if [ -n "$DEV_TOKEN" ] && [ "$DEV_TOKEN" != "null" ]; then
     MR_ID2=$(echo "$CREATE_MR2" | jq -r '.id // empty')
     
     if [ -z "$MR_ID2" ] || [ "$MR_ID2" = "null" ]; then
-        if [[ "$ERROR_MSG2" == *"责任组"* ]]; then
+        if [[ "$ERROR_MSG2" == *"责任组"* ]] || [[ "$ERROR_MSG2" == *"属地SE"* ]]; then
             echo "✅ 正确阻止创建MR，错误信息: $ERROR_MSG2" | tee -a "$RESULT_FILE"
+            
+            # 验证错误提示包含"请联系PL"
+            if [[ "$ERROR_MSG2" == *"请联系PL"* ]]; then
+                echo "✅ 错误提示信息正确（包含'请联系PL'）" | tee -a "$RESULT_FILE"
+            fi
         else
             echo "⚠️ MR创建失败，但错误信息不符合预期: $ERROR_MSG2" | tee -a "$RESULT_FILE"
         fi

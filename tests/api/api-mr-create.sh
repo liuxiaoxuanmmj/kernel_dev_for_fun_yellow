@@ -81,7 +81,6 @@ MR_DATA=$(cat <<EOF
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)123",
   "mrTypes": ["PERFORMANCE_OPTIMIZATION"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [1, 2],
   "impactFactors": ["POWER", "COMPATIBILITY"],
   "powerImpact": "功耗影响测试",
   "compatibilityImpact": "兼容性影响测试",
@@ -103,13 +102,6 @@ if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ]; then
   print_success "步骤3通过: 创建基本MR成功！"
   MR_ID=$(echo "$RESPONSE_BODY" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
   echo "创建的MR ID: $MR_ID"
-  
-  # 验证返回的数据包含problemTagIds
-  if echo "$RESPONSE_BODY" | grep -q '"problemTagIds"'; then
-    print_success "步骤3验证通过: 响应包含problemTagIds字段！"
-  else
-    print_failure "步骤3验证失败: 响应不包含problemTagIds字段！"
-  fi
 else
   print_failure "步骤3失败: 创建MR失败！"
   print_test_failed "API新增MR功能测试"
@@ -129,7 +121,6 @@ if [ -n "$OTHER_BRANCH_ID" ]; then
   },
   "mrTypes": ["FEATURE_COMPLETION"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [3, 4, 5],
   "impactFactors": ["PERFORMANCE", "SECURITY"],
   "performanceImpact": "性能影响描述",
   "securityImpact": "安全性影响描述",
@@ -159,13 +150,6 @@ EOF
     else
       print_failure "步骤4验证失败: branchIds不包含其他分支！"
     fi
-    
-    # 验证返回的数据包含problemTagIds
-    if echo "$RESPONSE_MULTI" | grep -q '"problemTagIds"'; then
-      print_success "步骤4验证通过: 响应包含problemTagIds字段！"
-    else
-      print_failure "步骤4验证失败: 响应不包含problemTagIds字段！"
-    fi
   else
     print_failure "步骤4失败: 创建带其他分支MR的MR失败！"
   fi
@@ -182,7 +166,6 @@ MR_DATA_ALL_FACTORS=$(cat <<EOF
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)789",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [1, 2, 3, 4, 5],
   "impactFactors": ["POWER", "PERFORMANCE", "SECURITY", "COMPATIBILITY", "CONSISTENCY"],
   "powerImpact": "功耗影响描述",
   "performanceImpact": "性能影响描述",
@@ -220,7 +203,6 @@ MR_DATA_EMPTY_OTHER=$(cat <<EOF
   "otherMrUrls": {},
   "mrTypes": ["OTHER"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
   "plannedCommercialReviewDate": "$SCHEDULE_DATE",
@@ -248,7 +230,6 @@ MR_DATA_LONG=$(cat <<EOF
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)111",
   "mrTypes": ["PERFORMANCE_OPTIMIZATION"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [1],
   "impactFactors": ["COMPATIBILITY", "CONSISTENCY"],
   "compatibilityImpact": "$LONG_TEXT",
   "consistencyImpact": "$LONG_TEXT",
@@ -270,102 +251,6 @@ fi
 
 echo ""
 echo "========================================="
-echo "problemTagIds 边界测试"
-echo "========================================="
-
-print_step 8 "边界场景-创建MR时带空problemTagIds数组..."
-MR_DATA_EMPTY_TAGS=$(cat <<EOF
-{
-  "arOrDtsNumbers": ["AR444444"],
-  "projectId": "$PROJECT_ID",
-  "description": "Test MR with empty problemTagIds array",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)empty",
-  "mrTypes": ["BUGFIX"],
-  "selfTestResult": "自测通过",
-  "problemTagIds": [],
-  "impactFactors": ["POWER"],
-  "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
-  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
-}
-EOF
-)
-
-CREATE_MR_EMPTY_TAGS_RESPONSE=$(api_request_with_status "POST" "/mr" "$TOKEN" "$MR_DATA_EMPTY_TAGS")
-HTTP_CODE_EMPTY_TAGS=$(extract_http_code "$CREATE_MR_EMPTY_TAGS_RESPONSE")
-RESPONSE_EMPTY_TAGS=$(extract_response_body "$CREATE_MR_EMPTY_TAGS_RESPONSE")
-
-if [ "$HTTP_CODE_EMPTY_TAGS" = "200" ] || [ "$HTTP_CODE_EMPTY_TAGS" = "201" ]; then
-  print_success "步骤8通过: 空problemTagIds数组创建MR成功！"
-  
-  # 验证返回的数据包含空problemTagIds数组
-  if echo "$RESPONSE_EMPTY_TAGS" | grep -q '"problemTagIds":\s*\[\]'; then
-    print_success "步骤8验证通过: 响应包含空problemTagIds数组！"
-  else
-    print_info "步骤8验证: 响应中problemTagIds字段值为: $(echo "$RESPONSE_EMPTY_TAGS" | grep -o '"problemTagIds":[^,}]*')"
-  fi
-else
-  print_failure "步骤8失败: 空problemTagIds数组创建MR失败！HTTP状态码: $HTTP_CODE_EMPTY_TAGS"
-fi
-
-print_step 9 "边界场景-创建MR时带不存在的标签ID..."
-MR_DATA_INVALID_TAGS=$(cat <<EOF
-{
-  "arOrDtsNumbers": ["AR333333"],
-  "projectId": "$PROJECT_ID",
-  "description": "Test MR with non-existent tag IDs",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)invalid",
-  "mrTypes": ["BUGFIX"],
-  "selfTestResult": "自测通过",
-  "problemTagIds": [99999, 88888, 77777],
-  "impactFactors": ["POWER"],
-  "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
-  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
-}
-EOF
-)
-
-CREATE_MR_INVALID_TAGS_RESPONSE=$(api_request_with_status "POST" "/mr" "$TOKEN" "$MR_DATA_INVALID_TAGS")
-HTTP_CODE_INVALID_TAGS=$(extract_http_code "$CREATE_MR_INVALID_TAGS_RESPONSE")
-RESPONSE_INVALID_TAGS=$(extract_response_body "$CREATE_MR_INVALID_TAGS_RESPONSE")
-
-# 不存在的标签ID应该返回400错误
-if [ "$HTTP_CODE_INVALID_TAGS" = "400" ]; then
-  print_success "步骤9通过: 不存在的标签ID正确返回400错误！"
-else
-  print_failure "步骤9失败: 预期返回400，实际返回$HTTP_CODE_INVALID_TAGS"
-fi
-
-print_step 10 "边界场景-创建MR时不传problemTagIds字段..."
-MR_DATA_NO_TAGS=$(cat <<EOF
-{
-  "arOrDtsNumbers": ["AR222222"],
-  "projectId": "$PROJECT_ID",
-  "description": "Test MR without problemTagIds field",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)notags",
-  "mrTypes": ["BUGFIX"],
-  "selfTestResult": "自测通过",
-  "impactFactors": ["POWER"],
-  "createdBy": "$TEST_USER_EMAIL",
-  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
-  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
-}
-EOF
-)
-
-CREATE_MR_NO_TAGS_RESPONSE=$(api_request_with_status "POST" "/mr" "$TOKEN" "$MR_DATA_NO_TAGS")
-HTTP_CODE_NO_TAGS=$(extract_http_code "$CREATE_MR_NO_TAGS_RESPONSE")
-RESPONSE_NO_TAGS=$(extract_response_body "$CREATE_MR_NO_TAGS_RESPONSE")
-
-if [ "$HTTP_CODE_NO_TAGS" = "200" ] || [ "$HTTP_CODE_NO_TAGS" = "201" ]; then
-  print_success "步骤10通过: 不传problemTagIds字段创建MR成功！"
-else
-  print_failure "步骤10失败: 不传problemTagIds字段创建MR失败！HTTP状态码: $HTTP_CODE_NO_TAGS"
-fi
-
-echo ""
-echo "========================================="
 echo "异常场景测试"
 echo "========================================="
 
@@ -383,7 +268,6 @@ MR_DATA_NO_CHANGE_ID=$(cat <<EOF
   "mrUrl": "https://example.com/no-change-id",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [1],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
   "plannedCommercialReviewDate": "$SCHEDULE_DATE",
@@ -413,7 +297,6 @@ MR_DATA_EMPTY_OTHER_URL=$(cat <<EOF
   },
   "mrTypes": ["OTHER"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [1],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
   "plannedCommercialReviewDate": "$SCHEDULE_DATE",
@@ -445,7 +328,6 @@ MR_DATA_DUPLICATE_URL=$(cat <<EOF
   "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test123",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [1],
   "impactFactors": ["POWER"],
   "createdBy": "$TEST_USER_EMAIL",
   "plannedCommercialReviewDate": "$SCHEDULE_DATE",
@@ -489,11 +371,6 @@ if [ "$GET_HTTP_CODE" = "200" ]; then
     print_failure "步骤15验证失败: MR记录不包含otherMrUrls字段！"
   fi
   
-  if echo "$GET_RESPONSE_BODY" | grep -q "problemTagIds"; then
-    print_success "步骤15验证通过: MR记录包含problemTagIds字段！"
-  else
-    print_failure "步骤15验证失败: MR记录不包含problemTagIds字段！"
-  fi
 else
   print_failure "步骤15失败: 查询MR记录失败！"
 fi
@@ -526,7 +403,6 @@ if [ -n "$HMCC_BRANCH_ID" ]; then
   },
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [1, 2],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
   "plannedCommercialReviewDate": "$SCHEDULE_DATE",
@@ -561,7 +437,6 @@ if [ -n "$HMCC_BRANCH_ID" ]; then
   },
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
-  "problemTagIds": [1],
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
   "plannedCommercialReviewDate": "$SCHEDULE_DATE",
