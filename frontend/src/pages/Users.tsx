@@ -57,7 +57,7 @@
  */
 import { useState, useEffect, useRef } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Tooltip } from 'antd'
-import { PlusOutlined, EditOutlined, TeamOutlined, DownloadOutlined, UploadOutlined, QuestionCircleOutlined, FilterOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, TeamOutlined, UploadOutlined, QuestionCircleOutlined, FilterOutlined } from '@ant-design/icons'
 
 /* ============================================================================
  * 服务与工具导入
@@ -546,7 +546,21 @@ function UsersPage() {
       }
     } catch (error: any) {
       console.error('批量导入失败:', error)
-      message.error('导入失败，请稍后重试')
+      
+      // 提取错误信息
+      const errorMessage = 
+        error?.response?.data?.message ||  // 后端返回的错误信息
+        error?.response?.data?.error ||    // 备选字段
+        error?.message ||                   // Axios错误信息
+        '导入失败，请稍后重试'              // 默认错误信息
+      
+      // 显示错误弹窗
+      Modal.error({
+        title: '批量导入失败',
+        content: errorMessage,
+      })
+      
+      // 注意：不关闭弹窗，允许用户重试
     } finally {
       setBatchImportLoading(false)
     }
@@ -573,95 +587,6 @@ function UsersPage() {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-  }
-
-  /**
-   * handleExport - 处理导出数据按钮点击
-   * @description 调用后端 API 导出用户数据为 Excel 文件
-   * @async
-   * @returns {Promise<void>}
-   * 
-   * @throws {Error} 导出失败时显示错误提示
-   */
-  const handleExport = async () => {
-    try {
-      // 发起导出请求
-      const response = await fetch('/users/export', {
-        method: 'GET',
-      })
-      
-      // 将响应转换为 Blob
-      const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
-      
-      // 创建下载链接
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `users_export_${new Date().toISOString().split('T')[0]}.xlsx`
-      document.body.appendChild(a)
-      a.click()
-      
-      // 清理资源
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
-      
-      message.success('导出成功')
-    } catch (error: any) {
-      console.error('导出失败:', error)
-      message.error('导出失败，请稍后重试')
-    }
-  }
-
-  /**
-   * handleExportCSV - 处理 CSV 导出按钮点击
-   * @description 将用户数据导出为 CSV 文件（前端生成）
-   * 支持导出选中行或当前页数据
-   */
-  const handleExportCSV = () => {
-    try {
-      // 确定导出数据：优先导出选中行，否则导出当前页数据
-      const dataToExport = selectedRowKeys.length > 0 
-        ? users.filter(user => selectedRowKeys.includes(user.id))
-        : users
-      
-      // 检查是否有数据可导出
-      if (dataToExport.length === 0) {
-        message.warning('没有数据可导出')
-        return
-      }
-
-      // 构建 CSV 内容
-      const csvContent = [
-        // CSV 表头
-        ['工号', '用户名', '邮箱', '角色', '创建时间'].join(','),
-        // CSV 数据行
-        ...dataToExport.map(user => [
-          user.id,
-          user.username,
-          user.email || '',
-          getRoleLabel(user.role as any),
-          user.createdAt || ''
-        ].join(','))
-      ].join('\n')
-
-      // 添加 BOM 以支持中文
-      const BOM = '\uFEFF'
-      const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' })
-      
-      // 创建下载链接
-      const link = document.createElement('a')
-      const url = URL.createObjectURL(blob)
-      link.setAttribute('href', url)
-      link.setAttribute('download', `用户列表_${new Date().toISOString().split('T')[0]}.csv`)
-      link.style.visibility = 'hidden'
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      
-      message.success(`成功导出 ${dataToExport.length} 条用户数据`)
-    } catch (error) {
-      message.error('导出失败')
-    }
   }
 
   /* ============================================================================
@@ -1026,11 +951,6 @@ function UsersPage() {
           <button className="batch-action-btn" onClick={handleBatchImport}>
             <UploadOutlined />
             <span>批量导入</span>
-          </button>
-          {/* 导出数据按钮 */}
-          <button className="batch-action-btn" onClick={handleExport}>
-            <DownloadOutlined />
-            <span>导出数据</span>
           </button>
           {/* 新增用户按钮（主要操作） */}
           <button className="add-user-btn" onClick={handleAdd}>
