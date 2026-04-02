@@ -8,7 +8,7 @@ import { useAuth } from '../contexts/AuthContext'
 import type { Review, MR, ReviewStatus } from '../types'
 import { COMMERCIAL_REVIEW_STATUS_OPTIONS } from '../utils/constants'
 import { formatDate, getStatusColor, formatReviewStatus } from '../utils/formatters'
-import './Reviews.css'
+import './CommercialReviews.css'
 
 const { TextArea } = Input
 
@@ -477,7 +477,7 @@ function CommercialReviewsPage() {
           <div className="review-detail">
             <div className="review-detail-item">
               <div className="review-detail-label">MR</div>
-              <div className="review-detail-value">{viewingReview.mrRecord ? `MR-${viewingReview.mrRecord.id.slice(-6)}` : '-'}</div>
+              <div className="review-detail-value">{viewingReview.MRRecord ? `MR-${viewingReview.MRRecord.id.slice(-6)}` : '-'}</div>
             </div>
             <div className="review-detail-item">
               <div className="review-detail-label">商业分支</div>

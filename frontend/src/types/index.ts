@@ -93,7 +93,7 @@ export interface MR {
   id: string
   arOrDtsNumbers: string[]
   projectId: string
-  project?: Project
+  Project?: Project
   description: string
   mrUrl: string
   otherMrUrls?: Record<string, string>
@@ -101,7 +101,7 @@ export interface MR {
   selfTestResult: string
   problemTagIds?: string[]
   createdBy: string
-  creator?: User
+  User?: User
   impactFactors: string[]
   mrTypes: MRType[]
   performanceImpact?: string
@@ -126,7 +126,9 @@ export interface ReviewRecordReviewer {
 export interface Review {
   id: string
   mrRecordId: string
-  mrRecord?: MR
+  branchId: string
+  MRRecord?: MR
+  ReviewBranch?: Branch
   branchType: BranchType
   reviewers?: ReviewRecordReviewer[]
   status: ReviewStatus
