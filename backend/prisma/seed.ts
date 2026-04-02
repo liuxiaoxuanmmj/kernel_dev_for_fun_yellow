@@ -210,13 +210,11 @@ async function main() {
       where: { name: teamNames[i] },
       update: {
         xmId: xmUsers[i % xmUsers.length].email,
-        active: true,
         description: `${teamNames[i]}的描述信息`,
       },
       create: {
         name: teamNames[i],
         xmId: xmUsers[i % xmUsers.length].email,
-        active: true,
         description: `${teamNames[i]}的描述信息`,
       },
     });
@@ -541,7 +539,6 @@ async function main() {
           seId: seUsers[seIndex].email,
           localChiefSeId: localChiefSeUsers[localChiefSEIndex].email,
           xmteamId: xmTeams[teamIndex].id,
-          active: true,
           description: `${teamName}下的${teamGroupNames[groupIndex]}`,
         },
         create: {
@@ -550,7 +547,6 @@ async function main() {
           seId: seUsers[seIndex].email,
           localChiefSeId: localChiefSeUsers[localChiefSEIndex].email,
           xmteamId: xmTeams[teamIndex].id,
-          active: true,
           description: `${teamName}下的${teamGroupNames[groupIndex]}`,
         },
       });
