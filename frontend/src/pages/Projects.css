@@ -210,6 +210,11 @@
   transition: all var(--transition-micro);
   overflow: hidden;
   view-transition-name: stat-card;
+  cursor: pointer;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
 }
 
 .projects-container .stat-card::before {
@@ -307,10 +312,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: clamp(12px, 2cqw, 16px);
   font-size: clamp(20px, 3cqw, 26px);
   position: relative;
   transition: all var(--transition-micro);
+  flex-shrink: 0;
 }
 
 .projects-container .stat-icon::after {
@@ -365,10 +370,15 @@
   transform: scale(1.05) rotate(-2deg);
 }
 
+.projects-container .stat-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .projects-container .stat-value {
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 700;
-  margin-bottom: 4px;
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
