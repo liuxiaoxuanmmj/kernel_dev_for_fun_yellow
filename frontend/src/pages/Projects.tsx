@@ -363,8 +363,8 @@ function ProjectsPage() {
               dataIndex: 'createdBy',
               key: 'createdBy',
               render: (createdBy: string, record: MR) => {
-                const creatorName = record.creator?.username || createdBy || '-'
-                const creatorId = record.creator?.id || createdBy || ''
+                const creatorName = record.User?.username || createdBy || '-'
+                const creatorId = record.User?.id || createdBy || ''
                 return `${creatorName}(${creatorId})`
               }
             },
@@ -553,8 +553,8 @@ function ProjectsPage() {
               dataIndex: 'createdBy',
               key: 'createdBy',
               render: (createdBy: string, record: MR) => {
-                const creatorName = record.creator?.username || createdBy || '-'
-                const creatorId = record.creator?.id || createdBy || ''
+                const creatorName = record.User?.username || createdBy || '-'
+                const creatorId = record.User?.id || createdBy || ''
                 return `${creatorName}(${creatorId})`
               }
             },

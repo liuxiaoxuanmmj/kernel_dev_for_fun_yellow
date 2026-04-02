@@ -1,4 +1,4 @@
-import type { BranchType, BranchStatus, ReviewStatus, ApprovalStatus, BuildStatus, TestStatus } from '../types'
+import type { BranchType, BranchStatus, ReviewStatus, ApprovalStatus, BuildStatus, TestStatus, MRType } from '../types'
 
 export const BRANCH_TYPE_OPTIONS: { label: string; value: BranchType }[] = [
   { label: 'HIONE开发分支', value: 'HIONE_DEV' },
@@ -71,6 +71,14 @@ export const TEST_TYPE_OPTIONS: { label: string; value: string }[] = [
   { label: '兼容性测试', value: 'COMPATIBILITY' },
   { label: '模糊测试', value: 'FUZZING' },
   { label: '模块测试', value: 'MODULE' },
+]
+
+export const MR_TYPE_OPTIONS: { label: string; value: MRType }[] = [
+  { label: '性能优化', value: 'PERFORMANCE_OPTIMIZATION' },
+  { label: '功耗优化', value: 'POWER_OPTIMIZATION' },
+  { label: '特性补齐', value: 'FEATURE_COMPLETION' },
+  { label: '问题修复', value: 'BUGFIX' },
+  { label: '其他', value: 'OTHER' },
 ]
 
 

@@ -7,7 +7,7 @@ import { mrService } from '../services/mr.service'
 import { useAuth } from '../contexts/AuthContext'
 import type { Review, MR, BranchType, ReviewStatus } from '../types'
 import { REVIEW_STATUS_OPTIONS, BRANCH_TYPE_OPTIONS } from '../utils/constants'
-import { formatDate, getStatusColor, formatReviewStatus } from '../utils/formatters'
+import { formatDate, getStatusColor, formatReviewStatus, formatMRTypes, formatDateOnly, formatBranchType } from '../utils/formatters'
 import './Reviews.css'
 
 const { TextArea } = Input
@@ -414,7 +414,7 @@ function ReviewsPage() {
           <div className="review-detail">
             <div className="review-detail-item">
               <div className="review-detail-label">MR</div>
-              <div className="review-detail-value">{viewingReview.mrRecord ? `MR-${viewingReview.mrRecord.id.slice(-6)}` : '-'}</div>
+              <div className="review-detail-value">{viewingReview.MRRecord ? `MR-${viewingReview.MRRecord.id.slice(-6)}` : '-'}</div>
             </div>
             <div className="review-detail-item">
               <div className="review-detail-label">分支类型</div>

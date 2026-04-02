@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import { STATUS_COLORS, BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, APPROVAL_STATUS_OPTIONS, BUILD_STATUS_OPTIONS, TEST_STATUS_OPTIONS } from './constants'
+import { STATUS_COLORS, BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, APPROVAL_STATUS_OPTIONS, BUILD_STATUS_OPTIONS, TEST_STATUS_OPTIONS, MR_TYPE_OPTIONS } from './constants'
 import { ROLE_OPTIONS } from './roleMapping'
 
 export function formatDate(date: string | Date | undefined): string {
@@ -73,4 +73,12 @@ export function formatTestStatus(status: string): string {
 export function formatArOrDtsNumbers(numbers: string[]): string {
   if (!numbers || numbers.length === 0) return '-'
   return numbers.join(', ')
+}
+
+export function formatMRTypes(types: string[] | undefined): string {
+  if (!types || types.length === 0) return '-'
+  return types.map(type => {
+    const option = MR_TYPE_OPTIONS.find(opt => opt.value === type)
+    return option?.label || type
+  }).join(', ')
 }
