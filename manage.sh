@@ -157,47 +157,77 @@ start_mock_oauth() {
 
 # 启动后端服务
 start_backend() {
+    local start_time=$(date +%s)
     log_info "启动后端服务..."
-    
+
     # 确保端口未被占用
     kill_port_process 3000 "后端"
-    
+
     # 启动后端
     cd "$PROJECT_ROOT"
     bash -c "cd $PROJECT_ROOT/backend && nohup npm run start:dev > $PROJECT_ROOT/backend/backend.log 2>&1 &"
-    
-    log_info "等待后端启动（3秒）..."
-    sleep 3
-    
-    # 验证启动
-    if curl -s http://localhost:3000/api > /dev/null 2>&1; then
-        log_success "后端服务启动成功 (端口: 3000)"
-    else
-        log_warning "后端服务启动中，请稍候..."
-    fi
+
+    # 等待并验证启动
+    log_info "等待后端服务启动..."
+    local max_attempts=30
+    local attempt=0
+
+    while [ $attempt -lt $max_attempts ]; do
+        if curl -s http://localhost:3000/api > /dev/null 2>&1; then
+            local end_time=$(date +%s)
+            local duration=$((end_time - start_time))
+            log_success "后端服务启动成功 (端口: 3000)"
+            log_info "后端服务启动耗时: ${duration} 秒"
+            return 0
+        fi
+        attempt=$((attempt + 1))
+        sleep 1
+    done
+
+    local end_time=$(date +%s)
+    local duration=$((end_time - start_time))
+    log_error "后端服务启动超时 (等待了 $((max_attempts)) 秒)"
+    log_error "后端服务尝试启动耗时: ${duration} 秒"
+    log_error "请查看日志: $PROJECT_ROOT/backend/backend.log"
+    return 1
 }
 
 # 启动前端服务
 start_frontend() {
     local port=${1:-3001}  # 默认端口为3001
+    local start_time=$(date +%s)
     log_info "启动前端服务 (端口: $port)..."
-    
+
     # 确保端口未被占用
     kill_port_process $port "前端"
-    
+
     # 启动前端
     cd "$PROJECT_ROOT"
     bash -c "cd $PROJECT_ROOT/frontend && nohup npm run dev -- --port $port > $PROJECT_ROOT/frontend/frontend.log 2>&1 &"
-    
-    log_info "等待前端启动（2秒）..."
-    sleep 2
-    
-    # 验证启动
-    if curl -s http://localhost:$port > /dev/null 2>&1; then
-        log_success "前端服务启动成功 (端口: $port)"
-    else
-        log_warning "前端服务启动中，请稍候..."
-    fi
+
+    # 等待并验证启动
+    log_info "等待前端服务启动..."
+    local max_attempts=30
+    local attempt=0
+
+    while [ $attempt -lt $max_attempts ]; do
+        if curl -s http://localhost:$port > /dev/null 2>&1; then
+            local end_time=$(date +%s)
+            local duration=$((end_time - start_time))
+            log_success "前端服务启动成功 (端口: $port)"
+            log_info "前端服务启动耗时: ${duration} 秒"
+            return 0
+        fi
+        attempt=$((attempt + 1))
+        sleep 1
+    done
+
+    local end_time=$(date +%s)
+    local duration=$((end_time - start_time))
+    log_error "前端服务启动超时 (等待了 $((max_attempts)) 秒)"
+    log_error "前端服务尝试启动耗时: ${duration} 秒"
+    log_error "请查看日志: $PROJECT_ROOT/frontend/frontend.log"
+    return 1
 }
 
 # 显示服务状态
@@ -350,19 +380,17 @@ restart_all() {
     echo ""
     
     # 3. 重新构建
-    build_backend
-    echo ""
-    build_frontend
-    echo ""
+    build_backend &
+    build_frontend &
+
+    wait
     
     # 4. 启动所有服务（会自动杀掉占用端口的进程）
-    start_mock_oauth
-    echo ""
-    start_backend
-    echo ""
-    start_frontend $frontend_port
-    echo ""
-    
+    start_mock_oauth &
+    start_backend &
+    start_frontend $frontend_port &
+
+    wait
     show_status $frontend_port
 }
 

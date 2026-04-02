@@ -630,7 +630,6 @@ setup_redis() {
             OS=$ID
             
             if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
-                sudo apt update
                 sudo apt install -y redis-server 2>&1 | tee -a "$DEPLOY_LOG"
             else
                 print_error "不支持的操作系统: $OS"
@@ -710,7 +709,6 @@ setup_jq() {
             OS=$ID
             
             if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
-                sudo apt update
                 sudo apt install -y jq 2>&1 | tee -a "$DEPLOY_LOG"
             else
                 print_error "不支持的操作系统: $OS"
@@ -757,10 +755,15 @@ install_dependencies() {
         print_success "Chromium 已安装: $(chromium-browser --version 2>&1 | head -1)"
     else
         print_warning "Chromium 未安装，开始自动安装..."
-        sudo apt update
         sudo apt install -y chromium-browser 2>&1 | tee -a "$DEPLOY_LOG"
         print_success "Chromium 安装完成"
     fi
+    
+    # 安装 Playwright Chromium 浏览器所需的系统依赖
+    print_step "0.05" "安装 Playwright 系统依赖..."
+    print_warning "安装 Playwright Chromium 所需的系统库..."
+    sudo apt install -y libnspr4 libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcairo2 2>&1 | tee -a "$DEPLOY_LOG"
+    print_success "Playwright 系统依赖安装完成"
     
     # 设置 Puppeteer 环境变量，使用系统 Chromium
     export PUPPETEER_EXECUTABLE_PATH=$(which chromium-browser)
@@ -787,6 +790,41 @@ install_dependencies() {
         echo "# Puppeteer configuration - use system Chromium" >> "$BASHRC_FILE"
         echo "$ENV_CONFIG" >> "$BASHRC_FILE"
         print_success "已添加 Puppeteer 配置到 .bashrc"
+    fi
+    
+    # 安装 Python openpyxl 库
+    print_step "0.2" "安装 Python openpyxl 库..."
+    if command -v python3 &> /dev/null; then
+        if python3 -c "import openpyxl" 2>/dev/null; then
+            print_success "openpyxl 库已安装"
+        else
+            print_warning "openpyxl 库未安装，开始安装..."
+            # 检测操作系统并使用相应的包管理器安装
+            if [ -f /etc/os-release ]; then
+                . /etc/os-release
+                OS=$ID
+                
+                if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
+                    # 使用 apt 安装系统包
+                    sudo apt install -y python3-openpyxl 2>&1 | tee -a "$DEPLOY_LOG"
+                else
+                    print_error "不支持的操作系统: $OS"
+                    exit 1
+                fi
+            else
+                print_error "无法检测操作系统"
+                exit 1
+            fi
+            
+            if python3 -c "import openpyxl" 2>/dev/null; then
+                print_success "openpyxl 库安装成功"
+            else
+                print_error "openpyxl 库安装失败"
+                exit 1
+            fi
+        fi
+    else
+        print_warning "未找到 python3，跳过 openpyxl 库安装"
     fi
     
     # 在项目根目录安装依赖
@@ -1016,7 +1054,6 @@ setup_nginx() {
             . /etc/os-release
             OS=$ID
             if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
-                sudo apt update
                 sudo apt install -y nginx 2>&1 | tee -a "$DEPLOY_LOG"
             else
                 print_error "不支持的操作系统: $OS，请手动安装 Nginx"

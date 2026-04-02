@@ -91,7 +91,7 @@ async function main() {
     const user = await prisma.user.upsert({
       where: { email: email },
       update: {
-        id: userId, // id可以更新
+        // 不更新id字段,保持原有的id
         username: randomChineseName(),
         role: role,
       },
@@ -111,7 +111,7 @@ async function main() {
   const testUser = await prisma.user.upsert({
     where: { email: 'testuser@example.com' },
     update: {
-      id: 'testuser', // id可以更新
+      // 不更新id字段,保持原有的id
       username: 'TEST001',
       password: hashedPassword,
       role: Role.ADMINISTRATOR,
