@@ -15,6 +15,11 @@ export default defineConfig({
     actionTimeout: 0,
     baseURL: 'http://localhost:3001',
     trace: 'on-first-retry',
+    // 使用系统 chromium-browser 而不是 Playwright 自带的浏览器
+    launchOptions: {
+      executablePath: '/usr/bin/chromium-browser',
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--headless=new'],
+    },
   },
   projects: [
     {

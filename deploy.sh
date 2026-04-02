@@ -762,7 +762,7 @@ install_dependencies() {
     # 安装 Playwright Chromium 浏览器所需的系统依赖
     print_step "0.05" "安装 Playwright 系统依赖..."
     print_warning "安装 Playwright Chromium 所需的系统库..."
-    sudo apt install -y libnspr4 libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcairo2 2>&1 | tee -a "$DEPLOY_LOG"
+    sudo apt install -y libnspr4 libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 2>&1 | tee -a "$DEPLOY_LOG"
     print_success "Playwright 系统依赖安装完成"
     
     # 设置 Puppeteer 环境变量，使用系统 Chromium
