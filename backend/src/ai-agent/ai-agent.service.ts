@@ -4,12 +4,16 @@ import { AIAgentTask, AIAgentType, AITaskSource, AITaskStatus } from '../../gene
 import { CreateAIAgentTaskDto } from './dto/create-task.dto';
 import { QueryAIAgentTaskDto } from './dto/query-task.dto';
 import { UpdateAIAgentTaskDto } from './dto/update-task.dto';
+import { AgentMonitorService } from './agent-monitor.service';
 
 @Injectable()
 export class AIAgentService {
   private readonly logger = new Logger(AIAgentService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly agentMonitorService: AgentMonitorService,
+  ) {}
 
   async createTask(dto: CreateAIAgentTaskDto, userEmail: string): Promise<AIAgentTask> {
     const taskId = await this.generateTaskId();
@@ -67,18 +71,29 @@ export class AIAgentService {
     return task;
   }
 
-  async updateTask(id: bigint, dto: UpdateAIAgentTaskDto): Promise<AIAgentTask> {
+  async updateTask(id: bigint, dto: UpdateAIAgentTaskDto, userEmail?: string): Promise<AIAgentTask> {
     const task = await this.prisma.aIAgentTask.update({
       where: { id },
       data: {
         ...dto,
-        completedAt: dto.status === AITaskStatus.COMPLETED || dto.status === AITaskStatus.FAILED 
-          ? new Date() 
+        completedAt: dto.status === AITaskStatus.COMPLETED || dto.status === AITaskStatus.FAILED
+          ? new Date()
           : undefined,
+        reviewedAt: dto.reviewResult ? new Date() : undefined,
+        reviewedBy: dto.reviewResult ? userEmail : undefined,
       },
     });
 
     this.logger.log(`Updated AI agent task: ${task.taskId}`);
+    return task;
+  }
+
+  async deleteTask(id: bigint): Promise<AIAgentTask> {
+    const task = await this.prisma.aIAgentTask.delete({
+      where: { id },
+    });
+
+    this.logger.log(`Deleted AI agent task: ${task.taskId}`);
     return task;
   }
 
@@ -90,34 +105,43 @@ export class AIAgentService {
     return this.updateTask(id, { status: AITaskStatus.COMPLETED });
   }
 
+  /**
+   * 获取所有智能体状态
+   * 改造说明：从AgentMonitorService获取状态，而不是直接查询数据库
+   * AgentMonitorService会定时检查任务列表，根据任务的创建时间和类型动态更新智能体的运行状态
+   */
   async getAgentStatus(): Promise<{
     agentType: AIAgentType;
     status: 'running' | 'stopped';
     taskCount: number;
   }[]> {
-    const agents = [AIAgentType.GENERATE, AIAgentType.REVIEW, AIAgentType.FIX];
-    const result: {
-      agentType: AIAgentType;
-      status: 'running' | 'stopped';
-      taskCount: number;
-    }[] = [];
+    // 原有逻辑（已注释）：
+    // const agents = [AIAgentType.GENERATE, AIAgentType.REVIEW, AIAgentType.FIX];
+    // const result: {
+    //   agentType: AIAgentType;
+    //   status: 'running' | 'stopped';
+    //   taskCount: number;
+    // }[] = [];
+    //
+    // for (const agentType of agents) {
+    //   const runningCount = await this.prisma.aIAgentTask.count({
+    //     where: {
+    //       agentType,
+    //       status: AITaskStatus.RUNNING,
+    //     },
+    //   });
+    //
+    //   result.push({
+    //     agentType,
+    //     status: runningCount > 0 ? 'running' : 'stopped',
+    //     taskCount: runningCount,
+    //   });
+    // }
+    //
+    // return result;
 
-    for (const agentType of agents) {
-      const runningCount = await this.prisma.aIAgentTask.count({
-        where: {
-          agentType,
-          status: AITaskStatus.RUNNING,
-        },
-      });
-
-      result.push({
-        agentType,
-        status: runningCount > 0 ? 'running' : 'stopped',
-        taskCount: runningCount,
-      });
-    }
-
-    return result;
+    // 新逻辑：从AgentMonitorService获取状态
+    return this.agentMonitorService.getAllAgentStatuses();
   }
 
   async getStatistics(): Promise<{

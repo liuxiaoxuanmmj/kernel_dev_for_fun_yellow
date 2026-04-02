@@ -18,6 +18,12 @@ export enum AITaskStatus {
   FAILED = 'FAILED',
 }
 
+export enum AITaskReviewResult {
+  ADOPTED = 'ADOPTED',
+  REJECTED = 'REJECTED',
+  PENDING = 'PENDING',
+}
+
 export interface AIAgentTask {
   id: string;
   taskId: string;
@@ -25,6 +31,9 @@ export interface AIAgentTask {
   source: AITaskSource;
   result: string | null;
   status: AITaskStatus;
+  reviewResult?: AITaskReviewResult;
+  reviewedAt?: string;
+  reviewedBy?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -44,6 +53,11 @@ export interface AIStatistics {
   generateAdopted: number;
   reviewAdopted: number;
   fixAdopted: number;
+  pendingTasks: number;
+  processedTasks: number;
+  generateRejected: number;
+  reviewRejected: number;
+  fixRejected: number;
 }
 
 export interface ApiResponse<T> {
@@ -70,6 +84,11 @@ export const aiAgentService = {
       generateAdopted: 0,
       reviewAdopted: 0,
       fixAdopted: 0,
+      pendingTasks: 0,
+      processedTasks: 0,
+      generateRejected: 0,
+      reviewRejected: 0,
+      fixRejected: 0,
     };
   },
 
@@ -119,11 +138,18 @@ export const aiAgentService = {
     return response.data.data;
   },
 
-  async updateTask(id: string, data: { status?: AITaskStatus; result?: string }): Promise<AIAgentTask> {
+  async updateTask(id: string, data: { status?: AITaskStatus; result?: string; reviewResult?: AITaskReviewResult }): Promise<AIAgentTask> {
     const response = await api.post<ApiResponse<AIAgentTask>>(`/ai-agent/tasks/${id}`, data);
     if (!response.data.data) {
       throw new Error(response.data.error?.message || '更新任务失败');
     }
     return response.data.data;
+  },
+
+  async deleteTask(id: string): Promise<void> {
+    const response = await api.delete<ApiResponse<void>>(`/ai-agent/tasks/${id}`);
+    if (!response.data.success) {
+      throw new Error(response.data.error?.message || '删除任务失败');
+    }
   },
 };

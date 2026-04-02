@@ -1005,23 +1005,34 @@ enum AITaskStatus {
   FAILED     // 失败
 }
 
+// AI智能体任务审核结果枚举
+enum AITaskReviewResult {
+  ADOPTED    // 已采纳
+  REJECTED   // 已不采纳
+  PENDING    // 待审核
+}
+
 // AI智能体任务表 - 记录AI智能体执行的任务
 model AIAgentTask {
-  id              BigInt        @id @default(autoincrement())
-  taskId          String        @unique @map("task_id")
-  agentType       AIAgentType   @map("agent_type")
-  source          AITaskSource  @default(AUTO) @map("source")
-  result          String?       @db.Text
-  status          AITaskStatus  @default(PENDING) @map("status")
-  createdBy       String        @map("created_by")
-  createdAt       DateTime      @default(now()) @map("created_at")
-  updatedAt       DateTime      @updatedAt @map("updated_at")
-  completedAt     DateTime?     @map("completed_at")
+  id              BigInt              @id @default(autoincrement())
+  taskId          String              @unique @map("task_id")
+  agentType       AIAgentType         @map("agent_type")
+  source          AITaskSource        @default(AUTO) @map("source")
+  result          String?             @db.Text
+  status          AITaskStatus        @default(PENDING) @map("status")
+  reviewResult    AITaskReviewResult  @default(PENDING) @map("review_result")
+  reviewedAt      DateTime?           @map("reviewed_at")
+  reviewedBy      String?             @map("reviewed_by")
+  createdBy       String              @map("created_by")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+  completedAt     DateTime?           @map("completed_at")
 
-  User            User          @relation(fields: [createdBy], references: [email], onDelete: Cascade)
+  User            User                @relation(fields: [createdBy], references: [email], onDelete: Cascade)
 
   @@index([agentType])
   @@index([status])
+  @@index([reviewResult])
   @@index([createdAt])
   @@map("ai_agent_task")
 }

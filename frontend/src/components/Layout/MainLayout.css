@@ -428,17 +428,15 @@
   border-radius: 16px;
   border: 1px solid;
   width: 100%;
-  flex: 1;
+  flex: none;
   min-height: 0;
   box-sizing: border-box;
-  overflow-x: auto;
-  overflow-y: visible;
+  overflow: visible;
   display: flex;
   flex-direction: column;
 }
 
 .content-wrapper > * {
-  flex: 1;
   display: flex;
   flex-direction: column;
 }
