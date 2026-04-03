@@ -1038,7 +1038,14 @@ async function main() {
   // 10.1 创建BuildTask和MRRecord的多对多关联
   console.log('📝 生成构建任务-MR关联数据...');
   let buildTaskMRCount = 0;
-  const existingRelations = new Set<string>(); // 用于跟踪已创建的关联
+  
+  // 先查询数据库中已存在的关联
+  const existingBuildTaskMRRelations = await prisma.buildTaskMRRecord.findMany({
+    select: { buildTaskId: true, mrRecordId: true }
+  });
+  const existingRelations = new Set(
+    existingBuildTaskMRRelations.map(r => `${r.buildTaskId}-${r.mrRecordId}`)
+  );
   
   for (let i = 0; i < buildTasks.length; i++) {
     const buildTask = buildTasks[i];
@@ -1244,10 +1251,12 @@ async function main() {
     const results = resultMessages[agentType as keyof typeof resultMessages];
     const result = status === 'COMPLETED' ? results[Math.floor(Math.random() * results.length)] : null;
     
-    const taskId = (i + 1).toString();
+    const taskId = `ai_task_${i + 1}`;
     
-    const aiTask = await prisma.aIAgentTask.create({
-      data: {
+    const aiTask = await prisma.aIAgentTask.upsert({
+      where: { taskId: taskId },
+      update: {},
+      create: {
         taskId: taskId,
         agentType: agentType as any,
         source: source as any,

@@ -1405,7 +1405,7 @@ start_services() {
                 break
             fi
             attempt=$((attempt + 1))
-            sleep 2
+            sleep 1
         done
         
         if [ $attempt -eq $max_attempts ]; then
@@ -1436,7 +1436,7 @@ start_services() {
                 break
             fi
             attempt=$((attempt + 1))
-            sleep 2
+            sleep 1
         done
         
         if [ $attempt -eq $max_attempts ]; then
