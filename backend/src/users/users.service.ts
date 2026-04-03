@@ -179,6 +179,8 @@ export class UsersService {
     const results = await this.prisma.$transaction(async (prisma) => {
       const insertedUsers: any[] = [];
       const insertedTeams: any[] = [];
+      const skippedIds: string[] = [];
+      const skippedEmails: string[] = [];
 
       const PLArray: String[] = [];
       const XMArray: String[] = [];
@@ -200,33 +202,39 @@ export class UsersService {
           role = 'XM';
         }
         
-        const existingUser = await prisma.user.findUnique({
+        // 检查用户ID是否已存在
+        const existingUserById = await prisma.user.findUnique({
           where: { id: row.id },
         });
         
-        if (existingUser) {
-          await prisma.user.update({
-            where: { id: row.id },
-            data: {
-              role: role as any,
-              username: row.username,
-              email: row.email,
-            },
-          });
-          
-          insertedUsers.push(existingUser);
-        } else {
-          const newUser = await prisma.user.create({
-            data: {
-              id: row.id,
-              username: row.username,
-              email: row.email,
-              role: role as any,
-            },
-          });
-          
-          insertedUsers.push(newUser);
+        if (existingUserById) {
+          // 跳过ID已存在的用户,记录跳过的ID
+          skippedIds.push(row.id);
+          continue;
         }
+        
+        // 检查用户email是否已存在
+        const existingUserByEmail = await prisma.user.findUnique({
+          where: { email: row.email },
+        });
+        
+        if (existingUserByEmail) {
+          // 跳过email已存在的用户,记录跳过的email
+          skippedEmails.push(row.email);
+          continue;
+        }
+        
+        // 创建新用户
+        const newUser = await prisma.user.create({
+          data: {
+            id: row.id,
+            username: row.username,
+            email: row.email,
+            role: role as any,
+          },
+        });
+        
+        insertedUsers.push(newUser);
         
         if (row.xmteams) {
           const existingTeam = await prisma.xMTeam.findFirst({
@@ -247,10 +255,16 @@ export class UsersService {
         }
       }
       
-      return { success: true, count: processedData.length };
+      return {
+        success: true,
+        importedCount: insertedUsers.length,
+        skippedCount: skippedIds.length + skippedEmails.length,
+        skippedIds: skippedIds,
+        skippedEmails: skippedEmails,
+      };
     });
     
-    return { success: true, count: processedData.length };
+    return results;
   }
 
   async export() {
