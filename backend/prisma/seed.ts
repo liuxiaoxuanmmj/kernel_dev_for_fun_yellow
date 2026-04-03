@@ -1283,8 +1283,9 @@ async function main() {
   const syscallBatchId = `syscall_batch_${Date.now()}`;
   
   for (let i = 0; i < 100; i++) {
-    const coverage = await prisma.syscallCoverage.create({
+    const coverage = await prisma.compatCoverage.create({
       data: {
+        coverageType: 'SYSCALL',
         syscallName: syscallNames[i % syscallNames.length],
         parameter: `param_${i % 10}`,
         parameterOption: i % 3 === 0 ? `option_${i}` : null,
@@ -1305,8 +1306,9 @@ async function main() {
   const procSysBatchId = `procsys_batch_${Date.now()}`;
   
   for (let i = 0; i < 50; i++) {
-    const coverage = await prisma.procSysCoverage.create({
+    const coverage = await prisma.compatCoverage.create({
       data: {
+        coverageType: 'PROCSYS',
         path: procSysPaths[i % procSysPaths.length] + (i >= 10 ? `_${Math.floor(i/10)}` : ''),
         isCovered: Math.random() > 0.3,
         importBatchId: procSysBatchId,
@@ -1325,8 +1327,9 @@ async function main() {
   const ldkBatchId = `ldk_batch_${Date.now()}`;
   
   for (let i = 0; i < 50; i++) {
-    const coverage = await prisma.ldkCoverage.create({
+    const coverage = await prisma.compatCoverage.create({
       data: {
+        coverageType: 'LDK',
         kapi: ldkKapis[i % ldkKapis.length] + (i >= 10 ? `_${Math.floor(i/10)}` : ''),
         isCovered: Math.random() > 0.3,
         importBatchId: ldkBatchId,

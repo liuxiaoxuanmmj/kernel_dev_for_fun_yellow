@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { TestResultType, ModuleType, IssueType } from '../../../generated/prisma/index.js';
+import { TestResultType, ModuleType, IssueType, CoverageType } from '../../../generated/prisma/index.js';
 
 type TestSuiteType = 'SYSCALL' | 'PROCFS' | 'SYSFS' | 'LDK';
 
@@ -84,7 +84,7 @@ export class CompatTestReportService {
     if (!taskStatus) {
       taskStatus = await this.prisma.taskStatus.create({
         data: {
-          taskId: batchTaskId.toString(),
+          taskId: `compat_test_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
           testType: 'CIDA',
           status: 'COMPLETED',
           createdBy: userEmail,
@@ -394,7 +394,11 @@ export class CompatTestReportService {
   }
 
   async getLatestSyscallCoverage() {
-    const latestStats = await this.prisma.syscallCoverageStats.findFirst({
+    const latestStats = await this.prisma.compatCoverage.findFirst({
+      where: {
+        coverageType: CoverageType.SYSCALL,
+        totalCount: { not: null },
+      },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -409,8 +413,8 @@ export class CompatTestReportService {
     }
 
     return {
-      totalSyscalls: latestStats.totalSyscalls,
-      coveredSyscalls: latestStats.coveredSyscalls,
+      totalSyscalls: latestStats.totalCount,
+      coveredSyscalls: latestStats.coveredCount,
       coverageRate: latestStats.coverageRate,
       importBatchId: latestStats.importBatchId,
       createdAt: latestStats.createdAt,
@@ -418,7 +422,11 @@ export class CompatTestReportService {
   }
 
   async getLatestProcSysCoverage() {
-    const latestStats = await this.prisma.procSysCoverageStats.findFirst({
+    const latestStats = await this.prisma.compatCoverage.findFirst({
+      where: {
+        coverageType: CoverageType.PROCSYS,
+        totalCount: { not: null },
+      },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -433,8 +441,8 @@ export class CompatTestReportService {
     }
 
     return {
-      totalPaths: latestStats.totalPaths,
-      coveredPaths: latestStats.coveredPaths,
+      totalPaths: latestStats.totalCount,
+      coveredPaths: latestStats.coveredCount,
       coverageRate: latestStats.coverageRate,
       importBatchId: latestStats.importBatchId,
       createdAt: latestStats.createdAt,
@@ -442,7 +450,11 @@ export class CompatTestReportService {
   }
 
   async getLatestLdkCoverage() {
-    const latestStats = await this.prisma.ldkCoverageStats.findFirst({
+    const latestStats = await this.prisma.compatCoverage.findFirst({
+      where: {
+        coverageType: CoverageType.LDK,
+        totalCount: { not: null },
+      },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -457,8 +469,8 @@ export class CompatTestReportService {
     }
 
     return {
-      totalKapis: latestStats.totalKapis,
-      coveredKapis: latestStats.coveredKapis,
+      totalKapis: latestStats.totalCount,
+      coveredKapis: latestStats.coveredCount,
       coverageRate: latestStats.coverageRate,
       importBatchId: latestStats.importBatchId,
       createdAt: latestStats.createdAt,
@@ -469,16 +481,20 @@ export class CompatTestReportService {
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
 
-    const stats = await this.prisma.syscallCoverageStats.findMany({
-      where: { createdAt: { gte: startDate } },
+    const stats = await this.prisma.compatCoverage.findMany({
+      where: {
+        coverageType: CoverageType.SYSCALL,
+        totalCount: { not: null },
+        createdAt: { gte: startDate },
+      },
       orderBy: { createdAt: 'asc' },
     });
 
     return stats.map((s, index) => ({
       date: s.createdAt.toISOString().slice(0, 16).replace('T', ' '),
       coverageRate: s.coverageRate,
-      totalSyscalls: s.totalSyscalls,
-      coveredSyscalls: s.coveredSyscalls,
+      totalSyscalls: s.totalCount,
+      coveredSyscalls: s.coveredCount,
       batchIndex: index + 1,
     }));
   }
@@ -487,16 +503,20 @@ export class CompatTestReportService {
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
 
-    const stats = await this.prisma.procSysCoverageStats.findMany({
-      where: { createdAt: { gte: startDate } },
+    const stats = await this.prisma.compatCoverage.findMany({
+      where: {
+        coverageType: CoverageType.PROCSYS,
+        totalCount: { not: null },
+        createdAt: { gte: startDate },
+      },
       orderBy: { createdAt: 'asc' },
     });
 
     return stats.map((s, index) => ({
       date: s.createdAt.toISOString().slice(0, 16).replace('T', ' '),
       coverageRate: s.coverageRate,
-      totalPaths: s.totalPaths,
-      coveredPaths: s.coveredPaths,
+      totalPaths: s.totalCount,
+      coveredPaths: s.coveredCount,
       batchIndex: index + 1,
     }));
   }
@@ -505,16 +525,20 @@ export class CompatTestReportService {
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
 
-    const stats = await this.prisma.ldkCoverageStats.findMany({
-      where: { createdAt: { gte: startDate } },
+    const stats = await this.prisma.compatCoverage.findMany({
+      where: {
+        coverageType: CoverageType.LDK,
+        totalCount: { not: null },
+        createdAt: { gte: startDate },
+      },
       orderBy: { createdAt: 'asc' },
     });
 
     return stats.map((s, index) => ({
       date: s.createdAt.toISOString().slice(0, 16).replace('T', ' '),
       coverageRate: s.coverageRate,
-      totalKapis: s.totalKapis,
-      coveredKapis: s.coveredKapis,
+      totalKapis: s.totalCount,
+      coveredKapis: s.coveredCount,
       batchIndex: index + 1,
     }));
   }
@@ -576,6 +600,7 @@ export class CompatTestReportService {
       try {
         // 准备批量插入数据
         const batchData = batch.map(item => ({
+          coverageType: CoverageType.SYSCALL,
           syscallName: item.syscallName,
           parameter: item.parameter,
           parameterOption: item.parameterOption || null,
@@ -585,7 +610,7 @@ export class CompatTestReportService {
         }));
 
         // 使用createMany批量插入
-        const result = await this.prisma.syscallCoverage.createMany({
+        const result = await this.prisma.compatCoverage.createMany({
           data: batchData,
           skipDuplicates: true,
         });
@@ -610,27 +635,33 @@ export class CompatTestReportService {
     }
 
     // 创建统计记录
-    const previousStats = await this.prisma.syscallCoverageStats.findFirst({
+    const previousStats = await this.prisma.compatCoverage.findFirst({
+      where: {
+        coverageType: CoverageType.SYSCALL,
+        totalCount: { not: null },
+      },
       orderBy: { createdAt: 'desc' },
     });
 
     const coverageRate = totalSyscalls > 0 ? coveredSyscalls / totalSyscalls : 0;
     const previousCoverage = previousStats?.coverageRate || null;
     const coverageChange = previousCoverage !== null ? coverageRate - previousCoverage : null;
+    const duration = Date.now() - startTime;
 
-    await this.prisma.syscallCoverageStats.create({
+    await this.prisma.compatCoverage.create({
       data: {
+        coverageType: CoverageType.SYSCALL,
         importBatchId,
-        totalSyscalls,
-        coveredSyscalls,
+        totalCount: totalSyscalls,
+        coveredCount: coveredSyscalls,
         coverageRate,
         previousCoverage,
         coverageChange,
         importedBy: userEmail,
+        duration,
       },
     });
 
-    const duration = Date.now() - startTime;
     this.logger.log(`Syscall coverage import completed: ${successCount} success, ${failedCount} failed, duration: ${duration}ms`);
 
     // 返回结果
@@ -683,6 +714,7 @@ export class CompatTestReportService {
       try {
         // 准备批量插入数据
         const batchData = batch.map(item => ({
+          coverageType: CoverageType.PROCSYS,
           path: item.path,
           isCovered: item.isCovered,
           importBatchId,
@@ -690,7 +722,7 @@ export class CompatTestReportService {
         }));
 
         // 使用createMany批量插入
-        const result = await this.prisma.procSysCoverage.createMany({
+        const result = await this.prisma.compatCoverage.createMany({
           data: batchData,
           skipDuplicates: true,
         });
@@ -715,27 +747,33 @@ export class CompatTestReportService {
     }
 
     // 创建统计记录
-    const previousStats = await this.prisma.procSysCoverageStats.findFirst({
+    const previousStats = await this.prisma.compatCoverage.findFirst({
+      where: {
+        coverageType: CoverageType.PROCSYS,
+        totalCount: { not: null },
+      },
       orderBy: { createdAt: 'desc' },
     });
 
     const coverageRate = totalPaths > 0 ? coveredPaths / totalPaths : 0;
     const previousCoverage = previousStats?.coverageRate || null;
     const coverageChange = previousCoverage !== null ? coverageRate - previousCoverage : null;
+    const duration = Date.now() - startTime;
 
-    await this.prisma.procSysCoverageStats.create({
+    await this.prisma.compatCoverage.create({
       data: {
+        coverageType: CoverageType.PROCSYS,
         importBatchId,
-        totalPaths,
-        coveredPaths,
+        totalCount: totalPaths,
+        coveredCount: coveredPaths,
         coverageRate,
         previousCoverage,
         coverageChange,
         importedBy: userEmail,
+        duration,
       },
     });
 
-    const duration = Date.now() - startTime;
     this.logger.log(`Proc/sys coverage import completed: ${successCount} success, ${failedCount} failed, duration: ${duration}ms`);
 
     // 返回结果
@@ -788,6 +826,7 @@ export class CompatTestReportService {
       try {
         // 准备批量插入数据
         const batchData = batch.map(item => ({
+          coverageType: CoverageType.LDK,
           kapi: item.kapi,
           isCovered: item.isCovered,
           importBatchId,
@@ -795,7 +834,7 @@ export class CompatTestReportService {
         }));
 
         // 使用createMany批量插入
-        const result = await this.prisma.ldkCoverage.createMany({
+        const result = await this.prisma.compatCoverage.createMany({
           data: batchData,
           skipDuplicates: true,
         });
@@ -820,27 +859,33 @@ export class CompatTestReportService {
     }
 
     // 创建统计记录
-    const previousStats = await this.prisma.ldkCoverageStats.findFirst({
+    const previousStats = await this.prisma.compatCoverage.findFirst({
+      where: {
+        coverageType: CoverageType.LDK,
+        totalCount: { not: null },
+      },
       orderBy: { createdAt: 'desc' },
     });
 
     const coverageRate = totalKapis > 0 ? coveredKapis / totalKapis : 0;
     const previousCoverage = previousStats?.coverageRate || null;
     const coverageChange = previousCoverage !== null ? coverageRate - previousCoverage : null;
+    const duration = Date.now() - startTime;
 
-    await this.prisma.ldkCoverageStats.create({
+    await this.prisma.compatCoverage.create({
       data: {
+        coverageType: CoverageType.LDK,
         importBatchId,
-        totalKapis,
-        coveredKapis,
+        totalCount: totalKapis,
+        coveredCount: coveredKapis,
         coverageRate,
         previousCoverage,
         coverageChange,
         importedBy: userEmail,
+        duration,
       },
     });
 
-    const duration = Date.now() - startTime;
     this.logger.log(`Ldk coverage import completed: ${successCount} success, ${failedCount} failed, duration: ${duration}ms`);
 
     // 返回结果

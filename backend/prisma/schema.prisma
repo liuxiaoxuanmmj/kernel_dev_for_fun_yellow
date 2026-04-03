@@ -342,13 +342,8 @@ model User {
   groupsAsMember    Group[]         @relation("GroupMembers") // 作为组员的责任组
   reviewScheduleParticipants ReviewScheduleParticipant[] // 关联的评审排班参与记录列表
   reviewRecordReviewers ReviewRecordReviewer[] // 作为评审人参与的评审记录
-  CompatTestNotifications CompatTestNotification[] // 关联的兼容性测试通知列表
-  SyscallCoverages  SyscallCoverage[] // 关联的系统调用覆盖率记录列表
-  SyscallCoverageStatsList SyscallCoverageStats[] // 关联的系统调用覆盖率统计列表
-  ProcSysCoverages  ProcSysCoverage[] // 关联的proc/sys节点覆盖率记录列表
-  ProcSysCoverageStatsList ProcSysCoverageStats[] // 关联的proc/sys节点覆盖率统计列表
-  LdkCoverages      LdkCoverage[] // 关联的ldk覆盖率记录列表
-  LdkCoverageStatsList LdkCoverageStats[] // 关联的ldk覆盖率统计列表
+
+  CompatCoverages   CompatCoverage[] // 关联的覆盖率记录列表
   AIAgentTasks      AIAgentTask[] // 关联的AI智能体任务列表
   tasks TaskStatus[] // 关联的任务列表
 
@@ -787,189 +782,56 @@ model ReviewScheduleParticipant {
   @@map("review_schedule_participant")
 }
 
-// 兼容性测试智能体任务表
-model CompatTestTask {
-  id               BigInt          @id @default(autoincrement())
-  taskId           String          @unique @map("task_id")
-  agentType        AgentType       @map("agent_type")
-  deviceId         String?         @map("device_id")
-  serverId         String?         @map("server_id")
-  version          String?
-  status           TaskStatusEnum  @default(CREATED) @map("status")
-  progress         Json?
-  errorMessage     String?         @db.Text @map("error_message")
-  createdBy        String          @map("created_by")
-  createdAt        DateTime        @default(now()) @map("created_at")
-  updatedAt        DateTime        @updatedAt @map("updated_at")
-  submittedAt      DateTime?       @map("submitted_at")
-  completedAt      DateTime?       @map("completed_at")
-
-  CompatTestResult CompatTestResult[]
-
-  @@index([taskId])
-  @@index([agentType])
-  @@index([status])
-  @@index([createdBy])
-  @@map("compat_test_tasks")
+// 覆盖率类型枚举
+enum CoverageType {
+  SYSCALL    // 系统调用覆盖率
+  PROCSYS    // Proc/Sys节点覆盖率
+  LDK        // LDK KAPI覆盖率
 }
 
-// 兼容性测试结果记录表
-model CompatTestResult {
-  id               BigInt      @id @default(autoincrement())
-  taskId           String      @map("task_id")
-  time             DateTime    @map("time")
-  stage            String      @map("stage")
-  testcases        String      @map("testcases")
-  testcasePath     String      @map("testcase_path")
-  summary          String      @map("summary")
-  detail           String?     @db.Text @map("detail")
-  createdAt        DateTime    @default(now()) @map("created_at")
+// 统一覆盖率表(合并记录、统计、导入信息)
+model CompatCoverage {
+  id               BigInt        @id @default(autoincrement())
+  coverageType     CoverageType  @map("coverage_type")
+  
+  // Syscall专用字段
+  syscallName      String?       @map("syscall_name")
+  parameter        String?       @map("parameter")
+  parameterOption  String?       @map("parameter_option")
+  // ProcSys专用字段
+  path             String?       @map("path")
+  // LDK专用字段
+  kapi             String?       @map("kapi")
+  
+  // 共同字段
+  isCovered        Boolean       @default(false) @map("is_covered")
+  importBatchId    String        @map("import_batch_id")
+  
+  // 统计信息(仅统计记录使用,详细记录为null)
+  totalCount       Int?          @map("total_count")
+  coveredCount     Int?          @map("covered_count")
+  coverageRate     Float?        @map("coverage_rate")
+  previousCoverage Float?        @map("previous_coverage")
+  coverageChange   Float?        @map("coverage_change")
+  
+  // 导入信息
+  importedBy       String        @map("imported_by")
+  duration         Int?          @map("duration")         // 导入耗时(毫秒)
+  
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
 
-  CompatTestTask   CompatTestTask @relation(fields: [taskId], references: [taskId], onDelete: Cascade)
-  CompatTestNotification CompatTestNotification[]
+  User             User          @relation(fields: [importedBy], references: [email], onDelete: Cascade)
 
-  @@index([taskId])
-  @@index([time])
-  @@index([stage])
-  @@map("compat_test_results")
-}
-
-// 兼容性测试通知记录表
-model CompatTestNotification {
-  id               BigInt      @id @default(autoincrement())
-  resultId         BigInt      @map("result_id")
-  userId           String      @map("user_id")
-  content          String      @db.Text @map("content")
-  isRead           Boolean     @default(false) @map("is_read")
-  readAt           DateTime?   @map("read_at")
-  createdAt        DateTime    @default(now()) @map("created_at")
-
-  CompatTestResult CompatTestResult @relation(fields: [resultId], references: [id], onDelete: Cascade)
-  User             User @relation(fields: [userId], references: [email], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([isRead])
-  @@index([createdAt])
-  @@map("compat_test_notifications")
-}
-
-// 系统调用覆盖率记录表
-model SyscallCoverage {
-  id               BigInt      @id @default(autoincrement())
-  syscallName      String      @map("syscall_name")
-  parameter        String      @map("parameter")
-  parameterOption  String?     @map("parameter_option")
-  isCovered        Boolean     @default(false) @map("is_covered")
-  importBatchId    String      @map("import_batch_id")
-  importedBy       String      @map("imported_by")
-  createdAt        DateTime    @default(now()) @map("created_at")
-  updatedAt        DateTime    @updatedAt @map("updated_at")
-
-  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
-
+  @@index([coverageType])
   @@index([importBatchId])
-  @@index([importedBy])
   @@index([isCovered])
   @@index([syscallName])
-  @@map("syscall_coverage")
-}
-
-// 系统调用覆盖率统计表
-model SyscallCoverageStats {
-  id               BigInt      @id @default(autoincrement())
-  importBatchId    String      @unique @map("import_batch_id")
-  totalSyscalls    Int         @map("total_syscalls")
-  coveredSyscalls  Int         @map("covered_syscalls")
-  coverageRate     Float       @map("coverage_rate")
-  previousCoverage Float?      @map("previous_coverage")
-  coverageChange   Float?      @map("coverage_change")
-  importedBy       String      @map("imported_by")
-  createdAt        DateTime    @default(now()) @map("created_at")
-
-  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
-
-  @@index([importBatchId])
-  @@index([importedBy])
-  @@index([createdAt])
-  @@map("syscall_coverage_stats")
-}
-
-// Proc/Sys节点覆盖率记录表
-model ProcSysCoverage {
-  id               BigInt      @id @default(autoincrement())
-  path             String      @map("path")
-  isCovered        Boolean     @default(false) @map("is_covered")
-  importBatchId    String      @map("import_batch_id")
-  importedBy       String      @map("imported_by")
-  createdAt        DateTime    @default(now()) @map("created_at")
-  updatedAt        DateTime    @updatedAt @map("updated_at")
-
-  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
-
-  @@index([importBatchId])
-  @@index([importedBy])
-  @@index([isCovered])
   @@index([path])
-  @@map("proc_sys_coverage")
-}
-
-// Proc/Sys节点覆盖率统计表
-model ProcSysCoverageStats {
-  id               BigInt      @id @default(autoincrement())
-  importBatchId    String      @unique @map("import_batch_id")
-  totalPaths       Int         @map("total_paths")
-  coveredPaths     Int         @map("covered_paths")
-  coverageRate     Float       @map("coverage_rate")
-  previousCoverage Float?      @map("previous_coverage")
-  coverageChange   Float?      @map("coverage_change")
-  importedBy       String      @map("imported_by")
-  createdAt        DateTime    @default(now()) @map("created_at")
-
-  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
-
-  @@index([importBatchId])
-  @@index([importedBy])
-  @@index([createdAt])
-  @@map("proc_sys_coverage_stats")
-}
-
-// LDK覆盖率记录表
-model LdkCoverage {
-  id               BigInt      @id @default(autoincrement())
-  kapi             String      @map("kapi")
-  isCovered        Boolean     @default(false) @map("is_covered")
-  importBatchId    String      @map("import_batch_id")
-  importedBy       String      @map("imported_by")
-  createdAt        DateTime    @default(now()) @map("created_at")
-  updatedAt        DateTime    @updatedAt @map("updated_at")
-
-  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
-
-  @@index([importBatchId])
-  @@index([importedBy])
-  @@index([isCovered])
   @@index([kapi])
-  @@map("ldk_coverage")
-}
-
-// LDK覆盖率统计表
-model LdkCoverageStats {
-  id               BigInt      @id @default(autoincrement())
-  importBatchId    String      @unique @map("import_batch_id")
-  totalKapis       Int         @map("total_kapis")
-  coveredKapis     Int         @map("covered_kapis")
-  coverageRate     Float       @map("coverage_rate")
-  previousCoverage Float?      @map("previous_coverage")
-  coverageChange   Float?      @map("coverage_change")
-  importedBy       String      @map("imported_by")
-  createdAt        DateTime    @default(now()) @map("created_at")
-
-  User             User @relation(fields: [importedBy], references: [email], onDelete: Cascade)
-
-  @@index([importBatchId])
-  @@index([importedBy])
   @@index([createdAt])
-  @@map("ldk_coverage_stats")
+  @@index([importedBy])
+  @@map("compat_coverage")
 }
 
 // 智能体类型枚举
