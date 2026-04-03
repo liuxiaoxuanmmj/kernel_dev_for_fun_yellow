@@ -294,10 +294,25 @@ function MRPage() {
   const darkModeRef = useRef(false)
   const isFirstRender = useRef(true)
   const pendingPageReset = useRef(false)
-  
+  const tableRef = useRef<HTMLDivElement>(null)
+  const [tableKey, setTableKey] = useState(0)
+
   // 响应式断点
   const screens = Grid.useBreakpoint()
   const isMobile = !screens.md
+
+  // 监听窗口缩放,强制重新渲染表格以修复固定列对齐问题
+  useEffect(() => {
+    const handleResize = () => {
+      // 使用防抖,避免频繁触发
+      setTimeout(() => {
+        setTableKey(prev => prev + 1)
+      }, 100)
+    }
+
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
 
   // 当Modal打开/关闭时控制body滚动
   useEffect(() => {
@@ -1231,11 +1246,12 @@ function MRPage() {
         </div>
       </div>
 
-      <div className="mr-table-wrapper">
+      <div className="mr-table-wrapper" ref={tableRef}>
         {loading ? (
           renderSkeleton()
         ) : (
           <Table
+            key={tableKey}
             className="mr-table"
             columns={columns}
             dataSource={mrs}
@@ -1251,8 +1267,7 @@ function MRPage() {
               showTotal: (total) => `共 ${total} 条`,
               onChange: handlePaginationChange,
             }}
-            scroll={{ x: 'max-content', y: 'calc(100vh - 380px)' }}
-            tableLayout="fixed"
+            scroll={{ x: 1800, y: 'calc(100vh - 380px)' }}
             locale={{ emptyText: renderEmptyState() }}
           />
         )}

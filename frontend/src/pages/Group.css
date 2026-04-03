@@ -272,11 +272,42 @@
 /* Ant Design 表格主体 - 透明背景确保深色模式下显示正确 */
 .group-table .ant-table {
   background: transparent !important;
+  table-layout: fixed;
 }
 
 /* 表格内容区域 - 透明背景 */
 .group-table .ant-table-content {
   overflow: visible !important;
+}
+
+/* 修复固定列在缩放时的对齐问题 */
+.group-table .ant-table-container {
+  position: relative;
+}
+
+.group-table .ant-table-body,
+.group-table .ant-table-content {
+  scrollbar-width: thin;
+  scrollbar-color: #eaeaea transparent;
+}
+
+/* 确保固定列的表头和内容宽度一致 */
+.group-table .ant-table-fixed-right {
+  background: inherit;
+}
+
+.group-table .ant-table-thead > tr > th.ant-table-cell-fix-right {
+  background: inherit;
+}
+
+.group-table .ant-table-tbody > tr > td.ant-table-cell-fix-right {
+  background: inherit;
+}
+
+/* 强制固定列使用相同的宽度计算方式 */
+.group-table .ant-table-thead > tr > th.ant-table-cell-fix-right,
+.group-table .ant-table-tbody > tr > td.ant-table-cell-fix-right {
+  box-sizing: border-box;
 }
 
 /* 固定列阴影样式优化 */
@@ -365,6 +396,17 @@
   background: rgba(59, 130, 246, 0.1) !important;
 }
 
+/* 修复固定列在悬停时的背景问题 - 保持不透明 */
+.light .group-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+.light .group-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
+  background: #ffffff !important;
+}
+
+.dark .group-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+.dark .group-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
+  background: #1e293b !important;
+}
+
 .group-table .ant-table-tbody > tr.ant-table-row-selected > td {
   /* 透明背景作为基础，让主题色覆盖 */
   background: transparent !important;
@@ -376,6 +418,17 @@
 
 .dark .group-table .ant-table-tbody > tr.ant-table-row-selected > td {
   background: rgba(59, 130, 246, 0.15) !important;
+}
+
+/* 修复固定列在选中时的背景问题 - 保持不透明 */
+.light .group-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right,
+.light .group-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-end {
+  background: #ffffff !important;
+}
+
+.dark .group-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right,
+.dark .group-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-end {
+  background: #1e293b !important;
 }
 
 .group-table .ant-pagination {

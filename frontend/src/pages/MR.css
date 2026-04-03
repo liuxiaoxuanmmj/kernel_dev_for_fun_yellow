@@ -153,6 +153,87 @@
   font-weight: 600;
 }
 
+/* 修复固定列在缩放时的对齐问题 */
+.mr-table .ant-table {
+  table-layout: fixed;
+}
+
+/* 确保固定列的表头和内容宽度一致 */
+.mr-table .ant-table-fixed-right {
+  background: inherit;
+}
+
+.mr-table .ant-table-thead > tr > th.ant-table-cell-fix-right {
+  background: inherit;
+}
+
+.mr-table .ant-table-tbody > tr > td.ant-table-cell-fix-right {
+  background: inherit;
+}
+
+/* 强制固定列使用相同的宽度计算方式 */
+.mr-table .ant-table-thead > tr > th.ant-table-cell-fix-right,
+.mr-table .ant-table-tbody > tr > td.ant-table-cell-fix-right {
+  box-sizing: border-box;
+}
+
+/* 固定列背景色 - 不透明，避免重叠显示 */
+.light .mr-table .ant-table-cell-fix-right,
+.light .mr-table .ant-table-cell-fix-end,
+.light .mr-table .ant-table-thead .ant-table-cell-fix-right,
+.light .mr-table .ant-table-thead .ant-table-cell-fix-end,
+.light .mr-table .ant-table-tbody .ant-table-cell-fix-right,
+.light .mr-table .ant-table-tbody .ant-table-cell-fix-end {
+  background: #ffffff !important;
+}
+
+.dark .mr-table .ant-table-cell-fix-right,
+.dark .mr-table .ant-table-cell-fix-end,
+.dark .mr-table .ant-table-thead .ant-table-cell-fix-right,
+.dark .mr-table .ant-table-thead .ant-table-cell-fix-end,
+.dark .mr-table .ant-table-tbody .ant-table-cell-fix-right,
+.dark .mr-table .ant-table-tbody .ant-table-cell-fix-end {
+  background: #1e293b !important;
+}
+
+/* 修复固定列在悬停时的背景问题 - 保持不透明 */
+.light .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+.light .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
+  background: #ffffff !important;
+}
+
+.dark .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+.dark .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
+  background: #1e293b !important;
+}
+
+/* 修复固定列在选中时的背景问题 - 保持不透明 */
+.light .mr-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right,
+.light .mr-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-end {
+  background: #ffffff !important;
+}
+
+.dark .mr-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right,
+.dark .mr-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-end {
+  background: #1e293b !important;
+}
+
+/* 修复滚动时的固定列阴影 */
+.mr-table .ant-table-cell-fix-right-last::after {
+  box-shadow: inset -10px 0 8px -8px rgba(0, 0, 0, 0.1);
+}
+
+/* 确保表格容器正确处理固定列 */
+.mr-table .ant-table-container {
+  position: relative;
+}
+
+.mr-table .ant-table-body,
+.mr-table .ant-table-content {
+  scrollbar-width: thin;
+  scrollbar-color: #eaeaea transparent;
+}
+
 .light .mr-table .ant-table-thead > tr > th {
   color: #1e293b;
 }

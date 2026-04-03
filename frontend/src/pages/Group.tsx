@@ -45,6 +45,8 @@ function GroupPage() {
   })
   const [darkMode, setDarkMode] = useState(false)
   const darkModeRef = useRef(false)
+  const tableRef = useRef<HTMLDivElement>(null)
+  const [tableKey, setTableKey] = useState(0)
   const [members, setMembers] = useState<User[]>([])
   const [memberLoading, setMemberLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -98,6 +100,19 @@ function GroupPage() {
     return () => {
       window.removeEventListener('storage', handleStorageChange)
     }
+  }, [])
+
+  // 监听窗口缩放,强制重新渲染表格以修复固定列对齐问题
+  useEffect(() => {
+    const handleResize = () => {
+      // 使用防抖,避免频繁触发
+      setTimeout(() => {
+        setTableKey(prev => prev + 1)
+      }, 100)
+    }
+
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
   }, [])
 
   const fetchGroups = async () => {
@@ -689,11 +704,12 @@ function GroupPage() {
         </div>
       </div>
 
-      <div className="group-table-wrapper">
+      <div className="group-table-wrapper" ref={tableRef}>
         {loading ? (
           renderSkeleton()
         ) : (
           <Table
+            key={tableKey}
             className="group-table"
             columns={columns}
             dataSource={groups}
@@ -702,8 +718,6 @@ function GroupPage() {
             loading={false}
             // 设置列宽总和（约1500）确保横向滚动条出现，操作列右固定正常工作
             scroll={{ x: 1500, y: 'calc(100vh - 380px)' }}
-            // 固定表格布局，确保列宽设置生效，配合固定列功能正常工作
-            tableLayout="fixed"
             pagination={{
               ...pagination,
               showSizeChanger: true,
