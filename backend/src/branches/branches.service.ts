@@ -120,7 +120,7 @@ export class BranchesService {
       };
     }
 
-    // 关键词搜索：支持分支名称、描述、Git分支名、PM Owner用户名
+    // 关键词搜索：支持分支名称、描述、Git分支名、PM Owner用户名和邮箱
     if (filters?.keyword && filters.keyword.trim()) {
       const keyword = filters.keyword.trim();
       where.OR = [
@@ -133,6 +133,16 @@ export class BranchesService {
             some: {
               pmOwner: {
                 username: { contains: keyword, mode: 'insensitive' },
+              },
+            },
+          },
+        },
+        {
+          // 通过中间表关联搜索PM Owner邮箱
+          pmOwners: {
+            some: {
+              pmOwner: {
+                email: { contains: keyword, mode: 'insensitive' },
               },
             },
           },

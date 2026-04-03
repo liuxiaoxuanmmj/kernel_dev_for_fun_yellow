@@ -1,15 +1,31 @@
 import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio, type TableColumnsType } from 'antd'
+import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio, DatePicker, type TableColumnsType } from 'antd'
+import type { SortOrder } from 'antd/es/table/interface'
 import { EyeOutlined, FilterOutlined, EditOutlined } from '@ant-design/icons'
+import dayjs from 'dayjs'
 import { reviewsService } from '../services/reviews.service'
-import { mrService } from '../services/mr.service'
+import { projectsService } from '../services/projects.service'
+// 注意：用户筛选使用 UserFilterDropdown 组件，该组件内部已实现远程搜索
+// 不需要在页面级别预加载用户列表
+import { branchesService } from '../services/branches.service'
 import { useAuth } from '../contexts/AuthContext'
-import type { Review, MR, ReviewStatus } from '../types'
-import { REVIEW_STATUS_OPTIONS } from '../utils/constants'
+import type { Review, MR, ReviewStatus, Project, User, Branch } from '../types'
+import { REVIEW_STATUS_OPTIONS, MR_TYPE_OPTIONS } from '../utils/constants'
 import { formatDate, getStatusColor, formatReviewStatus, formatMRTypes, formatDateOnly } from '../utils/formatters'
+import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
+import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdown'
+
+/**
+ * 将 dayjs 日期对象格式化为 YYYY-MM-DD 字符串
+ * 用于评审时间筛选，确保只比较日期部分
+ * @param date - dayjs 日期对象
+ * @returns 格式化的日期字符串，如 '2024-02-17'
+ */
+const formatDateToString = (date: dayjs.Dayjs): string => date.format('YYYY-MM-DD')
 import './MainBranchReviews.css'
 
 const { TextArea } = Input
+const { RangePicker } = DatePicker
 
 // 评审结论选项（主干评审可用）
 const REVIEW_CONCLUSION_OPTIONS = [
@@ -18,11 +34,25 @@ const REVIEW_CONCLUSION_OPTIONS = [
   { label: '评审仅带小白鼠', value: 'REVIEW_WITH_MOUSE_ONLY' },
 ]
 
+// 表头筛选状态类型
+interface ColumnFilters {
+  mrRecordIds: string[]
+  projectIds: string[]
+  mrTypes: string[]
+  reviewStatuses: string[]
+  createdByIds: string[]
+  plannedMainReviewDateRange: [dayjs.Dayjs, dayjs.Dayjs] | null
+  branchIds: string[]
+  reviewStatuses2: string[]  // 评审状态（ReviewRecord）
+  reviewerIds: string[]
+  reviewTimeRange: [dayjs.Dayjs, dayjs.Dayjs] | null
+}
+
 function MainBranchReviewsPage() {
   const { user } = useAuth()
   
-  const [reviews, setReviews] = useState<Review[]>([])
-  const [mrs, setMRs] = useState<MR[]>([])
+  // 主干评审列表数据，包含 historyCount 字段用于判断是否有历史记录
+  const [reviews, setReviews] = useState<(Review & { historyCount?: number })[]>([])
   const [loading, setLoading] = useState(false)
   const [detailVisible, setDetailVisible] = useState(false)
   const [reviewModalVisible, setReviewModalVisible] = useState(false)
@@ -30,20 +60,54 @@ function MainBranchReviewsPage() {
   const [reviewingRecord, setReviewingRecord] = useState<Review | null>(null)
   const [form] = Form.useForm()
   const [submitLoading, setSubmitLoading] = useState(false)
-  const [filterMR, setFilterMR] = useState<string | undefined>()
-  const [filterStatus, setFilterStatus] = useState<string | undefined>()
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
   const [darkMode, setDarkMode] = useState(false)
   const darkModeRef = useRef(false)
+  // 当前展开的行 key 列表
+  const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
+  // 历史记录缓存 Map：key 为 review.id，value 为该 MR 的历史评审记录列表
+  const [historyMap, setHistoryMap] = useState<Record<string, Review[]>>({})
+  // 历史记录加载状态 Map：key 为 review.id，value 为是否正在加载
+  const [historyLoadingMap, setHistoryLoadingMap] = useState<Record<string, boolean>>({})
+  
+  // 排序状态：字段和方向（参考 Branches 页面实现）
+  const [sortField, setSortField] = useState<string>('')
+  const [sortOrder, setSortOrder] = useState<SortOrder>(null)
+  
+  // 表头筛选状态
+  const [filters, setFilters] = useState<ColumnFilters>({
+    mrRecordIds: [],
+    projectIds: [],
+    mrTypes: [],
+    reviewStatuses: [],
+    createdByIds: [],
+    plannedMainReviewDateRange: null,
+    branchIds: [],
+    reviewStatuses2: [],
+    reviewerIds: [],
+    reviewTimeRange: null,
+  })
+  
+  // 下拉数据
+  const [projects, setProjects] = useState<Project[]>([])
+  // 注意：用户数据由 UserFilterDropdown 组件内部管理，不需要全局加载
+  const [branches, setBranches] = useState<Branch[]>([])
+
+  const isFetchingRef = useRef(false)
+  const dataFetchedRef = useRef(false)
 
   useEffect(() => {
     fetchReviews()
-  }, [filterMR, filterStatus, currentPage, pageSize])
+  }, [filters, currentPage, pageSize, sortField, sortOrder])
 
   useEffect(() => {
-    fetchMRs()
+    if (dataFetchedRef.current) return
+    dataFetchedRef.current = true
+    fetchProjects()
+    // 注意：用户数据由 UserFilterDropdown 组件内部按需搜索加载
+    fetchBranches()
   }, [])
 
   useEffect(() => {
@@ -72,15 +136,36 @@ function MainBranchReviewsPage() {
     }
   }, [])
 
+  /**
+   * 获取主干评审列表
+   * 调用专用接口，返回按 MR 聚合后的最新评审记录
+   */
   const fetchReviews = async () => {
+    if (isFetchingRef.current) return
+    isFetchingRef.current = true
     try {
       setLoading(true)
-      const result = await reviewsService.getAll({
-        mrRecordId: filterMR,
-        branchType: 'HIONE_MAIN',
-        status: filterStatus,
+      // 切换页码或筛选时，重置展开状态
+      setExpandedRowKeys([])
+      const result = await reviewsService.getMainBranchReviews({
+        mrRecordIds: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : undefined,
+        projectIds: filters.projectIds.length > 0 ? filters.projectIds : undefined,
+        mrTypes: filters.mrTypes.length > 0 ? filters.mrTypes : undefined,
+        reviewStatuses: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : undefined,
+        createdByIds: filters.createdByIds.length > 0 ? filters.createdByIds : undefined,
+        startDate: filters.plannedMainReviewDateRange?.[0]?.toISOString(),
+        endDate: filters.plannedMainReviewDateRange?.[1]?.toISOString(),
+        branchIds: filters.branchIds.length > 0 ? filters.branchIds : undefined,
+        status: filters.reviewStatuses2.length > 0 ? filters.reviewStatuses2.join(',') : undefined,
+        reviewerIds: filters.reviewerIds.length > 0 ? filters.reviewerIds : undefined,
+        // 评审时间筛选：只发送日期部分（YYYY-MM-DD），后端按日期比较
+        reviewTimeStart: filters.reviewTimeRange?.[0] ? formatDateToString(filters.reviewTimeRange[0]) : undefined,
+        reviewTimeEnd: filters.reviewTimeRange?.[1] ? formatDateToString(filters.reviewTimeRange[1]) : undefined,
         page: currentPage,
         pageSize: pageSize,
+        // 新增：排序参数
+        sortField: sortField || undefined,
+        sortOrder: sortOrder ? (sortOrder === 'ascend' ? 'asc' : 'desc') : undefined,
       })
       setReviews(result.data)
       setTotal(result.total)
@@ -88,15 +173,48 @@ function MainBranchReviewsPage() {
       message.error('获取评审列表失败')
     } finally {
       setLoading(false)
+      isFetchingRef.current = false
     }
   }
 
-  const fetchMRs = async () => {
+  const fetchProjects = async () => {
     try {
-      const result = await mrService.getAll({ pageSize: 1000 })
-      setMRs(result.data)
+      const result = await projectsService.getAll({ page: 1, pageSize: 1000 })
+      setProjects(result.data)
     } catch (error) {
-      message.error('获取MR列表失败')
+      message.error('获取项目列表失败')
+    }
+  }
+
+  const fetchBranches = async () => {
+    try {
+      const result = await branchesService.getAll()
+      setBranches(result.data)
+    } catch (error) {
+      message.error('获取分支列表失败')
+    }
+  }
+
+  /**
+   * 处理表格行展开/收起事件
+   */
+  const handleExpand = async (expanded: boolean, record: Review & { historyCount?: number }) => {
+    const key = record.id
+    if (expanded) {
+      setExpandedRowKeys([...expandedRowKeys, key])
+      if (!historyMap[key] && (record.historyCount || 0) > 0) {
+        setHistoryLoadingMap({ ...historyLoadingMap, [key]: true })
+        try {
+          const history = await reviewsService.getMainBranchReviewHistory(record.mrRecordId)
+          setHistoryMap({ ...historyMap, [key]: history })
+        } catch (error) {
+          message.error('加载历史记录失败')
+        } finally {
+          setHistoryLoadingMap((prev) => ({ ...prev, [key]: false }))
+        }
+      }
+    } else {
+      setExpandedRowKeys(expandedRowKeys.filter((k) => k !== key))
     }
   }
 
@@ -123,7 +241,6 @@ function MainBranchReviewsPage() {
     if (!isCurrentUserReviewer(review)) {
       return false
     }
-    // 已归档、商分评审通过/拒绝、小白鼠准出等最终状态不能再评审
     const finalStatuses = ['ARCHIVED', 'COMMERCIAL_REVIEW_APPROVED', 'COMMERCIAL_REVIEW_REJECTED', 'MOUSE_READY_TO_EXIT']
     return !finalStatuses.includes(review.status)
   }
@@ -161,32 +278,56 @@ function MainBranchReviewsPage() {
     form.resetFields()
   }
 
-  const handlePaginationChange = (page: number, size: number) => {
-    if (size !== pageSize) {
+  /**
+   * 处理表格变化（排序、分页、筛选）
+   * 参考 Branches 页面实现
+   * @param pagination - 分页信息
+   * @param _filters - 筛选信息（未使用，各列独立处理筛选）
+   * @param sorter - 排序信息，order 为 null 时表示取消排序
+   * @param extra - 额外信息，包含 action 字段表示触发来源
+   */
+  const handleTableChange = (pagination: any, _filters: any, sorter: any, extra: any) => {
+    // 根据触发来源判断是排序还是分页变化
+    // extra.action: 'sort' | 'paginate' | 'filter'
+    const action = extra?.action || ''
+    
+    if (action === 'sort') {
+      // 排序变化：更新排序状态并重置到第一页
+      // 注意：sorter.order 可能是 'ascend' | 'descend' | null（第三次点击取消排序）
+      const newSortOrder: SortOrder = sorter?.order || null
+      // sorter.field 在取消排序时可能为 undefined，此时清空排序字段
+      const newSortField = sorter?.field || ''
+      
+      setSortField(newSortField)
+      setSortOrder(newSortOrder)
       setCurrentPage(1)
-      setPageSize(size)
-    } else {
-      setCurrentPage(page)
+    } else if (action === 'paginate' && pagination) {
+      // 分页变化：只更新分页状态，保持当前排序
+      const newPage = pagination.current || 1
+      const newPageSize = pagination.pageSize || pageSize
+      
+      if (newPageSize !== pageSize) {
+        setCurrentPage(1)
+        setPageSize(newPageSize)
+      } else {
+        setCurrentPage(newPage)
+      }
     }
   }
 
-  const handleFilterMRChange = (value: string | undefined) => {
-    setFilterMR(value)
-    setCurrentPage(1)
-  }
-
-  const handleFilterStatusChange = (value: string | undefined) => {
-    setFilterStatus(value)
-    setCurrentPage(1)
-  }
-
-  const renderMRDescription = (mr: MR | undefined) => {
+  /**
+   * 渲染 MR 描述
+   */
+  const renderMRDescription = (mr: MR | undefined, review?: Review & { historyCount?: number }) => {
     if (!mr) return '-'
     const description = mr.description || ''
     const maxLength = 30
     const displayText = description.length > maxLength 
       ? `${description.slice(0, maxLength)}...` 
       : description
+    
+    const hasHistory = (review?.historyCount || 0) > 0
+    const isExpanded = hasHistory && expandedRowKeys.includes(review?.id || '')
     
     const linkElement = (
       <a 
@@ -199,42 +340,166 @@ function MainBranchReviewsPage() {
       </a>
     )
     
-    if (description.length > maxLength) {
-      return (
-        <Tooltip title={description} placement="topLeft">
-          {linkElement}
-        </Tooltip>
-      )
-    }
-    
-    return linkElement
+    return (
+      <span>
+        {description.length > maxLength ? (
+          <Tooltip title={description} placement="topLeft">
+            {linkElement}
+          </Tooltip>
+        ) : (
+          linkElement
+        )}
+        {hasHistory && (
+          <span 
+            style={{ 
+              cursor: 'pointer', 
+              color: '#1890ff',
+              fontSize: '12px',
+              userSelect: 'none',
+              marginLeft: '8px'
+            }}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (review) {
+                handleExpand(!isExpanded, review)
+              }
+            }}
+          >
+            {isExpanded ? '▾' : '▸'}
+          </span>
+        )}
+      </span>
+    )
   }
 
   // 主干评审页面专用表格列
   const columns: TableColumnsType<Review> = [
     {
-      title: '项目',
-      key: 'project',
-      width: 100,
-      ellipsis: true,
-      render: (_: any, record: Review) => record.MRRecord?.Project?.name || '-',
-    },
-    {
       title: 'MR',
       key: 'mrRecord',
+      width: 280,
       ellipsis: true,
-      render: (_: any, record: Review) => renderMRDescription(record.MRRecord),
+      filteredValue: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : null,
+      filterDropdown: (props: any) => (
+        <MRFilterDropdown
+          {...props}
+          value={filters.mrRecordIds}
+          onChange={(values) => {
+            setFilters(prev => ({ ...prev, mrRecordIds: values }))
+            setCurrentPage(1)
+          }}
+          placeholder="搜索MR描述关键词"
+        />
+      ),
+      filterIcon: () => getMRFilterIcon(filters.mrRecordIds.length > 0),
+      render: (_: any, record: Review & { historyCount?: number }) => renderMRDescription(record.MRRecord, record),
     },
     {
       title: 'MR类型',
       key: 'mrTypes',
-      width: 120,
+      width: 150,
+      filteredValue: filters.mrTypes.length > 0 ? filters.mrTypes : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="选择MR类型"
+            mode="multiple"
+            allowClear
+            maxTagCount={1}
+            maxTagPlaceholder={(omittedValues) => `+${omittedValues.length}`}
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 260, marginBottom: 8 }}
+          >
+            {MR_TYPE_OPTIONS.map(opt => (
+              <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+            ))}
+          </Select>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                clearFilters()
+                confirm()
+                setFilters(prev => ({ ...prev, mrTypes: [] }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm()
+                setFilters(prev => ({ ...prev, mrTypes: selectedKeys || [] }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
+      filterIcon: () => (
+        <FilterOutlined style={{ color: filters.mrTypes.length > 0 ? '#2563eb' : undefined }} />
+      ),
       render: (_: any, record: Review) => formatMRTypes(record.MRRecord?.mrTypes),
     },
     {
       title: 'MR状态',
       key: 'mrStatus',
-      width: 100,
+      width: 120,
+      filteredValue: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="选择MR状态"
+            mode="multiple"
+            allowClear
+            maxTagCount={1}
+            maxTagPlaceholder={(omittedValues) => `+${omittedValues.length}`}
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 260, marginBottom: 8 }}
+          >
+            {REVIEW_STATUS_OPTIONS.map(opt => (
+              <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+            ))}
+          </Select>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                clearFilters()
+                confirm()
+                setFilters(prev => ({ ...prev, reviewStatuses: [] }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm()
+                setFilters(prev => ({ ...prev, reviewStatuses: selectedKeys || [] }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
+      filterIcon: () => (
+        <FilterOutlined style={{ color: filters.reviewStatuses.length > 0 ? '#2563eb' : undefined }} />
+      ),
       render: (_: any, record: Review) => (
         <Tag color={getStatusColor(record.MRRecord?.reviewStatus)}>
           {formatReviewStatus(record.MRRecord?.reviewStatus)}
@@ -244,8 +509,21 @@ function MainBranchReviewsPage() {
     {
       title: '创建人',
       key: 'mrCreator',
-      width: 140,
+      width: 160,
       ellipsis: true,
+      filteredValue: filters.createdByIds.length > 0 ? filters.createdByIds : null,
+      filterDropdown: (props: any) => (
+        <UserFilterDropdown
+          {...props}
+          value={filters.createdByIds}
+          onChange={(values) => {
+            setFilters(prev => ({ ...prev, createdByIds: values }))
+            setCurrentPage(1)
+          }}
+          placeholder="搜索姓名或工号"
+        />
+      ),
+      filterIcon: () => getUserFilterIcon(filters.createdByIds.length > 0),
       render: (_: any, record: Review) => {
         const user = record.MRRecord?.User
         if (user) {
@@ -256,28 +534,197 @@ function MainBranchReviewsPage() {
     },
     {
       title: '规划主干评审日期',
+      // dataIndex 设置为 key 值，用于 Ant Design 排序时识别字段
+      // 实际数据从 record.MRRecord?.plannedMainReviewDate 获取（见 render 函数）
+      dataIndex: 'plannedMainReviewDate',
       key: 'plannedMainReviewDate',
-      width: 130,
+      width: 170,
+      // 启用排序：点击表头循环切换 ascend -> descend -> null（第三次点击取消排序）
+      sorter: true,
+      sortDirections: ['ascend', 'descend', null] as SortOrder[],
+      // 当前排序状态：只有该列是当前排序列时才显示排序图标状态
+      sortOrder: sortField === 'plannedMainReviewDate' ? sortOrder : undefined,
+      // 筛选配置：日期范围筛选
+      filteredValue: filters.plannedMainReviewDateRange ? [filters.plannedMainReviewDateRange[0].toISOString(), filters.plannedMainReviewDateRange[1].toISOString()] : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <RangePicker
+            value={selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] : filters.plannedMainReviewDateRange}
+            onChange={(dates) => {
+              if (!dates) {
+                setSelectedKeys([])
+                return
+              }
+              const endDate = dates[1].endOf('day')
+              setSelectedKeys([dates[0].toISOString(), endDate.toISOString()])
+            }}
+            style={{ width: 260, marginBottom: 8 }}
+            placeholder={['开始日期(含)', '结束日期(含)']}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                clearFilters()
+                confirm()
+                setFilters(prev => ({ ...prev, plannedMainReviewDateRange: null }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm()
+                setFilters(prev => ({ 
+                  ...prev, 
+                  plannedMainReviewDateRange: selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] as [dayjs.Dayjs, dayjs.Dayjs] : null 
+                }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
+      filterIcon: () => (
+        <FilterOutlined style={{ color: filters.plannedMainReviewDateRange ? '#2563eb' : undefined }} />
+      ),
       render: (_: any, record: Review) => formatDateOnly(record.MRRecord?.plannedMainReviewDate),
     },
     {
       title: '评审分支',
       key: 'reviewBranch',
-      width: 120,
+      width: 150,
       ellipsis: true,
+      filteredValue: filters.branchIds.length > 0 ? filters.branchIds : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="选择分支"
+            mode="multiple"
+            allowClear
+            showSearch
+            optionFilterProp="children"
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 260, marginBottom: 8 }}
+          >
+            {branches.filter(b => b.status === 'ACTIVE').map(b => (
+              <Select.Option key={b.id} value={b.id}>{b.name}</Select.Option>
+            ))}
+          </Select>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                clearFilters()
+                confirm()
+                setFilters(prev => ({ ...prev, branchIds: [] }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm()
+                setFilters(prev => ({ ...prev, branchIds: selectedKeys || [] }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
+      filterIcon: () => (
+        <FilterOutlined style={{ color: filters.branchIds.length > 0 ? '#2563eb' : undefined }} />
+      ),
       render: (_: any, record: Review) => record.ReviewBranch?.name || '-',
     },
     {
       title: '评审状态',
       dataIndex: 'status',
       key: 'status',
-      width: 100,
+      width: 120,
+      filteredValue: filters.reviewStatuses2.length > 0 ? filters.reviewStatuses2 : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="选择评审状态"
+            mode="multiple"
+            allowClear
+            maxTagCount={1}
+            maxTagPlaceholder={(omittedValues) => `+${omittedValues.length}`}
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 260, marginBottom: 8 }}
+          >
+            {REVIEW_STATUS_OPTIONS.map(opt => (
+              <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
+            ))}
+          </Select>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                clearFilters()
+                confirm()
+                setFilters(prev => ({ ...prev, reviewStatuses2: [] }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm()
+                setFilters(prev => ({ ...prev, reviewStatuses2: selectedKeys || [] }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
+      filterIcon: () => (
+        <FilterOutlined style={{ color: filters.reviewStatuses2.length > 0 ? '#2563eb' : undefined }} />
+      ),
       render: (status: string) => <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>,
     },
     {
       title: '评审人',
       key: 'reviewers',
-      width: 140,
+      width: 160,
+      filteredValue: filters.reviewerIds.length > 0 ? filters.reviewerIds : null,
+      filterDropdown: (props: any) => (
+        <UserFilterDropdown
+          {...props}
+          value={filters.reviewerIds}
+          onChange={(values) => {
+            setFilters(prev => ({ ...prev, reviewerIds: values }))
+            setCurrentPage(1)
+          }}
+          placeholder="搜索姓名或工号"
+        />
+      ),
+      filterIcon: () => getUserFilterIcon(filters.reviewerIds.length > 0),
       render: (_: any, record: Review) => {
         if (!record.reviewers || record.reviewers.length === 0) {
           return '-'
@@ -301,10 +748,70 @@ function MainBranchReviewsPage() {
       title: '评审时间',
       dataIndex: 'reviewTime',
       key: 'reviewTime',
-      width: 150,
-      render: (date: string) => formatDate(date),
+      width: 180,
+      // 启用排序：点击表头循环切换 ascend -> descend -> null
+      sorter: true,
+      sortDirections: ['ascend', 'descend', null] as SortOrder[],
+      // 当前排序状态：只有该列是当前排序列时才显示排序图标状态
+      sortOrder: sortField === 'reviewTime' ? sortOrder : undefined,
+      // 筛选值使用日期字符串格式（YYYY-MM-DD）
+      filteredValue: filters.reviewTimeRange ? [formatDateToString(filters.reviewTimeRange[0]), formatDateToString(filters.reviewTimeRange[1])] : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          {/* 日期范围选择器：仅选择日期，不选择时分秒 */}
+          <RangePicker
+            value={selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] : filters.reviewTimeRange}
+            onChange={(dates) => {
+              if (!dates) {
+                setSelectedKeys([])
+                return
+              }
+              // 使用日期字符串格式（YYYY-MM-DD），不携带时分秒
+              setSelectedKeys([formatDateToString(dates[0]), formatDateToString(dates[1])])
+            }}
+            style={{ width: 280, marginBottom: 8 }}
+            placeholder={['开始日期(含)', '结束日期(含)']}
+            format="YYYY-MM-DD"
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                clearFilters()
+                confirm()
+                setFilters(prev => ({ ...prev, reviewTimeRange: null }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm()
+                setFilters(prev => ({ 
+                  ...prev, 
+                  // 使用日期字符串创建 dayjs 对象，确保只包含日期部分
+                  reviewTimeRange: selectedKeys?.length === 2 ? [dayjs(selectedKeys[0], 'YYYY-MM-DD'), dayjs(selectedKeys[1], 'YYYY-MM-DD')] as [dayjs.Dayjs, dayjs.Dayjs] : null 
+                }))
+                setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
+      filterIcon: () => (
+        <FilterOutlined style={{ color: filters.reviewTimeRange ? '#2563eb' : undefined }} />
+      ),
+      // 评审时间只显示日期部分（年月日），不显示时分秒
+      render: (date: string) => formatDateOnly(date),
     },
-      {
+    {
       title: '操作',
       key: 'action',
       width: 180,
@@ -327,11 +834,58 @@ function MainBranchReviewsPage() {
     },
   ]
 
+  // 历史记录表格列配置（精简版，用于展开显示）
+  const historyColumns: TableColumnsType<Review> = [
+    {
+      title: '评审状态',
+      dataIndex: 'status',
+      key: 'status',
+      width: 120,
+      render: (status: string) => <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>,
+    },
+    {
+      title: '评审人',
+      key: 'reviewers',
+      width: 150,
+      render: (_: any, record: Review) => {
+        if (!record.reviewers || record.reviewers.length === 0) {
+          return '-'
+        }
+        return record.reviewers.map(r => r.reviewer?.username || r.reviewerId).join(', ')
+      },
+    },
+    {
+      title: '评审时间',
+      dataIndex: 'reviewTime',
+      key: 'reviewTime',
+      width: 150,
+      // 历史记录中的评审时间也仅显示日期部分
+      render: (date: string) => formatDateOnly(date),
+    },
+    {
+      title: '评审意见',
+      dataIndex: 'content',
+      key: 'content',
+      width: 300,
+      ellipsis: true,
+      render: (content: string) => content || '-',
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 80,
+      render: (_: any, record: Review) => (
+        <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
+          查看
+        </Button>
+      ),
+    },
+  ]
+
   const renderSkeleton = () => (
     <div className="skeleton-wrapper">
       {[...Array(5)].map((_, index) => (
         <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
-          <div className="skeleton-cell" style={{ width: 100 }} />
           <div className="skeleton-cell" style={{ width: 180 }} />
           <div className="skeleton-cell" style={{ width: 120 }} />
           <div className="skeleton-cell" style={{ width: 100 }} />
@@ -368,6 +922,24 @@ function MainBranchReviewsPage() {
         </div>
       </div>
 
+      {/* 项目筛选 */}
+      <div style={{ marginBottom: 16 }}>
+        <Select
+          mode="multiple"
+          placeholder="筛选项目"
+          value={filters.projectIds}
+          onChange={(values) => {
+            setFilters(prev => ({ ...prev, projectIds: values }))
+            setCurrentPage(1)
+          }}
+          options={projects.map((p) => ({ label: p.name, value: p.id }))}
+          style={{ minWidth: 300, maxWidth: 500 }}
+          allowClear
+          maxTagCount={3}
+          maxTagPlaceholder={(omittedValues) => `+${omittedValues.length} 项`}
+        />
+      </div>
+
       <div className="reviews-table-wrapper" style={{ marginTop: 0 }}>
         {loading ? (
           renderSkeleton()
@@ -379,6 +951,50 @@ function MainBranchReviewsPage() {
             rowKey="id"
             loading={false}
             size="small"
+            // 添加排序变化监听
+            onChange={handleTableChange}
+            expandable={{
+              expandedRowKeys,
+              onExpand: () => {},
+              rowExpandable: () => true,
+              expandIcon: () => null,
+              expandedRowRender: (record: any) => {
+                const key = record.id as string
+                const history = historyMap[key] || []
+                const loading = historyLoadingMap[key]
+                return (
+                  <div style={{ 
+                    padding: '12px 16px', 
+                    background: '#f0f5ff', 
+                    borderRadius: '8px',
+                    margin: '8px 0',
+                    overflow: 'hidden',
+                    width: '100%',
+                    boxSizing: 'border-box'
+                  }}>
+                    <div style={{ 
+                      fontWeight: 600, 
+                      fontSize: '14px', 
+                      marginBottom: '12px', 
+                      color: '#1d39c4'
+                    }}>
+                      历史评审记录 ({history.length}条)
+                    </div>
+                    <Table
+                      columns={historyColumns}
+                      dataSource={history}
+                      rowKey="id"
+                      loading={loading}
+                      pagination={false}
+                      size="small"
+                      bordered={false}
+                      style={{ background: 'transparent' }}
+                      scroll={{ x: 'max-content' }}
+                    />
+                  </div>
+                )
+              },
+            }}
             pagination={{
               current: currentPage,
               pageSize: pageSize,
@@ -386,7 +1002,7 @@ function MainBranchReviewsPage() {
               showSizeChanger: true,
               pageSizeOptions: ['10', '20', '50', '100'],
               showTotal: (total) => `共 ${total} 条`,
-              onChange: handlePaginationChange,
+              // 分页变化现在由 Table 的 onChange 统一处理（handleTableChange）
             }}
             scroll={{
               x: 'max-content',
@@ -467,7 +1083,8 @@ function MainBranchReviewsPage() {
             </div>
             <div className="review-detail-item">
               <div className="review-detail-label">评审时间</div>
-              <div className="review-detail-value">{formatDate(viewingReview.reviewTime)}</div>
+              {/* 查看详情弹窗中的评审时间仅显示日期部分 */}
+              <div className="review-detail-value">{formatDateOnly(viewingReview.reviewTime)}</div>
             </div>
             <div className="review-detail-item">
               <div className="review-detail-label">创建时间</div>

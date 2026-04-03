@@ -70,9 +70,67 @@ export class ReviewsController {
     });
   }
 
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.reviewsService.findOne(BigInt(id));
+  // ========== 主干评审专用接口（必须放在 @Get(':id') 之前，避免被当作 ID 解析） ==========
+
+  /**
+   * 获取主干评审列表（mainbranch-reviews 页面专用）
+   * 按 MR 维度聚合，每个 MR 只返回 HIONE_MAIN 分支下最新的一条 ReviewRecord
+   */
+  @Get('main-branch')
+  findMainBranchReviews(
+    @Query('mrRecordId') mrRecordId?: string,
+    @Query('mrRecordIds') mrRecordIds?: string,
+    @Query('status') status?: string,
+    @Query('mrType') mrType?: string,
+    @Query('impactFactor') impactFactor?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('projectIds') projectIds?: string,
+    @Query('mrTypes') mrTypes?: string,
+    @Query('reviewStatuses') reviewStatuses?: string,
+    @Query('createdByIds') createdByIds?: string,
+    @Query('branchIds') branchIds?: string,
+    @Query('reviewerIds') reviewerIds?: string,
+    @Query('reviewTimeStart') reviewTimeStart?: string,
+    @Query('reviewTimeEnd') reviewTimeEnd?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    // 新增：排序字段和排序方向
+    @Query('sortField') sortField?: string,
+    @Query('sortOrder') sortOrder?: string,
+  ) {
+    return this.reviewsService.findMainBranchReviews({
+      mrRecordId: mrRecordId ? BigInt(mrRecordId) : undefined,
+      mrRecordIds: mrRecordIds ? mrRecordIds.split(',').map((id) => BigInt(id.trim())) : undefined,
+      // 修复：将逗号分隔的状态字符串拆分为数组，支持多选过滤
+      status: status ? status.split(',') : undefined,
+      mrType,
+      impactFactor,
+      startDate: startDate ? new Date(startDate) : undefined,
+      endDate: endDate ? new Date(endDate) : undefined,
+      projectIds: projectIds ? projectIds.split(',').map((id) => Number(id.trim())) : undefined,
+      mrTypes: mrTypes ? mrTypes.split(',') : undefined,
+      reviewStatuses: reviewStatuses ? reviewStatuses.split(',') : undefined,
+      createdByIds: createdByIds ? createdByIds.split(',') : undefined,
+      branchIds: branchIds ? branchIds.split(',').map((id) => Number(id.trim())) : undefined,
+      reviewerIds: reviewerIds ? reviewerIds.split(',') : undefined,
+      reviewTimeStart: reviewTimeStart ? new Date(reviewTimeStart) : undefined,
+      reviewTimeEnd: reviewTimeEnd ? new Date(reviewTimeEnd) : undefined,
+      page: page ? parseInt(page, 10) : undefined,
+      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      // 新增：传递排序参数
+      sortField,
+      sortOrder,
+    });
+  }
+
+  /**
+   * 获取指定 MR 在 HIONE_MAIN 分支下的历史评审记录
+   * 返回除最新记录外的所有历史记录
+   */
+  @Get('main-branch/history/:mrRecordId')
+  getMainBranchReviewHistory(@Param('mrRecordId') mrRecordId: string) {
+    return this.reviewsService.getMainBranchReviewHistory(BigInt(mrRecordId));
   }
 
   @Get('mr/:mrRecordId')
@@ -93,6 +151,13 @@ export class ReviewsController {
   @Get('status/:status')
   getReviewsByStatus(@Param('status') status: string) {
     return this.reviewsService.getReviewsByStatus(status);
+  }
+
+  // ========== 参数路由（必须放在最后，避免覆盖具体路由） ==========
+
+  @Get(':id')
+  findOne(@Param('id') id: string) {
+    return this.reviewsService.findOne(BigInt(id));
   }
 
   @Put(':id')
