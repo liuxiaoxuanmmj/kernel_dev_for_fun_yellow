@@ -220,7 +220,7 @@ export class UsersService {
         existingUserMap.set(user.id, user.email);
       }
       
-      // 第三步:创建用户
+      // 第三步:创建所有用户(不创建团队)
       for (const row of processedData) {
         // 确定用户角色
         let role = 'DEVELOPER';
@@ -267,36 +267,35 @@ export class UsersService {
         });
         
         insertedUsers.push(newUser);
-        
-        // 第四步:处理XM团队(如果有xmteams字段)
+      }
+      
+      // 第四步:创建所有团队(所有用户已导入完成)
+      // 建立已导入用户的映射
+      const insertedUserMap = new Map<string, string>();
+      for (const user of insertedUsers) {
+        insertedUserMap.set(user.id, user.email);
+      }
+      
+      for (const row of processedData) {
+        // 处理XM团队(如果有xmteams字段)
         if (row.xmteams) {
           const existingTeam = await prisma.xMTeam.findFirst({
             where: { name: row.xmteams },
           });
           
           if (!existingTeam) {
-            // 确定xmId:优先从CSV中查找,再从数据库查找
+            // 确定xmId:从已导入用户或数据库中查找
             let xmIdValue: string | null = null;
             
             if (row.xmid && row.xmid.trim()) {
-              // 先在CSV数据中查找XM用户
-              const xmUserInCsv = processedData.find((r: any) => r.id === row.xmid);
+              // 先从本次导入的用户中查找
+              const xmEmailImported = insertedUserMap.get(row.xmid);
               
-              if (xmUserInCsv && xmUserInCsv.email) {
-                // 检查这个XM用户是否会被成功导入(不在跳过列表中)
-                const willBeImported = !skippedIds.includes(xmUserInCsv.id) && 
-                                      !skippedEmails.includes(xmUserInCsv.email) &&
-                                      !await prisma.user.findUnique({ where: { id: xmUserInCsv.id } }) &&
-                                      !await prisma.user.findUnique({ where: { email: xmUserInCsv.email } });
-                
-                if (willBeImported) {
-                  // XM用户在CSV中且会被导入,使用其email
-                  xmIdValue = xmUserInCsv.email;
-                }
-              }
-              
-              // 如果CSV中没找到或不会被导入,从数据库中查找
-              if (!xmIdValue) {
+              if (xmEmailImported) {
+                // XM用户在本次导入中,使用其email
+                xmIdValue = xmEmailImported;
+              } else {
+                // 从数据库中查找
                 const xmEmailFromDb = existingUserMap.get(row.xmid);
                 if (xmEmailFromDb) {
                   xmIdValue = xmEmailFromDb;

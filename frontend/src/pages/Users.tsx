@@ -538,17 +538,10 @@ function UsersPage() {
 
       if (result.success) {
         // 显示详细的导入结果
-        const { importedCount, skippedCount, skippedIds, skippedEmails } = result
+        const { importedCount, skippedCount } = result
         let successMessage = `成功导入 ${importedCount} 条用户数据`
         if (skippedCount > 0) {
-          const skipDetails: string[] = []
-          if (skippedIds.length > 0) {
-            skipDetails.push(`重复ID: ${skippedIds.join(', ')}`)
-          }
-          if (skippedEmails.length > 0) {
-            skipDetails.push(`重复邮箱: ${skippedEmails.join(', ')}`)
-          }
-          successMessage += `，跳过 ${skippedCount} 条数据（${skipDetails.join('；')}）`
+          successMessage += `，跳过 ${skippedCount} 条重复数据`
         }
         message.success(successMessage)
 
