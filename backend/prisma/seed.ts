@@ -85,7 +85,6 @@ async function main() {
 
   for (let i = 0; i < 1000; i++) {
     const role = roles[i % roles.length];
-    const userId = generateUserId(i);
     const email = `user${i + 1}@example.com`;
     // 使用email作为主键进行upsert
     const user = await prisma.user.upsert({
@@ -97,7 +96,7 @@ async function main() {
       },
       create: {
         email: email, // email是主键
-        id: userId,   // id是普通唯一字段
+        id: `user_${i + 1}`,   // 使用更简单的ID格式避免冲突
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         role: role,
@@ -138,7 +137,7 @@ async function main() {
   // 2.1 生成5个XM角色用户
   const xmUsers: User[] = [];
   for (let i = 0; i < 5; i++) {
-    const userId = generateUserId(50 + i);
+    const userId = `xm_user_${i + 1}`;
     const xmUser = await prisma.user.upsert({
       where: { id: userId },
       update: {},
@@ -391,7 +390,7 @@ async function main() {
 
   // 再生成几个LOCAL_CHIEF_SE角色用户作为候选
   for (let i = 0; i < 5; i++) {
-    const userId = generateUserId(67 + i);
+    const userId = `local_chief_se_${i + 1}`;
     const localChiefSEUser = await prisma.user.upsert({
       where: { id: userId },
       update: {},
@@ -442,7 +441,7 @@ async function main() {
   console.log('📝 生成PL用户数据...');
   const plUsers: User[] = [];
   for (let i = 0; i < 12; i++) {
-    const userId = generateUserId(55 + i);
+    const userId = `pl_user_${i + 1}`;
     const plUser = await prisma.user.upsert({
       where: { id: userId },
       update: {},
@@ -484,7 +483,7 @@ async function main() {
   console.log('📝 生成SE用户数据...');
   const seUsers: User[] = [];
   for (let i = 0; i < 12; i++) {
-    const userId = generateUserId(67 + i);
+    const userId = `se_user_${i + 1}`;
     const seUserItem = await prisma.user.upsert({
       where: { id: userId },
       update: {},
