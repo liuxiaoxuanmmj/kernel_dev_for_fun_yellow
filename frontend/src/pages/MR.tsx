@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { Table, Button, Modal, Form, Input, Select, message, notification, Space, Tag, Popconfirm, DatePicker, Row, Col, Upload, Grid } from 'antd'
 import { PlusOutlined, DeleteOutlined, EyeOutlined, EditOutlined, SearchOutlined, UploadOutlined, FilterOutlined } from '@ant-design/icons'
+import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
 import dayjs from 'dayjs'
 import { mrService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
@@ -263,8 +264,6 @@ function MRPage() {
   const [projects, setProjects] = useState<Project[]>([])
   const [allProjects, setAllProjects] = useState<Project[]>([])
   const [users, setUsers] = useState<User[]>([])
-  const [filteredUsers, setFilteredUsers] = useState<User[]>([]) // 用于创建人筛选搜索
-  const [userSearchLoading, setUserSearchLoading] = useState(false)
   const [branches, setBranches] = useState<Branch[]>([])
   const [problemTags, setProblemTags] = useState<ProblemTag[]>([])
   const [loading, setLoading] = useState(false)
@@ -424,23 +423,6 @@ function MRPage() {
       setUsers(result.data)
     } catch (error) {
       message.error('获取用户列表失败')
-    }
-  }
-
-  // 搜索用户（用于创建人筛选）
-  const searchUsers = async (keyword: string) => {
-    if (!keyword || keyword.length < 1) {
-      setFilteredUsers([])
-      return
-    }
-    try {
-      setUserSearchLoading(true)
-      const result = await usersService.getAll({ keyword })
-      setFilteredUsers(result.data)
-    } catch (error) {
-      message.error('搜索用户失败')
-    } finally {
-      setUserSearchLoading(false)
     }
   }
 
@@ -979,73 +961,20 @@ function MRPage() {
       key: 'createdBy',
       width: 150,
       filteredValue: filters.createdByIds.length > 0 ? filters.createdByIds : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="搜索姓名或工号"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={false} // 禁用本地过滤，使用远程搜索
-            maxTagCount={1}
-            maxTagPlaceholder={(omittedValues) => `+${omittedValues.length}`}
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            onSearch={(value) => {
-              // 防抖搜索
-              const timeoutId = setTimeout(() => searchUsers(value), 300)
-              return () => clearTimeout(timeoutId)
-            }}
-            onFocus={() => {
-              // 如果已经选择了用户，显示已选用户
-              if (selectedKeys?.length > 0) {
-                const selectedUsers = users.filter(u => selectedKeys.includes(u.email))
-                setFilteredUsers(selectedUsers)
-              }
-            }}
-            loading={userSearchLoading}
-            style={{ width: 260, marginBottom: 8 }}
-          >
-            {filteredUsers.map(u => (
-              <Select.Option key={u.email} value={u.email}>{u.username} ({u.id})</Select.Option>
-            ))}
-          </Select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                clearFilters()
-                confirm()
-                const newFilters = { ...filters, createdByIds: [] }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-                setFilteredUsers([])
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                const newFilters = { ...filters, createdByIds: selectedKeys || [] }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
+      filterDropdown: (props: any) => (
+        <UserFilterDropdown
+          {...props}
+          value={filters.createdByIds}
+          onChange={(values) => {
+            const newFilters = { ...filters, createdByIds: values }
+            setFilters(newFilters)
+            setCurrentPage(1)
+            fetchMRs(1, pageSize, newFilters)
+          }}
+          placeholder="搜索姓名或工号"
+        />
       ),
-      filterIcon: () => (
-        <FilterOutlined style={{ color: filters.createdByIds.length > 0 ? '#2563eb' : undefined }} />
-      ),
+      filterIcon: () => getUserFilterIcon(filters.createdByIds.length > 0),
       render: (createdBy: string, record: MR) => {
         const creator = (record as any).User;
         if (creator) {

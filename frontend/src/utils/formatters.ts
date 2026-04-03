@@ -1,4 +1,9 @@
 import dayjs from 'dayjs'
+import utc from 'dayjs/plugin/utc'
+
+// 启用 UTC 插件，用于纯日期字段的格式化，避免本地时区转换导致日期错位
+// 例：后端返回 2024-02-15T23:19:54Z，若用本地时区(+8)会显示为 2024-02-16
+dayjs.extend(utc)
 import { STATUS_COLORS, BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, APPROVAL_STATUS_OPTIONS, BUILD_STATUS_OPTIONS, TEST_STATUS_OPTIONS, MR_TYPE_OPTIONS } from './constants'
 import { ROLE_OPTIONS } from './roleMapping'
 
@@ -7,9 +12,14 @@ export function formatDate(date: string | Date | undefined): string {
   return dayjs(date).format('YYYY-MM-DD HH:mm:ss')
 }
 
+/**
+ * 仅显示日期部分（YYYY-MM-DD）。
+ * 使用 UTC 格式化，确保与数据库中 timestamp without time zone 的日期语义一致，
+ * 防止因本地时区转换而出现跨天显示错误。
+ */
 export function formatDateOnly(date: string | Date | undefined): string {
   if (!date) return '-'
-  return dayjs(date).format('YYYY-MM-DD')
+  return dayjs.utc(date).format('YYYY-MM-DD')
 }
 
 export function getStatusColor(status: string): string {

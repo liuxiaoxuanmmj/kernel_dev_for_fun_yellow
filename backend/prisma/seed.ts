@@ -923,63 +923,272 @@ async function main() {
   }
   console.log(`✓ 已生成 ${mrRecords.length} 条MR记录数据`);
 
-  // 8. 创建评审结果数据 (每个MR 1条评审结果)
+  // ============================================================
+  // 8. 创建评审结果数据（主干评审 + 商分评审流程）
+  // ============================================================
+  //
+  // 【整体流程说明】
+  // 1. 主干评审（HIONE_MAIN 分支）：
+  //    - 每个 MR 必须先完成主干评审
+  //    - 评审状态：PENDING、MOUSE_REVIEW_APPROVED、MOUSE_REVIEW_REJECTED、REVIEW_WITH_MOUSE_ONLY
+  //    - 评审人：MR 创建人所在组的属地 SE
+  //
+  // 2. 商分评审（COMMERCIAL 分支）：
+  //    - 前提：主干评审已通过（MOUSE_REVIEW_APPROVED）
+  //    - 评审状态：COMMERCIAL_PENDING、COMMERCIAL_REVIEW_APPROVED、COMMERCIAL_REVIEW_REJECTED
+  //    - 部分 MR 会进入商分评审阶段（约 40% 的已通过的 MR）
+  //
+  // 【状态流转关系】
+  // MRRecord.reviewStatus 始终与其关联的 ReviewRecord 状态保持一致
+  // ============================================================
+
   console.log('📝 生成评审结果数据...');
   const reviewRecords: ReviewRecord[] = [];
-  const reviewStatuses = Object.values(ReviewStatus);
+
+  // ---------------------------------------------------------
+  // 【阶段一】主干评审（HIONE_MAIN 分支）
+  // ---------------------------------------------------------
+  console.log('  → 阶段一：生成主干评审记录（HIONE_MAIN）...');
+
+  // 主干评审可能的状态
+  const mainReviewStatuses = [
+    ReviewStatus.PENDING,
+    ReviewStatus.MOUSE_REVIEW_APPROVED,
+    ReviewStatus.MOUSE_REVIEW_REJECTED,
+    ReviewStatus.REVIEW_WITH_MOUSE_ONLY,
+  ];
+
+  // 获取 hione_main 分支
+  const hioneMainBranch = branches.find(b => b.type === BranchType.HIONE_MAIN);
+  if (!hioneMainBranch) {
+    throw new Error('未找到 HIONE_MAIN 分支，无法生成主干评审记录');
+  }
 
   for (const mrRecord of mrRecords) {
-    const branch = branches[Math.floor(Math.random() * branches.length)];
-    const status = reviewStatuses[Math.floor(Math.random() * reviewStatuses.length)];
+    // HIONE_MAIN 分支的评审人：MR 创建人所在组的属地 SE
+    const localChiefSeEmails = userLocalChiefSEMap.get(mrRecord.createdBy) || [];
+    if (localChiefSeEmails.length === 0) {
+      throw new Error(
+        `MR ${mrRecord.id} 的创建人 ${mrRecord.createdBy} 没有配置属地SE，无法生成HIONE_MAIN评审记录。请检查责任组配置`,
+      );
+    }
+    const selectedReviewers = localChiefSeEmails.map(email => ({ email }));
 
-    let selectedReviewers: { email: string }[] = [];
+    // 【场景判断】是否为"打回后重新评审"场景（30% 概率）
+    // 该场景会生成 2 条 HIONE_MAIN ReviewRecord：
+    // - 历史记录：MOUSE_REVIEW_REJECTED（之前的评审被打回）
+    // - 当前记录：PENDING（重新提交后待评审）
+    const isRejectedAndResubmitted = Math.random() < 0.3;
 
-    if (branch.type === BranchType.HIONE_MAIN) {
-      // HIONE_MAIN分支的评审人为创建人所在组的属地SE
-      const localChiefSeEmails = userLocalChiefSEMap.get(mrRecord.createdBy) || [];
-      if (localChiefSeEmails.length === 0) {
-        throw new Error(
-          `MR ${mrRecord.id} 的创建人 ${mrRecord.createdBy} 没有配置属地SE，无法生成HIONE_MAIN评审记录。请检查责任组配置`,
-        );
-      }
-      selectedReviewers = localChiefSeEmails.map(email => ({ email }));
+    // 确定当前（最新的）ReviewRecord 状态
+    const currentStatus = isRejectedAndResubmitted
+      ? ReviewStatus.PENDING // 打回后重新提交，新记录状态为待评审
+      : mainReviewStatuses[Math.floor(Math.random() * mainReviewStatuses.length)];
+
+    // 【子场景：打回后重新评审】生成历史拒绝记录
+    if (isRejectedAndResubmitted) {
+      const historyDate = new Date();
+      historyDate.setDate(historyDate.getDate() - 1); // 历史记录为昨天
+
+      // 创建被打回的历史评审记录
+      const historyRecord = await prisma.reviewRecord.create({
+        data: {
+          mrRecordId: mrRecord.id,
+          branchId: hioneMainBranch.id,
+          branchType: hioneMainBranch.type,
+          status: ReviewStatus.MOUSE_REVIEW_REJECTED, // 历史记录状态为已拒绝
+          reviewTime: historyDate,
+          content: `历史评审意见（打回）：代码存在问题，不符合合入标准，建议修改后重新提交评审`,
+          reviewers: {
+            create: selectedReviewers.map(user => ({
+              reviewerId: user.email,
+            })),
+          },
+          createdAt: historyDate,
+        },
+      });
+      reviewRecords.push(historyRecord);
+
+      // 【关键】打回场景直接创建新的评审记录（PENDING），不查询和更新已有记录
+      // 因为上面已经创建了历史记录，如果这里查询会找到历史记录并更新它
+      const currentReviewRecord = await prisma.reviewRecord.create({
+        data: {
+          mrRecordId: mrRecord.id,
+          branchId: hioneMainBranch.id,
+          branchType: hioneMainBranch.type,
+          status: currentStatus, // PENDING
+          reviewTime: undefined, // 待评审，无评审时间
+          content: `重新评审：代码已修改，待重新进行主干评审`,
+          reviewers: {
+            create: selectedReviewers.map(user => ({
+              reviewerId: user.email,
+            })),
+          },
+        },
+      });
+      reviewRecords.push(currentReviewRecord);
     } else {
-      // 其他分支随机选择1-3个评审人
-      const reviewerCount = Math.floor(Math.random() * 3) + 1;
-      const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
-      selectedReviewers = shuffledUsers.slice(0, reviewerCount);
+      // 【正常场景】查询是否已存在记录，存在则更新，不存在则创建
+      const existingRecord = await prisma.reviewRecord.findFirst({
+        where: {
+          mrRecordId: mrRecord.id,
+          branchId: hioneMainBranch.id,
+        },
+      });
+
+      let currentReviewRecord: ReviewRecord;
+      if (existingRecord) {
+        // 更新已有记录
+        currentReviewRecord = await prisma.reviewRecord.update({
+          where: { id: existingRecord.id },
+          data: {
+            status: currentStatus,
+            reviewTime: currentStatus !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
+            content: currentStatus === ReviewStatus.MOUSE_REVIEW_APPROVED
+              ? `评审意见：代码质量符合要求，主干评审通过`
+              : currentStatus === ReviewStatus.MOUSE_REVIEW_REJECTED
+                ? `评审意见：代码存在问题，主干评审拒绝`
+                : `评审意见：代码评审中`,
+          },
+        });
+      } else {
+        // 创建新的主干评审记录
+        currentReviewRecord = await prisma.reviewRecord.create({
+          data: {
+            mrRecordId: mrRecord.id,
+            branchId: hioneMainBranch.id,
+            branchType: hioneMainBranch.type,
+            status: currentStatus,
+            reviewTime: currentStatus !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
+            content: currentStatus === ReviewStatus.MOUSE_REVIEW_APPROVED
+              ? `评审意见：代码质量符合要求，主干评审通过`
+              : currentStatus === ReviewStatus.MOUSE_REVIEW_REJECTED
+                ? `评审意见：代码存在问题，主干评审拒绝`
+                : `评审意见：代码评审中`,
+            reviewers: {
+              create: selectedReviewers.map(user => ({
+                reviewerId: user.email,
+              })),
+            },
+          },
+        });
+      }
+      reviewRecords.push(currentReviewRecord);
     }
 
-    // 使用upsert避免重复数据
-    const reviewRecord = await prisma.reviewRecord.upsert({
+    // 【关键】更新 MRRecord 的状态，使其与当前 HIONE_MAIN ReviewRecord 的状态保持一致
+    // 注意：对于"打回后重新评审"场景，历史记录是 REJECTED，但 MRRecord 状态应为 PENDING（新的评审）
+    const mrStatus = isRejectedAndResubmitted
+      ? ReviewStatus.PENDING // 打回后重新提交，MR 状态为待评审
+      : currentStatus; // 正常场景，MR 状态与当前评审记录一致
+
+    // 【关键修复】同时更新内存中的 mrRecord 对象，否则后续阶段二筛选时会用到旧值
+    const updatedMRRecord = await prisma.mRRecord.update({
+      where: { id: mrRecord.id },
+      data: {
+        reviewStatus: mrStatus,
+      },
+    });
+    // 更新数组中的对象，保持数据一致性
+    const mrIndex = mrRecords.findIndex(mr => mr.id === mrRecord.id);
+    if (mrIndex !== -1) {
+      mrRecords[mrIndex] = updatedMRRecord;
+    }
+
+    if (isRejectedAndResubmitted) {
+      console.log(`    ↳ MR ${mrRecord.id}: 主干评审打回后重新提交，生成 2 条记录（历史REJECTED + 当前PENDING），MR状态=${mrStatus}`);
+    }
+  }
+  console.log(`  ✓ 主干评审记录生成完成，共 ${reviewRecords.length} 条`);
+
+  // ---------------------------------------------------------
+  // 【阶段二】商分评审（COMMERCIAL 分支）
+  // ---------------------------------------------------------
+  // 规则：
+  // 1. 只有主干评审通过（MOUSE_REVIEW_APPROVED）的 MR 才能进入商分评审
+  // 2. 约 40% 的已通过的 MR 会生成商分评审记录
+  // 3. MRRecord 状态与 COMMERCIAL ReviewRecord 状态保持一致
+  // ---------------------------------------------------------
+  console.log('  → 阶段二：生成商分评审记录（COMMERCIAL）...');
+
+  // 商分评审可能的状态
+  const commercialReviewStatuses = [
+    ReviewStatus.COMMERCIAL_PENDING,
+    ReviewStatus.COMMERCIAL_REVIEW_APPROVED,
+    ReviewStatus.COMMERCIAL_REVIEW_REJECTED,
+  ];
+
+  // 获取所有 COMMERCIAL 分支
+  const commercialBranches = branches.filter(b => b.type === BranchType.COMMERCIAL);
+  if (commercialBranches.length === 0) {
+    console.warn('  ⚠ 未找到 COMMERCIAL 分支，跳过商分评审记录生成');
+  } else {
+    // 【关键】重新从数据库查询 MRRecords，获取最新的 reviewStatus
+    // 因为阶段一更新了数据库，但内存中的 mrRecords 数组没有被更新
+    const updatedMRRecords = await prisma.mRRecord.findMany({
       where: {
-        mrRecordId_branchId: {
-          mrRecordId: mrRecord.id,
-          branchId: branch.id,
-        },
-      },
-      update: {
-        status: status,
-        reviewTime: status !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
-        content: `评审意见：代码质量良好，建议优化部分性能问题`,
-      },
-      create: {
-        mrRecordId: mrRecord.id,
-        branchId: branch.id,
-        branchType: branch.type,
-        status: status,
-        reviewTime: status !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
-        content: `评审意见：代码质量良好，建议优化部分性能问题`,
-        reviewers: {
-          create: selectedReviewers.map(user => ({
-            reviewerId: user.email,
-          })),
+        id: {
+          in: mrRecords.map(mr => mr.id),
         },
       },
     });
-    reviewRecords.push(reviewRecord);
+
+    // 筛选出主干评审已通过（MOUSE_REVIEW_APPROVED）的 MR
+    const mainReviewApprovedMRs = updatedMRRecords.filter(mr => mr.reviewStatus === ReviewStatus.MOUSE_REVIEW_APPROVED);
+
+    // 约 40% 的已通过的 MR 进入商分评审
+    const commercialReviewRatio = 0.4;
+    const mrsForCommercialReview = mainReviewApprovedMRs.filter(() => Math.random() < commercialReviewRatio);
+
+    for (const mrRecord of mrsForCommercialReview) {
+      // 随机选择一个 COMMERCIAL 分支
+      const commercialBranch = commercialBranches[Math.floor(Math.random() * commercialBranches.length)];
+
+      // 随机确定商分评审状态
+      const commercialStatus = commercialReviewStatuses[Math.floor(Math.random() * commercialReviewStatuses.length)];
+
+      // 随机选择 1-3 个评审人（商分评审人可以不同，这里先用随机用户）
+      const reviewerCount = Math.floor(Math.random() * 3) + 1;
+      const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
+      const selectedReviewers = shuffledUsers.slice(0, reviewerCount);
+
+      // 创建商分评审记录
+      const commercialReviewRecord = await prisma.reviewRecord.create({
+        data: {
+          mrRecordId: mrRecord.id,
+          branchId: commercialBranch.id,
+          branchType: commercialBranch.type,
+          status: commercialStatus,
+          reviewTime: commercialStatus !== ReviewStatus.COMMERCIAL_PENDING
+            ? generateRandomDate(new Date(2024, 0, 1), new Date())
+            : undefined,
+          content: commercialStatus === ReviewStatus.COMMERCIAL_REVIEW_APPROVED
+            ? `商分评审意见：符合商用标准，评审通过`
+            : commercialStatus === ReviewStatus.COMMERCIAL_REVIEW_REJECTED
+              ? `商分评审意见：不符合商用要求，评审拒绝`
+              : `商分评审意见：待评审`,
+          reviewers: {
+            create: selectedReviewers.map(user => ({
+              reviewerId: user.email,
+            })),
+          },
+        },
+      });
+      reviewRecords.push(commercialReviewRecord);
+
+      // 【关键】更新 MRRecord 的状态，使其与 COMMERCIAL ReviewRecord 的状态保持一致
+      await prisma.mRRecord.update({
+        where: { id: mrRecord.id },
+        data: {
+          reviewStatus: commercialStatus,
+        },
+      });
+    }
+
+    console.log(`  ✓ 商分评审记录生成完成，${mrsForCommercialReview.length} 个 MR 进入商分评审阶段`);
   }
-  console.log(`✓ 已生成 ${reviewRecords.length} 条评审结果数据`);
+
+  console.log(`✓ 评审结果数据生成完成，总计 ${reviewRecords.length} 条 ReviewRecord`);
 
   // 9. 创建审批记录数据 (每个MR 1条审批记录)
   console.log('📝 生成审批记录数据...');

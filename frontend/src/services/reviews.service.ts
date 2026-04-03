@@ -85,6 +85,69 @@ export const reviewsService = {
   },
 
   /**
+   * 获取主干评审列表（mainbranch-reviews 页面专用）
+   * 按 MR 维度聚合，返回每个 MR 在 HIONE_MAIN 分支下最新的评审记录
+   */
+  async getMainBranchReviews(filters?: {
+    mrRecordId?: string
+    mrRecordIds?: string[]
+    status?: string
+    mrType?: string
+    impactFactor?: string
+    startDate?: string
+    endDate?: string
+    projectIds?: string[]
+    mrTypes?: string[]
+    reviewStatuses?: string[]
+    createdByIds?: string[]
+    branchIds?: string[]
+    reviewerIds?: string[]
+    reviewTimeStart?: string
+    reviewTimeEnd?: string
+    page?: number
+    pageSize?: number
+    // 新增：排序字段和排序方向
+    sortField?: string
+    sortOrder?: string
+  }) {
+    const params: Record<string, any> = { ...filters }
+    if (params.mrRecordIds && Array.isArray(params.mrRecordIds)) {
+      params.mrRecordIds = params.mrRecordIds.join(',')
+    }
+    if (params.projectIds && Array.isArray(params.projectIds)) {
+      params.projectIds = params.projectIds.join(',')
+    }
+    if (params.mrTypes && Array.isArray(params.mrTypes)) {
+      params.mrTypes = params.mrTypes.join(',')
+    }
+    if (params.reviewStatuses && Array.isArray(params.reviewStatuses)) {
+      params.reviewStatuses = params.reviewStatuses.join(',')
+    }
+    if (params.createdByIds && Array.isArray(params.createdByIds)) {
+      params.createdByIds = params.createdByIds.join(',')
+    }
+    if (params.branchIds && Array.isArray(params.branchIds)) {
+      params.branchIds = params.branchIds.join(',')
+    }
+    if (params.reviewerIds && Array.isArray(params.reviewerIds)) {
+      params.reviewerIds = params.reviewerIds.join(',')
+    }
+    const response = await api.get<PaginatedResponse<Review & { historyCount?: number }>>(
+      '/reviews/main-branch',
+      { params },
+    )
+    return response.data
+  },
+
+  /**
+   * 获取指定 MR 在 HIONE_MAIN 分支下的历史评审记录
+   */
+  async getMainBranchReviewHistory(mrRecordId: string) {
+    const response = await api.get<Review[]>(`/reviews/main-branch/history/${mrRecordId}`)
+    return response.data
+  },
+
+  /**
    * 获取分支信息（用于显示分支名称）
    */
   async getBranchById(branchId: string) {

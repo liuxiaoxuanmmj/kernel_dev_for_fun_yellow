@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Prisma } from '../../generated/prisma/index.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
@@ -795,6 +796,234 @@ export class ReviewsService {
       }
 
       return updatedReview;
+    });
+  }
+
+  /**
+   * 查询主干评审列表（mainbranch-reviews 页面专用）
+   * 按 MR 维度聚合，每个 MR 只返回 HIONE_MAIN 分支下最新的一条 ReviewRecord
+   * 所有过滤、分页逻辑均在服务端完成
+   */
+  async findMainBranchReviews(filters?: {
+    mrRecordId?: bigint;
+    mrRecordIds?: bigint[];
+    // 修复：status 改为数组类型，支持多选过滤
+    status?: string[];
+    mrType?: string;
+    impactFactor?: string;
+    startDate?: Date;
+    endDate?: Date;
+    projectIds?: number[];
+    mrTypes?: string[];
+    reviewStatuses?: string[];
+    createdByIds?: string[];
+    branchIds?: number[];
+    reviewerIds?: string[];
+    reviewTimeStart?: Date;
+    reviewTimeEnd?: Date;
+    page?: number;
+    pageSize?: number;
+    // 新增：排序字段和排序方向
+    sortField?: string;
+    sortOrder?: string;
+  }) {
+    const page = filters?.page ?? 1;
+    const pageSize = filters?.pageSize ?? 10;
+    const skip = (page - 1) * pageSize;
+
+    // 构建数组条件
+    const mrRecordIds = filters?.mrRecordIds && filters.mrRecordIds.length > 0 ? filters.mrRecordIds : null;
+    const projectIds = filters?.projectIds && filters.projectIds.length > 0 ? filters.projectIds : null;
+    const mrTypes = filters?.mrTypes && filters.mrTypes.length > 0 ? filters.mrTypes : null;
+    const reviewStatuses = filters?.reviewStatuses && filters.reviewStatuses.length > 0 ? filters.reviewStatuses : null;
+    const createdByIds = filters?.createdByIds && filters.createdByIds.length > 0 ? filters.createdByIds : null;
+    const branchIds = filters?.branchIds && filters.branchIds.length > 0 ? filters.branchIds : null;
+    const reviewerIds = filters?.reviewerIds && filters.reviewerIds.length > 0 ? filters.reviewerIds : null;
+    // 修复：构建 status 数组条件，支持多选过滤
+    const statusArray = filters?.status && filters.status.length > 0 ? filters.status : null;
+
+    // 步骤1：使用 DISTINCT ON 获取每个 MR 在 HIONE_MAIN 分支下最新的 ReviewRecord ID
+    const rawResults: { id: bigint }[] = await this.prisma.$queryRaw`
+      SELECT DISTINCT ON (rr."mrRecordId") rr.id
+      FROM "ReviewRecord" rr
+      INNER JOIN "MRRecord" mr ON rr."mrRecordId" = mr.id
+      LEFT JOIN "ReviewRecordReviewer" rrr ON rr.id = rrr."reviewRecordId"
+      WHERE rr."branchType" = 'HIONE_MAIN'
+        AND (${filters?.mrRecordId ?? null}::bigint IS NULL OR rr."mrRecordId" = ${filters?.mrRecordId ?? null})
+        AND (${mrRecordIds}::bigint[] IS NULL OR rr."mrRecordId" = ANY(${mrRecordIds}::bigint[]))
+        -- 修复：使用 = ANY() 语法支持多状态过滤，将数组转换为 PostgreSQL 数组类型
+        AND (${statusArray}::"ReviewStatus"[] IS NULL OR rr.status = ANY(${statusArray}::"ReviewStatus"[]))
+        AND (${filters?.mrType ?? null}::"MrType" IS NULL OR ${filters?.mrType ?? null}::"MrType" = ANY(mr."mrTypes"))
+        AND (${filters?.impactFactor ?? null}::"ImpactFactor" IS NULL OR ${filters?.impactFactor ?? null}::"ImpactFactor" = ANY(mr."impactFactors"))
+        -- 规划主干评审日期按日期部分比较，避免 timestamp 与时区转换导致跨天问题
+        -- 例：数据库中 2024-02-15 23:19:54 (UTC) 若按完整 timestamp 比较会被前端展示为 2024-02-16 (+8)
+        AND (${filters?.startDate ?? null}::timestamp IS NULL OR mr."plannedMainReviewDate"::date >= (${filters?.startDate ?? null})::date)
+        AND (${filters?.endDate ?? null}::timestamp IS NULL OR mr."plannedMainReviewDate"::date <= (${filters?.endDate ?? null})::date)
+        AND (${projectIds}::bigint[] IS NULL OR mr."projectId" = ANY(${projectIds}::bigint[]))
+        AND (${mrTypes}::"MrType"[] IS NULL OR mr."mrTypes" && ${mrTypes}::"MrType"[])
+        AND (${reviewStatuses}::"ReviewStatus"[] IS NULL OR mr."reviewStatus" = ANY(${reviewStatuses}::"ReviewStatus"[]))
+        AND (${createdByIds}::text[] IS NULL OR mr."createdBy" = ANY(${createdByIds}::text[]))
+        AND (${branchIds}::bigint[] IS NULL OR rr."branchId" = ANY(${branchIds}::bigint[]))
+        AND (${reviewerIds}::text[] IS NULL OR rrr."reviewerId" = ANY(${reviewerIds}::text[]))
+        -- 评审时间按日期部分比较，只比较年月日，不比较时分秒
+        AND (${filters?.reviewTimeStart ?? null}::timestamp IS NULL OR rr."reviewTime"::date >= (${filters?.reviewTimeStart ?? null})::date)
+        AND (${filters?.reviewTimeEnd ?? null}::timestamp IS NULL OR rr."reviewTime"::date <= (${filters?.reviewTimeEnd ?? null})::date)
+      ORDER BY rr."mrRecordId", rr."createdAt" DESC
+    `;
+
+    // 步骤1.5：根据排序参数对 rawResults 进行排序
+    // 支持的排序字段：plannedMainReviewDate（规划主干评审日期）、reviewTime（评审时间）
+    if (filters?.sortField && filters.sortOrder) {
+      const sortField = filters.sortField;
+      const sortOrder = filters.sortOrder.toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+      
+      // 根据排序字段获取对应的值用于排序
+      if (sortField === 'plannedMainReviewDate' || sortField === 'reviewTime') {
+        // 获取需要排序的记录详情
+        const reviewsWithData = await this.prisma.reviewRecord.findMany({
+          where: { id: { in: rawResults.map(r => r.id) } },
+          include: {
+            MRRecord: {
+              select: {
+                plannedMainReviewDate: true,
+              },
+            },
+          },
+        });
+        
+        // 创建 id -> 排序值的映射
+        const sortValueMap = new Map<bigint, Date | null>();
+        for (const review of reviewsWithData) {
+          if (sortField === 'plannedMainReviewDate') {
+            sortValueMap.set(review.id, review.MRRecord?.plannedMainReviewDate || null);
+          } else if (sortField === 'reviewTime') {
+            sortValueMap.set(review.id, review.reviewTime);
+          }
+        }
+        
+        // 对 rawResults 进行排序
+        rawResults.sort((a, b) => {
+          const dateA = sortValueMap.get(a.id);
+          const dateB = sortValueMap.get(b.id);
+          
+          // null 值排到最后
+          if (!dateA && !dateB) return 0;
+          if (!dateA) return 1;
+          if (!dateB) return -1;
+          
+          const timeA = new Date(dateA).getTime();
+          const timeB = new Date(dateB).getTime();
+          
+          return sortOrder === 'ASC' ? timeA - timeB : timeB - timeA;
+        });
+      }
+    }
+
+    const total = rawResults.length;
+    const pageIds = rawResults.slice(skip, skip + pageSize).map((r) => r.id);
+
+    let data: any[] = [];
+    if (pageIds.length > 0) {
+      data = await this.prisma.reviewRecord.findMany({
+        where: { id: { in: pageIds } },
+        include: {
+          MRRecord: {
+            include: {
+              User: true,
+              Project: true,
+            },
+          },
+          reviewers: {
+            include: {
+              reviewer: true,
+            },
+          },
+          ApprovalRecord: true,
+          ReviewBranch: true,
+        },
+        // 注意：不指定 orderBy，因为 findMany 的 in 查询不保证顺序
+        // 需要在查询后按照 pageIds 的顺序重新排序
+      });
+      
+      // 按照 pageIds 的顺序对返回的数据进行排序（保持排序后的顺序）
+      const idOrderMap = new Map<bigint, number>();
+      pageIds.forEach((id, index) => idOrderMap.set(id, index));
+      data.sort((a, b) => {
+        const orderA = idOrderMap.get(a.id) ?? 0;
+        const orderB = idOrderMap.get(b.id) ?? 0;
+        return orderA - orderB;
+      });
+    }
+
+    // 补充每个 MR 的历史记录数量，用于前端判断是否展示行展开按钮
+    if (data.length > 0) {
+      const mrRecordIds = data.map((d) => d.mrRecordId);
+      const historyCounts: { mrRecordId: bigint; historyCount: bigint }[] =
+        await this.prisma.$queryRaw`
+          SELECT "mrRecordId", COUNT(*) - 1 as "historyCount"
+          FROM "ReviewRecord"
+          WHERE "branchType" = 'HIONE_MAIN'
+            AND "mrRecordId" IN (${Prisma.join(mrRecordIds)})
+          GROUP BY "mrRecordId"
+        `;
+      const countMap = new Map(
+        historyCounts.map((h) => [h.mrRecordId, Number(h.historyCount)]),
+      );
+      data = data.map((d) => ({
+        ...d,
+        historyCount: countMap.get(d.mrRecordId) || 0,
+      }));
+    }
+
+    return {
+      data,
+      total,
+      page,
+      pageSize,
+    };
+  }
+
+  /**
+   * 查询指定 MR 在 HIONE_MAIN 分支下的历史评审记录
+   * 返回除最新记录外的所有历史记录，按创建时间倒序排列
+   */
+  async getMainBranchReviewHistory(mrRecordId: bigint) {
+    // 先获取该 MR 在 HIONE_MAIN 下最新记录的 ID
+    const latest = await this.prisma.reviewRecord.findFirst({
+      where: {
+        mrRecordId,
+        branchType: 'HIONE_MAIN',
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    });
+
+    if (!latest) {
+      return [];
+    }
+
+    return this.prisma.reviewRecord.findMany({
+      where: {
+        mrRecordId,
+        branchType: 'HIONE_MAIN',
+        id: { not: latest.id },
+      },
+      include: {
+        MRRecord: {
+          include: {
+            User: true,
+            Project: true,
+          },
+        },
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
+        ApprovalRecord: true,
+        ReviewBranch: true,
+      },
+      orderBy: { createdAt: 'desc' },
     });
   }
 }
