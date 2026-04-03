@@ -23,6 +23,7 @@ import { DevicesModule } from './devices/devices.module.js';
 import { AIAgentModule } from './ai-agent/ai-agent.module.js';
 import { CompatTestModule } from './compat-test/compat-test.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
+import { SystemInfoModule } from './system-info/system-info.module.js';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { TasksModule } from './tasks/tasks.module.js';
     AIAgentModule,
     CompatTestModule,
     TasksModule,
+    SystemInfoModule,
   ],
   controllers: [AppController],
   providers: [AppService],

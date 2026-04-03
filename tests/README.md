@@ -29,6 +29,7 @@ tests/
 ├── auth/
 │   └── auth-login.sh     # 用户登录功能测试
 ├── api/
+│   ├── api-system-info.sh  # 系统信息API接口测试
 │   ├── api-projects.sh   # API项目接口测试
 │   ├── api-mr-create.sh  # API新增MR功能测试
 │   ├── api-mr-branches.sh # MR分支关联功能测试
@@ -95,6 +96,31 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 成功访问受保护项目接口
 
 ### API接口测试 (api/)
+
+#### 系统信息API接口测试 (api/api-system-info.sh)
+
+**测试内容：**
+- 测试系统信息接口HTTP状态码
+- 验证JSON数据结构完整性
+- 验证版本格式（vX.Y.Z 或 vX.Y.Z-hash）
+- 验证启动时间格式（YYYY-MM-DD HH:mm:ss）
+- 验证运行时间格式（X天 Y小时 Z分钟）
+- 验证运行时间非零
+- 验证时间戳有效性
+
+**使用方法：**
+```bash
+cd /home/gxn/kernel_dev_for_fun
+./tests/api/api-system-info.sh
+```
+
+**预期结果：**
+- HTTP状态码200
+- JSON数据结构完整
+- 版本格式正确（包含Git哈希值）
+- 启动时间格式正确
+- 运行时间格式正确且大于0
+- 时间戳在合理范围内
 
 #### API项目接口测试 (api/api-projects.sh)
 
@@ -1374,3 +1400,4 @@ cd /home/chen/kernel_dev_for_fun
 - 删除已关联分支被拒绝
 - 错误信息包含关联的排班日期
 - 删除排班后可以删除分支
+- **v3.6** (2026-04-03): 新增系统信息API接口测试用例,验证系统版本、启动时间、运行时间等信息的正确性,使用归一化测试框架

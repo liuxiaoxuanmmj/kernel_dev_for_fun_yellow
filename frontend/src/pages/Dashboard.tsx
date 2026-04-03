@@ -13,11 +13,18 @@ interface DashboardStats {
   approvalCount: number
 }
 
+interface SystemInfoData {
+  version: string
+  startTime: string
+  uptime: string
+}
+
 function DashboardPage() {
   const [darkMode, setDarkMode] = useState(false)
   const darkModeRef = useRef(false)
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [loading, setLoading] = useState(true)
+  const [systemInfo, setSystemInfo] = useState<SystemInfoData | null>(null)
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
@@ -58,6 +65,19 @@ function DashboardPage() {
       }
     }
     fetchStats()
+  }, [])
+
+  useEffect(() => {
+    const fetchSystemInfo = async () => {
+      try {
+        const response = await fetch('/api/system/info')
+        const data = await response.json()
+        setSystemInfo(data)
+      } catch (error) {
+        console.error('Failed to fetch system info:', error)
+      }
+    }
+    fetchSystemInfo()
   }, [])
 
   const getStatCards = () => {
@@ -223,15 +243,15 @@ function DashboardPage() {
         <div className="info-section">
           <p className="info-item">
             <span className="info-label">系统版本：</span>
-            v1.0.0
+            {systemInfo?.version || 'v1.0.0'}
           </p>
           <p className="info-item">
-            <span className="info-label">最后更新：</span>
-            2024-01-01 12:00:00
+            <span className="info-label">启动时间：</span>
+            {systemInfo?.startTime || '未知'}
           </p>
           <p className="info-item">
             <span className="info-label">运行时间：</span>
-            30天 12小时 45分钟
+            {systemInfo?.uptime || '未知'}
           </p>
         </div>
       </div>
