@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => {
         '/api': {
           target: env.VITE_API_URL_DEV || 'http://localhost:3000',
           changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api/, ''),
         },
       },
     },
