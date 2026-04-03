@@ -53,7 +53,13 @@ export const usersService = {
   },
 
   async batchImport(data: FormData) {
-    const response = await api.post<{ success: boolean; count: number }>('/users/batch-import', data, {
+    const response = await api.post<{
+      success: boolean;
+      importedCount: number;
+      skippedCount: number;
+      skippedIds: string[];
+      skippedEmails: string[];
+    }>('/users/batch-import', data, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },

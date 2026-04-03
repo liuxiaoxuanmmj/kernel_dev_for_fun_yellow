@@ -57,7 +57,7 @@
  */
 import { useState, useEffect, useRef } from 'react'
 import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Tooltip } from 'antd'
-import { PlusOutlined, EditOutlined, TeamOutlined, UploadOutlined, QuestionCircleOutlined, FilterOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, TeamOutlined, DownloadOutlined, UploadOutlined, QuestionCircleOutlined, FilterOutlined } from '@ant-design/icons'
 
 /* ============================================================================
  * 服务与工具导入
@@ -211,13 +211,6 @@ function UsersPage() {
    * @description 用于管理批量修改角色表单的数据
    */
   const [batchRoleForm] = Form.useForm()
-
-  /**
-   * batchImportModalVisible - 批量导入弹窗可见性
-   * @description 控制批量导入用户弹窗的显示与隐藏
-   * @type {boolean}
-   */
-  const [batchImportModalVisible, setBatchImportModalVisible] = useState(false)
 
   /**
    * batchImportFile - 批量导入文件
@@ -501,40 +494,64 @@ function UsersPage() {
 
   /**
    * handleBatchImport - 处理批量导入按钮点击
-   * @description 打开批量导入弹窗
+   * @description 直接触发文件选择对话框
    */
   const handleBatchImport = () => {
-    setBatchImportModalVisible(true)  // 显示弹窗
+    // 直接触发文件选择
+    if (fileInputRef.current) {
+      fileInputRef.current.click()
+    }
   }
 
   /**
-   * handleBatchImportSubmit - 处理批量导入表单提交
-   * @description 将选中的文件上传到服务器进行批量导入
+   * handleBatchImportFileChange - 处理文件选择变化
+   * @description 更新选中的导入文件
+   * @param {File} file - 用户选择的文件
+   */
+  const handleBatchImportFileChange = (file: File) => {
+    setBatchImportFile(file)
+  }
+
+  /**
+   * handleBatchImportFileSelect - 处理文件选择后自动上传
+   * @description 选择文件后立即触发上传和导入操作
+   * @param {React.ChangeEvent<HTMLInputElement>} e - 文件选择事件
    * @async
    * @returns {Promise<void>}
-   * 
-   * @throws {Error} 导入失败时显示错误提示
    */
-  const handleBatchImportSubmit = async () => {
-    // 检查是否选择了文件
-    if (!batchImportFile) {
-      message.warning('请选择要导入的文件')
+  const handleBatchImportFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) {
       return
     }
 
     try {
       setBatchImportLoading(true)
-      
+      setBatchImportFile(file)
+
       // 构建 FormData 对象
       const formData = new FormData()
-      formData.append('file', batchImportFile)
-    
+      formData.append('file', file)
+
       // 调用批量导入 API
       const result = await usersService.batchImport(formData)
-      
+
       if (result.success) {
-        message.success(`成功导入 ${result.count} 条用户数据`)
-        setBatchImportModalVisible(false)  // 关闭弹窗
+        // 显示详细的导入结果
+        const { importedCount, skippedCount, skippedIds, skippedEmails } = result
+        let successMessage = `成功导入 ${importedCount} 条用户数据`
+        if (skippedCount > 0) {
+          const skipDetails: string[] = []
+          if (skippedIds.length > 0) {
+            skipDetails.push(`重复ID: ${skippedIds.join(', ')}`)
+          }
+          if (skippedEmails.length > 0) {
+            skipDetails.push(`重复邮箱: ${skippedEmails.join(', ')}`)
+          }
+          successMessage += `，跳过 ${skippedCount} 条数据（${skipDetails.join('；')}）`
+        }
+        message.success(successMessage)
+
         setBatchImportFile(null)           // 清空文件选择
         // 清空原生文件输入框
         if (fileInputRef.current) {
@@ -546,33 +563,22 @@ function UsersPage() {
       }
     } catch (error: any) {
       console.error('批量导入失败:', error)
-      
+
       // 提取错误信息
-      const errorMessage = 
+      const errorMessage =
         error?.response?.data?.message ||  // 后端返回的错误信息
         error?.response?.data?.error ||    // 备选字段
         error?.message ||                   // Axios错误信息
         '导入失败，请稍后重试'              // 默认错误信息
-      
+
       // 显示错误弹窗
       Modal.error({
         title: '批量导入失败',
         content: errorMessage,
       })
-      
-      // 注意：不关闭弹窗，允许用户重试
     } finally {
       setBatchImportLoading(false)
     }
-  }
-
-  /**
-   * handleBatchImportFileChange - 处理文件选择变化
-   * @description 更新选中的导入文件
-   * @param {File} file - 用户选择的文件
-   */
-  const handleBatchImportFileChange = (file: File) => {
-    setBatchImportFile(file)
   }
 
   /**
@@ -947,11 +953,28 @@ function UsersPage() {
               </button>
             </div>
           )}
+          {/* 下载模板按钮 */}
+          <button
+            className="batch-action-btn"
+            onClick={handleDownloadTemplate}
+            title="下载批量导入模板"
+          >
+            <DownloadOutlined style={{ fontSize: '14px' }} />
+            <span>下载模板</span>
+          </button>
           {/* 批量导入按钮 */}
           <button className="batch-action-btn" onClick={handleBatchImport}>
             <UploadOutlined />
             <span>批量导入</span>
           </button>
+          {/* 隐藏的文件输入框 */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleBatchImportFileSelect}
+            style={{ display: 'none' }}
+          />
           {/* 新增用户按钮（主要操作） */}
           <button className="add-user-btn" onClick={handleAdd}>
             <PlusOutlined />
@@ -1121,79 +1144,6 @@ function UsersPage() {
             </Button>
           </Form.Item>
         </Form>
-      </Modal>
-
-      {/* ====================================================================
-       * 批量导入弹窗
-       * @description 通过上传文件批量导入用户数据
-       * ==================================================================== */}
-      <Modal
-        className="users-modal"
-        title="批量导入用户"
-        open={batchImportModalVisible}
-        onCancel={() => {
-          setBatchImportModalVisible(false)
-          setBatchImportFile(null)
-          // 清空文件输入框
-          if (fileInputRef.current) {
-            fileInputRef.current.value = ''
-          }
-        }}
-        footer={null}
-        width={420}
-      >
-        <div style={{ marginBottom: 16 }}>
-          {/* 文件选择提示 */}
-          <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
-            <p style={{ margin: 0, color: '#666' }}>请选择要导入的 Excel 或 CSV 文件</p>
-            {/* 模板下载提示图标 */}
-            <Tooltip title="批量传输文件模板.csv">
-              <QuestionCircleOutlined
-                onClick={handleDownloadTemplate}
-                style={{
-                  marginLeft: 8,
-                  fontSize: 16,
-                  color: '#fff',
-                  backgroundColor: '#52c41a',
-                  borderRadius: '50%',
-                  padding: 4,
-                  cursor: 'pointer',
-                }}
-              />
-            </Tooltip>
-          </div>
-          
-          {/* 原生文件输入框 */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) {
-                handleBatchImportFileChange(file)
-              }
-            }}
-            style={{ width: '100%' }}
-          />
-          
-          {/* 已选文件提示 */}
-          {batchImportFile && (
-            <div style={{ marginTop: 8, color: '#52c41a' }}>
-              已选择: {batchImportFile.name}
-            </div>
-          )}
-        </div>
-        
-        {/* 开始导入按钮 */}
-        <Button
-          type="primary"
-          onClick={handleBatchImportSubmit}
-          block
-          loading={batchImportLoading}
-        >
-          开始导入
-        </Button>
       </Modal>
     </div>
   )
