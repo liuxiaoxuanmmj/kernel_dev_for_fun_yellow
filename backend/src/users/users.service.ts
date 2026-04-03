@@ -167,7 +167,15 @@ export class UsersService {
       
       userFields.forEach(field => {
         if (row.hasOwnProperty(field)) {
-          processedRow[field] = row[field];
+          // 清理字符串中的无效UTF-8字符(如空字节、控制字符等)
+          let value = row[field];
+          if (typeof value === 'string') {
+            // 移除空字节和其他无效的UTF-8控制字符
+            value = value.replace(/\x00/g, '')  // 移除空字节
+                        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')  // 移除其他控制字符
+                        .trim();  // 移除首尾空白
+          }
+          processedRow[field] = value;
         } else {
           processedRow[field] = '';
         }
@@ -182,23 +190,47 @@ export class UsersService {
       const skippedIds: string[] = [];
       const skippedEmails: string[] = [];
 
-      const PLArray: String[] = [];
-      const XMArray: String[] = [];
+      // 第一步:遍历整个CSV文件,收集所有PL和XM的ID
+      const plIdsInCsv = new Set<string>();
+      const xmIdsInCsv = new Set<string>();
       
       for (const row of processedData) {
+        if (row.plid && row.plid.trim()) {
+          plIdsInCsv.add(row.plid.trim());
+        }
+        if (row.xmid && row.xmid.trim()) {
+          xmIdsInCsv.add(row.xmid.trim());
+        }
+      }
+      
+      // 第二步:查询数据库中已存在的PL和XM用户
+      const allIdsToCheck = [...plIdsInCsv, ...xmIdsInCsv];
+      const existingUsersInDb = await prisma.user.findMany({
+        where: {
+          id: { in: allIdsToCheck },
+        },
+        select: {
+          id: true,
+          email: true,
+        },
+      });
+      
+      const existingUserMap = new Map<string, string>();
+      for (const user of existingUsersInDb) {
+        existingUserMap.set(user.id, user.email);
+      }
+      
+      // 第三步:创建用户
+      for (const row of processedData) {
+        // 确定用户角色
         let role = 'DEVELOPER';
-
-        if (!PLArray.includes(row.plid)) {
-          PLArray.push(row.plid);
-        }
         
-        if (!XMArray.includes(row.xmid)) {
-          XMArray.push(row.xmid);
-        }
-        
-        if (PLArray.includes(row.id)) {
+        // 检查当前用户是否是PL(在CSV的plid字段中被引用)
+        if (plIdsInCsv.has(row.id)) {
           role = 'PL';
-        } else if (XMArray.includes(row.id)) {
+        }
+        // 检查当前用户是否是XM(在CSV的xmid字段中被引用)
+        else if (xmIdsInCsv.has(row.id)) {
           role = 'XM';
         }
         
@@ -236,17 +268,46 @@ export class UsersService {
         
         insertedUsers.push(newUser);
         
+        // 第四步:处理XM团队(如果有xmteams字段)
         if (row.xmteams) {
           const existingTeam = await prisma.xMTeam.findFirst({
             where: { name: row.xmteams },
           });
           
           if (!existingTeam) {
-            const xmUser = processedData.find((r: any) => r.id === row.xmid);
+            // 确定xmId:优先从CSV中查找,再从数据库查找
+            let xmIdValue: string | null = null;
+            
+            if (row.xmid && row.xmid.trim()) {
+              // 先在CSV数据中查找XM用户
+              const xmUserInCsv = processedData.find((r: any) => r.id === row.xmid);
+              
+              if (xmUserInCsv && xmUserInCsv.email) {
+                // 检查这个XM用户是否会被成功导入(不在跳过列表中)
+                const willBeImported = !skippedIds.includes(xmUserInCsv.id) && 
+                                      !skippedEmails.includes(xmUserInCsv.email) &&
+                                      !await prisma.user.findUnique({ where: { id: xmUserInCsv.id } }) &&
+                                      !await prisma.user.findUnique({ where: { email: xmUserInCsv.email } });
+                
+                if (willBeImported) {
+                  // XM用户在CSV中且会被导入,使用其email
+                  xmIdValue = xmUserInCsv.email;
+                }
+              }
+              
+              // 如果CSV中没找到或不会被导入,从数据库中查找
+              if (!xmIdValue) {
+                const xmEmailFromDb = existingUserMap.get(row.xmid);
+                if (xmEmailFromDb) {
+                  xmIdValue = xmEmailFromDb;
+                }
+              }
+            }
+            
             const newTeam = await prisma.xMTeam.create({
               data: {
                 name: row.xmteams,
-                xmId: xmUser ? xmUser.email : null,
+                xmId: xmIdValue,
               },
             });
             
