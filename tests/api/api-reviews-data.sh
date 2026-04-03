@@ -130,13 +130,30 @@ if [ "$REVIEW_COUNT" -gt 0 ]; then
   echo "评审人列表字段: $HAS_REVIEWERS_FIELD"
 fi
 
+echo ""
+print_step 6 "验证主干评审专用接口 /reviews/main-branch（路由回归测试）..."
+MAIN_RESPONSE=$(api_request_with_status "GET" "/reviews/main-branch?pageSize=1" "$TOKEN")
+MAIN_HTTP_CODE=$(extract_http_code "$MAIN_RESPONSE")
+MAIN_BODY=$(extract_response_body "$MAIN_RESPONSE")
+
+if [ "$MAIN_HTTP_CODE" = "200" ]; then
+  print_success "步骤6通过: /reviews/main-branch 接口响应正常！"
+  HAS_MAIN_DATA=$(echo "$MAIN_BODY" | grep -q '"data"' && echo "true" || echo "false")
+  HAS_MAIN_TOTAL=$(echo "$MAIN_BODY" | grep -q '"total"' && echo "true" || echo "false")
+  if [ "$HAS_MAIN_DATA" = "true" ] && [ "$HAS_MAIN_TOTAL" = "true" ]; then
+    print_success "主干评审接口返回结构正确"
+  fi
+else
+  print_failure "步骤6失败: /reviews/main-branch 接口响应异常，HTTP=${MAIN_HTTP_CODE}"
+fi
+
 print_test_passed "评审管理页面数据验证"
 echo ""
 echo "测试总结："
 echo "- 评审列表API响应正常"
 echo "- 评审数据结构和关联关系完整（使用新的关联表结构）"
 echo "- 相关数据（MR、用户）API响应正常"
-echo "- 前端显示问题可能在于数据关联或渲染逻辑"
+echo "- 主干评审专用接口 /reviews/main-branch 响应正常（新增路由不冲突）"
 echo ""
 echo "💡 建议："
 echo "1. 检查前端Reviews.tsx中数据访问路径是否正确"

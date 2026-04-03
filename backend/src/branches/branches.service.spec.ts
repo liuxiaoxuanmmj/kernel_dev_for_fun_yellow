@@ -443,6 +443,15 @@ describe('BranchesService', () => {
                 },
               },
             },
+            {
+              pmOwners: {
+                some: {
+                  pmOwner: {
+                    email: { contains: keyword, mode: 'insensitive' },
+                  },
+                },
+              },
+            },
           ],
         },
       });

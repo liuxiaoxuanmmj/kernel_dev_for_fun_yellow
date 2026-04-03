@@ -409,8 +409,13 @@ else
     log_error "无法测试，分支ID为空"
 fi
 
+# =============================================================================
 # 测试用例 8: 关键词搜索应支持PM Owner用户名
+# 说明：验证分支搜索接口支持按PM Owner的用户名和email进行模糊搜索
+# 注意：中文用户名需要URL encode，避免乱码问题
+# =============================================================================
 test_case "关键词搜索应支持PM Owner用户名"
+
 # 先添加一个PM Owner以便搜索（使用第一个用户的username作为搜索关键词）
 if [ -n "$BRANCH_ID" ]; then
     curl -s -X PUT "${BASE_URL}/branches/${BRANCH_ID}" \
@@ -420,17 +425,59 @@ if [ -n "$BRANCH_ID" ]; then
             \"pmOwnerIds\": [\"$USER1_EMAIL\"]
         }" > /dev/null
     
-    sleep 0.5
+    # 增加延迟，确保数据库写入完成后再搜索
+    sleep 1
     
-    # 使用PM Owner用户名搜索（使用第一个用户的username作为搜索关键词）
-    SEARCH_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches?keyword=$USER1_USERNAME" \
-        -H "Authorization: Bearer $TOKEN")
+    # ---------------------------------------------------------
+    # 子用例8-1：使用URL encode后的中文用户名搜索
+    # 说明：中文直接拼在URL中会导致乱码，必须使用urllib.parse.quote编码
+    # ---------------------------------------------------------
+    log_info "子用例8-1：使用URL encode后的用户名搜索"
+    ENCODED_USERNAME=$(echo "$USER1_USERNAME" | python3 -c "
+import sys
+import urllib.parse
+try:
+    username = sys.stdin.read().strip()
+    # 对中文用户名进行URL编码，确保特殊字符正确传输
+    print(urllib.parse.quote(username))
+except Exception as e:
+    print('')
+")
     
-    # 验证搜索结果包含该分支
-    if echo "$SEARCH_RESPONSE" | grep -q "test_multi_pm_branch"; then
-        log_success "通过PM Owner用户名搜索到分支"
+    if [ -n "$ENCODED_USERNAME" ]; then
+        SEARCH_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches?keyword=${ENCODED_USERNAME}" \
+            -H "Authorization: Bearer $TOKEN")
+        
+        # 验证搜索结果包含该分支
+        if echo "$SEARCH_RESPONSE" | grep -q "test_multi_pm_branch"; then
+            log_success "通过URL encode后的用户名搜索到分支"
+        else
+            log_error "通过URL encode后的用户名搜索未找到分支"
+        fi
     else
-        log_error "通过PM Owner用户名搜索未找到分支"
+        log_error "用户名URL encode失败"
+    fi
+    
+    # ---------------------------------------------------------
+    # 子用例8-2：使用email前缀搜索（避开中文编码问题）
+    # 说明：email前缀通常是英文/数字，不需要URL encode，更稳定
+    # ---------------------------------------------------------
+    log_info "子用例8-2：使用email前缀搜索"
+    # 提取email前缀（@符号前的部分），如 zhangsan@example.com -> zhangsan
+    SEARCH_KEYWORD=$(echo "$USER1_EMAIL" | cut -d'@' -f1)
+    
+    if [ -n "$SEARCH_KEYWORD" ]; then
+        SEARCH_RESPONSE2=$(curl -s -X GET "${BASE_URL}/branches?keyword=${SEARCH_KEYWORD}" \
+            -H "Authorization: Bearer $TOKEN")
+        
+        # 验证搜索结果包含该分支
+        if echo "$SEARCH_RESPONSE2" | grep -q "test_multi_pm_branch"; then
+            log_success "通过email前缀搜索到分支"
+        else
+            log_error "通过email前缀搜索未找到分支"
+        fi
+    else
+        log_error "无法提取email前缀"
     fi
 else
     log_error "无法测试，分支ID为空"
