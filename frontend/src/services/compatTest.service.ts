@@ -1,6 +1,5 @@
 import api from './api';
 import type {
-  CompatTestTask,
   CreateTaskDto,
   Device,
   Server,
@@ -9,52 +8,6 @@ import type {
 } from '../types/compatTest';
 
 export const compatTestService = {
-  async createTask(dto: CreateTaskDto): Promise<CompatTestTask> {
-    const response = await api.post<ApiResponse<CompatTestTask>>(
-      '/compat-test/tasks',
-      dto,
-    );
-    if (response.data.success && response.data.data) {
-      return response.data.data;
-    }
-    throw new Error(response.data.error?.message || '创建任务失败');
-  },
-
-  async getTaskStatus(taskId: string): Promise<CompatTestTask> {
-    const response = await api.get<ApiResponse<CompatTestTask>>(
-      `/compat-test/tasks/${taskId}`,
-    );
-    if (response.data.success && response.data.data) {
-      return response.data.data;
-    }
-    throw new Error(response.data.error?.message || '获取任务状态失败');
-  },
-
-  async getTaskList(params?: {
-    agentType?: string;
-    status?: string;
-    page?: number;
-    limit?: number;
-  }): Promise<{
-    items: CompatTestTask[];
-    total: number;
-    page: number;
-    limit: number;
-  }> {
-    const response = await api.get<
-      ApiResponse<{
-        items: CompatTestTask[];
-        total: number;
-        page: number;
-        limit: number;
-      }>
-    >('/compat-test/tasks', { params });
-    if (response.data.success && response.data.data) {
-      return response.data.data;
-    }
-    throw new Error(response.data.error?.message || '获取任务列表失败');
-  },
-
   async getDevices(): Promise<Device[]> {
     const response = await api.get<ApiResponse<Device[]>>(
       '/compat-test/devices',

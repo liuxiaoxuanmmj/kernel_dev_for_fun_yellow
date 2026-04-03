@@ -16,45 +16,6 @@ export enum TaskStatusEnum {
   ERROR = 'ERROR',
 }
 
-export interface CompatTestTask {
-  id: number;
-  taskId: string;
-  agentType: AgentType;
-  deviceId?: string;
-  serverId?: string;
-  version?: string;
-  status: TaskStatusEnum;
-  progress?: any;
-  errorMessage?: string;
-  createdBy: string;
-  createdAt: string;
-  updatedAt: string;
-  submittedAt?: string;
-  completedAt?: string;
-}
-
-export interface CompatTestResult {
-  id: number;
-  taskId: string;
-  time: string;
-  stage: string;
-  testcases: string;
-  testcasePath: string;
-  summary: string;
-  detail?: string;
-  createdAt: string;
-}
-
-export interface CompatTestNotification {
-  id: number;
-  resultId: number;
-  userId: string;
-  content: string;
-  isRead: boolean;
-  readAt?: string;
-  createdAt: string;
-}
-
 export interface CreateTaskDto {
   agentType: AgentType;
   deviceId?: string;
