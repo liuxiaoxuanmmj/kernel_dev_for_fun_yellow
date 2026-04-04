@@ -289,7 +289,7 @@ function CommercialReviewsPage() {
     if (!isCurrentUserReviewer(review)) {
       return false
     }
-    const finalStatuses = ['COMMERCIAL_REVIEW_APPROVED', 'COMMERCIAL_REVIEW_REJECTED']
+    const finalStatuses = ['COMMERCIAL_REVIEW_APPROVED', 'COMMERCIAL_REVIEW_REJECTED', 'COMMERCIAL_REVIEW_PARTIAL_APPROVED', 'COMMERCIAL_MOUSE_RELEASE_APPROVED', 'COMMERCIAL_MOUSE_RELEASE_REJECTED', 'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED']
     return !finalStatuses.includes(review.status)
   }
 

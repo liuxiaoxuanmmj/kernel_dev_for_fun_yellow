@@ -309,7 +309,7 @@ function MainBranchReviewsPage() {
     if (!isCurrentUserReviewer(review)) {
       return false
     }
-    const finalStatuses = ['ARCHIVED', 'COMMERCIAL_REVIEW_APPROVED', 'COMMERCIAL_REVIEW_REJECTED', 'MOUSE_READY_TO_EXIT']
+    const finalStatuses = ['ARCHIVED', 'COMMERCIAL_REVIEW_APPROVED', 'COMMERCIAL_REVIEW_REJECTED', 'MOUSE_WAIT_RELEASE']
     return !finalStatuses.includes(review.status)
   }
 

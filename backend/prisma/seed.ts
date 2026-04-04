@@ -956,6 +956,10 @@ async function main() {
     ReviewStatus.MOUSE_REVIEW_APPROVED,
     ReviewStatus.MOUSE_REVIEW_REJECTED,
     ReviewStatus.REVIEW_WITH_MOUSE_ONLY,
+    ReviewStatus.MOUSE_WAIT_RELEASE,
+    ReviewStatus.MOUSE_RELEASE_REJECTED,
+    ReviewStatus.MOUSE_RELEASE_APPROVED,
+    ReviewStatus.MOUSE_RELEASE_PARTIAL_APPROVED,
   ];
 
   // 获取 hione_main 分支
@@ -1116,6 +1120,11 @@ async function main() {
     ReviewStatus.COMMERCIAL_PENDING,
     ReviewStatus.COMMERCIAL_REVIEW_APPROVED,
     ReviewStatus.COMMERCIAL_REVIEW_REJECTED,
+    ReviewStatus.COMMERCIAL_REVIEW_PARTIAL_APPROVED,
+    ReviewStatus.COMMERCIAL_MOUSE_WAIT_RELEASE,
+    ReviewStatus.COMMERCIAL_MOUSE_RELEASE_REJECTED,
+    ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED,
+    ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED,
   ];
 
   // 获取所有 COMMERCIAL 分支
