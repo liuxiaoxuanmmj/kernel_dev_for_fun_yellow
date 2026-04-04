@@ -203,10 +203,13 @@ function DashboardPage() {
               <div className="stat-card-icon">
                 {card.icon}
               </div>
-              <div className="stat-card-value">
-                {card.value}
+              {/* 将数值与标题归为一组，与图标横向排列 */}
+              <div className="stat-card-body">
+                <div className="stat-card-value">
+                  {card.value}
+                </div>
+                <div className="stat-card-title">{card.title}</div>
               </div>
-              <div className="stat-card-title">{card.title}</div>
             </div>
           ))
         )}

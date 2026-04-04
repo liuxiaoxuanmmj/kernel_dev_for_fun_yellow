@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio, DatePicker, type TableColumnsType } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
 import { EyeOutlined, FilterOutlined, EditOutlined } from '@ant-design/icons'
@@ -97,6 +97,74 @@ function MainBranchReviewsPage() {
 
   const isFetchingRef = useRef(false)
   const dataFetchedRef = useRef(false)
+  // 表格容器 ref，用于获取表格 DOM 以辅助处理固定列对齐及动态计算滚动高度
+  const tableRef = useRef<HTMLDivElement>(null)
+  // 表格 key，通过改变 key 强制 Table 重新渲染，解决窗口缩放后固定列错位问题
+  const [tableKey, setTableKey] = useState(0)
+  // 表格内部纵向滚动高度，根据容器剩余空间动态计算，避免页面整体出现滚动条
+  const [scrollY, setScrollY] = useState<number | string>('calc(100vh - 380px)')
+
+  /**
+   * 根据表格包装器的实际高度动态计算 Table 的 scroll.y。
+   * 用 wrapper 高度减去 padding、表头、分页（含 margin）等占用空间，
+   * 确保表格恰好填满剩余区域，页面本身不产生滚动条。
+   */
+  const calculateScrollY = useCallback(() => {
+    if (!tableRef.current) return
+    const wrapperHeight = tableRef.current.clientHeight
+    // 预留空间：wrapper padding 上下 48px(24*2) + 表头约 39px + 分页及 margin 约 64px + 安全间隙 8px
+    const reserved = 48 + 39 + 64 + 8
+    const nextScrollY = Math.max(wrapperHeight - reserved, 200)
+    setScrollY(nextScrollY)
+  }, [])
+
+  /**
+   * 在多个时机执行滚动高度计算，确保 flex 布局稳定后得到正确值。
+   * 使用递增延迟覆盖首次挂载、HMR 热更新、数据加载完成等场景。
+   */
+  const scheduleCalculateScrollY = useCallback(() => {
+    // 立即执行一次，覆盖已有布局
+    calculateScrollY()
+    // 100ms 后执行，覆盖 Table 初次渲染
+    const t1 = setTimeout(calculateScrollY, 100)
+    // 300ms 后执行，覆盖固定列对齐完成后的最终高度
+    const t2 = setTimeout(calculateScrollY, 300)
+    return () => {
+      clearTimeout(t1)
+      clearTimeout(t2)
+    }
+  }, [calculateScrollY])
+
+  /**
+   * 监听浏览器窗口缩放，防抖后强制重新渲染表格并重新计算滚动高度。
+   * AntD 的固定列在容器宽度变化后可能出现表头与内容错位，
+   * 通过更新 tableKey 触发 Table 重新挂载可恢复对齐。
+   */
+  useEffect(() => {
+    const handleResize = () => {
+      setTimeout(() => {
+        calculateScrollY()
+        setTableKey(prev => prev + 1)
+      }, 100)
+    }
+
+    // 初始化时先计算一次，避免首次加载表格高度不对
+    scheduleCalculateScrollY()
+
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [calculateScrollY, scheduleCalculateScrollY])
+
+  /**
+   * 数据加载完成后重新计算滚动高度。
+   * 因为 skeleton 阶段与 Table 实际渲染后的 DOM 结构不同，
+   * 需要在 loading 结束后再执行一次计算，确保 scroll.y 精确适配。
+   */
+  useEffect(() => {
+    if (!loading) {
+      return scheduleCalculateScrollY()
+    }
+  }, [loading, scheduleCalculateScrollY])
 
   useEffect(() => {
     fetchReviews()
@@ -815,6 +883,8 @@ function MainBranchReviewsPage() {
       title: '操作',
       key: 'action',
       width: 180,
+      // 将操作列固定在右侧，横向滚动时始终可见
+      fixed: 'right' as const,
       render: (_: any, record: Review) => (
         <Space size="small">
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
@@ -922,8 +992,8 @@ function MainBranchReviewsPage() {
         </div>
       </div>
 
-      {/* 项目筛选 */}
-      <div style={{ marginBottom: 16 }}>
+      {/* 项目筛选区域 */}
+      <div className="reviews-filter-bar">
         <Select
           mode="multiple"
           placeholder="筛选项目"
@@ -940,18 +1010,21 @@ function MainBranchReviewsPage() {
         />
       </div>
 
-      <div className="reviews-table-wrapper" style={{ marginTop: 0 }}>
+      {/* 表格包装器，绑定 ref 用于辅助定位固定列相关问题 */}
+      <div className="reviews-table-wrapper" style={{ marginTop: 0 }} ref={tableRef}>
         {loading ? (
           renderSkeleton()
         ) : (
           <Table
+            // 利用 tableKey 在窗口缩放等场景下强制重渲染，修复固定列对齐
+            key={tableKey}
             className="reviews-table"
             columns={columns}
             dataSource={reviews}
             rowKey="id"
             loading={false}
             size="small"
-            // 添加排序变化监听
+            // 统一处理排序与分页变化
             onChange={handleTableChange}
             expandable={{
               expandedRowKeys,
@@ -1005,8 +1078,11 @@ function MainBranchReviewsPage() {
               // 分页变化现在由 Table 的 onChange 统一处理（handleTableChange）
             }}
             scroll={{
-              x: 'max-content',
-              y: 'calc(100vh - 380px)',
+              // x 必须设置为固定数值（而非 max-content），
+              // 否则 AntD 固定列无法正确计算偏移量，会导致表头与内容错位
+              x: 1800,
+              // y 根据容器剩余高度动态计算，保证页面本身不出现滚动条
+              y: scrollY,
             }}
             locale={{ emptyText: renderEmptyState() }}
           />
