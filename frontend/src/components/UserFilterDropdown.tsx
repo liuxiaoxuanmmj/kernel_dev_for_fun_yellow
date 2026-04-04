@@ -84,7 +84,8 @@ export function UserFilterDropdown({
     }
     try {
       setLoading(true)
-      const result = await usersService.getAll({ keyword })
+      // 增加 pageSize 以确保搜索结果完整，避免模糊匹配时结果被截断
+      const result = await usersService.getAll({ keyword, pageSize: 100 })
       setFilteredUsers(result.data)
     } catch (error) {
       console.error('搜索用户失败:', error)

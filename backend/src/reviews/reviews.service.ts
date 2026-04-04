@@ -1079,6 +1079,48 @@ export class ReviewsService {
       }));
     }
 
+    // 补充每个MR对应的主干评审（HIONE_MAIN）最新记录信息
+    // 用于商分评审页面显示主干评审人和主干评审意见
+    if (data.length > 0) {
+      const mrRecordIds = [...new Set(data.map((d) => d.mrRecordId))];
+      
+      // 查询这些MR在HIONE_MAIN分支下的最新评审记录
+      const mainBranchReviews = await this.prisma.reviewRecord.findMany({
+        where: {
+          mrRecordId: { in: mrRecordIds },
+          branchType: 'HIONE_MAIN',
+        },
+        orderBy: { createdAt: 'desc' },
+        distinct: ['mrRecordId'],
+        include: {
+          reviewers: {
+            include: {
+              reviewer: true,
+            },
+          },
+        },
+      });
+      
+      // 创建mrRecordId到主干评审记录的映射
+      const mainBranchReviewMap = new Map(
+        mainBranchReviews.map((r) => [r.mrRecordId, r]),
+      );
+      
+      // 将主干评审信息合并到每条商分评审记录中
+      data = data.map((d) => {
+        const mainBranchReview = mainBranchReviewMap.get(d.mrRecordId);
+        return {
+          ...d,
+          mainBranchReview: mainBranchReview
+            ? {
+                reviewers: mainBranchReview.reviewers,
+                content: mainBranchReview.content,
+              }
+            : undefined,
+        };
+      });
+    }
+
     return {
       data,
       total,

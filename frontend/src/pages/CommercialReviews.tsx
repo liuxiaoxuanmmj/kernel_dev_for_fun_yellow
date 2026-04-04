@@ -547,6 +547,46 @@ function CommercialReviewsPage() {
       render: (_: any, record: Review) => <Tag color={getStatusColor(record.MRRecord?.reviewStatus)}>{formatReviewStatus(record.MRRecord?.reviewStatus)}</Tag>,
     },
     {
+      title: '主干评审人',
+      key: 'mainBranchReviewers',
+      width: 160,
+      ellipsis: true,
+      render: (_: any, record: Review) => {
+        const reviewers = record.mainBranchReview?.reviewers
+        if (!reviewers || reviewers.length === 0) return '-'
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            {reviewers.map((r, index) => {
+              const reviewer = r.reviewer
+              const text = reviewer ? `${reviewer.username} ${reviewer.id}` : r.reviewerId
+              return (
+                <div key={index} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {text}
+                </div>
+              )
+            })}
+          </div>
+        )
+      },
+    },
+    {
+      title: '主干评审意见',
+      key: 'mainBranchContent',
+      width: 200,
+      ellipsis: true,
+      render: (_: any, record: Review) => {
+        const content = record.mainBranchReview?.content
+        if (!content) return '-'
+        return (
+          <Tooltip title={content} placement="topLeft">
+            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
+              {content}
+            </span>
+          </Tooltip>
+        )
+      },
+    },
+    {
       title: '创建人',
       key: 'mrCreator',
       width: 160,
@@ -682,6 +722,8 @@ function CommercialReviewsPage() {
           <div className="skeleton-cell" style={{ width: 180 }} />
           <div className="skeleton-cell" style={{ width: 120 }} />
           <div className="skeleton-cell" style={{ width: 100 }} />
+          <div className="skeleton-cell" style={{ width: 160 }} />
+          <div className="skeleton-cell" style={{ width: 200 }} />
           <div className="skeleton-cell" style={{ width: 140 }} />
           <div className="skeleton-cell" style={{ width: 130 }} />
           <div className="skeleton-cell" style={{ width: 120 }} />
@@ -750,7 +792,7 @@ function CommercialReviewsPage() {
               },
             }}
             pagination={{ current: currentPage, pageSize: pageSize, total: total, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'], showTotal: (total) => `共 ${total} 条` }}
-            scroll={{ x: 1800, y: scrollY }}
+            scroll={{ x: 2200, y: scrollY }}
             locale={{ emptyText: renderEmptyState() }}
           />
         )}

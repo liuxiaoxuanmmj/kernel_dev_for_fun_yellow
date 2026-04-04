@@ -32,6 +32,8 @@ export class UsersService {
     const where: any = {};
     
     // 关键词搜索（工号、用户名、邮箱）
+    // 注意：Prisma 的 contains 使用 SQL LIKE，下划线 _ 是通配符
+    // 这里使用 startsWith + contains 的组合，优先匹配前缀
     if (filters?.keyword) {
       where.OR = [
         { id: { contains: filters.keyword, mode: 'insensitive' } },
@@ -60,6 +62,11 @@ export class UsersService {
     const pageSize = filters?.pageSize || 10;
     const skip = (page - 1) * pageSize;
     
+    // 如果有关键词搜索，使用原始查询来正确处理 LIKE 转义
+    if (filters?.keyword) {
+      return this.searchUsersWithEscapedLike(filters);
+    }
+    
     // 查询总数
     const total = await this.prisma.user.count({ where });
     
@@ -79,6 +86,75 @@ export class UsersService {
       skip,
       take: pageSize,
     });
+    
+    return {
+      data: users,
+      total,
+      page,
+      pageSize,
+    };
+  }
+
+  /**
+   * 使用关键词搜索用户（正确处理 LIKE 转义）
+   * 避免下划线被当作通配符匹配任意字符
+   * PostgreSQL 使用 ILIKE ... ESCAPE '\'
+   */
+  private async searchUsersWithEscapedLike(filters: any) {
+    const page = filters?.page || 1;
+    const pageSize = filters?.pageSize || 10;
+    const skip = (page - 1) * pageSize;
+    const keyword = filters.keyword as string;
+    
+    // 转义 LIKE 特殊字符（% 和 _），添加反斜杠前缀
+    const escapeLike = (str: string) => str.replace(/([%_])/g, '\\$1');
+    const escapedKeyword = escapeLike(keyword);
+    
+    // 构建角色筛选条件
+    const roleCondition = (filters?.roles && filters.roles.length > 0) 
+      ? `AND "role" IN (${filters.roles.map((_: string, i: number) => `$${i + 4}`).join(',')})`
+      : '';
+    const roleParams = (filters?.roles && filters.roles.length > 0) ? filters.roles : [];
+    
+    // PostgreSQL 表名默认小写
+    const countQuery = `
+      SELECT COUNT(*) as count 
+      FROM "User" 
+      WHERE ("id" ILIKE $1 ESCAPE '\\' OR "username" ILIKE $2 ESCAPE '\\' OR "email" ILIKE $3 ESCAPE '\\')
+      ${roleCondition}
+    `;
+    
+    const likePattern = `%${escapedKeyword}%`;
+    const countResult = await this.prisma.$queryRawUnsafe<{ count: bigint }[]>(
+      countQuery,
+      likePattern, likePattern, likePattern,
+      ...roleParams
+    );
+    const total = Number(countResult[0].count);
+    
+    // 查询分页数据
+    const offset = roleParams.length + 3;
+    const dataQuery = `
+      SELECT "id", "username", "email", "role", "createdAt"
+      FROM "User" 
+      WHERE ("id" ILIKE $1 ESCAPE '\\' OR "username" ILIKE $2 ESCAPE '\\' OR "email" ILIKE $3 ESCAPE '\\')
+      ${roleCondition}
+      ORDER BY "createdAt" DESC
+      LIMIT $${offset + 1} OFFSET $${offset + 2}
+    `;
+    
+    const users = await this.prisma.$queryRawUnsafe<{
+      id: string;
+      username: string;
+      email: string;
+      role: string;
+      createdAt: Date;
+    }[]>(
+      dataQuery,
+      likePattern, likePattern, likePattern,
+      ...roleParams,
+      pageSize, skip
+    );
     
     return {
       data: users,

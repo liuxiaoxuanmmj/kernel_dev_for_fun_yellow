@@ -143,6 +143,11 @@ export interface Review {
   content?: string
   createdAt?: string
   updatedAt?: string
+  /** 主干评审信息（商分评审页面使用） */
+  mainBranchReview?: {
+    reviewers?: ReviewRecordReviewer[]
+    content?: string
+  }
 }
 
 export interface Approval {
