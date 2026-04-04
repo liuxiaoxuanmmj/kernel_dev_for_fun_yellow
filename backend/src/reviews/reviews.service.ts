@@ -37,129 +37,6 @@ export class ReviewsService {
     });
   }
 
-  async findAll(filters?: {
-    mrRecordId?: bigint;
-    branchType?: string;
-    reviewerId?: string;
-    status?: string;
-    mrType?: string;
-    problemType?: string;
-    impactFactor?: string;
-    startDate?: Date;
-    endDate?: Date;
-    commercialStartDate?: Date;
-    commercialEndDate?: Date;
-    mainStartDate?: Date;
-    mainEndDate?: Date;
-    page?: number;
-    pageSize?: number;
-  }) {
-    const where: any = {};
-
-    if (filters?.mrRecordId) {
-      where.mrRecordId = filters.mrRecordId;
-    }
-
-    if (filters?.branchType) {
-      where.branchType = filters.branchType as any;
-    }
-
-    if (filters?.reviewerId) {
-      where.reviewers = {
-        some: {
-          reviewerId: filters.reviewerId,
-        },
-      };
-    }
-
-    if (filters?.status) {
-      where.status = filters.status as any;
-    }
-
-    const mrRecordFilters: any[] = [
-      filters?.mrType ? { mrTypes: { has: filters.mrType } } : {},
-      filters?.problemType ? { problemType: filters.problemType } : {},
-      filters?.impactFactor
-        ? { impactFactors: { has: filters.impactFactor } }
-        : {},
-    ];
-
-    if (filters?.commercialStartDate || filters?.commercialEndDate) {
-      const commercialDateFilter: any = {};
-      if (filters?.commercialStartDate) {
-        commercialDateFilter.gte = filters.commercialStartDate;
-      }
-      if (filters?.commercialEndDate) {
-        commercialDateFilter.lte = filters.commercialEndDate;
-      }
-      mrRecordFilters.push({ plannedCommercialReviewDate: commercialDateFilter });
-    }
-
-    if (filters?.mainStartDate || filters?.mainEndDate) {
-      const mainDateFilter: any = {};
-      if (filters?.mainStartDate) {
-        mainDateFilter.gte = filters.mainStartDate;
-      }
-      if (filters?.mainEndDate) {
-        mainDateFilter.lte = filters.mainEndDate;
-      }
-      mrRecordFilters.push({ plannedMainReviewDate: mainDateFilter });
-    }
-
-    if (filters?.startDate || filters?.endDate) {
-      const dateFilter: any = {};
-      if (filters?.startDate) {
-        dateFilter.gte = filters.startDate;
-      }
-      if (filters?.endDate) {
-        dateFilter.lte = filters.endDate;
-      }
-      mrRecordFilters.push({ plannedCommercialReviewDate: dateFilter });
-    }
-
-    where.MRRecord = {
-      AND: mrRecordFilters.filter(
-        (f) => Object.keys(f).length > 0,
-      ),
-    };
-
-    const page = filters?.page ?? 1;
-    const pageSize = filters?.pageSize ?? 10;
-    const skip = (page - 1) * pageSize;
-
-    const [data, total] = await Promise.all([
-      this.prisma.reviewRecord.findMany({
-        where,
-        include: {
-          MRRecord: {
-            include: {
-              User: true,
-              Project: true,
-            },
-          },
-          reviewers: {
-            include: {
-              reviewer: true,
-            },
-          },
-          ApprovalRecord: true,
-          ReviewBranch: true,
-        },
-        skip,
-        take: pageSize,
-        orderBy: { createdAt: 'desc' },
-      }),
-      this.prisma.reviewRecord.count({ where }),
-    ]);
-
-    return {
-      data,
-      total,
-      page,
-      pageSize,
-    };
-  }
-
   async findOne(id: bigint) {
     const review = await this.prisma.reviewRecord.findUnique({
       where: { id },
@@ -938,7 +815,6 @@ export class ReviewsService {
               reviewer: true,
             },
           },
-          ApprovalRecord: true,
           ReviewBranch: true,
         },
         // 注意：不指定 orderBy，因为 findMany 的 in 查询不保证顺序
@@ -1006,6 +882,238 @@ export class ReviewsService {
       where: {
         mrRecordId,
         branchType: 'HIONE_MAIN',
+        id: { not: latest.id },
+      },
+      include: {
+        MRRecord: {
+          include: {
+            User: true,
+            Project: true,
+          },
+        },
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
+        ApprovalRecord: true,
+        ReviewBranch: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /**
+   * 查询商分评审列表（commercial-reviews 页面专用）
+   * 按 (MR, 分支) 维度聚合，每个 (MR, 分支) 组合只返回最新的一条 ReviewRecord
+   * 支持分页、筛选、排序
+   */
+  async findCommercialReviews(filters?: {
+    mrRecordId?: bigint;
+    mrRecordIds?: bigint[];
+    status?: string[];
+    mrType?: string;
+    impactFactor?: string;
+    startDate?: Date;
+    endDate?: Date;
+    projectIds?: number[];
+    mrTypes?: string[];
+    reviewStatuses?: string[];
+    createdByIds?: string[];
+    branchIds?: number[];
+    reviewerIds?: string[];
+    reviewTimeStart?: Date;
+    reviewTimeEnd?: Date;
+    page?: number;
+    pageSize?: number;
+    sortField?: string;
+    sortOrder?: string;
+  }) {
+    const page = filters?.page ?? 1;
+    const pageSize = filters?.pageSize ?? 10;
+    const skip = (page - 1) * pageSize;
+
+    // 构建数组条件
+    const mrRecordIds = filters?.mrRecordIds && filters.mrRecordIds.length > 0 ? filters.mrRecordIds : null;
+    const projectIds = filters?.projectIds && filters.projectIds.length > 0 ? filters.projectIds : null;
+    const mrTypes = filters?.mrTypes && filters.mrTypes.length > 0 ? filters.mrTypes : null;
+    const reviewStatuses = filters?.reviewStatuses && filters.reviewStatuses.length > 0 ? filters.reviewStatuses : null;
+    const createdByIds = filters?.createdByIds && filters.createdByIds.length > 0 ? filters.createdByIds : null;
+    const branchIds = filters?.branchIds && filters.branchIds.length > 0 ? filters.branchIds : null;
+    const reviewerIds = filters?.reviewerIds && filters.reviewerIds.length > 0 ? filters.reviewerIds : null;
+    const statusArray = filters?.status && filters.status.length > 0 ? filters.status : null;
+
+    // 步骤1：使用 DISTINCT ON 获取每个 (MR, 分支) 组合在 COMMERCIAL 分支下最新的 ReviewRecord ID
+    // 使用 mrRecordId 和 branchId 的组合作为分组依据
+    const rawResults: { id: bigint }[] = await this.prisma.$queryRaw`
+      SELECT DISTINCT ON (rr."mrRecordId", rr."branchId") rr.id
+      FROM "ReviewRecord" rr
+      INNER JOIN "MRRecord" mr ON rr."mrRecordId" = mr.id
+      LEFT JOIN "ReviewRecordReviewer" rrr ON rr.id = rrr."reviewRecordId"
+      WHERE rr."branchType" = 'COMMERCIAL'
+        AND (${filters?.mrRecordId ?? null}::bigint IS NULL OR rr."mrRecordId" = ${filters?.mrRecordId ?? null})
+        AND (${mrRecordIds}::bigint[] IS NULL OR rr."mrRecordId" = ANY(${mrRecordIds}::bigint[]))
+        AND (${statusArray}::"ReviewStatus"[] IS NULL OR rr.status = ANY(${statusArray}::"ReviewStatus"[]))
+        AND (${filters?.mrType ?? null}::"MrType" IS NULL OR ${filters?.mrType ?? null}::"MrType" = ANY(mr."mrTypes"))
+        AND (${filters?.impactFactor ?? null}::"ImpactFactor" IS NULL OR ${filters?.impactFactor ?? null}::"ImpactFactor" = ANY(mr."impactFactors"))
+        -- 规划商分评审日期按日期部分比较
+        AND (${filters?.startDate ?? null}::timestamp IS NULL OR mr."plannedCommercialReviewDate"::date >= (${filters?.startDate ?? null})::date)
+        AND (${filters?.endDate ?? null}::timestamp IS NULL OR mr."plannedCommercialReviewDate"::date <= (${filters?.endDate ?? null})::date)
+        AND (${projectIds}::bigint[] IS NULL OR mr."projectId" = ANY(${projectIds}::bigint[]))
+        AND (${mrTypes}::"MrType"[] IS NULL OR mr."mrTypes" && ${mrTypes}::"MrType"[])
+        AND (${reviewStatuses}::"ReviewStatus"[] IS NULL OR mr."reviewStatus" = ANY(${reviewStatuses}::"ReviewStatus"[]))
+        AND (${createdByIds}::text[] IS NULL OR mr."createdBy" = ANY(${createdByIds}::text[]))
+        AND (${branchIds}::bigint[] IS NULL OR rr."branchId" = ANY(${branchIds}::bigint[]))
+        AND (${reviewerIds}::text[] IS NULL OR rrr."reviewerId" = ANY(${reviewerIds}::text[]))
+        -- 评审时间按日期部分比较
+        AND (${filters?.reviewTimeStart ?? null}::timestamp IS NULL OR rr."reviewTime"::date >= (${filters?.reviewTimeStart ?? null})::date)
+        AND (${filters?.reviewTimeEnd ?? null}::timestamp IS NULL OR rr."reviewTime"::date <= (${filters?.reviewTimeEnd ?? null})::date)
+      ORDER BY rr."mrRecordId", rr."branchId", rr."createdAt" DESC
+    `;
+
+    // 步骤1.5：根据排序参数对 rawResults 进行排序
+    // 支持的排序字段：plannedCommercialReviewDate（规划商分评审日期）、reviewTime（评审时间）
+    if (filters?.sortField && filters.sortOrder) {
+      const sortField = filters.sortField;
+      const sortOrder = filters.sortOrder.toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+      
+      if (sortField === 'plannedCommercialReviewDate' || sortField === 'reviewTime') {
+        // 获取需要排序的记录详情
+        const reviewsWithData = await this.prisma.reviewRecord.findMany({
+          where: { id: { in: rawResults.map(r => r.id) } },
+          include: {
+            MRRecord: {
+              select: {
+                plannedCommercialReviewDate: true,
+              },
+            },
+          },
+        });
+        
+        // 创建 id -> 排序值的映射
+        const sortValueMap = new Map<bigint, Date | null>();
+        for (const review of reviewsWithData) {
+          if (sortField === 'plannedCommercialReviewDate') {
+            sortValueMap.set(review.id, review.MRRecord?.plannedCommercialReviewDate || null);
+          } else if (sortField === 'reviewTime') {
+            sortValueMap.set(review.id, review.reviewTime);
+          }
+        }
+        
+        // 对 rawResults 进行排序
+        rawResults.sort((a, b) => {
+          const dateA = sortValueMap.get(a.id);
+          const dateB = sortValueMap.get(b.id);
+          
+          // null 值排到最后
+          if (!dateA && !dateB) return 0;
+          if (!dateA) return 1;
+          if (!dateB) return -1;
+          
+          const timeA = new Date(dateA).getTime();
+          const timeB = new Date(dateB).getTime();
+          
+          return sortOrder === 'ASC' ? timeA - timeB : timeB - timeA;
+        });
+      }
+    }
+
+    const total = rawResults.length;
+    const pageIds = rawResults.slice(skip, skip + pageSize).map((r) => r.id);
+
+    let data: any[] = [];
+    if (pageIds.length > 0) {
+      data = await this.prisma.reviewRecord.findMany({
+        where: { id: { in: pageIds } },
+        include: {
+          MRRecord: {
+            include: {
+              User: true,
+              Project: true,
+            },
+          },
+          reviewers: {
+            include: {
+              reviewer: true,
+            },
+          },
+          ReviewBranch: true,
+        },
+      });
+      
+      // 按照 pageIds 的顺序对返回的数据进行排序
+      const idOrderMap = new Map<bigint, number>();
+      pageIds.forEach((id, index) => idOrderMap.set(id, index));
+      data.sort((a, b) => {
+        const orderA = idOrderMap.get(a.id) ?? 0;
+        const orderB = idOrderMap.get(b.id) ?? 0;
+        return orderA - orderB;
+      });
+    }
+
+    // 补充每个 (MR, 分支) 组合的历史记录数量
+    // 用于前端判断是否展示行展开按钮
+    if (data.length > 0) {
+      const mrRecordIds = data.map((d) => d.mrRecordId);
+      const branchIds = data.map((d) => d.branchId);
+      
+      // 查询这些 MR 和分支对应的历史记录数量
+      // 使用子查询来计算每个 (mrRecordId, branchId) 组合的记录数
+      const historyCounts: { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[] =
+        await this.prisma.$queryRaw`
+          SELECT "mrRecordId", "branchId", COUNT(*) - 1 as "historyCount"
+          FROM "ReviewRecord"
+          WHERE "branchType" = 'COMMERCIAL'
+            AND "mrRecordId" = ANY(${mrRecordIds}::bigint[])
+            AND "branchId" = ANY(${branchIds}::bigint[])
+          GROUP BY "mrRecordId", "branchId"
+        `;
+      
+      const countMap = new Map(
+        historyCounts.map((h) => [`${h.mrRecordId}-${h.branchId}`, Number(h.historyCount)]),
+      );
+      
+      data = data.map((d) => ({
+        ...d,
+        historyCount: countMap.get(`${d.mrRecordId}-${d.branchId}`) || 0,
+      }));
+    }
+
+    return {
+      data,
+      total,
+      page,
+      pageSize,
+    };
+  }
+
+  /**
+   * 查询指定 MR + 分支的商分评审历史记录
+   * 返回除最新记录外的所有历史记录，按创建时间倒序排列
+   * @param mrRecordId MR ID
+   * @param branchId 分支 ID
+   */
+  async getCommercialReviewHistory(mrRecordId: bigint, branchId: bigint) {
+    // 先获取该 MR + 分支组合在 COMMERCIAL 下最新记录的 ID
+    const latest = await this.prisma.reviewRecord.findFirst({
+      where: {
+        mrRecordId,
+        branchId,
+        branchType: 'COMMERCIAL',
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    });
+
+    if (!latest) {
+      return [];
+    }
+
+    return this.prisma.reviewRecord.findMany({
+      where: {
+        mrRecordId,
+        branchId,
+        branchType: 'COMMERCIAL',
         id: { not: latest.id },
       },
       include: {

@@ -41,35 +41,6 @@ export class ReviewsController {
     });
   }
 
-  @Get()
-  findAll(
-    @Query('mrRecordId') mrRecordId?: string,
-    @Query('branchType') branchType?: string,
-    @Query('reviewerId') reviewerId?: string,
-    @Query('status') status?: string,
-    @Query('mrType') mrType?: string,
-    @Query('problemType') problemType?: string,
-    @Query('impactFactor') impactFactor?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Query('page') page?: string,
-    @Query('pageSize') pageSize?: string,
-  ) {
-    return this.reviewsService.findAll({
-      mrRecordId: mrRecordId ? BigInt(mrRecordId) : undefined,
-      branchType,
-      reviewerId,
-      status,
-      mrType,
-      problemType,
-      impactFactor,
-      startDate: startDate ? new Date(startDate) : undefined,
-      endDate: endDate ? new Date(endDate) : undefined,
-      page: page ? parseInt(page, 10) : undefined,
-      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
-    });
-  }
-
   // ========== 主干评审专用接口（必须放在 @Get(':id') 之前，避免被当作 ID 解析） ==========
 
   /**
@@ -153,6 +124,72 @@ export class ReviewsController {
     return this.reviewsService.getReviewsByStatus(status);
   }
 
+  // ========== 商分评审专用接口（必须放在 @Get(':id') 之前，避免被当作 ID 解析） ==========
+
+  /**
+   * 获取商分评审列表（commercial-reviews 页面专用）
+   * 按 (MR, 分支) 维度聚合，每个 (MR, 分支) 组合只返回最新的一条 ReviewRecord
+   */
+  @Get('commercial-reviews')
+  findCommercialReviews(
+    @Query('mrRecordId') mrRecordId?: string,
+    @Query('mrRecordIds') mrRecordIds?: string,
+    @Query('status') status?: string,
+    @Query('mrType') mrType?: string,
+    @Query('impactFactor') impactFactor?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('projectIds') projectIds?: string,
+    @Query('mrTypes') mrTypes?: string,
+    @Query('reviewStatuses') reviewStatuses?: string,
+    @Query('createdByIds') createdByIds?: string,
+    @Query('branchIds') branchIds?: string,
+    @Query('reviewerIds') reviewerIds?: string,
+    @Query('reviewTimeStart') reviewTimeStart?: string,
+    @Query('reviewTimeEnd') reviewTimeEnd?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('sortField') sortField?: string,
+    @Query('sortOrder') sortOrder?: string,
+  ) {
+    return this.reviewsService.findCommercialReviews({
+      mrRecordId: mrRecordId ? BigInt(mrRecordId) : undefined,
+      mrRecordIds: mrRecordIds ? mrRecordIds.split(',').map((id) => BigInt(id.trim())) : undefined,
+      status: status ? status.split(',') : undefined,
+      mrType,
+      impactFactor,
+      startDate: startDate ? new Date(startDate) : undefined,
+      endDate: endDate ? new Date(endDate) : undefined,
+      projectIds: projectIds ? projectIds.split(',').map((id) => Number(id.trim())) : undefined,
+      mrTypes: mrTypes ? mrTypes.split(',') : undefined,
+      reviewStatuses: reviewStatuses ? reviewStatuses.split(',') : undefined,
+      createdByIds: createdByIds ? createdByIds.split(',') : undefined,
+      branchIds: branchIds ? branchIds.split(',').map((id) => Number(id.trim())) : undefined,
+      reviewerIds: reviewerIds ? reviewerIds.split(',') : undefined,
+      reviewTimeStart: reviewTimeStart ? new Date(reviewTimeStart) : undefined,
+      reviewTimeEnd: reviewTimeEnd ? new Date(reviewTimeEnd) : undefined,
+      page: page ? parseInt(page, 10) : undefined,
+      pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      sortField,
+      sortOrder,
+    });
+  }
+
+  /**
+   * 获取指定 MR + 分支的商分评审历史记录
+   * 返回除最新记录外的所有历史记录，按创建时间倒序排列
+   */
+  @Get('commercial-reviews/history')
+  getCommercialReviewHistory(
+    @Query('mrRecordId') mrRecordId: string,
+    @Query('branchId') branchId: string,
+  ) {
+    return this.reviewsService.getCommercialReviewHistory(
+      BigInt(mrRecordId),
+      BigInt(branchId),
+    );
+  }
+
   // ========== 参数路由（必须放在最后，避免覆盖具体路由） ==========
 
   @Get(':id')
@@ -227,7 +264,7 @@ export class ReviewsController {
     return this.reviewsService.remove(BigInt(id));
   }
 
-  // ========== 商分评审相关接口 ==========
+  // ========== 商分评审相关接口（除了上面已定义的 commercial-reviews） ==========
 
   /**
    * 获取MR的所有商分评审

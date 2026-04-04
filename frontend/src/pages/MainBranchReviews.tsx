@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio, DatePicker, type TableColumnsType } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
-import { EyeOutlined, FilterOutlined, EditOutlined } from '@ant-design/icons'
+import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { reviewsService } from '../services/reviews.service'
 import { projectsService } from '../services/projects.service'
@@ -408,33 +408,55 @@ function MainBranchReviewsPage() {
       </a>
     )
     
+    // 使用 flex 布局确保 MR 链接和展开箭头始终在一行显示，不被截断
     return (
-      <span>
-        {description.length > maxLength ? (
-          <Tooltip title={description} placement="topLeft">
-            {linkElement}
-          </Tooltip>
-        ) : (
-          linkElement
-        )}
+      <span style={{ display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
+        {/* 链接部分：使用 overflow hidden 和 text overflow 处理超长文本 */}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {description.length > maxLength ? (
+            <Tooltip title={description} placement="topLeft">
+              {linkElement}
+            </Tooltip>
+          ) : (
+            linkElement
+          )}
+        </span>
+        {/* 展开/收起箭头：当 MR 有多个主干评审记录时显示，点击可查看历史记录 */}
         {hasHistory && (
-          <span 
-            style={{ 
-              cursor: 'pointer', 
-              color: '#1890ff',
-              fontSize: '12px',
-              userSelect: 'none',
-              marginLeft: '8px'
-            }}
-            onClick={(e) => {
-              e.stopPropagation()
-              if (review) {
-                handleExpand(!isExpanded, review)
-              }
-            }}
-          >
-            {isExpanded ? '▾' : '▸'}
-          </span>
+          <Tooltip title={isExpanded ? '收起历史记录' : `展开查看历史记录 (${review?.historyCount}条)`}>
+            <span 
+              style={{ 
+                cursor: 'pointer', 
+                color: '#1890ff',
+                fontSize: '12px',
+                userSelect: 'none',
+                marginLeft: '8px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: '2px 4px',
+                borderRadius: '4px',
+                transition: 'background-color 0.2s',
+                flexShrink: 0  // 防止箭头被压缩
+              }}
+              onMouseEnter={(e) => {
+                // 鼠标悬停时添加背景色高亮
+                e.currentTarget.style.backgroundColor = '#e6f7ff'
+              }}
+              onMouseLeave={(e) => {
+                // 鼠标移出时移除背景色
+                e.currentTarget.style.backgroundColor = 'transparent'
+              }}
+              onClick={(e) => {
+                // 阻止事件冒泡，避免触发行点击或其他操作
+                e.stopPropagation()
+                if (review) {
+                  handleExpand(!isExpanded, review)
+                }
+              }}
+            >
+              {isExpanded ? <DownOutlined /> : <RightOutlined />}
+            </span>
+          </Tooltip>
         )}
       </span>
     )
@@ -445,8 +467,8 @@ function MainBranchReviewsPage() {
     {
       title: 'MR',
       key: 'mrRecord',
-      width: 280,
-      ellipsis: true,
+      width: 320,  // 增加列宽以适应展开箭头
+      ellipsis: false,  // 关闭默认 ellipsis，由 render 函数内部处理
       filteredValue: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : null,
       filterDropdown: (props: any) => (
         <MRFilterDropdown
@@ -1030,7 +1052,8 @@ function MainBranchReviewsPage() {
               expandedRowKeys,
               onExpand: () => {},
               rowExpandable: () => true,
-              expandIcon: () => null,
+              // 使用 showExpandColumn: false 隐藏默认展开图标列，改用 MR 列的自定义箭头
+              showExpandColumn: false,
               expandedRowRender: (record: any) => {
                 const key = record.id as string
                 const history = historyMap[key] || []
