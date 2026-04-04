@@ -1,60 +1,28 @@
-import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tabs, Upload, Alert } from 'antd'
-import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { useState, useRef, useEffect } from 'react'
+import { Button, Modal, message, Space, Tag, Popconfirm, Tabs, Upload, Alert, App, Form } from 'antd'
+import { PlusOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components'
+import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { groupService } from '../services/group.service'
 import { xmteamService } from '../services/xmteam.service'
 import type { Group, XMTeam, User, GroupImportResult } from '../types'
 import { useAuth } from '../contexts/AuthContext'
 import { SearchUserSelect } from '../components/SearchUserSelect'
-import './Group.css'
 
 function GroupPage() {
   const { user } = useAuth()
-  const [groups, setGroups] = useState<Group[]>([])
-  const [loading, setLoading] = useState(false)
-  const [modalVisible, setModalVisible] = useState(false)
-  const [viewModalVisible, setViewModalVisible] = useState(false)
-  const [memberModalVisible, setMemberModalVisible] = useState(false)
-  const [editingGroup, setEditingGroup] = useState<Group | null>(null)
-  const [viewingGroup, setViewingGroup] = useState<Group | null>(null)
-  const [managingGroup, setManagingGroup] = useState<Group | null>(null)
+  const { modal } = App.useApp()
+  const actionRef = useRef<ActionType>(null)
   const [form] = Form.useForm()
+  const [editingGroup, setEditingGroup] = useState<Group | null>(null)
+  const [modalVisible, setModalVisible] = useState(false)
+  const [memberModalVisible, setMemberModalVisible] = useState(false)
+  const [managingGroup, setManagingGroup] = useState<Group | null>(null)
   const [xmTeams, setXmTeams] = useState<XMTeam[]>([])
-  /**
-   * 分页状态管理
-   * current: 当前页码，默认为1
-   * pageSize: 每页显示条数，默认为10
-   * total: 数据总条数，初始为0，从API获取后更新
-   */
-  /**
-   * 分页状态管理
-   * current: 当前页码，默认为1
-   * pageSize: 每页显示条数，默认为10
-   * total: 数据总条数，初始为0，从API获取后更新
-   */
-  /**
-   * 分页状态管理
-   * current: 当前页码，默认为1
-   * pageSize: 每页显示条数，默认为10
-   * total: 数据总条数，初始为0，从API获取后更新
-   */
-  const [pagination, setPagination] = useState({
-    current: 1,
-    pageSize: 10,
-    total: 0
-  })
-  const [darkMode, setDarkMode] = useState(false)
-  const darkModeRef = useRef(false)
-  const tableRef = useRef<HTMLDivElement>(null)
-  const [tableKey, setTableKey] = useState(0)
   const [members, setMembers] = useState<User[]>([])
   const [memberLoading, setMemberLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [searchResults, setSearchResults] = useState<User[]>([])
-  /**
-   * 成员搜索弹窗的分页状态
-   * 独立于主表格的分页状态，用于成员搜索功能
-   */
   const [searchPagination, setSearchPagination] = useState({
     current: 1,
     pageSize: 10,
@@ -64,74 +32,22 @@ function GroupPage() {
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [importResult, setImportResult] = useState<GroupImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
-
-  // 成员管理弹窗当前激活的标签页key，用于控制标签页切换
   const [activeMemberTab, setActiveMemberTab] = useState<string>('current')
-  
-  useEffect(() => {
-    fetchXmTeams()
-  }, [])
 
   useEffect(() => {
-    fetchGroups()
-  }, [pagination.current, pagination.pageSize])
-
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
+    if (modalVisible && editingGroup) {
+      form.setFieldsValue({
+        name: editingGroup.name,
+        plId: editingGroup.plId,
+        seId: editingGroup.seId,
+        localChiefSeId: editingGroup.localChiefSeId,
+        xmteamId: editingGroup.xmteamId ? Number(editingGroup.xmteamId) : undefined,
+        description: editingGroup.description
+      })
+    } else if (modalVisible && !editingGroup) {
+      form.resetFields()
     }
-
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
-      }
-    }
-
-    window.addEventListener('storage', handleStorageChange)
-
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-    }
-  }, [])
-
-  // 监听窗口缩放,强制重新渲染表格以修复固定列对齐问题
-  useEffect(() => {
-    const handleResize = () => {
-      // 使用防抖,避免频繁触发
-      setTimeout(() => {
-        setTableKey(prev => prev + 1)
-      }, 100)
-    }
-
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [])
-
-  const fetchGroups = async () => {
-    try {
-      setLoading(true)
-      const params: any = {
-        page: pagination.current,
-        pageSize: pagination.pageSize
-      }
-
-      const response = await groupService.getAll(params)
-      setGroups(response.data)
-      setPagination(prev => ({ ...prev, total: response.total }))
-    } catch (error) {
-      message.error('获取PL组列表失败')
-    } finally {
-      setLoading(false)
-    }
-  }
+  }, [modalVisible, editingGroup, form])
 
   const fetchXmTeams = async () => {
     try {
@@ -161,7 +77,6 @@ function GroupPage() {
     if (user?.role === 'SE') {
       return group.seId === user.email
     }
-    // 属地SE可以管理自己担任属地SE的责任组
     if (user?.role === 'LOCAL_CHIEF_SE') {
       return group.localChiefSeId === user.email
     }
@@ -170,38 +85,20 @@ function GroupPage() {
 
   const handleAdd = () => {
     setEditingGroup(null)
-    form.resetFields()
+    fetchXmTeams()
     setModalVisible(true)
   }
 
   const handleEdit = (group: Group) => {
     setEditingGroup(group)
-    form.setFieldsValue({
-      name: group.name,
-      plId: group.plId,
-      seId: group.seId,
-      localChiefSeId: group.localChiefSeId,
-      xmteamId: group.xmteamId ? Number(group.xmteamId) : undefined,
-      description: group.description
-    })
+    fetchXmTeams()
     setModalVisible(true)
   }
 
-  const handleView = (group: Group) => {
-    setViewingGroup(group)
-    setViewModalVisible(true)
-  }
-
-  /**
-   * 打开成员管理弹窗
-   * @param group - 要管理的责任组
-   * 同时加载当前成员列表和可添加的用户列表（排除当前组已有成员）
-   */
   const handleMemberManage = async (group: Group) => {
     setManagingGroup(group)
     setMemberModalVisible(true)
     await fetchMembers(group.id)
-    // 传入 group.id 作为明确参数，避免 React 状态异步更新导致的查询不一致
     await handleSearchUsers('', 1, group.id)
   }
 
@@ -217,22 +114,13 @@ function GroupPage() {
     }
   }
 
-  /**
-   * 搜索可添加的用户
-   * @param keyword - 搜索关键词
-   * @param page - 页码，默认为1
-   * @param explicitGroupId - 可选，明确指定要排除的责任组ID。
-   *                         如果不传，则使用当前管理的责任组ID（managingGroup?.id）。
-   *                         用于解决React状态异步更新导致的查询不一致问题。
-   */
   const handleSearchUsers = async (keyword: string, page: number = 1, explicitGroupId?: string) => {
     try {
       setSearchLoading(true)
-      // 优先使用传入的 explicitGroupId，解决状态异步更新问题
       const excludeGroupId = explicitGroupId !== undefined ? explicitGroupId : managingGroup?.id
       const response = await groupService.searchUsers(
-        keyword || '', 
-        page, 
+        keyword || '',
+        page,
         searchPagination.pageSize,
         excludeGroupId
       )
@@ -255,31 +143,21 @@ function GroupPage() {
       await groupService.removeMember(managingGroup.id, userId)
       message.success('移除成员成功')
       await fetchMembers(managingGroup.id)
-      fetchGroups()
+      actionRef.current?.reload()
     } catch (error: any) {
       const errorMessage = error?.response?.data?.message || '移除成员失败'
       message.error(errorMessage)
     }
   }
 
-  /**
-   * 添加单个成员到当前管理的责任组
-   * @param userEmail - 要添加的成员邮箱
-   * 添加成功后刷新成员列表和搜索结果，确保用户切换到"当前成员"标签页时能看到最新数据
-   */
   const handleAddSingleMember = async (userEmail: string) => {
     if (!managingGroup) return
     try {
       await groupService.addMembers(managingGroup.id, [userEmail])
       message.success('添加成员成功')
-      // 重新获取成员列表，确保"当前成员"标签页显示最新数据
       await fetchMembers(managingGroup.id)
-      // 刷新责任组列表，更新成员数量显示
-      fetchGroups()
-      // 刷新搜索结果，更新"已添加"状态
-      // 传入 managingGroup.id 确保排除条件正确，避免状态异步问题
+      actionRef.current?.reload()
       await handleSearchUsers(searchKeyword, searchPagination.current, managingGroup.id)
-      // 注意：不自动切换标签页，保持在当前"添加成员"标签页，让用户自行决定是否查看
     } catch (error: any) {
       const errorMessage = error?.response?.data?.message || '添加成员失败'
       message.error(errorMessage)
@@ -290,46 +168,11 @@ function GroupPage() {
     try {
       await groupService.delete(id)
       message.success('删除成功')
-      fetchGroups()
+      actionRef.current?.reload()
     } catch (error: any) {
       const errorMessage = error?.response?.data?.message || '删除失败'
       message.error(errorMessage)
     }
-  }
-
-
-
-  const handleSubmit = async (values: any) => {
-    try {
-      const submitData = {
-        ...values,
-        plId: values.plId || null,
-        seId: values.seId || null,
-        localChiefSeId: values.localChiefSeId || null,
-        xmteamId: values.xmteamId || null
-      }
-
-      if (editingGroup) {
-        await groupService.update(editingGroup.id, submitData)
-        message.success('更新成功')
-      } else {
-        await groupService.create(submitData)
-        message.success('创建成功')
-      }
-      setModalVisible(false)
-      fetchGroups()
-    } catch (error: any) {
-      const errorMessage = error?.response?.data?.message || '操作失败'
-      message.error(errorMessage)
-    }
-  }
-
-  const handleTableChange = (newPagination: any) => {
-    setPagination(prev => ({
-      ...prev,
-      current: newPagination.current,
-      pageSize: newPagination.pageSize
-    }))
   }
 
   const handleExport = async () => {
@@ -370,7 +213,7 @@ function GroupPage() {
       setImportResult(result)
       if (result.success) {
         message.success(result.message)
-        fetchGroups()
+        actionRef.current?.reload()
       }
     } catch (error: any) {
       message.error(error.response?.data?.message || '导入失败')
@@ -384,101 +227,82 @@ function GroupPage() {
     setImportModalVisible(true)
   }
 
-
-
-  const columns = [
+  const columns: ProColumns<Group>[] = [
     {
       title: '名称',
       dataIndex: 'name',
       key: 'name',
-      width: 180,
+      ellipsis: true,
     },
     {
       title: '所属XM团队',
       dataIndex: 'xmteam',
       key: 'xmteam',
-      width: 150,
-      render: (xmteam: any) => xmteam?.name || '-'
+      ellipsis: true,
+      render: (_, record) => record.xmteam?.name || '-'
     },
     {
       title: 'PL',
       dataIndex: 'pl',
       key: 'pl',
-      width: 150,
-      render: (pl: any) => (
-        <span className="group-leader">
-          {pl ? `${pl.username} ${pl.id}` : '-'}
-        </span>
-      )
+      ellipsis: true,
+      render: (_, record) => record.pl ? `${record.pl.username} ${record.pl.id}` : '-'
     },
     {
       title: 'SE',
       dataIndex: 'se',
       key: 'se',
-      width: 150,
-      render: (se: any) => (
-        <span className="group-leader">
-          {se ? `${se.username} ${se.id}` : '-'}
-        </span>
-      )
+      ellipsis: true,
+      render: (_, record) => record.se ? `${record.se.username} ${record.se.id}` : '-'
     },
     {
       title: '属地SE',
       dataIndex: 'localChiefSe',
       key: 'localChiefSe',
-      width: 150,
-      render: (localChiefSe: any) => (
-        <span className="group-leader">
-          {localChiefSe ? `${localChiefSe.username} ${localChiefSe.id}` : '-'}
-        </span>
-      )
+      ellipsis: true,
+      render: (_, record) => record.localChiefSe ? `${record.localChiefSe.username} ${record.localChiefSe.id}` : '-'
     },
     {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
-      width: 200,
       ellipsis: true,
-      render: (text: string) => text || '-'
+      render: (_, record) => record.description || '-'
     },
     {
-      title: '成员数量',
+      title: '人数',
       dataIndex: 'memberCount',
       key: 'memberCount',
-      width: 100,
-      render: (count: number) => count || 0
+      width: 80,
+      align: 'center',
+      render: (_, record) => record.memberCount || 0
     },
     {
       title: '操作',
       key: 'action',
-      // 操作列右固定，设置足够宽度让按钮在一行内显示
-      width: 260,
-      fixed: 'right' as const,
-      render: (_: any, record: Group) => (
-        // 按钮在一行内显示，不自动换行
+      width: 120,
+      render: (_, record) => (
         <Space size="small">
           {canManage(record) && (
             <Button
               type="link"
               icon={<TeamOutlined />}
               onClick={() => handleMemberManage(record)}
-            >
-              成员管理
-            </Button>
+              title="成员管理"
+            />
           )}
           {canManage(record) && (
             <Button
               type="link"
               icon={<EditOutlined />}
               onClick={() => handleEdit(record)}
-            >
-              编辑
-            </Button>
+              title="编辑"
+            />
           )}
           {canManage(record) && (
             <Popconfirm
               title="确认操作"
-              description="是否确认删除该PL组？"
+              description="是否确认删除该PL组?"
               onConfirm={() => handleDelete(record.id)}
               okText="确定"
               cancelText="取消"
@@ -488,9 +312,8 @@ function GroupPage() {
                 type="link"
                 icon={<DeleteOutlined />}
                 danger
-              >
-                删除
-              </Button>
+                title="删除"
+              />
             </Popconfirm>
           )}
         </Space>
@@ -498,71 +321,30 @@ function GroupPage() {
     }
   ]
 
-  const renderSkeleton = () => (
-    <div className="skeleton-wrapper">
-      {[...Array(5)].map((_, index) => (
-        <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
-          <div className="skeleton-cell" style={{ width: '18%' }} />
-          <div className="skeleton-cell" style={{ width: '15%' }} />
-          <div className="skeleton-cell" style={{ width: '12%' }} />
-          <div className="skeleton-cell" style={{ width: '12%' }} />
-          <div className="skeleton-cell" style={{ width: '20%' }} />
-          <div className="skeleton-cell" style={{ width: '10%' }} />
-          <div className="skeleton-cell" style={{ width: '8%' }} />
-          <div className="skeleton-cell" style={{ width: '20%' }} />
-        </div>
-      ))}
-    </div>
-  )
-
-  const renderEmptyState = () => (
-    <div className="empty-state">
-      <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-        <circle cx="9" cy="7" r="4"/>
-        <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-      </svg>
-      <h3 className="empty-state-title">暂无PL组数据</h3>
-      <p className="empty-state-description">系统中还没有PL组，点击下方按钮创建第一个PL组</p>
-      {canCreate() && (
-        <button className="empty-state-btn" onClick={handleAdd}>
-          <PlusOutlined />
-          <span>新增PL组</span>
-        </button>
-      )}
-    </div>
-  )
-
-  /**
-   * 成员管理弹窗的标签页配置
-   * - current: 当前成员列表，显示已添加的成员
-   * - add: 添加成员，搜索并添加新成员到责任组
-   */
   const memberModalTabs = [
     {
       key: 'current',
       label: '当前成员',
-      // 当前成员标签页：显示责任组的所有现有成员列表
-      // 支持移除成员操作（PL和SE成员不可移除）
       children: (
-        <div className="member-list">
+        <div style={{ maxHeight: 400, overflow: 'auto' }}>
           {memberLoading ? (
             <div style={{ textAlign: 'center', padding: '20px' }}>加载中...</div>
           ) : members.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '20px', color: '#999' }}>暂无成员</div>
           ) : (
-            <Table
+            <ProTable
               dataSource={members}
               rowKey="email"
               pagination={false}
               size="small"
+              search={false}
+              options={false}
               columns={[
                 {
                   title: '用户名',
                   dataIndex: 'username',
                   key: 'username',
-                  render: (text: string, record: any) => (
+                  render: (text, record: any) => (
                     <span>
                       {text}
                       {record.isPL && <Tag color="blue" style={{ marginLeft: 4 }}>PL</Tag>}
@@ -584,10 +366,10 @@ function GroupPage() {
                 {
                   title: '操作',
                   key: 'action',
-                  render: (_: any, record: any) => (
+                  render: (_, record: any) => (
                     !record.isPL && !record.isSE ? (
                       <Popconfirm
-                        title="确认移除该成员？"
+                        title="确认移除该成员?"
                         onConfirm={() => handleRemoveMember(record.email)}
                         okText="确定"
                         cancelText="取消"
@@ -606,23 +388,24 @@ function GroupPage() {
     {
       key: 'add',
       label: '添加成员',
-      // 添加成员标签页：提供搜索功能，允许用户搜索并添加新成员到责任组
-      // 添加成功后自动切换到"当前成员"标签页显示结果
       children: (
-        <div className="add-member-panel">
-          <Input.Search
-            placeholder="搜索工号、用户名或邮箱"
-            value={searchKeyword}
-            onChange={(e) => setSearchKeyword(e.target.value)}
-            onSearch={(value) => handleSearchUsers(value, 1)}
-            enterButton="搜索"
-            style={{ marginBottom: 16 }}
-          />
-          <Table
+        <div style={{ padding: '0 4px' }}>
+          <Space.Compact style={{ width: '100%', marginBottom: 16 }}>
+            <input
+              placeholder="搜索工号、用户名或邮箱"
+              value={searchKeyword}
+              onChange={(e) => setSearchKeyword(e.target.value)}
+              style={{ flex: 1, padding: '4px 11px', border: '1px solid #d9d9d9', borderRadius: '6px 0 0 6px' }}
+            />
+            <Button type="primary" onClick={() => handleSearchUsers(searchKeyword, 1)}>搜索</Button>
+          </Space.Compact>
+          <ProTable
             dataSource={searchResults}
             rowKey="email"
             loading={searchLoading}
             size="small"
+            search={false}
+            options={false}
             pagination={{
               current: searchPagination.current,
               pageSize: searchPagination.pageSize,
@@ -636,7 +419,7 @@ function GroupPage() {
                 title: '用户名',
                 dataIndex: 'username',
                 key: 'username',
-                render: (text: string, record: any) => record.displayName ? `${record.displayName} (${text})` : text
+                render: (text, record: any) => record.displayName ? `${record.displayName} (${text})` : text
               },
               {
                 title: '邮箱',
@@ -651,7 +434,7 @@ function GroupPage() {
               {
                 title: '操作',
                 key: 'action',
-                render: (_: any, record: any) => {
+                render: (_, record: any) => {
                   const isAlreadyMember = members.some(m => m.email === record.email)
                   return (
                     <Button
@@ -673,209 +456,154 @@ function GroupPage() {
   ]
 
   return (
-    <div className={`group-container ${darkMode ? 'dark' : 'light'}`}>
-      <div className="group-header">
-        <div className="group-header-left">
-          <svg className="group-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-            <circle cx="9" cy="7" r="4"/>
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-          </svg>
-          <h1 className="group-title">PL组管理</h1>
-        </div>
-        <div className="group-header-actions">
-          <button className="batch-action-btn" onClick={handleExport}>
-            <DownloadOutlined />
-            <span>导出</span>
-          </button>
-          {canImport() && (
-            <button className="batch-action-btn" onClick={handleImportClick}>
-              <UploadOutlined />
-              <span>导入</span>
-            </button>
-          )}
-          {canCreate() && (
-            <button className="add-group-btn" onClick={handleAdd}>
-              <PlusOutlined />
-              <span>新增PL组</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="group-table-wrapper" ref={tableRef}>
-        {loading ? (
-          renderSkeleton()
-        ) : (
-          <Table
-            key={tableKey}
-            className="group-table"
-            columns={columns}
-            dataSource={groups}
-            rowKey="id"
-            size="small"
-            loading={false}
-            // 设置列宽总和（约1500）确保横向滚动条出现，操作列右固定正常工作
-            scroll={{ x: 1500, y: 'calc(100vh - 380px)' }}
-            pagination={{
-              ...pagination,
-              showSizeChanger: true,
-              showTotal: (total) => `共 ${total} 条`,
-              pageSizeOptions: ['10', '20', '50', '100'],
-              onChange: (page, pageSize) => {
-                if (pageSize !== pagination.pageSize) {
-                  setPagination(prev => ({ ...prev, current: 1, pageSize }))
-                } else {
-                  setPagination(prev => ({ ...prev, current: page, pageSize }))
-                }
-              },
-            }}
-            onChange={(pagination) => {
-              handleTableChange(pagination)
-            }}
-            locale={{
-              emptyText: groups.length === 0 ? renderEmptyState() : '暂无数据'
-            }}
-          />
-        )}
-      </div>
-
-      <Modal
-        className="group-modal"
-        open={modalVisible}
-        onCancel={() => setModalVisible(false)}
-        footer={null}
-        width={520}
-        maskClosable={false}
-      >
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={handleSubmit}
-        >
-          <Form.Item
-            label="PL组名称"
-            name="name"
-            rules={[{ required: true, message: '请输入PL组名称' }]}
+    <div style={{ padding: 24 }}>
+      <ProTable<Group>
+        columns={columns}
+        actionRef={actionRef}
+        rowKey="id"
+        size="small"
+        request={async (params) => {
+          const { current, pageSize } = params
+          const response = await groupService.getAll({
+            page: current,
+            pageSize: pageSize
+          })
+          return {
+            data: response.data,
+            total: response.total,
+            success: true
+          }
+        }}
+        toolBarRender={() => [
+          <Button
+            key="export"
+            icon={<DownloadOutlined />}
+            onClick={handleExport}
           >
-            <Input placeholder="请输入PL组名称" maxLength={100} />
-          </Form.Item>
-          <Form.Item
-            label="所属XM团队"
-            name="xmteamId"
-          >
-            <Select
-              placeholder="请选择所属XM团队"
-              allowClear
-              showSearch
-              optionFilterProp="children"
+            导出
+          </Button>,
+          canImport() && (
+            <Button
+              key="import"
+              icon={<UploadOutlined />}
+              onClick={handleImportClick}
             >
-              {xmTeams.map(team => (
-                <Select.Option key={team.id} value={Number(team.id)}>
-                  {team.name}
-                </Select.Option>
-              ))}
-            </Select>
-          </Form.Item>
-          <Form.Item
-            label="PL"
-            name="plId"
-          >
-            <SearchUserSelect
-              placeholder="请输入工号、姓名或邮箱搜索PL"
-            />
-          </Form.Item>
-          <Form.Item
-            label="SE"
-            name="seId"
-          >
-            <SearchUserSelect
-              placeholder="请输入工号、姓名或邮箱搜索SE"
-            />
-          </Form.Item>
-          <Form.Item
-            label="属地SE"
-            name="localChiefSeId"
-          >
-            <SearchUserSelect
-              placeholder="请输入工号、姓名或邮箱搜索属地SE"
-            />
-          </Form.Item>
-          <Form.Item
-            label="描述"
-            name="description"
-          >
-            <Input.TextArea
-              placeholder="请输入描述"
-              rows={4}
-              maxLength={500}
-              showCount
-            />
-          </Form.Item>
-          <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
-            <Button type="primary" htmlType="submit" block loading={loading}>
-              {editingGroup ? '更新' : '创建'}
+              导入
             </Button>
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        className="group-modal"
-        title="PL组详情"
-        open={viewModalVisible}
-        onCancel={() => setViewModalVisible(false)}
-        footer={[
-          <Button key="close" onClick={() => setViewModalVisible(false)}>
-            关闭
-          </Button>
+          ),
+          canCreate() && (
+            <Button
+              key="add"
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={handleAdd}
+            >
+              新增PL组
+            </Button>
+          )
         ]}
+        pagination={{
+          showSizeChanger: true,
+          showTotal: (total) => `共 ${total} 条`,
+          pageSizeOptions: ['10', '20', '50', '100']
+        }}
+        search={false}
+        options={false}
+      />
+
+      <ModalForm
+        form={form}
+        title={editingGroup ? '编辑PL组' : '新增PL组'}
+        open={modalVisible}
+        onOpenChange={setModalVisible}
         width={520}
-        mask={{ closable: false }}
+        modalProps={{
+          maskClosable: false
+        }}
+        submitter={{
+          searchConfig: {
+            submitText: editingGroup ? '更新' : '创建'
+          }
+        }}
+        onFinish={async (values) => {
+          try {
+            const submitData = {
+              ...values,
+              plId: values.plId || null,
+              seId: values.seId || null,
+              localChiefSeId: values.localChiefSeId || null,
+              xmteamId: values.xmteamId || null
+            }
+
+            if (editingGroup) {
+              await groupService.update(editingGroup.id, submitData)
+              message.success('更新成功')
+            } else {
+              await groupService.create(submitData)
+              message.success('创建成功')
+            }
+            setModalVisible(false)
+            actionRef.current?.reload()
+            return true
+          } catch (error: any) {
+            const errorMessage = error?.response?.data?.message || '操作失败'
+            message.error(errorMessage)
+            return false
+          }
+        }}
       >
-        {viewingGroup && (
-          <div className="group-detail">
-            <div className="detail-item">
-              <span className="detail-label">PL组名称：</span>
-              <span className="detail-value">{viewingGroup.name}</span>
-            </div>
-            <div className="detail-item">
-              <span className="detail-label">所属XM团队：</span>
-              <span className="detail-value">{viewingGroup.xmteam?.name || '-'}</span>
-            </div>
-            <div className="detail-item">
-              <span className="detail-label">PL：</span>
-              <span className="detail-value">
-                {viewingGroup.pl ? (viewingGroup.pl.displayName || viewingGroup.pl.username) : '-'}
-              </span>
-            </div>
-            <div className="detail-item">
-              <span className="detail-label">SE：</span>
-              <span className="detail-value">
-                {viewingGroup.se ? (viewingGroup.se.displayName || viewingGroup.se.username) : '-'}
-              </span>
-            </div>
-            <div className="detail-item">
-              <span className="detail-label">属地SE：</span>
-              <span className="detail-value">
-                {viewingGroup.localChiefSe ? (viewingGroup.localChiefSe.displayName || viewingGroup.localChiefSe.username) : '-'}
-              </span>
-            </div>
-            <div className="detail-item">
-              <span className="detail-label">描述：</span>
-              <span className="detail-value">{viewingGroup.description || '-'}</span>
-            </div>
-            <div className="detail-item">
-              <span className="detail-label">成员数量：</span>
-              <span className="detail-value">{viewingGroup.memberCount || 0}</span>
-            </div>
-          </div>
-        )}
-      </Modal>
+        <ProFormText
+          name="name"
+          label="PL组名称"
+          placeholder="请输入PL组名称"
+          rules={[{ required: true, message: '请输入PL组名称' }]}
+          fieldProps={{ maxLength: 100 }}
+        />
+        <ProFormSelect
+          name="xmteamId"
+          label="所属XM团队"
+          placeholder="请选择所属XM团队"
+          options={xmTeams.map(team => ({
+            label: team.name,
+            value: Number(team.id)
+          }))}
+          showSearch
+          fieldProps={{
+            allowClear: true,
+            optionFilterProp: 'children'
+          }}
+        />
+        <ProFormText
+          name="plId"
+          label="PL"
+        >
+          <SearchUserSelect placeholder="请输入工号、姓名或邮箱搜索PL" />
+        </ProFormText>
+        <ProFormText
+          name="seId"
+          label="SE"
+        >
+          <SearchUserSelect placeholder="请输入工号、姓名或邮箱搜索SE" />
+        </ProFormText>
+        <ProFormText
+          name="localChiefSeId"
+          label="属地SE"
+        >
+          <SearchUserSelect placeholder="请输入工号、姓名或邮箱搜索属地SE" />
+        </ProFormText>
+        <ProFormTextArea
+          name="description"
+          label="描述"
+          placeholder="请输入描述"
+          fieldProps={{
+            rows: 4,
+            maxLength: 500,
+            showCount: true
+          }}
+        />
+      </ModalForm>
 
       <Modal
-        className="group-modal member-modal"
         open={memberModalVisible}
         onCancel={() => {
           setMemberModalVisible(false)
@@ -883,22 +611,20 @@ function GroupPage() {
           setSearchKeyword('')
           setSearchResults([])
           setSearchPagination({ current: 1, pageSize: 10, total: 0 })
-          // 关闭弹窗时重置标签页到"当前成员"，确保下次打开时显示正确
           setActiveMemberTab('current')
         }}
         footer={null}
         width={800}
         maskClosable={false}
       >
-        <Tabs 
-          activeKey={activeMemberTab} 
+        <Tabs
+          activeKey={activeMemberTab}
           onChange={setActiveMemberTab}
-          items={memberModalTabs} 
+          items={memberModalTabs}
         />
       </Modal>
 
       <Modal
-        className="group-modal"
         title="导入PL组"
         open={importModalVisible}
         onCancel={() => setImportModalVisible(false)}
@@ -911,7 +637,7 @@ function GroupPage() {
             下载导入模板
           </Button>
           <span style={{ color: '#666', fontSize: 12 }}>
-            请先下载模板，按模板格式填写数据后上传
+            请先下载模板,按模板格式填写数据后上传
           </span>
         </div>
 
