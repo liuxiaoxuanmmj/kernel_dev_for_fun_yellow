@@ -1,5 +1,5 @@
-import { IsOptional, IsNumber } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsOptional, IsNumber, IsString, IsArray } from 'class-validator';
+import { Type, Transform } from 'class-transformer';
 
 /**
  * 查询责任组DTO
@@ -16,7 +16,29 @@ export class QueryGroupDto {
   pageSize?: number = 10;
 
   @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  xmteamId?: number;
+  @Transform(({ value }) => {
+    // 处理数组参数: xmteamId=1&xmteamId=2 或 xmteamId=1,2
+    if (!value) return undefined;
+    if (Array.isArray(value)) {
+      return value.map(v => Number(v));
+    }
+    if (typeof value === 'string') {
+      return value.split(',').map(v => Number(v.trim()));
+    }
+    return [Number(value)];
+  })
+  @IsArray()
+  xmteamId?: number[];
+
+  @IsOptional()
+  @IsString()
+  plId?: string;
+
+  @IsOptional()
+  @IsString()
+  seId?: string;
+
+  @IsOptional()
+  @IsString()
+  localChiefSeId?: string;
 }

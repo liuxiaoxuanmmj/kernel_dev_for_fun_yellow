@@ -13,12 +13,20 @@ export interface GroupQueryParams {
    * 支持多值：[true, false] 表示全部
    */
   active?: boolean | boolean[]
-  xmteamId?: number
+  xmteamId?: number[]
+  plId?: string
+  seId?: string
+  localChiefSeId?: string
 }
 
 export const groupService = {
   async getAll(params?: GroupQueryParams): Promise<PaginatedResponse<Group>> {
-    const response = await api.get<PaginatedResponse<Group>>('/groups', { params })
+    const response = await api.get<PaginatedResponse<Group>>('/groups', {
+      params,
+      paramsSerializer: {
+        indexes: null // 使用 xmteamId=1&xmteamId=2 格式而不是 xmteamId[]=1&xmteamId[]=2
+      }
+    })
     return response.data
   },
 

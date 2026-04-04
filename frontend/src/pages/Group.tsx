@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Button, Modal, message, Space, Tag, Popconfirm, Tabs, Upload, Alert, App, Form } from 'antd'
+import { Button, Modal, message, Space, Tag, Popconfirm, Tabs, Upload, Alert, App, Form, Select } from 'antd'
 import { PlusOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components'
 import type { ProColumns, ActionType } from '@ant-design/pro-components'
@@ -33,6 +33,7 @@ function GroupPage() {
   const [importResult, setImportResult] = useState<GroupImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
   const [activeMemberTab, setActiveMemberTab] = useState<string>('current')
+  const [xmteamFilter, setXmteamFilter] = useState<string[]>([])
 
   useEffect(() => {
     if (modalVisible && editingGroup) {
@@ -48,6 +49,10 @@ function GroupPage() {
       form.resetFields()
     }
   }, [modalVisible, editingGroup, form])
+
+  useEffect(() => {
+    fetchXmTeams()
+  }, [])
 
   const fetchXmTeams = async () => {
     try {
@@ -236,30 +241,84 @@ function GroupPage() {
     },
     {
       title: '所属XM团队',
-      dataIndex: 'xmteam',
-      key: 'xmteam',
+      dataIndex: 'xmteamId',
+      key: 'xmteamId',
       ellipsis: true,
+      filteredValue: xmteamFilter.length > 0 ? xmteamFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="选择XM团队"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 250, marginBottom: 8 }}
+          >
+            {xmTeams.map(team => (
+              <Select.Option key={team.id} value={team.id}>{team.name}</Select.Option>
+            ))}
+          </Select>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setXmteamFilter([])
+                clearFilters()
+                confirm()
+                actionRef.current?.reload()
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setXmteamFilter(selectedKeys || [])
+                confirm()
+                actionRef.current?.reload()
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
       render: (_, record) => record.xmteam?.name || '-'
     },
     {
       title: 'PL',
-      dataIndex: 'pl',
-      key: 'pl',
+      dataIndex: 'plId',
+      key: 'plId',
       ellipsis: true,
+      filters: [],
+      filterMultiple: false,
       render: (_, record) => record.pl ? `${record.pl.username} ${record.pl.id}` : '-'
     },
     {
       title: 'SE',
-      dataIndex: 'se',
-      key: 'se',
+      dataIndex: 'seId',
+      key: 'seId',
       ellipsis: true,
+      filters: [],
+      filterMultiple: false,
       render: (_, record) => record.se ? `${record.se.username} ${record.se.id}` : '-'
     },
     {
       title: '属地SE',
-      dataIndex: 'localChiefSe',
-      key: 'localChiefSe',
+      dataIndex: 'localChiefSeId',
+      key: 'localChiefSeId',
       ellipsis: true,
+      filters: [],
+      filterMultiple: false,
       render: (_, record) => record.localChiefSe ? `${record.localChiefSe.username} ${record.localChiefSe.id}` : '-'
     },
     {
@@ -456,17 +515,25 @@ function GroupPage() {
   ]
 
   return (
-    <div style={{ padding: 24 }}>
+    <div style={{ padding: '16px 24px' }}>
       <ProTable<Group>
         columns={columns}
         actionRef={actionRef}
         rowKey="id"
         size="small"
+        headerTitle={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <TeamOutlined style={{ fontSize: 20, color: '#1890ff' }} />
+            <span style={{ fontSize: 16, fontWeight: 600 }}>PL组管理</span>
+          </div>
+        }
         request={async (params) => {
           const { current, pageSize } = params
+
           const response = await groupService.getAll({
             page: current,
-            pageSize: pageSize
+            pageSize: pageSize,
+            xmteamId: xmteamFilter.map(id => Number(id))
           })
           return {
             data: response.data,
@@ -479,6 +546,7 @@ function GroupPage() {
             key="export"
             icon={<DownloadOutlined />}
             onClick={handleExport}
+            style={{ borderRadius: 6 }}
           >
             导出
           </Button>,
@@ -487,6 +555,7 @@ function GroupPage() {
               key="import"
               icon={<UploadOutlined />}
               onClick={handleImportClick}
+              style={{ borderRadius: 6 }}
             >
               导入
             </Button>
@@ -497,6 +566,7 @@ function GroupPage() {
               type="primary"
               icon={<PlusOutlined />}
               onClick={handleAdd}
+              style={{ borderRadius: 6 }}
             >
               新增PL组
             </Button>
@@ -518,7 +588,7 @@ function GroupPage() {
         onOpenChange={setModalVisible}
         width={520}
         modalProps={{
-          maskClosable: false
+          mask: { closable: false }
         }}
         submitter={{
           searchConfig: {
@@ -615,7 +685,7 @@ function GroupPage() {
         }}
         footer={null}
         width={800}
-        maskClosable={false}
+        mask={{ closable: false }}
       >
         <Tabs
           activeKey={activeMemberTab}
@@ -630,7 +700,7 @@ function GroupPage() {
         onCancel={() => setImportModalVisible(false)}
         footer={null}
         width={600}
-        maskClosable={false}
+        mask={{ closable: false }}
       >
         <div style={{ marginBottom: 16 }}>
           <Button onClick={handleDownloadTemplate} style={{ marginRight: 8 }}>
