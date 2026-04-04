@@ -163,14 +163,18 @@ export class GroupService {
         in: query.xmteamId.map(id => BigInt(id))
       };
     }
-    if (query.plId) {
-      where.plId = query.plId;
+    if (query.plId && query.plId.length > 0) {
+      where.plId = {
+        in: query.plId
+      };
     }
     if (query.seId) {
       where.seId = query.seId;
     }
-    if (query.localChiefSeId) {
-      where.localChiefSeId = query.localChiefSeId;
+    if (query.localChiefSeId && query.localChiefSeId.length > 0) {
+      where.localChiefSeId = {
+        in: query.localChiefSeId
+      };
     }
 
     const [groups, total] = await Promise.all([

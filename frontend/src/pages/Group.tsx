@@ -5,6 +5,7 @@ import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from
 import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { groupService } from '../services/group.service'
 import { xmteamService } from '../services/xmteam.service'
+import { usersService } from '../services/users.service'
 import type { Group, XMTeam, User, GroupImportResult } from '../types'
 import { useAuth } from '../contexts/AuthContext'
 import { SearchUserSelect } from '../components/SearchUserSelect'
@@ -34,6 +35,10 @@ function GroupPage() {
   const [importLoading, setImportLoading] = useState(false)
   const [activeMemberTab, setActiveMemberTab] = useState<string>('current')
   const [xmteamFilter, setXmteamFilter] = useState<string[]>([])
+  const [plFilter, setPlFilter] = useState<string[]>([])
+  const [localChiefSeFilter, setLocalChiefSeFilter] = useState<string[]>([])
+  const [plUsers, setPlUsers] = useState<User[]>([])
+  const [localChiefSeUsers, setLocalChiefSeUsers] = useState<User[]>([])
 
   useEffect(() => {
     if (modalVisible && editingGroup) {
@@ -52,6 +57,7 @@ function GroupPage() {
 
   useEffect(() => {
     fetchXmTeams()
+    fetchGroupUsers()
   }, [])
 
   const fetchXmTeams = async () => {
@@ -60,6 +66,43 @@ function GroupPage() {
       setXmTeams(response.data)
     } catch (error) {
       console.error('获取XM团队列表失败:', error)
+    }
+  }
+
+  const fetchGroupUsers = async () => {
+    try {
+      // 从Group表中获取所有PL和属地SE用户
+      const response = await groupService.getAll({ pageSize: 1000 })
+
+      // 提取唯一的PL用户
+      const plUsersMap = new Map<string, User>()
+      response.data.forEach(group => {
+        if (group.pl && group.pl.email) {
+          plUsersMap.set(group.pl.email, {
+            id: group.pl.id,
+            username: group.pl.username,
+            email: group.pl.email,
+            role: 'PL' as any
+          })
+        }
+      })
+      setPlUsers(Array.from(plUsersMap.values()))
+
+      // 提取唯一的属地SE用户
+      const localChiefSeMap = new Map<string, User>()
+      response.data.forEach(group => {
+        if (group.localChiefSe && group.localChiefSe.email) {
+          localChiefSeMap.set(group.localChiefSe.email, {
+            id: group.localChiefSe.id,
+            username: group.localChiefSe.username,
+            email: group.localChiefSe.email,
+            role: 'SE' as any
+          })
+        }
+      })
+      setLocalChiefSeUsers(Array.from(localChiefSeMap.values()))
+    } catch (error) {
+      console.error('获取Group用户列表失败:', error)
     }
   }
 
@@ -299,8 +342,54 @@ function GroupPage() {
       dataIndex: 'plId',
       key: 'plId',
       ellipsis: true,
-      filters: [],
-      filterMultiple: false,
+      filteredValue: plFilter.length > 0 ? plFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="选择PL"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 250, marginBottom: 8 }}
+          >
+            {plUsers.map(user => (
+              <Select.Option key={user.email} value={user.email}>{user.username}</Select.Option>
+            ))}
+          </Select>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setPlFilter([])
+                clearFilters()
+                confirm()
+                actionRef.current?.reload()
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setPlFilter(selectedKeys || [])
+                confirm()
+                actionRef.current?.reload()
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
       render: (_, record) => record.pl ? `${record.pl.username} ${record.pl.id}` : '-'
     },
     {
@@ -317,8 +406,54 @@ function GroupPage() {
       dataIndex: 'localChiefSeId',
       key: 'localChiefSeId',
       ellipsis: true,
-      filters: [],
-      filterMultiple: false,
+      filteredValue: localChiefSeFilter.length > 0 ? localChiefSeFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="选择属地SE"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 250, marginBottom: 8 }}
+          >
+            {localChiefSeUsers.map(user => (
+              <Select.Option key={user.email} value={user.email}>{user.username}</Select.Option>
+            ))}
+          </Select>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setLocalChiefSeFilter([])
+                clearFilters()
+                confirm()
+                actionRef.current?.reload()
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setLocalChiefSeFilter(selectedKeys || [])
+                confirm()
+                actionRef.current?.reload()
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
       render: (_, record) => record.localChiefSe ? `${record.localChiefSe.username} ${record.localChiefSe.id}` : '-'
     },
     {
@@ -522,9 +657,9 @@ function GroupPage() {
         rowKey="id"
         size="small"
         headerTitle={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <TeamOutlined style={{ fontSize: 20, color: '#1890ff' }} />
-            <span style={{ fontSize: 16, fontWeight: 600 }}>PL组管理</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <TeamOutlined style={{ fontSize: 32, color: '#2563eb' }} />
+            <span style={{ fontSize: 28, fontWeight: 700, letterSpacing: -0.5 }}>PL组管理</span>
           </div>
         }
         request={async (params) => {
@@ -533,7 +668,9 @@ function GroupPage() {
           const response = await groupService.getAll({
             page: current,
             pageSize: pageSize,
-            xmteamId: xmteamFilter.map(id => Number(id))
+            xmteamId: xmteamFilter.map(id => Number(id)),
+            plId: plFilter,
+            localChiefSeId: localChiefSeFilter
           })
           return {
             data: response.data,

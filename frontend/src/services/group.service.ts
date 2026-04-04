@@ -14,9 +14,9 @@ export interface GroupQueryParams {
    */
   active?: boolean | boolean[]
   xmteamId?: number[]
-  plId?: string
+  plId?: string[]
   seId?: string
-  localChiefSeId?: string
+  localChiefSeId?: string[]
 }
 
 export const groupService = {

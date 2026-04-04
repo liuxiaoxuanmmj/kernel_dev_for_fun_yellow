@@ -31,14 +31,26 @@ export class QueryGroupDto {
   xmteamId?: number[];
 
   @IsOptional()
-  @IsString()
-  plId?: string;
+  @Transform(({ value }) => {
+    if (!value) return undefined;
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'string') return value.split(',').map(v => v.trim());
+    return [value];
+  })
+  @IsArray()
+  plId?: string[];
 
   @IsOptional()
   @IsString()
   seId?: string;
 
   @IsOptional()
-  @IsString()
-  localChiefSeId?: string;
+  @Transform(({ value }) => {
+    if (!value) return undefined;
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'string') return value.split(',').map(v => v.trim());
+    return [value];
+  })
+  @IsArray()
+  localChiefSeId?: string[];
 }
