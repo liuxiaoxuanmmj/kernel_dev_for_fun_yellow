@@ -1,5 +1,12 @@
 #!/bin/bash
 
+# =============================================================================
+# 测试用例: 商分评审提交-通过流程
+# 更新说明:
+#   - 2026-04-05: 更新为使用商分评审专用接口 /reviews/commercial-reviews
+#   - 原 /reviews 接口已随 findAll 方法移除（Commit 7e68e428）
+# =============================================================================
+
 source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: 商分评审提交-通过流程"
@@ -21,13 +28,19 @@ fi
 print_step "1" "获取待商分评审的记录..."
 
 # 获取商分待评审的ReviewRecord
-REVIEWS_RESPONSE=$(api_request "GET" "/reviews?status=COMMERCIAL_PENDING&pageSize=1" "$TOKEN")
+# 使用商分评审专用接口 /reviews/commercial-reviews（原 /reviews 接口已删除）
+REVIEWS_RESPONSE=$(api_request "GET" "/reviews/commercial-reviews?status=COMMERCIAL_PENDING&pageSize=1" "$TOKEN")
 REVIEW_ID=$(echo "$REVIEWS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 MR_ID=$(echo "$REVIEWS_RESPONSE" | grep -o '"mrRecordId":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -z "$REVIEW_ID" ]; then
   print_failure "步骤1失败: 没有可用的商分待评审记录"
-  print_info "请先运行seed.ts生成测试数据"
+  print_info "可能原因："
+  print_info "  1. 数据库未初始化或seed数据未生成"
+  print_info "  2. 所有商分评审已完成，没有COMMERCIAL_PENDING状态的记录"
+  print_info "  3. 需要重新运行 seed.ts 生成测试数据"
+  print_info ""
+  print_info "建议操作：cd backend && npx prisma db seed"
   exit 1
 fi
 

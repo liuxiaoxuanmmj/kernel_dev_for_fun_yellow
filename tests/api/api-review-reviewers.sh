@@ -1,8 +1,15 @@
 #!/bin/bash
 
+# =============================================================================
+# 测试用例: 评审人管理API测试
+# 更新说明:
+#   - 2026-04-05: 更新为使用主干评审接口 /reviews/main-branch
+#   - 原 /reviews 接口已随 findAll 方法移除（Commit 7e68e428）
+# =============================================================================
+
 source "$(dirname "$0")/../common.sh"
 
-print_header "测试用例: 评审人管理API测试"
+print_header "测试用例: 评审人管理API测试（主干评审）"
 
 print_step 1 "登录获取Token..."
 LOGIN_RESPONSE=$(login_and_get_token)
@@ -46,8 +53,9 @@ echo "选择的评审人1: $REVIEWER_EMAIL_1"
 echo "选择的评审人2: $REVIEWER_EMAIL_2"
 
 echo ""
-print_step 3 "获取评审列表（查找可用的评审记录）..."
-REVIEW_RESPONSE=$(api_request_with_status "GET" "/reviews?pageSize=5" "$TOKEN")
+print_step 3 "获取主干评审列表（查找可用的评审记录）..."
+# 使用主干评审专用接口 /reviews/main-branch（原 /reviews 接口已删除）
+REVIEW_RESPONSE=$(api_request_with_status "GET" "/reviews/main-branch?pageSize=5" "$TOKEN")
 REVIEW_HTTP_CODE=$(extract_http_code "$REVIEW_RESPONSE")
 REVIEW_RESPONSE_BODY=$(extract_response_body "$REVIEW_RESPONSE")
 
@@ -209,10 +217,10 @@ fi
 print_test_passed "评审人管理API测试"
 echo ""
 echo "测试总结："
-echo "- 评审人数据通过关联表正确存储"
-echo "- 支持批量分配评审人"
-echo "- 支持添加单个评审人"
-echo "- 支持移除单个评审人"
-echo "- 支持按评审人查询评审记录"
+echo "- 主干评审人数据通过关联表正确存储 ✓"
+echo "- 支持批量分配评审人 ✓"
+echo "- 支持添加单个评审人 ✓"
+echo "- 支持移除单个评审人 ✓"
+echo "- 支持按评审人查询评审记录 ✓"
 
 exit 0

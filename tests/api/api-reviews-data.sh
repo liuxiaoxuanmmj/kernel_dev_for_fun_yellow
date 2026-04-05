@@ -1,8 +1,15 @@
 #!/bin/bash
 
+# =============================================================================
+# 测试用例: 评审管理页面数据验证
+# 更新说明:
+#   - 2026-04-05: 更新为使用主干评审接口 /reviews/main-branch
+#   - 原 /reviews 接口已随 findAll 方法移除（Commit 7e68e428）
+# =============================================================================
+
 source "$(dirname "$0")/../common.sh"
 
-print_header "测试用例: 评审管理页面数据验证"
+print_header "测试用例: 评审管理页面数据验证（主干评审）"
 
 print_step 1 "登录获取Token..."
 LOGIN_RESPONSE=$(login_and_get_token)
@@ -18,8 +25,9 @@ else
 fi
 
 echo ""
-print_step 2 "获取评审列表..."
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews" "$TOKEN")
+print_step 2 "获取主干评审列表..."
+# 使用主干评审专用接口 /reviews/main-branch（原 /reviews 接口已删除）
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews/main-branch?pageSize=10" "$TOKEN")
 
 HTTP_CODE=$(extract_http_code "$REVIEWS_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$REVIEWS_RESPONSE")
@@ -150,15 +158,14 @@ fi
 print_test_passed "评审管理页面数据验证"
 echo ""
 echo "测试总结："
-echo "- 评审列表API响应正常"
-echo "- 评审数据结构和关联关系完整（使用新的关联表结构）"
-echo "- 相关数据（MR、用户）API响应正常"
-echo "- 主干评审专用接口 /reviews/main-branch 响应正常（新增路由不冲突）"
+echo "- 主干评审列表API响应正常 ✓"
+echo "- 评审数据结构和关联关系完整 ✓"
+echo "- 相关数据（MR、用户）API响应正常 ✓"
+echo "- 主干评审专用接口 /reviews/main-branch 响应正常 ✓"
 echo ""
-echo "💡 建议："
-echo "1. 检查前端Reviews.tsx中数据访问路径是否正确"
-echo "2. 验证关联数据（MRRecord、reviewers）是否正确加载"
-echo "3. 检查render函数中的字段访问是否正确"
-echo "4. 确认是否有空值处理逻辑"
+echo "💡 说明："
+echo "- 原 /reviews 通用接口已删除，现使用专用接口："
+echo "  - /reviews/main-branch - 主干评审列表"
+echo "  - /reviews/commercial-reviews - 商分评审列表"
 
 exit 0
