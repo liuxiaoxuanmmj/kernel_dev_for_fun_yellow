@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Table, Select, Button, Upload, message, Modal, Form, Input, Tag, Space, Dropdown } from 'antd';
+import { Table, Select, Button, Upload, message, Modal, Form, Input, Tag, Space, Dropdown, DatePicker } from 'antd';
 import { UploadOutlined, SyncOutlined, FileExcelOutlined, PlusOutlined, ExportOutlined } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
+import type { RangePickerProps } from 'antd/es/date-picker';
+import dayjs, { Dayjs } from 'dayjs';
 import { useNavigate } from 'react-router-dom';
+import dtsService from '../services/dts.service';
 import './IssueTracker.css';
 
 interface Issue {
@@ -37,6 +40,8 @@ const IssueTracker: React.FC = () => {
   const [importFile, setImportFile] = useState<File | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const [totalIssues, setTotalIssues] = useState<number>(0);
   const pageSize = 10;
 
   const versions: Version[] = [
@@ -507,12 +512,71 @@ const IssueTracker: React.FC = () => {
   ];
 
   useEffect(() => {
+    // 如果选择了版本和时间范围,则从DTS API获取数据
+    if (selectedVersion && dateRange) {
+      fetchDTSData();
+    } else {
+      // 否则使用mock数据
+      setLoading(true);
+      setTimeout(() => {
+        setIssues(mockIssues);
+        setTotalIssues(mockIssues.length);
+        setLoading(false);
+      }, 1000);
+    }
+  }, [selectedVersion, dateRange]);
+
+  // 从DTS API获取数据
+  const fetchDTSData = async () => {
+    if (!selectedVersion || !dateRange) {
+      message.warning('请选择项目群和时间范围');
+      return;
+    }
+
     setLoading(true);
-    setTimeout(() => {
+    try {
+      const [startTime, endTime] = dateRange;
+      const response = await dtsService.queryIssues({
+        projectName: selectedVersion,
+        startTime: startTime.valueOf(),
+        endTime: endTime.valueOf(),
+      });
+
+      setIssues(response.data || []);
+      setTotalIssues(response.total || 0);
+      message.success(`成功获取 ${response.total} 条数据`);
+    } catch (error: any) {
+      console.error('获取DTS数据失败:', error);
+      message.error(error?.response?.data?.message || '获取数据失败,请稍后重试');
+      // 失败时使用mock数据
       setIssues(mockIssues);
+      setTotalIssues(mockIssues.length);
+    } finally {
       setLoading(false);
-    }, 1000);
-  }, []);
+    }
+  };
+
+  // 时间范围变化处理
+  const handleDateRangeChange: RangePickerProps['onChange'] = (dates) => {
+    if (dates && dates[0] && dates[1]) {
+      // 验证时间范围不超过3天
+      const diffDays = dates[1].diff(dates[0], 'day');
+      if (diffDays > 3) {
+        message.warning('时间范围不能超过3天,请重新选择');
+        // 清空时间范围,不触发更新
+        setDateRange(null);
+        return;
+      }
+      setDateRange([dates[0], dates[1]]);
+    } else {
+      setDateRange(null);
+    }
+  };
+
+  // 禁用未来日期
+  const disabledDate: RangePickerProps['disabledDate'] = (current) => {
+    return current && current > dayjs().endOf('day');
+  };
 
   const handleImport = (file: File) => {
     setImportFile(file);
@@ -573,12 +637,23 @@ const IssueTracker: React.FC = () => {
             style={{ width: 200 }}
             value={selectedVersion}
             onChange={setSelectedVersion}
-            options={versions.map(version => ({ label: version.name, value: version.id }))}
+            options={versions.map(version => ({ label: version.name, value: version.name }))}
+          />
+          
+          <DatePicker.RangePicker
+            placeholder={['起始时间', '截至时间']}
+            value={dateRange}
+            onChange={handleDateRangeChange}
+            disabledDate={disabledDate}
+            style={{ width: 280 }}
+            format="YYYY-MM-DD"
           />
           
           <Button 
             icon={<SyncOutlined />}
-            onClick={handleSync}
+            onClick={fetchDTSData}
+            loading={loading}
+            disabled={!selectedVersion || !dateRange}
           >
             同步更新
           </Button>

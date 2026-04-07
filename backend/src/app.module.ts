@@ -24,6 +24,7 @@ import { AIAgentModule } from './ai-agent/ai-agent.module.js';
 import { CompatTestModule } from './compat-test/compat-test.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { SystemInfoModule } from './system-info/system-info.module.js';
+import { DTSModule } from './dts/dts.module.js';
 
 @Module({
   imports: [
@@ -48,6 +49,9 @@ import { SystemInfoModule } from './system-info/system-info.module.js';
     DevicesModule,
     AIAgentModule,
     CompatTestModule,
+    TasksModule,
+    SystemInfoModule,
+    DTSModule,
     TasksModule,
     SystemInfoModule,
   ],
