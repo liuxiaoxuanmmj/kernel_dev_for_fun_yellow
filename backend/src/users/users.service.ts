@@ -239,7 +239,7 @@ export class UsersService {
     
     const processedData = jsonData.map((row: any) => {
       const processedRow: any = {};
-      const userFields = ['email', 'username', 'id', 'plid', 'xmid', 'xmteams'];
+      const userFields = ['email', 'username', 'id', 'plid', 'xmid', 'group'];
       
       userFields.forEach(field => {
         if (row.hasOwnProperty(field)) {
@@ -351,45 +351,165 @@ export class UsersService {
       for (const user of insertedUsers) {
         insertedUserMap.set(user.id, user.email);
       }
-      
+
+      // 第四步:创建XMTeam和Group,并填充关联关系
+      const insertedGroups: any[] = [];
+
+      // 4.1 处理XMTeam - 为每个唯一的XM用户创建团队
+      // 收集所有唯一的xmid
+      const xmIdsSet = new Set<string>();
       for (const row of processedData) {
-        // 处理XM团队(如果有xmteams字段)
-        if (row.xmteams) {
-          const existingTeam = await prisma.xMTeam.findFirst({
-            where: { name: row.xmteams },
+        if (row.xmid && row.xmid.trim()) {
+          xmIdsSet.add(row.xmid.trim());
+        }
+      }
+
+      // 为每个XM用户创建XMTeam
+      for (const xmId of xmIdsSet) {
+        // 查找XM用户的email
+        let xmEmail: string | null = null;
+        const xmEmailImported = insertedUserMap.get(xmId);
+
+        if (xmEmailImported) {
+          xmEmail = xmEmailImported;
+        } else {
+          const xmEmailFromDb = existingUserMap.get(xmId);
+          if (xmEmailFromDb) {
+            xmEmail = xmEmailFromDb;
+          }
+        }
+
+        if (xmEmail) {
+          // 查找XM用户以获取username
+          const xmUser = await prisma.user.findUnique({
+            where: { email: xmEmail },
           });
-          
-          if (!existingTeam) {
-            // 确定xmId:从已导入用户或数据库中查找
-            let xmIdValue: string | null = null;
-            
-            if (row.xmid && row.xmid.trim()) {
-              // 先从本次导入的用户中查找
-              const xmEmailImported = insertedUserMap.get(row.xmid);
-              
-              if (xmEmailImported) {
-                // XM用户在本次导入中,使用其email
-                xmIdValue = xmEmailImported;
-              } else {
-                // 从数据库中查找
-                const xmEmailFromDb = existingUserMap.get(row.xmid);
-                if (xmEmailFromDb) {
-                  xmIdValue = xmEmailFromDb;
-                }
-              }
-            }
-            
-            const newTeam = await prisma.xMTeam.create({
-              data: {
-                name: row.xmteams,
-                xmId: xmIdValue,
-              },
+
+          if (xmUser) {
+            // 检查XMTeam是否已存在
+            const existingTeam = await prisma.xMTeam.findFirst({
+              where: { xmId: xmEmail },
             });
-            
-            insertedTeams.push(newTeam);
+
+            if (!existingTeam) {
+              // 创建XMTeam,name为XM用户的username + "团队"
+              const newTeam = await prisma.xMTeam.create({
+                data: {
+                  name: `${xmUser.username}团队`,
+                  xmId: xmEmail,
+                },
+              });
+
+              insertedTeams.push(newTeam);
+            }
           }
         }
       }
+
+      // 4.2 处理Group - 为每个唯一的PL用户创建责任组
+      // 收集所有唯一的plid和对应的group名称及xmid
+      const plGroupMap = new Map<string, { groupName: string; xmId?: string }>();
+      for (const row of processedData) {
+        if (row.plid && row.plid.trim() && row.group && row.group.trim()) {
+          // 如果该plid还没有对应的group,则添加
+          if (!plGroupMap.has(row.plid.trim())) {
+            plGroupMap.set(row.plid.trim(), {
+              groupName: row.group.trim(),
+              xmId: row.xmid && row.xmid.trim() ? row.xmid.trim() : undefined,
+            });
+          }
+        }
+      }
+
+      // 为每个PL用户创建Group
+      for (const [plId, groupInfo] of plGroupMap) {
+        // 查找PL用户的email
+        let plEmail: string | null = null;
+        const plEmailImported = insertedUserMap.get(plId);
+
+        if (plEmailImported) {
+          plEmail = plEmailImported;
+        } else {
+          const plEmailFromDb = existingUserMap.get(plId);
+          if (plEmailFromDb) {
+            plEmail = plEmailFromDb;
+          }
+        }
+
+        if (plEmail) {
+          // 检查Group是否已存在(通过plId匹配)
+          const existingGroup = await prisma.group.findFirst({
+            where: { plId: plEmail },
+          });
+
+          if (!existingGroup) {
+            // 查找对应的XMTeam ID
+            let xmteamId: number | undefined = undefined;
+            if (groupInfo.xmId) {
+              // 查找XM用户的email
+              let xmEmail: string | null = null;
+              const xmEmailImported = insertedUserMap.get(groupInfo.xmId);
+
+              if (xmEmailImported) {
+                xmEmail = xmEmailImported;
+              } else {
+                const xmEmailFromDb = existingUserMap.get(groupInfo.xmId);
+                if (xmEmailFromDb) {
+                  xmEmail = xmEmailFromDb;
+                }
+              }
+
+              if (xmEmail) {
+                // 查找XMTeam
+                const xmTeam = await prisma.xMTeam.findFirst({
+                  where: { xmId: xmEmail },
+                });
+
+                if (xmTeam) {
+                  xmteamId = Number(xmTeam.id);
+                }
+              }
+            }
+
+            // 创建新的Group
+            const newGroup = await prisma.group.create({
+              data: {
+                name: groupInfo.groupName,
+                plId: plEmail,
+                xmteamId: xmteamId,
+              },
+            });
+
+            insertedGroups.push(newGroup);
+          }
+        }
+      }
+      
+      // 第五步:填充中间表关联关系
+      // 5.1 User-Group关联(通过Group的plId)
+      for (const group of insertedGroups) {
+        if (group.plId) {
+          // 查找对应的用户
+          const user = await prisma.user.findUnique({
+            where: { email: group.plId },
+          });
+
+          if (user) {
+            // 使用Prisma的多对多关系更新
+            await prisma.group.update({
+              where: { id: group.id },
+              data: {
+                members: {
+                  connect: { email: user.email },
+                },
+              },
+            });
+          }
+        }
+      }
+
+      // 5.2 User-XMTeam关联(通过XMTeam的xmId)
+      // XMTeam与User是一对一关系,通过xmId字段关联,不需要中间表
       
       return {
         success: true,

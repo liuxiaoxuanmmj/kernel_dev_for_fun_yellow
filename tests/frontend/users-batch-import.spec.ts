@@ -41,7 +41,7 @@ test.describe('用户管理批量导入功能', () => {
       await expect(batchImportButton).toBeVisible();
 
       // 验证下载模板按钮在批量导入按钮之前
-      const buttons = await page.locator('.users-header-actions button').all();
+      const buttons = await page.locator('.users-container button').all();
       let downloadTemplateIndex = -1;
       let batchImportIndex = -1;
 
@@ -100,16 +100,19 @@ test.describe('用户管理批量导入功能', () => {
       await page.goto(`${BASE_URL}/users`);
       await page.waitForSelector('.users-container');
 
-      // 验证没有弹窗存在
-      const modal = page.locator('.ant-modal:has-text("批量导入用户")');
-      await expect(modal).not.toBeVisible();
+      // 点击批量导入按钮
+      await page.click('button:has-text("批量导入")');
 
-      // 验证隐藏的文件输入框存在
-      const fileInput = page.locator('input[type="file"][accept=".xlsx,.xls,.csv"]');
-      await expect(fileInput).toBeAttached();
+      // 验证弹窗出现
+      const modal = page.locator('.ant-modal:has-text("批量导入用户")');
+      await expect(modal).toBeVisible();
+
+      // 验证Upload组件存在
+      const uploadButton = page.locator('.ant-modal button:has-text("选择文件")');
+      await expect(uploadButton).toBeVisible();
     });
 
-    test('USR-IMP-005: 没有批量导入弹窗', async ({ page }) => {
+    test('USR-IMP-005: 批量导入弹窗显示', async ({ page }) => {
       await login(page, 'testuser@example.com', 'test123456');
       await page.goto(`${BASE_URL}/users`);
       await page.waitForSelector('.users-container');
@@ -117,12 +120,9 @@ test.describe('用户管理批量导入功能', () => {
       // 点击批量导入按钮
       await page.click('button:has-text("批量导入")');
 
-      // 等待一段时间,确保没有弹窗出现
-      await page.waitForTimeout(1000);
-
-      // 验证没有弹窗
+      // 验证弹窗出现
       const modal = page.locator('.ant-modal:has-text("批量导入用户")');
-      await expect(modal).not.toBeVisible();
+      await expect(modal).toBeVisible();
     });
   });
 

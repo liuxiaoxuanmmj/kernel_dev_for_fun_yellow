@@ -304,8 +304,9 @@ function UsersPage() {
   ]
 
   return (
-    <div style={{ padding: '16px 24px' }}>
+    <div className="users-container" style={{ padding: '16px 24px' }}>
       <ProTable<User>
+        className="users-table"
         columns={columns}
         actionRef={actionRef}
         rowKey="email"
@@ -348,22 +349,26 @@ function UsersPage() {
               批量修改角色 ({selectedRowKeys.length})
             </Button>
           ),
-          <Button
-            key="download-template"
-            icon={<DownloadOutlined />}
-            onClick={handleDownloadTemplate}
-            style={{ borderRadius: 6 }}
-          >
-            下载模板
-          </Button>,
-          <Button
-            key="import"
-            icon={<UploadOutlined />}
-            onClick={handleImportClick}
-            style={{ borderRadius: 6 }}
-          >
-            批量导入
-          </Button>,
+          currentUser?.role === 'ADMINISTRATOR' && (
+            <Button
+              key="download-template"
+              icon={<DownloadOutlined />}
+              onClick={handleDownloadTemplate}
+              style={{ borderRadius: 6 }}
+            >
+              下载模板
+            </Button>
+          ),
+          currentUser?.role === 'ADMINISTRATOR' && (
+            <Button
+              key="import"
+              icon={<UploadOutlined />}
+              onClick={handleImportClick}
+              style={{ borderRadius: 6 }}
+            >
+              批量导入
+            </Button>
+          ),
           canCreate() && (
             <Button
               key="add"
