@@ -10,5 +10,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "jest"
+  },
+  "dependencies": {
+    "file-saver": "^2.0.5",
+    "xlsx": "^0.18.5"
   }
 }

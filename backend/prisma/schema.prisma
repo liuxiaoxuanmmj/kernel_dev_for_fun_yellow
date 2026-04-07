@@ -346,6 +346,8 @@ model User {
   CompatCoverages   CompatCoverage[] // 关联的覆盖率记录列表
   AIAgentTasks      AIAgentTask[] // 关联的AI智能体任务列表
   tasks TaskStatus[] // 关联的任务列表
+  Feedbacks         Feedback[] // 关联的意见反馈列表
+  ProcessedFeedbacks Feedback[] @relation("FeedbackProcessor") // 处理的意见反馈列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -904,4 +906,74 @@ model AIAgentTask {
   @@index([reviewResult])
   @@index([createdAt])
   @@map("ai_agent_task")
+}
+
+// 意见优先级枚举
+enum FeedbackPriority {
+  LOW      // 低
+  MEDIUM   // 中
+  HIGH     // 高
+  URGENT   // 紧急
+}
+
+// 意见分类枚举
+enum FeedbackCategory {
+  BUG_REPORT           // Bug报告
+  FEATURE_REQUEST      // 功能需求
+  IMPROVEMENT          // 改进建议
+  UI_UX                // 界面体验
+  PERFORMANCE          // 性能问题
+  DOCUMENTATION        // 文档问题
+  OTHER                // 其他
+}
+
+// 意见所属模块枚举
+enum FeedbackModule {
+  DASHBOARD            // 仪表板
+  MR_MANAGEMENT        // MR管理
+  REVIEW_MANAGEMENT    // 评审管理
+  DEVICE_MANAGEMENT    // 设备管理
+  TASK_MANAGEMENT      // 任务管理
+  USER_MANAGEMENT      // 用户管理
+  SYSTEM_SETTINGS      // 系统设置
+  AI_TESTING           // AI自主测试
+  COMPATIBILITY_TEST   // 兼容性测试
+  OTHER                // 其他
+}
+
+// 意见状态枚举
+enum FeedbackStatus {
+  PENDING              // 待处理
+  IN_PROGRESS          // 处理中
+  RESOLVED             // 已解决
+  CLOSED               // 已关闭
+  REJECTED             // 已拒绝
+}
+
+// 意见收集表 - 记录用户提交的意见反馈
+model Feedback {
+  id              BigInt           @id @default(autoincrement())
+  title           String           @db.VarChar(200)
+  content         String           @db.Text
+  priority        FeedbackPriority @default(MEDIUM)
+  category        FeedbackCategory
+  module          FeedbackModule
+  status          FeedbackStatus   @default(PENDING)
+  createdBy       String           @map("created_by")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  processedAt     DateTime?        @map("processed_at")
+  processedBy     String?          @map("processed_by")
+  processNote     String?          @db.Text @map("process_note")
+
+  User            User             @relation(fields: [createdBy], references: [email], onDelete: Cascade)
+  Processor       User?            @relation("FeedbackProcessor", fields: [processedBy], references: [email], onDelete: SetNull)
+
+  @@index([createdBy])
+  @@index([status])
+  @@index([priority])
+  @@index([category])
+  @@index([module])
+  @@index([createdAt])
+  @@map("feedback")
 }
