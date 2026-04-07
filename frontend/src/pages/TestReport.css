@@ -1,0 +1,755 @@
+.test-report {
+  padding: 24px;
+  background: #f0f2f5;
+  min-height: 100vh;
+}
+
+.report-header {
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.report-title {
+  margin-bottom: 24px;
+}
+
+.report-title .ant-card-head-title {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.test-report-loading,
+.test-report-empty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 60vh;
+}
+
+/* 任务信息容器 */
+.task-info-container {
+  display: flex;
+  align-items: stretch;
+  padding: 20px;
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06),
+              0 1px 3px rgba(0, 0, 0, 0.08),
+              inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  gap: 0;
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.task-info-container::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.3) 50%,
+    transparent 100%);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.task-info-container:hover::before {
+  opacity: 1;
+}
+
+.task-info-container:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1),
+              0 3px 8px rgba(0, 0, 0, 0.08),
+              inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  border-color: rgba(99, 102, 241, 0.2);
+}
+
+/* 信息块分隔线 */
+.info-block-divider {
+  width: 1px;
+  background: linear-gradient(180deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.2) 20%,
+    rgba(99, 102, 241, 0.3) 50%,
+    rgba(99, 102, 241, 0.2) 80%,
+    transparent 100%);
+  margin: 12px 16px;
+  flex-shrink: 0;
+}
+
+/* 信息块操作区 */
+.info-block-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  flex-shrink: 0;
+}
+
+.info-block-action .ant-btn {
+  height: 40px;
+  padding: 0 24px;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  border: none;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.3);
+  transition: all 0.3s ease;
+}
+
+.info-block-action .ant-btn:hover {
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+  transform: translateY(-1px);
+}
+
+.info-block-action .ant-btn:active {
+  transform: translateY(0);
+}
+
+/* 信息块项 */
+.info-block-item {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 16px;
+  min-width: 0;
+}
+
+.info-block-item:hover .info-block-icon {
+  transform: scale(1.05);
+  background: linear-gradient(135deg,
+    rgba(99, 102, 241, 0.15) 0%,
+    rgba(139, 92, 246, 0.2) 100%);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+}
+
+.info-block-item:hover .info-block-content {
+  background: rgba(249, 250, 251, 0.7);
+  border-color: rgba(99, 102, 241, 0.1);
+}
+
+.info-block-icon {
+  font-size: 32px;
+  color: #6366f1;
+  width: 56px;
+  min-width: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg,
+    rgba(99, 102, 241, 0.1) 0%,
+    rgba(139, 92, 246, 0.15) 100%);
+  border-radius: 14px;
+  border: 1px solid rgba(99, 102, 241, 0.1);
+  transition: all 0.3s ease;
+  position: relative;
+  align-self: stretch;
+}
+
+.info-block-icon .anticon {
+  font-size: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.info-block-icon svg {
+  width: 32px;
+  height: 32px;
+}
+
+.info-block-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 16px;
+  background: rgba(249, 250, 251, 0.5);
+  border-radius: 10px;
+  border: 1px solid rgba(229, 231, 235, 0.6);
+  transition: all 0.3s ease;
+}
+
+.info-block-label {
+  font-size: 13px;
+  color: #374151;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+}
+
+.info-block-sub {
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  line-height: 1.6;
+  opacity: 0.9;
+}
+
+/* 自定义标签页样式 - Linear Aesthetic */
+.custom-tabs .ant-tabs-nav {
+  margin-bottom: 24px;
+  position: relative;
+}
+
+.custom-tabs .ant-tabs-nav::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.1) 20%,
+    rgba(99, 102, 241, 0.2) 50%,
+    rgba(99, 102, 241, 0.1) 80%,
+    transparent 100%);
+}
+
+.custom-tabs .ant-tabs-tab {
+  padding: 12px 24px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 8px 8px 0 0;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+/* 标签页左侧蓝色粗实线 */
+.custom-tabs .ant-tabs-tab::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 4px;
+  height: calc(100% - 16px);
+  background: #1890ff;
+  border-radius: 0 2px 2px 0;
+  transition: all 0.3s ease;
+}
+
+.custom-tabs .ant-tabs-tab:hover::before {
+  width: 6px;
+  background: #40a9ff;
+}
+
+.custom-tabs .ant-tabs-tab-active::before {
+  width: 6px;
+  background: linear-gradient(180deg, #1890ff 0%, #40a9ff 100%);
+  box-shadow: 0 0 8px rgba(24, 144, 255, 0.4);
+}
+
+.custom-tabs .ant-tabs-tab:hover {
+  background: rgba(99, 102, 241, 0.05);
+  border-color: rgba(99, 102, 241, 0.2);
+  transform: translateY(-2px);
+}
+
+.custom-tabs .ant-tabs-tab-active {
+  background: linear-gradient(135deg,
+    rgba(99, 102, 241, 0.08) 0%,
+    rgba(139, 92, 246, 0.12) 100%);
+  border-color: rgba(99, 102, 241, 0.3);
+  border-bottom-color: transparent;
+  box-shadow: 0 -4px 12px rgba(99, 102, 241, 0.15);
+}
+
+.custom-tabs .ant-tabs-tab-active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg,
+    #6366f1 0%,
+    #8b5cf6 100%);
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.5);
+}
+
+.custom-tabs .ant-tabs-tab-btn {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: #6b7280;
+  transition: color 0.3s ease;
+  padding-left: 8px;
+}
+
+.custom-tabs .ant-tabs-tab:hover .ant-tabs-tab-btn {
+  color: #6366f1;
+}
+
+.custom-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #6366f1;
+  text-shadow: 0 0 8px rgba(99, 102, 241, 0.3);
+}
+
+.custom-tabs .ant-tabs-ink-bar {
+  display: none;
+}
+
+.custom-tabs .ant-tabs-content {
+  position: relative;
+}
+
+.custom-tabs .ant-tabs-content::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.15) 50%,
+    transparent 100%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.custom-tabs .ant-tabs-content:hover::before {
+  opacity: 1;
+}
+
+/* 质量概览 */
+.quality-overview {
+  margin-top: 16px;
+}
+
+/* 合并的质量概览 */
+.quality-overview-merged {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 20px;
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06),
+              0 1px 3px rgba(0, 0, 0, 0.08),
+              inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.quality-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  min-width: 0;
+}
+
+.quality-item-title {
+  font-size: 13px;
+  color: #8c8c8c;
+  font-weight: 500;
+  text-align: center;
+}
+
+.quality-item-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.quality-item-icon {
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.quality-item-value {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.quality-item-suffix {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.quality-divider {
+  width: 1px;
+  height: 60px;
+  background: linear-gradient(180deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.2) 20%,
+    rgba(99, 102, 241, 0.3) 50%,
+    rgba(99, 102, 241, 0.2) 80%,
+    transparent 100%);
+  flex-shrink: 0;
+}
+
+.quality-overview .ant-card {
+  text-align: center;
+}
+
+.quality-overview .ant-statistic-title {
+  font-size: 14px;
+  color: #8c8c8c;
+}
+
+.quality-overview .ant-statistic-content {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+/* 质量评分 */
+.quality-score {
+  margin-top: 16px;
+}
+
+/* 标题带左侧竖线 */
+.section-title-with-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.title-left-line {
+  width: 4px;
+  height: 24px;
+  background: linear-gradient(180deg, #1890ff 0%, #40a9ff 100%);
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.section-title-with-line h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+/* 合并的质量评分 */
+.quality-score-merged {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 20px;
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06),
+              0 1px 3px rgba(0, 0, 0, 0.08),
+              inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.quality-score-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 24px;
+  min-width: 200px;
+  flex-shrink: 0;
+}
+
+.quality-divider-vertical {
+  width: 1px;
+  height: 200px;
+  background: linear-gradient(180deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.2) 20%,
+    rgba(99, 102, 241, 0.3) 50%,
+    rgba(99, 102, 241, 0.2) 80%,
+    transparent 100%);
+  flex-shrink: 0;
+}
+
+.quality-score-center {
+  flex: 0 0 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  min-width: 300px;
+  max-width: 500px;
+}
+
+.quality-score-right {
+  flex: 1;
+  padding: 0 16px;
+  min-width: 400px;
+}
+
+.quality-score .ant-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.quality-score .ant-col {
+  display: flex;
+}
+
+.quality-score .ant-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.quality-score .ant-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.overall-score {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px 0;
+  flex: 1;
+}
+
+.overall-score .ant-progress-circle {
+  margin: 0 auto;
+}
+
+/* 测试数据概览 */
+.test-data-overview {
+  margin-top: 16px;
+}
+
+.test-data-overview .ant-card {
+  text-align: center;
+}
+
+.test-data-overview .ant-statistic-title {
+  font-size: 14px;
+  color: #8c8c8c;
+}
+
+.test-data-overview .ant-statistic-content {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+/* 用例列表 */
+.test-cases {
+  margin-top: 16px;
+}
+
+.test-cases .ant-table {
+  background: #fff;
+}
+
+/* 问题详情 */
+.issues {
+  margin-top: 16px;
+}
+
+.issues .ant-table {
+  background: #fff;
+}
+
+/* 标题样式 */
+h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 16px 0;
+  color: #262626;
+}
+
+/* 响应式设计 */
+@media (max-width: 1200px) {
+  .test-report {
+    padding: 16px;
+  }
+
+  .report-title .ant-card-head-title {
+    font-size: 18px;
+  }
+
+  .quality-overview .ant-statistic-content,
+  .test-data-overview .ant-statistic-content {
+    font-size: 20px;
+  }
+}
+
+@media (max-width: 768px) {
+  .test-report {
+    padding: 12px;
+  }
+
+  .report-title .ant-card-head-title {
+    font-size: 16px;
+  }
+
+  .quality-overview .ant-statistic-content,
+  .test-data-overview .ant-statistic-content {
+    font-size: 18px;
+  }
+
+  .quality-overview .ant-statistic-title,
+  .test-data-overview .ant-statistic-title {
+    font-size: 12px;
+  }
+
+  .overall-score .ant-progress-circle {
+    transform: scale(0.9);
+  }
+}
+
+@media (max-width: 576px) {
+  .test-report {
+    padding: 8px;
+  }
+
+  .report-header {
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+  }
+
+  .report-header .ant-space {
+    width: 100%;
+  }
+
+  .report-header .ant-space-item {
+    flex: 1;
+  }
+
+  .report-header .ant-btn {
+    width: 100%;
+  }
+
+  .overall-score .ant-progress-circle {
+    transform: scale(0.8);
+  }
+}
+
+/* 表格响应式 */
+@media (max-width: 1200px) {
+  .test-cases .ant-table,
+  .issues .ant-table {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 768px) {
+  .test-cases .ant-table,
+  .issues .ant-table {
+    font-size: 11px;
+  }
+
+  .test-cases .ant-table-thead > tr > th,
+  .issues .ant-table-thead > tr > th {
+    padding: 8px 4px;
+  }
+
+  .test-cases .ant-table-tbody > tr > td,
+  .issues .ant-table-tbody > tr > td {
+    padding: 8px 4px;
+  }
+}
+
+/* 动画效果 */
+.test-report .ant-card {
+  transition: all 0.3s ease;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.test-report .ant-card:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  transform: translateY(-2px);
+}
+
+.test-report .ant-btn {
+  transition: all 0.2s ease;
+}
+
+.test-report .ant-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(24, 144, 255, 0.3);
+}
+
+/* 标签样式 */
+.test-report .ant-tag {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+/* 进度条样式 */
+.test-report .ant-progress-circle .ant-progress-text {
+  font-size: 28px;
+  font-weight: 600;
+  color: #1890ff;
+}
+
+/* 分割线样式 */
+.test-report .ant-divider {
+  margin: 24px 0;
+}
+
+/* Tab 样式 */
+.test-report .ant-tabs-nav {
+  margin-bottom: 16px;
+}
+
+.test-report .ant-tabs-tab {
+  font-size: 14px;
+  font-weight: 500;
+  padding: 12px 16px;
+}
+
+.test-report .ant-tabs-tab-active {
+  font-weight: 600;
+}
+
+/* 统计卡片样式 */
+.quality-overview .ant-card,
+.test-data-overview .ant-card {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.quality-overview .ant-card-body,
+.test-data-overview .ant-card-body {
+  padding: 16px;
+}
+
+/* 空状态样式 */
+.test-report-empty .ant-empty-description {
+  color: #8c8c8c;
+  font-size: 14px;
+}
+
+/* 加载状态样式 */
+.test-report-loading .ant-spin-text {
+  color: #8c8c8c;
+  font-size: 14px;
+  margin-top: 16px;
+}

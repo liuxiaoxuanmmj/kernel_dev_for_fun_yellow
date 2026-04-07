@@ -19,6 +19,8 @@ import {
   MinusCircleOutlined,
   StopOutlined,
   ExclamationCircleOutlined,
+  DownloadOutlined,
+  FileSearchOutlined,
 } from '@ant-design/icons'
 import personalTasksService from '../services/personal-tasks.service'
 import './PersonalTaskDetail.css'
@@ -320,68 +322,63 @@ const PersonalTaskDetailPage = () => {
   }
 
   const renderTaskInfo = () => (
-    <Row gutter={[16, 16]} className="task-info-row">
-      <Col span={6}>
-        <Card bordered={false} className="info-block">
-          <div className="info-block-icon">
-            <AppstoreOutlined />
-          </div>
-          <div className="info-block-content">
-            <div className="info-block-label">任务来源：个人</div>
-            <div className="info-block-sub">测试类型：白盒功能</div>
-            <div className="info-block-sub">创建人：{task?.creatorName || '--'}</div>
-          </div>
-        </Card>
-      </Col>
-      <Col span={6}>
-        <Card bordered={false} className="info-block">
-          <div className="info-block-icon">
-            <MobileOutlined />
-          </div>
-          <div className="info-block-content">
-            <div className="info-block-label">设备SN：0123456789ABCDEF</div>
-            <div className="info-block-sub">设备名称：XXX-ALXX</div>
-            <div className="info-block-sub">设备版本：XXXX</div>
-          </div>
-        </Card>
-      </Col>
-      <Col span={6}>
-        <Card bordered={false} className="info-block">
-          <div className="info-block-icon">
-            <FolderOutlined />
-          </div>
-          <div className="info-block-content">
-            <div className="info-block-label">任务名称：{task?.taskName || '--'}</div>
-            <div className="info-block-sub">子模块：--</div>
-            <div className="info-block-sub">测试套：--</div>
-          </div>
-        </Card>
-      </Col>
-      <Col span={6}>
-        <Card bordered={false} className="info-block">
-          <div className="info-block-icon">
-            <CalendarOutlined />
-          </div>
-          <div className="info-block-content">
-            <div className="info-block-label">开始时间：{task?.createdAt || '--'}</div>
-            <div className="info-block-sub">结束时间：--</div>
-            <div className="info-block-sub">测试时长：{formatDuration(task?.currentDuration)}</div>
-          </div>
-          {selectedService && task?.testServices?.[selectedService]?.status === 'FINISHED' && (
-            <div className="info-block-action">
-              <Button 
-                type="primary" 
-                size="small"
-                style={{ backgroundColor: '#1890ff', color: 'white' }}
-                onClick={() => message.success('正在打开测试报告...')}
-              >
-                查看报告
-              </Button>
-            </div>
-          )}
-        </Card>
-      </Col>
-    </Row>
+    <div className="task-info-container">
+      <div className="info-block-item">
+        <div className="info-block-icon">
+          <AppstoreOutlined />
+        </div>
+        <div className="info-block-content">
+          <div className="info-block-label">任务来源：个人</div>
+          <div className="info-block-sub">测试类型：白盒功能</div>
+          <div className="info-block-sub">创建人：{task?.creatorName || '--'}</div>
+        </div>
+      </div>
+      <div className="info-block-divider"></div>
+      <div className="info-block-item">
+        <div className="info-block-icon">
+          <MobileOutlined />
+        </div>
+        <div className="info-block-content">
+          <div className="info-block-label">设备SN：0123456789ABCDEF</div>
+          <div className="info-block-sub">设备名称：XXX-ALXX</div>
+          <div className="info-block-sub">设备版本：XXXX</div>
+        </div>
+      </div>
+      <div className="info-block-divider"></div>
+      <div className="info-block-item">
+        <div className="info-block-icon">
+          <FolderOutlined />
+        </div>
+        <div className="info-block-content">
+          <div className="info-block-label">任务名称：{task?.taskName || '--'}</div>
+          <div className="info-block-sub">子模块：--</div>
+          <div className="info-block-sub">测试套：--</div>
+        </div>
+      </div>
+      <div className="info-block-divider"></div>
+      <div className="info-block-item">
+        <div className="info-block-icon">
+          <CalendarOutlined />
+        </div>
+        <div className="info-block-content">
+          <div className="info-block-label">开始时间：{task?.createdAt || '--'}</div>
+          <div className="info-block-sub">结束时间：--</div>
+          <div className="info-block-sub">测试时长：{formatDuration(task?.currentDuration)}</div>
+        </div>
+      </div>
+      <div className="info-block-divider"></div>
+      <div className="info-block-action">
+        <Button
+          type="primary"
+          icon={<FileSearchOutlined />}
+          onClick={() => {
+            navigate(`/test-report/${taskId}`)
+          }}
+        >
+          查看报告
+        </Button>
+      </div>
+    </div>
   )
 
   const allTestServices = [
@@ -390,7 +387,7 @@ const PersonalTaskDetailPage = () => {
     'hmbenchmark',
     'muslbenchmark',
     '底层白盒长稳',
-    'device_test底层数据一致性压测',
+    'device_test一致性',
     '整机稳定性压测',
     '存储模块压测',
     '内存模块压测',
@@ -408,9 +405,10 @@ const PersonalTaskDetailPage = () => {
 
   const renderTestTaskList = () => (
     <Card title="测试任务列表" bordered={false} className="test-task-list-card">
-      <div className="test-task-list-content">
-        <div className="test-status-sidebar">
-          <div className="task-status-title">任务状态</div>
+      {/* 任务状态示意 */}
+      <div className="task-status-legend">
+        <div className="task-status-legend-title">任务状态</div>
+        <div className="task-status-legend-items">
           {[
             { status: 'NOT_EXECUTED', icon: getStatusIcon('NOT_EXECUTED'), text: '未执行' },
             { status: 'WAITING', icon: getStatusIcon('WAITING'), text: '等待执行' },
@@ -420,46 +418,66 @@ const PersonalTaskDetailPage = () => {
             { status: 'TERMINATED', icon: getStatusIcon('TERMINATED'), text: '执行终止' },
             { status: 'CANCELLED', icon: getStatusIcon('CANCELLED'), text: '取消执行' },
           ].map((item) => (
-            <div key={item.status} className="test-status-sidebar-item">
-              <div className="test-status-sidebar-icon-wrapper">
-                {item.icon}
-              </div>
-              <div className="test-status-sidebar-text">{item.text}</div>
+            <div key={item.status} className="task-status-legend-item">
+              <div className="task-status-legend-icon">{item.icon}</div>
+              <div className="task-status-legend-text">{item.text}</div>
             </div>
           ))}
         </div>
+      </div>
 
-        <div className="test-items-main">
-          <div className="test-items-grid">
-            {allTestServices.map((serviceName) => {
-              const serviceData = task?.testServices?.[serviceName] || { status: 'NOT_EXECUTED' }
-              const statusClass = serviceData.status.toLowerCase().replace(/_/g, '-')
-              const isNotExecuted = serviceData.status === 'NOT_EXECUTED'
-              return (
-                <div
-                  key={serviceName}
-                  className={`test-item ${statusClass} ${selectedService === serviceName ? 'selected' : ''} ${isNotExecuted ? 'disabled' : ''}`}
-                  onClick={() => {
-                    if (isNotExecuted) {
-                      message.warning(`${serviceName}未参与`)
-                    } else {
-                      setSelectedService(serviceName)
-                      const serviceLog = serviceLogs[serviceName]
-                      if (serviceLog && serviceLog.length > 0) {
-                        setLogs(serviceLog)
-                      }
+      <div className="test-flow-container">
+        <div className="test-flow-start">
+          <div className="test-flow-start-content">
+            <span className="test-flow-text">任务开始</span>
+            {task?.status && (
+              <div className="test-flow-status-icon">
+                {getStatusIcon(task.status)}
+              </div>
+            )}
+          </div>
+          <div className="test-flow-line"></div>
+        </div>
+        <div className="test-items-grid">
+          {allTestServices.map((serviceName) => {
+            const serviceData = task?.testServices?.[serviceName] || { status: 'NOT_EXECUTED' }
+            const statusClass = serviceData.status.toLowerCase().replace(/_/g, '-')
+            const isNotExecuted = serviceData.status === 'NOT_EXECUTED'
+            return (
+              <div
+                key={serviceName}
+                className={`test-item ${statusClass} ${selectedService === serviceName ? 'selected' : ''} ${isNotExecuted ? 'disabled' : ''}`}
+                onClick={() => {
+                  if (isNotExecuted) {
+                    message.warning(`${serviceName}未参与`)
+                  } else {
+                    setSelectedService(serviceName)
+                    const serviceLog = serviceLogs[serviceName]
+                    if (serviceLog && serviceLog.length > 0) {
+                      setLogs(serviceLog)
                     }
-                  }}
-                >
-                  <div className="test-item-name">{serviceName}</div>
-                  <div className="test-item-status-icon">
-                    <div className="test-item-icon-wrapper" title={getStatusText(serviceData.status)}>
-                      {getStatusIcon(serviceData.status)}
-                    </div>
+                  }
+                }}
+              >
+                <div className="test-item-name">{serviceName}</div>
+                <div className="test-item-status-icon">
+                  <div className="test-item-icon-wrapper" title={getStatusText(serviceData.status)}>
+                    {getStatusIcon(serviceData.status)}
                   </div>
                 </div>
-              )
-            })}
+              </div>
+            )
+          })}
+        </div>
+        <div className="test-flow-end">
+          <div className="test-flow-line"></div>
+          <div className="test-flow-end-content">
+            <span className="test-flow-text">生成报告</span>
+            {task?.status && (
+              <div className="test-flow-status-icon">
+                {getStatusIcon(task.status)}
+              </div>
+            )}
           </div>
         </div>
       </div>

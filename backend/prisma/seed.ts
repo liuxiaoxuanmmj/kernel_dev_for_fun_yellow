@@ -1968,7 +1968,7 @@ async function main() {
       'hmbenchmark',
       'muslbenchmark',
       '底层白盒长稳',
-      'device_test底层数据一致性压测',
+      'device_test一致性',
       '整机稳定性压测',
       '存储模块压测',
       '内存模块压测',
