@@ -334,9 +334,9 @@ export class AuthService {
   }
 
   // 为OAuth用户设置密码
-  async setPassword(userId: string, password: string): Promise<any> {
+  async setPassword(email: string, password: string): Promise<any> {
     const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+      where: { email: email },
     });
 
     if (!user) {
@@ -346,7 +346,7 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(password, 12);
 
     const updatedUser = await this.prisma.user.update({
-      where: { id: userId },
+      where: { email: email },
       data: {
         password: hashedPassword,
       },
@@ -357,9 +357,9 @@ export class AuthService {
   }
 
   // 检查用户是否已设置密码
-  async hasPassword(userId: string): Promise<boolean> {
+  async hasPassword(email: string): Promise<boolean> {
     const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+      where: { email: email },
       select: { password: true },
     });
 
@@ -368,15 +368,15 @@ export class AuthService {
 
   // 修改密码
   async changePassword(
-    userId: string,
+    email: string,
     oldPassword: string | undefined,
     newPassword: string,
   ): Promise<any> {
-    this.logger.log(`Changing password for user: ${userId}`);
+    this.logger.log(`Changing password for user: ${email}`);
 
     // 获取用户信息
     const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+      where: { email: email },
     });
 
     if (!user) {
@@ -398,7 +398,7 @@ export class AuthService {
     } else {
       // 用户没有密码（OAuth用户首次设置密码），不需要验证原密码
       this.logger.log(
-        `User ${userId} is setting password for the first time (OAuth user)`,
+        `User ${email} is setting password for the first time (OAuth user)`,
       );
     }
 
@@ -412,14 +412,14 @@ export class AuthService {
 
     // 更新密码
     const updatedUser = await this.prisma.user.update({
-      where: { id: userId },
+      where: { email: email },
       data: {
         password: hashedPassword,
       },
     });
 
     this.logger.log(
-      `Password ${user.password ? 'changed' : 'set'} successfully for user: ${userId}`,
+      `Password ${user.password ? 'changed' : 'set'} successfully for user: ${email}`,
     );
 
     const { password, accessToken, refreshToken, ...result } = updatedUser;
@@ -430,12 +430,12 @@ export class AuthService {
   }
 
   // 清理用户的 OAuth token
-  async clearOAuthTokens(userId: string): Promise<void> {
-    this.logger.log(`Clearing OAuth tokens for user: ${userId}`);
+  async clearOAuthTokens(email: string): Promise<void> {
+    this.logger.log(`Clearing OAuth tokens for user: ${email}`);
 
     // 获取用户当前的 OAuth token
     const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+      where: { email: email },
       select: {
         accessToken: true,
         refreshToken: true,
@@ -443,7 +443,7 @@ export class AuthService {
     });
 
     if (!user) {
-      this.logger.warn(`User not found: ${userId}`);
+      this.logger.warn(`User not found: ${email}`);
       return;
     }
 
@@ -487,7 +487,7 @@ export class AuthService {
 
     // 清理数据库中的 token
     await this.prisma.user.update({
-      where: { id: userId },
+      where: { email: email },
       data: {
         accessToken: null,
         refreshToken: null,
@@ -495,6 +495,6 @@ export class AuthService {
       },
     });
 
-    this.logger.log(`OAuth tokens cleared for user: ${userId}`);
+    this.logger.log(`OAuth tokens cleared for user: ${email}`);
   }
 }

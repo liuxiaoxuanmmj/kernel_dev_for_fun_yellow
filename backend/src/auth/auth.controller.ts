@@ -94,7 +94,7 @@ export class AuthController {
     @Body() body: { oldPassword?: string; newPassword: string },
   ) {
     return this.authService.changePassword(
-      req.user.userId,
+      req.user.email,
       body.oldPassword,
       body.newPassword,
     );
@@ -113,7 +113,7 @@ export class AuthController {
   @Post('oauth/revoke')
   async oauthRevoke(@Request() req) {
     // 1. 调用 revoke 接口使 token 失效并清理数据库
-    await this.authService.clearOAuthTokens(req.user.userId);
+    await this.authService.clearOAuthTokens(req.user.email);
 
     // 2. 构建完整的 logout URL
     const logoutBaseUrl = this.configService.get<string>('OAUTH_LOGOUT');

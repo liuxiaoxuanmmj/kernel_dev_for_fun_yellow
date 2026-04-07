@@ -80,6 +80,13 @@ export const usersService = {
     return response.data
   },
 
+  async resetPassword(email: string) {
+    const response = await api.put<{ success: boolean; message: string; user: any }>(
+      `/users/${email}/reset-password`
+    )
+    return response.data
+  },
+
   /**
    * 获取用户简要信息（用于编辑回填）
    * 传入邮箱，返回用户基本信息及其在各组中的角色

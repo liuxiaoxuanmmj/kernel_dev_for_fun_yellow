@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import * as bcrypt from 'bcryptjs';
 
@@ -654,6 +654,40 @@ export class UsersService {
     return {
       success: true,
       updatedCount: result.count,
+    };
+  }
+
+  /**
+   * 重置用户密码（将密码设置为空）
+   * @param email 用户邮箱(主键)
+   * @returns 更新结果
+   */
+  async resetPassword(email: string) {
+    // 检查用户是否存在
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (!user) {
+      throw new BadRequestException('用户不存在');
+    }
+
+    // 将密码设置为 null
+    const updatedUser = await this.prisma.user.update({
+      where: { email },
+      data: {
+        password: null,
+      },
+    });
+
+    return {
+      success: true,
+      message: `用户 ${updatedUser.username} 的密码已成功重置`,
+      user: {
+        email: updatedUser.email,
+        username: updatedUser.username,
+        id: updatedUser.id,
+      },
     };
   }
 }

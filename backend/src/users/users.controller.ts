@@ -24,7 +24,13 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
-  create(@Body() createUserDto: any) {
+  @UseGuards(JwtAuthGuard)
+  create(@Body() createUserDto: any, @Request() req: any) {
+    // 权限检查：只有系统管理员可以创建用户
+    const currentUser = req.user;
+    if (currentUser.role !== 'ADMINISTRATOR') {
+      throw new ForbiddenException('只有系统管理员可以创建用户');
+    }
     return this.usersService.create(createUserDto);
   }
 
@@ -62,16 +68,29 @@ export class UsersController {
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateUserDto: any) {
+  @UseGuards(JwtAuthGuard)
+  update(@Param('id') id: string, @Body() updateUserDto: any, @Request() req: any) {
+    // 权限检查：只有系统管理员可以更新用户
+    const currentUser = req.user;
+    if (currentUser.role !== 'ADMINISTRATOR') {
+      throw new ForbiddenException('只有系统管理员可以更新用户信息');
+    }
     return this.usersService.update(id, updateUserDto);
   }
 
   @Post(':id/roles/:roleId')
-  assignRole(@Param('id') id: string, @Param('roleId') roleId: string) {
+  @UseGuards(JwtAuthGuard)
+  assignRole(@Param('id') id: string, @Param('roleId') roleId: string, @Request() req: any) {
+    // 权限检查：只有系统管理员可以分配角色
+    const currentUser = req.user;
+    if (currentUser.role !== 'ADMINISTRATOR') {
+      throw new ForbiddenException('只有系统管理员可以分配用户角色');
+    }
     return this.usersService.assignRole(id, roleId);
   }
 
   @Post('batch-import')
+  @UseGuards(JwtAuthGuard)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: {
@@ -80,7 +99,13 @@ export class UsersController {
       // 不限制文件类型，允许任意文件上传
     }),
   )
-  async batchImport(@UploadedFile() file: Express.Multer.File) {
+  async batchImport(@UploadedFile() file: Express.Multer.File, @Request() req: any) {
+    // 权限检查：只有系统管理员可以批量导入
+    const currentUser = req.user;
+    if (currentUser.role !== 'ADMINISTRATOR') {
+      throw new ForbiddenException('只有系统管理员可以批量导入用户');
+    }
+    
     if (!file) {
       throw new BadRequestException('请选择要上传的文件');
     }
@@ -88,7 +113,13 @@ export class UsersController {
   }
 
   @Get('export')
-  async export() {
+  @UseGuards(JwtAuthGuard)
+  async export(@Request() req: any) {
+    // 权限检查：只有系统管理员可以导出用户
+    const currentUser = req.user;
+    if (currentUser.role !== 'ADMINISTRATOR') {
+      throw new ForbiddenException('只有系统管理员可以导出用户数据');
+    }
     return this.usersService.export();
   }
 
@@ -112,6 +143,21 @@ export class UsersController {
     }
     
     return this.usersService.batchUpdateRole(body.userEmails, body.role);
+  }
+
+  @Put(':email/reset-password')
+  @UseGuards(JwtAuthGuard)
+  async resetPassword(
+    @Param('email') email: string,
+    @Request() req: any
+  ) {
+    // 权限检查：只有系统管理员可以重置密码
+    const currentUser = req.user;
+    if (currentUser.role !== 'ADMINISTRATOR') {
+      throw new ForbiddenException('只有系统管理员可以重置用户密码');
+    }
+    
+    return this.usersService.resetPassword(email);
   }
 
   @Delete(':id/roles/:roleId')

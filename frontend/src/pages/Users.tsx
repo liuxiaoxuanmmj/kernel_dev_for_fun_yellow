@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react'
 import { Button, Modal, message, Space, Tag, Popconfirm, Upload, Alert, App, Form, Select, Input } from 'antd'
-import { PlusOutlined, EditOutlined, TeamOutlined, UploadOutlined, DownloadOutlined, FilterOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, TeamOutlined, UploadOutlined, DownloadOutlined, FilterOutlined, KeyOutlined } from '@ant-design/icons'
 import { ProTable, ModalForm, ProFormText, ProFormSelect } from '@ant-design/pro-components'
 import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { usersService } from '../services/users.service'
@@ -48,6 +48,31 @@ function UsersPage() {
   const handleBatchRoleChange = () => {
     batchRoleForm.resetFields()
     setBatchRoleModalVisible(true)
+  }
+
+  const handleResetPassword = async (user: User) => {
+    // 权限检查：只有系统管理员可以重置密码
+    if (!canEdit()) {
+      message.error('只有系统管理员可以重置用户密码')
+      return
+    }
+    
+    Modal.confirm({
+      title: '确认重置密码',
+      content: `确定要重置用户 "${user.username}" 的密码吗？重置后用户将无法使用原密码登录。`,
+      okText: '确认重置',
+      cancelText: '取消',
+      onOk: async () => {
+        try {
+          const result = await usersService.resetPassword(user.email)
+          message.success(result.message)
+          actionRef.current?.reload()
+        } catch (error: any) {
+          const errorMessage = error?.response?.data?.message || '重置密码失败'
+          message.error(errorMessage)
+        }
+      },
+    })
   }
 
   const handleBatchRoleSubmit = async (values: any) => {
@@ -296,6 +321,14 @@ function UsersPage() {
               icon={<EditOutlined />}
               onClick={() => handleEdit(record)}
               title="编辑"
+            />
+          )}
+          {canEdit() && (
+            <Button
+              type="link"
+              icon={<KeyOutlined />}
+              onClick={() => handleResetPassword(record)}
+              title="重置密码"
             />
           )}
         </Space>
