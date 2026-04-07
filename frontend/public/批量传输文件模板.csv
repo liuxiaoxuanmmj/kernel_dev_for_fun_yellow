@@ -1,4 +1,4 @@
 username,email,id,plid,xmid,group
-john,test03@xxx.com,j000111,b000001,a000002,xxxTeam
-陈真,test01@xxx.com,a000002,x000001,a000002,xxxTeam
-ben,test02@xxx.com,b000001,y000001,a000002,xxxTeam
+john,test03@xxx.com,000111,000001,000002,xxxTeam
+陈真,test01@xxx.com,000002,000001,000002,xxxTeam
+ben,test02@xxx.com,000001,000001,000002,xxxTeam

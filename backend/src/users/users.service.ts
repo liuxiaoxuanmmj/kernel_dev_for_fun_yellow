@@ -224,9 +224,14 @@ export class UsersService {
 
   async batchImport(file: Express.Multer.File) {
     const xlsx = require('xlsx');
-    const workbook = xlsx.read(file.buffer, { type: 'buffer', codepage: 65001, raw: false });
+    const workbook = xlsx.read(file.buffer, { type: 'buffer', codepage: 65001, cellText: true, cellDates: false });
     const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-    const jsonData = xlsx.utils.sheet_to_json(worksheet);
+
+    // 手动解析JSON,保持字符串格式
+    const jsonData = xlsx.utils.sheet_to_json(worksheet, {
+      raw: true,  // 使用格式化的字符串值
+      defval: ''   // 默认值为空字符串
+    });
     
     const requiredFields = ['email', 'username', 'id'];
     const missingFields = requiredFields.filter(field => 
@@ -240,11 +245,18 @@ export class UsersService {
     const processedData = jsonData.map((row: any) => {
       const processedRow: any = {};
       const userFields = ['email', 'username', 'id', 'plid', 'xmid', 'group'];
-      
+
       userFields.forEach(field => {
         if (row.hasOwnProperty(field)) {
-          // 清理字符串中的无效UTF-8字符(如空字节、控制字符等)
+          // 获取值并转换为字符串
           let value = row[field];
+
+          // 如果是数字类型,转换为字符串
+          if (typeof value === 'number') {
+            value = String(value);
+          }
+
+          // 清理字符串中的无效UTF-8字符(如空字节、控制字符等)
           if (typeof value === 'string') {
             // 移除空字节和其他无效的UTF-8控制字符
             value = value.replace(/\x00/g, '')  // 移除空字节
@@ -256,7 +268,7 @@ export class UsersService {
           processedRow[field] = '';
         }
       });
-      
+
       return processedRow;
     });
     
