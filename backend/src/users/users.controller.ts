@@ -4,15 +4,20 @@ import {
   Post,
   Body,
   Patch,
+  Put,
   Param,
   Delete,
+  UseGuards,
   UseInterceptors,
   UploadedFile,
   BadRequestException,
+  ForbiddenException,
   Query,
+  Request,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UsersService } from './users.service.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 
 @Controller('users')
 export class UsersController {
@@ -85,6 +90,28 @@ export class UsersController {
   @Get('export')
   async export() {
     return this.usersService.export();
+  }
+
+  @Put('batch-update-role')
+  @UseGuards(JwtAuthGuard)
+  async batchUpdateRole(
+    @Body() body: { userEmails: string[]; role: string },
+    @Request() req: any
+  ) {
+    // 权限检查：只有系统管理员可以执行批量修改
+    const currentUser = req.user;
+    if (currentUser.role !== 'ADMINISTRATOR') {
+      throw new ForbiddenException('只有系统管理员可以执行批量修改角色操作');
+    }
+    
+    if (!body.userEmails || !Array.isArray(body.userEmails) || body.userEmails.length === 0) {
+      throw new BadRequestException('请提供要修改的用户邮箱列表');
+    }
+    if (!body.role) {
+      throw new BadRequestException('请提供新的角色');
+    }
+    
+    return this.usersService.batchUpdateRole(body.userEmails, body.role);
   }
 
   @Delete(':id/roles/:roleId')

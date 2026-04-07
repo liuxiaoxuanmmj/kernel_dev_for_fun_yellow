@@ -1,585 +1,87 @@
-/**
- * ============================================================================
- * 文件名称: Users.tsx
- * 文件描述: 用户管理页面组件
- * 
- * 功能概述:
- * - 用户列表展示与数据管理
- * - 用户信息的增删改查操作
- * - 用户数据的筛选、搜索与分页
- * - 批量操作功能（批量导入、批量修改角色、批量导出）
- * - 深色/浅色主题切换支持
- * - 骨架屏加载状态与空状态展示
- * 
- * 主要组件:
- * - 用户表格 (Table): 展示用户列表数据
- * - 新增/编辑用户弹窗 (Modal): 用户信息的创建与修改
- * - 批量修改角色弹窗: 批量更新选中用户的角色
- * - 批量导入弹窗: 通过文件批量导入用户数据
- * 
- * 依赖服务:
- * - usersService: 用户数据服务，提供API调用
- * 
- * @author Kernel Quality Service Platform
- * @version 1.0.0
- * ============================================================================
- */
-
-/* ============================================================================
- * 导入依赖模块
- * ============================================================================
- * React 相关:
- * - useState: 状态管理 Hook
- * - useEffect: 副作用处理 Hook
- * - useRef: 引用管理 Hook
- * 
- * Ant Design 组件:
- * - Table: 数据表格组件
- * - Button: 按钮组件
- * - Modal: 弹窗组件
- * - Form: 表单组件
- * - Input: 输入框组件
- * - Select: 选择器组件
- * - message: 全局消息提示
- * - Space: 间距布局组件
- * - Tag: 标签组件
- * - Tooltip: 工具提示组件
- * 
- * Ant Design 图标:
- * - PlusOutlined: 加号图标，用于新增操作
- * - EditOutlined: 编辑图标，用于编辑操作
-
- * - TeamOutlined: 团队图标，用于批量操作提示
- * - DownloadOutlined: 下载图标，用于导出功能
- * - UploadOutlined: 上传图标，用于导入功能
- * - QuestionCircleOutlined: 问号图标，用于帮助提示
- * ============================================================================
- */
-import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Tooltip } from 'antd'
-import { PlusOutlined, EditOutlined, TeamOutlined, DownloadOutlined, UploadOutlined, QuestionCircleOutlined, FilterOutlined } from '@ant-design/icons'
-
-/* ============================================================================
- * 服务与工具导入
- * ============================================================================
- * - usersService: 用户数据服务，封装了用户相关的API请求
- * - User: 用户数据类型定义
- * - ROLE_OPTIONS: 角色选项配置数组
- * - getRoleLabel: 根据角色值获取显示标签
- * - getRoleColor: 根据角色值获取标签颜色
- * - useAuth: 认证上下文钩子，用于获取当前登录用户信息
- * ============================================================================
- */
+import { useState, useRef } from 'react'
+import { Button, Modal, message, Space, Tag, Popconfirm, Upload, Alert, App, Form, Select, Input } from 'antd'
+import { PlusOutlined, EditOutlined, TeamOutlined, UploadOutlined, DownloadOutlined, FilterOutlined } from '@ant-design/icons'
+import { ProTable, ModalForm, ProFormText, ProFormSelect } from '@ant-design/pro-components'
+import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { usersService } from '../services/users.service'
-import type { User } from '../types'
+import type { User, Role } from '../types'
 import { ROLE_OPTIONS, getRoleLabel, getRoleColor } from '../utils/roleMapping'
 import { useAuth } from '../contexts/AuthContext'
 
-/* ============================================================================
- * 样式文件导入
- * ============================================================================
- * 导入用户管理页面的专属样式文件
- * 包含页面布局、主题样式、动画效果等
- * ============================================================================
- */
-import './Users.css'
-
-/**
- * ============================================================================
- * UsersPage 组件
- * ============================================================================
- * 用户管理页面的主组件，负责用户数据的展示、管理和操作
- * 
- * @returns {JSX.Element} 用户管理页面的 JSX 元素
- * ============================================================================
- */
 function UsersPage() {
-  /* ============================================================================
-   * 认证状态
-   * ============================================================================
-   * 获取当前登录用户信息，用于权限控制
-   * ============================================================================
-   */
   const { user: currentUser } = useAuth()
-
-  /* ============================================================================
-   * 状态定义区域
-   * ============================================================================
-   * 以下定义了组件内部使用的所有状态变量
-   * ============================================================================
-   */
-
-  /**
-   * users - 用户列表数据
-   * @description 存储从后端获取的当前页用户数据
-   * @type {User[]}
-   */
-  const [users, setUsers] = useState<User[]>([])
-  
-  /**
-   * total - 用户总数
-   * @description 用于分页显示总条数
-   * @type {number}
-   */
-  const [total, setTotal] = useState(0)
-  
-  /**
-   * currentPage - 当前页码
-   * @description 后端分页当前页码
-   * @type {number}
-   */
-  const [currentPage, setCurrentPage] = useState(1)
-  
-  /**
-   * pageSize - 每页条数
-   * @description 每页显示的用户数量
-   * @type {number}
-   */
-  const [pageSize, setPageSize] = useState(10)
-
-  /**
-   * loading - 加载状态
-   * @description 标识数据是否正在加载中，用于显示加载状态
-   * @type {boolean}
-   */
-  const [loading, setLoading] = useState(false)
-
-  /**
-   * modalVisible - 新增/编辑弹窗可见性
-   * @description 控制新增/编辑用户弹窗的显示与隐藏
-   * @type {boolean}
-   */
-  const [modalVisible, setModalVisible] = useState(false)
-
-  /**
-   * editingUser - 当前编辑的用户
-   * @description 存储当前正在编辑的用户信息，null 表示新增模式
-   * @type {User | null}
-   */
-  const [editingUser, setEditingUser] = useState<User | null>(null)
-
-  /**
-   * form - Ant Design 表单实例
-   * @description 用于管理新增/编辑用户表单的数据和验证
-   */
+  const { modal } = App.useApp()
+  const actionRef = useRef<ActionType>(null)
   const [form] = Form.useForm()
-
-  /**
-   * filters - 筛选条件
-   * @description 存储表格列的筛选条件（后端过滤）
-   * @property {string} id - 工号筛选条件
-   * @property {string} username - 用户名筛选条件
-   * @property {string[]} roles - 角色筛选条件数组
-   */
-  const [filters, setFilters] = useState({
-    id: '',
-    username: '',
-    roles: [] as string[],
-  })
-
-  /**
-   * darkMode - 深色模式状态
-   * @description 控制页面是否使用深色主题
-   * @type {boolean}
-   */
-  const [darkMode, setDarkMode] = useState(false)
-
-  /**
-   * darkModeRef - 深色模式引用
-   * @description 用于在事件监听器中获取最新的深色模式状态
-   * 避免闭包问题导致的状态不同步
-   * @type {React.MutableRefObject<boolean>}
-   */
-  const darkModeRef = useRef(false)
-
-  /**
-   * selectedRowKeys - 选中的行键值数组
-   * @description 存储表格中选中的行的 key 值，用于批量操作
-   * @type {React.Key[]}
-   */
-  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
-
-  /**
-   * batchRoleModalVisible - 批量修改角色弹窗可见性
-   * @description 控制批量修改角色弹窗的显示与隐藏
-   * @type {boolean}
-   */
+  const [editingUser, setEditingUser] = useState<User | null>(null)
+  const [modalVisible, setModalVisible] = useState(false)
   const [batchRoleModalVisible, setBatchRoleModalVisible] = useState(false)
-
-  /**
-   * batchRoleForm - 批量修改角色表单实例
-   * @description 用于管理批量修改角色表单的数据
-   */
   const [batchRoleForm] = Form.useForm()
-
-  /**
-   * batchImportFile - 批量导入文件
-   * @description 存储用户选择的待导入文件
-   * @type {File | null}
-   */
-  const [batchImportFile, setBatchImportFile] = useState<File | null>(null)
-
-  /**
-   * batchImportLoading - 批量导入加载状态
-   * @description 标识批量导入操作是否正在进行
-   * @type {boolean}
-   */
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [batchImportLoading, setBatchImportLoading] = useState(false)
+  const [importResult, setImportResult] = useState<any>(null)
+  const [importModalVisible, setImportModalVisible] = useState(false)
+  const [idFilter, setIdFilter] = useState<string>('')
+  const [usernameFilter, setUsernameFilter] = useState<string>('')
+  const [roleFilter, setRoleFilter] = useState<string[]>([])
 
-  /**
-   * fileInputRef - 文件输入框引用
-   * @description 用于操作原生文件输入框，如清空选择
-   * @type {React.RefObject<HTMLInputElement>}
-   */
-  const fileInputRef = useRef<HTMLInputElement>(null)
-
-  /**
-   * isFirstRender - 首次渲染标记
-   * @description 用于避免首次渲染时的重复请求
-   * @type {React.MutableRefObject<boolean>}
-   */
-  const isFirstRender = useRef(true)
-  
-  /**
-   * isFetching - 是否正在请求中
-   * @description 用于防止并发请求
-   * @type {React.MutableRefObject<boolean>}
-   */
-  const isFetching = useRef(false)
-  
-  /**
-   * lastRequestParams - 上次请求的参数
-   * @description 用于防止相同参数的重复请求
-   * @type {React.MutableRefObject<string>}
-   */
-  const lastRequestParams = useRef('')
-
-  /* ============================================================================
-   * 副作用处理区域 (useEffect)
-   * ============================================================================
-   * 以下定义了组件的副作用处理逻辑
-   * ============================================================================
-   */
-
-  /**
-   * useEffect - 组件挂载时获取用户列表
-   * @description 组件首次渲染时调用 fetchUsers 获取用户数据
-   * @dependency [] - 空依赖数组，仅在组件挂载时执行一次
-   */
-  useEffect(() => {
-    fetchUsers(1, pageSize)
-    isFirstRender.current = false
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  
-  /**
-   * useEffect - 分页变化时获取数据
-   * @description 当 currentPage 或 pageSize 变化时，重新获取数据
-   */
-  useEffect(() => {
-    if (isFirstRender.current) {
-      return
-    }
-    fetchUsers(currentPage, pageSize)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, pageSize])
-
-  /**
-   * useEffect - 深色模式初始化与监听
-   * @description 
-   * 1. 从 localStorage 读取保存的主题设置
-   * 2. 监听 storage 事件，实现跨标签页主题同步
-   * 
-   * @dependency [] - 空依赖数组，仅在组件挂载时执行一次
-   * 
-   * @returns {void} 清理函数，移除事件监听器
-   */
-  useEffect(() => {
-    // 从 localStorage 读取保存的主题模式
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
-    }
-
-    /**
-     * handleStorageChange - 处理 storage 事件
-     * @description 当其他标签页修改主题设置时，同步更新当前页面的主题
-     */
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        // 仅当主题发生变化时更新状态
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
-      }
-    }
-
-    // 添加 storage 事件监听器
-    window.addEventListener('storage', handleStorageChange)
-    
-    // 组件卸载时移除监听器，防止内存泄漏
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-    }
-  }, [])
-
-
-
-  /* ============================================================================
-   * 事件处理函数区域
-   * ============================================================================
-   * 以下定义了组件中使用的各种事件处理函数
-   * ============================================================================
-   */
-
-  /**
-   * fetchUsers - 获取用户列表（后端分页）
-   * @description 从后端 API 获取分页用户数据，包含请求去重机制
-   * @async
-   * @param {number} page - 页码
-   * @param {number} size - 每页条数
-   * @param {typeof filters} customFilters - 自定义筛选条件
-   * @returns {Promise<void>}
-   * 
-   * @throws {Error} 获取失败时显示错误提示
-   */
-  const fetchUsers = async (page = currentPage, size = pageSize, customFilters?: typeof filters) => {
-    const activeFilters = customFilters || filters
-    
-    // 生成请求参数签名，用于判断是否是重复请求
-    const requestSignature = JSON.stringify({
-      page,
-      size,
-      id: activeFilters.id,
-      username: activeFilters.username,
-      roles: activeFilters.roles,
-    })
-    
-    // 如果参数与上次相同且正在请求中，则跳过
-    if (isFetching.current && requestSignature === lastRequestParams.current) {
-      return
-    }
-    
-    // 记录当前请求参数
-    lastRequestParams.current = requestSignature
-    isFetching.current = true
-    
-    try {
-      setLoading(true)
-      const result = await usersService.getAll({
-        id: activeFilters.id || undefined,
-        username: activeFilters.username || undefined,
-        roles: activeFilters.roles.length > 0 ? activeFilters.roles : undefined,
-        page,
-        pageSize: size,
-      })
-      setUsers(result.data)
-      setTotal(result.total)
-      setCurrentPage(result.page)
-    } catch (error) {
-      message.error('获取用户列表失败')
-    } finally {
-      setLoading(false)
-      isFetching.current = false
-    }
-  }
-  
-  /**
-   * handlePaginationChange - 处理分页变化
-   * @description 处理页码和每页条数变化，当每页条数改变时重置到第1页
-   * @param {number} page - 新页码
-   * @param {number} size - 新每页条数
-   */
-  const handlePaginationChange = (page: number, size: number) => {
-    // 如果每页条数改变，重置到第1页
-    if (size !== pageSize) {
-      setPageSize(size)
-      setCurrentPage(1)
-    } else {
-      setCurrentPage(page)
-    }
+  const canCreate = () => {
+    return currentUser?.role === 'ADMINISTRATOR'
   }
 
-  /**
-   * handleAdd - 处理新增用户按钮点击
-   * @description 打开新增用户弹窗，重置表单状态
-   */
+  const canEdit = () => {
+    return currentUser?.role === 'ADMINISTRATOR'
+  }
+
   const handleAdd = () => {
-    setEditingUser(null)  // 设置为 null 表示新增模式
-    form.resetFields()    // 清空表单
-    setModalVisible(true) // 显示弹窗
+    setEditingUser(null)
+    form.resetFields()
+    setModalVisible(true)
   }
 
-  /**
-   * handleEdit - 处理编辑用户按钮点击
-   * @description 打开编辑用户弹窗，填充当前用户数据
-   * @param {User} user - 要编辑的用户对象
-   */
   const handleEdit = (user: User) => {
-    setEditingUser(user)          // 设置当前编辑的用户
-    form.setFieldsValue(user)     // 将用户数据填充到表单
-    setModalVisible(true)         // 显示弹窗
+    setEditingUser(user)
+    form.setFieldsValue(user)
+    setModalVisible(true)
   }
 
-  /**
-   * handleSubmit - 处理表单提交
-   * @description 根据是否为编辑模式，执行创建或更新用户操作
-   * @async
-   * @param {any} values - 表单提交的值
-   * @returns {Promise<void>}
-   * 
-   * @throws {Error} 操作失败时显示错误提示
-   */
-  const handleSubmit = async (values: any) => {
-    try {
-      if (editingUser) {
-        // 编辑模式：只提交有值的字段
-        const updateData: any = {}
-        if (values.username) updateData.username = values.username
-        if (values.email) updateData.email = values.email
-        // 密码字段：只有非空时才更新
-        if (values.password && values.password.trim() !== '') updateData.password = values.password
-        if (values.role) updateData.role = values.role
-        
-        await usersService.update(editingUser.id, updateData)
-        message.success('更新成功')
-      } else {
-        // 新增模式：直接创建用户
-        await usersService.create(values)
-        message.success('创建成功')
-      }
-      setModalVisible(false)  // 关闭弹窗
-      fetchUsers(currentPage, pageSize)  // 刷新用户列表
-    } catch (error: any) {
-      console.error('操作失败:', error)
-      // 提取并显示错误信息
-      const errorMessage = error?.response?.data?.message || error?.message || '操作失败，请稍后重试'
-      message.error(errorMessage)
-    }
-  }
-
-  /**
-   * handleBatchRoleChange - 处理批量修改角色按钮点击
-   * @description 打开批量修改角色弹窗
-   */
   const handleBatchRoleChange = () => {
-    batchRoleForm.resetFields()      // 清空表单
-    setBatchRoleModalVisible(true)   // 显示弹窗
+    batchRoleForm.resetFields()
+    setBatchRoleModalVisible(true)
   }
 
-  /**
-   * handleBatchRoleSubmit - 处理批量修改角色表单提交
-   * @description 批量更新选中用户的角色
-   * @async
-   * @param {any} values - 表单提交的值，包含新角色
-   * @returns {Promise<void>}
-   * 
-   * @throws {Error} 操作失败时显示错误提示
-   */
   const handleBatchRoleSubmit = async (values: any) => {
+    // 权限检查：只有系统管理员可以执行批量修改
+    if (!canEdit()) {
+      message.error('只有系统管理员可以执行批量修改角色操作')
+      return false
+    }
+    
     try {
-      message.success('批量修改角色成功')
-      setBatchRoleModalVisible(false)  // 关闭弹窗
-      fetchUsers(currentPage, pageSize)  // 刷新用户列表
-    } catch (error: any) {
-      console.error('批量修改角色失败:', error)
-      message.error('批量修改角色失败，请稍后重试')
-    }
-  }
-
-  /**
-   * handleBatchImport - 处理批量导入按钮点击
-   * @description 直接触发文件选择对话框
-   */
-  const handleBatchImport = () => {
-    // 直接触发文件选择
-    if (fileInputRef.current) {
-      fileInputRef.current.click()
-    }
-  }
-
-  /**
-   * handleBatchImportFileChange - 处理文件选择变化
-   * @description 更新选中的导入文件
-   * @param {File} file - 用户选择的文件
-   */
-  const handleBatchImportFileChange = (file: File) => {
-    setBatchImportFile(file)
-  }
-
-  /**
-   * handleBatchImportFileSelect - 处理文件选择后自动上传
-   * @description 选择文件后立即触发上传和导入操作
-   * @param {React.ChangeEvent<HTMLInputElement>} e - 文件选择事件
-   * @async
-   * @returns {Promise<void>}
-   */
-  const handleBatchImportFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) {
-      return
-    }
-
-    try {
-      setBatchImportLoading(true)
-      setBatchImportFile(file)
-
-      // 构建 FormData 对象
-      const formData = new FormData()
-      formData.append('file', file)
-
-      // 调用批量导入 API
-      const result = await usersService.batchImport(formData)
-
-      if (result.success) {
-        // 显示详细的导入结果
-        const { importedCount, skippedCount } = result
-        let successMessage = `成功导入 ${importedCount} 条用户数据`
-        if (skippedCount > 0) {
-          successMessage += `，跳过 ${skippedCount} 条重复数据`
-        }
-        message.success(successMessage)
-
-        setBatchImportFile(null)           // 清空文件选择
-        // 清空原生文件输入框
-        if (fileInputRef.current) {
-          fileInputRef.current.value = ''
-        }
-        fetchUsers(currentPage, pageSize)  // 刷新用户列表
-      } else {
-        message.error('导入失败，请稍后重试')
+      if (selectedRowKeys.length === 0) {
+        message.warning('请先选择要修改的用户')
+        return false
       }
+      
+      // 调用批量修改角色 API
+      const result = await usersService.batchUpdateRole(
+        selectedRowKeys as string[],
+        values.role
+      )
+      
+      message.success(`成功修改 ${result.updatedCount} 个用户的角色`)
+      setBatchRoleModalVisible(false)
+      setSelectedRowKeys([]) // 清空选择
+      actionRef.current?.reload()
+      return true
     } catch (error: any) {
-      console.error('批量导入失败:', error)
-
-      // 提取错误信息
-      const errorMessage =
-        error?.response?.data?.message ||  // 后端返回的错误信息
-        error?.response?.data?.error ||    // 备选字段
-        error?.message ||                   // Axios错误信息
-        '导入失败，请稍后重试'              // 默认错误信息
-
-      // 显示错误弹窗
-      Modal.error({
-        title: '批量导入失败',
-        content: errorMessage,
-      })
-    } finally {
-      setBatchImportLoading(false)
+      const errorMessage = error?.response?.data?.message || '批量修改角色失败'
+      message.error(errorMessage)
+      return false
     }
   }
 
-  /**
-   * handleDownloadTemplate - 处理下载模板按钮点击
-   * @description 下载批量导入的模板文件
-   */
   const handleDownloadTemplate = () => {
-    // 创建隐藏的下载链接
     const link = document.createElement('a')
     link.href = '/批量传输文件模板.csv'
     link.download = '批量传输文件模板.csv'
@@ -588,29 +90,38 @@ function UsersPage() {
     document.body.removeChild(link)
   }
 
-  /* ============================================================================
-   * 表格配置区域
-   * ============================================================================
-   * 以下定义了表格的列配置和行选择配置
-   * ============================================================================
-   */
+  const handleImport = async (file: File) => {
+    setBatchImportLoading(true)
+    setImportResult(null)
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const result = await usersService.batchImport(formData)
+      setImportResult(result)
+      if (result.success) {
+        message.success(`成功导入 ${result.importedCount} 条数据`)
+        actionRef.current?.reload()
+      }
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.message || '导入失败'
+      message.error(errorMessage)
+    } finally {
+      setBatchImportLoading(false)
+    }
+  }
 
-  /**
-   * columns - 表格列配置
-   * @description 定义用户表格的列结构，包含工号、用户名、邮箱、角色、操作列
-   * 每列支持后端筛选、排序等功能（参考 MR 页面实现）
-   */
-  const columns = [
-    /**
-     * 工号列
-     * @description 显示用户工号，支持后端模糊搜索筛选
-     */
+  const handleImportClick = () => {
+    setImportResult(null)
+    setImportModalVisible(true)
+  }
+
+  const columns: ProColumns<User>[] = [
     {
       title: '工号',
       dataIndex: 'id',
       key: 'id',
-      width: 150,
-      filteredValue: filters.id ? [filters.id] : null,
+      ellipsis: true,
+      filteredValue: idFilter ? [idFilter] : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
           <Input
@@ -619,10 +130,8 @@ function UsersPage() {
             onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
             onPressEnter={() => {
               confirm()
-              const newFilters = { ...filters, id: selectedKeys[0] || '' }
-              setFilters(newFilters)
-              setCurrentPage(1)
-              fetchUsers(1, pageSize, newFilters)
+              setIdFilter(selectedKeys[0] || '')
+              actionRef.current?.reload()
             }}
             style={{ marginBottom: 8, display: 'block' }}
           />
@@ -631,10 +140,8 @@ function UsersPage() {
               onClick={() => {
                 clearFilters()
                 confirm()
-                const newFilters = { ...filters, id: '' }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchUsers(1, pageSize, newFilters)
+                setIdFilter('')
+                actionRef.current?.reload()
               }}
               size="small"
               style={{ width: 90 }}
@@ -645,10 +152,8 @@ function UsersPage() {
               type="primary"
               onClick={() => {
                 confirm()
-                const newFilters = { ...filters, id: selectedKeys[0] || '' }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchUsers(1, pageSize, newFilters)
+                setIdFilter(selectedKeys[0] || '')
+                actionRef.current?.reload()
               }}
               size="small"
               style={{ width: 90 }}
@@ -659,19 +164,15 @@ function UsersPage() {
         </div>
       ),
       filterIcon: () => (
-        <FilterOutlined style={{ color: filters.id ? '#2563eb' : undefined }} />
+        <FilterOutlined style={{ color: idFilter ? '#2563eb' : undefined }} />
       ),
     },
-    /**
-     * 用户名列
-     * @description 显示用户名，支持后端模糊搜索筛选
-     */
     {
       title: '用户名',
       dataIndex: 'username',
       key: 'username',
-      width: 150,
-      filteredValue: filters.username ? [filters.username] : null,
+      ellipsis: true,
+      filteredValue: usernameFilter ? [usernameFilter] : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
           <Input
@@ -680,10 +181,8 @@ function UsersPage() {
             onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
             onPressEnter={() => {
               confirm()
-              const newFilters = { ...filters, username: selectedKeys[0] || '' }
-              setFilters(newFilters)
-              setCurrentPage(1)
-              fetchUsers(1, pageSize, newFilters)
+              setUsernameFilter(selectedKeys[0] || '')
+              actionRef.current?.reload()
             }}
             style={{ marginBottom: 8, display: 'block' }}
           />
@@ -692,10 +191,8 @@ function UsersPage() {
               onClick={() => {
                 clearFilters()
                 confirm()
-                const newFilters = { ...filters, username: '' }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchUsers(1, pageSize, newFilters)
+                setUsernameFilter('')
+                actionRef.current?.reload()
               }}
               size="small"
               style={{ width: 90 }}
@@ -706,10 +203,8 @@ function UsersPage() {
               type="primary"
               onClick={() => {
                 confirm()
-                const newFilters = { ...filters, username: selectedKeys[0] || '' }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchUsers(1, pageSize, newFilters)
+                setUsernameFilter(selectedKeys[0] || '')
+                actionRef.current?.reload()
               }}
               size="small"
               style={{ width: 90 }}
@@ -720,29 +215,21 @@ function UsersPage() {
         </div>
       ),
       filterIcon: () => (
-        <FilterOutlined style={{ color: filters.username ? '#2563eb' : undefined }} />
+        <FilterOutlined style={{ color: usernameFilter ? '#2563eb' : undefined }} />
       ),
     },
-    /**
-     * 邮箱列
-     * @description 显示用户邮箱，不支持筛选
-     */
     {
       title: '邮箱',
       dataIndex: 'email',
       key: 'email',
-      width: 200,
+      ellipsis: true,
     },
-    /**
-     * 角色列
-     * @description 显示用户角色，支持下拉多选筛选（后端过滤），使用 Tag 组件展示
-     */
     {
       title: '角色',
       dataIndex: 'role',
       key: 'role',
-      width: 120,
-      filteredValue: filters.roles.length > 0 ? filters.roles : null,
+      ellipsis: true,
+      filteredValue: roleFilter.length > 0 ? roleFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
           <Select
@@ -764,10 +251,8 @@ function UsersPage() {
               onClick={() => {
                 clearFilters()
                 confirm()
-                const newFilters = { ...filters, roles: [] }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchUsers(1, pageSize, newFilters)
+                setRoleFilter([])
+                actionRef.current?.reload()
               }}
               size="small"
               style={{ width: 90 }}
@@ -778,10 +263,8 @@ function UsersPage() {
               type="primary"
               onClick={() => {
                 confirm()
-                const newFilters = { ...filters, roles: selectedKeys || [] }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchUsers(1, pageSize, newFilters)
+                setRoleFilter(selectedKeys || [])
+                actionRef.current?.reload()
               }}
               size="small"
               style={{ width: 90 }}
@@ -792,360 +275,280 @@ function UsersPage() {
         </div>
       ),
       filterIcon: () => (
-        <FilterOutlined style={{ color: filters.roles.length > 0 ? '#2563eb' : undefined }} />
+        <FilterOutlined style={{ color: roleFilter.length > 0 ? '#2563eb' : undefined }} />
       ),
-      render: (role: string) => {
-        return <Tag color={getRoleColor(role as any)}>{getRoleLabel(role as any)}</Tag>
+      render: (text: any, record: User) => {
+        // 重要: ProTable 的 text 参数可能是 React 元素,需要从 record.role 获取原始值
+        const roleValue: string = record.role as string
+        const label: string = getRoleLabel(roleValue as Role)
+        const color: string = getRoleColor(roleValue as Role)
+        return <Tag color={color}>{label}</Tag>
       },
     },
-    /**
-       * 操作列
-       * @description 提供编辑用户的功能按钮
-       */
-      {
-        title: '操作',
-        key: 'action',
-        width: 180,
-        /**
-         * 渲染函数
-         * @description 渲染编辑按钮，只有系统管理员可以编辑
-         */
-        render: (_: any, record: User) => {
-          // 检查当前用户是否为系统管理员
-          const isAdmin = currentUser?.role === 'ADMINISTRATOR'
-          return (
+    {
+      title: '操作',
+      key: 'action',
+      render: (_, record) => (
+        <Space size="small">
+          {canEdit() && (
             <Button
-                type="link"
-                icon={<EditOutlined />}
-                onClick={() => handleEdit(record)}
-                disabled={!isAdmin}
-              >
-                编辑
-              </Button>
-          )
-        },
-      },
+              type="link"
+              icon={<EditOutlined />}
+              onClick={() => handleEdit(record)}
+              title="编辑"
+            />
+          )}
+        </Space>
+      )
+    }
   ]
 
-  /**
-   * rowSelection - 表格行选择配置
-   * @description 配置表格的多选功能，用于批量操作
-   */
-  const rowSelection = {
-    selectedRowKeys,
-    /**
-     * 选择变化回调
-     * @description 当用户选择/取消选择行时更新状态
-     */
-    onChange: (newSelectedRowKeys: React.Key[]) => {
-      setSelectedRowKeys(newSelectedRowKeys)
-    },
-  }
-
-  /* ============================================================================
-   * 辅助渲染函数区域
-   * ============================================================================
-   * 以下定义了用于渲染特定 UI 状态的辅助函数
-   * ============================================================================
-   */
-
-  /**
-   * renderSkeleton - 渲染骨架屏
-   * @description 在数据加载时显示骨架屏动画，提升用户体验
-   * @returns {JSX.Element} 骨架屏 JSX 元素
-   */
-  const renderSkeleton = () => (
-    <div className="skeleton-wrapper">
-      {/* 渲染 5 行骨架屏 */}
-      {[...Array(5)].map((_, index) => (
-        <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
-          {/* 每行 5 个骨架单元格 */}
-          <div className="skeleton-cell" style={{ width: '15%' }} />
-          <div className="skeleton-cell" style={{ width: '15%' }} />
-          <div className="skeleton-cell" style={{ width: '25%' }} />
-          <div className="skeleton-cell" style={{ width: '15%' }} />
-          <div className="skeleton-cell" style={{ width: '20%' }} />
-        </div>
-      ))}
-    </div>
-  )
-
-  /**
-   * renderEmptyState - 渲染空状态
-   * @description 当没有用户数据时显示空状态提示
-   * @returns {JSX.Element} 空状态 JSX 元素
-   */
-  const renderEmptyState = () => (
-    <div className="empty-state">
-      {/* 空状态图标：用户组 SVG */}
-      <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-        <circle cx="9" cy="7" r="4"/>
-        <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-      </svg>
-      {/* 空状态标题 */}
-      <h3 className="empty-state-title">暂无用户数据</h3>
-      {/* 空状态描述 */}
-      <p className="empty-state-description">系统中还没有用户，点击下方按钮创建第一个用户</p>
-      {/* 新增用户按钮 */}
-      <button className="empty-state-btn" onClick={handleAdd}>
-        <PlusOutlined />
-        <span>新增用户</span>
-      </button>
-    </div>
-  )
-
-  /* ============================================================================
-   * 组件渲染区域
-   * ============================================================================
-   * 以下定义了组件的主要 JSX 结构
-   * ============================================================================
-   */
   return (
-    /**
-     * 页面容器
-     * @description 用户管理页面的根容器，根据 darkMode 状态应用不同主题类
-     */
-    <div className={`users-container ${darkMode ? 'dark' : 'light'}`}>
-      {/* ====================================================================
-       * 页面头部区域
-       * @description 包含页面标题和操作按钮
-       * ==================================================================== */}
-      <div className="users-header">
-        {/* 头部左侧：图标和标题 */}
-        <div className="users-header-left">
-          {/* 用户组图标 */}
-          <svg className="users-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-            <circle cx="9" cy="7" r="4"/>
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-          </svg>
-          {/* 页面标题 */}
-          <h1 className="users-title">用户管理</h1>
-        </div>
-        
-        {/* 头部右侧：操作按钮组 */}
-        <div className="users-header-actions">
-          {/* 批量操作区域：仅在有选中行时显示 */}
-          {selectedRowKeys.length > 0 && (
-            <div className="batch-actions">
-              {/* 选中数量提示 */}
-              <div className="selection-info">
-                <TeamOutlined />
-                <span>已选择 {selectedRowKeys.length} 项</span>
-              </div>
-              {/* 批量修改角色按钮 */}
-              <button 
-                className="batch-action-btn" 
-                onClick={handleBatchRoleChange}
-              >
-                <EditOutlined />
-                <span>修改角色</span>
-              </button>
-            </div>
-          )}
-          {/* 下载模板按钮 */}
-          <button
-            className="batch-action-btn"
-            onClick={handleDownloadTemplate}
-            title="下载批量导入模板"
-          >
-            <DownloadOutlined style={{ fontSize: '14px' }} />
-            <span>下载模板</span>
-          </button>
-          {/* 批量导入按钮 */}
-          <button className="batch-action-btn" onClick={handleBatchImport}>
-            <UploadOutlined />
-            <span>批量导入</span>
-          </button>
-          {/* 隐藏的文件输入框 */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            onChange={handleBatchImportFileSelect}
-            style={{ display: 'none' }}
-          />
-          {/* 新增用户按钮（主要操作） */}
-          <button className="add-user-btn" onClick={handleAdd}>
-            <PlusOutlined />
-            <span>新增用户</span>
-          </button>
-        </div>
-      </div>
-      
-      {/* ====================================================================
-       * 表格容器区域
-       * @description 包含用户数据表格或骨架屏（始终显示表格，空数据时表格显示空状态）
-       * ==================================================================== */}
-      <div className="users-table-wrapper">
-        {loading ? (
-          /* 加载中：显示骨架屏 */
-          renderSkeleton()
-        ) : (
-          /* 始终显示表格，空数据时通过 locale 显示空状态 */
-          <Table
-            className="users-table"
-            columns={columns}
-            dataSource={users}
-            rowKey="id"
-            size="small"
-            loading={false}
-            rowSelection={rowSelection}
-            /* 表格滚动配置：水平滚动最小宽度 800px，垂直滚动自适应 */
-            scroll={{ x: 800, y: 'calc(100vh - 380px)' }}
-            /* 后端分页配置 */
-            pagination={{
-              current: currentPage,
-              pageSize: pageSize,
-              total: total,
-              showSizeChanger: true,  /* 显示每页条数选择器 */
-              showTotal: (total) => `共 ${total} 条`,  /* 显示总数 */
-              pageSizeOptions: ['10', '20', '50', '100'],  /* 每页条数选项 */
-              onChange: handlePaginationChange,
-            }}
-            locale={{ emptyText: renderEmptyState() }}
-          />
-        )}
-      </div>
+    <div style={{ padding: '16px 24px' }}>
+      <ProTable<User>
+        columns={columns}
+        actionRef={actionRef}
+        rowKey="email"
+        size="small"
+        headerTitle={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <TeamOutlined style={{ fontSize: 32, color: '#2563eb' }} />
+            <span style={{ fontSize: 28, fontWeight: 700, letterSpacing: -0.5 }}>用户管理</span>
+          </div>
+        }
+        request={async (params) => {
+          const { current, pageSize } = params
 
-      {/* ====================================================================
-       * 新增/编辑用户弹窗
-       * @description 用于创建新用户或编辑现有用户信息
-       * ==================================================================== */}
-      <Modal
-        className="users-modal"
+          const response = await usersService.getAll({
+            page: current,
+            pageSize: pageSize,
+            id: idFilter || undefined,
+            username: usernameFilter || undefined,
+            roles: roleFilter.length > 0 ? roleFilter : undefined,
+          })
+          return {
+            data: response.data,
+            total: response.total,
+            success: true
+          }
+        }}
+        rowSelection={{
+          selectedRowKeys,
+          onChange: (newSelectedRowKeys) => setSelectedRowKeys(newSelectedRowKeys),
+        }}
+        tableAlertRender={false}
+        toolBarRender={() => [
+          canEdit() && selectedRowKeys.length > 0 && (
+            <Button
+              key="batch-role"
+              icon={<EditOutlined />}
+              onClick={handleBatchRoleChange}
+              style={{ borderRadius: 6 }}
+            >
+              批量修改角色 ({selectedRowKeys.length})
+            </Button>
+          ),
+          <Button
+            key="download-template"
+            icon={<DownloadOutlined />}
+            onClick={handleDownloadTemplate}
+            style={{ borderRadius: 6 }}
+          >
+            下载模板
+          </Button>,
+          <Button
+            key="import"
+            icon={<UploadOutlined />}
+            onClick={handleImportClick}
+            style={{ borderRadius: 6 }}
+          >
+            批量导入
+          </Button>,
+          canCreate() && (
+            <Button
+              key="add"
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={handleAdd}
+              style={{ borderRadius: 6 }}
+            >
+              新增用户
+            </Button>
+          )
+        ]}
+        pagination={{
+          showSizeChanger: true,
+          showTotal: (total) => `共 ${total} 条`,
+          pageSizeOptions: ['10', '20', '50', '100']
+        }}
+        search={false}
+        options={false}
+      />
+
+      <ModalForm
+        form={form}
         title={editingUser ? '编辑用户' : '新增用户'}
         open={modalVisible}
-        onCancel={() => setModalVisible(false)}
-        footer={null}
+        onOpenChange={setModalVisible}
         width={520}
-      >
-        {/* 用户信息表单 */}
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={handleSubmit}
-        >
-          {/* 工号输入框：编辑模式下禁用 */}
-          <Form.Item
-            label="工号"
-            name="id"
-            rules={[{ required: true, message: '请输入工号' }]}
-          >
-            <Input placeholder="请输入工号" disabled={!!editingUser} />
-          </Form.Item>
-          
-          {/* 用户名输入框 */}
-          <Form.Item
-            label="用户名"
-            name="username"
-            rules={[{ required: true, message: '请输入用户名' }]}
-          >
-            <Input placeholder="请输入用户名" />
-          </Form.Item>
-          
-          {/* 邮箱输入框 */}
-          <Form.Item
-            label="邮箱"
-            name="email"
-            rules={[
-              { required: true, message: '请输入邮箱' },
-              { type: 'email', message: '请输入有效的邮箱地址' },
-            ]}
-          >
-            <Input placeholder="请输入邮箱" />
-          </Form.Item>
-          
-          {/* 密码输入框：编辑模式下可选 */}
-          <Form.Item
-            label="密码"
-            name="password"
-            rules={editingUser ? [] : [{ required: true, message: '请输入密码' }]}
-          >
-            <Input.Password placeholder={editingUser ? '留空则不修改密码' : '请输入密码'} />
-          </Form.Item>
-          
-          {/* 角色选择器 */}
-          <Form.Item
-            label="角色"
-            name="role"
-            rules={[{ required: true, message: '请选择角色' }]}
-          >
-            <Select placeholder="请选择角色">
-              {ROLE_OPTIONS.map(option => (
-                <Select.Option key={option.value} value={option.value}>
-                  {option.label}
-                </Select.Option>
-              ))}
-            </Select>
-          </Form.Item>
-          
-          {/* 提交按钮 */}
-          <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
-            <Button type="primary" htmlType="submit" block loading={loading}>
-              {editingUser ? '更新' : '创建'}
-            </Button>
-          </Form.Item>
-        </Form>
-      </Modal>
+        modalProps={{
+          mask: { closable: false }
+        }}
+        submitter={{
+          searchConfig: {
+            submitText: editingUser ? '更新' : '创建'
+          }
+        }}
+        onFinish={async (values) => {
+          try {
+            if (editingUser) {
+              const updateData: any = {}
+              if (values.username) updateData.username = values.username
+              if (values.email) updateData.email = values.email
+              if (values.password && values.password.trim() !== '') updateData.password = values.password
+              if (values.role) updateData.role = values.role
 
-      {/* ====================================================================
-       * 批量修改角色弹窗
-       * @description 批量更新选中用户的角色
-       * ==================================================================== */}
-      <Modal
-        className="users-modal"
+              await usersService.update(editingUser.id, updateData)
+              message.success('更新成功')
+            } else {
+              await usersService.create(values)
+              message.success('创建成功')
+            }
+            setModalVisible(false)
+            actionRef.current?.reload()
+            return true
+          } catch (error: any) {
+            const errorMessage = error?.response?.data?.message || error?.message || '操作失败'
+            message.error(errorMessage)
+            return false
+          }
+        }}
+      >
+        <ProFormText
+          name="id"
+          label="工号"
+          placeholder="请输入工号"
+          rules={[{ required: true, message: '请输入工号' }]}
+          disabled={!!editingUser}
+        />
+        <ProFormText
+          name="username"
+          label="用户名"
+          placeholder="请输入用户名"
+          rules={[{ required: true, message: '请输入用户名' }]}
+        />
+        <ProFormText
+          name="email"
+          label="邮箱"
+          placeholder="请输入邮箱"
+          rules={[
+            { required: true, message: '请输入邮箱' },
+            { type: 'email', message: '请输入有效的邮箱地址' }
+          ]}
+        />
+        <ProFormText
+          name="password"
+          label="密码"
+          placeholder={editingUser ? '留空则不修改密码' : '请输入密码'}
+          rules={editingUser ? [] : [{ required: true, message: '请输入密码' }]}
+          fieldProps={{
+            type: 'password'
+          }}
+        />
+        <ProFormSelect
+          name="role"
+          label="角色"
+          placeholder="请选择角色"
+          rules={[{ required: true, message: '请选择角色' }]}
+          options={ROLE_OPTIONS.map(option => ({
+            label: option.label,
+            value: option.value
+          }))}
+        />
+      </ModalForm>
+
+      <ModalForm
+        form={batchRoleForm}
         title="批量修改角色"
         open={batchRoleModalVisible}
-        onCancel={() => setBatchRoleModalVisible(false)}
-        footer={null}
+        onOpenChange={setBatchRoleModalVisible}
         width={420}
+        modalProps={{
+          mask: { closable: false }
+        }}
+        submitter={{
+          searchConfig: {
+            submitText: '确认修改'
+          }
+        }}
+        onFinish={handleBatchRoleSubmit}
       >
-        <Form
-          form={batchRoleForm}
-          layout="vertical"
-          onFinish={handleBatchRoleSubmit}
+        <div style={{ marginBottom: 16 }}>
+          <TeamOutlined style={{ marginRight: 8 }} />
+          <span>已选择 {selectedRowKeys.length} 个用户</span>
+        </div>
+        <ProFormSelect
+          name="role"
+          label="新角色"
+          placeholder="请选择角色"
+          rules={[{ required: true, message: '请选择角色' }]}
+          options={ROLE_OPTIONS.map(option => ({
+            label: option.label,
+            value: option.value
+          }))}
+        />
+      </ModalForm>
+
+      <Modal
+        title="批量导入用户"
+        open={importModalVisible}
+        onCancel={() => setImportModalVisible(false)}
+        footer={null}
+        width={600}
+        mask={{ closable: false }}
+      >
+        <div style={{ marginBottom: 16 }}>
+          <Button onClick={handleDownloadTemplate} style={{ marginRight: 8 }}>
+            下载导入模板
+          </Button>
+          <span style={{ color: '#666', fontSize: 12 }}>
+            请先下载模板,按模板格式填写数据后上传
+          </span>
+        </div>
+
+        <Upload
+          accept=".xlsx,.xls,.csv"
+          beforeUpload={(file) => {
+            handleImport(file)
+            return false
+          }}
+          showUploadList={false}
         >
-          {/* 选中数量提示 */}
-          <div className="selection-info" style={{ marginBottom: 16 }}>
-            <TeamOutlined />
-            <span>已选择 {selectedRowKeys.length} 个用户</span>
+          <Button icon={<UploadOutlined />} loading={batchImportLoading}>
+            选择文件
+          </Button>
+        </Upload>
+
+        {importResult && (
+          <div style={{ marginTop: 16 }}>
+            <Alert
+              type={importResult.success ? 'success' : 'warning'}
+              message={importResult.message || '导入完成'}
+              description={
+                <div>
+                  <p>成功导入: {importResult.importedCount || 0} 条</p>
+                  {importResult.skippedCount > 0 && (
+                    <p>跳过重复: {importResult.skippedCount} 条</p>
+                  )}
+                </div>
+              }
+              showIcon
+            />
           </div>
-          
-          {/* 新角色选择器 */}
-          <Form.Item
-            label="新角色"
-            name="role"
-            rules={[{ required: true, message: '请选择角色' }]}
-          >
-            <Select placeholder="请选择角色">
-              {ROLE_OPTIONS.map(option => (
-                <Select.Option key={option.value} value={option.value}>
-                  {option.label}
-                </Select.Option>
-              ))}
-            </Select>
-          </Form.Item>
-          
-          {/* 确认按钮 */}
-          <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
-            <Button type="primary" htmlType="submit" block>
-              确认修改
-            </Button>
-          </Form.Item>
-        </Form>
+        )}
       </Modal>
     </div>
   )
 }
 
-/* ============================================================================
- * 组件导出
- * ============================================================================
- * 导出 UsersPage 组件作为默认导出
- * ============================================================================
- */
 export default UsersPage

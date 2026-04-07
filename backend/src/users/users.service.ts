@@ -499,4 +499,29 @@ export class UsersService {
       groups,
     };
   }
+
+  /**
+   * 批量修改用户角色
+   * @param userEmails 用户邮箱列表(主键)
+   * @param role 新角色
+   * @returns 更新结果
+   */
+  async batchUpdateRole(userEmails: string[], role: string) {
+    // 批量更新用户角色
+    const result = await this.prisma.user.updateMany({
+      where: {
+        email: {
+          in: userEmails,
+        },
+      },
+      data: {
+        role: role as any,
+      },
+    });
+
+    return {
+      success: true,
+      updatedCount: result.count,
+    };
+  }
 }

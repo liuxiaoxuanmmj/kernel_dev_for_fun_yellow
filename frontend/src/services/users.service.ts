@@ -72,6 +72,14 @@ export const usersService = {
     return response.data
   },
 
+  async batchUpdateRole(userEmails: string[], role: string) {
+    const response = await api.put<{ success: boolean; updatedCount: number }>(
+      '/users/batch-update-role', 
+      { userEmails, role }
+    )
+    return response.data
+  },
+
   /**
    * 获取用户简要信息（用于编辑回填）
    * 传入邮箱，返回用户基本信息及其在各组中的角色
