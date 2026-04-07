@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { getRoleLabel } from '../../utils/roleMapping'
 import UserProfile from '../../pages/UserProfile'
+import { FeedbackButton } from '../Feedback'
 import './MainLayout.css'
 
 function MainLayout() {
@@ -371,6 +372,7 @@ function MainLayout() {
           </div>
         </div>
         <div className="header-right">
+          <FeedbackButton />
           <div className="theme-toggle-container">
             {darkMode ? (
               <svg className="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

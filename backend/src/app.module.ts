@@ -25,6 +25,7 @@ import { CompatTestModule } from './compat-test/compat-test.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { SystemInfoModule } from './system-info/system-info.module.js';
 import { DTSModule } from './dts/dts.module.js';
+import { FeedbackModule } from './feedback/feedback.module.js';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { DTSModule } from './dts/dts.module.js';
     DTSModule,
     TasksModule,
     SystemInfoModule,
+    FeedbackModule,
   ],
   controllers: [AppController],
   providers: [AppService],
