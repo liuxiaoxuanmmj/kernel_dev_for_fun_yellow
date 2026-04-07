@@ -35,7 +35,10 @@ test.describe('PL组导入导出功能', () => {
       
       // 导航到PL组页面
       await page.goto(`${BASE_URL}/group`);
-      await page.waitForSelector('.group-container');
+      // 等待ProTable加载完成（使用默认类名）
+      await page.waitForSelector('.ant-pro-table', { timeout: 60000 });
+      // 等待导出按钮可见
+      await page.waitForSelector('button:has-text("导出")', { timeout: 30000 });
       
       // 点击导出按钮
       const [download] = await Promise.all([
@@ -160,8 +163,8 @@ test.describe('PL组导入导出功能', () => {
       await login(page, 'testuser@example.com', 'test123456');
       await page.goto(`${BASE_URL}/group`);
       
-      // 等待数据加载
-      await page.waitForSelector('.group-table');
+      // 等待ProTable加载完成（使用默认类名）
+      await page.waitForSelector('.ant-pro-table', { timeout: 60000 });
       
       // 导出
       const [download] = await Promise.all([
@@ -173,8 +176,8 @@ test.describe('PL组导入导出功能', () => {
       const addButton = page.locator('button:has-text("新增PL组")');
       await expect(addButton).toBeVisible();
       
-      // 验证表格数据仍在
-      const table = page.locator('.group-table');
+      // 验证表格数据仍在（使用ProTable默认类名）
+      const table = page.locator('.ant-pro-table');
       await expect(table).toBeVisible();
     });
   });

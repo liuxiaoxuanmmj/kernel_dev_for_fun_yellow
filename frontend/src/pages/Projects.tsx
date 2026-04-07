@@ -219,7 +219,7 @@ function ProjectsPage() {
 
   const getReviewStatusTag = (status: string) => {
     const statusConfig: Record<string, { color: string; text: string; icon: React.ReactNode }> = {
-      PENDING: { color: 'orange', text: '待评审', icon: <ClockCircleOutlined /> },
+      PENDING: { color: 'orange', text: '主干待评审', icon: <ClockCircleOutlined /> },
       APPROVED_WITH_MOUSE: { color: 'blue', text: '已通过(带意见)', icon: <CheckCircleOutlined /> },
       APPROVED_AND_RELEASED: { color: 'green', text: '已通过并发布', icon: <CheckCircleOutlined /> },
       REJECTED: { color: 'red', text: '已拒绝', icon: <CloseCircleOutlined /> },
@@ -344,7 +344,7 @@ function ProjectsPage() {
               key: 'reviewStatus',
               render: (status: string) => {
                 const statusConfig: Record<string, { text: string; color: string }> = {
-                  PENDING: { text: '待评审', color: 'orange' },
+                  PENDING: { text: '主干待评审', color: 'orange' },
                   APPROVED_WITH_MOUSE: { text: '已通过(带意见)', color: 'blue' },
                   APPROVED_AND_RELEASED: { text: '已通过并发布', color: 'green' },
                   REJECTED: { text: '已拒绝', color: 'red' },

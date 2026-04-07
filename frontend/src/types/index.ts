@@ -21,11 +21,18 @@ export type ReviewStatus =
   | 'MOUSE_REVIEW_APPROVED'
   | 'MOUSE_REVIEW_REJECTED'
   | 'REVIEW_WITH_MOUSE_ONLY'
-  | 'MOUSE_READY_TO_EXIT'
+  | 'MOUSE_WAIT_RELEASE'
+  | 'MOUSE_RELEASE_REJECTED'
+  | 'MOUSE_RELEASE_APPROVED'
+  | 'MOUSE_RELEASE_PARTIAL_APPROVED'
   | 'COMMERCIAL_PENDING'
-  | 'MOUSE_EXIT_REJECTED'
   | 'COMMERCIAL_REVIEW_APPROVED'
   | 'COMMERCIAL_REVIEW_REJECTED'
+  | 'COMMERCIAL_REVIEW_PARTIAL_APPROVED'
+  | 'COMMERCIAL_MOUSE_WAIT_RELEASE'
+  | 'COMMERCIAL_MOUSE_RELEASE_REJECTED'
+  | 'COMMERCIAL_MOUSE_RELEASE_APPROVED'
+  | 'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED'
   | 'ARCHIVED'
 
 export type TestStatus = 'PENDING' | 'TESTING' | 'PASSED' | 'FAILED'
@@ -136,6 +143,11 @@ export interface Review {
   content?: string
   createdAt?: string
   updatedAt?: string
+  /** 主干评审信息（商分评审页面使用） */
+  mainBranchReview?: {
+    reviewers?: ReviewRecordReviewer[]
+    content?: string
+  }
 }
 
 export interface Approval {

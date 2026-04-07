@@ -1,8 +1,15 @@
 #!/bin/bash
 
+# =============================================================================
+# 测试用例: 评审提交功能 - 正常流程与边界情况
+# 更新说明:
+#   - 2026-04-05: 更新为使用主干评审接口 /reviews/main-branch
+#   - 原 /reviews 接口已随 findAll 方法移除（Commit 7e68e428）
+# =============================================================================
+
 source "$(dirname "$0")/../common.sh"
 
-print_header "测试用例: 评审提交功能 - 正常流程与边界情况"
+print_header "测试用例: 评审提交功能 - 正常流程与边界情况（主干评审）"
 
 # ========== 测试准备 ==========
 print_step "准备" "获取测试用户和Token..."
@@ -36,9 +43,10 @@ echo ""
 # ========== 测试1: 正常评审提交流程 ==========
 print_step "1" "测试正常评审提交流程..."
 
-# 1.1 获取一个评审记录
-print_info "1.1 获取评审记录..."
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?pageSize=1" "$SE_TOKEN")
+# 1.1 获取一个主干评审记录
+print_info "1.1 获取主干评审记录..."
+# 使用主干评审专用接口 /reviews/main-branch（原 /reviews 接口已删除）
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews/main-branch?pageSize=1" "$SE_TOKEN")
 HTTP_CODE=$(extract_http_code "$REVIEWS_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$REVIEWS_RESPONSE")
 
@@ -109,9 +117,10 @@ echo ""
 # ========== 测试2: 评审拒绝流程 ==========
 print_step "2" "测试评审拒绝流程..."
 
-# 2.1 获取一个PENDING状态的评审记录
-print_info "2.1 获取PENDING状态的评审记录..."
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?status=PENDING&pageSize=10" "$SE_TOKEN")
+# 2.1 获取一个PENDING状态的主干评审记录
+print_info "2.1 获取PENDING状态的主干评审记录..."
+# 使用主干评审专用接口
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews/main-branch?status=PENDING&pageSize=10" "$SE_TOKEN")
 REVIEW_ID_2=$(extract_response_body "$REVIEWS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -z "$REVIEW_ID_2" ] || [ "$REVIEW_ID_2" == "$REVIEW_ID" ]; then
@@ -147,9 +156,9 @@ echo ""
 # ========== 测试3: 评审结论 - REVIEW_WITH_MOUSE_ONLY ==========
 print_step "3" "测试评审结论 - REVIEW_WITH_MOUSE_ONLY..."
 
-# 3.1 获取另一个PENDING状态的评审记录
-print_info "3.1 获取PENDING状态的评审记录..."
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?status=PENDING&pageSize=10&page=2" "$SE_TOKEN")
+# 3.1 获取另一个PENDING状态的主干评审记录
+print_info "3.1 获取PENDING状态的主干评审记录..."
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews/main-branch?status=PENDING&pageSize=10&page=2" "$SE_TOKEN")
 REVIEW_ID_3=$(extract_response_body "$REVIEWS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -n "$REVIEW_ID_3" ] && [ "$REVIEW_ID_3" != "$REVIEW_ID" ] && [ "$REVIEW_ID_3" != "$REVIEW_ID_2" ]; then
@@ -185,9 +194,9 @@ echo ""
 # ========== 测试4: 边界情况 - 空评审意见 ==========
 print_step "4" "测试边界情况 - 空评审意见..."
 
-# 4.1 获取PENDING评审记录
-print_info "4.1 获取PENDING状态的评审记录..."
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?status=PENDING&pageSize=10&page=3" "$SE_TOKEN")
+# 4.1 获取PENDING主干评审记录
+print_info "4.1 获取PENDING状态的主干评审记录..."
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews/main-branch?status=PENDING&pageSize=10&page=3" "$SE_TOKEN")
 REVIEW_ID_4=$(extract_response_body "$REVIEWS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -n "$REVIEW_ID_4" ] && [ "$REVIEW_ID_4" != "$REVIEW_ID" ] && [ "$REVIEW_ID_4" != "$REVIEW_ID_2" ] && [ "$REVIEW_ID_4" != "$REVIEW_ID_3" ]; then
@@ -264,8 +273,8 @@ echo ""
 print_step "7" "测试权限验证 - 非评审人尝试评审..."
 
 # 7.1 获取一个PENDING记录并确保seuser不是评审人
-print_info "7.1 获取PENDING状态的评审记录..."
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?status=PENDING&pageSize=10&page=5" "$SE_TOKEN")
+print_info "7.1 获取PENDING状态的主干评审记录..."
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews/main-branch?status=PENDING&pageSize=10&page=5" "$SE_TOKEN")
 REVIEW_ID_7=$(extract_response_body "$REVIEWS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -n "$REVIEW_ID_7" ]; then

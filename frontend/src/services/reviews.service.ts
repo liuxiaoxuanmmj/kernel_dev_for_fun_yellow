@@ -2,22 +2,6 @@ import api from './api'
 import type { Review, ApiResponse, PaginatedResponse } from '../types'
 
 export const reviewsService = {
-  async getAll(filters?: {
-    mrRecordId?: string
-    branchType?: string
-    status?: string
-    mrType?: string
-    problemType?: string
-    impactFactor?: string
-    startDate?: string
-    endDate?: string
-    page?: number
-    pageSize?: number
-  }) {
-    const response = await api.get<PaginatedResponse<Review>>('/reviews', { params: filters })
-    return response.data
-  },
-
   async getById(id: string) {
     const response = await api.get<Review>(`/reviews/${id}`)
     return response.data
@@ -152,6 +136,72 @@ export const reviewsService = {
    */
   async getBranchById(branchId: string) {
     const response = await api.get<any>(`/branches/${branchId}`)
+    return response.data
+  },
+
+  /**
+   * 获取商分评审列表（commercial-reviews 页面专用）
+   * 按 (MR, 分支) 维度聚合，返回每个 (MR, 分支) 组合下最新的评审记录
+   */
+  async getCommercialReviews(filters?: {
+    mrRecordId?: string
+    mrRecordIds?: string[]
+    status?: string
+    mrType?: string
+    impactFactor?: string
+    startDate?: string
+    endDate?: string
+    projectIds?: string[]
+    mrTypes?: string[]
+    reviewStatuses?: string[]
+    createdByIds?: string[]
+    branchIds?: string[]
+    reviewerIds?: string[]
+    reviewTimeStart?: string
+    reviewTimeEnd?: string
+    page?: number
+    pageSize?: number
+    sortField?: string
+    sortOrder?: string
+  }) {
+    const params: Record<string, any> = { ...filters }
+    if (params.mrRecordIds && Array.isArray(params.mrRecordIds)) {
+      params.mrRecordIds = params.mrRecordIds.join(',')
+    }
+    if (params.projectIds && Array.isArray(params.projectIds)) {
+      params.projectIds = params.projectIds.join(',')
+    }
+    if (params.mrTypes && Array.isArray(params.mrTypes)) {
+      params.mrTypes = params.mrTypes.join(',')
+    }
+    if (params.reviewStatuses && Array.isArray(params.reviewStatuses)) {
+      params.reviewStatuses = params.reviewStatuses.join(',')
+    }
+    if (params.createdByIds && Array.isArray(params.createdByIds)) {
+      params.createdByIds = params.createdByIds.join(',')
+    }
+    if (params.branchIds && Array.isArray(params.branchIds)) {
+      params.branchIds = params.branchIds.join(',')
+    }
+    if (params.reviewerIds && Array.isArray(params.reviewerIds)) {
+      params.reviewerIds = params.reviewerIds.join(',')
+    }
+    const response = await api.get<PaginatedResponse<Review & { historyCount?: number }>>(
+      '/reviews/commercial-reviews',
+      { params },
+    )
+    return response.data
+  },
+
+  /**
+   * 获取指定 MR + 分支的商分评审历史记录
+   * @param mrRecordId MR ID
+   * @param branchId 分支 ID
+   */
+  async getCommercialReviewHistory(mrRecordId: string, branchId: string) {
+    const response = await api.get<Review[]>('/reviews/commercial-reviews/history', {
+      params: { mrRecordId, branchId },
+    })
     return response.data
   },
 }

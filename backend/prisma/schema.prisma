@@ -535,16 +535,27 @@ enum ProblemType {
 
 // 评审状态枚举
 enum ReviewStatus {
-  PENDING                    // 待评审
-  MOUSE_REVIEW_APPROVED      // 小白鼠评审通过
-  MOUSE_REVIEW_REJECTED      // 小白鼠评审拒绝
-  REVIEW_WITH_MOUSE_ONLY     // 评审仅带小白鼠
-  MOUSE_READY_TO_EXIT        // 小白鼠准出
-  COMMERCIAL_PENDING         // 商分待评审
-  MOUSE_EXIT_REJECTED        // 小白鼠准出拒绝
-  COMMERCIAL_REVIEW_APPROVED // 商分评审通过
-  COMMERCIAL_REVIEW_REJECTED // 商分评审拒绝
-  ARCHIVED                   // 已归档
+  PENDING                               // 主干待评审
+  MOUSE_REVIEW_APPROVED                 // 小白鼠评审通过
+  MOUSE_REVIEW_REJECTED                 // 小白鼠评审拒绝
+  REVIEW_WITH_MOUSE_ONLY                // 评审仅带小白鼠
+
+  MOUSE_WAIT_RELEASE                    // 小白鼠准出
+  MOUSE_RELEASE_REJECTED                // 小白鼠准出拒绝
+  MOUSE_RELEASE_APPROVED                // 小白鼠准出通过
+  MOUSE_RELEASE_PARTIAL_APPROVED        // 小白鼠准出部分通过
+
+  COMMERCIAL_PENDING                    // 商分待评审
+  COMMERCIAL_REVIEW_APPROVED            // 商分评审通过
+  COMMERCIAL_REVIEW_REJECTED            // 商分评审拒绝
+  COMMERCIAL_REVIEW_PARTIAL_APPROVED    // 商分评审部分通过
+
+  COMMERCIAL_MOUSE_WAIT_RELEASE         // 商分小白鼠准出
+  COMMERCIAL_MOUSE_RELEASE_REJECTED     // 商分小白鼠准出拒绝
+  COMMERCIAL_MOUSE_RELEASE_APPROVED     // 商分小白鼠准出通过
+  COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED // 商分小白鼠部分准出通过
+
+  ARCHIVED                              // 已归档
 }
 
 // 系统角色枚举

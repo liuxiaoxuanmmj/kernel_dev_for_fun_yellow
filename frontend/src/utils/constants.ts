@@ -13,15 +13,22 @@ export const BRANCH_STATUS_OPTIONS: { label: string; value: BranchStatus }[] = [
 ]
 
 export const REVIEW_STATUS_OPTIONS: { label: string; value: ReviewStatus }[] = [
-  { label: '待评审', value: 'PENDING' },
+  { label: '主干待评审', value: 'PENDING' },
   { label: '小白鼠评审通过', value: 'MOUSE_REVIEW_APPROVED' },
   { label: '小白鼠评审拒绝', value: 'MOUSE_REVIEW_REJECTED' },
   { label: '评审仅带小白鼠', value: 'REVIEW_WITH_MOUSE_ONLY' },
-  { label: '小白鼠准出', value: 'MOUSE_READY_TO_EXIT' },
+  { label: '小白鼠准出', value: 'MOUSE_WAIT_RELEASE' },
+  { label: '小白鼠准出拒绝', value: 'MOUSE_RELEASE_REJECTED' },
+  { label: '小白鼠准出通过', value: 'MOUSE_RELEASE_APPROVED' },
+  { label: '小白鼠准出部分通过', value: 'MOUSE_RELEASE_PARTIAL_APPROVED' },
   { label: '商分待评审', value: 'COMMERCIAL_PENDING' },
-  { label: '小白鼠准出拒绝', value: 'MOUSE_EXIT_REJECTED' },
   { label: '商分评审通过', value: 'COMMERCIAL_REVIEW_APPROVED' },
   { label: '商分评审拒绝', value: 'COMMERCIAL_REVIEW_REJECTED' },
+  { label: '商分评审部分通过', value: 'COMMERCIAL_REVIEW_PARTIAL_APPROVED' },
+  { label: '商分小白鼠准出', value: 'COMMERCIAL_MOUSE_WAIT_RELEASE' },
+  { label: '商分小白鼠准出拒绝', value: 'COMMERCIAL_MOUSE_RELEASE_REJECTED' },
+  { label: '商分小白鼠准出通过', value: 'COMMERCIAL_MOUSE_RELEASE_APPROVED' },
+  { label: '商分小白鼠部分准出通过', value: 'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED' },
   { label: '已归档', value: 'ARCHIVED' },
 ]
 
@@ -30,6 +37,11 @@ export const COMMERCIAL_REVIEW_STATUS_OPTIONS: { label: string; value: ReviewSta
   { label: '商分待评审', value: 'COMMERCIAL_PENDING' },
   { label: '商分评审通过', value: 'COMMERCIAL_REVIEW_APPROVED' },
   { label: '商分评审拒绝', value: 'COMMERCIAL_REVIEW_REJECTED' },
+  { label: '商分评审部分通过', value: 'COMMERCIAL_REVIEW_PARTIAL_APPROVED' },
+  { label: '商分小白鼠准出', value: 'COMMERCIAL_MOUSE_WAIT_RELEASE' },
+  { label: '商分小白鼠准出拒绝', value: 'COMMERCIAL_MOUSE_RELEASE_REJECTED' },
+  { label: '商分小白鼠准出通过', value: 'COMMERCIAL_MOUSE_RELEASE_APPROVED' },
+  { label: '商分小白鼠部分准出通过', value: 'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED' },
 ]
 
 export const APPROVAL_STATUS_OPTIONS: { label: string; value: ApprovalStatus }[] = [
@@ -90,11 +102,18 @@ export const STATUS_COLORS: Record<string, string> = {
   MOUSE_REVIEW_APPROVED: 'green',
   MOUSE_REVIEW_REJECTED: 'red',
   REVIEW_WITH_MOUSE_ONLY: 'orange',
-  MOUSE_READY_TO_EXIT: 'green',
+  MOUSE_WAIT_RELEASE: 'green',
+  MOUSE_RELEASE_REJECTED: 'red',
+  MOUSE_RELEASE_APPROVED: 'green',
+  MOUSE_RELEASE_PARTIAL_APPROVED: 'orange',
   COMMERCIAL_PENDING: 'blue',
-  MOUSE_EXIT_REJECTED: 'red',
   COMMERCIAL_REVIEW_APPROVED: 'green',
   COMMERCIAL_REVIEW_REJECTED: 'red',
+  COMMERCIAL_REVIEW_PARTIAL_APPROVED: 'orange',
+  COMMERCIAL_MOUSE_WAIT_RELEASE: 'green',
+  COMMERCIAL_MOUSE_RELEASE_REJECTED: 'red',
+  COMMERCIAL_MOUSE_RELEASE_APPROVED: 'green',
+  COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED: 'orange',
   ARCHIVED: 'default',
   BUILDING: 'orange',
   SUCCESS: 'green',

@@ -1,5 +1,13 @@
 #!/bin/bash
 
+# =============================================================================
+# 测试用例: MR排除已有商分评审
+#
+# 更新说明:
+#   - 2026-04-05: 更新为使用新接口 /reviews/commercial-reviews
+#   - 原接口 /reviews?branchType=COMMERCIAL 已随 findAll 方法移除（Commit 7e68e428）
+# =============================================================================
+
 source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: MR排除已有商分评审"
@@ -45,7 +53,8 @@ fi
 print_step "3" "验证排除逻辑..."
 
 # 获取已有商分评审的MR
-MRS_WITH_REVIEWS=$(api_request "GET" "/reviews?branchType=COMMERCIAL&pageSize=100" "$TOKEN")
+# 使用新接口 /reviews/commercial-reviews（Commit 7e68e428 新增）
+MRS_WITH_REVIEWS=$(api_request "GET" "/reviews/commercial-reviews?pageSize=100" "$TOKEN")
 MR_IDS_WITH_REVIEWS=$(echo "$MRS_WITH_REVIEWS" | grep -o '"mrRecordId":"[^"]*"' | cut -d'"' -f4 | sort | uniq)
 
 REVIEW_COUNT=$(echo "$MR_IDS_WITH_REVIEWS" | grep -c '^' || echo "0")

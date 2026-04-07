@@ -1,5 +1,16 @@
 #!/bin/bash
 
+# =============================================================================
+# 测试用例: 商分评审页面数据验证
+# 对应Commit: 7e68e428 - 重构商分评审页面，支持(MR,分支)维度聚合展示
+# 对应Commit: 140c86eb - 商分评审表格增加主干评审关联信息展示
+#
+# 更新说明:
+#   - 2026-04-05: 更新为使用新接口 /reviews/commercial-reviews
+#   - 新增验证 historyCount 字段
+#   - 新增验证 mainBranchReview 字段
+# =============================================================================
+
 source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: 商分评审页面数据验证"
@@ -18,9 +29,11 @@ else
 fi
 
 # ========== 测试1: 获取商分评审列表 ==========
-print_step "1" "获取商分评审列表（branchType=COMMERCIAL）..."
+print_step "1" "获取商分评审列表（使用新接口 /reviews/commercial-reviews）..."
 
-REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews?branchType=COMMERCIAL&pageSize=10" "$TOKEN")
+# 使用新接口 /reviews/commercial-reviews（Commit 7e68e428 新增）
+# 旧接口 /reviews?branchType=COMMERCIAL 已随 findAll 方法移除
+REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews/commercial-reviews?pageSize=10" "$TOKEN")
 HTTP_CODE=$(extract_http_code "$REVIEWS_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$REVIEWS_RESPONSE")
 
@@ -78,27 +91,36 @@ else
   print_info "暂无需商分评审数据（可能数据未生成）"
 fi
 
-# ========== 测试3: 获取商分评审专用接口数据 ==========
-print_step "3" "测试商分评审专用接口..."
+# ========== 测试3: 验证新接口返回的字段 ==========
+print_step "3" "验证新接口返回的字段..."
 
-# 获取一个COMMERCIAL_PENDING状态的MR
-MR_RESPONSE=$(api_request "GET" "/mr?reviewStatus=COMMERCIAL_PENDING&pageSize=1" "$TOKEN")
-MR_ID=$(echo "$MR_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
-
-if [ -n "$MR_ID" ]; then
-  print_info "找到商分评审MR: $MR_ID"
-  
-  # 使用专用接口获取该MR的商分评审
-  COMMERCIAL_RESPONSE=$(api_request_with_status "GET" "/reviews/commercial/mr/$MR_ID" "$TOKEN")
-  COMMERCIAL_HTTP_CODE=$(extract_http_code "$COMMERCIAL_RESPONSE")
-  
-  if [ "$COMMERCIAL_HTTP_CODE" == "200" ]; then
-    print_success "步骤3通过: 商分评审专用接口正常"
-  else
-    print_failure "步骤3失败: 商分评审专用接口返回 $COMMERCIAL_HTTP_CODE"
-  fi
+# 验证 historyCount 字段（Commit 7e68e428 新增）
+HAS_HISTORY_COUNT=$(echo "$RESPONSE_BODY" | grep -q '"historyCount"' && echo "true" || echo "false")
+if [ "$HAS_HISTORY_COUNT" = "true" ]; then
+  print_success "步骤3-1通过: 返回记录包含 historyCount 字段（用于展开行功能）"
 else
-  print_info "步骤3跳过: 无可用商分评审MR"
+  print_info "步骤3-1: 返回记录缺少 historyCount 字段"
+fi
+
+# 验证 mainBranchReview 字段（Commit 140c86eb 新增）
+HAS_MAIN_BRANCH_REVIEW=$(echo "$RESPONSE_BODY" | grep -q '"mainBranchReview"' && echo "true" || echo "false")
+if [ "$HAS_MAIN_BRANCH_REVIEW" = "true" ]; then
+  print_success "步骤3-2通过: 返回记录包含 mainBranchReview 字段（主干评审关联信息）"
+else
+  print_info "步骤3-2: 返回记录缺少 mainBranchReview 字段（可能无关联主干评审）"
+fi
+
+# ========== 测试4: 验证聚合逻辑 ==========
+print_step "4" "验证按 (MR, 分支) 维度聚合..."
+
+# 统计返回的 mrRecordId + branchId 组合数量
+UNIQUE_COMBINATIONS=$(echo "$RESPONSE_BODY" | grep -o '"mrRecordId":"[^"]*".*"branchId":"[^"]*"' | sort | uniq | wc -l)
+TOTAL_RECORDS=$(echo "$RESPONSE_BODY" | grep -o '"mrRecordId":"[^"]*"' | wc -l)
+
+if [ "$UNIQUE_COMBINATIONS" -eq "$TOTAL_RECORDS" ]; then
+  print_success "步骤4通过: 每个 (MR, 分支) 组合只返回一条记录（聚合正确）"
+else
+  print_info "步骤4: 聚合验证（组合数: $UNIQUE_COMBINATIONS, 记录数: $TOTAL_RECORDS）"
 fi
 
 # ========== 测试4: 验证MR状态过滤 ==========

@@ -125,6 +125,28 @@
   display: none;
 }
 
+/* ========== 项目筛选栏样式 ========== */
+.reviews-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 16px 24px;
+  border-radius: 12px;
+  border: 1px solid;
+  animation: fadeInUp 0.5s ease-out;
+}
+
+.light .reviews-filter-bar {
+  background: rgba(255, 255, 255, 0.7);
+  border-color: rgba(0, 0, 0, 0.06);
+}
+
+.dark .reviews-filter-bar {
+  background: rgba(30, 41, 59, 0.7);
+  border-color: rgba(148, 163, 184, 0.1);
+}
+
 /* ========== 表格包装器样式 ========== */
 .reviews-table-wrapper {
   position: relative;

@@ -568,4 +568,362 @@ describe('ReviewsService', () => {
       expect(mockPrismaService.reviewRecord.findMany).not.toHaveBeenCalled();
     });
   });
+
+  // ============================================================
+  // 商分评审列表查询测试（findCommercialReviews）
+  // 对应Commit: 7e68e428 - 重构商分评审页面，支持(MR,分支)维度聚合展示
+  // 对应Commit: 140c86eb - 商分评审表格增加主干评审关联信息展示
+  // ============================================================
+  describe('findCommercialReviews', () => {
+    /**
+     * 辅助函数：构造商分评审 ReviewRecord 假数据
+     * @param id - 记录ID
+     * @param mrRecordId - 关联MR ID
+     * @param branchId - 分支ID
+     * @param reviewTime - 评审时间
+     * @param plannedCommercialReviewDate - 规划商分评审日期
+     */
+    const makeCommercialReview = (
+      id: bigint,
+      mrRecordId: bigint,
+      branchId: bigint,
+      reviewTime?: Date,
+      plannedCommercialReviewDate?: Date,
+    ) => ({
+      id,
+      mrRecordId,
+      branchId,
+      branchType: 'COMMERCIAL',
+      status: 'COMMERCIAL_PENDING',
+      reviewTime: reviewTime || null,
+      content: 'test commercial review',
+      createdAt: new Date(),
+      MRRecord: {
+        id: mrRecordId,
+        plannedCommercialReviewDate: plannedCommercialReviewDate || null,
+        User: { id: 'user1', username: '测试用户' },
+        Project: { id: 1, name: '测试项目' },
+      },
+      reviewers: [],
+      ReviewBranch: { id: branchId, name: 'COMMERCIAL_0903' },
+    });
+
+    beforeEach(() => {
+      mockPrismaService.$queryRaw.mockReset();
+      mockPrismaService.reviewRecord.findMany.mockReset();
+    });
+
+    it('基础场景：应按 (MR, 分支) 聚合，仅返回 COMMERCIAL 下最新记录', async () => {
+      // 模拟 DISTINCT ON 返回多个 (MR, 分支) 组合的最新记录 ID
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([
+          { id: BigInt(10) },
+          { id: BigInt(20) },
+          { id: BigInt(30) },
+        ] as { id: bigint }[])
+        .mockResolvedValueOnce([
+          { mrRecordId: BigInt(1), branchId: BigInt(100), historyCount: BigInt(2) },
+          { mrRecordId: BigInt(2), branchId: BigInt(200), historyCount: BigInt(0) },
+          { mrRecordId: BigInt(3), branchId: BigInt(300), historyCount: BigInt(1) },
+        ] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
+
+      // mainBranchReviews 查询 - 使用 findMany mock
+      mockPrismaService.reviewRecord.findMany
+        .mockResolvedValueOnce([
+          makeCommercialReview(BigInt(10), BigInt(1), BigInt(100)),
+          makeCommercialReview(BigInt(20), BigInt(2), BigInt(200)),
+          makeCommercialReview(BigInt(30), BigInt(3), BigInt(300)),
+        ])
+        .mockResolvedValueOnce([]); // mainBranchReviews 返回空
+
+      const result = await service.findCommercialReviews();
+
+      // 验证返回了 3 条聚合记录
+      expect(result.data).toHaveLength(3);
+      expect(result.total).toBe(3);
+      // $queryRaw 被调用 2 次：distinct on + historyCount
+      // mainBranchReviews 使用 findMany，不使用 $queryRaw
+      expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(2);
+    });
+
+    it('historyCount：应正确附加每个 (MR, 分支) 组合的历史记录数量', async () => {
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([{ id: BigInt(10) }] as { id: bigint }[])
+        .mockResolvedValueOnce([{ mrRecordId: BigInt(1), branchId: BigInt(100), historyCount: BigInt(5) }] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
+
+      mockPrismaService.reviewRecord.findMany
+        .mockResolvedValueOnce([
+          makeCommercialReview(BigInt(10), BigInt(1), BigInt(100)),
+        ])
+        .mockResolvedValueOnce([]); // mainBranchReviews 返回空
+
+      const result = await service.findCommercialReviews();
+
+      expect(result.data[0].historyCount).toBe(5);
+    });
+
+    it('mainBranchReview：应正确附加主干评审关联信息（Commit 140c86eb）', async () => {
+      const mainBranchReview = {
+        id: BigInt(100),
+        mrRecordId: BigInt(1),
+        branchType: 'HIONE_MAIN',
+        reviewers: [{ reviewerId: 'architect@example.com', reviewer: { id: 'architect@example.com', username: '架构师' } }],
+        content: '主干评审通过',
+      };
+
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([{ id: BigInt(10) }] as { id: bigint }[])
+        .mockResolvedValueOnce([{ mrRecordId: BigInt(1), branchId: BigInt(100), historyCount: BigInt(0) }] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
+
+      // 第一次 findMany 返回商分评审数据，第二次返回主干评审数据
+      mockPrismaService.reviewRecord.findMany
+        .mockResolvedValueOnce([
+          { ...makeCommercialReview(BigInt(10), BigInt(1), BigInt(100)), mrRecordId: BigInt(1) },
+        ])
+        .mockResolvedValueOnce([mainBranchReview]);
+
+      const result = await service.findCommercialReviews();
+
+      expect(result.data[0].mainBranchReview).toBeDefined();
+      expect(result.data[0].mainBranchReview.reviewers).toEqual(mainBranchReview.reviewers);
+      expect(result.data[0].mainBranchReview.content).toBe('主干评审通过');
+    });
+
+    it('无主干评审时：mainBranchReview 应为 undefined', async () => {
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([{ id: BigInt(10) }] as { id: bigint }[])
+        .mockResolvedValueOnce([{ mrRecordId: BigInt(1), branchId: BigInt(100), historyCount: BigInt(0) }] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
+
+      mockPrismaService.reviewRecord.findMany
+        .mockResolvedValueOnce([
+          { ...makeCommercialReview(BigInt(10), BigInt(1), BigInt(100)), mrRecordId: BigInt(1) },
+        ])
+        .mockResolvedValueOnce([]); // 无主干评审
+
+      const result = await service.findCommercialReviews();
+
+      expect(result.data[0].mainBranchReview).toBeUndefined();
+    });
+
+    it('分页：page=2, pageSize=2 时应正确切片', async () => {
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([
+          { id: BigInt(1) },
+          { id: BigInt(2) },
+          { id: BigInt(3) },
+          { id: BigInt(4) },
+          { id: BigInt(5) },
+        ] as { id: bigint }[])
+        .mockResolvedValueOnce([
+          { mrRecordId: BigInt(3), branchId: BigInt(300), historyCount: BigInt(0) },
+          { mrRecordId: BigInt(4), branchId: BigInt(400), historyCount: BigInt(0) },
+        ] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
+
+      mockPrismaService.reviewRecord.findMany
+        .mockResolvedValueOnce([
+          makeCommercialReview(BigInt(3), BigInt(3), BigInt(300)),
+          makeCommercialReview(BigInt(4), BigInt(4), BigInt(400)),
+        ])
+        .mockResolvedValueOnce([]); // mainBranchReviews 返回空
+
+      const result = await service.findCommercialReviews({ page: 2, pageSize: 2 });
+
+      expect(result.total).toBe(5);
+      expect(result.data).toHaveLength(2);
+      // 验证 findMany 被传入的 ID 是第 3、4 条
+      expect(mockPrismaService.reviewRecord.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: { in: [BigInt(3), BigInt(4)] } },
+        }),
+      );
+    });
+
+    it('无数据场景：应返回空数组和零值 total', async () => {
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([] as { id: bigint }[])
+        .mockResolvedValueOnce([] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
+
+      const result = await service.findCommercialReviews();
+
+      expect(result.data).toEqual([]);
+      expect(result.total).toBe(0);
+      expect(result.page).toBe(1);
+      expect(result.pageSize).toBe(10);
+    });
+
+    it('排序 plannedCommercialReviewDate ASC：null 值应排到最后', async () => {
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([
+          { id: BigInt(1) },
+          { id: BigInt(2) },
+        ] as { id: bigint }[])
+        .mockResolvedValueOnce([] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
+
+      // 排序时会先查一次 findMany 取日期
+      mockPrismaService.reviewRecord.findMany
+        .mockResolvedValueOnce([
+          { id: BigInt(1), reviewTime: null, MRRecord: { plannedCommercialReviewDate: null } },
+          { id: BigInt(2), reviewTime: null, MRRecord: { plannedCommercialReviewDate: new Date('2024-06-01') } },
+        ])
+        .mockResolvedValueOnce([
+          makeCommercialReview(BigInt(2), BigInt(2), BigInt(200), undefined, new Date('2024-06-01')),
+          makeCommercialReview(BigInt(1), BigInt(1), BigInt(100), undefined, null),
+        ])
+        .mockResolvedValueOnce([]); // mainBranchReviews 返回空
+
+      const result = await service.findCommercialReviews({
+        sortField: 'plannedCommercialReviewDate',
+        sortOrder: 'asc',
+      });
+
+      // 有日期的排前面
+      expect(result.data[0].id).toBe(BigInt(2));
+      expect(result.data[1].id).toBe(BigInt(1));
+    });
+
+    it('排序 reviewTime DESC：应按时间倒序排列', async () => {
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([
+          { id: BigInt(1) },
+          { id: BigInt(2) },
+        ] as { id: bigint }[])
+        .mockResolvedValueOnce([] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
+
+      mockPrismaService.reviewRecord.findMany
+        .mockResolvedValueOnce([
+          { id: BigInt(1), reviewTime: new Date('2024-06-01'), MRRecord: { plannedCommercialReviewDate: null } },
+          { id: BigInt(2), reviewTime: new Date('2024-06-10'), MRRecord: { plannedCommercialReviewDate: null } },
+        ])
+        .mockResolvedValueOnce([
+          makeCommercialReview(BigInt(2), BigInt(2), BigInt(200), new Date('2024-06-10')),
+          makeCommercialReview(BigInt(1), BigInt(1), BigInt(100), new Date('2024-06-01')),
+        ])
+        .mockResolvedValueOnce([]); // mainBranchReviews 返回空
+
+      const result = await service.findCommercialReviews({
+        sortField: 'reviewTime',
+        sortOrder: 'desc',
+      });
+
+      expect(result.data[0].id).toBe(BigInt(2));
+      expect(result.data[1].id).toBe(BigInt(1));
+    });
+
+    it('mrRecordIds 多选筛选：接口调用正常不抛异常', async () => {
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([{ id: BigInt(5) }] as { id: bigint }[])
+        .mockResolvedValueOnce([{ mrRecordId: BigInt(5), branchId: BigInt(100), historyCount: BigInt(0) }] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
+
+      mockPrismaService.reviewRecord.findMany
+        .mockResolvedValueOnce([
+          makeCommercialReview(BigInt(5), BigInt(5), BigInt(100)),
+        ])
+        .mockResolvedValueOnce([]); // mainBranchReviews 返回空
+
+      const result = await service.findCommercialReviews({ mrRecordIds: [BigInt(5), BigInt(6)] });
+
+      expect(result.data).toHaveLength(1);
+      expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(2);
+    });
+
+    it('status 多选筛选：接口调用正常并返回数据', async () => {
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([{ id: BigInt(5) }] as { id: bigint }[])
+        .mockResolvedValueOnce([{ mrRecordId: BigInt(5), branchId: BigInt(100), historyCount: BigInt(0) }] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
+
+      mockPrismaService.reviewRecord.findMany
+        .mockResolvedValueOnce([
+          makeCommercialReview(BigInt(5), BigInt(5), BigInt(100)),
+        ])
+        .mockResolvedValueOnce([]); // mainBranchReviews 返回空
+
+      // 测试新ReviewStatus（Commit b8ed3f55 新增的状态）
+      const result = await service.findCommercialReviews({
+        status: ['COMMERCIAL_PENDING', 'COMMERCIAL_REVIEW_APPROVED', 'COMMERCIAL_REVIEW_PARTIAL_APPROVED'],
+      });
+
+      expect(result.data).toHaveLength(1);
+    });
+
+    it('组合筛选：projectIds + mrTypes + reviewStatuses + branchIds 应同时生效', async () => {
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([{ id: BigInt(7) }] as { id: bigint }[])
+        .mockResolvedValueOnce([{ mrRecordId: BigInt(7), branchId: BigInt(100), historyCount: BigInt(0) }] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
+
+      mockPrismaService.reviewRecord.findMany
+        .mockResolvedValueOnce([
+          makeCommercialReview(BigInt(7), BigInt(7), BigInt(100)),
+        ])
+        .mockResolvedValueOnce([]); // mainBranchReviews 返回空
+
+      const result = await service.findCommercialReviews({
+        projectIds: [1, 2],
+        mrTypes: ['BUGFIX'],
+        reviewStatuses: ['COMMERCIAL_PENDING'],
+        branchIds: [BigInt(100)],
+      });
+
+      expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(result.data).toHaveLength(1);
+    });
+  });
+
+  // ============================================================
+  // 商分评审历史记录查询测试（getCommercialReviewHistory）
+  // 对应Commit: 7e68e428 - 重构商分评审页面，支持(MR,分支)维度聚合展示
+  // ============================================================
+  describe('getCommercialReviewHistory', () => {
+    it('有历史记录：应返回除最新记录外的所有记录，并按 createdAt 倒序', async () => {
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({
+        id: BigInt(30),
+      });
+
+      const historyData = [
+        { id: BigInt(29), createdAt: new Date('2024-06-10'), mrRecordId: BigInt(1), branchId: BigInt(100), branchType: 'COMMERCIAL' },
+        { id: BigInt(28), createdAt: new Date('2024-06-05'), mrRecordId: BigInt(1), branchId: BigInt(100), branchType: 'COMMERCIAL' },
+      ];
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue(historyData);
+
+      const result = await service.getCommercialReviewHistory(BigInt(1), BigInt(100));
+
+      expect(mockPrismaService.reviewRecord.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { mrRecordId: BigInt(1), branchId: BigInt(100), branchType: 'COMMERCIAL' },
+          orderBy: { createdAt: 'desc' },
+        }),
+      );
+      expect(mockPrismaService.reviewRecord.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            mrRecordId: BigInt(1),
+            branchId: BigInt(100),
+            branchType: 'COMMERCIAL',
+            id: { not: BigInt(30) },
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
+      );
+      expect(result).toEqual(historyData);
+    });
+
+    it('无历史记录：只有 1 条最新记录时应返回空数组', async () => {
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({
+        id: BigInt(30),
+      });
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([]);
+
+      const result = await service.getCommercialReviewHistory(BigInt(1), BigInt(100));
+
+      expect(result).toEqual([]);
+    });
+
+    it('MR+分支组合不存在：应返回空数组', async () => {
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue(null);
+
+      const result = await service.getCommercialReviewHistory(BigInt(999), BigInt(999));
+
+      expect(result).toEqual([]);
+      expect(mockPrismaService.reviewRecord.findMany).not.toHaveBeenCalled();
+    });
+  });
 });

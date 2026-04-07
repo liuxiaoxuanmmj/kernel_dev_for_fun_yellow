@@ -15,7 +15,7 @@
  */
 
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { UserFilterDropdown } from './UserFilterDropdown'
 import { usersService } from '../services/users.service'
 
@@ -29,26 +29,35 @@ jest.mock('../services/users.service', () => ({
 // 模拟 AntD 组件
 jest.mock('antd', () => {
   const actual = jest.requireActual('antd')
+  
+  // 创建 Select 组件
+  const MockSelect = ({ children, onSearch, onChange, value, onFocus, ...props }: any) => (
+    <div data-testid="mock-select">
+      <input
+        data-testid="search-input"
+        onChange={(e) => onSearch?.(e.target.value)}
+        placeholder={props.placeholder}
+      />
+      <select
+        data-testid="select-element"
+        value={value}
+        onChange={(e) => onChange?.(Array.from(e.target.selectedOptions).map((o: any) => o.value))}
+        onFocus={onFocus}
+        multiple={props.mode === 'multiple'}
+      >
+        {children}
+      </select>
+    </div>
+  )
+  
+  // 添加 Select.Option 子组件
+  ;(MockSelect as any).Option = ({ children, value }: any) => (
+    <option value={value}>{children}</option>
+  )
+  
   return {
     ...actual,
-    Select: ({ children, onSearch, onChange, value, onFocus, ...props }: any) => (
-      <div data-testid="mock-select">
-        <input
-          data-testid="search-input"
-          onChange={(e) => onSearch?.(e.target.value)}
-          placeholder={props.placeholder}
-        />
-        <select
-          data-testid="select-element"
-          value={value}
-          onChange={(e) => onChange?.(Array.from(e.target.selectedOptions).map((o: any) => o.value))}
-          onFocus={onFocus}
-          multiple={props.mode === 'multiple'}
-        >
-          {children}
-        </select>
-      </div>
-    ),
+    Select: MockSelect,
   }
 })
 
@@ -131,12 +140,14 @@ describe('UserFilterDropdown', () => {
     // 立即验证，API 不应被调用（防抖未触发）
     expect(usersService.getAll).not.toHaveBeenCalled()
 
-    // 快进 300ms，触发防抖
-    jest.advanceTimersByTime(300)
+    // 快进 300ms，触发防抖（使用 act 包裹状态更新）
+    await act(async () => {
+      jest.advanceTimersByTime(300)
+    })
 
     // 等待异步操作
     await waitFor(() => {
-      expect(usersService.getAll).toHaveBeenCalledWith({ keyword: '张三' })
+      expect(usersService.getAll).toHaveBeenCalledWith({ keyword: '张三', pageSize: 100 })
     })
   })
 
@@ -245,7 +256,10 @@ describe('UserFilterDropdown', () => {
     // 清空
     fireEvent.change(searchInput, { target: { value: '' } })
 
-    jest.advanceTimersByTime(300)
+    // 使用 act 包裹定时器操作
+    await act(async () => {
+      jest.advanceTimersByTime(300)
+    })
 
     expect(usersService.getAll).not.toHaveBeenCalled()
   })

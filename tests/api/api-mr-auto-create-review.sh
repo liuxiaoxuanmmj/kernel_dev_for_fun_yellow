@@ -1,7 +1,12 @@
 #!/bin/bash
 
+# =============================================================================
 # MR创建时自动创建主干评审记录测试用例
 # 测试场景：正常场景、边界场景、异常场景
+# 更新说明:
+#   - 2026-04-05: 更新为使用主干评审接口 /reviews/main-branch
+#   - 原 /reviews 接口已随 findAll 方法移除（Commit 7e68e428）
+# =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../common.sh"
@@ -55,12 +60,20 @@ echo "使用项目ID: $PROJECT_ID" | tee -a "$RESULT_FILE"
 
 # 获取hione_main分支ID
 echo -e "\n[4] 获取hione_main分支ID..." | tee -a "$RESULT_FILE"
-BRANCHES=$(curl -s -X GET "$BASE_URL/api/branches" \
+# 使用分页接口获取分支列表
+BRANCHES=$(curl -s -X GET "$BASE_URL/api/branches?pageSize=100" \
   -H "Authorization: Bearer $TOKEN")
-HIONE_MAIN_ID=$(echo "$BRANCHES" | jq -r '.[] | select(.name == "hione_main") | .id')
+# 尝试从不同格式解析分支ID
+HIONE_MAIN_ID=$(echo "$BRANCHES" | jq -r '.data[]? // .[]? | select(.name == "hione_main" or .name == "HIONE_MAIN") | .id' | head -1)
 if [ -z "$HIONE_MAIN_ID" ] || [ "$HIONE_MAIN_ID" = "null" ]; then
-    echo "⚠️ hione_main分支不存在，需要先创建" | tee -a "$RESULT_FILE"
-else
+    echo "⚠️ hione_main分支不存在，使用第一个HIONE_MAIN类型分支" | tee -a "$RESULT_FILE"
+    # 尝试按类型查找
+    HIONE_MAIN_ID=$(echo "$BRANCHES" | jq -r '.data[]? // .[]? | select(.type == "HIONE_MAIN") | .id' | head -1)
+    if [ -z "$HIONE_MAIN_ID" ] || [ "$HIONE_MAIN_ID" = "null" ]; then
+        echo "⚠️ 未找到HIONE_MAIN类型分支，测试将跳过相关验证" | tee -a "$RESULT_FILE"
+    fi
+fi
+if [ -n "$HIONE_MAIN_ID" ] && [ "$HIONE_MAIN_ID" != "null" ]; then
     echo "hione_main分支ID: $HIONE_MAIN_ID" | tee -a "$RESULT_FILE"
 fi
 
@@ -119,8 +132,9 @@ else
     echo -e "\n验证评审记录..." | tee -a "$RESULT_FILE"
     sleep 1
     
-    # 获取该MR的评审记录
-    REVIEWS_RESPONSE=$(curl -s -X GET "$BASE_URL/api/reviews?mrRecordId=$MR_ID" \
+    # 获取该MR的主干评审记录
+    # 使用主干评审专用接口 /reviews/main-branch（原 /reviews 接口已删除）
+    REVIEWS_RESPONSE=$(curl -s -X GET "$BASE_URL/api/reviews/main-branch?mrRecordIds=$MR_ID&pageSize=10" \
       -H "Authorization: Bearer $TOKEN")
     
     echo "评审记录响应:" >> "$RESULT_FILE"
@@ -128,7 +142,8 @@ else
     
     # 验证评审记录
     REVIEW_COUNT=$(echo "$REVIEWS_RESPONSE" | jq -r '.total // 0')
-    HIONE_MAIN_REVIEW=$(echo "$REVIEWS_RESPONSE" | jq -r '.data[] | select(.branchType == "HIONE_MAIN")')
+    # 主干评审接口返回的都是HIONE_MAIN类型
+    HIONE_MAIN_REVIEW=$(echo "$REVIEWS_RESPONSE" | jq -r '.data[0] // empty')
     
     if [ "$REVIEW_COUNT" -gt 0 ] && [ -n "$HIONE_MAIN_REVIEW" ]; then
         echo "✅ 主干评审记录已自动创建" | tee -a "$RESULT_FILE"
@@ -248,8 +263,9 @@ if [ -n "$MR_ID" ] && [ "$MR_ID" != "null" ]; then
     PLANNED_MAIN_DATE=$(echo "$MR_DETAIL" | jq -r '.plannedMainReviewDate')
     echo "MR规划主干评审日期: $PLANNED_MAIN_DATE" | tee -a "$RESULT_FILE"
     
-    # 获取评审记录
-    REVIEW_DETAIL=$(curl -s -X GET "$BASE_URL/api/reviews?mrRecordId=$MR_ID" \
+    # 获取主干评审记录
+    # 使用主干评审专用接口 /reviews/main-branch
+    REVIEW_DETAIL=$(curl -s -X GET "$BASE_URL/api/reviews/main-branch?mrRecordIds=$MR_ID&pageSize=10" \
       -H "Authorization: Bearer $TOKEN")
     
     REVIEW_TIME=$(echo "$REVIEW_DETAIL" | jq -r '.data[0].reviewTime // empty')
