@@ -28,7 +28,7 @@ else
   print_step 1.1 "创建测试用户"
   CREATE_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/register" \
     -H "Content-Type: application/json" \
-    -d "{\"id\":\"${TEST_USER_ID}\",\"username\":\"${TEST_USERNAME}\",\"email\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\",\"role\":\"DEVELOPER\"}")
+    -d "{\"id\":\"${TEST_USER_ID}\",\"username\":\"${TEST_USERNAME}\",\"email\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\",\"role\":\"ADMINISTRATOR\"}")
   
   if echo "$CREATE_RESPONSE" | grep -q "\"id\""; then
     print_success "测试用户创建成功"
