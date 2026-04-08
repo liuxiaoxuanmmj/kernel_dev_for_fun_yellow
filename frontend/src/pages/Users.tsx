@@ -474,6 +474,7 @@ function UsersPage() {
           label="用户名"
           placeholder="请输入用户名"
           rules={[{ required: true, message: '请输入用户名' }]}
+          disabled={!!editingUser}
         />
         <ProFormText
           name="email"
@@ -483,6 +484,7 @@ function UsersPage() {
             { required: true, message: '请输入邮箱' },
             { type: 'email', message: '请输入有效的邮箱地址' }
           ]}
+          disabled={!!editingUser}
         />
         <ProFormText
           name="password"
