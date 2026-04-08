@@ -46,6 +46,8 @@ export class ReviewsController {
   /**
    * 获取主干评审列表（mainbranch-reviews 页面专用）
    * 按 MR 维度聚合，每个 MR 只返回 HIONE_MAIN 分支下最新的一条 ReviewRecord
+   * 
+   * [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
    */
   @Get('main-branch')
   findMainBranchReviews(
@@ -56,7 +58,7 @@ export class ReviewsController {
     @Query('impactFactor') impactFactor?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
-    @Query('projectIds') projectIds?: string,
+    // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
     @Query('mrTypes') mrTypes?: string,
     @Query('reviewStatuses') reviewStatuses?: string,
     @Query('createdByIds') createdByIds?: string,
@@ -79,7 +81,7 @@ export class ReviewsController {
       impactFactor,
       startDate: startDate ? new Date(startDate) : undefined,
       endDate: endDate ? new Date(endDate) : undefined,
-      projectIds: projectIds ? projectIds.split(',').map((id) => Number(id.trim())) : undefined,
+      // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
       mrTypes: mrTypes ? mrTypes.split(',') : undefined,
       reviewStatuses: reviewStatuses ? reviewStatuses.split(',') : undefined,
       createdByIds: createdByIds ? createdByIds.split(',') : undefined,
@@ -129,6 +131,8 @@ export class ReviewsController {
   /**
    * 获取商分评审列表（commercial-reviews 页面专用）
    * 按 (MR, 分支) 维度聚合，每个 (MR, 分支) 组合只返回最新的一条 ReviewRecord
+   * 
+   * [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
    */
   @Get('commercial-reviews')
   findCommercialReviews(
@@ -139,7 +143,7 @@ export class ReviewsController {
     @Query('impactFactor') impactFactor?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
-    @Query('projectIds') projectIds?: string,
+    // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
     @Query('mrTypes') mrTypes?: string,
     @Query('reviewStatuses') reviewStatuses?: string,
     @Query('createdByIds') createdByIds?: string,
@@ -160,7 +164,7 @@ export class ReviewsController {
       impactFactor,
       startDate: startDate ? new Date(startDate) : undefined,
       endDate: endDate ? new Date(endDate) : undefined,
-      projectIds: projectIds ? projectIds.split(',').map((id) => Number(id.trim())) : undefined,
+      // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
       mrTypes: mrTypes ? mrTypes.split(',') : undefined,
       reviewStatuses: reviewStatuses ? reviewStatuses.split(',') : undefined,
       createdByIds: createdByIds ? createdByIds.split(',') : undefined,

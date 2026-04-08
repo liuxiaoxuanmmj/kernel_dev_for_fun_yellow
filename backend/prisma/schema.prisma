@@ -20,25 +20,63 @@ datasource db {
 //   disableEmoji = false //禁用主键/外键的 Emoji 标记（默认显示 🔑 和 🔄）
 // }
 
-// 审批记录表 - 记录MR的审批历史和状态
+// 审批记录表 - 记录商分评审通过后的多级审批流程
+// 需要首席架构师和分支Owner都审批通过后，状态才变为APPROVED
 model ApprovalRecord {
-  id             BigInt         @id @default(autoincrement()) // 审批记录ID，自增主键
-  mrRecordId     BigInt         // 关联的MR记录ID
-  reviewRecordId BigInt?        // 关联的评审记录ID（可选）
-  approverId     String         // 审批人ID
-  status         ApprovalStatus @default(PENDING) // 审批状态：待审批、已通过、已拒绝
-  comments       String?        // 审批意见
-  createdAt      DateTime       @default(now()) // 创建时间
+  id                  BigInt         @id @default(autoincrement()) // 审批记录ID，自增主键
+  mrRecordId          BigInt         // 关联的MR记录ID
+  reviewRecordId      BigInt         // 关联的评审记录ID（商分评审记录）
+  
+  // 整体审批状态（聚合状态）
+  // PENDING: 待审批（单方通过或都未审）
+  // APPROVED: 已通过（双方都通过）
+  // REJECTED: 已拒绝（任一方拒绝）
+  status              ApprovalStatus @default(PENDING)
+  
+  // === 架构师审批信息 ===
+  // 实际来审批的首席架构师ID（不为空表示已审批）
+  architectApproverId String?
+  // 架构师审批结果：true=通过, false=拒绝
+  architectApproved   Boolean?
+  // 架构师审批意见
+  architectComments   String?
+  // 架构师评审时间
+  architectReviewedAt DateTime?
+  
+  // === 分支Owner审批信息 ===
+  // 实际来审批的Owner ID（不为空表示已审批）
+  ownerApproverId     String?
+  // Owner审批结果：true=通过, false=拒绝
+  ownerApproved       Boolean?
+  // Owner审批意见
+  ownerComments       String?
+  // Owner评审时间
+  ownerReviewedAt     DateTime?
+  
+  // === 可审批候选人（用于权限判断）===
+  // 对应分支的所有pmOwners用户ID列表
+  // 只有这些用户和首席架构师才有权限审批此记录
+  branchOwnerIds      String[]
+  
+  createdAt           DateTime       @default(now()) // 创建时间
+  updatedAt           DateTime       @updatedAt      // 更新时间
 
   // 关联关系
-  MRRecord     MRRecord       @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
-  ReviewRecord ReviewRecord?  @relation(fields: [reviewRecordId], references: [id], onDelete: SetNull) // 关联评审记录（可选）
-  User         User           @relation(fields: [approverId], references: [email], onDelete: Cascade) // 关联审批人
+  // 关联MR记录
+  MRRecord            MRRecord       @relation(fields: [mrRecordId], references: [id], onDelete: Cascade)
+  // 关联商分评审记录
+  ReviewRecord        ReviewRecord   @relation(fields: [reviewRecordId], references: [id], onDelete: Cascade)
+  // 关联架构师审批人
+  ArchitectUser       User?          @relation("ApprovalArchitect", fields: [architectApproverId], references: [email])
+  // 关联Owner审批人
+  OwnerUser           User?          @relation("ApprovalOwner", fields: [ownerApproverId], references: [email])
 
   // 索引定义
-  @@index([approverId])     // 按审批人ID索引，用于快速查询特定审批人的审批记录
-  @@index([mrRecordId])     // 按MR记录ID索引，用于快速查询特定MR的所有审批记录
-  @@index([status])         // 按审批状态索引，用于快速查询特定状态的审批记录
+  @@index([mrRecordId])         // 按MR记录ID索引，用于快速查询特定MR的审批记录
+  @@index([reviewRecordId])     // 按评审记录ID索引
+  @@index([status])             // 按审批状态索引
+  @@index([architectApproverId]) // 按架构师审批人索引
+  @@index([ownerApproverId])     // 按Owner审批人索引
 }
 
 // 审计日志表 - 记录系统中所有用户操作的审计日志
@@ -327,7 +365,10 @@ model User {
   
   createdAt         DateTime        @default(now()) // 创建时间
   updatedAt         DateTime        @updatedAt // 更新时间
-  ApprovalRecord    ApprovalRecord[] // 关联的审批记录列表
+  // 作为首席架构师的审批记录（新多级审批）
+  architectApprovals ApprovalRecord[] @relation("ApprovalArchitect")
+  // 作为分支Owner的审批记录（新多级审批）
+  ownerApprovals    ApprovalRecord[] @relation("ApprovalOwner")
   AuditLog          AuditLog[]      // 关联的审计日志列表
   BuildTask         BuildTask[]     // 关联的构建任务列表
   MRRecord          MRRecord[]      // 关联的MR记录列表

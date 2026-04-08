@@ -96,8 +96,8 @@ export function UserFilterDropdown({
   }, [])
 
   /**
-   * 根据邮箱列表获取用户详细信息
-   * 用于回填已选用户的显示信息
+   * 【修改】根据邮箱列表获取用户详细信息
+   * 用于回填已选用户的显示信息（仅在搜索结果中找不到时调用）
    * 
    * @param emails - 邮箱列表
    */
@@ -107,10 +107,17 @@ export function UserFilterDropdown({
       return
     }
     try {
+      // 【优化】只查询不在搜索结果中的用户
+      const missingEmails = emails.filter(
+        email => !filteredUsers.find(u => u.email === email)
+      )
+      
+      if (missingEmails.length === 0) return
+      
       setLoading(true)
       const users: User[] = []
       // 逐个获取用户信息（因为后端可能没有提供批量查询接口）
-      for (const email of emails) {
+      for (const email of missingEmails) {
         try {
           // 使用邮箱作为关键词搜索用户
           const result = await usersService.getAll({ keyword: email })
@@ -122,13 +129,19 @@ export function UserFilterDropdown({
           console.error(`获取用户信息失败: ${email}`, error)
         }
       }
-      setSelectedUsers(users)
+      // 【修改】追加到已有用户列表，而不是覆盖
+      setSelectedUsers(prev => {
+        const existingEmails = new Set(prev.map(u => u.email))
+        const newUsers = users.filter(u => !existingEmails.has(u.email))
+        return [...prev, ...newUsers]
+      })
     } catch (error) {
       console.error('获取已选用户失败:', error)
     } finally {
       setLoading(false)
     }
-  }, [])
+    // 【依赖】添加 filteredUsers，确保能正确判断哪些用户已在搜索结果中
+  }, [filteredUsers])
 
   /**
    * 处理搜索输入变化
@@ -194,19 +207,45 @@ export function UserFilterDropdown({
   }, [])
 
   /**
-   * 当选中的keys变化时，更新已选用户列表
-   * 确保Select组件能正确显示已选用户的姓名
+   * 【修改】当选中的keys变化时，更新已选用户列表
+   * 
+   * 问题修复：原代码每次选中都会调用 fetchSelectedUsers 逐个查询已选邮箱，
+   * 导致用户点击搜索结果时产生额外的 API 请求。
+   * 
+   * 解决方案：
+   * 1. 首先检查缺失的用户是否已经在搜索结果（filteredUsers）中
+   * 2. 如果搜索结果中已有，直接使用，不再发起 API 请求
+   * 3. 只有不在搜索结果中的用户，才调用 fetchSelectedUsers
    */
   useEffect(() => {
     const currentSelectedKeys = selectedKeys as string[]
+    
     // 找出还没有加载详细信息的用户
     const missingUsers = currentSelectedKeys.filter(
       email => !selectedUsers.find(u => u.email === email)
     )
-    if (missingUsers.length > 0) {
+    
+    if (missingUsers.length === 0) return
+    
+    // 【优化】先从搜索结果中补充已存在的用户信息
+    // 避免不必要的 API 请求
+    const usersFromSearch = missingUsers
+      .map(email => filteredUsers.find(u => u.email === email))
+      .filter((u): u is User => u !== undefined)
+    
+    if (usersFromSearch.length > 0) {
+      setSelectedUsers(prev => [...prev, ...usersFromSearch])
+    }
+    
+    // 剩余不在搜索结果中的用户，才需要调用 API 查询
+    const remainingMissing = missingUsers.filter(
+      email => !filteredUsers.find(u => u.email === email)
+    )
+    
+    if (remainingMissing.length > 0) {
       fetchSelectedUsers(currentSelectedKeys)
     }
-  }, [selectedKeys, selectedUsers, fetchSelectedUsers])
+  }, [selectedKeys, selectedUsers, filteredUsers, fetchSelectedUsers])
 
   /**
    * 渲染下拉选项

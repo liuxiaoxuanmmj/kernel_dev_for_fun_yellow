@@ -680,6 +680,8 @@ export class ReviewsService {
    * 查询主干评审列表（mainbranch-reviews 页面专用）
    * 按 MR 维度聚合，每个 MR 只返回 HIONE_MAIN 分支下最新的一条 ReviewRecord
    * 所有过滤、分页逻辑均在服务端完成
+   * 
+   * [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
    */
   async findMainBranchReviews(filters?: {
     mrRecordId?: bigint;
@@ -690,7 +692,7 @@ export class ReviewsService {
     impactFactor?: string;
     startDate?: Date;
     endDate?: Date;
-    projectIds?: number[];
+    // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
     mrTypes?: string[];
     reviewStatuses?: string[];
     createdByIds?: string[];
@@ -710,7 +712,7 @@ export class ReviewsService {
 
     // 构建数组条件
     const mrRecordIds = filters?.mrRecordIds && filters.mrRecordIds.length > 0 ? filters.mrRecordIds : null;
-    const projectIds = filters?.projectIds && filters.projectIds.length > 0 ? filters.projectIds : null;
+    // [2026-04-08] 移除项目筛选功能：删除 projectIds 条件
     const mrTypes = filters?.mrTypes && filters.mrTypes.length > 0 ? filters.mrTypes : null;
     const reviewStatuses = filters?.reviewStatuses && filters.reviewStatuses.length > 0 ? filters.reviewStatuses : null;
     const createdByIds = filters?.createdByIds && filters.createdByIds.length > 0 ? filters.createdByIds : null;
@@ -736,7 +738,7 @@ export class ReviewsService {
         -- 例：数据库中 2024-02-15 23:19:54 (UTC) 若按完整 timestamp 比较会被前端展示为 2024-02-16 (+8)
         AND (${filters?.startDate ?? null}::timestamp IS NULL OR mr."plannedMainReviewDate"::date >= (${filters?.startDate ?? null})::date)
         AND (${filters?.endDate ?? null}::timestamp IS NULL OR mr."plannedMainReviewDate"::date <= (${filters?.endDate ?? null})::date)
-        AND (${projectIds}::bigint[] IS NULL OR mr."projectId" = ANY(${projectIds}::bigint[]))
+        -- [2026-04-08] 移除项目筛选功能：删除 projectIds 筛选条件
         AND (${mrTypes}::"MrType"[] IS NULL OR mr."mrTypes" && ${mrTypes}::"MrType"[])
         AND (${reviewStatuses}::"ReviewStatus"[] IS NULL OR mr."reviewStatus" = ANY(${reviewStatuses}::"ReviewStatus"[]))
         AND (${createdByIds}::text[] IS NULL OR mr."createdBy" = ANY(${createdByIds}::text[]))
@@ -907,6 +909,8 @@ export class ReviewsService {
    * 查询商分评审列表（commercial-reviews 页面专用）
    * 按 (MR, 分支) 维度聚合，每个 (MR, 分支) 组合只返回最新的一条 ReviewRecord
    * 支持分页、筛选、排序
+   * 
+   * [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
    */
   async findCommercialReviews(filters?: {
     mrRecordId?: bigint;
@@ -916,7 +920,7 @@ export class ReviewsService {
     impactFactor?: string;
     startDate?: Date;
     endDate?: Date;
-    projectIds?: number[];
+    // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
     mrTypes?: string[];
     reviewStatuses?: string[];
     createdByIds?: string[];
@@ -935,7 +939,7 @@ export class ReviewsService {
 
     // 构建数组条件
     const mrRecordIds = filters?.mrRecordIds && filters.mrRecordIds.length > 0 ? filters.mrRecordIds : null;
-    const projectIds = filters?.projectIds && filters.projectIds.length > 0 ? filters.projectIds : null;
+    // [2026-04-08] 移除项目筛选功能：删除 projectIds 条件
     const mrTypes = filters?.mrTypes && filters.mrTypes.length > 0 ? filters.mrTypes : null;
     const reviewStatuses = filters?.reviewStatuses && filters.reviewStatuses.length > 0 ? filters.reviewStatuses : null;
     const createdByIds = filters?.createdByIds && filters.createdByIds.length > 0 ? filters.createdByIds : null;
@@ -959,7 +963,7 @@ export class ReviewsService {
         -- 规划商分评审日期按日期部分比较
         AND (${filters?.startDate ?? null}::timestamp IS NULL OR mr."plannedCommercialReviewDate"::date >= (${filters?.startDate ?? null})::date)
         AND (${filters?.endDate ?? null}::timestamp IS NULL OR mr."plannedCommercialReviewDate"::date <= (${filters?.endDate ?? null})::date)
-        AND (${projectIds}::bigint[] IS NULL OR mr."projectId" = ANY(${projectIds}::bigint[]))
+        -- [2026-04-08] 移除项目筛选功能：删除 projectIds 筛选条件
         AND (${mrTypes}::"MrType"[] IS NULL OR mr."mrTypes" && ${mrTypes}::"MrType"[])
         AND (${reviewStatuses}::"ReviewStatus"[] IS NULL OR mr."reviewStatus" = ANY(${reviewStatuses}::"ReviewStatus"[]))
         AND (${createdByIds}::text[] IS NULL OR mr."createdBy" = ANY(${createdByIds}::text[]))

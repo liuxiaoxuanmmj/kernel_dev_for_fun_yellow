@@ -150,16 +150,79 @@ export interface Review {
   }
 }
 
+/**
+ * 审批记录接口
+ * 
+ * 商分评审通过后的多级审批流程：
+ * - 需要首席架构师和分支Owner都审批通过
+ * - 任一方拒绝则整体拒绝
+ */
 export interface Approval {
   id: string
   mrRecordId: string
-  mrRecord?: MR
-  reviewRecordId?: string
-  reviewRecord?: Review
-  approverId: string
-  approver?: User
+  // Prisma 返回的关联字段名与模型名一致，使用大写
+  MRRecord?: {
+    id: string
+    description: string
+    mrUrl: string
+    createdBy: string
+    User?: {
+      id: string
+      username: string
+    }
+  }
+  reviewRecordId: string
+  // Prisma 返回的关联字段名与模型名一致，使用大写
+  ReviewRecord?: {
+    id: string
+    content?: string
+    reviewTime?: string
+    ReviewBranch?: {
+      name: string
+    }
+    reviewers?: Array<{
+      reviewer?: {
+        id: string
+        username: string
+      }
+    }>
+  }
+  
+  // 整体审批状态
   status: ApprovalStatus
-  comments?: string
+  
+  // 架构师审批信息
+  architectApproverId?: string
+  architectApproved?: boolean
+  architectComments?: string
+  architectReviewedAt?: string
+  ArchitectUser?: {
+    id: string
+    username: string
+  }
+  
+  // 分支Owner审批信息
+  ownerApproverId?: string
+  ownerApproved?: boolean
+  ownerComments?: string
+  ownerReviewedAt?: string
+  OwnerUser?: {
+    id: string
+    username: string
+  }
+  
+  // 可审批的分支Owner列表（用于权限判断）
+  branchOwnerIds?: string[]
+  
+  // 当前用户权限（后端计算返回）
+  canCurrentUserReview?: {
+    asArchitect: boolean
+    asOwner: boolean
+  }
+
+  // 该审批记录关联的 ReviewRecord 对应的历史审批记录数量
+  historyCount?: number
+
   createdAt?: string
   updatedAt?: string
 }

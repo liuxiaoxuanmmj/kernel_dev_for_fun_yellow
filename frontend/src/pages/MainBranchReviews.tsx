@@ -4,7 +4,8 @@ import type { SortOrder } from 'antd/es/table/interface'
 import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { reviewsService } from '../services/reviews.service'
-import { projectsService } from '../services/projects.service'
+// [2026-04-08] 移除项目筛选功能，不再需要导入 projectsService
+// import { projectsService } from '../services/projects.service'
 // 注意：用户筛选使用 UserFilterDropdown 组件，该组件内部已实现远程搜索
 // 不需要在页面级别预加载用户列表
 import { branchesService } from '../services/branches.service'
@@ -34,10 +35,10 @@ const REVIEW_CONCLUSION_OPTIONS = [
   { label: '评审仅带小白鼠', value: 'REVIEW_WITH_MOUSE_ONLY' },
 ]
 
+// [2026-04-08] 移除项目筛选功能：删除 projectIds 字段
 // 表头筛选状态类型
 interface ColumnFilters {
   mrRecordIds: string[]
-  projectIds: string[]
   mrTypes: string[]
   reviewStatuses: string[]
   createdByIds: string[]
@@ -76,10 +77,10 @@ function MainBranchReviewsPage() {
   const [sortField, setSortField] = useState<string>('')
   const [sortOrder, setSortOrder] = useState<SortOrder>(null)
   
+  // [2026-04-08] 移除项目筛选功能：删除 projectIds 初始值
   // 表头筛选状态
   const [filters, setFilters] = useState<ColumnFilters>({
     mrRecordIds: [],
-    projectIds: [],
     mrTypes: [],
     reviewStatuses: [],
     createdByIds: [],
@@ -90,8 +91,7 @@ function MainBranchReviewsPage() {
     reviewTimeRange: null,
   })
   
-  // 下拉数据
-  const [projects, setProjects] = useState<Project[]>([])
+  // [2026-04-08] 移除项目筛选功能：删除 projects state
   // 注意：用户数据由 UserFilterDropdown 组件内部管理，不需要全局加载
   const [branches, setBranches] = useState<Branch[]>([])
 
@@ -170,10 +170,10 @@ function MainBranchReviewsPage() {
     fetchReviews()
   }, [filters, currentPage, pageSize, sortField, sortOrder])
 
+  // [2026-04-08] 移除项目筛选功能：删除 fetchProjects() 调用
   useEffect(() => {
     if (dataFetchedRef.current) return
     dataFetchedRef.current = true
-    fetchProjects()
     // 注意：用户数据由 UserFilterDropdown 组件内部按需搜索加载
     fetchBranches()
   }, [])
@@ -215,9 +215,9 @@ function MainBranchReviewsPage() {
       setLoading(true)
       // 切换页码或筛选时，重置展开状态
       setExpandedRowKeys([])
+      // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
       const result = await reviewsService.getMainBranchReviews({
         mrRecordIds: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : undefined,
-        projectIds: filters.projectIds.length > 0 ? filters.projectIds : undefined,
         mrTypes: filters.mrTypes.length > 0 ? filters.mrTypes : undefined,
         reviewStatuses: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : undefined,
         createdByIds: filters.createdByIds.length > 0 ? filters.createdByIds : undefined,
@@ -245,14 +245,7 @@ function MainBranchReviewsPage() {
     }
   }
 
-  const fetchProjects = async () => {
-    try {
-      const result = await projectsService.getAll({ page: 1, pageSize: 1000 })
-      setProjects(result.data)
-    } catch (error) {
-      message.error('获取项目列表失败')
-    }
-  }
+  // [2026-04-08] 移除项目筛选功能：删除 fetchProjects 函数
 
   const fetchBranches = async () => {
     try {
@@ -1014,23 +1007,7 @@ function MainBranchReviewsPage() {
         </div>
       </div>
 
-      {/* 项目筛选区域 */}
-      <div className="reviews-filter-bar">
-        <Select
-          mode="multiple"
-          placeholder="筛选项目"
-          value={filters.projectIds}
-          onChange={(values) => {
-            setFilters(prev => ({ ...prev, projectIds: values }))
-            setCurrentPage(1)
-          }}
-          options={projects.map((p) => ({ label: p.name, value: p.id }))}
-          style={{ minWidth: 300, maxWidth: 500 }}
-          allowClear
-          maxTagCount={3}
-          maxTagPlaceholder={(omittedValues) => `+${omittedValues.length} 项`}
-        />
-      </div>
+      {/* [2026-04-08] 移除项目筛选功能：删除项目筛选区域 */}
 
       {/* 表格包装器，绑定 ref 用于辅助定位固定列相关问题 */}
       <div className="reviews-table-wrapper" style={{ marginTop: 0 }} ref={tableRef}>
