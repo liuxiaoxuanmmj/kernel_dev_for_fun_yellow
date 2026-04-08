@@ -307,8 +307,8 @@ function XMTeamPage() {
           label="团队XM"
           placeholder="请选择团队XM"
           options={xmUsers.map(user => ({
-            label: `${user.username} ${user.id}`,
-            value: user.id
+            label: `${user.displayName || user.username} ${user.id}`,
+            value: user.email
           }))}
           showSearch
           fieldProps={{

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Button, Modal, message, Space, Tag, Popconfirm, Tabs, Upload, Alert, App, Form, Select } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined } from '@ant-design/icons'
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components'
 import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { groupService } from '../services/group.service'
@@ -115,18 +115,15 @@ function GroupPage() {
   }
 
   const canManage = (group: Group) => {
+    // 系统管理员可以管理所有PL组
     if (user?.role === 'ADMINISTRATOR') return true
-    if (user?.role === 'XM') {
-      return group.xmteam?.xmId === user.email
-    }
+    // PL本人可以管理自己的PL组
     if (user?.role === 'PL') {
       return group.plId === user.email
     }
-    if (user?.role === 'SE') {
-      return group.seId === user.email
-    }
-    if (user?.role === 'LOCAL_CHIEF_SE') {
-      return group.localChiefSeId === user.email
+    // XM可以管理所属团队的PL组
+    if (user?.role === 'XM') {
+      return group.xmteam?.xmId === user.email
     }
     return false
   }
@@ -220,21 +217,6 @@ function GroupPage() {
     } catch (error: any) {
       const errorMessage = error?.response?.data?.message || '删除失败'
       message.error(errorMessage)
-    }
-  }
-
-  const handleExport = async () => {
-    try {
-      const blob = await groupService.exportExcel({})
-      const url = window.URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `PL组_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.xlsx`
-      link.click()
-      window.URL.revokeObjectURL(url)
-      message.success('导出成功')
-    } catch (error) {
-      message.error('导出失败')
     }
   }
 
@@ -679,14 +661,6 @@ function GroupPage() {
           }
         }}
         toolBarRender={() => [
-          <Button
-            key="export"
-            icon={<DownloadOutlined />}
-            onClick={handleExport}
-            style={{ borderRadius: 6 }}
-          >
-            导出
-          </Button>,
           canImport() && (
             <Button
               key="import"
