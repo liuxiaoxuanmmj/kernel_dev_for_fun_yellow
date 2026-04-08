@@ -514,18 +514,23 @@ function MainLayout() {
       </header>
       
       <div style={{ display: 'flex', minHeight: 'calc(100vh - 64px)' }}>
-        <aside 
+        <aside
           className={`layout-sider ${collapsed ? 'collapsed' : ''}`}
           style={{ width: collapsed ? '80px' : '200px' }}
         >
-          <nav style={{ padding: '8px 0' }}>
+          <nav style={{ padding: '8px 0', minHeight: '100%' }}>
             {menuItems.map(item => (
               <div key={item.key}>
                 <div
                   className={`menu-item ${getCurrentKey() === item.key || isChildActive(item) ? 'active' : ''}`}
                   onClick={() => {
                     if (item.children) {
-                      toggleMenuExpand(item.key)
+                      // 如果侧边栏收起,点击有子菜单的项时跳转到第一个子菜单
+                      if (collapsed) {
+                        navigate(`/${item.children[0].key}`)
+                      } else {
+                        toggleMenuExpand(item.key)
+                      }
                     } else {
                       navigate(`/${item.key}`)
                     }

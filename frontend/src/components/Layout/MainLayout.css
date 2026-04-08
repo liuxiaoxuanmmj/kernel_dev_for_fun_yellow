@@ -282,9 +282,12 @@
   border-right: 1px solid;
   transition: width 0.3s ease-out;
   flex-shrink: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   min-width: 80px;
   max-width: 200px;
+  height: calc(100vh - 64px);
+  max-height: calc(100vh - 64px);
 }
 
 .light .layout-sider {
@@ -871,4 +874,44 @@
 
 .layout-sider.collapsed .menu-arrow {
   display: none;
+}
+
+/* 自定义滚动条样式 - 提升用户体验 */
+.layout-sider::-webkit-scrollbar {
+  width: 6px;
+}
+
+.layout-sider::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.light .layout-sider::-webkit-scrollbar-thumb {
+  background: rgba(102, 126, 234, 0.2);
+  border-radius: 3px;
+}
+
+.dark .layout-sider::-webkit-scrollbar-thumb {
+  background: rgba(167, 139, 250, 0.2);
+  border-radius: 3px;
+}
+
+.light .layout-sider::-webkit-scrollbar-thumb:hover {
+  background: rgba(102, 126, 234, 0.4);
+}
+
+.dark .layout-sider::-webkit-scrollbar-thumb:hover {
+  background: rgba(167, 139, 250, 0.4);
+}
+
+/* Firefox 滚动条样式 */
+.layout-sider {
+  scrollbar-width: thin;
+}
+
+.light .layout-sider {
+  scrollbar-color: rgba(102, 126, 234, 0.2) transparent;
+}
+
+.dark .layout-sider {
+  scrollbar-color: rgba(167, 139, 250, 0.2) transparent;
 }
