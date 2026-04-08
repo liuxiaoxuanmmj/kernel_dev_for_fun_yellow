@@ -37,11 +37,11 @@ function LoginPage() {
       navigate('/dashboard');
     } catch (error: any) {
       // 根据错误类型显示不同的提示
-      const errorMessage = error?.response?.data?.message || error?.message || '登录失败，请检查工号/邮箱和密码';
+      const errorMessage = error?.response?.data?.message || error?.message || '登录失败，请检查邮箱和密码';
       if (errorMessage.includes('未设置密码')) {
         message.error('该账号未设置密码，请使用企业账号登录');
       } else if (errorMessage.includes('用户不存在')) {
-        message.error('用户不存在，请检查工号或邮箱是否正确');
+        message.error('用户不存在，请检查邮箱是否正确');
       } else if (errorMessage.includes('密码错误')) {
         message.error('密码错误，请重新输入');
       } else {
@@ -130,17 +130,20 @@ function LoginPage() {
         >
           <Form.Item
             name="username"
-            rules={[{ required: true, message: '请输入工号或邮箱' }]}
+            rules={[
+              { required: true, message: '请输入邮箱' },
+              { type: 'email', message: '请输入有效的邮箱地址' }
+            ]}
           >
             <Input
               prefix={<UserOutlined style={{ color: darkMode ? '#94a3b8' : '#64748b' }} />}
-              placeholder="工号或邮箱"
+              placeholder="邮箱"
               size="large"
               className="login-input"
             />
           </Form.Item>
           <div style={{ marginBottom: '16px', textAlign: 'center', color: darkMode ? '#94a3b8' : '#64748b', fontSize: '13px' }}>
-            请使用工号或邮箱登录
+            请使用邮箱登录
           </div>
           <Form.Item
             name="password"

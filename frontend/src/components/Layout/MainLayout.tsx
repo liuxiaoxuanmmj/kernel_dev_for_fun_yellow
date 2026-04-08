@@ -132,6 +132,12 @@ function MainLayout() {
     }
   }, [location.pathname])
 
+  // 检查用户是否有权限访问组织管理菜单
+  const canAccessOrganization = () => {
+    const allowedRoles = ['XM', 'PL', 'PROJECT_MANAGER', 'ADMINISTRATOR']
+    return user?.role && allowedRoles.includes(user.role)
+  }
+
   const menuItems = [
     {
       key: 'dashboard',
@@ -519,7 +525,13 @@ function MainLayout() {
           style={{ width: collapsed ? '80px' : '200px' }}
         >
           <nav style={{ padding: '8px 0', minHeight: '100%' }}>
-            {menuItems.map(item => (
+            {menuItems.filter(item => {
+              // 组织管理菜单需要权限检查
+              if (item.key === 'organization') {
+                return canAccessOrganization()
+              }
+              return true
+            }).map(item => (
               <div key={item.key}>
                 <div
                   className={`menu-item ${getCurrentKey() === item.key || isChildActive(item) ? 'active' : ''}`}
