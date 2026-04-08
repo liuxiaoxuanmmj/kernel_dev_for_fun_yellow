@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useAuth } from '../contexts/AuthContext'
 import { Table, Button, Modal, Form, Input, Radio, message, Space, Tag, Tooltip, Select, DatePicker, type TableColumnsType } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
 import { EyeOutlined, EditOutlined, FilterOutlined, RightOutlined, DownOutlined } from '@ant-design/icons'
@@ -12,6 +13,7 @@ import { formatDate, formatDateOnly, formatApprovalStatus } from '../utils/forma
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
 import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdown'
 import './Approvals.css'
+import { PlusOutlined } from '@ant-design/icons'
 
 const { TextArea } = Input
 const { RangePicker } = DatePicker
@@ -69,10 +71,50 @@ function ApprovalsPage() {
   const [darkMode, setDarkMode] = useState(false)
   const darkModeRef = useRef(false)
   
-  // 表格滚动高度
+  // 表格滚动高度 - 动态计算
   const tableRef = useRef<HTMLDivElement>(null)
   const [tableKey, setTableKey] = useState(0)
-  const [scrollY, setScrollY] = useState<number | string>('calc(100vh - 280px)')
+  const [scrollY, setScrollY] = useState<number | string>('calc(100vh - 380px)')
+
+  /**
+   * 根据表格包装器的实际高度动态计算 Table 的 scroll.y
+   */
+  const calculateScrollY = useCallback(() => {
+    if (!tableRef.current) return
+    const wrapperHeight = tableRef.current.clientHeight
+    // 表头高度(48) + 分页高度(39) + padding等预留(64+8)
+    const reserved = 48 + 39 + 64 + 8
+    const nextScrollY = Math.max(wrapperHeight - reserved, 200)
+    setScrollY(nextScrollY)
+  }, [])
+
+  const scheduleCalculateScrollY = useCallback(() => {
+    calculateScrollY()
+    const t1 = setTimeout(calculateScrollY, 100)
+    const t2 = setTimeout(calculateScrollY, 300)
+    return () => {
+      clearTimeout(t1)
+      clearTimeout(t2)
+    }
+  }, [calculateScrollY])
+
+  useEffect(() => {
+    const handleResize = () => {
+      setTimeout(() => {
+        calculateScrollY()
+        setTableKey(prev => prev + 1)
+      }, 100)
+    }
+    scheduleCalculateScrollY()
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [calculateScrollY, scheduleCalculateScrollY])
+
+  useEffect(() => {
+    if (!loading) {
+      return scheduleCalculateScrollY()
+    }
+  }, [loading, scheduleCalculateScrollY])
 
   /**
    * 【修改】使用 useMemo 缓存初始筛选状态，避免每次渲染创建新对象
@@ -99,8 +141,7 @@ function ApprovalsPage() {
     reviewerIds: [],
     architectIds: [],
     ownerIds: [],
-    startDate: undefined,
-    endDate: undefined,
+    dateRange: undefined,
   }), [])
   const [filters, setFilters] = useState<ApprovalFilters>(initialFilters)
 
@@ -111,54 +152,6 @@ function ApprovalsPage() {
   // 【新增】排序状态
   const [sortField, setSortField] = useState<string>('')
   const [sortOrder, setSortOrder] = useState<SortOrder>(null)
-
-  /**
-   * 计算表格滚动高度
-   */
-  const calculateScrollY = useCallback(() => {
-    if (!tableRef.current) return
-    const wrapperHeight = tableRef.current.clientHeight
-    const reserved = 48 + 39 + 64 + 8 // 表头 + 分页 + 边距
-    const nextScrollY = Math.max(wrapperHeight - reserved, 200)
-    setScrollY(nextScrollY)
-  }, [])
-
-  const scheduleCalculateScrollY = useCallback(() => {
-    calculateScrollY()
-    const t1 = setTimeout(calculateScrollY, 100)
-    const t2 = setTimeout(calculateScrollY, 300)
-    return () => {
-      clearTimeout(t1)
-      clearTimeout(t2)
-    }
-  }, [calculateScrollY])
-
-  /**
-   * 【修改】组件挂载时执行一次初始化和窗口监听设置
-   * 
-   * 问题修复：原代码在此处调用 fetchApprovals，与数据加载 useEffect 重复。
-   * 解决方案：只设置窗口监听，数据加载由专门的 useEffect 处理。
-   */
-  useEffect(() => {
-    // 监听窗口大小变化
-    const handleResize = () => {
-      setTimeout(() => {
-        calculateScrollY()
-        setTableKey(prev => prev + 1)
-      }, 100)
-    }
-    
-    scheduleCalculateScrollY()
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [calculateScrollY, scheduleCalculateScrollY])
-
-  // 数据加载完成后重新计算高度
-  useEffect(() => {
-    if (!loading) {
-      return scheduleCalculateScrollY()
-    }
-  }, [loading, scheduleCalculateScrollY])
 
   // 监听主题变化
   useEffect(() => {
@@ -182,6 +175,22 @@ function ApprovalsPage() {
     
     window.addEventListener('storage', handleStorageChange)
     return () => window.removeEventListener('storage', handleStorageChange)
+  }, [])
+
+  /**
+   * 【新增】控制父级 layout-content 的滚动行为
+   * 审批管理页面使用表格内部滚动，不需要页面级滚动条
+   */
+  useEffect(() => {
+    const layoutContent = document.querySelector('.layout-content')
+    if (layoutContent) {
+      layoutContent.classList.add('no-scroll')
+    }
+    return () => {
+      if (layoutContent) {
+        layoutContent.classList.remove('no-scroll')
+      }
+    }
   }, [])
 
   /**
@@ -438,9 +447,12 @@ function ApprovalsPage() {
    * @param sorter - 排序信息 { field: 排序字段, order: 'ascend' | 'descend' | null }
    */
   const handleTableChange = (_pagination: any, _filters: any, sorter: any) => {
-    if (sorter && sorter.field) {
-      setSortField(sorter.field)
-      setSortOrder(sorter.order || null)
+    // Ant Design Table 的 sorter 可能是数组（多列排序）或对象（单列排序）
+    // 这里只处理单列排序
+    const singleSorter = Array.isArray(sorter) ? sorter[0] : sorter
+    if (singleSorter && singleSorter.field) {
+      setSortField(singleSorter.field)
+      setSortOrder(singleSorter.order || null)
     } else {
       setSortField('')
       setSortOrder(null)
@@ -641,6 +653,7 @@ function ApprovalsPage() {
       title: 'MR',
       key: 'mrRecord',
       width: 320,
+      ellipsis: true,
       // 【新增】添加MR筛选下拉框
       filteredValue: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : null,
       filterDropdown: (props: any) => (
@@ -660,6 +673,7 @@ function ApprovalsPage() {
       title: '创建人',
       key: 'creator',
       width: 150,
+      ellipsis: true,
       // 【修改】使用 User.id 显示创建人ID，而不是 createdBy（邮箱）
       // 【新增】添加用户筛选下拉框
       filteredValue: filters.createdByIds.length > 0 ? filters.createdByIds : null,
@@ -685,6 +699,7 @@ function ApprovalsPage() {
       title: '分支',
       key: 'branch',
       width: 120,
+      ellipsis: true,
       // 【新增】添加分支筛选下拉框
       filteredValue: filters.branchIds.length > 0 ? filters.branchIds : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
@@ -732,6 +747,7 @@ function ApprovalsPage() {
       // 【修改】增加列宽，避免文字换行
       width: 120,
       align: 'center',
+      ellipsis: true,
       filteredValue: filters.status.length > 0 ? filters.status : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -794,6 +810,7 @@ function ApprovalsPage() {
       title: '评审意见',
       key: 'reviewComments',
       width: 280,
+      ellipsis: true,
       render: (_, record) => {
         // 首席架构师评审信息
         const architectName = record.ArchitectUser?.username || '首席架构师'
@@ -897,43 +914,40 @@ function ApprovalsPage() {
     {
       title: '创建时间',
       key: 'createdAt',
+      dataIndex: 'createdAt',
       width: 150,
+      ellipsis: true,
       /**
-       * 【新增】创建时间筛选与排序功能
+       * 【修改】创建时间筛选与排序功能
        * 
-       * 1. 日期范围筛选：
-       *    - 使用 DatePicker.RangePicker 组件选择日期范围
-       *    - 格式：YYYY-MM-DD（仅日期，不含时间）
-       *    - 后端筛选逻辑：根据 createdAt 字段进行范围查询
-       * 
-       * 2. 排序功能：
-       *    - 支持升序/降序排列
-       *    - 点击列头即可切换排序方式
-       * 
-       * 注意：筛选值格式为 [startDate, endDate] 数组
+       * 参考 commercial-reviews 页面实现：
+       * 1. 使用 dayjs 对象存储日期范围
+       * 2. 结束日期使用 endOf('day') 确保包含当天
+       * 3. 后端过滤使用闭区间 [startDate, endDate]
        */
-      filteredValue: filters.startDate || filters.endDate ? [filters.startDate, filters.endDate] : null,
+      filteredValue: filters.dateRange ? [filters.dateRange[0].toISOString(), filters.dateRange[1].toISOString()] : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
           <DatePicker.RangePicker
-            style={{ width: 220, marginBottom: 8 }}
-            value={[
-              filters.startDate ? dayjs(filters.startDate) : null,
-              filters.endDate ? dayjs(filters.endDate) : null,
-            ]}
+            style={{ width: 260, marginBottom: 8 }}
+            value={selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] : filters.dateRange}
             onChange={(dates) => {
-              // 将 dayjs 对象格式化为 YYYY-MM-DD 字符串
-              const startDate = dates?.[0]?.format('YYYY-MM-DD')
-              const endDate = dates?.[1]?.format('YYYY-MM-DD')
-              setSelectedKeys([startDate, endDate])
+              if (!dates) {
+                setSelectedKeys([])
+                return
+              }
+              // 结束日期使用 endOf('day') 确保包含当天
+              setSelectedKeys([dates[0].toISOString(), dates[1].endOf('day').toISOString()])
             }}
+            placeholder={['开始日期(含)', '结束日期(含)']}
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <Button 
               onClick={() => { 
                 clearFilters(); 
                 confirm(); 
-                setFilters(prev => ({ ...prev, startDate: undefined, endDate: undefined })); 
+                setFilters(prev => ({ ...prev, dateRange: undefined })); 
+                setCurrentPage(1)
               }} 
               size="small" 
               style={{ width: 90 }}
@@ -946,9 +960,9 @@ function ApprovalsPage() {
                 confirm(); 
                 setFilters(prev => ({ 
                   ...prev, 
-                  startDate: selectedKeys?.[0], 
-                  endDate: selectedKeys?.[1] 
+                  dateRange: selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] as [dayjs.Dayjs, dayjs.Dayjs] : undefined
                 })); 
+                setCurrentPage(1)
               }} 
               size="small" 
               style={{ width: 90 }}
@@ -958,7 +972,7 @@ function ApprovalsPage() {
           </div>
         </div>
       ),
-      filterIcon: () => <FilterOutlined style={{ color: filters.startDate || filters.endDate ? '#2563eb' : undefined }} />,
+      filterIcon: () => <FilterOutlined style={{ color: filters.dateRange ? '#2563eb' : undefined }} />,
       // 【新增】启用排序功能
       sorter: true,
       sortOrder: sortField === 'createdAt' ? sortOrder : null,
@@ -969,7 +983,7 @@ function ApprovalsPage() {
       title: '操作',
       key: 'action',
       width: 120,
-      fixed: 'right',
+      ellipsis: true,
       render: (_, record) => {
         const canReview = record.canCurrentUserReview?.asArchitect || 
                           record.canCurrentUserReview?.asOwner
@@ -1143,24 +1157,42 @@ function ApprovalsPage() {
   }
 
   return (
-    <div className={`approvals-page ${darkMode ? 'dark' : 'light'}`}>
+    <div className={`approvals-container ${darkMode ? 'dark' : 'light'}`}>
       {/* 页面标题 */}
-      <div className="page-header">
-        <div className="header-left">
-          <svg className="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <div className="approvals-header">
+        <div className="approvals-header-left">
+          <svg className="approvals-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
           </svg>
-          <h1 className="page-title">审批管理</h1>
+          <h1 className="approvals-title">审批管理</h1>
         </div>
       </div>
 
       {/* [2026-04-08] 移除项目筛选功能：删除项目筛选栏 */}
 
       {/* 表格区域 */}
-      <div className="table-wrapper" ref={tableRef}>
-        <Table
-          key={tableKey}
-          className="approvals-table"
+      <div className="approvals-table-wrapper" ref={tableRef}>
+        {loading ? (
+          <div className="skeleton-wrapper">
+            {[...Array(5)].map((_, index) => (
+              <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
+                <div className="skeleton-cell" style={{ width: 180 }} />
+                <div className="skeleton-cell" style={{ width: 120 }} />
+                <div className="skeleton-cell" style={{ width: 100 }} />
+                <div className="skeleton-cell" style={{ width: 160 }} />
+                <div className="skeleton-cell" style={{ width: 200 }} />
+                <div className="skeleton-cell" style={{ width: 140 }} />
+                <div className="skeleton-cell" style={{ width: 130 }} />
+                <div className="skeleton-cell" style={{ width: 120 }} />
+                <div className="skeleton-cell" style={{ width: 100 }} />
+                <div className="skeleton-cell" style={{ width: 160 }} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Table
+            key={tableKey}
+            className="approvals-table"
           columns={columns}
           dataSource={getPaginatedData()}
           rowKey="id"
@@ -1184,7 +1216,19 @@ function ApprovalsPage() {
             showTotal: (total) => `共 ${total} 条`,
             onChange: handlePaginationChange,
           }}
-        />
+            locale={{
+              emptyText: (
+                <div className="empty-state">
+                  <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  <h3 className="empty-state-title">暂无审批记录</h3>
+                  <p className="empty-state-description">商分评审通过后会自动生成审批记录</p>
+                </div>
+              )
+            }}
+          />
+        )}
       </div>
 
       {/* 审批弹窗 */}

@@ -121,6 +121,10 @@ export class ApprovalsService {
       ownerIds?: string[];         // 分支Owner筛选（ownerApproverId字段）
       startDate?: string;          // 开始日期（YYYY-MM-DD格式）
       endDate?: string;            // 结束日期（YYYY-MM-DD格式）
+    },
+    sortParams?: {
+      sortField?: string;          // 排序字段
+      sortOrder?: string;          // 排序方向 (asc/desc)
     }
   ) {
     const skip = (page - 1) * pageSize;
@@ -202,6 +206,14 @@ export class ApprovalsService {
       }
     }
 
+    // 构建排序条件
+    const orderBy: any = {}
+    if (sortParams?.sortField) {
+      orderBy[sortParams.sortField] = sortParams.sortOrder === 'asc' ? 'asc' : 'desc'
+    } else {
+      orderBy.createdAt = 'desc'
+    }
+
     const [list, total] = await Promise.all([
       this.prisma.approvalRecord.findMany({
         where,
@@ -226,9 +238,7 @@ export class ApprovalsService {
           ArchitectUser: true,
           OwnerUser: true,
         },
-        orderBy: {
-          createdAt: 'desc',
-        },
+        orderBy,
       }),
       this.prisma.approvalRecord.count({ where }),
     ]);

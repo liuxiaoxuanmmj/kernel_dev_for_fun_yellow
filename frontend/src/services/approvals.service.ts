@@ -1,5 +1,6 @@
 import api from './api'
 import type { Approval } from '../types'
+import type { Dayjs } from 'dayjs'
 
 /**
  * 审批服务
@@ -33,6 +34,7 @@ export interface ApprovalFilters {
   ownerIds?: string[]         // 分支Owner筛选
   startDate?: string          // 开始日期（YYYY-MM-DD格式）
   endDate?: string            // 结束日期（YYYY-MM-DD格式）
+  dateRange?: [Dayjs, Dayjs]  // 日期范围（dayjs对象）
 }
 
 // 【新增】排序参数接口
@@ -106,12 +108,19 @@ export const approvalsService = {
       params.append('ownerIds', filters.ownerIds.join(','))
     }
     
-    // 【新增】日期范围筛选
-    if (filters?.startDate) {
-      params.append('startDate', filters.startDate)
-    }
-    if (filters?.endDate) {
-      params.append('endDate', filters.endDate)
+    // 【新增】日期范围筛选（支持 dateRange 或 startDate/endDate）
+    if (filters?.dateRange && filters.dateRange.length === 2) {
+      // 使用 dateRange（dayjs对象），格式化为 ISO 字符串
+      params.append('startDate', filters.dateRange[0].toISOString())
+      params.append('endDate', filters.dateRange[1].toISOString())
+    } else {
+      // 兼容旧的 startDate/endDate 格式
+      if (filters?.startDate) {
+        params.append('startDate', filters.startDate)
+      }
+      if (filters?.endDate) {
+        params.append('endDate', filters.endDate)
+      }
     }
     // 【新增】排序参数
     if (sortParams?.sortField) {

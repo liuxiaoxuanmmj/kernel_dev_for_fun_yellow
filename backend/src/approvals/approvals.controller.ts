@@ -76,6 +76,9 @@ export class ApprovalsController {
     @Query('ownerIds') ownerIds?: string,           // 分支Owner筛选
     @Query('startDate') startDate?: string,         // 创建时间开始日期
     @Query('endDate') endDate?: string,             // 创建时间结束日期
+    // 【新增】排序参数
+    @Query('sortField') sortField?: string,         // 排序字段
+    @Query('sortOrder') sortOrder?: string,         // 排序方向 (asc/desc)
   ) {
     const pageNum = page ? parseInt(page, 10) : 1;
     const size = pageSize ? parseInt(pageSize, 10) : 10;
@@ -98,7 +101,10 @@ export class ApprovalsController {
       endDate,
     };
     
-    const { list, total } = await this.approvalsService.findAllWithDetails(pageNum, size, filters);
+    const { list, total } = await this.approvalsService.findAllWithDetails(pageNum, size, filters, {
+      sortField,
+      sortOrder,
+    });
     
     // 为每条记录添加当前用户的权限信息
     const userId = req.user.email;
