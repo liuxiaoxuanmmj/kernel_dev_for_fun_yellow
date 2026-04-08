@@ -138,6 +138,12 @@ function MainLayout() {
     return user?.role && allowedRoles.includes(user.role)
   }
 
+  // 检查用户是否有权限访问项目管理菜单
+  const canAccessProjectManagement = () => {
+    const allowedRoles = ['PL', 'XM', 'PROJECT_MANAGER', 'ADMINISTRATOR', 'PRODUCT_MANAGER', 'BASIC_PLATFORM_PM']
+    return user?.role && allowedRoles.includes(user.role)
+  }
+
   const menuItems = [
     {
       key: 'dashboard',
@@ -529,6 +535,10 @@ function MainLayout() {
               // 组织管理菜单需要权限检查
               if (item.key === 'organization') {
                 return canAccessOrganization()
+              }
+              // 项目管理菜单需要权限检查
+              if (item.key === 'project-management') {
+                return canAccessProjectManagement()
               }
               return true
             }).map(item => (
