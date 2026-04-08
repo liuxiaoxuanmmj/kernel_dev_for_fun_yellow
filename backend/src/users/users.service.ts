@@ -224,12 +224,20 @@ export class UsersService {
 
   async batchImport(file: Express.Multer.File) {
     const xlsx = require('xlsx');
-    const workbook = xlsx.read(file.buffer, { type: 'buffer', codepage: 65001, cellText: true, cellDates: false });
+    // 增强UTF-8编码处理，确保生僻字和中文正确解析
+    const workbook = xlsx.read(file.buffer, {
+      type: 'buffer',
+      codepage: 65001,  // UTF-8编码
+      cellText: true,   // 强制使用文本格式
+      cellDates: false,
+      cellNF: false,    // 不解析数字格式
+      cellStyles: false // 不解析样式
+    });
     const worksheet = workbook.Sheets[workbook.SheetNames[0]];
 
     // 手动解析JSON,保持字符串格式
     const jsonData = xlsx.utils.sheet_to_json(worksheet, {
-      raw: true,  // 使用格式化的字符串值
+      raw: false,  // 使用格式化的字符串值，确保中文正确
       defval: ''   // 默认值为空字符串
     });
     
@@ -257,11 +265,22 @@ export class UsersService {
           }
 
           // 清理字符串中的无效UTF-8字符(如空字节、控制字符等)
+          // 同时确保中文字符和生僻字正确处理
           if (typeof value === 'string') {
             // 移除空字节和其他无效的UTF-8控制字符
+            // 注意：不移除任何有效的UTF-8字符（包括中文和生僻字）
             value = value.replace(/\x00/g, '')  // 移除空字节
                         .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')  // 移除其他控制字符
                         .trim();  // 移除首尾空白
+
+            // 验证是否为有效的UTF-8字符串
+            try {
+              // 尝试编码和解码，确保字符串有效
+              value = Buffer.from(value, 'utf8').toString('utf8');
+            } catch (e) {
+              // 如果转换失败，保持原值
+              console.warn(`UTF-8 encoding warning for field ${field}:`, e);
+            }
           }
           processedRow[field] = value;
         } else {
@@ -391,30 +410,38 @@ export class UsersService {
           }
         }
 
-        if (xmEmail) {
-          // 查找XM用户以获取username
-          const xmUser = await prisma.user.findUnique({
-            where: { email: xmEmail },
+        // 如果在CSV和数据库中都找不到对应的username和id，跳过这条数据的插入
+        if (!xmEmail) {
+          console.warn(`跳过XMTeam创建：在CSV和数据库中都找不到xmId=${xmId}对应的用户`);
+          continue;
+        }
+
+        // 查找XM用户以获取username
+        const xmUser = await prisma.user.findUnique({
+          where: { email: xmEmail },
+        });
+
+        // 如果找不到用户，跳过这条数据的插入
+        if (!xmUser) {
+          console.warn(`跳过XMTeam创建：找不到email=${xmEmail}对应的用户信息`);
+          continue;
+        }
+
+        // 检查XMTeam是否已存在
+        const existingTeam = await prisma.xMTeam.findFirst({
+          where: { xmId: xmEmail },
+        });
+
+        if (!existingTeam) {
+          // 创建XMTeam,name为XM用户的username + "团队"
+          const newTeam = await prisma.xMTeam.create({
+            data: {
+              name: `${xmUser.username}团队`,
+              xmId: xmEmail,
+            },
           });
 
-          if (xmUser) {
-            // 检查XMTeam是否已存在
-            const existingTeam = await prisma.xMTeam.findFirst({
-              where: { xmId: xmEmail },
-            });
-
-            if (!existingTeam) {
-              // 创建XMTeam,name为XM用户的username + "团队"
-              const newTeam = await prisma.xMTeam.create({
-                data: {
-                  name: `${xmUser.username}团队`,
-                  xmId: xmEmail,
-                },
-              });
-
-              insertedTeams.push(newTeam);
-            }
-          }
+          insertedTeams.push(newTeam);
         }
       }
 
@@ -448,52 +475,61 @@ export class UsersService {
           }
         }
 
-        if (plEmail) {
-          // 检查Group是否已存在(通过plId匹配)
-          const existingGroup = await prisma.group.findFirst({
-            where: { plId: plEmail },
-          });
+        // 如果在CSV和数据库中都找不到对应的username和id，跳过这条数据的插入
+        if (!plEmail) {
+          console.warn(`跳过Group创建：在CSV和数据库中都找不到plId=${plId}对应的用户`);
+          continue;
+        }
 
-          if (!existingGroup) {
-            // 查找对应的XMTeam ID
-            let xmteamId: number | undefined = undefined;
-            if (groupInfo.xmId) {
-              // 查找XM用户的email
-              let xmEmail: string | null = null;
-              const xmEmailImported = insertedUserMap.get(groupInfo.xmId);
+        // 检查Group是否已存在(通过plId匹配)
+        const existingGroup = await prisma.group.findFirst({
+          where: { plId: plEmail },
+        });
 
-              if (xmEmailImported) {
-                xmEmail = xmEmailImported;
-              } else {
-                const xmEmailFromDb = existingUserMap.get(groupInfo.xmId);
-                if (xmEmailFromDb) {
-                  xmEmail = xmEmailFromDb;
-                }
-              }
+        if (!existingGroup) {
+          // 查找对应的XMTeam ID
+          let xmteamId: number | undefined = undefined;
+          if (groupInfo.xmId) {
+            // 查找XM用户的email
+            let xmEmail: string | null = null;
+            const xmEmailImported = insertedUserMap.get(groupInfo.xmId);
 
-              if (xmEmail) {
-                // 查找XMTeam
-                const xmTeam = await prisma.xMTeam.findFirst({
-                  where: { xmId: xmEmail },
-                });
-
-                if (xmTeam) {
-                  xmteamId = Number(xmTeam.id);
-                }
+            if (xmEmailImported) {
+              xmEmail = xmEmailImported;
+            } else {
+              const xmEmailFromDb = existingUserMap.get(groupInfo.xmId);
+              if (xmEmailFromDb) {
+                xmEmail = xmEmailFromDb;
               }
             }
 
-            // 创建新的Group
-            const newGroup = await prisma.group.create({
-              data: {
-                name: groupInfo.groupName,
-                plId: plEmail,
-                xmteamId: xmteamId,
-              },
-            });
+            // 如果找不到XM用户，记录警告但继续创建Group（xmteamId为可选字段）
+            if (!xmEmail) {
+              console.warn(`警告：在CSV和数据库中都找不到xmid=${groupInfo.xmId}对应的用户，Group将不关联XMTeam`);
+            } else {
+              // 查找XMTeam
+              const xmTeam = await prisma.xMTeam.findFirst({
+                where: { xmId: xmEmail },
+              });
 
-            insertedGroups.push(newGroup);
+              if (xmTeam) {
+                xmteamId = Number(xmTeam.id);
+              } else {
+                console.warn(`警告：找不到email=${xmEmail}对应的XMTeam，Group将不关联XMTeam`);
+              }
+            }
           }
+
+          // 创建新的Group
+          const newGroup = await prisma.group.create({
+            data: {
+              name: groupInfo.groupName,
+              plId: plEmail,
+              xmteamId: xmteamId,
+            },
+          });
+
+          insertedGroups.push(newGroup);
         }
       }
       
