@@ -12,4 +12,10 @@ export class PublicCreateTaskDto {
   @IsOptional()
   @IsString()
   result?: string;
+
+  @IsString()
+  username: string;
+
+  @IsString()
+  password: string;
 }

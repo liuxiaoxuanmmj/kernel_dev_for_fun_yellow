@@ -15,7 +15,7 @@ import { QueryAIAgentTaskDto } from './dto/query-task.dto';
 export class PublicAIAgentController {
   constructor(private readonly aiAgentService: AIAgentService) {}
 
-  private readonly DEFAULT_USER = 'user1@example.com';
+  private readonly DEFAULT_USER = 'testuser@example.com';
 
   @Get('status')
   async getAgentStatus() {
@@ -43,7 +43,15 @@ export class PublicAIAgentController {
 
   @Post('tasks')
   async createTask(@Body() dto: PublicCreateTaskDto) {
-    const data = await this.aiAgentService.createTask(dto, this.DEFAULT_USER);
+    const data = await this.aiAgentService.createTaskWithAuth(
+      {
+        agentType: dto.agentType,
+        source: dto.source,
+        result: dto.result,
+      },
+      dto.username,
+      dto.password
+    );
     return { success: true, data };
   }
 

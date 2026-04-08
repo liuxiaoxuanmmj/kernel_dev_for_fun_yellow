@@ -1,10 +1,11 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AIAgentTask, AIAgentType, AITaskSource, AITaskStatus } from '../../generated/prisma/index.js';
 import { CreateAIAgentTaskDto } from './dto/create-task.dto';
 import { QueryAIAgentTaskDto } from './dto/query-task.dto';
 import { UpdateAIAgentTaskDto } from './dto/update-task.dto';
 import { AgentMonitorService } from './agent-monitor.service';
+import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class AIAgentService {
@@ -30,6 +31,56 @@ export class AIAgentService {
     });
 
     this.logger.log(`Created AI agent task: ${task.taskId}`);
+    return task;
+  }
+
+  async createTaskWithAuth(dto: CreateAIAgentTaskDto, username: string, password: string): Promise<AIAgentTask> {
+    // 根据username查找用户（支持username或email）
+    let user;
+    if (username.includes('@')) {
+      // 如果是email格式，直接用email查找
+      user = await this.prisma.user.findUnique({
+        where: { email: username },
+      });
+    } else {
+      // 如果是username格式，用username查找
+      user = await this.prisma.user.findFirst({
+        where: { username: username },
+      });
+    }
+
+    if (!user) {
+      this.logger.warn(`User not found: ${username}`);
+      throw new UnauthorizedException('用户不存在');
+    }
+
+    // 验证密码
+    if (!user.password) {
+      this.logger.warn(`User has no password: ${username}`);
+      throw new UnauthorizedException('该账号未设置密码，请使用企业账号登录');
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+    if (!isPasswordValid) {
+      this.logger.warn(`Invalid password for user: ${username}`);
+      throw new UnauthorizedException('密码错误');
+    }
+
+    // 用户认证成功，使用用户的email创建任务
+    const taskId = await this.generateTaskId();
+    
+    const task = await this.prisma.aIAgentTask.create({
+      data: {
+        taskId,
+        agentType: dto.agentType,
+        source: dto.source || AITaskSource.AUTO,
+        result: dto.result,
+        status: AITaskStatus.PENDING,
+        createdBy: user.email,
+      },
+    });
+
+    this.logger.log(`Created AI agent task for user ${user.email}: ${task.taskId}`);
     return task;
   }
 
