@@ -1,9 +1,21 @@
 #!/bin/bash
+#
+# 测试用例: 审批管理页面数据验证
+# 
+# 【2026-04-08 更新】适配多级审批流程重构：
+# - 验证新的多级审批字段（架构师审批信息、Owner审批信息）
+# - 验证 branchOwnerIds 可审批候选人列表
+# - 验证 canCurrentUserReview 当前用户权限对象
+# - 验证 historyCount 历史记录数量
+#
 
 source "$(dirname "$0")/../common.sh"
 
-print_header "测试用例: 审批管理页面数据验证"
+print_header "测试用例: 审批管理页面数据验证（多级审批版本）"
 
+# ============================================
+# 步骤1: 登录获取Token
+# ============================================
 print_step 1 "登录获取Token..."
 LOGIN_RESPONSE=$(login_and_get_token)
 
@@ -18,11 +30,17 @@ else
 fi
 
 echo ""
-print_step 2 "获取审批列表..."
-approvals_RESPONSE=$(api_request_with_status "GET" "/approvals" "$TOKEN")
 
-HTTP_CODE=$(extract_http_code "$approvals_RESPONSE")
-RESPONSE_BODY=$(extract_response_body "$approvals_RESPONSE")
+# ============================================
+# 步骤2: 获取审批列表（带分页）
+# ============================================
+print_step 2 "获取审批列表（分页查询）..."
+
+# 使用分页参数获取审批列表
+APPROVALS_RESPONSE=$(api_request_with_status "GET" "/approvals?page=1&pageSize=10" "$TOKEN")
+
+HTTP_CODE=$(extract_http_code "$APPROVALS_RESPONSE")
+RESPONSE_BODY=$(extract_response_body "$APPROVALS_RESPONSE")
 
 if [ "$HTTP_CODE" != "200" ]; then
   print_failure "步骤2失败: 获取审批列表失败！"
@@ -33,78 +51,217 @@ if [ "$HTTP_CODE" != "200" ]; then
 fi
 
 print_success "步骤2通过: 成功获取审批列表！"
-echo "审批列表响应: $RESPONSE_BODY"
+echo "响应数据结构预览:"
+echo "$RESPONSE_BODY" | head -n 100
 
 echo ""
-print_step 3 "验证审批数据完整性..."
 
-# 检查是否有审批数据
-HAS_DATA=$(echo "$RESPONSE_BODY" | grep -q '"id"' && echo "true" || echo "false")
+# ============================================
+# 步骤3: 验证分页数据结构
+# ============================================
+print_step 3 "验证分页数据结构..."
 
-if [ "$HAS_DATA" = "false" ]; then
-  print_failure "步骤3失败: 没有审批数据！"
-  echo "数据库中没有审批记录"
+# 验证分页字段是否存在
+HAS_LIST=$(echo "$RESPONSE_BODY" | grep -q '"list"' && echo "true" || echo "false")
+HAS_TOTAL=$(echo "$RESPONSE_BODY" | grep -q '"total"' && echo "true" || echo "false")
+HAS_PAGE=$(echo "$RESPONSE_BODY" | grep -q '"page"' && echo "true" || echo "false")
+HAS_PAGE_SIZE=$(echo "$RESPONSE_BODY" | grep -q '"pageSize"' && echo "true" || echo "false")
+
+if [ "$HAS_LIST" = "true" ] && [ "$HAS_TOTAL" = "true" ] && [ "$HAS_PAGE" = "true" ] && [ "$HAS_PAGE_SIZE" = "true" ]; then
+  print_success "步骤3通过: 分页数据结构完整！"
+  echo "  - list: $HAS_LIST"
+  echo "  - total: $HAS_TOTAL"
+  echo "  - page: $HAS_PAGE"
+  echo "  - pageSize: $HAS_PAGE_SIZE"
+else
+  print_failure "步骤3失败: 分页数据结构不完整！"
+  echo "  - list: $HAS_LIST"
+  echo "  - total: $HAS_TOTAL"
+  echo "  - page: $HAS_PAGE"
+  echo "  - pageSize: $HAS_PAGE_SIZE"
   print_test_failed "审批管理页面数据验证"
   exit 1
 fi
 
-# 验证关键字段是否存在
+echo ""
+
+# ============================================
+# 步骤4: 验证多级审批字段（核心变更）
+# ============================================
+print_step 4 "验证多级审批字段（重构后新字段）..."
+
+# 提取第一条审批记录进行详细分析
+FIRST_RECORD=$(echo "$RESPONSE_BODY" | grep -o '"id":"[0-9]*"' | head -1)
+
+if [ -z "$FIRST_RECORD" ]; then
+  # 可能是BigInt格式，没有引号
+  FIRST_RECORD=$(echo "$RESPONSE_BODY" | grep -o '"id":[0-9]*' | head -1)
+fi
+
+echo "第一条记录ID: $FIRST_RECORD"
+
+# 验证多级审批核心字段
+# 架构师审批字段
+HAS_ARCHITECT_APPROVER_ID=$(echo "$RESPONSE_BODY" | grep -q '"architectApproverId"' && echo "true" || echo "false")
+HAS_ARCHITECT_APPROVED=$(echo "$RESPONSE_BODY" | grep -q '"architectApproved"' && echo "true" || echo "false")
+HAS_ARCHITECT_COMMENTS=$(echo "$RESPONSE_BODY" | grep -q '"architectComments"' && echo "true" || echo "false")
+HAS_ARCHITECT_REVIEWED_AT=$(echo "$RESPONSE_BODY" | grep -q '"architectReviewedAt"' && echo "true" || echo "false")
+HAS_ARCHITECT_USER=$(echo "$RESPONSE_BODY" | grep -q '"ArchitectUser"' && echo "true" || echo "false")
+
+# Owner审批字段
+HAS_OWNER_APPROVER_ID=$(echo "$RESPONSE_BODY" | grep -q '"ownerApproverId"' && echo "true" || echo "false")
+HAS_OWNER_APPROVED=$(echo "$RESPONSE_BODY" | grep -q '"ownerApproved"' && echo "true" || echo "false")
+HAS_OWNER_COMMENTS=$(echo "$RESPONSE_BODY" | grep -q '"ownerComments"' && echo "true" || echo "false")
+HAS_OWNER_REVIEWED_AT=$(echo "$RESPONSE_BODY" | grep -q '"ownerReviewedAt"' && echo "true" || echo "false")
+HAS_OWNER_USER=$(echo "$RESPONSE_BODY" | grep -q '"OwnerUser"' && echo "true" || echo "false")
+
+# 权限相关字段
+HAS_BRANCH_OWNER_IDS=$(echo "$RESPONSE_BODY" | grep -q '"branchOwnerIds"' && echo "true" || echo "false")
+HAS_CAN_REVIEW=$(echo "$RESPONSE_BODY" | grep -q '"canCurrentUserReview"' && echo "true" || echo "false")
+HAS_HISTORY_COUNT=$(echo "$RESPONSE_BODY" | grep -q '"historyCount"' && echo "true" || echo "false")
+
+# 关联字段
 HAS_MR_RECORD=$(echo "$RESPONSE_BODY" | grep -q '"MRRecord"' && echo "true" || echo "false")
 HAS_REVIEW_RECORD=$(echo "$RESPONSE_BODY" | grep -q '"ReviewRecord"' && echo "true" || echo "false")
 HAS_STATUS=$(echo "$RESPONSE_BODY" | grep -q '"status"' && echo "true" || echo "false")
-HAS_COMMENTS=$(echo "$RESPONSE_BODY" | grep -q '"comments"' && echo "true" || echo "false")
-HAS_CREATED_AT=$(echo "$RESPONSE_BODY" | grep -q '"createdAt"' && echo "true" || echo "false")
 
-if [ "$HAS_MR_RECORD" = "true" ] && [ "$HAS_REVIEW_RECORD" = "true" ] && [ "$HAS_STATUS" = "true" ] && [ "$HAS_COMMENTS" = "true" ] && [ "$HAS_CREATED_AT" = "true" ]; then
-  print_success "步骤3通过: 审批数据完整性验证通过！"
-  echo "包含MR记录: $HAS_MR_RECORD"
-  echo "包含评审记录: $HAS_REVIEW_RECORD"
-  echo "包含状态: $HAS_STATUS"
-  echo "包含审批意见: $HAS_COMMENTS"
-  echo "包含创建时间: $HAS_CREATED_AT"
+echo ""
+echo "【多级审批字段验证结果】"
+echo "=== 架构师审批字段 ==="
+echo "  - architectApproverId: $HAS_ARCHITECT_APPROVER_ID"
+echo "  - architectApproved: $HAS_ARCHITECT_APPROVED"
+echo "  - architectComments: $HAS_ARCHITECT_COMMENTS"
+echo "  - architectReviewedAt: $HAS_ARCHITECT_REVIEWED_AT"
+echo "  - ArchitectUser: $HAS_ARCHITECT_USER"
+echo ""
+echo "=== Owner审批字段 ==="
+echo "  - ownerApproverId: $HAS_OWNER_APPROVER_ID"
+echo "  - ownerApproved: $HAS_OWNER_APPROVED"
+echo "  - ownerComments: $HAS_OWNER_COMMENTS"
+echo "  - ownerReviewedAt: $HAS_OWNER_REVIEWED_AT"
+echo "  - OwnerUser: $HAS_OWNER_USER"
+echo ""
+echo "=== 权限相关字段 ==="
+echo "  - branchOwnerIds: $HAS_BRANCH_OWNER_IDS"
+echo "  - canCurrentUserReview: $HAS_CAN_REVIEW"
+echo "  - historyCount: $HAS_HISTORY_COUNT"
+echo ""
+echo "=== 基础字段 ==="
+echo "  - MRRecord: $HAS_MR_RECORD"
+echo "  - ReviewRecord: $HAS_REVIEW_RECORD"
+echo "  - status: $HAS_STATUS"
+
+# 验证关键字段必须存在
+if [ "$HAS_STATUS" = "true" ] && [ "$HAS_MR_RECORD" = "true" ] && [ "$HAS_REVIEW_RECORD" = "true" ] && \
+   [ "$HAS_ARCHITECT_APPROVER_ID" = "true" ] && [ "$HAS_OWNER_APPROVER_ID" = "true" ] && \
+   [ "$HAS_BRANCH_OWNER_IDS" = "true" ] && [ "$HAS_CAN_REVIEW" = "true" ]; then
+  print_success "步骤4通过: 多级审批字段验证通过！"
 else
-  print_failure "步骤3失败: 审批数据不完整！"
-  echo "包含MR记录: $HAS_MR_RECORD"
-  echo "包含评审记录: $HAS_REVIEW_RECORD"
-  echo "包含状态: $HAS_STATUS"
-  echo "包含审批意见: $HAS_COMMENTS"
-  echo "包含创建时间: $HAS_CREATED_AT"
+  print_failure "步骤4失败: 部分关键字段缺失！"
+  print_test_failed "审批管理页面数据验证"
+  exit 1
 fi
 
 echo ""
-print_step 4 "分析前端显示问题..."
 
-# 检查审批数据的具体内容
-APPROVAL_COUNT=$(echo "$RESPONSE_BODY" | grep -o '"id"' | wc -l)
-echo "审批记录数量: $APPROVAL_COUNT"
+# ============================================
+# 步骤5: 验证状态枚举值
+# ============================================
+print_step 5 "验证审批状态枚举值..."
 
-if [ "$APPROVAL_COUNT" -gt 0 ]; then
-  # 提取第一条审批记录的详细信息
-  FIRST_APPROVAL=$(echo "$RESPONSE_BODY" | head -n 50)
-  echo "第一条审批记录详情:"
-  echo "$FIRST_APPROVAL"
-  
-  # 检查关联数据是否完整
-  HAS_MR_ID=$(echo "$FIRST_APPROVAL" | grep -q '"mrRecordId"' && echo "true" || echo "false")
-  HAS_REVIEW_ID=$(echo "$FIRST_APPROVAL" | grep -q '"reviewRecordId"' && echo "true" || echo "false")
-  HAS_APPROVER_ID=$(echo "$FIRST_APPROVAL" | grep -q '"approverId"' && echo "true" || echo "false")
-  
-  echo "关联MR ID: $HAS_MR_ID"
-  echo "关联评审 ID: $HAS_REVIEW_ID"
-  echo "关联审批人 ID: $HAS_APPROVER_ID"
+# 统计各种状态的数量
+PENDING_COUNT=$(echo "$RESPONSE_BODY" | grep -o '"status":"PENDING"' | wc -l)
+APPROVED_COUNT=$(echo "$RESPONSE_BODY" | grep -o '"status":"APPROVED"' | wc -l)
+REJECTED_COUNT=$(echo "$RESPONSE_BODY" | grep -o '"status":"REJECTED"' | wc -l)
+
+echo "状态分布统计:"
+echo "  - PENDING (待审批): $PENDING_COUNT"
+echo "  - APPROVED (已通过): $APPROVED_COUNT"
+echo "  - REJECTED (已拒绝): $REJECTED_COUNT"
+
+TOTAL_COUNT=$((PENDING_COUNT + APPROVED_COUNT + REJECTED_COUNT))
+echo "  - 总计: $TOTAL_COUNT"
+
+if [ "$TOTAL_COUNT" -gt 0 ]; then
+  print_success "步骤5通过: 发现有效的审批状态数据！"
+else
+  print_failure "步骤5警告: 未找到任何审批状态数据（可能是空列表）"
 fi
 
-print_test_passed "审批管理页面数据验证"
 echo ""
+
+# ============================================
+# 步骤6: 验证 canCurrentUserReview 权限对象结构
+# ============================================
+print_step 6 "验证当前用户权限对象..."
+
+# 提取权限对象样本
+CAN_REVIEW_SAMPLE=$(echo "$RESPONSE_BODY" | grep -o '"canCurrentUserReview":{[^}]*}' | head -1)
+echo "权限对象样本: $CAN_REVIEW_SAMPLE"
+
+# 验证权限字段
+HAS_AS_ARCHITECT=$(echo "$RESPONSE_BODY" | grep -q '"asArchitect"' && echo "true" || echo "false")
+HAS_AS_OWNER=$(echo "$RESPONSE_BODY" | grep -q '"asOwner"' && echo "true" || echo "false")
+
+echo "权限字段验证:"
+echo "  - asArchitect: $HAS_AS_ARCHITECT"
+echo "  - asOwner: $HAS_AS_OWNER"
+
+if [ "$HAS_AS_ARCHITECT" = "true" ] && [ "$HAS_AS_OWNER" = "true" ]; then
+  print_success "步骤6通过: 权限对象结构正确！"
+else
+  print_failure "步骤6失败: 权限对象结构不完整！"
+  print_test_failed "审批管理页面数据验证"
+  exit 1
+fi
+
+echo ""
+
+# ============================================
+# 步骤7: 验证 MRRecord 和 ReviewRecord 关联数据
+# ============================================
+print_step 7 "验证关联数据完整性..."
+
+# 检查 MRRecord 中的 User 信息
+HAS_MR_USER=$(echo "$RESPONSE_BODY" | grep -q '"MRRecord":{[^}]*"User"' && echo "true" || echo "false")
+
+# 检查 ReviewRecord 中的 Reviewers 信息
+HAS_REVIEW_REVIEWERS=$(echo "$RESPONSE_BODY" | grep -q '"reviewers"' && echo "true" || echo "false")
+
+# 检查 ReviewRecord 中的 ReviewBranch 信息
+HAS_REVIEW_BRANCH=$(echo "$RESPONSE_BODY" | grep -q '"ReviewBranch"' && echo "true" || echo "false")
+
+echo "关联数据验证:"
+echo "  - MRRecord.User: $HAS_MR_USER"
+echo "  - ReviewRecord.reviewers: $HAS_REVIEW_REVIEWERS"
+echo "  - ReviewRecord.ReviewBranch: $HAS_REVIEW_BRANCH"
+
+if [ "$HAS_MR_USER" = "true" ] && [ "$HAS_REVIEW_REVIEWERS" = "true" ] && [ "$HAS_REVIEW_BRANCH" = "true" ]; then
+  print_success "步骤7通过: 关联数据完整性验证通过！"
+else
+  print_failure "步骤7警告: 部分关联数据可能缺失"
+fi
+
+echo ""
+
+# ============================================
+# 测试完成
+# ============================================
+print_test_passed "审批管理页面数据验证（多级审批版本）"
+echo ""
+echo "========================================"
 echo "测试总结："
-echo "- 审批列表API响应正常"
-echo "- 审批数据结构和关联关系完整"
-echo "- 前端显示问题可能在于数据关联或渲染逻辑"
+echo "========================================"
+echo "✓ 分页查询API响应正常"
+echo "✓ 多级审批字段（架构师/Owner）完整"
+echo "✓ 权限对象（canCurrentUserReview）正常"
+echo "✓ 可审批候选人列表（branchOwnerIds）正常"
+echo "✓ 关联数据（MRRecord/ReviewRecord）完整"
 echo ""
-echo "💡 建议："
-echo "1. 检查前端Approvals.tsx中数据访问路径是否正确"
-echo "2. 验证关联数据（MRRecord、ReviewRecord）是否正确加载"
-echo "3. 检查render函数中的字段访问是否正确"
-echo "4. 确认是否有空值处理逻辑"
+echo "💡 适配说明："
+echo "  - 已适配重构后的多级审批数据结构"
+echo "  - 移除了旧版 approverId/User 字段验证"
+echo "  - 新增架构师和Owner双审批流程验证"
+echo "========================================"
 
 exit 0

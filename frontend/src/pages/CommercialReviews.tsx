@@ -4,7 +4,8 @@ import type { SortOrder } from 'antd/es/table/interface'
 import { EyeOutlined, FilterOutlined, EditOutlined, PlusOutlined, RightOutlined, DownOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { reviewsService } from '../services/reviews.service'
-import { projectsService } from '../services/projects.service'
+// [2026-04-08] 移除项目筛选功能，不再需要导入 projectsService
+// import { projectsService } from '../services/projects.service'
 import { branchesService } from '../services/branches.service'
 import { mrService } from '../services/mr.service'
 import { usersService } from '../services/users.service'
@@ -31,10 +32,10 @@ const COMMERCIAL_REVIEW_OPTIONS = [
   { label: '商分评审拒绝', value: 'COMMERCIAL_REVIEW_REJECTED' },
 ]
 
+// [2026-04-08] 移除项目筛选功能：删除 projectIds 字段
 // 表头筛选状态类型
 interface ColumnFilters {
   mrRecordIds: string[]
-  projectIds: string[]
   mrTypes: string[]
   reviewStatuses: string[]
   createdByIds: string[]
@@ -78,10 +79,10 @@ function CommercialReviewsPage() {
   const [sortField, setSortField] = useState<string>('')
   const [sortOrder, setSortOrder] = useState<SortOrder>(null)
   
+  // [2026-04-08] 移除项目筛选功能：删除 projectIds 初始值
   // 表头筛选状态
   const [filters, setFilters] = useState<ColumnFilters>({
     mrRecordIds: [],
-    projectIds: [],
     mrTypes: [],
     reviewStatuses: [],
     createdByIds: [],
@@ -92,8 +93,7 @@ function CommercialReviewsPage() {
     reviewTimeRange: null,
   })
   
-  // 下拉数据
-  const [projects, setProjects] = useState<Project[]>([])
+  // [2026-04-08] 移除项目筛选功能：删除 projects state
   const [branches, setBranches] = useState<Branch[]>([])
   const [availableMRs, setAvailableMRs] = useState<MR[]>([])
   const [users, setUsers] = useState<any[]>([])
@@ -147,10 +147,10 @@ function CommercialReviewsPage() {
     fetchReviews()
   }, [filters, currentPage, pageSize, sortField, sortOrder])
 
+  // [2026-04-08] 移除项目筛选功能：删除 fetchProjects() 调用
   useEffect(() => {
     if (dataFetchedRef.current) return
     dataFetchedRef.current = true
-    fetchProjects()
     fetchBranches()
     fetchUsers()
   }, [])
@@ -185,9 +185,9 @@ function CommercialReviewsPage() {
     try {
       setLoading(true)
       setExpandedRowKeys([])
+      // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
       const result = await reviewsService.getCommercialReviews({
         mrRecordIds: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : undefined,
-        projectIds: filters.projectIds.length > 0 ? filters.projectIds : undefined,
         mrTypes: filters.mrTypes.length > 0 ? filters.mrTypes : undefined,
         reviewStatuses: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : undefined,
         createdByIds: filters.createdByIds.length > 0 ? filters.createdByIds : undefined,
@@ -213,14 +213,7 @@ function CommercialReviewsPage() {
     }
   }
 
-  const fetchProjects = async () => {
-    try {
-      const result = await projectsService.getAll({ page: 1, pageSize: 1000 })
-      setProjects(result.data)
-    } catch (error) {
-      message.error('获取项目列表失败')
-    }
-  }
+  // [2026-04-08] 移除项目筛选功能：删除 fetchProjects 函数
 
   const fetchBranches = async () => {
     try {
@@ -758,9 +751,7 @@ function CommercialReviewsPage() {
         <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreateModal}>添加商分评审</Button>
       </div>
 
-      <div className="reviews-filter-bar">
-        <Select mode="multiple" placeholder="筛选项目" value={filters.projectIds} onChange={(values) => { setFilters(prev => ({ ...prev, projectIds: values })); setCurrentPage(1) }} options={projects.map((p) => ({ label: p.name, value: p.id }))} style={{ minWidth: 300, maxWidth: 500 }} allowClear maxTagCount={3} maxTagPlaceholder={(omittedValues) => `+${omittedValues.length} 项`} />
-      </div>
+      {/* [2026-04-08] 移除项目筛选功能：删除项目筛选区域 */}
 
       <div className="reviews-table-wrapper" style={{ marginTop: 0 }} ref={tableRef}>
         {loading ? renderSkeleton() : (

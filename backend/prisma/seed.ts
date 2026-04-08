@@ -55,6 +55,22 @@ const generate64HexDigits = (): string => {
   return result;
 };
 
+/**
+ * 主函数：生成完整的测试数据
+ * 
+ * 数据生成流程：
+ * 1. 用户数据（包含可登录的测试用户：testuser、xmuser、developuser、architect、branchowner）
+ * 2. XM团队和项目成员关联
+ * 3. 项目数据
+ * 4. 分支数据（包含PM Owner关联，branchowner用户被添加到75%的分支）
+ * 5. 问题标签数据
+ * 6. MR记录数据（包含分支关联）
+ * 7. 评审记录数据（主干评审 + 商分评审）
+ * 8. 审批记录数据（只为商分评审通过的记录生成，模拟多级审批场景）
+ * 9. 构建任务数据
+ * 10. 测试结果数据
+ * 11. 审计日志数据
+ */
 async function main() {
   console.log('🌱 开始生成测试数据...');
 
@@ -196,6 +212,52 @@ async function main() {
   console.log('   用户名: developuser');
   console.log('   密码: test123456');
   console.log('   角色: DEVELOPER');
+
+  // 2.5 生成1个可登录的首席架构师用户（用于审批管理）
+  const hashedPasswordForArchitect = await bcrypt.hash('test123456', 12);
+  const chiefArchitectUser = await prisma.user.upsert({
+    where: { id: 'CHIEF_ARCHITECT001' },
+    update: {
+      password: hashedPasswordForArchitect,
+    },
+    create: {
+      id: 'CHIEF_ARCHITECT001',
+      username: '首席架构师',
+      password: hashedPasswordForArchitect,
+      email: 'architect@example.com',
+      role: Role.CHIEF_ARCHITECT,
+    },
+  });
+  users.push(chiefArchitectUser);
+
+  console.log('✓ 已生成可登录CHIEF_ARCHITECT用户');
+  console.log('📋 可登录CHIEF_ARCHITECT用户信息：');
+  console.log('   用户名: architect');
+  console.log('   密码: test123456');
+  console.log('   角色: CHIEF_ARCHITECT');
+
+  // 2.6 生成1个可登录的分支Owner用户（用于审批管理，将被添加到大部分分支）
+  const hashedPasswordForBranchOwner = await bcrypt.hash('test123456', 12);
+  const branchOwnerUser = await prisma.user.upsert({
+    where: { id: 'BRANCH_OWNER001' },
+    update: {
+      password: hashedPasswordForBranchOwner,
+    },
+    create: {
+      id: 'BRANCH_OWNER001',
+      username: '分支Owner',
+      password: hashedPasswordForBranchOwner,
+      email: 'branchowner@example.com',
+      role: Role.PRODUCT_PM,  // 使用PRODUCT_PM角色作为分支Owner
+    },
+  });
+  users.push(branchOwnerUser);
+
+  console.log('✓ 已生成可登录分支Owner用户');
+  console.log('📋 可登录分支Owner用户信息：');
+  console.log('   用户名: branchowner');
+  console.log('   密码: test123456');
+  console.log('   角色: PRODUCT_PM');
 
   // 2.3 生成10个XM团队
   const xmTeams: any[] = [];
@@ -751,6 +813,16 @@ async function main() {
     // 为每个分支分配1-2个产品经理作为PM Owner（测试多对多关系）
     const pmCount = Math.min(1 + (i % 2), productManagers.length); // 1或2个PM
     const selectedPMs = productManagers.slice(0, pmCount);
+
+    // 【关键】将可登录的分支Owner用户添加到70%-80%的分支中
+    // 这样测试用户可以审批大部分分支的审批记录
+    const shouldAddBranchOwner = Math.random() < 0.75; // 75%概率添加
+    if (shouldAddBranchOwner) {
+      // 避免重复添加
+      if (!selectedPMs.find(pm => pm.email === branchOwnerUser.email)) {
+        selectedPMs.push(branchOwnerUser);
+      }
+    }
 
     const branch = await prisma.reviewBranch.upsert({
       where: { name: config.name },
@@ -1321,32 +1393,226 @@ async function main() {
 
   console.log(`✓ 评审结果数据生成完成，总计 ${reviewRecords.length} 条 ReviewRecord`);
 
-  // 9. 创建审批记录数据 (每个MR 1条审批记录)
-  console.log('📝 生成审批记录数据...');
+  // 9. 创建审批记录数据（多级审批流程）
+  // 【关键】只为商分评审通过的 ReviewRecord 生成 ApprovalRecord
+  // 模拟多级审批场景：一次通过、先拒后过、始终拒绝、多次失败最后通过
+  console.log('📝 生成审批记录数据（多级审批流程）...');
   const approvalRecords: ApprovalRecord[] = [];
-  const approvalStatuses = Object.values(ApprovalStatus);
   let approvalIdCounter = 1;
 
-  for (const mrRecord of mrRecords) {
-    const approver = users[Math.floor(Math.random() * users.length)];
-    const status = approvalStatuses[Math.floor(Math.random() * approvalStatuses.length)];
-    const reviewRecord = reviewRecords[Math.floor(Math.random() * reviewRecords.length)];
+  // 筛选出商分评审通过的 ReviewRecord
+  const approvedCommercialReviews = reviewRecords.filter(
+    r => r.status === ReviewStatus.COMMERCIAL_REVIEW_APPROVED
+  );
 
-    const approvalRecord = await prisma.approvalRecord.upsert({
-      where: { id: approvalIdCounter },
-      update: {},
-      create: {
-        mrRecordId: mrRecord.id,
-        reviewRecordId: Math.random() > 0.5 ? reviewRecord.id : undefined,
-        approverId: approver.email,
-        status: status,
-        comments: `审批意见：同意合并`,
+  console.log(`  → 找到 ${approvedCommercialReviews.length} 条商分评审通过的记录，准备生成审批记录`);
+
+  // 为每个通过的商分评审记录生成 1-3 条 ApprovalRecord（模拟历史记录）
+  for (const reviewRecord of approvedCommercialReviews) {
+    // 查询分支及其PM Owners
+    const branchWithOwners = await prisma.reviewBranch.findUnique({
+      where: { id: reviewRecord.branchId },
+      include: {
+        pmOwners: {
+          select: {
+            pmOwnerId: true,
+          },
+        },
       },
     });
-    approvalRecords.push(approvalRecord);
-    approvalIdCounter++;
+    
+    const branchOwnerIds = branchWithOwners?.pmOwners?.map((pmo: any) => pmo.pmOwnerId) || [];
+
+    // 【修改】确定生成场景（随机分配）
+    // 40% 一次通过：生成1条 APPROVED
+    // 20% 先拒后过：生成1条 REJECTED + 1条 APPROVED
+    // 10% 始终拒绝：生成1-2条 REJECTED（没有APPROVED）
+    // 5% 多次失败最后通过：生成2条 REJECTED + 1条 APPROVED
+    // 25% 待审批：生成1条 PENDING（用于测试审批功能）
+    const scenarioRoll = Math.random();
+    let recordCount: number;
+    let finalStatus: ApprovalStatus;
+
+    if (scenarioRoll < 0.4) {
+      // 场景1：一次通过（40%概率）
+      recordCount = 1;
+      finalStatus = ApprovalStatus.APPROVED;
+    } else if (scenarioRoll < 0.6) {
+      // 场景2：先拒后过（20%概率）
+      recordCount = 2;
+      finalStatus = ApprovalStatus.APPROVED;
+    } else if (scenarioRoll < 0.7) {
+      // 场景3：始终拒绝（10%概率）
+      recordCount = Math.floor(Math.random() * 2) + 1; // 1-2条
+      finalStatus = ApprovalStatus.REJECTED;
+    } else if (scenarioRoll < 0.75) {
+      // 场景4：多次失败最后通过（5%概率）
+      recordCount = 3;
+      finalStatus = ApprovalStatus.APPROVED;
+    } else {
+      // 【新增】场景5：待审批（25%概率）
+      // 生成1条 PENDING 记录，用于测试审批功能
+      recordCount = 1;
+      finalStatus = ApprovalStatus.PENDING;
+    }
+
+    // 生成审批记录（按时间顺序，先创建的在前面）
+    for (let i = 0; i < recordCount; i++) {
+      const isLastRecord = i === recordCount - 1;
+
+      // 【修改1】确定本条记录的状态
+      // 历史记录（非最后一条）只能是 REJECTED，因为已通过的就直接完结了不会成为历史
+      let recordStatus: ApprovalStatus;
+      if (finalStatus === ApprovalStatus.REJECTED) {
+        // 始终拒绝场景：所有记录都是 REJECTED（包括最后一条）
+        recordStatus = ApprovalStatus.REJECTED;
+      } else if (finalStatus === ApprovalStatus.PENDING) {
+        // 【新增】PENDING 场景：记录保持 PENDING 状态
+        recordStatus = ApprovalStatus.PENDING;
+      } else {
+        // 先拒后过/多次失败最后通过场景：历史记录是 REJECTED，最后一条是 APPROVED
+        recordStatus = isLastRecord ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED;
+      }
+
+      // 生成审批时间（越后面的记录时间越晚）
+      const baseDate = new Date();
+      baseDate.setDate(baseDate.getDate() - (recordCount - i - 1) * 2); // 每条间隔2天
+      const reviewTime = generateRandomDate(
+        new Date(baseDate.getTime() - 86400000),
+        baseDate
+      );
+
+      // 【修改2】根据记录状态决定审批人逻辑
+      // 审批通过需要双方都通过，拒绝只需一方拒绝，PENDING 状态无人审批
+      let architectAction: boolean;
+      let ownerAction: boolean;
+
+      if (recordStatus === ApprovalStatus.APPROVED) {
+        // 【修改3】APPROVED 状态必须两个审批人都审批通过
+        architectAction = true;
+        ownerAction = true;
+      } else if (recordStatus === ApprovalStatus.REJECTED) {
+        // 【修改4】REJECTED 状态：随机决定是架构师拒绝、Owner拒绝，还是两人都拒绝
+        const rejectType = Math.random();
+        if (rejectType < 0.33) {
+          // 只有架构师拒绝（Owner未审批）
+          architectAction = true;
+          ownerAction = false;
+        } else if (rejectType < 0.66) {
+          // 只有Owner拒绝（架构师未审批）
+          architectAction = false;
+          ownerAction = true;
+        } else {
+          // 两人都拒绝
+          architectAction = true;
+          ownerAction = true;
+        }
+      } else {
+        // 【新增】PENDING 状态：无人审批，用于测试审批功能
+        architectAction = false;
+        ownerAction = false;
+      }
+
+      // 架构师审批信息
+      let architectApproverId: string | undefined;
+      let architectApproved: boolean | undefined;
+      let architectComments: string | undefined;
+      let architectReviewedAt: Date | undefined;
+
+      if (architectAction) {
+        architectApproverId = chiefArchitectUser.email;
+        // 【修改5】根据记录状态确定审批结果
+        if (recordStatus === ApprovalStatus.APPROVED) {
+          // 通过状态：架构师必须通过
+          architectApproved = true;
+          architectComments = '架构师审批：代码质量符合要求';
+        } else {
+          // 拒绝状态：架构师拒绝
+          architectApproved = false;
+          architectComments = '架构师审批：代码存在问题，需要修改';
+        }
+        architectReviewedAt = reviewTime;
+      }
+
+      // Owner审批信息
+      let ownerApproverId: string | undefined;
+      let ownerApproved: boolean | undefined;
+      let ownerComments: string | undefined;
+      let ownerReviewedAt: Date | undefined;
+
+      if (ownerAction) {
+        // 优先使用我们创建的分支Owner用户
+        ownerApproverId = branchOwnerIds.includes(branchOwnerUser.email)
+          ? branchOwnerUser.email
+          : (branchOwnerIds.length > 0 ? branchOwnerIds[0] : undefined);
+
+        if (ownerApproverId) {
+          // 【修改6】根据记录状态确定审批结果
+          if (recordStatus === ApprovalStatus.APPROVED) {
+            // 通过状态：Owner必须通过
+            ownerApproved = true;
+            ownerComments = 'Owner审批：同意合并';
+          } else {
+            // 拒绝状态：Owner拒绝
+            ownerApproved = false;
+            ownerComments = 'Owner审批：不符合合并条件';
+          }
+          ownerReviewedAt = reviewTime;
+        }
+      }
+
+      // 【修改7】双重校验：APPROVED 状态必须确保两个审批人都已审批通过
+      // 这是数据一致性的保险措施
+      if (recordStatus === ApprovalStatus.APPROVED) {
+        if (!architectApproved || !ownerApproved) {
+          // 如果逻辑有漏洞导致不一致，强制修正
+          console.warn(`    ⚠ 审批记录状态校验：APPROVED 状态需要双方都通过，自动修正`);
+          architectApproverId = chiefArchitectUser.email;
+          architectApproved = true;
+          architectComments = '架构师审批：代码质量符合要求';
+          architectReviewedAt = reviewTime;
+          
+          ownerApproverId = branchOwnerIds.includes(branchOwnerUser.email)
+            ? branchOwnerUser.email
+            : (branchOwnerIds.length > 0 ? branchOwnerIds[0] : undefined);
+          if (ownerApproverId) {
+            ownerApproved = true;
+            ownerComments = 'Owner审批：同意合并';
+            ownerReviewedAt = reviewTime;
+          }
+        }
+      }
+
+      // 创建审批记录
+      const approvalRecord = await prisma.approvalRecord.create({
+        data: {
+          mrRecordId: reviewRecord.mrRecordId,
+          reviewRecordId: reviewRecord.id,
+          status: recordStatus,
+          branchOwnerIds,
+          // 架构师审批信息
+          architectApproverId,
+          architectApproved,
+          architectComments,
+          architectReviewedAt,
+          // Owner审批信息
+          ownerApproverId,
+          ownerApproved,
+          ownerComments,
+          ownerReviewedAt,
+          createdAt: reviewTime,
+          updatedAt: reviewTime,
+        },
+      });
+      approvalRecords.push(approvalRecord);
+      approvalIdCounter++;
+    }
   }
+
   console.log(`✓ 已生成 ${approvalRecords.length} 条审批记录数据`);
+  console.log('  📊 审批场景分布：');
+  console.log('     - 商分评审通过记录数:', approvedCommercialReviews.length);
+  console.log('     - 生成的审批记录总数:', approvalRecords.length);
 
   // 10. 创建构建任务数据 (每10个MR生成1条构建任务，共200条)
   // 现在BuildTask和MRRecord是多对多关系

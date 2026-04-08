@@ -202,7 +202,7 @@ echo "========================================" | tee -a "$RESULT_FILE"
 echo "尝试使用developuser登录..." | tee -a "$RESULT_FILE"
 DEV_LOGIN=$(curl -s -X POST "$BASE_URL/api/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"username": "developuser@example.com", "password": "test123456"}')
+  -d '{"username": "developer@example.com", "password": "test123456"}')
 
 DEV_TOKEN=$(echo "$DEV_LOGIN" | jq -r '.access_token // .token // empty')
 if [ -n "$DEV_TOKEN" ] && [ "$DEV_TOKEN" != "null" ]; then

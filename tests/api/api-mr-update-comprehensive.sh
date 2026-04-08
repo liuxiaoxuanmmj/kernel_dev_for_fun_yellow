@@ -277,7 +277,7 @@ fi
 print_step 15 "异常场景-权限不足（非创建者更新）..."
 LOGIN_RESPONSE_DEV=$(curl -s -X POST "$API_BASE_URL/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"username":"developuser@example.com","password":"test123456"}')
+  -d '{"username":"developer@example.com","password":"test123456"}')
 
 TOKEN_DEV=$(echo "$LOGIN_RESPONSE_DEV" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
 

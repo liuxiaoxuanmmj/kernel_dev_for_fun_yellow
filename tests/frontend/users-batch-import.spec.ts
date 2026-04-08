@@ -11,20 +11,51 @@ import { test, expect, Page } from '@playwright/test';
 
 const BASE_URL = 'http://localhost:3001';
 
-// 登录函数
+/**
+ * 【修复】登录函数 - 适配Vite开发模式
+ * 
+ * 关键修复点:
+ * 1. 先切换到"密码登录"标签页，触发React渲染表单
+ * 2. 然后等待输入框出现
+ * 3. 使用更宽松的选择器策略
+ */
 async function login(page: Page, email: string, password: string) {
-  await page.goto(`${BASE_URL}/login`);
-  await page.waitForLoadState('networkidle');
-  await page.getByRole('tab', { name: '密码登录' }).click();
-  await page.waitForTimeout(500);
-  await page.getByRole('textbox', { name: '工号或邮箱' }).fill(email);
-  await page.getByRole('textbox', { name: '密码' }).fill(password);
-  await page.getByRole('button', { name: '登 录' }).click();
-  await page.waitForURL(`${BASE_URL}/dashboard`);
+  // 访问登录页
+  await page.goto(`${BASE_URL}/login`, { timeout: 30000 });
+  
+  // 等待初始HTML加载
+  await page.waitForLoadState('domcontentloaded');
+  
+  // 【修复】先点击"密码登录"标签，这会触发React渲染表单
+  const passwordTab = page.locator('.ant-tabs-tab', { hasText: '密码登录' });
+  await passwordTab.waitFor({ state: 'visible', timeout: 10000 });
+  await passwordTab.click();
+  
+  // 【修复】等待React渲染完成 - 使用轮询检查
+  await page.waitForFunction(() => {
+    const inputs = document.querySelectorAll('input');
+    for (const input of inputs) {
+      if (input.placeholder === '邮箱') return true;
+    }
+    return false;
+  }, { timeout: 30000 });
+  
+  // 使用宽松的选择器填写表单
+  const emailInput = page.locator('input[placeholder="邮箱"]').first();
+  const passwordInput = page.locator('input[placeholder="密码"]').first();
+  const submitButton = page.locator('button[type="submit"]').first();
+  
+  await emailInput.fill(email);
+  await passwordInput.fill(password);
+  await submitButton.click();
+  
+  // 等待登录成功跳转
+  await page.waitForURL(`${BASE_URL}/dashboard`, { timeout: 30000 });
 }
 
 test.describe('用户管理批量导入功能', () => {
   test.describe('下载模板功能', () => {
+    test.setTimeout(60000);
     test('USR-IMP-001: 下载模板按钮在批量导入按钮左边', async ({ page }) => {
       await login(page, 'testuser@example.com', 'test123456');
 
@@ -54,6 +85,7 @@ test.describe('用户管理批量导入功能', () => {
       expect(downloadTemplateIndex).toBeLessThan(batchImportIndex);
     });
 
+    test.setTimeout(60000);
     test('USR-IMP-002: 点击下载模板按钮可以下载模板文件', async ({ page }) => {
       await login(page, 'testuser@example.com', 'test123456');
       await page.goto(`${BASE_URL}/users`);
@@ -74,6 +106,7 @@ test.describe('用户管理批量导入功能', () => {
       expect(path).toBeTruthy();
     });
 
+    test.setTimeout(60000);
     test('USR-IMP-003: 下载模板按钮图标大小为14px', async ({ page }) => {
       await login(page, 'testuser@example.com', 'test123456');
       await page.goto(`${BASE_URL}/users`);
@@ -95,6 +128,7 @@ test.describe('用户管理批量导入功能', () => {
   });
 
   test.describe('批量导入直接选择文件', () => {
+    test.setTimeout(60000);
     test('USR-IMP-004: 点击批量导入按钮直接触发文件选择', async ({ page }) => {
       await login(page, 'testuser@example.com', 'test123456');
       await page.goto(`${BASE_URL}/users`);
@@ -112,6 +146,7 @@ test.describe('用户管理批量导入功能', () => {
       await expect(uploadButton).toBeVisible();
     });
 
+    test.setTimeout(60000);
     test('USR-IMP-005: 批量导入弹窗显示', async ({ page }) => {
       await login(page, 'testuser@example.com', 'test123456');
       await page.goto(`${BASE_URL}/users`);
@@ -243,6 +278,7 @@ test.describe('用户管理批量导入功能', () => {
   });
 
   test.describe('权限控制', () => {
+    test.setTimeout(60000);
     test('USR-IMP-010: 管理员可以看到批量导入按钮', async ({ page }) => {
       await login(page, 'testuser@example.com', 'test123456');
       await page.goto(`${BASE_URL}/users`);
@@ -252,6 +288,7 @@ test.describe('用户管理批量导入功能', () => {
       await expect(batchImportButton).toBeVisible();
     });
 
+    test.setTimeout(60000);
     test('USR-IMP-011: 管理员可以看到下载模板按钮', async ({ page }) => {
       await login(page, 'testuser@example.com', 'test123456');
       await page.goto(`${BASE_URL}/users`);

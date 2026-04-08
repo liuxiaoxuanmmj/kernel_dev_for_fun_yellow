@@ -117,7 +117,7 @@ print_step 5 "尝试使用无责任组的用户创建MR..."
 # 尝试使用developuser登录
 DEV_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"username":"developuser@example.com","password":"test123456"}')
+  -d '{"username":"developer@example.com","password":"test123456"}')
 
 DEV_TOKEN=$(echo "$DEV_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
 
@@ -135,7 +135,7 @@ if [ -n "$DEV_TOKEN" ]; then
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
   "impactFactors": [],
-  "createdBy": "developuser@example.com",
+  "createdBy": "developer@example.com",
   "plannedCommercialReviewDate": "$SCHEDULE_DATE",
   "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }

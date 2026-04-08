@@ -71,6 +71,8 @@ export const reviewsService = {
   /**
    * 获取主干评审列表（mainbranch-reviews 页面专用）
    * 按 MR 维度聚合，返回每个 MR 在 HIONE_MAIN 分支下最新的评审记录
+   * 
+   * [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
    */
   async getMainBranchReviews(filters?: {
     mrRecordId?: string
@@ -80,7 +82,6 @@ export const reviewsService = {
     impactFactor?: string
     startDate?: string
     endDate?: string
-    projectIds?: string[]
     mrTypes?: string[]
     reviewStatuses?: string[]
     createdByIds?: string[]
@@ -98,9 +99,7 @@ export const reviewsService = {
     if (params.mrRecordIds && Array.isArray(params.mrRecordIds)) {
       params.mrRecordIds = params.mrRecordIds.join(',')
     }
-    if (params.projectIds && Array.isArray(params.projectIds)) {
-      params.projectIds = params.projectIds.join(',')
-    }
+    // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数处理
     if (params.mrTypes && Array.isArray(params.mrTypes)) {
       params.mrTypes = params.mrTypes.join(',')
     }
@@ -142,6 +141,8 @@ export const reviewsService = {
   /**
    * 获取商分评审列表（commercial-reviews 页面专用）
    * 按 (MR, 分支) 维度聚合，返回每个 (MR, 分支) 组合下最新的评审记录
+   * 
+   * [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
    */
   async getCommercialReviews(filters?: {
     mrRecordId?: string
@@ -151,7 +152,6 @@ export const reviewsService = {
     impactFactor?: string
     startDate?: string
     endDate?: string
-    projectIds?: string[]
     mrTypes?: string[]
     reviewStatuses?: string[]
     createdByIds?: string[]
@@ -168,9 +168,7 @@ export const reviewsService = {
     if (params.mrRecordIds && Array.isArray(params.mrRecordIds)) {
       params.mrRecordIds = params.mrRecordIds.join(',')
     }
-    if (params.projectIds && Array.isArray(params.projectIds)) {
-      params.projectIds = params.projectIds.join(',')
-    }
+    // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数处理
     if (params.mrTypes && Array.isArray(params.mrTypes)) {
       params.mrTypes = params.mrTypes.join(',')
     }
