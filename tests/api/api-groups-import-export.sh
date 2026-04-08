@@ -145,11 +145,12 @@ test_import_no_auth() {
 }
 
 # 测试导入功能 - 非授权角色（DEVELOPER角色）
+# 【修复】修正测试逻辑：当DEVELOPER返回403时，测试应该通过（返回1让run_test显示"通过(期望失败)"）
 test_import_no_permission() {
     # 使用DEVELOPER角色用户登录
     local response=$(curl -s -X POST "$BASE_URL/auth/login" \
         -H "Content-Type: application/json" \
-        -d '{"username":"developuser@example.com","password":"test123456"}')
+        -d '{"username":"developer@example.com","password":"test123456"}')
     
     local token=$(echo "$response" | jq -r '.access_token // empty')
     [ -z "$token" ] && return 1
@@ -163,7 +164,13 @@ test_import_no_permission() {
     
     local http_code=$(echo "$response" | tail -n1)
     # DEVELOPER角色应该返回403
-    [ "$http_code" = "403" ]
+    # 【修复】如果返回403，说明权限控制正确，测试应该通过（返回1让run_test识别为"期望失败"）
+    # 如果返回其他值（如200），说明权限控制失效，测试应该失败（返回0让run_test识别为"期望失败但成功"）
+    if [ "$http_code" = "403" ]; then
+        return 1  # 权限控制正确，操作被禁止，测试通过
+    else
+        return 0  # 权限控制失效，操作成功，测试失败
+    fi
 }
 
 # 主函数
