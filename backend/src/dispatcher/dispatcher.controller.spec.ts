@@ -94,6 +94,9 @@ class MockExternalServiceClient {
 // Mock DeviceSyncService for dependency injection
 class MockDeviceSyncService {
   syncDevices = jest.fn().mockResolvedValue({ success: true });
+  syncDevicesFromPool = jest.fn().mockResolvedValue(undefined);
+  syncDeviceFromMaster = jest.fn().mockResolvedValue(BigInt(1));
+  findDeviceIdByMasterId = jest.fn().mockResolvedValue(BigInt(1));
 }
 
 describe('DispatcherController', () => {
@@ -106,6 +109,7 @@ describe('DispatcherController', () => {
   let deviceStatusService: DeviceStatusService;
   let statisticsService: StatisticsService;
   let externalServiceClient: ExternalServiceClient;
+  let deviceSyncService: DeviceSyncService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -135,6 +139,7 @@ describe('DispatcherController', () => {
     deviceStatusService = module.get<DeviceStatusService>(DeviceStatusService);
     statisticsService = module.get<StatisticsService>(StatisticsService);
     externalServiceClient = module.get<ExternalServiceClient>(ExternalServiceClient);
+    deviceSyncService = module.get<DeviceSyncService>(DeviceSyncService);
   });
 
   describe('getTestcasePrefixes', () => {
@@ -411,7 +416,7 @@ describe('DispatcherController', () => {
   });
 
   describe('runTask', () => {
-    it('should run a task', async () => {
+    it('should run a task with user info from request', async () => {
       const taskData = {
         testType: 'CIDA',
         testCases: ['test-case-1'],
@@ -422,8 +427,94 @@ describe('DispatcherController', () => {
         runDuration: 60,
         flashOptions: {},
       };
-      const result = await controller.runTask(taskData);
+      const mockReq = {
+        user: {
+          email: 'test@example.com',
+          username: 'testuser',
+        },
+      } as unknown as Request;
+      
+      const result = await controller.runTask(taskData, mockReq);
       expect(customTaskSenderService.submitCustomTask).toHaveBeenCalled();
+      expect(result).toEqual({ success: true, taskId: 'test-task-1' });
+    });
+
+    it('should run a task with created_by from request body', async () => {
+      const taskData = {
+        testType: 'CIDA',
+        testCases: ['test-case-1'],
+        deviceSn: 'test-sn',
+        deviceIp: '127.0.0.1',
+        deviceId: 'device-1',
+        isRemote: false,
+        runDuration: 60,
+        flashOptions: {},
+        created_by: 'custom@example.com',
+      };
+      const mockReq = {
+        user: {
+          email: 'test@example.com',
+          username: 'testuser',
+        },
+      } as unknown as Request;
+      
+      const result = await controller.runTask(taskData, mockReq);
+      expect(customTaskSenderService.submitCustomTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          createdBy: 'custom@example.com',
+        })
+      );
+      expect(result).toEqual({ success: true, taskId: 'test-task-1' });
+    });
+
+    it('should run a task with CONSIST test type and fetch commands', async () => {
+      const taskData = {
+        testType: 'CONSIST',
+        testCases: ['suite1/test-case-1'],
+        deviceSn: 'test-sn',
+        deviceIp: '127.0.0.1',
+        deviceId: 'device-1',
+        isRemote: false,
+        runDuration: 60,
+      };
+      const mockReq = {
+        user: {
+          email: 'test@example.com',
+        },
+      } as unknown as Request;
+      
+      (testcaseService.findAll as jest.Mock).mockResolvedValue({
+        testcases: [{ name: 'test-case-1', suiteName: 'suite1', command: 'echo test' }],
+      });
+      
+      const result = await controller.runTask(taskData, mockReq);
+      expect(testcaseService.findAll).toHaveBeenCalledWith({
+        where: {
+          testType: 'CONSIST',
+          OR: [{ name: 'test-case-1', suiteName: 'suite1' }],
+        },
+        take: 1000,
+      });
+      expect(result).toEqual({ success: true, taskId: 'test-task-1' });
+    });
+
+    it('should use default createdBy when no user info available', async () => {
+      const taskData = {
+        testType: 'CIDA',
+        testCases: ['test-case-1'],
+        deviceSn: 'test-sn',
+        deviceIp: '127.0.0.1',
+        deviceId: 'device-1',
+        isRemote: false,
+      };
+      const mockReq = {} as unknown as Request;
+      
+      const result = await controller.runTask(taskData, mockReq);
+      expect(customTaskSenderService.submitCustomTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          createdBy: 'system@example.com',
+        })
+      );
       expect(result).toEqual({ success: true, taskId: 'test-task-1' });
     });
   });
@@ -503,6 +594,54 @@ describe('DispatcherController', () => {
       const result = await controller.getDevicePool();
       expect(externalServiceClient.getDevicePoolFromMaster).toHaveBeenCalled();
       expect(result).toEqual({ total_devices: 0, total_available: 0 });
+    });
+
+    it('should sync devices to database when getting device pool', async () => {
+      const mockDevicePool = {
+        total_devices: 2,
+        total_available: 2,
+        devices: [
+          {
+            device_id: 'hdc:SN001',
+            device_model: 'Model-A',
+          },
+          {
+            device_id: 'hdc:SN002',
+            device_model: 'Model-B',
+          },
+        ],
+      };
+
+      externalServiceClient.getDevicePoolFromMaster.mockResolvedValueOnce(mockDevicePool);
+      deviceSyncService.syncDevicesFromPool.mockResolvedValue(undefined);
+
+      const result = await controller.getDevicePool();
+
+      expect(externalServiceClient.getDevicePoolFromMaster).toHaveBeenCalled();
+      expect(deviceSyncService.syncDevicesFromPool).toHaveBeenCalledWith(mockDevicePool);
+      expect(result).toEqual(mockDevicePool);
+    });
+
+    it('should still return device pool even if sync fails', async () => {
+      const mockDevicePool = {
+        total_devices: 1,
+        total_available: 1,
+        devices: [
+          {
+            device_id: 'hdc:SN001',
+            device_model: 'Model-A',
+          },
+        ],
+      };
+
+      externalServiceClient.getDevicePoolFromMaster.mockResolvedValueOnce(mockDevicePool);
+      deviceSyncService.syncDevicesFromPool.mockRejectedValue(new Error('Sync failed'));
+
+      const result = await controller.getDevicePool();
+
+      expect(externalServiceClient.getDevicePoolFromMaster).toHaveBeenCalled();
+      expect(deviceSyncService.syncDevicesFromPool).toHaveBeenCalled();
+      expect(result).toEqual(mockDevicePool);
     });
   });
 

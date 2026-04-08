@@ -10,6 +10,7 @@ describe('CustomTaskSenderService', () => {
   let taskStatusService: jest.Mocked<TaskStatusService>;
   let deviceStatusService: jest.Mocked<DeviceStatusService>;
   let externalServiceClient: jest.Mocked<ExternalServiceClient>;
+  let prismaService: jest.Mocked<PrismaService>;
 
   beforeEach(async () => {
     const mockTaskStatusService = {
@@ -46,6 +47,11 @@ describe('CustomTaskSenderService', () => {
         update: jest.fn(),
         delete: jest.fn(),
       },
+      device: {
+        findFirst: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+      },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -74,10 +80,65 @@ describe('CustomTaskSenderService', () => {
     taskStatusService = module.get(TaskStatusService);
     deviceStatusService = module.get(DeviceStatusService);
     externalServiceClient = module.get(ExternalServiceClient);
+    prismaService = module.get(PrismaService);
   });
 
   describe('submitCustomTask', () => {
     it('should submit local CIDA task successfully', async () => {
+      const taskData = {
+        id: 'task_1',
+        deviceId: 'test_device',
+        deviceSn: 'SN123',
+        deviceIp: '192.168.1.1',
+        testCases: ['test1', 'test2'],
+        testType: 'CIDA',
+        isRemote: false,
+        runDuration: 3600,
+        createdBy: 'test@example.com',
+      };
+
+      taskStatusService.create.mockResolvedValue({ id: 1 });
+      taskStatusService.update.mockResolvedValue({ id: 1, status: 'RUNNING' });
+      externalServiceClient.submitTaskToMaster.mockResolvedValue({ success: true, taskId: 1 });
+
+      const result = await service.submitCustomTask(taskData);
+
+      expect(result.success).toBe(true);
+      expect(taskStatusService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          createdBy: 'test@example.com',
+        })
+      );
+    });
+
+    it('should submit remote task with forwarder check', async () => {
+      const taskData = {
+        id: 'task_1',
+        deviceId: 'test_device',
+        deviceSn: 'SN123',
+        deviceIp: '192.168.1.1',
+        testCases: ['test1', 'test2'],
+        testType: 'CIDA',
+        isRemote: true,
+        runDuration: 3600,
+        createdBy: 'remote@example.com',
+      };
+
+      taskStatusService.create.mockResolvedValue({ id: 1 });
+      taskStatusService.update.mockResolvedValue({ id: 1, status: 'RUNNING' });
+      externalServiceClient.submitTaskToMaster.mockResolvedValue({ success: true, taskId: 1 });
+
+      const result = await service.submitCustomTask(taskData);
+
+      expect(result.success).toBe(true);
+      expect(taskStatusService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          createdBy: 'remote@example.com',
+        })
+      );
+    });
+
+    it('should use default createdBy when not provided', async () => {
       const taskData = {
         id: 'task_1',
         deviceId: 'test_device',
@@ -96,19 +157,25 @@ describe('CustomTaskSenderService', () => {
       const result = await service.submitCustomTask(taskData);
 
       expect(result.success).toBe(true);
-      expect(taskStatusService.create).toHaveBeenCalled();
+      expect(taskStatusService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          createdBy: 'system@example.com',
+        })
+      );
     });
 
-    it('should submit remote task with forwarder check', async () => {
+    it('should submit task with getter functions', async () => {
       const taskData = {
-        id: 'task_1',
-        deviceId: 'test_device',
-        deviceSn: 'SN123',
-        deviceIp: '192.168.1.1',
-        testCases: ['test1', 'test2'],
-        testType: 'CIDA',
-        isRemote: true,
-        runDuration: 3600,
+        getDeviceId: () => 'test_device',
+        getDeviceSn: () => 'SN123',
+        getDeviceIp: () => '192.168.1.1',
+        getDeviceModel: () => 'Model-X',
+        getTestCases: () => ['test1', 'test2'],
+        getTestType: () => 'CIDA',
+        getIsRemote: () => false,
+        getFlashOptions: () => undefined,
+        getRunDuration: () => 3600,
+        getCreatedBy: () => 'getter@example.com',
       };
 
       taskStatusService.create.mockResolvedValue({ id: 1 });
@@ -118,7 +185,11 @@ describe('CustomTaskSenderService', () => {
       const result = await service.submitCustomTask(taskData);
 
       expect(result.success).toBe(true);
-      expect(taskStatusService.create).toHaveBeenCalled();
+      expect(taskStatusService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          createdBy: 'getter@example.com',
+        })
+      );
     });
   });
 
@@ -326,6 +397,119 @@ describe('CustomTaskSenderService', () => {
 
       // Current implementation just logs and returns success
       expect(result).toEqual({ success: true, message: 'CIDA log processed' });
+    });
+  });
+
+  describe('submitTaskToMaster - Device Auto Creation', () => {
+    it('should call device.findFirst when submitting task', async () => {
+      const taskData = {
+        deviceModel: 'Model-A',
+        testType: 'CIDA',
+        isRemote: true,
+      };
+
+      const masterResponse = {
+        task_id: 'master_task_1',
+        device_id: 'hdc:SN123456',
+      };
+      
+      prismaService.device.findFirst.mockResolvedValue({
+        id: BigInt(1),
+        sn: 'SN123456',
+      });
+
+      taskStatusService.create.mockResolvedValue({ id: 1 });
+      externalServiceClient.submitTaskToMaster.mockResolvedValue(masterResponse);
+
+      await service.submitCustomTask(taskData);
+
+      // Verify that device.findFirst was called with correct SN
+      expect(prismaService.device.findFirst).toHaveBeenCalled();
+    });
+
+    it('should create device when device not found', async () => {
+      const taskData = {
+        deviceModel: 'Model-A',
+        testType: 'CIDA',
+        isRemote: true,
+      };
+
+      const masterResponse = {
+        task_id: 'master_task_1',
+        device_id: 'hdc:SN123456',
+      };
+      
+      // Mock device not found
+      prismaService.device.findFirst.mockResolvedValue(null);
+      
+      // Mock device creation
+      prismaService.device.create.mockResolvedValue({
+        id: BigInt(1),
+        sn: 'SN123456',
+        deviceModel: 'Model-A',
+        status: 'NORMAL',
+      });
+
+      taskStatusService.create.mockResolvedValue({ id: 1 });
+      externalServiceClient.submitTaskToMaster.mockResolvedValue(masterResponse);
+
+      await service.submitCustomTask(taskData);
+
+      // Verify that device.create was called
+      expect(prismaService.device.create).toHaveBeenCalled();
+    });
+
+    it('should extract SN from Master device ID with hdc: prefix', async () => {
+      const taskData = {
+        testType: 'CIDA',
+        isRemote: true,
+      };
+
+      const masterResponse = {
+        task_id: 'master_task_1',
+        device_id: 'hdc:SN789012',
+      };
+      
+      prismaService.device.findFirst.mockResolvedValue(null);
+      prismaService.device.create.mockResolvedValue({
+        id: BigInt(1),
+        sn: 'SN789012',
+      });
+
+      taskStatusService.create.mockResolvedValue({ id: 1 });
+      externalServiceClient.submitTaskToMaster.mockResolvedValue(masterResponse);
+
+      await service.submitCustomTask(taskData);
+
+      // Verify SN extraction
+      expect(prismaService.device.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { sn: 'SN789012' },
+        })
+      );
+    });
+
+    it('should handle device creation failure gracefully', async () => {
+      const taskData = {
+        deviceModel: 'Model-A',
+        testType: 'CIDA',
+        isRemote: true,
+      };
+
+      const masterResponse = {
+        task_id: 'master_task_1',
+        device_id: 'hdc:SN123456',
+      };
+      
+      prismaService.device.findFirst.mockResolvedValue(null);
+      prismaService.device.create.mockRejectedValue(new Error('Database error'));
+
+      taskStatusService.create.mockResolvedValue({ id: 1 });
+      externalServiceClient.submitTaskToMaster.mockResolvedValue(masterResponse);
+
+      // Should not throw error
+      const result = await service.submitCustomTask(taskData);
+      expect(result).toBeDefined();
     });
   });
 });

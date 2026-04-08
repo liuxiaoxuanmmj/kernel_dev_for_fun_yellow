@@ -9,6 +9,7 @@ describe('CallbackService', () => {
   beforeEach(async () => {
     const mockTaskStatusService = {
       findOne: jest.fn(),
+      findByTaskId: jest.fn(),
       update: jest.fn(),
     };
 
@@ -37,18 +38,19 @@ describe('CallbackService', () => {
       };
 
       const mockTask = {
+        id: 1,
         taskId,
         status: 'PENDING',
       };
 
-      taskStatusService.findOne.mockResolvedValue(mockTask);
+      taskStatusService.findByTaskId.mockResolvedValue(mockTask);
       taskStatusService.update.mockResolvedValue({ ...mockTask, ...callbackData });
 
       const result = await service.handleTaskCallback(taskId, callbackData);
 
       expect(result.success).toBe(true);
       expect(result.message).toBe('Callback handled successfully');
-      expect(taskStatusService.update).toHaveBeenCalledWith(taskId, {
+      expect(taskStatusService.update).toHaveBeenCalledWith(mockTask.id, {
         status: callbackData.status,
         progress: callbackData.progress,
         message: callbackData.message,
@@ -62,7 +64,7 @@ describe('CallbackService', () => {
         status: 'RUNNING',
       };
 
-      taskStatusService.findOne.mockResolvedValue(null);
+      taskStatusService.findByTaskId.mockResolvedValue(null);
 
       const result = await service.handleTaskCallback(taskId, callbackData);
 
@@ -81,18 +83,19 @@ describe('CallbackService', () => {
       };
 
       const mockTask = {
+        id: 1,
         taskId,
         status: 'RUNNING',
       };
 
-      taskStatusService.findOne.mockResolvedValue(mockTask);
+      taskStatusService.findByTaskId.mockResolvedValue(mockTask);
       taskStatusService.update.mockResolvedValue({ ...mockTask, ...callbackData });
 
       const result = await service.handleTaskCallback(taskId, callbackData);
 
       expect(result.success).toBe(true);
       expect(taskStatusService.update).toHaveBeenCalledWith(
-        taskId,
+        mockTask.id,
         expect.objectContaining({
           status: 'COMPLETED',
           result: callbackData.result,
@@ -112,18 +115,19 @@ describe('CallbackService', () => {
       };
 
       const mockTask = {
+        id: 1,
         taskId,
         status: 'RUNNING',
       };
 
-      taskStatusService.findOne.mockResolvedValue(mockTask);
+      taskStatusService.findByTaskId.mockResolvedValue(mockTask);
       taskStatusService.update.mockResolvedValue({ ...mockTask, ...callbackData });
 
       const result = await service.handleTaskCallback(taskId, callbackData);
 
       expect(result.success).toBe(true);
       expect(taskStatusService.update).toHaveBeenCalledWith(
-        taskId,
+        mockTask.id,
         expect.objectContaining({
           status: 'FAILED',
           result: callbackData.result,
@@ -141,18 +145,19 @@ describe('CallbackService', () => {
       };
 
       const mockTask = {
+        id: 1,
         taskId,
         status: 'RUNNING',
       };
 
-      taskStatusService.findOne.mockResolvedValue(mockTask);
+      taskStatusService.findByTaskId.mockResolvedValue(mockTask);
       taskStatusService.update.mockResolvedValue({ ...mockTask, ...callbackData });
 
       const result = await service.handleTaskCallback(taskId, callbackData);
 
       expect(result.success).toBe(true);
       expect(taskStatusService.update).toHaveBeenCalledWith(
-        taskId,
+        mockTask.id,
         expect.objectContaining({
           status: 'CANCELLED',
           completedAt: expect.any(String),
@@ -167,17 +172,18 @@ describe('CallbackService', () => {
       };
 
       const mockTask = {
+        id: 1,
         taskId,
         status: 'PENDING',
       };
 
-      taskStatusService.findOne.mockResolvedValue(mockTask);
+      taskStatusService.findByTaskId.mockResolvedValue(mockTask);
       taskStatusService.update.mockResolvedValue({ ...mockTask, status: 'RUNNING' });
 
       const result = await service.handleTaskCallback(taskId, callbackData);
 
       expect(result.success).toBe(true);
-      expect(taskStatusService.update).toHaveBeenCalledWith(taskId, {
+      expect(taskStatusService.update).toHaveBeenCalledWith(mockTask.id, {
         status: 'RUNNING',
         progress: undefined,
         message: undefined,

@@ -5,11 +5,12 @@ import type { DevicePoolInfo } from '../services/devices.service'
 
 interface DevicePoolCardProps {
   pool: DevicePoolInfo
-  onClick: () => void
+  onSelect: () => void
+  onViewDetail: () => void
   selected?: boolean
 }
 
-const DevicePoolCard: React.FC<DevicePoolCardProps> = ({ pool, onClick, selected }) => {
+const DevicePoolCard: React.FC<DevicePoolCardProps> = ({ pool, onSelect, onViewDetail, selected }) => {
   const availablePercent = pool.total_count > 0 
     ? Math.round((pool.available_count / pool.total_count) * 100) 
     : 0
@@ -29,13 +30,14 @@ const DevicePoolCard: React.FC<DevicePoolCardProps> = ({ pool, onClick, selected
   return (
     <Card
       hoverable
-      onClick={onClick}
       className={`device-pool-card ${selected ? 'selected' : ''}`}
       style={{
         marginBottom: 16,
         border: selected ? '2px solid #1890ff' : '1px solid #d9d9d9',
         borderRadius: 8,
+        cursor: 'pointer',
       }}
+      onClick={onSelect}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ flex: 1 }}>
@@ -72,7 +74,7 @@ const DevicePoolCard: React.FC<DevicePoolCardProps> = ({ pool, onClick, selected
           </div>
         </div>
         
-        <Button type="link" onClick={(e) => { e.stopPropagation(); onClick(); }}>
+        <Button type="link" onClick={(e) => { e.stopPropagation(); onViewDetail(); }}>
           查看详情
         </Button>
       </div>
@@ -83,13 +85,15 @@ const DevicePoolCard: React.FC<DevicePoolCardProps> = ({ pool, onClick, selected
 interface DevicePoolListProps {
   pools: DevicePoolInfo[]
   onSelectPool: (pool: DevicePoolInfo) => void
+  onViewPoolDetail: (pool: DevicePoolInfo) => void
   selectedModel?: string
   loading?: boolean
 }
 
 const DevicePoolList: React.FC<DevicePoolListProps> = ({ 
   pools, 
-  onSelectPool, 
+  onSelectPool,
+  onViewPoolDetail,
   selectedModel,
   loading 
 }) => {
@@ -117,7 +121,8 @@ const DevicePoolList: React.FC<DevicePoolListProps> = ({
         <DevicePoolCard
           key={pool.device_model}
           pool={pool}
-          onClick={() => onSelectPool(pool)}
+          onSelect={() => onSelectPool(pool)}
+          onViewDetail={() => onViewPoolDetail(pool)}
           selected={selectedModel === pool.device_model}
         />
       ))}

@@ -19,6 +19,7 @@ export interface TaskSubmitRequest {
   test_commands: string[];
   flash_options?: any;
   run_duration?: number;
+  is_remote?: boolean;
 }
 
 export interface DeviceSelectRequest {
@@ -262,24 +263,32 @@ export class ExternalServiceClient {
       let totalDevices = 0;
       let totalAvailable = 0;
 
-      for (const [key, devices] of Object.entries(rawData.pools)) {
-        if (!excludeKeys.includes(key) && Array.isArray(devices)) {
-          const deviceCount = devices.length;
-          totalDevices += deviceCount;
-          totalAvailable += deviceCount;
+      // pools格式: { "Pixel 6": { "NORMAL": 2, "BUSY": 1, "OFFLINE": 2, "ERROR": 0 }, ... }
+      for (const [deviceModel, statusCounts] of Object.entries(rawData.pools)) {
+        if (!excludeKeys.includes(deviceModel) && typeof statusCounts === 'object' && statusCounts !== null) {
+          const counts = statusCounts as { NORMAL?: number; BUSY?: number; OFFLINE?: number; ERROR?: number };
+          
+          const availableCount = counts.NORMAL || 0;
+          const busyCount = counts.BUSY || 0;
+          const offlineCount = counts.OFFLINE || 0;
+          const errorCount = counts.ERROR || 0;
+          const totalCount = availableCount + busyCount + offlineCount + errorCount;
 
           devicePools.push({
-            device_model: key,
-            total_count: deviceCount,
-            available_count: deviceCount,
-            busy_count: 0,
-            offline_count: 0,
-            error_count: 0,
+            device_model: deviceModel,
+            total_count: totalCount,
+            available_count: availableCount,
+            busy_count: busyCount,
+            offline_count: offlineCount,
+            error_count: errorCount,
           });
 
-          this.logger.log(`Device model '${key}': ${deviceCount} devices`);
-        } else if (excludeKeys.includes(key)) {
-          this.logger.debug(`Excluded connection type '${key}' from result`);
+          totalDevices += totalCount;
+          totalAvailable += availableCount;
+
+          this.logger.log(`Device model '${deviceModel}': total=${totalCount}, available=${availableCount}, busy=${busyCount}, offline=${offlineCount}, error=${errorCount}`);
+        } else if (excludeKeys.includes(deviceModel)) {
+          this.logger.debug(`Excluded connection type '${deviceModel}' from result`);
         }
       }
 

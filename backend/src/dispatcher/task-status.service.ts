@@ -33,6 +33,9 @@ export class TaskStatusService {
 
     const prismaData: any = {};
 
+    // 忽略 id 字段，由数据库自动生成
+    // 忽略 taskId 字段，后面单独处理
+
     if (data.status !== undefined) {
       prismaData.status = data.status;
     }
@@ -78,11 +81,18 @@ export class TaskStatusService {
     if (data.flashVersion !== undefined || data.flash_version !== undefined) {
       prismaData.flashVersion = data.flashVersion ?? data.flash_version;
     }
-    // 添加 createdBy 字段
     if (data.createdBy !== undefined || data.created_by !== undefined) {
       prismaData.createdBy = data.createdBy ?? data.created_by;
     } else {
       prismaData.createdBy = 'system@example.com';
+    }
+    
+    // taskId 必须提供，如果没有则生成一个唯一的
+    if (data.taskId !== undefined || data.task_id !== undefined) {
+      prismaData.taskId = data.taskId ?? data.task_id;
+    } else {
+      prismaData.taskId = `temp_${Date.now()}_${process.pid}_${Math.floor(Math.random() * 1000000)}`;
+      this.logger.log(`[create] 未提供taskId，自动生成: ${prismaData.taskId}`);
     }
 
     this.logger.log(`[create] 转换后的prisma数据: ${JSON.stringify(prismaData)}`);
@@ -108,6 +118,33 @@ export class TaskStatusService {
     }
     
     this.logger.log(`[findOne] 查询到任务: id=${id}, status=${task.status}, testType=${task.testType}`);
+    
+    return {
+      ...task,
+      task_id: task.id,
+      device_id_array: task.deviceIdArray,
+      created_at: task.createdAt,
+      updated_at: task.updatedAt,
+      submitted_at: task.submittedAt,
+      completed_at: task.completedAt,
+      test_type: task.testType,
+      current_test: task.currentTest,
+      log_link: task.logLink,
+      supertest_task_id: task.supertestTaskId,
+    };
+  }
+
+  async findByTaskId(taskId: string): Promise<any | null> {
+    this.logger.log(`[findByTaskId] 查询任务状态, taskId: ${taskId}`);
+    
+    const task = await this.prisma.taskStatus.findUnique({ where: { taskId } });
+    
+    if (!task) {
+      this.logger.warn(`[findByTaskId] 任务不存在, taskId: ${taskId}`);
+      return null;
+    }
+    
+    this.logger.log(`[findByTaskId] 查询到任务: id=${task.id}, taskId=${taskId}, status=${task.status}, testType=${task.testType}`);
     
     return {
       ...task,

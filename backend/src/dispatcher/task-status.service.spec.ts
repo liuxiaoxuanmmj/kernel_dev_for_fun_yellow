@@ -63,11 +63,67 @@ describe('TaskStatusService', () => {
       expect(result).toEqual(expectedResult);
       expect(prismaService.taskStatus.create).toHaveBeenCalledWith({
         data: {
+          taskId: 'task_1',
           status: 'PENDING',
           testType: 'CIDA',
           isLocal: true,
           createdBy: 'system@example.com',
         },
+      });
+    });
+
+    it('should create a task with custom createdBy', async () => {
+      const taskData = {
+        task_id: 'task_custom',
+        status: 'PENDING',
+        test_type: 'CONSIST',
+        is_local: false,
+        created_by: 'custom@example.com',
+      };
+
+      const expectedResult = {
+        id: 2,
+        ...taskData,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      (prismaService.taskStatus.create as jest.Mock).mockResolvedValue(expectedResult);
+
+      const result = await service.create(taskData);
+
+      expect(result).toEqual(expectedResult);
+      expect(prismaService.taskStatus.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          createdBy: 'custom@example.com',
+        }),
+      });
+    });
+
+    it('should create a task with createdBy from camelCase', async () => {
+      const taskData = {
+        task_id: 'task_camel',
+        status: 'PENDING',
+        test_type: 'CIDA',
+        createdBy: 'camelcase@example.com',
+      };
+
+      const expectedResult = {
+        id: 3,
+        ...taskData,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      (prismaService.taskStatus.create as jest.Mock).mockResolvedValue(expectedResult);
+
+      const result = await service.create(taskData);
+
+      expect(result).toEqual(expectedResult);
+      expect(prismaService.taskStatus.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          createdBy: 'camelcase@example.com',
+        }),
       });
     });
 
@@ -84,6 +140,7 @@ describe('TaskStatusService', () => {
         forwarder: 'forwarder_1',
         progress: 50,
         current_test: 'stress_test_1',
+        created_by: 'full@example.com',
       };
 
       const expectedResult = {
