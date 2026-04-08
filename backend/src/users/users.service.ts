@@ -252,7 +252,7 @@ export class UsersService {
     
     const processedData = jsonData.map((row: any) => {
       const processedRow: any = {};
-      const userFields = ['email', 'username', 'id', 'plid', 'xmid', 'group'];
+      const userFields = ['email', 'username', 'id', 'plid', 'xmid', 'group', 'role'];
 
       userFields.forEach(field => {
         if (row.hasOwnProperty(field)) {
@@ -339,6 +339,11 @@ export class UsersService {
         // 检查当前用户是否是XM(在CSV的xmid字段中被引用)
         else if (xmIdsInCsv.has(row.id)) {
           role = 'XM';
+        }
+
+        // 如果角色是默认值DEVELOPER，检查CSV中是否配置了role列
+        else if (role === 'DEVELOPER' && row.role && row.role.trim()) {
+          role = row.role.trim();
         }
         
         // 检查用户ID是否已存在

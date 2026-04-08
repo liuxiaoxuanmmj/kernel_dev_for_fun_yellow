@@ -1,4 +1,6 @@
-username,email,id,plid,xmid,group
-john,test03@xxx.com,000111,000001,000002,xxxTeam
-陈真,test01@xxx.com,000002,000001,000002,xxxTeam
-ben,test02@xxx.com,000001,000001,000002,xxxTeam
+username,email,id,plid,xmid,group,role
+john,test03@xxx.com,000111,000001,000002,xxxTeam,
+陈真,test01@xxx.com,000002,000001,000002,xxxTeam,XM
+金銮,test02@xxx.com,000001,000001,000002,xxxTeam,PL
+Oliver Stan,test04@xxx.com,012312,common,common,公共,TESTER
+大山,test05@xxx.com,011135,waibu,common,外部,PRODUCT_PM
