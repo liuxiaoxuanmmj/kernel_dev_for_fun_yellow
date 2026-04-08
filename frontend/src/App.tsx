@@ -29,6 +29,7 @@ import DevicesPage from './pages/Devices'
 import { CompatTestOverviewPage } from './pages/CompatTest/CompatTestOverview'
 import AITestPage from './pages/AITest/AITestPage'
 import TestDetailPage from './pages/TestDetail'
+import TestReportPage from './pages/TestReport'
 
 function App() {
   return (
@@ -68,6 +69,7 @@ function App() {
                 <Route path="task-detail/:taskId" element={<TaskDetailPage />} />
                 <Route path="personal-task-detail/:taskId" element={<PersonalTaskDetailPage />} />
                 <Route path="test-detail/:taskId/:testItem" element={<TestDetailPage />} />
+                <Route path="test-report/:taskId" element={<TestReportPage />} />
                 <Route path="version-release" element={<VersionReleasePage />} />
                 <Route path="xmteam" element={<XMTeamPage />} />
                 <Route path="group" element={<GroupPage />} />

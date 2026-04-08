@@ -35,6 +35,119 @@
   margin-bottom: 16px;
 }
 
+/* 任务信息容器 */
+.task-info-container {
+  display: flex;
+  align-items: stretch;
+  padding: 20px;
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06),
+              0 1px 3px rgba(0, 0, 0, 0.08),
+              inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  gap: 0;
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.task-info-container::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.3) 50%,
+    transparent 100%);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.task-info-container:hover::before {
+  opacity: 1;
+}
+
+.task-info-container:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1),
+              0 3px 8px rgba(0, 0, 0, 0.08),
+              inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  border-color: rgba(99, 102, 241, 0.2);
+}
+
+/* 信息块分隔线 */
+.info-block-divider {
+  width: 1px;
+  background: linear-gradient(180deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.2) 20%,
+    rgba(99, 102, 241, 0.3) 50%,
+    rgba(99, 102, 241, 0.2) 80%,
+    transparent 100%);
+  margin: 12px 16px;
+  flex-shrink: 0;
+}
+
+/* 信息块操作区 */
+.info-block-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  flex-shrink: 0;
+}
+
+.info-block-action .ant-btn {
+  height: 40px;
+  padding: 0 24px;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  border: none;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.3);
+  transition: all 0.3s ease;
+}
+
+.info-block-action .ant-btn:hover {
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+  transform: translateY(-1px);
+}
+
+.info-block-action .ant-btn:active {
+  transform: translateY(0);
+}
+
+/* 信息块项 */
+.info-block-item {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 16px;
+  min-width: 0;
+}
+
+.info-block-item:hover .info-block-icon {
+  transform: scale(1.05);
+  background: linear-gradient(135deg,
+    rgba(99, 102, 241, 0.15) 0%,
+    rgba(139, 92, 246, 0.2) 100%);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+}
+
+.info-block-item:hover .info-block-content {
+  background: rgba(249, 250, 251, 0.7);
+  border-color: rgba(99, 102, 241, 0.1);
+}
+
 .info-block {
   display: flex !important;
   flex-direction: row !important;
@@ -62,15 +175,33 @@
 }
 
 .info-block-icon {
-  font-size: 48px;
-  color: #1890ff;
-  width: 60px;
-  min-width: 60px;
+  font-size: 32px;
+  color: #6366f1;
+  width: 56px;
+  min-width: 56px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #e6f7ff 0%, #bae7ff 100%);
-  border-radius: 12px;
+  background: linear-gradient(135deg,
+    rgba(99, 102, 241, 0.1) 0%,
+    rgba(139, 92, 246, 0.15) 100%);
+  border-radius: 14px;
+  border: 1px solid rgba(99, 102, 241, 0.1);
+  transition: all 0.3s ease;
+  position: relative;
+  align-self: stretch;
+}
+
+.info-block-icon .anticon {
+  font-size: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.info-block-icon svg {
+  width: 32px;
+  height: 32px;
 }
 
 .info-block-content {
@@ -79,11 +210,12 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
-  padding: 12px;
-  background: #f9fafb;
-  border-radius: 6px;
-  border: 1px solid #e5e7eb;
+  gap: 6px;
+  padding: 14px 16px;
+  background: rgba(249, 250, 251, 0.5);
+  border-radius: 10px;
+  border: 1px solid rgba(229, 231, 235, 0.6);
+  transition: all 0.3s ease;
 }
 
 .info-block-action {
@@ -94,20 +226,26 @@
 }
 
 .info-block-label {
-  font-size: 11px;
-  color: #6b7280;
-  font-weight: 500;
+  font-size: 13px;
+  color: #374151;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
 }
 
 .info-block-value {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #1f2937;
 }
 
 .info-block-sub {
-  font-size: 11px;
-  color: #9ca3af;
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  line-height: 1.6;
+  opacity: 0.9;
 }
 
 .task-info-card,
@@ -120,6 +258,7 @@
   height: 100%;
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 
 .test-task-list-card .ant-card-body,
@@ -138,11 +277,102 @@
   flex-shrink: 0;
 }
 
+.test-task-list-card .ant-card-head {
+  text-align: center;
+}
+
+.test-task-list-card .ant-card-head-title {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
 .task-status-display {
   display: flex;
   justify-content: center;
   align-items: center;
   padding: 16px;
+}
+
+/* 任务状态示意 */
+.task-status-legend {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  border-radius: 8px;
+  padding: 10px 14px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(99, 102, 241, 0.1);
+  z-index: 10;
+  max-width: 180px;
+}
+
+.task-status-legend-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(99, 102, 241, 0.1);
+}
+
+.task-status-legend-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.task-status-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.task-status-legend-icon {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+/* 任务状态图标颜色 */
+.task-status-legend-item:nth-child(1) .task-status-legend-icon {
+  color: #8c8c8c; /* 未执行 - 灰色 */
+}
+
+.task-status-legend-item:nth-child(2) .task-status-legend-icon {
+  color: #faad14; /* 等待执行 - 橙色 */
+}
+
+.task-status-legend-item:nth-child(3) .task-status-legend-icon {
+  color: #1890ff; /* 执行中 - 蓝色 */
+}
+
+.task-status-legend-item:nth-child(4) .task-status-legend-icon {
+  color: #52c41a; /* 执行结束 - 绿色 */
+}
+
+.task-status-legend-item:nth-child(5) .task-status-legend-icon {
+  color: #f5222d; /* 执行异常 - 红色 */
+}
+
+.task-status-legend-item:nth-child(6) .task-status-legend-icon {
+  color: #fa8c16; /* 执行终止 - 深橙色 */
+}
+
+.task-status-legend-item:nth-child(7) .task-status-legend-icon {
+  color: #8c8c8c; /* 取消执行 - 灰色 */
+}
+
+.task-status-legend-text {
+  font-size: 10px;
+  color: #6b7280;
+  font-weight: 500;
 }
 
 /* 测试任务列表内容布局 */
@@ -151,97 +381,122 @@
   gap: 16px;
 }
 
-/* 状态侧边栏 */
-.test-status-sidebar {
+/* 测试流程容器 */
+.test-flow-container {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  gap: 16px;
   padding: 16px;
-  background: #fafafa;
-  border-radius: 8px;
-  min-width: 100px;
 }
 
-.task-status-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #1f2937;
-  text-align: center;
-  padding-bottom: 8px;
-  border-bottom: 2px solid #e8e8e8;
-  margin-bottom: 8px;
+.test-flow-start,
+.test-flow-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
-.test-status-sidebar-item {
+.test-flow-start-content,
+.test-flow-end-content {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 12px;
-  background: white;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-  transition: all 0.3s ease;
 }
 
-.test-status-sidebar-item:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-}
-
-.test-status-sidebar-icon-wrapper {
-  font-size: 24px;
-  color: #8c8c8c;
-}
-
-.test-status-sidebar-item:nth-child(2) .test-status-sidebar-icon-wrapper {
-  color: #8c8c8c;
-}
-
-.test-status-sidebar-item:nth-child(3) .test-status-sidebar-icon-wrapper {
-  color: #fa8c16;
-}
-
-.test-status-sidebar-item:nth-child(4) .test-status-sidebar-icon-wrapper {
-  color: #1890ff;
-}
-
-.test-status-sidebar-item:nth-child(5) .test-status-sidebar-icon-wrapper {
-  color: #52c41a;
-}
-
-.test-status-sidebar-item:nth-child(6) .test-status-sidebar-icon-wrapper {
-  color: #f5222d;
-}
-
-.test-status-sidebar-item:nth-child(7) .test-status-sidebar-icon-wrapper {
-  color: #fadb14;
-}
-
-.test-status-sidebar-item:nth-child(8) .test-status-sidebar-icon-wrapper {
-  color: #1f1f1f;
-}
-
-.test-status-sidebar-text {
-  font-size: 12px;
+.test-flow-text {
+  font-size: 14px;
   font-weight: 600;
-  color: #9ca3af;
-  text-align: center;
+  color: #6366f1;
+  white-space: nowrap;
 }
 
-/* 测试项主区域 */
-.test-items-main {
-  flex: 1;
-  padding: 16px;
-  background: #fafafa;
-  border-radius: 8px;
-  border: 1px solid #e8e8e8;
+.test-flow-status-icon {
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 任务状态图标颜色 - 与任务状态示意保持一致 */
+.test-flow-status-icon .anticon-minus-circle {
+  color: #8c8c8c; /* 未执行 - 灰色 */
+}
+
+.test-flow-status-icon .anticon-clock-circle {
+  color: #faad14; /* 等待执行 - 橙色 */
+}
+
+.test-flow-status-icon .anticon-loading {
+  color: #1890ff; /* 执行中 - 蓝色 */
+}
+
+.test-flow-status-icon .anticon-check-circle {
+  color: #52c41a; /* 执行结束 - 绿色 */
+}
+
+.test-flow-status-icon .anticon-exclamation-circle {
+  color: #f5222d; /* 执行异常 - 红色 */
+}
+
+.test-flow-status-icon .anticon-stop {
+  color: #fa8c16; /* 执行终止 - 深橙色 */
+}
+
+.test-flow-status-icon .anticon-close-circle {
+  color: #8c8c8c; /* 取消执行 - 灰色 */
+}
+
+.test-flow-line {
+  width: 40px;
+  height: 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    #6366f1 0px,
+    #6366f1 4px,
+    transparent 4px,
+    transparent 8px
+  );
+  position: relative;
+  overflow: hidden;
+}
+
+.test-flow-line::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 4px,
+    rgba(99, 102, 241, 0.3) 4px,
+    rgba(99, 102, 241, 0.3) 8px
+  );
+  animation: dashMove 1s linear infinite;
+}
+
+@keyframes dashMove {
+  0% {
+    transform: translateX(-8px);
+  }
+  100% {
+    transform: translateX(0px);
+  }
 }
 
 .test-items-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 12px;
+  padding: 16px;
+  border: 2px solid rgba(99, 102, 241, 0.2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.5);
+  flex: 1;
 }
 
 .test-item {
@@ -252,11 +507,12 @@
   cursor: pointer;
   transition: all 0.3s ease;
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  text-align: left;
-  min-height: 50px;
+  justify-content: center;
+  text-align: center;
+  min-height: 80px;
+  gap: 8px;
 }
 
 .test-item:hover {
@@ -290,9 +546,9 @@
   font-size: 14px;
   font-weight: 600;
   color: #1f2937;
-  text-align: left;
+  text-align: center;
   word-break: break-word;
-  flex: 1;
+  width: 100%;
 }
 
 .test-item-status {
@@ -312,7 +568,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-left: 8px;
 }
 
 .test-item-icon-wrapper {

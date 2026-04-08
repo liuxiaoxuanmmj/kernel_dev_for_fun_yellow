@@ -78,7 +78,7 @@ const TaskListPage = () => {
     testServices: 400,
     status: 80,
     progress: 100,
-    action: 60,
+    action: 120,
   })
 
   // 版本任务列宽状态
@@ -91,7 +91,7 @@ const TaskListPage = () => {
     scheduleDate: 110,
     status: 90,
     testResults: 280,
-    action: 70,
+    action: 120,
   })
 
   const searchBoxRef = useRef<HTMLDivElement>(null)
@@ -1113,15 +1113,9 @@ const TaskListPage = () => {
             size="small"
             icon={<FileTextOutlined />}
             onClick={() => {
-              if (record.logLinks) {
-                const links = Object.entries(record.logLinks)
-                if (links.length > 0) {
-                  const [serviceName, url] = links[0]
-                  window.open(url, '_blank')
-                }
-              }
+              navigate(`/personal-task-detail/${record.taskId}`)
             }}
-            disabled={!record.logLinks || Object.keys(record.logLinks).length === 0}
+            disabled={!record.taskId}
             style={{ fontSize: '13px' }}
           >
             日志
@@ -1131,15 +1125,9 @@ const TaskListPage = () => {
             size="small"
             icon={<DownloadOutlined />}
             onClick={() => {
-              if (record.reportLinks) {
-                const links = Object.entries(record.reportLinks)
-                if (links.length > 0) {
-                  const [serviceName, url] = links[0]
-                  window.open(url, '_blank')
-                }
-              }
+              navigate(`/test-report/${record.taskId}`)
             }}
-            disabled={!record.reportLinks || Object.keys(record.reportLinks).length === 0}
+            disabled={!record.taskId}
             style={{ fontSize: '13px' }}
           >
             报告
@@ -1514,15 +1502,9 @@ const TaskListPage = () => {
             size="small"
             icon={<FileTextOutlined />}
             onClick={() => {
-              if (record.logLinks) {
-                const links = Object.entries(record.logLinks)
-                if (links.length > 0) {
-                  const [serviceName, url] = links[0]
-                  window.open(url, '_blank')
-                }
-              }
+              navigate(`/personal-task-detail/${record.taskId}`)
             }}
-            disabled={!record.logLinks || Object.keys(record.logLinks).length === 0}
+            disabled={!record.taskId}
             style={{ fontSize: '13px' }}
           >
             日志
@@ -1532,15 +1514,9 @@ const TaskListPage = () => {
             size="small"
             icon={<DownloadOutlined />}
             onClick={() => {
-              if (record.reportLinks) {
-                const links = Object.entries(record.reportLinks)
-                if (links.length > 0) {
-                  const [serviceName, url] = links[0]
-                  window.open(url, '_blank')
-                }
-              }
+              navigate(`/test-report/${record.taskId}`)
             }}
-            disabled={!record.reportLinks || Object.keys(record.reportLinks).length === 0}
+            disabled={!record.taskId}
             style={{ fontSize: '13px' }}
           >
             报告
