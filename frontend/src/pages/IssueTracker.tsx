@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Button, message, Tag, Space, Upload, Select, DatePicker, Flex } from 'antd';
 import { SyncOutlined, FileExcelOutlined, ExportOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
@@ -34,8 +34,17 @@ interface Version {
 
 const IssueTracker: React.FC = () => {
   const actionRef = useRef<ActionType>(null);
-  const [selectedVersion, setSelectedVersion] = useState<string | undefined>(undefined);
-  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
+
+  // 从环境变量获取配置
+  const enableDts = import.meta.env.VITE_ENABLE_DTS === '1';
+  const versions: Version[] = JSON.parse(import.meta.env.VITE_DTS_PROJECT_ID_MAP || '[]');
+
+  // 设置默认值
+  const today = dayjs();
+  const [selectedVersion, setSelectedVersion] = useState<string | undefined>(
+    versions.length > 0 ? versions[0].name : undefined
+  );
+  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>([today, today]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   // 筛选状态
@@ -45,12 +54,6 @@ const IssueTracker: React.FC = () => {
   const [severityFilter, setSeverityFilter] = useState<string[]>([]);
   const [versionFilter, setVersionFilter] = useState<string[]>([]);
   const [assigneeFilter, setAssigneeFilter] = useState<string[]>([]);
-
-  const versions: Version[] = [
-    { id: '1', name: '版本demo1.0' },
-    { id: '2', name: '版本demo2.0' },
-    { id: '3', name: '版本demo3.0' },
-  ];
 
   const mockIssues: Issue[] = [
     {
@@ -806,6 +809,30 @@ const IssueTracker: React.FC = () => {
     },
   ];
 
+  // useEffect: 根据 ENABLE_DTS 配置决定数据源
+  useEffect(() => {
+    if (enableDts && selectedVersion && dateRange) {
+      // 如果启用DTS，则通过DTS API获取数据
+      const fetchData = async () => {
+        try {
+          const [startTime, endTime] = dateRange;
+          const response = await dtsService.queryIssues({
+            projectName: selectedVersion,
+            startTime: startTime.valueOf(),
+            endTime: endTime.valueOf(),
+          });
+          message.success(`成功从DTS获取 ${response.total} 条数据`);
+          actionRef.current?.reload();
+        } catch (error: unknown) {
+          console.error('获取DTS数据失败:', error);
+          const errorMessage = error instanceof Error ? error.message : '获取DTS数据失败';
+          message.error(errorMessage);
+        }
+      };
+      fetchData();
+    }
+  }, [enableDts, selectedVersion, dateRange]);
+
   // 时间范围变化处理
   const handleDateRangeChange: RangePickerProps['onChange'] = (dates) => {
     if (dates && dates[0] && dates[1]) {
@@ -919,8 +946,9 @@ const IssueTracker: React.FC = () => {
             );
           }
 
-          // 如果选择了版本和时间范围,则从DTS API获取数据
-          if (selectedVersion && dateRange) {
+          // 根据 ENABLE_DTS 配置决定数据源
+          if (enableDts && selectedVersion && dateRange) {
+            // 启用DTS，从DTS API获取数据
             try {
               const [startTime, endTime] = dateRange;
               const response = await dtsService.queryIssues({
@@ -949,7 +977,7 @@ const IssueTracker: React.FC = () => {
             }
           }
 
-          // 否则使用筛选后的mock数据
+          // 未启用DTS或未选择版本和时间范围，使用筛选后的mock数据
           return {
             data: filteredData,
             total: filteredData.length,
