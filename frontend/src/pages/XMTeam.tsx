@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Button, Modal, message, Space, Popconfirm, Upload, Alert, App, Form, Descriptions } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, EyeOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, DeleteOutlined, EyeOutlined, UploadOutlined, DownloadOutlined, TeamOutlined } from '@ant-design/icons'
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components'
 import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { xmteamService } from '../services/xmteam.service'
@@ -208,6 +208,12 @@ function XMTeamPage() {
         actionRef={actionRef}
         rowKey="id"
         size="small"
+        headerTitle={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <TeamOutlined style={{ fontSize: 32, color: '#2563eb' }} />
+            <span style={{ fontSize: 28, fontWeight: 700, letterSpacing: -0.5 }}>团队管理</span>
+          </div>
+        }
         request={async (params) => {
           const { current, pageSize } = params
           const response = await xmteamService.getAll({
