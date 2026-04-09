@@ -13,9 +13,9 @@ export const reviewScheduleService = {
   async getAll(params?: ReviewScheduleQueryParams): Promise<ReviewScheduleListResponse> {
     const queryParams: Record<string, any> = {}
 
+    // 构建查询参数，将数组参数转为逗号分隔的字符串
     if (params?.startDate) queryParams.startDate = params.startDate
     if (params?.endDate) queryParams.endDate = params.endDate
-    if (params?.isRoutineReview && params.isRoutineReview.length > 0) queryParams.isRoutineReview = params.isRoutineReview.join(',')
     if (params?.branchId && params.branchId.length > 0) queryParams.branchId = params.branchId.join(',')
     if (params?.projectManager && params.projectManager.length > 0) queryParams.projectManager = params.projectManager.join(',')
     if (params?.platformPm && params.platformPm.length > 0) queryParams.platformPm = params.platformPm.join(',')
@@ -71,9 +71,9 @@ export const reviewScheduleService = {
   async exportExcel(params?: ReviewScheduleQueryParams): Promise<Blob> {
     const queryParams: Record<string, any> = {}
 
+    // 构建导出查询参数，将数组参数转为逗号分隔的字符串
     if (params?.startDate) queryParams.startDate = params.startDate
     if (params?.endDate) queryParams.endDate = params.endDate
-    if (params?.isRoutineReview && params.isRoutineReview.length > 0) queryParams.isRoutineReview = params.isRoutineReview.join(',')
     if (params?.branchId && params.branchId.length > 0) queryParams.branchId = params.branchId.join(',')
     if (params?.projectManager && params.projectManager.length > 0) queryParams.projectManager = params.projectManager.join(',')
     if (params?.platformPm && params.platformPm.length > 0) queryParams.platformPm = params.platformPm.join(',')

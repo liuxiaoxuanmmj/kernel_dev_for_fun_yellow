@@ -1750,8 +1750,18 @@ async function main() {
   console.log('📝 生成评审排班数据...');
   const reviewSchedules: any[] = [];
 
-  // 获取所有活跃的分支
-  const activeBranches = branches.filter(b => b.status === BranchStatus.ACTIVE);
+  // 【2026-04-09】只选择商分类型(COMMERCIAL)的活跃分支用于排班
+  const scheduleCommercialBranches = branches.filter(b => b.status === BranchStatus.ACTIVE && b.type === BranchType.COMMERCIAL);
+  console.log(`  → 商分分支库：${scheduleCommercialBranches.length} 个`);
+
+  // 【关键】按角色分类获取用户，确保每个排班都有各类人员
+  const schedulePmUsers = users.filter(u => u.role === Role.PROJECT_MANAGER || u.role === Role.PL);
+  const schedulePlatformUsers = users.filter(u => u.role === Role.PLATFORM_PM || u.role === Role.PRODUCT_PM);
+  const scheduleSeUsers = users.filter(u => u.role === Role.SE || u.role === Role.LOCAL_CHIEF_SE);
+  const scheduleSecuritySeUsers = users.filter(u => u.role === Role.SECURITY_SE || u.role === Role.SE);
+  const scheduleTseUsers = users.filter(u => u.role === Role.TSE || u.role === Role.TESTER);
+
+  console.log(`  → 人员库：项目经理(${schedulePmUsers.length}), 基础平台(${schedulePlatformUsers.length}), SE(${scheduleSeUsers.length}), 安全SE(${scheduleSecuritySeUsers.length}), TSE(${scheduleTseUsers.length})`);
 
   // 生成最近30天的排班数据
   for (let i = 0; i < 30; i++) {
@@ -1769,50 +1779,64 @@ async function main() {
       continue; // 跳过已存在的日期
     }
 
-    // 随机选择1-3个活跃分支
-    const branchCount = Math.floor(Math.random() * 3) + 1;
-    const shuffledBranches = [...activeBranches].sort(() => 0.5 - Math.random());
+    // 【2026-04-09】随机选择1-3个商分分支
+    const branchCount = Math.min(Math.floor(Math.random() * 3) + 1, scheduleCommercialBranches.length);
+    const shuffledBranches = [...scheduleCommercialBranches].sort(() => 0.5 - Math.random());
     const selectedBranches = shuffledBranches.slice(0, branchCount);
 
-    // 确保第一个分支是hione_dev（如果有的话）
-    const hioneDevBranch = activeBranches.find(b => b.name === 'hione_dev');
-    if (hioneDevBranch && !selectedBranches.some(b => b.id === hioneDevBranch.id)) {
-      selectedBranches.unshift(hioneDevBranch);
-    }
-
-    // 随机选择与会人
-    const participantCount = Math.floor(Math.random() * 5) + 1; // 1-5个与会人
-
-    const shuffledUsers = [...users].sort(() => 0.5 - Math.random());
-    const selectedParticipants = shuffledUsers.slice(0, participantCount);
-
-    // 准备参与者数据
+    // 【关键】确保每个排班都有5类人员（项目经理、基础平台、SE、安全SE、TSE）
+    // 每类随机选择1-2人
     const participantsData: any[] = [];
 
-    // 根据用户角色分配到对应的身份类型（现在使用Role枚举）
-    selectedParticipants.forEach(user => {
-      if (user.role === 'PL') {
-        participantsData.push({ userEmail: user.email, participantType: Role.PROJECT_MANAGER });
-      }
-      if (user.role === 'PRODUCT_PM') {
-        participantsData.push({ userEmail: user.email, participantType: Role.PLATFORM_PM });
-      }
-      if (user.role === 'SE' || user.role === 'LOCAL_CHIEF_SE' || user.role === 'CHIEF_ARCHITECT') {
-        participantsData.push({ userEmail: user.email, participantType: Role.SE });
-      }
-      if (user.role === 'SE') {
-        participantsData.push({ userEmail: user.email, participantType: Role.SECURITY_SE });
-      }
-      if (user.role === 'TESTER') {
-        participantsData.push({ userEmail: user.email, participantType: Role.TSE });
-      }
+    // 1. 项目经理（1-2人）
+    const pmCount = Math.floor(Math.random() * 2) + 1;
+    const selectedPMs = schedulePmUsers
+      .sort(() => 0.5 - Math.random())
+      .slice(0, pmCount);
+    selectedPMs.forEach(user => {
+      participantsData.push({ userEmail: user.email, participantType: Role.PROJECT_MANAGER });
+    });
+
+    // 2. 基础平台（1-2人）
+    const platformCount = Math.floor(Math.random() * 2) + 1;
+    const selectedPlatformPms = schedulePlatformUsers
+      .sort(() => 0.5 - Math.random())
+      .slice(0, platformCount);
+    selectedPlatformPms.forEach(user => {
+      participantsData.push({ userEmail: user.email, participantType: Role.PLATFORM_PM });
+    });
+
+    // 3. SE（1-2人）
+    const seCount = Math.floor(Math.random() * 2) + 1;
+    const selectedSEs = scheduleSeUsers
+      .sort(() => 0.5 - Math.random())
+      .slice(0, seCount);
+    selectedSEs.forEach(user => {
+      participantsData.push({ userEmail: user.email, participantType: Role.SE });
+    });
+
+    // 4. 安全SE（1-2人）
+    const securitySeCount = Math.floor(Math.random() * 2) + 1;
+    const selectedSecuritySEs = scheduleSecuritySeUsers
+      .sort(() => 0.5 - Math.random())
+      .slice(0, securitySeCount);
+    selectedSecuritySEs.forEach(user => {
+      participantsData.push({ userEmail: user.email, participantType: Role.SECURITY_SE });
+    });
+
+    // 5. TSE（1-2人）
+    const tesCount = Math.floor(Math.random() * 2) + 1;
+    const selectedTSEs = scheduleTseUsers
+      .sort(() => 0.5 - Math.random())
+      .slice(0, tesCount);
+    selectedTSEs.forEach(user => {
+      participantsData.push({ userEmail: user.email, participantType: Role.TSE });
     });
 
     // 创建排班记录
     const reviewSchedule = await prisma.reviewSchedule.create({
       data: {
         scheduleDate: scheduleDate,
-        isRoutineReview: i % 2 === 0, // 偶数天为例行评审
         branchIds: selectedBranches.map(branch => branch.id),
         participants: {
           create: participantsData
@@ -1823,7 +1847,7 @@ async function main() {
     reviewSchedules.push(reviewSchedule);
   }
 
-  console.log(`✓ 已生成 ${reviewSchedules.length} 条评审排班数据`);
+  console.log(`✓ 已生成 ${reviewSchedules.length} 条评审排班数据（每条包含5类人员）`);
 
   // 14. 创建系统调用覆盖率数据
   console.log('📝 生成系统调用覆盖率数据...');

@@ -794,7 +794,6 @@ enum VersionTestResult {
 model ReviewSchedule {
   id                BigInt   @id @default(autoincrement()) // 排班ID，自增主键
   scheduleDate      DateTime @unique @db.Date // 排班日期，唯一约束，只存储日期部分
-  isRoutineReview   Boolean  @default(false) // 是否例行评审
   createdAt         DateTime @default(now()) // 创建时间
   updatedAt         DateTime @updatedAt // 更新时间
   
@@ -806,7 +805,6 @@ model ReviewSchedule {
 
   // 索引定义
   @@index([scheduleDate]) // 按排班日期索引
-  @@index([isRoutineReview]) // 按是否例行评审索引
   @@map("review_schedule")
 }
 

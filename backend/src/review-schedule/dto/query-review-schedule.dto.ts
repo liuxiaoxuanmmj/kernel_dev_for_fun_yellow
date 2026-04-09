@@ -1,7 +1,6 @@
 import {
   IsOptional,
   IsDateString,
-  IsBoolean,
   IsArray,
   IsString,
   IsNumber,
@@ -18,19 +17,6 @@ export class QueryReviewScheduleDto {
   @IsDateString()
   @IsOptional()
   endDate?: string;
-
-  @IsOptional()
-  @IsArray()
-  @Transform(({ value }) => {
-    if (typeof value === 'boolean') return [value];
-    if (typeof value === 'string') {
-      if (value === 'true') return [true];
-      if (value === 'false') return [false];
-      return value.split(',').map((v) => v === 'true');
-    }
-    return value;
-  })
-  isRoutineReview?: boolean[];
 
   @IsArray()
   @IsString({ each: true })

@@ -226,18 +226,6 @@
 }
 
 /* 筛选区域 */
-.review-schedule-table-wrapper {
-  position: relative;
-  padding: 24px;
-  border-radius: 16px;
-  border: 1px solid;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: auto;
-  min-height: 0;
-}
-
 .light .filter-wrapper {
   background: rgba(255, 255, 255, 0.85);
   border-color: rgba(255, 255, 255, 0.5);
@@ -291,17 +279,16 @@
   align-items: center;
 }
 
-/* 表格区域 */
+/* 表格区域 - 使用 antd Table 内置滚动功能 */
 .review-schedule-table-wrapper {
   position: relative;
   padding: 24px;
   border-radius: 16px;
   border: 1px solid;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: auto;
-  min-height: 0;
+  /* 【2026-04-09】高度由内容决定，antd Table 内部会处理滚动 */
+  height: auto;
+  /* 【2026-04-09】使用overflow: hidden确保表格布局稳定，防止过滤后错位 */
+  overflow: hidden;
 }
 
 .light .review-schedule-table-wrapper {
@@ -328,16 +315,26 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 
+/* 修复：表格背景改为不透明，避免内容重叠 */
 .review-schedule-table .ant-table {
-  background: transparent;
+  background: #ffffff;
 }
 
+.dark .review-schedule-table .ant-table {
+  background: #1e293b;
+}
+
+/* 修复：表头背景改为不透明 */
 .review-schedule-table .ant-table-thead > tr > th {
-  background: transparent;
+  background: #fafafa !important;
   font-weight: 600;
   font-size: 14px;
   border-bottom: 2px solid;
   transition: all 0.3s ease-out;
+}
+
+.dark .review-schedule-table .ant-table-thead > tr > th {
+  background: #0f172a !important;
 }
 
 .light .review-schedule-table .ant-table-thead > tr > th {
@@ -350,10 +347,26 @@
   border-bottom-color: rgba(59, 130, 246, 0.3);
 }
 
+/* 
+ * 【2026-04-09】修复：强制滚动条始终显示，防止表头与内容错位
+ * Ant Design 设置 scroll.y 后，表头会为滚动条预留宽度。
+ * 当数据较少（如过滤后）未撑满高度时，body 不显示滚动条，
+ * 导致固定列表头与实际内容区的宽度计算不一致，从而错位。
+ * 强制 overflow-y: scroll 可让滚动条区域始终占用空间，保持对齐。
+ */
+.review-schedule-table .ant-table-body {
+  overflow-y: scroll !important;
+}
+
+/* 修复：表格单元格背景改为不透明 */
 .review-schedule-table .ant-table-tbody > tr > td {
-  background: transparent !important;
+  background: #ffffff !important;
   border-bottom: 1px solid;
   transition: all 0.3s ease-out;
+}
+
+.dark .review-schedule-table .ant-table-tbody > tr > td {
+  background: #1e293b !important;
 }
 
 .light .review-schedule-table .ant-table-tbody > tr > td {
@@ -366,16 +379,13 @@
   border-bottom-color: rgba(148, 163, 184, 0.1);
 }
 
-.review-schedule-table .ant-table-tbody > tr:hover > td {
-  background: transparent !important;
-}
-
+/* 修复：hover 状态使用不透明背景，避免内容重叠 */
 .light .review-schedule-table .ant-table-tbody > tr:hover > td {
-  background: rgba(37, 99, 235, 0.05) !important;
+  background: #e6f7ff !important;
 }
 
 .dark .review-schedule-table .ant-table-tbody > tr:hover > td {
-  background: rgba(59, 130, 246, 0.1) !important;
+  background: #1e3a5f !important;
 }
 
 .review-schedule-table .ant-table-tbody > tr {
