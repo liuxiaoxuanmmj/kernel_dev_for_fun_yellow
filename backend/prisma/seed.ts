@@ -57,7 +57,7 @@ const generate64HexDigits = (): string => {
 
 /**
  * 主函数：生成完整的测试数据
- * 
+ *
  * 数据生成流程：
  * 1. 用户数据（包含可登录的测试用户：testuser、xmuser、developuser、architect、branchowner）
  * 2. XM团队和项目成员关联
@@ -70,6 +70,15 @@ const generate64HexDigits = (): string => {
  * 9. 构建任务数据
  * 10. 测试结果数据
  * 11. 审计日志数据
+ * 12. 评审排班数据
+ * 13. 系统调用覆盖率数据
+ * 14. proc/sys覆盖率数据
+ * 15. ldk覆盖率数据
+ * 16. 设备数据
+ * 17. 个人任务数据
+ * 18. 版本任务数据
+ *
+ * 注意：AIAgentTask 表数据不再由 seed 生成，运行 reset-db.sh 时会保留原有数据
  */
 async function main() {
   console.log('🌱 开始生成测试数据...');
@@ -1816,71 +1825,6 @@ async function main() {
 
   console.log(`✓ 已生成 ${reviewSchedules.length} 条评审排班数据`);
 
-  // 14. 创建AI智能体任务数据 (2000条，更多已完成任务用于统计)
-  console.log('📝 生成AI智能体任务数据...');
-  const aiAgentTasks: any[] = [];
-  const aiAgentTypes = ['GENERATE', 'REVIEW', 'FIX'];
-  const aiTaskSources = ['AUTO', 'MANUAL'];
-  
-  const resultMessages = {
-    'GENERATE': [
-      '成功生成新的测试用例，用例编号 test_0001\n详情链接: https://gitlab.com/test-cases/issue-1001\n审查报告: https://reports.example.com/review/2026/03/abc001',
-      '成功生成边界值测试用例3个\n代码仓库: https://github.com/org/repo/pull/101\nCI构建: https://jenkins.company.com/job/test-build/101/',
-      '成功生成异常场景测试用例5个\n问题追踪: https://jira.company.com/browse/GEN-101\n详细报告: https://docs.google.com/document/d/gen101',
-      '成功生成性能测试用例2个\n性能报告: https://grafana.company.com/d/perf101\n代码变更: https://gitlab.com/org/repo/merge_requests/101',
-      '成功生成安全测试用例4个\n安全扫描: https://sonar.company.com/project/security?id=sec101\n漏洞报告: https://security.example.com/report/101',
-    ],
-    'REVIEW': [
-      '发现3个测试用例存在语法错误\n问题详情: https://jira.company.com/browse/REV-201\n修复建议: https://docs.google.com/document/d/rev201',
-      '发现2个测试用例覆盖率不足\n覆盖率报告: https://codecov.io/gh/org/repo/pull/201\n改进方案: https://wiki.company.com/pages/coverage201',
-      '发现1个重复的测试用例\n重复分析: https://reports.example.com/duplicate/201\n清理建议: https://gitlab.com/org/repo/issues/201',
-      '审查通过，所有测试用例符合规范\n审查报告: https://reports.example.com/review/2026/03/rev204\n通过证书: https://certs.example.com/review/204',
-      '发现4个测试用例缺少断言\n问题列表: https://jira.company.com/browse/REV-205\n修复指南: https://docs.google.com/document/d/rev205',
-    ],
-    'FIX': [
-      '成功修复测试用例 test_0001 的断言错误\n修复提交: https://github.com/org/repo/commit/fix301\n代码审查: https://gitlab.com/org/repo/merge_requests/301',
-      '成功修复依赖注入问题\n依赖更新: https://deps.company.com/update/302\n变更日志: https://docs.google.com/document/d/fix302',
-      '成功修复环境配置问题\n配置变更: https://config.company.com/changes/303\n部署记录: https://jenkins.company.com/job/deploy/303/',
-      '成功修复超时问题\n性能优化: https://grafana.company.com/d/fix304\n监控告警: https://alerts.company.com/incident/304',
-      '成功修复并发问题\n并发分析: https://reports.example.com/concurrent/305\n代码审查: https://gitlab.com/org/repo/merge_requests/305',
-    ],
-  };
-  
-  // 生成更多已完成的任务用于统计图表
-  for (let i = 0; i < 2000; i++) {
-    const agentType = aiAgentTypes[i % 3];
-    const source = aiTaskSources[Math.floor(Math.random() * 2)];
-    // 85%的任务已完成，15%待处理
-    const status = Math.random() < 0.85 ? 'COMPLETED' : 'PENDING';
-    const user = users[i % users.length];
-    
-    const results = resultMessages[agentType as keyof typeof resultMessages];
-    const result = status === 'COMPLETED' ? results[Math.floor(Math.random() * results.length)] : null;
-    
-    const taskId = `ai_task_${i + 1}`;
-    
-    const aiTask = await prisma.aIAgentTask.upsert({
-      where: { taskId: taskId },
-      update: {},
-      create: {
-        taskId: taskId,
-        agentType: agentType as any,
-        source: source as any,
-        result: result,
-        status: status as any,
-        createdBy: user.email,
-        completedAt: status === 'COMPLETED' ? new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000) : null,
-      },
-    });
-    aiAgentTasks.push(aiTask);
-    
-    // 每500条打印进度
-    if ((i + 1) % 500 === 0) {
-      console.log(`  已生成 ${i + 1} 条AI智能体任务数据...`);
-    }
-  }
-  console.log(`✓ 已生成 ${aiAgentTasks.length} 条AI智能体任务数据`);
-
   // 14. 创建系统调用覆盖率数据
   console.log('📝 生成系统调用覆盖率数据...');
   const syscallCoverages: any[] = [];
@@ -2351,6 +2295,7 @@ async function main() {
               problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length +
               buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length + totalDevices + personalTasks.length + versionTasks.length, '条');
   console.log('');
+  console.log('📝 注意: AIAgentTask 表数据不再由 seed 生成，运行 reset-db.sh 时会保留原有数据');
 }
 
 main()
