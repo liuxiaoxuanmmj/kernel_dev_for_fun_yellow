@@ -160,22 +160,16 @@ export class DTSService {
 
   /**
    * 查询问题单数据
-   * @param projectName 项目名称
+   * @param productId 项目ID
    * @param startTime 开始时间(13位时间戳)
    * @param endTime 结束时间(13位时间戳)
    * @returns 问题单数据和总数
    */
   async queryIssues(
-    projectName: string,
+    productId: number,
     startTime: number,
     endTime: number,
   ): Promise<{ total: number; data: any[] }> {
-    // 获取项目ID
-    const productId = this.getProjectId(projectName);
-    if (!productId) {
-      throw new Error(`Project not found: ${projectName}`);
-    }
-
     // 构建查询参数
     const params: DTSQueryParams = {
       pageIndex: 1,
@@ -191,7 +185,7 @@ export class DTSService {
     // 提取数据并应用字段映射
     const total = response?.result?.total || 0;
     const rawData = response?.result?.dataList?.map(item => item.data) || [];
-    
+
     // 应用字段映射
     const data = rawData.map(item => this.applyColumnMapping(item));
 
