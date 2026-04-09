@@ -4,6 +4,8 @@ export interface DTSQueryParams {
   projectName: string;
   startTime: number; // 13位时间戳
   endTime: number; // 13位时间戳
+  page?: number;
+  pageSize?: number;
 }
 
 export interface DTSIssueResponse {
@@ -34,6 +36,8 @@ class DTSService {
         projectName: params.projectName,
         startTime: params.startTime,
         endTime: params.endTime,
+        page: params.page,
+        pageSize: params.pageSize,
       },
     });
     return response.data;

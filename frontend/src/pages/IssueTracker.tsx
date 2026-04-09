@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { Table, Select, Button, Upload, message, Modal, Form, Input, Tag, Space, Dropdown, DatePicker } from 'antd';
-import { UploadOutlined, SyncOutlined, FileExcelOutlined, PlusOutlined, ExportOutlined } from '@ant-design/icons';
-import type { MenuProps } from 'antd';
+import { useState, useRef } from 'react';
+import { Button, message, Tag, Space, Upload, Select, DatePicker } from 'antd';
+import { SyncOutlined, FileExcelOutlined, ExportOutlined, UnorderedListOutlined } from '@ant-design/icons';
+import { ProTable } from '@ant-design/pro-components';
+import type { ProColumns, ActionType } from '@ant-design/pro-components';
 import type { RangePickerProps } from 'antd/es/date-picker';
 import dayjs, { Dayjs } from 'dayjs';
-import { useNavigate } from 'react-router-dom';
 import dtsService from '../services/dts.service';
-import './IssueTracker.css';
+
+const { RangePicker } = DatePicker;
 
 interface Issue {
   id: string;
@@ -32,17 +33,10 @@ interface Version {
 }
 
 const IssueTracker: React.FC = () => {
-  const navigate = useNavigate();
-  const [issues, setIssues] = useState<Issue[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [selectedVersion, setSelectedVersion] = useState<string>(undefined);
-  const [importModalVisible, setImportModalVisible] = useState(false);
-  const [importFile, setImportFile] = useState<File | null>(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const actionRef = useRef<ActionType>(null);
+  const [selectedVersion, setSelectedVersion] = useState<string | undefined>(undefined);
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
-  const [totalIssues, setTotalIssues] = useState<number>(0);
-  const pageSize = 10;
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   const versions: Version[] = [
     { id: '1', name: '版本demo1.0' },
@@ -393,110 +387,106 @@ const IssueTracker: React.FC = () => {
     },
   ];
 
-  const columns = [
+  const columns: ProColumns<Issue>[] = [
     {
       title: '问题单号',
       dataIndex: 'issueNumber',
       key: 'issueNumber',
-      width: 120,
       sorter: true,
+      width: '8%',
     },
     {
       title: '问题描述',
       dataIndex: 'description',
       key: 'description',
-      width: 200,
       sorter: true,
-      className: 'cell-wrap',
+      ellipsis: true,
+      width: '15%',
     },
     {
       title: '领域',
       dataIndex: 'domain',
       key: 'domain',
-      width: 80,
       sorter: true,
+      width: '6%',
     },
     {
       title: '严重程度',
       dataIndex: 'severity',
       key: 'severity',
-      width: 100,
       sorter: true,
-      render: (text: string) => {
+      width: '7%',
+      render: (_: unknown, record: Issue) => {
         const colorMap: Record<string, string> = {
           '严重': '#D8383A',
           '一般': '#F3D266',
           '提示': '#2F7FC1',
         };
-        // return <span style={{ color: colorMap[text as keyof typeof colorMap] || 'black' }}>{text}</span>;
-        return <Tag color={ colorMap[text as keyof typeof colorMap] || 'black' }>{text}</Tag>;
+        const severityValue = record.severity as string;
+        return <Tag color={colorMap[severityValue] || 'black'}>{severityValue}</Tag>;
       },
     },
     {
       title: '标签属性',
       dataIndex: 'tags',
       key: 'tags',
-      width: 120,
+      width: '10%',
       render: (tags: string[]) => (
-        <div>
+        <Space size={4} wrap>
           {tags.map((tag, index) => (
             <Tag key={index} color="blue">{tag}</Tag>
           ))}
-        </div>
+        </Space>
       ),
     },
     {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
-      width: 120,
       sorter: true,
-      render: (status: string) => (
-        <div>
-          <Tag key={`status_${status}`} color="green">{status}</Tag>
-        </div>
-      ),
+      width: '12%',
+      render: (status: string) => <Tag color="green">{status}</Tag>,
     },
     {
       title: '版本',
       dataIndex: 'version',
       key: 'version',
-      width: 130,
       sorter: true,
+      width: '10%',
     },
     {
       title: '责任人',
       dataIndex: 'assignee',
       key: 'assignee',
-      width: 100,
       sorter: true,
+      width: '7%',
     },
     {
       title: 'PL',
       dataIndex: 'pl',
       key: 'pl',
-      width: 80,
       sorter: true,
+      width: '6%',
     },
     {
       title: 'XM',
       dataIndex: 'xm',
       key: 'xm',
-      width: 80,
       sorter: true,
+      width: '6%',
     },
     {
       title: '计划解决时间',
       dataIndex: 'plannedResolutionTime',
       key: 'plannedResolutionTime',
-      width: 130,
       sorter: true,
+      width: '9%',
     },
     {
       title: '关键问题标记',
       dataIndex: 'isCriticalIssue',
       key: 'isCriticalIssue',
-      width: 100,
+      width: '8%',
       render: (isCritical: boolean) => (
         isCritical ? <Tag color="#FA7F6F">关键问题</Tag> : <Tag color="#82B0D2">一般问题</Tag>
       ),
@@ -505,56 +495,11 @@ const IssueTracker: React.FC = () => {
       title: '自提单影响和原因',
       dataIndex: 'impactScope',
       key: 'impactScope',
-      width: 160,
       sorter: true,
-      className: 'cell-wrap',
+      ellipsis: true,
+      width: '12%',
     },
   ];
-
-  useEffect(() => {
-    // 如果选择了版本和时间范围,则从DTS API获取数据
-    if (selectedVersion && dateRange) {
-      fetchDTSData();
-    } else {
-      // 否则使用mock数据
-      setLoading(true);
-      setTimeout(() => {
-        setIssues(mockIssues);
-        setTotalIssues(mockIssues.length);
-        setLoading(false);
-      }, 1000);
-    }
-  }, [selectedVersion, dateRange]);
-
-  // 从DTS API获取数据
-  const fetchDTSData = async () => {
-    if (!selectedVersion || !dateRange) {
-      message.warning('请选择项目群和时间范围');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const [startTime, endTime] = dateRange;
-      const response = await dtsService.queryIssues({
-        projectName: selectedVersion,
-        startTime: startTime.valueOf(),
-        endTime: endTime.valueOf(),
-      });
-
-      setIssues(response.data || []);
-      setTotalIssues(response.total || 0);
-      message.success(`成功获取 ${response.total} 条数据`);
-    } catch (error: any) {
-      console.error('获取DTS数据失败:', error);
-      message.error(error?.response?.data?.message || '获取数据失败,请稍后重试');
-      // 失败时使用mock数据
-      setIssues(mockIssues);
-      setTotalIssues(mockIssues.length);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   // 时间范围变化处理
   const handleDateRangeChange: RangePickerProps['onChange'] = (dates) => {
@@ -563,7 +508,6 @@ const IssueTracker: React.FC = () => {
       const diffDays = dates[1].diff(dates[0], 'day');
       if (diffDays > 3) {
         message.warning('时间范围不能超过3天,请重新选择');
-        // 清空时间范围,不触发更新
         setDateRange(null);
         return;
       }
@@ -578,145 +522,153 @@ const IssueTracker: React.FC = () => {
     return current && current > dayjs().endOf('day');
   };
 
-  const handleImport = (file: File) => {
-    setImportFile(file);
-  };
-
-  const handleImportSubmit = () => {
-    if (!importFile) {
-      message.warning('请选择要导入的文件');
+  // 同步更新
+  const handleSync = async () => {
+    if (!selectedVersion || !dateRange) {
+      message.warning('请选择项目群和时间范围');
       return;
     }
-    
-    message.loading('正在导入...');
-    
-    setTimeout(() => {
-      message.success('导入成功！');
-      setImportModalVisible(false);
-      setImportFile(null);
-    }, 1500);
+
+    try {
+      const [startTime, endTime] = dateRange;
+      const response = await dtsService.queryIssues({
+        projectName: selectedVersion,
+        startTime: startTime.valueOf(),
+        endTime: endTime.valueOf(),
+      });
+      message.success(`成功获取 ${response.total} 条数据`);
+      actionRef.current?.reload();
+    } catch (error: unknown) {
+      console.error('获取DTS数据失败:', error);
+      const errorMessage = error instanceof Error ? error.message : '获取数据失败,请稍后重试';
+      message.error(errorMessage);
+    }
   };
 
-  const handleSync = () => {
-    message.loading('正在同步...');
-    
-    setTimeout(() => {
-      message.success('同步成功！');
-    }, 1000);
-  };
-
+  // 导出
   const handleExport = () => {
     message.loading('正在导出...');
-    
     setTimeout(() => {
       message.success('导出成功！');
     }, 1000);
   };
 
-  const handlePageChange = (page: number) => {
-    setCurrentPage(page);
-  };
-
-  const rowSelection = {
-    type: 'checkbox' as const,
-    selectedRowKeys: selectedRowKeys,
-    onChange: (selectedRowKeys: React.Key[]) => {
-      console.log('Selected rows:', selectedRowKeys);
-      setSelectedRowKeys(selectedRowKeys);
-    }
-  };
-
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-      <h1 style={{ margin: 0 }}>问题单</h1>
-        
-        <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+    <div style={{ padding: '16px 24px' }}>
+      <ProTable<Issue>
+        columns={columns}
+        actionRef={actionRef}
+        rowKey="id"
+        size="small"
+        headerTitle={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <UnorderedListOutlined style={{ fontSize: 32, color: '#2563eb' }} />
+            <span style={{ fontSize: 28, fontWeight: 700, letterSpacing: -0.5 }}>问题单</span>
+          </div>
+        }
+        request={async (params) => {
+          const { current, pageSize } = params;
+
+          // 如果选择了版本和时间范围,则从DTS API获取数据
+          if (selectedVersion && dateRange) {
+            try {
+              const [startTime, endTime] = dateRange;
+              const response = await dtsService.queryIssues({
+                projectName: selectedVersion,
+                startTime: startTime.valueOf(),
+                endTime: endTime.valueOf(),
+                page: current,
+                pageSize: pageSize,
+              });
+
+              return {
+                data: response.data || [],
+                total: response.total || 0,
+                success: true,
+              };
+            } catch (error: unknown) {
+              console.error('获取DTS数据失败:', error);
+              const errorMessage = error instanceof Error ? error.message : '获取数据失败,使用Mock数据';
+              message.error(errorMessage);
+              // 失败时使用mock数据
+              return {
+                data: mockIssues,
+                total: mockIssues.length,
+                success: true,
+              };
+            }
+          }
+
+          // 否则使用mock数据
+          return {
+            data: mockIssues,
+            total: mockIssues.length,
+            success: true,
+          };
+        }}
+        rowSelection={{
+          selectedRowKeys,
+          onChange: (newSelectedRowKeys) => setSelectedRowKeys(newSelectedRowKeys),
+        }}
+        tableAlertRender={false}
+        toolBarRender={() => [
           <Select
+            key="version"
             placeholder="请选择项目群..."
             style={{ width: 200 }}
             value={selectedVersion}
             onChange={setSelectedVersion}
             options={versions.map(version => ({ label: version.name, value: version.name }))}
-          />
-          
-          <DatePicker.RangePicker
+          />,
+          <RangePicker
+            key="dateRange"
             placeholder={['起始时间', '截至时间']}
             value={dateRange}
             onChange={handleDateRangeChange}
             disabledDate={disabledDate}
             style={{ width: 280 }}
             format="YYYY-MM-DD"
-          />
-          
-          <Button 
+          />,
+          <Button
+            key="sync"
             icon={<SyncOutlined />}
-            onClick={fetchDTSData}
-            loading={loading}
+            onClick={handleSync}
             disabled={!selectedVersion || !dateRange}
+            style={{ borderRadius: 6 }}
           >
             同步更新
-          </Button>
-        </div>
-        
-        <div style={{ display: 'flex', gap: '8px' }}>
+          </Button>,
           <Upload
+            key="import"
             accept=".xlsx,.xls"
             showUploadList={false}
             beforeUpload={(file) => {
-              handleImport(file);
+              message.loading('正在导入...');
+              setTimeout(() => {
+                message.success('导入成功！');
+              }, 1500);
               return false;
             }}
           >
-            <Button icon={<FileExcelOutlined />}>导入</Button>
-          </Upload>
-          <Button 
+            <Button icon={<FileExcelOutlined />} style={{ borderRadius: 6 }}>导入</Button>
+          </Upload>,
+          <Button
+            key="export"
             icon={<ExportOutlined />}
             onClick={handleExport}
+            style={{ borderRadius: 6 }}
           >
             导出
-          </Button>
-        </div>
-      </div>
-
-      <Table
-        className="issue-tracker-table"
-        columns={columns}
-        dataSource={issues}
-        rowSelection={rowSelection}
+          </Button>,
+        ]}
         pagination={{
-          current: currentPage,
-          pageSize: pageSize,
-          total: issues.length,
-          onChange: handlePageChange,
+          showSizeChanger: true,
+          showTotal: (total) => `共 ${total} 条`,
+          pageSizeOptions: ['10', '20', '50', '100'],
         }}
-        loading={loading}
-        scroll={{ y: 400 }}
-        rowKey="id"
+        search={false}
+        options={false}
       />
-
-      <Modal
-        title="手动导入问题单"
-        open={importModalVisible}
-        onOk={handleImportSubmit}
-        onCancel={() => {
-          setImportModalVisible(false);
-          setImportFile(null);
-        }}
-        width={600}
-      >
-        <Form layout="vertical">
-          <Form.Item label="问题单号">
-            <Input placeholder="请输入问题单号，例如：TS0001" />
-          </Form.Item>
-          
-          <Form.Item>
-            <Button type="primary" onClick={() => {}}>
-              浏览文件
-            </Button>
-          </Form.Item>
-        </Form>
-      </Modal>
     </div>
   );
 };
