@@ -1,6 +1,12 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, UseGuards } from '@nestjs/common';
 import { DTSService } from './dts.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+
+class QueryIssuesDto {
+  productId: number;
+  startTime: number;
+  endTime: number;
+}
 
 @Controller('dts')
 @UseGuards(JwtAuthGuard)
@@ -25,19 +31,12 @@ export class DTSController {
 
   /**
    * 查询问题单数据
-   * @param projectName 项目名称
-   * @param startTime 开始时间(13位时间戳)
-   * @param endTime 结束时间(13位时间戳)
+   * @param body 请求体包含项目ID、开始时间、结束时间等参数
    */
-  @Get('issues')
-  async queryIssues(
-    @Query('projectName') projectName: string,
-    @Query('startTime') startTime: string,
-    @Query('endTime') endTime: string,
-  ) {
-    const start = parseInt(startTime, 10);
-    const end = parseInt(endTime, 10);
+  @Post('issues')
+  async queryIssues(@Body() body: QueryIssuesDto) {
+    const { productId, startTime, endTime } = body;
 
-    return await this.dtsService.queryIssues(projectName, start, end);
+    return await this.dtsService.queryIssues(productId, startTime, endTime);
   }
 }

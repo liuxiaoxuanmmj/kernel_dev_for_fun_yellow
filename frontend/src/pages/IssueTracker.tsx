@@ -41,8 +41,8 @@ const IssueTracker: React.FC = () => {
 
   // 设置默认值
   const today = dayjs();
-  const [selectedVersion, setSelectedVersion] = useState<string | undefined>(
-    versions.length > 0 ? versions[0].name : undefined
+  const [selectedVersion, setSelectedVersion] = useState<Version | undefined>(
+    versions.length > 0 ? versions[0] : undefined
   );
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>([today, today]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -817,7 +817,7 @@ const IssueTracker: React.FC = () => {
         try {
           const [startTime, endTime] = dateRange;
           const response = await dtsService.queryIssues({
-            projectName: selectedVersion,
+            productId: parseInt(selectedVersion.id, 10),
             startTime: startTime.valueOf(),
             endTime: endTime.valueOf(),
           });
@@ -864,7 +864,7 @@ const IssueTracker: React.FC = () => {
     try {
       const [startTime, endTime] = dateRange;
       const response = await dtsService.queryIssues({
-        projectName: selectedVersion,
+        productId: parseInt(selectedVersion.id, 10),
         startTime: startTime.valueOf(),
         endTime: endTime.valueOf(),
       });
@@ -952,11 +952,9 @@ const IssueTracker: React.FC = () => {
             try {
               const [startTime, endTime] = dateRange;
               const response = await dtsService.queryIssues({
-                projectName: selectedVersion,
+                productId: parseInt(selectedVersion.id, 10),
                 startTime: startTime.valueOf(),
                 endTime: endTime.valueOf(),
-                page: current,
-                pageSize: pageSize,
               });
 
               return {
@@ -994,9 +992,12 @@ const IssueTracker: React.FC = () => {
             <Select
               placeholder="请选择项目群..."
               style={{ minWidth: 150 }}
-              value={selectedVersion}
-              onChange={setSelectedVersion}
-              options={versions.map(version => ({ label: version.name, value: version.name }))}
+              value={selectedVersion?.id}
+              onChange={(value) => {
+                const version = versions.find(v => v.id === value);
+                setSelectedVersion(version);
+              }}
+              options={versions.map(version => ({ label: version.name, value: version.id }))}
             />
             <RangePicker
               placeholder={['起始时间', '截至时间']}

@@ -1,11 +1,9 @@
 import api from './api';
 
 export interface DTSQueryParams {
-  projectName: string;
+  productId: number;
   startTime: number; // 13位时间戳
   endTime: number; // 13位时间戳
-  page?: number;
-  pageSize?: number;
 }
 
 export interface DTSIssueResponse {
@@ -31,14 +29,10 @@ class DTSService {
    * 查询问题单数据
    */
   async queryIssues(params: DTSQueryParams): Promise<DTSIssueResponse> {
-    const response = await api.get<DTSIssueResponse>('/dts/issues', {
-      params: {
-        projectName: params.projectName,
-        startTime: params.startTime,
-        endTime: params.endTime,
-        page: params.page,
-        pageSize: params.pageSize,
-      },
+    const response = await api.post<DTSIssueResponse>('/dts/issues', {
+      productId: params.productId,
+      startTime: params.startTime,
+      endTime: params.endTime,
     });
     return response.data;
   }
