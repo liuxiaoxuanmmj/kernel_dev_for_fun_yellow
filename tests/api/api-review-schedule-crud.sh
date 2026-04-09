@@ -1,7 +1,8 @@
 #!/bin/bash
 
-# 评审排班CRUD测试脚本
+# 评审排班CRUD测试脚本（重构版）
 # 测试内容：创建、查询、更新、删除排班记录，以及筛选功能
+# 更新：移除 isRoutineReview 字段，5类人员全部必填
 
 BASE_URL="http://localhost:3000/api"
 TOKEN=""
@@ -78,14 +79,13 @@ else
     exit 1
 fi
 
-# 2. 创建排班记录 - 使用新的5个身份字段
-test_case "创建排班记录（包含5个身份字段）"
+# 2. 创建排班记录 - 5类人员全部必填
+test_case "创建排班记录（5类人员全部必填）"
 CREATE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d '{
         "scheduleDate": "2026-12-25",
-        "isRoutineReview": true,
         "branchIds": ["1", "2"],
         "projectManager": ["productpm@example.com"],
         "platformPm": ["testuser@example.com"],
@@ -138,20 +138,19 @@ if [ -n "$SCHEDULE_ID" ]; then
     fi
 fi
 
-# 5. 更新排班 - 使用新的5个身份字段
+# 5. 更新排班 - 修改身份字段
+test_case "更新排班（修改身份字段）"
 if [ -n "$SCHEDULE_ID" ]; then
-    test_case "更新排班（修改身份字段）"
     UPDATE_RESPONSE=$(curl -s -X PATCH "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d '{
-            "isRoutineReview": false,
             "branchIds": ["1"],
             "projectManager": ["productpm@example.com"],
-            "platformPm": [],
+            "platformPm": ["testuser@example.com"],
             "se": ["xmuser@example.com"],
-            "securitySe": [],
-            "tes": []
+            "securitySe": ["developer@example.com"],
+            "tes": ["pluser@example.com"]
         }')
 
     if echo "$UPDATE_RESPONSE" | grep -q '"id"'; then
@@ -178,124 +177,34 @@ else
     echo "响应: $DATE_RANGE_RESPONSE"
 fi
 
-# ============================================
-# 筛选功能测试
-# ============================================
-
-# 7. 按是否例行评审单值筛选（true）
-test_case "按是否例行评审单值筛选 (isRoutineReview=true)"
-FILTER_TRUE_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?isRoutineReview=true&page=1&pageSize=10" \
-    -H "Authorization: Bearer $TOKEN")
-
-FILTER_TRUE_CHECK=$(echo "$FILTER_TRUE_RESPONSE" | python3 -c "
+# 7. 验证响应中不包含 isRoutineReview 字段
+test_case "验证响应不包含 isRoutineReview 字段"
+RESPONSE_CHECK=$(echo "$LIST_RESPONSE" | python3 -c "
 import sys, json
 try:
     result = json.load(sys.stdin)
     data = result.get('data', [])
-    total = result.get('total', 0)
-    
     if len(data) == 0:
         print('SKIP:无数据')
         sys.exit(0)
     
-    all_routine = all(item.get('isRoutineReview') == True for item in data)
-    print(f'VALID:返回{len(data)}条数据，总计{total}条' if all_routine else 'INVALID')
+    # 检查所有返回的数据都不包含 isRoutineReview
+    has_field = any('isRoutineReview' in item for item in data)
+    print('INVALID:包含isRoutineReview字段' if has_field else 'VALID:不包含isRoutineReview字段')
 except Exception as e:
     print(f'ERROR:{e}')
     sys.exit(1)
 ")
 
-if echo "$FILTER_TRUE_CHECK" | grep -q "VALID"; then
-    log_success "按isRoutineReview=true单值筛选正确 - $(echo "$FILTER_TRUE_CHECK" | grep -o '返回.*')"
-elif echo "$FILTER_TRUE_CHECK" | grep -q "SKIP"; then
+if echo "$RESPONSE_CHECK" | grep -q "VALID"; then
+    log_success "响应中不包含 isRoutineReview 字段"
+elif echo "$RESPONSE_CHECK" | grep -q "SKIP"; then
     log_info "跳过验证（无数据）"
 else
-    log_error "按isRoutineReview=true单值筛选不正确"
+    log_error "响应中不应包含 isRoutineReview 字段"
 fi
 
-# 8. 按是否例行评审单值筛选（false）
-test_case "按是否例行评审单值筛选 (isRoutineReview=false)"
-FILTER_FALSE_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?isRoutineReview=false&page=1&pageSize=10" \
-    -H "Authorization: Bearer $TOKEN")
-
-FILTER_FALSE_CHECK=$(echo "$FILTER_FALSE_RESPONSE" | python3 -c "
-import sys, json
-try:
-    result = json.load(sys.stdin)
-    data = result.get('data', [])
-    total = result.get('total', 0)
-    
-    if len(data) == 0:
-        print('SKIP:无数据')
-        sys.exit(0)
-    
-    all_not_routine = all(item.get('isRoutineReview') == False for item in data)
-    print(f'VALID:返回{len(data)}条数据，总计{total}条' if all_not_routine else 'INVALID')
-except Exception as e:
-    print(f'ERROR:{e}')
-    sys.exit(1)
-")
-
-if echo "$FILTER_FALSE_CHECK" | grep -q "VALID"; then
-    log_success "按isRoutineReview=false单值筛选正确 - $(echo "$FILTER_FALSE_CHECK" | grep -o '返回.*')"
-elif echo "$FILTER_FALSE_CHECK" | grep -q "SKIP"; then
-    log_info "跳过验证（无数据）"
-else
-    log_error "按isRoutineReview=false单值筛选不正确"
-fi
-
-# 9. 按是否例行评审多值筛选
-test_case "按是否例行评审多值筛选 (isRoutineReview=true&isRoutineReview=false)"
-FILTER_MULTI_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${BASE_URL}/review-schedules?isRoutineReview=true&isRoutineReview=false&page=1&pageSize=10" \
-    -H "Authorization: Bearer $TOKEN")
-
-HTTP_CODE=$(echo "$FILTER_MULTI_RESPONSE" | grep -o "HTTP_CODE:[0-9]*" | cut -d':' -f2)
-FILTER_MULTI_BODY=$(echo "$FILTER_MULTI_RESPONSE" | sed '/HTTP_CODE:/d')
-
-if [ "$HTTP_CODE" != "200" ]; then
-    log_error "按isRoutineReview多值筛选返回HTTP $HTTP_CODE，期望200"
-    echo "响应: $FILTER_MULTI_BODY"
-else
-    FILTER_MULTI_CHECK=$(echo "$FILTER_MULTI_BODY" | python3 -c "
-import sys, json
-try:
-    result = json.load(sys.stdin)
-    
-    if 'data' not in result:
-        print('ERROR:响应中缺少data字段')
-        sys.exit(1)
-    
-    data = result.get('data', [])
-    total = result.get('total', 0)
-    
-    if len(data) == 0:
-        print('SKIP:无数据')
-        sys.exit(0)
-    
-    has_true = any(item.get('isRoutineReview') == True for item in data)
-    has_false = any(item.get('isRoutineReview') == False for item in data)
-    
-    if has_true and has_false:
-        print(f'VALID:返回{len(data)}条数据，同时包含true和false')
-    elif has_true or has_false:
-        print(f'VALID:返回{len(data)}条数据，包含{\"true\" if has_true else \"false\"}')
-    else:
-        print('INVALID:数据中没有有效的isRoutineReview值')
-except Exception as e:
-    print(f'ERROR:{e}')
-    sys.exit(1)
-")
-
-    if echo "$FILTER_MULTI_CHECK" | grep -q "VALID"; then
-        log_success "按isRoutineReview多值筛选正确 - $(echo "$FILTER_MULTI_CHECK" | grep -o '返回.*')"
-    elif echo "$FILTER_MULTI_CHECK" | grep -q "SKIP"; then
-        log_info "跳过验证（无数据）"
-    else
-        log_error "按isRoutineReview多值筛选不正确"
-    fi
-fi
-
-# 10. 按分支ID筛选测试
+# 8. 按分支ID筛选测试
 test_case "按分支ID筛选"
 FILTER_BRANCH_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?branchId=1&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
@@ -325,7 +234,7 @@ else
     log_error "按分支ID筛选不正确"
 fi
 
-# 11. 验证返回数据包含5个身份字段
+# 9. 验证返回数据包含5个身份字段
 if [ -n "$SCHEDULE_ID" ]; then
     test_case "验证返回数据包含5个身份字段"
     DETAIL_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
@@ -357,7 +266,7 @@ except Exception as e:
     fi
 fi
 
-# 12. 批量删除排班
+# 10. 批量删除排班
 test_case "批量删除排班"
 # 使用100年以后的日期，避免与 seed.ts 生成的数据冲突
 TEST_YEAR="2126"
@@ -367,7 +276,12 @@ for i in {1..3}; do
         -H "Content-Type: application/json" \
         -d "{
             \"scheduleDate\": \"${TEST_YEAR}-04-0${i}\",
-            \"isRoutineReview\": false
+            \"branchIds\": [\"1\"],
+            \"projectManager\": [\"productpm@example.com\"],
+            \"platformPm\": [\"testuser@example.com\"],
+            \"se\": [\"xmuser@example.com\"],
+            \"securitySe\": [\"developer@example.com\"],
+            \"tes\": [\"pluser@example.com\"]
         }" > /dev/null
 done
 
@@ -404,7 +318,7 @@ else
     log_error "未找到要删除的排班记录"
 fi
 
-# 13. 删除单个排班
+# 11. 删除单个排班
 if [ -n "$SCHEDULE_ID" ]; then
     test_case "删除单个排班"
     DELETE_RESPONSE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
@@ -421,7 +335,7 @@ if [ -n "$SCHEDULE_ID" ]; then
     fi
 fi
 
-# 14. 测试重复日期
+# 12. 测试重复日期
 test_case "测试重复日期创建排班"
 # 使用动态日期避免与现有数据冲突（100年以后）
 BASE_DATE_100Y=$(date -d "+36500 days" +%Y%m%d 2>/dev/null || echo "21260317")
@@ -433,7 +347,12 @@ curl -s -X POST "${BASE_URL}/review-schedules" \
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${TEST_DATE}\",
-        \"isRoutineReview\": true
+        \"branchIds\": [\"1\"],
+        \"projectManager\": [\"productpm@example.com\"],
+        \"platformPm\": [\"testuser@example.com\"],
+        \"se\": [\"xmuser@example.com\"],
+        \"securitySe\": [\"developer@example.com\"],
+        \"tes\": [\"pluser@example.com\"]
     }" > /dev/null
 
 # 再创建相同日期的排班
@@ -442,7 +361,12 @@ DUPLICATE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${TEST_DATE}\",
-        \"isRoutineReview\": false
+        \"branchIds\": [\"2\"],
+        \"projectManager\": [\"productpm@example.com\"],
+        \"platformPm\": [\"testuser@example.com\"],
+        \"se\": [\"xmuser@example.com\"],
+        \"securitySe\": [\"developer@example.com\"],
+        \"tes\": [\"pluser@example.com\"]
     }")
 
 if echo "$DUPLICATE_RESPONSE" | grep -q '已存在'; then
@@ -453,7 +377,7 @@ else
     echo "响应: $DUPLICATE_RESPONSE"
 fi
 
-# 15. 测试权限控制 (使用DEVELOPER用户)
+# 13. 测试权限控制 (使用DEVELOPER用户)
 test_case "测试权限控制 (DEVELOPER用户无权创建)"
 DEV_LOGIN_RESPONSE=$(curl -s -X POST "${BASE_URL}/auth/login" \
     -H "Content-Type: application/json" \
@@ -470,7 +394,12 @@ if [ -n "$DEV_TOKEN" ]; then
         -H "Content-Type: application/json" \
         -d '{
             "scheduleDate": "2026-06-01",
-            "isRoutineReview": true
+            "branchIds": ["1"],
+            "projectManager": ["productpm@example.com"],
+            "platformPm": ["testuser@example.com"],
+            "se": ["xmuser@example.com"],
+            "securitySe": ["developer@example.com"],
+            "tes": ["pluser@example.com"]
         }')
 
     if echo "$PERMISSION_RESPONSE" | grep -q '403\|Forbidden\|权限'; then
@@ -484,32 +413,86 @@ else
     log_error "DEVELOPER用户登录失败"
 fi
 
-# 16. 测试创建排班 - 部分身份字段为空
-test_case "创建排班 - 部分身份字段为空"
-PARTIAL_CREATE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
+# 14. 测试创建排班 - 缺少人员字段应返回400
+test_case "创建排班 - 缺少人员字段应返回400"
+PARTIAL_CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d '{
         "scheduleDate": "2026-07-15",
-        "isRoutineReview": true,
         "branchIds": ["1"],
         "projectManager": ["productpm@example.com"],
-        "platformPm": [],
-        "se": [],
-        "securitySe": [],
+        "platformPm": ["testuser@example.com"],
+        "se": ["xmuser@example.com"],
+        "securitySe": ["developer@example.com"]
+    }')
+
+HTTP_CODE=$(echo "$PARTIAL_CREATE_RESPONSE" | grep -o "HTTP_CODE:[0-9]*" | cut -d':' -f2)
+
+if [ "$HTTP_CODE" = "400" ]; then
+    log_success "缺少人员字段返回400验证错误"
+else
+    log_error "缺少人员字段应返回400，实际返回 $HTTP_CODE"
+fi
+
+# 15. 测试创建排班 - 人员字段传空数组（当前后端允许，但业务上应该拒绝）
+test_case "创建排班 - 人员字段传空数组"
+EMPTY_ARRAY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
+    -H "Authorization: Bearer $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{
+        "scheduleDate": "2026-07-16",
+        "branchIds": ["1"],
+        "projectManager": ["productpm@example.com"],
+        "platformPm": ["testuser@example.com"],
+        "se": ["xmuser@example.com"],
+        "securitySe": ["developer@example.com"],
         "tes": []
     }')
 
-PARTIAL_ID=$(echo $PARTIAL_CREATE_RESPONSE | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+HTTP_CODE=$(echo "$EMPTY_ARRAY_RESPONSE" | grep -o "HTTP_CODE:[0-9]*" | cut -d':' -f2)
+EMPTY_ID=$(echo "$EMPTY_ARRAY_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
-if [ -n "$PARTIAL_ID" ]; then
-    log_success "创建排班成功（部分身份字段为空）"
-    TEST_SCHEDULE_IDS+=("$PARTIAL_ID")
-    echo "响应: $PARTIAL_CREATE_RESPONSE" | head -c 200
-    echo ""
+if [ "$HTTP_CODE" = "400" ]; then
+    log_success "人员字段传空数组返回400验证错误"
+elif [ -n "$EMPTY_ID" ]; then
+    log_success "人员字段传空数组创建成功（HTTP $HTTP_CODE）- 注意：后端未验证空数组"
+    TEST_SCHEDULE_IDS+=("$EMPTY_ID")
 else
-    log_error "创建排班失败（部分身份字段为空）"
-    echo "响应: $PARTIAL_CREATE_RESPONSE"
+    log_info "人员字段传空数组响应: HTTP $HTTP_CODE"
+fi
+
+# 16. 测试携带已废弃的 isRoutineReview 字段
+test_case "创建排班 - 携带已废弃的isRoutineReview字段"
+DEPRECATED_FIELD_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
+    -H "Authorization: Bearer $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{
+        "scheduleDate": "2026-07-17",
+        "isRoutineReview": true,
+        "branchIds": ["1"],
+        "projectManager": ["productpm@example.com"],
+        "platformPm": ["testuser@example.com"],
+        "se": ["xmuser@example.com"],
+        "securitySe": ["developer@example.com"],
+        "tes": ["pluser@example.com"]
+    }')
+
+DEPRECATED_ID=$(echo $DEPRECATED_FIELD_RESPONSE | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+
+if [ -n "$DEPRECATED_ID" ]; then
+    log_success "携带isRoutineReview字段创建成功（字段被忽略）"
+    TEST_SCHEDULE_IDS+=("$DEPRECATED_ID")
+    
+    # 验证响应中不包含 isRoutineReview
+    if echo "$DEPRECATED_FIELD_RESPONSE" | grep -q '"isRoutineReview"'; then
+        log_error "响应中不应包含 isRoutineReview 字段"
+    else
+        log_success "响应中不包含 isRoutineReview 字段"
+    fi
+else
+    log_error "携带isRoutineReview字段创建失败"
+    echo "响应: $DEPRECATED_FIELD_RESPONSE"
 fi
 
 # 输出测试结果

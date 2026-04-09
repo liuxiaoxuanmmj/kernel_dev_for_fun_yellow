@@ -1,7 +1,8 @@
 #!/bin/bash
 
-# 评审排班权限控制测试脚本
+# 评审排班权限控制测试脚本（重构版）
 # 测试内容：权限控制，只有PRODUCT_PM和ADMINISTRATOR可以增删改和导入
+# 更新：移除 isRoutineReview 字段，5类人员全部必填
 
 BASE_URL="http://localhost:3000/api"
 
@@ -51,7 +52,7 @@ BASE_DATE_100Y=$(date -d "+36500 days" +%Y%m%d)
 date_offset() {
     local base_date=$1
     local offset=$2
-    date -d "${base_date:0:4}-${base_date:4:2}-${base_date:6:2} + $offset days" +%Y%m%d
+    date -d "${base_date:0:4}-${base_date:4:2}-${base_date:6:8} + $offset days" +%Y%m%d
 }
 
 # 1. 登录各角色用户
@@ -147,7 +148,12 @@ CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/rev
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${DATE_1_FMT}\",
-        \"isRoutineReview\": true
+        \"branchIds\": [\"1\"],
+        \"projectManager\": [\"productpm@example.com\"],
+        \"platformPm\": [\"testuser@example.com\"],
+        \"se\": [\"xmuser@example.com\"],
+        \"securitySe\": [\"developer@example.com\"],
+        \"tes\": [\"pluser@example.com\"]
     }")
 
 HTTP_CODE=$(echo "$CREATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -168,7 +174,12 @@ CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/rev
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${DATE_2_FMT}\",
-        \"isRoutineReview\": true
+        \"branchIds\": [\"1\"],
+        \"projectManager\": [\"productpm@example.com\"],
+        \"platformPm\": [\"testuser@example.com\"],
+        \"se\": [\"xmuser@example.com\"],
+        \"securitySe\": [\"developer@example.com\"],
+        \"tes\": [\"pluser@example.com\"]
     }")
 
 HTTP_CODE=$(echo "$CREATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -188,7 +199,12 @@ CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/rev
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${DATE_3_FMT}\",
-        \"isRoutineReview\": true
+        \"branchIds\": [\"1\"],
+        \"projectManager\": [\"productpm@example.com\"],
+        \"platformPm\": [\"testuser@example.com\"],
+        \"se\": [\"xmuser@example.com\"],
+        \"securitySe\": [\"developer@example.com\"],
+        \"tes\": [\"pluser@example.com\"]
     }")
 
 HTTP_CODE=$(echo "$CREATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -208,7 +224,12 @@ CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/rev
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${DATE_4_FMT}\",
-        \"isRoutineReview\": true
+        \"branchIds\": [\"1\"],
+        \"projectManager\": [\"productpm@example.com\"],
+        \"platformPm\": [\"testuser@example.com\"],
+        \"se\": [\"xmuser@example.com\"],
+        \"securitySe\": [\"developer@example.com\"],
+        \"tes\": [\"pluser@example.com\"]
     }")
 
 HTTP_CODE=$(echo "$CREATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -287,7 +308,12 @@ if [ -n "$SCHEDULE_ID" ]; then
         -H "Authorization: Bearer $ADMIN_TOKEN" \
         -H "Content-Type: application/json" \
         -d '{
-            "isRoutineReview": false
+            "branchIds": ["1","2"],
+            "projectManager": ["productpm@example.com"],
+            "platformPm": ["testuser@example.com"],
+            "se": ["xmuser@example.com"],
+            "securitySe": ["developer@example.com"],
+            "tes": ["pluser@example.com"]
         }')
 
     HTTP_CODE=$(echo "$UPDATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -305,7 +331,12 @@ if [ -n "$SCHEDULE_ID" ]; then
         -H "Authorization: Bearer $PM_TOKEN" \
         -H "Content-Type: application/json" \
         -d '{
-            "isRoutineReview": true
+            "branchIds": ["1"],
+            "projectManager": ["productpm@example.com"],
+            "platformPm": ["testuser@example.com"],
+            "se": ["xmuser@example.com"],
+            "securitySe": ["developer@example.com"],
+            "tes": ["pluser@example.com"]
         }')
 
     HTTP_CODE=$(echo "$UPDATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -323,7 +354,7 @@ if [ -n "$SCHEDULE_ID" ]; then
         -H "Authorization: Bearer $DEV_TOKEN" \
         -H "Content-Type: application/json" \
         -d '{
-            "isRoutineReview": false
+            "branchIds": ["2"]
         }')
 
     HTTP_CODE=$(echo "$UPDATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -341,7 +372,7 @@ if [ -n "$SCHEDULE_ID" ]; then
         -H "Authorization: Bearer $XM_TOKEN" \
         -H "Content-Type: application/json" \
         -d '{
-            "isRoutineReview": false
+            "branchIds": ["2"]
         }')
 
     HTTP_CODE=$(echo "$UPDATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -399,14 +430,15 @@ echo "========================================"
 IMPORT_DATE_1=$(date_offset $BASE_DATE_100Y 10)
 IMPORT_DATE_2=$(date_offset $BASE_DATE_100Y 11)
 
-# 创建测试Excel文件
+# 创建测试Excel文件 - 新格式7列（不含 isRoutineReview）
 python3 << PYEOF
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '与会人'])
-ws.append(['${IMPORT_DATE_1}', '是', 'hione_dev', ''])
+# 新格式7列
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['${IMPORT_DATE_1}', 'hione_dev', 'productpm PRODUCTPM001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_permission_import.xlsx')
 print('Excel文件已创建')
@@ -579,7 +611,7 @@ print(','.join(ids))
 ")
 
 if [ -n "$TEST_IDS" ]; then
-    IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/')
+    IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/' 2>/dev/null || echo "[]")
 
     BATCH_DELETE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/batch" \
         -H "Authorization: Bearer $ADMIN_TOKEN" \
