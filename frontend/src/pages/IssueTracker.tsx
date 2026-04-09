@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { Button, message, Tag, Space, Upload, Select, DatePicker } from 'antd';
+import { Button, message, Tag, Space, Upload, Select, DatePicker, Flex } from 'antd';
 import { SyncOutlined, FileExcelOutlined, ExportOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns, ActionType } from '@ant-design/pro-components';
@@ -401,7 +401,7 @@ const IssueTracker: React.FC = () => {
       key: 'description',
       sorter: true,
       ellipsis: true,
-      width: '15%',
+      width: '16%',
     },
     {
       title: '领域',
@@ -444,7 +444,7 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'status',
       key: 'status',
       sorter: true,
-      width: '12%',
+      width: '8%',
       render: (status: string) => <Tag color="green">{status}</Tag>,
     },
     {
@@ -497,7 +497,7 @@ const IssueTracker: React.FC = () => {
       key: 'impactScope',
       sorter: true,
       ellipsis: true,
-      width: '12%',
+      width: '13%',
     },
   ];
 
@@ -612,54 +612,51 @@ const IssueTracker: React.FC = () => {
         }}
         tableAlertRender={false}
         toolBarRender={() => [
-          <Select
-            key="version"
-            placeholder="请选择项目群..."
-            style={{ width: 200 }}
-            value={selectedVersion}
-            onChange={setSelectedVersion}
-            options={versions.map(version => ({ label: version.name, value: version.name }))}
-          />,
-          <RangePicker
-            key="dateRange"
-            placeholder={['起始时间', '截至时间']}
-            value={dateRange}
-            onChange={handleDateRangeChange}
-            disabledDate={disabledDate}
-            style={{ width: 280 }}
-            format="YYYY-MM-DD"
-          />,
-          <Button
-            key="sync"
-            icon={<SyncOutlined />}
-            onClick={handleSync}
-            disabled={!selectedVersion || !dateRange}
-            style={{ borderRadius: 6 }}
-          >
-            同步更新
-          </Button>,
-          <Upload
-            key="import"
-            accept=".xlsx,.xls"
-            showUploadList={false}
-            beforeUpload={(file) => {
-              message.loading('正在导入...');
-              setTimeout(() => {
-                message.success('导入成功！');
-              }, 1500);
-              return false;
-            }}
-          >
-            <Button icon={<FileExcelOutlined />} style={{ borderRadius: 6 }}>导入</Button>
-          </Upload>,
-          <Button
-            key="export"
-            icon={<ExportOutlined />}
-            onClick={handleExport}
-            style={{ borderRadius: 6 }}
-          >
-            导出
-          </Button>,
+          <Flex key="toolbar" gap="small" wrap="wrap" align="center">
+            <Select
+              placeholder="请选择项目群..."
+              style={{ minWidth: 150 }}
+              value={selectedVersion}
+              onChange={setSelectedVersion}
+              options={versions.map(version => ({ label: version.name, value: version.name }))}
+            />
+            <RangePicker
+              placeholder={['起始时间', '截至时间']}
+              value={dateRange}
+              onChange={handleDateRangeChange}
+              disabledDate={disabledDate}
+              style={{ minWidth: 220 }}
+              format="YYYY-MM-DD"
+            />
+            <Button
+              icon={<SyncOutlined />}
+              onClick={handleSync}
+              disabled={!selectedVersion || !dateRange}
+              style={{ borderRadius: 6 }}
+            >
+              同步更新
+            </Button>
+            <Upload
+              accept=".xlsx,.xls"
+              showUploadList={false}
+              beforeUpload={(file) => {
+                message.loading('正在导入...');
+                setTimeout(() => {
+                  message.success('导入成功！');
+                }, 1500);
+                return false;
+              }}
+            >
+              <Button icon={<FileExcelOutlined />} style={{ borderRadius: 6 }}>导入</Button>
+            </Upload>
+            <Button
+              icon={<ExportOutlined />}
+              onClick={handleExport}
+              style={{ borderRadius: 6 }}
+            >
+              导出
+            </Button>
+          </Flex>,
         ]}
         pagination={{
           showSizeChanger: true,
