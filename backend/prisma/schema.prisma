@@ -67,9 +67,9 @@ model ApprovalRecord {
   // 关联商分评审记录
   ReviewRecord        ReviewRecord   @relation(fields: [reviewRecordId], references: [id], onDelete: Cascade)
   // 关联架构师审批人
-  ArchitectUser       User?          @relation("ApprovalArchitect", fields: [architectApproverId], references: [email])
+  ArchitectUser       User?          @relation("ApprovalArchitect", fields: [architectApproverId], references: [email], onDelete: SetNull)
   // 关联Owner审批人
-  OwnerUser           User?          @relation("ApprovalOwner", fields: [ownerApproverId], references: [email])
+  OwnerUser           User?          @relation("ApprovalOwner", fields: [ownerApproverId], references: [email], onDelete: SetNull)
 
   // 索引定义
   @@index([mrRecordId])         // 按MR记录ID索引，用于快速查询特定MR的审批记录

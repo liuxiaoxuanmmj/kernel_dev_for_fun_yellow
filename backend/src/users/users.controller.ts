@@ -164,4 +164,16 @@ export class UsersController {
   removeRole(@Param('id') id: string, @Param('roleId') roleId: string) {
     return this.usersService.removeRole(id);
   }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard)
+  async remove(@Param('id') id: string, @Request() req: any) {
+    // 权限检查：只有系统管理员可以删除用户
+    const currentUser = req.user;
+    if (currentUser.role !== 'ADMINISTRATOR') {
+      throw new ForbiddenException('只有系统管理员可以删除用户');
+    }
+
+    return this.usersService.remove(id);
+  }
 }

@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react'
 import { Button, Modal, message, Space, Tag, Popconfirm, Upload, Alert, App, Form, Select, Input } from 'antd'
-import { PlusOutlined, EditOutlined, TeamOutlined, UploadOutlined, DownloadOutlined, FilterOutlined, KeyOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, TeamOutlined, UploadOutlined, DownloadOutlined, FilterOutlined, KeyOutlined, DeleteOutlined } from '@ant-design/icons'
 import { ProTable, ModalForm, ProFormText, ProFormSelect } from '@ant-design/pro-components'
 import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { usersService } from '../services/users.service'
@@ -56,7 +56,7 @@ function UsersPage() {
       message.error('只有系统管理员可以重置用户密码')
       return
     }
-    
+
     Modal.confirm({
       title: '确认重置密码',
       content: `确定要重置用户 "${user.username}" 的密码吗？重置后用户将无法使用原密码登录。`,
@@ -70,6 +70,46 @@ function UsersPage() {
         } catch (error: any) {
           const errorMessage = error?.response?.data?.message || '重置密码失败'
           message.error(errorMessage)
+        }
+      },
+    })
+  }
+
+  const handleDelete = async (user: User) => {
+    // 权限检查：只有系统管理员可以删除用户
+    if (!canEdit()) {
+      message.error('只有系统管理员可以删除用户')
+      return
+    }
+
+    Modal.confirm({
+      title: '确认删除用户',
+      content: (
+        <div>
+          <p>确定要删除用户 <strong>"{user.username}"</strong> 吗？</p>
+          <p style={{ color: '#ff4d4f', marginTop: 8 }}>此操作不可恢复，请谨慎操作。</p>
+          <p style={{ color: '#8c8c8c', marginTop: 8, fontSize: 12 }}>
+            注意：如果用户存在关联数据（如MR记录、构建任务等），将无法删除。审计日志将随用户一并删除。
+          </p>
+        </div>
+      ),
+      okText: '确认删除',
+      okType: 'danger',
+      cancelText: '取消',
+      width: 520,
+      onOk: async () => {
+        try {
+          const result = await usersService.remove(user.id)
+          message.success(result.message)
+          actionRef.current?.reload()
+        } catch (error: any) {
+          const errorMessage = error?.response?.data?.message || '删除用户失败'
+          // 使用Modal.error显示详细的错误信息
+          Modal.error({
+            title: '删除失败',
+            content: errorMessage,
+            width: 600,
+          })
         }
       },
     })
@@ -329,6 +369,15 @@ function UsersPage() {
               icon={<KeyOutlined />}
               onClick={() => handleResetPassword(record)}
               title="重置密码"
+            />
+          )}
+          {canEdit() && (
+            <Button
+              type="link"
+              icon={<DeleteOutlined />}
+              onClick={() => handleDelete(record)}
+              title="删除"
+              danger
             />
           )}
         </Space>

@@ -95,4 +95,14 @@ export const usersService = {
     const response = await api.get<UserCandidate>(`/users/${email}/mini-profile`)
     return response.data
   },
+
+  /**
+   * 删除用户
+   * @param id 用户ID
+   * @returns 删除结果
+   */
+  async remove(id: string) {
+    const response = await api.delete<{ success: boolean; message: string }>(`/users/${id}`)
+    return response.data
+  },
 }

@@ -731,4 +731,101 @@ export class UsersService {
       },
     };
   }
+
+  /**
+   * 删除用户
+   * @param id 用户ID
+   * @returns 删除结果
+   */
+  async remove(id: string) {
+    // 检查用户是否存在
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+    });
+
+    if (!user) {
+      throw new NotFoundException('用户不存在');
+    }
+
+    // 检查用户是否有关联数据（审计日志除外，审计日志会级联删除）
+    const [
+      mrRecordsCount,
+      buildTasksCount,
+      testResultsCount,
+      approvalAsArchitectCount,
+      approvalAsOwnerCount,
+      reviewRecordReviewersCount,
+      branchPMOwnersCount,
+      tasksCount,
+      feedbacksCount,
+      compatCoveragesCount,
+      aiAgentTasksCount,
+    ] = await Promise.all([
+      // MR记录数量
+      this.prisma.mRRecord.count({ where: { createdBy: user.email } }),
+      // 构建任务数量
+      this.prisma.buildTask.count({ where: { createdBy: user.email } }),
+      // 测试结果数量
+      this.prisma.testResult.count({ where: { createdBy: user.email } }),
+      // 作为架构师的审批记录数量
+      this.prisma.approvalRecord.count({ where: { architectApproverId: user.email } }),
+      // 作为Owner的审批记录数量
+      this.prisma.approvalRecord.count({ where: { ownerApproverId: user.email } }),
+      // 作为评审人的记录数量
+      this.prisma.reviewRecordReviewer.count({ where: { reviewerId: user.email } }),
+      // 作为分支PM Owner的记录数量
+      this.prisma.reviewBranchPMOwner.count({ where: { pmOwnerId: user.email } }),
+      // 任务数量
+      this.prisma.taskStatus.count({ where: { createdBy: user.email } }),
+      // 意见反馈数量
+      this.prisma.feedback.count({ where: { createdBy: user.email } }),
+      // 覆盖率记录数量
+      this.prisma.compatCoverage.count({ where: { importedBy: user.email } }),
+      // AI智能体任务数量
+      this.prisma.aIAgentTask.count({ where: { createdBy: user.email } }),
+    ]);
+
+    // 如果有任何关联数据，则不允许删除
+    const hasRelatedData =
+      mrRecordsCount > 0 ||
+      buildTasksCount > 0 ||
+      testResultsCount > 0 ||
+      approvalAsArchitectCount > 0 ||
+      approvalAsOwnerCount > 0 ||
+      reviewRecordReviewersCount > 0 ||
+      branchPMOwnersCount > 0 ||
+      tasksCount > 0 ||
+      feedbacksCount > 0 ||
+      compatCoveragesCount > 0 ||
+      aiAgentTasksCount > 0;
+
+    if (hasRelatedData) {
+      const relatedDataInfo: string[] = [];
+      if (mrRecordsCount > 0) relatedDataInfo.push(`MR记录 ${mrRecordsCount} 条`);
+      if (buildTasksCount > 0) relatedDataInfo.push(`构建任务 ${buildTasksCount} 条`);
+      if (testResultsCount > 0) relatedDataInfo.push(`测试结果 ${testResultsCount} 条`);
+      if (approvalAsArchitectCount > 0) relatedDataInfo.push(`架构师审批记录 ${approvalAsArchitectCount} 条`);
+      if (approvalAsOwnerCount > 0) relatedDataInfo.push(`Owner审批记录 ${approvalAsOwnerCount} 条`);
+      if (reviewRecordReviewersCount > 0) relatedDataInfo.push(`评审记录 ${reviewRecordReviewersCount} 条`);
+      if (branchPMOwnersCount > 0) relatedDataInfo.push(`分支PM Owner记录 ${branchPMOwnersCount} 条`);
+      if (tasksCount > 0) relatedDataInfo.push(`任务 ${tasksCount} 条`);
+      if (feedbacksCount > 0) relatedDataInfo.push(`意见反馈 ${feedbacksCount} 条`);
+      if (compatCoveragesCount > 0) relatedDataInfo.push(`覆盖率记录 ${compatCoveragesCount} 条`);
+      if (aiAgentTasksCount > 0) relatedDataInfo.push(`AI智能体任务 ${aiAgentTasksCount} 条`);
+
+      throw new BadRequestException(
+        `无法删除用户 "${user.username}"，该用户存在关联数据：${relatedDataInfo.join('、')}。请先处理相关数据后再删除用户。`
+      );
+    }
+
+    // 删除用户
+    await this.prisma.user.delete({
+      where: { id },
+    });
+
+    return {
+      success: true,
+      message: `用户 ${user.username} 已成功删除`,
+    };
+  }
 }
