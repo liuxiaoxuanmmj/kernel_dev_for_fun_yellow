@@ -38,6 +38,14 @@ const IssueTracker: React.FC = () => {
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
+  // 筛选状态
+  const [issueNumberFilter, setIssueNumberFilter] = useState<string[]>([]);
+  const [domainFilter, setDomainFilter] = useState<string[]>([]);
+  const [tagsFilter, setTagsFilter] = useState<string[]>([]);
+  const [severityFilter, setSeverityFilter] = useState<string[]>([]);
+  const [versionFilter, setVersionFilter] = useState<string[]>([]);
+  const [assigneeFilter, setAssigneeFilter] = useState<string[]>([]);
+
   const versions: Version[] = [
     { id: '1', name: '版本demo1.0' },
     { id: '2', name: '版本demo2.0' },
@@ -387,19 +395,93 @@ const IssueTracker: React.FC = () => {
     },
   ];
 
+  // 筛选选项数据
+  const issueNumberOptions = Array.from(new Set(mockIssues.map(issue => issue.issueNumber))).map(num => ({
+    value: num,
+    label: num,
+  }));
+
+  const domainOptions = Array.from(new Set(mockIssues.map(issue => issue.domain))).map(domain => ({
+    value: domain,
+    label: domain,
+  }));
+
+  const tagsOptions = Array.from(new Set(mockIssues.flatMap(issue => issue.tags))).map(tag => ({
+    value: tag,
+    label: tag,
+  }));
+
+  const severityOptions = Array.from(new Set(mockIssues.map(issue => issue.severity))).map(severity => ({
+    value: severity,
+    label: severity,
+  }));
+
+  const versionOptions = Array.from(new Set(mockIssues.map(issue => issue.version))).map(version => ({
+    value: version,
+    label: version,
+  }));
+
+  const assigneeOptions = Array.from(new Set(mockIssues.map(issue => issue.assignee))).map(assignee => ({
+    value: assignee,
+    label: assignee,
+  }));
+
   const columns: ProColumns<Issue>[] = [
     {
       title: '问题单号',
       dataIndex: 'issueNumber',
       key: 'issueNumber',
-      sorter: true,
       width: '8%',
+      filteredValue: issueNumberFilter.length > 0 ? issueNumberFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="请选择问题单号"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 250, marginBottom: 8 }}
+            options={issueNumberOptions}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setIssueNumberFilter([]);
+                clearFilters();
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setIssueNumberFilter(selectedKeys as string[]);
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
     },
     {
       title: '问题描述',
       dataIndex: 'description',
       key: 'description',
-      sorter: true,
       ellipsis: true,
       width: '16%',
     },
@@ -407,15 +489,103 @@ const IssueTracker: React.FC = () => {
       title: '领域',
       dataIndex: 'domain',
       key: 'domain',
-      sorter: true,
       width: '6%',
+      filteredValue: domainFilter.length > 0 ? domainFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="请选择领域"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 250, marginBottom: 8 }}
+            options={domainOptions}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setDomainFilter([]);
+                clearFilters();
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setDomainFilter(selectedKeys as string[]);
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
     },
     {
       title: '严重程度',
       dataIndex: 'severity',
       key: 'severity',
-      sorter: true,
-      width: '7%',
+      width: '8%',
+      filteredValue: severityFilter.length > 0 ? severityFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="请选择严重程度"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 250, marginBottom: 8 }}
+            options={severityOptions}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setSeverityFilter([]);
+                clearFilters();
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setSeverityFilter(selectedKeys as string[]);
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
       render: (_: unknown, record: Issue) => {
         const colorMap: Record<string, string> = {
           '严重': '#D8383A',
@@ -423,18 +593,63 @@ const IssueTracker: React.FC = () => {
           '提示': '#2F7FC1',
         };
         const severityValue = record.severity as string;
-        return <Tag color={colorMap[severityValue] || 'black'}>{severityValue}</Tag>;
+        return <Tag style={{ whiteSpace: 'normal', wordBreak: 'break-word' }} color={colorMap[severityValue] || 'black'}>{severityValue}</Tag>;
       },
     },
     {
       title: '标签属性',
       dataIndex: 'tags',
       key: 'tags',
-      width: '10%',
+      width: '8%',
+      filteredValue: tagsFilter.length > 0 ? tagsFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="请选择标签属性"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 250, marginBottom: 8 }}
+            options={tagsOptions}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setTagsFilter([]);
+                clearFilters();
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setTagsFilter(selectedKeys as string[]);
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
       render: (tags: string[]) => (
         <Space size={4} wrap>
           {tags.map((tag, index) => (
-            <Tag key={index} color="blue">{tag}</Tag>
+            <Tag style={{ whiteSpace: 'normal', wordBreak: 'break-word' }} key={index} color="blue">{tag}</Tag>
           ))}
         </Space>
       ),
@@ -443,36 +658,125 @@ const IssueTracker: React.FC = () => {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
-      sorter: true,
-      width: '8%',
-      render: (status: string) => <Tag color="green">{status}</Tag>,
+      width: '11%',
+      render: (status: string) => (
+        <Tag color="green" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>
+          {status}
+        </Tag>
+      ),
     },
     {
       title: '版本',
       dataIndex: 'version',
       key: 'version',
-      sorter: true,
       width: '10%',
+      filteredValue: versionFilter.length > 0 ? versionFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="请选择版本"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 250, marginBottom: 8 }}
+            options={versionOptions}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setVersionFilter([]);
+                clearFilters();
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setVersionFilter(selectedKeys as string[]);
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
     },
     {
       title: '责任人',
       dataIndex: 'assignee',
       key: 'assignee',
-      sorter: true,
       width: '7%',
+      filteredValue: assigneeFilter.length > 0 ? assigneeFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="请选择责任人"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 250, marginBottom: 8 }}
+            options={assigneeOptions}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setAssigneeFilter([]);
+                clearFilters();
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setAssigneeFilter(selectedKeys as string[]);
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
     },
     {
       title: 'PL',
       dataIndex: 'pl',
       key: 'pl',
-      sorter: true,
       width: '6%',
     },
     {
       title: 'XM',
       dataIndex: 'xm',
       key: 'xm',
-      sorter: true,
       width: '6%',
     },
     {
@@ -480,7 +784,7 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'plannedResolutionTime',
       key: 'plannedResolutionTime',
       sorter: true,
-      width: '9%',
+      width: '10%',
     },
     {
       title: '关键问题标记',
@@ -488,14 +792,15 @@ const IssueTracker: React.FC = () => {
       key: 'isCriticalIssue',
       width: '8%',
       render: (isCritical: boolean) => (
-        isCritical ? <Tag color="#FA7F6F">关键问题</Tag> : <Tag color="#82B0D2">一般问题</Tag>
+        isCritical ? <Tag color="#FA7F6F" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>
+          关键问题
+        </Tag> : <Tag style={{ whiteSpace: 'normal', wordBreak: 'break-word' }} color="#82B0D2">一般问题</Tag>
       ),
     },
     {
       title: '自提单影响和原因',
       dataIndex: 'impactScope',
       key: 'impactScope',
-      sorter: true,
       ellipsis: true,
       width: '13%',
     },
@@ -569,6 +874,51 @@ const IssueTracker: React.FC = () => {
         request={async (params) => {
           const { current, pageSize } = params;
 
+          // 应用筛选逻辑
+          let filteredData = [...mockIssues];
+
+          // 问题单号筛选
+          if (issueNumberFilter.length > 0) {
+            filteredData = filteredData.filter(issue =>
+              issueNumberFilter.includes(issue.issueNumber)
+            );
+          }
+
+          // 领域筛选
+          if (domainFilter.length > 0) {
+            filteredData = filteredData.filter(issue =>
+              domainFilter.includes(issue.domain)
+            );
+          }
+
+          // 标签属性筛选（支持多选）
+          if (tagsFilter.length > 0) {
+            filteredData = filteredData.filter(issue =>
+              issue.tags.some(tag => tagsFilter.includes(tag))
+            );
+          }
+
+          // 严重程度筛选
+          if (severityFilter.length > 0) {
+            filteredData = filteredData.filter(issue =>
+              severityFilter.includes(issue.severity)
+            );
+          }
+
+          // 版本筛选
+          if (versionFilter.length > 0) {
+            filteredData = filteredData.filter(issue =>
+              versionFilter.includes(issue.version)
+            );
+          }
+
+          // 责任人筛选
+          if (assigneeFilter.length > 0) {
+            filteredData = filteredData.filter(issue =>
+              assigneeFilter.includes(issue.assignee)
+            );
+          }
+
           // 如果选择了版本和时间范围,则从DTS API获取数据
           if (selectedVersion && dateRange) {
             try {
@@ -590,19 +940,19 @@ const IssueTracker: React.FC = () => {
               console.error('获取DTS数据失败:', error);
               const errorMessage = error instanceof Error ? error.message : '获取数据失败,使用Mock数据';
               message.error(errorMessage);
-              // 失败时使用mock数据
+              // 失败时使用筛选后的mock数据
               return {
-                data: mockIssues,
-                total: mockIssues.length,
+                data: filteredData,
+                total: filteredData.length,
                 success: true,
               };
             }
           }
 
-          // 否则使用mock数据
+          // 否则使用筛选后的mock数据
           return {
-            data: mockIssues,
-            total: mockIssues.length,
+            data: filteredData,
+            total: filteredData.length,
             success: true,
           };
         }}
