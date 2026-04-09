@@ -1,7 +1,8 @@
 #!/bin/bash
 
-# 评审排班排序和筛选功能测试脚本
+# 评审排班排序和筛选功能测试脚本（重构版）
 # 测试内容：默认排序、按日期排序、排序与分页组合、表头筛选功能
+# 更新：移除 isRoutineReview 相关筛选测试
 
 BASE_URL="http://localhost:3000/api"
 TOKEN=""
@@ -78,7 +79,7 @@ else
     exit 1
 fi
 
-# 2. 创建测试数据 - 创建多个不同日期和例行评审状态的排班记录
+# 2. 创建测试数据 - 创建多个不同日期的排班记录
 test_case "创建排序测试数据"
 
 # 使用100年后的日期避免冲突
@@ -91,24 +92,24 @@ TEST_DATES=(
     "${BASE_YEAR}-06-25"
 )
 
-# 例行评审状态（与日期交替）
-ROUTINE_FLAGS=(true false true false true)
-
 for i in "${!TEST_DATES[@]}"; do
     CREATE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{
             \"scheduleDate\": \"${TEST_DATES[$i]}\",
-            \"isRoutineReview\": ${ROUTINE_FLAGS[$i]},
             \"branchIds\": [\"1\"],
-            \"participantIds\": [\"productpm@example.com\"]
+            \"projectManager\": [\"productpm@example.com\"],
+            \"platformPm\": [\"testuser@example.com\"],
+            \"se\": [\"xmuser@example.com\"],
+            \"securitySe\": [\"developer@example.com\"],
+            \"tes\": [\"pluser@example.com\"]
         }")
     
     SCHEDULE_ID=$(echo $CREATE_RESPONSE | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
     if [ -n "$SCHEDULE_ID" ]; then
         TEST_SCHEDULE_IDS+=("$SCHEDULE_ID")
-        echo "创建排班: ID=$SCHEDULE_ID, 日期=${TEST_DATES[$i]}, 例行=${ROUTINE_FLAGS[$i]}"
+        echo "创建排班: ID=$SCHEDULE_ID, 日期=${TEST_DATES[$i]}"
     fi
 done
 
@@ -353,152 +354,11 @@ else
     echo "响应: $INVALID_ORDER_RESPONSE"
 fi
 
-# 测试isRoutineReview作为sortBy应该返回400（因为不再支持该字段排序）
-ISROUTINE_SORT_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${BASE_URL}/review-schedules?sortBy=isRoutineReview&sortOrder=asc&page=1&pageSize=10" \
-    -H "Authorization: Bearer $TOKEN")
-
-HTTP_CODE3=$(echo "$ISROUTINE_SORT_RESPONSE" | grep -o "HTTP_CODE:[0-9]*" | cut -d':' -f2)
-
-if [ "$HTTP_CODE3" = "400" ]; then
-    log_success "isRoutineReview作为sortBy返回 400（该字段不再支持排序）"
-else
-    log_error "isRoutineReview作为sortBy应该返回 400，实际返回 $HTTP_CODE3"
-    echo "响应: $ISROUTINE_SORT_RESPONSE"
-fi
-
 # ============================================
 # 表头筛选功能测试（筛选由后端实现）
 # ============================================
 
-# 9. 按是否例行评审单值筛选测试（true）- 向后兼容
-test_case "按是否例行评审单值筛选测试 (isRoutineReview=true)"
-
-FILTER_ROUTINE_TRUE_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?isRoutineReview=true&page=1&pageSize=10" \
-    -H "Authorization: Bearer $TOKEN")
-
-FILTER_CHECK_TRUE=$(echo "$FILTER_ROUTINE_TRUE_RESPONSE" | python3 -c "
-import sys, json
-try:
-    result = json.load(sys.stdin)
-    data = result.get('data', [])
-    total = result.get('total', 0)
-    
-    if len(data) == 0:
-        print('SKIP:无数据')
-        sys.exit(0)
-    
-    # 检查所有返回的数据isRoutineReview都是true
-    all_routine = all(item.get('isRoutineReview') == True for item in data)
-    print(f'VALID:返回{len(data)}条数据，总计{total}条' if all_routine else 'INVALID')
-except Exception as e:
-    print(f'ERROR:{e}')
-    sys.exit(1)
-")
-
-if echo "$FILTER_CHECK_TRUE" | grep -q "VALID"; then
-    log_success "按例行评审单值筛选(true)正确 - $(echo "$FILTER_CHECK_TRUE" | grep -o '返回.*')"
-elif echo "$FILTER_CHECK_TRUE" | grep -q "SKIP"; then
-    log_info "跳过验证（无数据）"
-else
-    log_error "按例行评审单值筛选(true)不正确"
-fi
-
-# 10. 按是否例行评审单值筛选测试（false）- 向后兼容
-test_case "按是否例行评审单值筛选测试 (isRoutineReview=false)"
-
-FILTER_ROUTINE_FALSE_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?isRoutineReview=false&page=1&pageSize=10" \
-    -H "Authorization: Bearer $TOKEN")
-
-FILTER_CHECK_FALSE=$(echo "$FILTER_ROUTINE_FALSE_RESPONSE" | python3 -c "
-import sys, json
-try:
-    result = json.load(sys.stdin)
-    data = result.get('data', [])
-    total = result.get('total', 0)
-    
-    if len(data) == 0:
-        print('SKIP:无数据')
-        sys.exit(0)
-    
-    # 检查所有返回的数据isRoutineReview都是false
-    all_not_routine = all(item.get('isRoutineReview') == False for item in data)
-    print(f'VALID:返回{len(data)}条数据，总计{total}条' if all_not_routine else 'INVALID')
-except Exception as e:
-    print(f'ERROR:{e}')
-    sys.exit(1)
-")
-
-if echo "$FILTER_CHECK_FALSE" | grep -q "VALID"; then
-    log_success "按例行评审单值筛选(false)正确 - $(echo "$FILTER_CHECK_FALSE" | grep -o '返回.*')"
-elif echo "$FILTER_CHECK_FALSE" | grep -q "SKIP"; then
-    log_info "跳过验证（无数据）"
-else
-    log_error "按例行评审单值筛选(false)不正确"
-fi
-
-# 11. 按是否例行评审多值筛选测试（true和false）
-# 修复后的行为：同时选择true和false时，应该返回所有记录（相当于不过滤）
-test_case "按是否例行评审多值筛选测试 (isRoutineReview=true,false)"
-
-FILTER_MULTI_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${BASE_URL}/review-schedules?isRoutineReview=true&isRoutineReview=false&page=1&pageSize=10" \
-    -H "Authorization: Bearer $TOKEN")
-
-# 提取HTTP状态码
-HTTP_CODE=$(echo "$FILTER_MULTI_RESPONSE" | grep -o "HTTP_CODE:[0-9]*" | cut -d':' -f2)
-# 移除HTTP_CODE行，保留响应体
-FILTER_MULTI_BODY=$(echo "$FILTER_MULTI_RESPONSE" | sed '/HTTP_CODE:/d')
-
-# 首先验证HTTP状态码是200
-if [ "$HTTP_CODE" != "200" ]; then
-    log_error "按例行评审多值筛选返回HTTP $HTTP_CODE，期望200"
-    echo "响应: $FILTER_MULTI_BODY"
-else
-    FILTER_MULTI_CHECK=$(echo "$FILTER_MULTI_BODY" | python3 -c "
-import sys, json
-try:
-    result = json.load(sys.stdin)
-    
-    # 验证返回的数据包含data数组
-    if 'data' not in result:
-        print('ERROR:响应中缺少data字段')
-        sys.exit(1)
-    
-    data = result.get('data', [])
-    total = result.get('total', 0)
-    
-    if len(data) == 0:
-        print('SKIP:无数据')
-        sys.exit(0)
-    
-    # 验证返回的数据包含true和false两种值（或至少有一种）
-    has_true = any(item.get('isRoutineReview') == True for item in data)
-    has_false = any(item.get('isRoutineReview') == False for item in data)
-    
-    # 同时选择true和false时，应该返回所有记录（相当于不过滤）
-    # 所以数据中应该同时包含true和false两种值
-    if has_true and has_false:
-        print(f'VALID:返回{len(data)}条数据，同时包含true和false')
-    elif has_true or has_false:
-        print(f'VALID:返回{len(data)}条数据，包含{\"true\" if has_true else \"false\"}')
-    else:
-        print('INVALID:数据中没有有效的isRoutineReview值')
-except Exception as e:
-    print(f'ERROR:{e}')
-    sys.exit(1)
-")
-
-    if echo "$FILTER_MULTI_CHECK" | grep -q "VALID"; then
-        log_success "按例行评审多值筛选正确 - $(echo "$FILTER_MULTI_CHECK" | grep -o '返回.*')"
-    elif echo "$FILTER_MULTI_CHECK" | grep -q "SKIP"; then
-        log_info "跳过验证（无数据）"
-    elif echo "$FILTER_MULTI_CHECK" | grep -q "ERROR"; then
-        log_error "按例行评审多值筛选响应格式错误 - $(echo "$FILTER_MULTI_CHECK" | grep -o 'ERROR:.*')"
-    else
-        log_error "按例行评审多值筛选不正确"
-    fi
-fi
-
-# 11. 按分支ID筛选测试
+# 9. 按分支ID筛选测试
 test_case "按分支ID筛选测试"
 
 FILTER_BRANCH_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?branchIds=1&page=1&pageSize=10" \
@@ -528,13 +388,13 @@ else
     log_error "按分支ID筛选不正确"
 fi
 
-# 12. 按与会人筛选测试
-test_case "按与会人筛选测试"
+# 10. 按项目经理筛选测试
+test_case "按项目经理筛选测试"
 
-FILTER_PARTICIPANT_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?participantIds=productpm@example.com&page=1&pageSize=10" \
+FILTER_PM_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?projectManager=productpm@example.com&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
-FILTER_CHECK_PARTICIPANT=$(echo "$FILTER_PARTICIPANT_RESPONSE" | python3 -c "
+FILTER_CHECK_PM=$(echo "$FILTER_PM_RESPONSE" | python3 -c "
 import sys, json
 try:
     data = json.load(sys.stdin).get('data', [])
@@ -542,70 +402,29 @@ try:
         print('SKIP:无数据')
         sys.exit(0)
     
-    # 检查所有返回的数据都包含与会人 productpm@example.com
-    all_match = all('productpm@example.com' in [p.get('id') or p.get('email') or str(p) for p in item.get('participants', [])] for item in data)
+    # 检查所有返回的数据都包含项目经理 productpm@example.com
+    all_match = all(any(p.get('id') == 'productpm@example.com' for p in item.get('projectManager', [])) for item in data)
     print('VALID' if all_match else 'INVALID')
 except Exception as e:
     print(f'ERROR:{e}')
     sys.exit(1)
 ")
 
-if echo "$FILTER_CHECK_PARTICIPANT" | grep -q "VALID"; then
-    log_success "按与会人筛选正确"
-elif echo "$FILTER_CHECK_PARTICIPANT" | grep -q "SKIP"; then
+if echo "$FILTER_CHECK_PM" | grep -q "VALID"; then
+    log_success "按项目经理筛选正确"
+elif echo "$FILTER_CHECK_PM" | grep -q "SKIP"; then
     log_info "跳过验证（无数据）"
 else
-    log_error "按与会人筛选不正确"
+    log_error "按项目经理筛选不正确"
 fi
 
-# 13. 组合筛选测试（日期范围 + 是否例行评审）
-test_case "组合筛选测试（日期范围 + 是否例行评审）"
+# 11. 组合筛选测试（日期范围 + 分支）
+test_case "组合筛选测试（日期范围 + 分支）"
 
-COMBO_FILTER_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=${BASE_YEAR}-06-01&endDate=${BASE_YEAR}-06-30&isRoutineReview=true&page=1&pageSize=10" \
+COMBO_FILTER_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=${BASE_YEAR}-06-01&endDate=${BASE_YEAR}-06-30&branchIds=1&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 COMBO_CHECK=$(echo "$COMBO_FILTER_RESPONSE" | python3 -c "
-import sys, json
-try:
-    data = json.load(sys.stdin).get('data', [])
-    if len(data) == 0:
-        print('SKIP:无数据')
-        sys.exit(0)
-    
-    # 检查所有返回的数据都满足条件
-    all_match = True
-    for item in data:
-        # 检查isRoutineReview为true
-        if item.get('isRoutineReview') != True:
-            all_match = False
-            break
-        # 检查日期在范围内
-        date = item.get('scheduleDate', '')
-        if not ('${BASE_YEAR}-06-01' <= date <= '${BASE_YEAR}-06-30'):
-            all_match = False
-            break
-    
-    print('VALID' if all_match else 'INVALID')
-except Exception as e:
-    print(f'ERROR:{e}')
-    sys.exit(1)
-")
-
-if echo "$COMBO_CHECK" | grep -q "VALID"; then
-    log_success "组合筛选（日期范围 + 是否例行评审）正确"
-elif echo "$COMBO_CHECK" | grep -q "SKIP"; then
-    log_info "跳过验证（无数据）"
-else
-    log_error "组合筛选（日期范围 + 是否例行评审）不正确"
-fi
-
-# 14. 组合筛选测试（分支 + 与会人）
-test_case "组合筛选测试（分支 + 与会人）"
-
-COMBO_FILTER2_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?branchIds=1&participantIds=productpm@example.com&page=1&pageSize=10" \
-    -H "Authorization: Bearer $TOKEN")
-
-COMBO2_CHECK=$(echo "$COMBO_FILTER2_RESPONSE" | python3 -c "
 import sys, json
 try:
     data = json.load(sys.stdin).get('data', [])
@@ -621,9 +440,9 @@ try:
         if '1' not in branch_ids:
             all_match = False
             break
-        # 检查与会人包含productpm@example.com
-        participant_ids = [p.get('id') or p.get('email') or str(p) for p in item.get('participants', [])]
-        if 'productpm@example.com' not in participant_ids:
+        # 检查日期在范围内
+        date = item.get('scheduleDate', '')
+        if not ('${BASE_YEAR}-06-01' <= date <= '${BASE_YEAR}-06-30'):
             all_match = False
             break
     
@@ -633,18 +452,18 @@ except Exception as e:
     sys.exit(1)
 ")
 
-if echo "$COMBO2_CHECK" | grep -q "VALID"; then
-    log_success "组合筛选（分支 + 与会人）正确"
-elif echo "$COMBO2_CHECK" | grep -q "SKIP"; then
+if echo "$COMBO_CHECK" | grep -q "VALID"; then
+    log_success "组合筛选（日期范围 + 分支）正确"
+elif echo "$COMBO_CHECK" | grep -q "SKIP"; then
     log_info "跳过验证（无数据）"
 else
-    log_error "组合筛选（分支 + 与会人）不正确"
+    log_error "组合筛选（日期范围 + 分支）不正确"
 fi
 
-# 15. 筛选与排序组合测试
-test_case "筛选与排序组合测试（按是否例行评审筛选 + 按日期排序）"
+# 12. 筛选与排序组合测试
+test_case "筛选与排序组合测试（按分支筛选 + 按日期排序）"
 
-FILTER_SORT_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?isRoutineReview=true&sortBy=scheduleDate&sortOrder=asc&page=1&pageSize=10" \
+FILTER_SORT_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?branchIds=1&sortBy=scheduleDate&sortOrder=asc&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 FILTER_SORT_CHECK=$(echo "$FILTER_SORT_RESPONSE" | python3 -c "
@@ -659,9 +478,9 @@ try:
         print('SKIP:数据不足验证排序')
         sys.exit(0)
     
-    # 检查所有数据都是例行评审
-    all_routine = all(item.get('isRoutineReview') == True for item in data)
-    if not all_routine:
+    # 检查所有数据都包含分支1
+    all_match = all('1' in [str(bid) for bid in item.get('branches', [])] for item in data)
+    if not all_match:
         print('INVALID:筛选条件未满足')
         sys.exit(0)
     
@@ -681,6 +500,34 @@ elif echo "$FILTER_SORT_CHECK" | grep -q "SKIP"; then
     log_info "跳过验证（无数据或数据不足）"
 else
     log_error "筛选与排序组合测试不正确: $(echo "$FILTER_SORT_CHECK" | grep -o 'INVALID.*')"
+fi
+
+# 13. 验证响应中不包含 isRoutineReview 字段
+test_case "验证响应不包含 isRoutineReview 字段"
+
+NO_FIELD_CHECK=$(echo "$DEFAULT_RESPONSE" | python3 -c "
+import sys, json
+try:
+    result = json.load(sys.stdin)
+    data = result.get('data', [])
+    if len(data) == 0:
+        print('SKIP:无数据')
+        sys.exit(0)
+    
+    # 检查所有返回的数据都不包含 isRoutineReview
+    has_field = any('isRoutineReview' in item for item in data)
+    print('INVALID:包含isRoutineReview字段' if has_field else 'VALID:不包含isRoutineReview字段')
+except Exception as e:
+    print(f'ERROR:{e}')
+    sys.exit(1)
+")
+
+if echo "$NO_FIELD_CHECK" | grep -q "VALID"; then
+    log_success "响应中不包含 isRoutineReview 字段"
+elif echo "$NO_FIELD_CHECK" | grep -q "SKIP"; then
+    log_info "跳过验证（无数据）"
+else
+    log_error "响应中不应包含 isRoutineReview 字段"
 fi
 
 # 输出测试结果

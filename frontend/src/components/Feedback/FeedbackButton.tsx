@@ -12,6 +12,8 @@ export const FeedbackButton: React.FC = () => {
   const [pendingCount, setPendingCount] = useState(0);
   const [darkMode, setDarkMode] = useState(true);
   const buttonRef = useRef<HTMLDivElement>(null);
+  // 【2026-04-09】使用ref防止重复请求
+  const hasFetched = useRef(false);
 
   useEffect(() => {
     // 检测当前主题
@@ -23,7 +25,12 @@ export const FeedbackButton: React.FC = () => {
     };
 
     checkDarkMode();
-    fetchPendingCount();
+    
+    // 【2026-04-09】防止React StrictMode导致的重复请求
+    if (!hasFetched.current) {
+      hasFetched.current = true;
+      fetchPendingCount();
+    }
 
     // 每30秒刷新一次待处理数量
     const interval = setInterval(fetchPendingCount, 30000);

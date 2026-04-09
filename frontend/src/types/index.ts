@@ -369,7 +369,6 @@ export interface ReviewScheduleUser {
 export interface ReviewSchedule {
   id: string
   scheduleDate: string
-  isRoutineReview: boolean
   branchIds: string[]
   branches: Branch[]
   projectManager: ReviewScheduleUser[]
@@ -383,18 +382,16 @@ export interface ReviewSchedule {
 
 export interface CreateReviewScheduleDto {
   scheduleDate: string
-  isRoutineReview?: boolean
-  branchIds?: string[]
-  projectManager?: string[]
-  platformPm?: string[]
-  se?: string[]
-  securitySe?: string[]
-  tes?: string[]
+  branchIds: string[]
+  projectManager: string[]
+  platformPm: string[]
+  se: string[]
+  securitySe: string[]
+  tes: string[]
 }
 
 export interface UpdateReviewScheduleDto {
   scheduleDate?: string
-  isRoutineReview?: boolean
   branchIds?: string[]
   projectManager?: string[]
   platformPm?: string[]
@@ -406,7 +403,6 @@ export interface UpdateReviewScheduleDto {
 export interface ReviewScheduleQueryParams {
   startDate?: string
   endDate?: string
-  isRoutineReview?: boolean[]
   branchId?: string[]
   projectManager?: string[]
   platformPm?: string[]

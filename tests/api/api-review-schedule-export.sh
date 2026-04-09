@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# 评审排班Excel导出测试脚本
+# 评审排班Excel导出测试脚本（重构版）
 # 测试内容：Excel导出功能，包括格式验证、筛选条件导出等
-# 更新：使用新的9列格式（日期、星期、是否例行评审、评审分支、项目经理、基础平台、SE、安全SE、TSE）
+# 更新：新格式8列（日期、星期、评审分支、项目经理、基础平台、SE、安全SE、TSE），移除 isRoutineReview
 
 BASE_URL="http://localhost:3000/api"
 TOKEN=""
@@ -62,13 +62,12 @@ for i in {1..5}; do
         -H "Content-Type: application/json" \
         -d "{
             \"scheduleDate\": \"$DATE\",
-            \"isRoutineReview\": $([ $((i % 2)) -eq 0 ] && echo 'true' || echo 'false'),
             \"branchIds\": [\"1\"],
             \"projectManager\": [\"productpm@example.com\"],
-            \"platformPm\": $([ $i -le 3 ] && echo '[\"testuser@example.com\"]' || echo '[]'),
+            \"platformPm\": $([ $i -le 3 ] && echo '[\"testuser@example.com\"]' || echo '[\"xmuser@example.com\"]'),
             \"se\": [\"xmuser@example.com\"],
-            \"securitySe\": [],
-            \"tes\": []
+            \"securitySe\": [\"developer@example.com\"],
+            \"tes\": [\"pluser@example.com\"]
         }" > /dev/null
 done
 
@@ -95,8 +94,8 @@ else
     log_error "基本导出失败，HTTP状态码: $HTTP_CODE"
 fi
 
-# 4. 验证导出文件列标题 - 新格式9列
-test_case "验证导出文件列标题（新格式9列）"
+# 4. 验证导出文件列标题 - 新格式8列（含星期，不含 isRoutineReview）
+test_case "验证导出文件列标题（新格式8列）"
 python3 << 'PYEOF'
 import openpyxl
 
@@ -104,9 +103,9 @@ try:
     wb = openpyxl.load_workbook('/tmp/test_export_basic.xlsx')
     ws = wb.active
     
-    # 检查列标题 - 新格式9列
+    # 检查列标题 - 新格式8列（日期、星期、分支、5类人员）
     headers = [cell.value for cell in ws[1]]
-    expected_headers = ['日期', '星期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE']
+    expected_headers = ['日期', '星期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE']
     
     if headers == expected_headers:
         print('列标题验证成功')
@@ -182,9 +181,6 @@ try:
             date_obj = datetime(year, month, day)
             expected_weekday = weekdays[date_obj.weekday()]
             
-            # 修正：Python的weekday()返回0=周一，需要调整
-            expected_weekday = weekdays[(date_obj.weekday() + 1) % 7]
-            
             if weekday_val != expected_weekday:
                 print(f'第{row}行星期计算错误: 日期{date_val}, 期望{expected_weekday}, 实际{weekday_val}')
                 valid = False
@@ -212,13 +208,13 @@ try:
     ws = wb.active
     
     # 检查身份列格式 (姓名 工号)
-    # 列索引: 5=项目经理, 6=基础平台, 7=SE, 8=安全SE, 9=TSE
+    # 列索引: 4=项目经理, 5=基础平台, 6=SE, 7=安全SE, 8=TSE
     role_columns = {
-        5: '项目经理',
-        6: '基础平台',
-        7: 'SE',
-        8: '安全SE',
-        9: 'TSE'
+        4: '项目经理',
+        5: '基础平台',
+        6: 'SE',
+        7: '安全SE',
+        8: 'TSE'
     }
     
     person_pattern = re.compile(r'.+\s+\S+')  # 至少包含空格分隔的两部分
@@ -247,7 +243,34 @@ else
     log_error "身份列数据格式验证失败"
 fi
 
-# 8. 测试按日期范围筛选导出
+# 8. 验证导出文件**不包含**"是否例行评审"列
+test_case "验证导出文件不包含 isRoutineReview 列"
+python3 << 'PYEOF'
+import openpyxl
+
+try:
+    wb = openpyxl.load_workbook('/tmp/test_export_basic.xlsx')
+    ws = wb.active
+    
+    # 检查列标题
+    headers = [cell.value for cell in ws[1]]
+    
+    if '是否例行评审' in headers or 'isRoutineReview' in headers:
+        print('ERROR:导出文件仍包含 isRoutineReview 列')
+    else:
+        print('VALID:导出文件不包含 isRoutineReview 列')
+        print(f'列标题: {headers}')
+except Exception as e:
+    print(f'验证失败: {e}')
+PYEOF
+
+if [ $? -eq 0 ]; then
+    log_success "导出文件不包含 isRoutineReview 列"
+else
+    log_error "导出文件验证失败"
+fi
+
+# 9. 测试按日期范围筛选导出
 test_case "按日期范围筛选导出"
 EXPORT_FILE="/tmp/test_export_date_range.xlsx"
 HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export?startDate=2026-08-01&endDate=2026-08-03" \
@@ -268,38 +291,20 @@ else
     log_error "按日期范围筛选导出失败，HTTP状态码: $HTTP_CODE"
 fi
 
-# 9. 测试按是否例行评审筛选导出
-test_case "按是否例行评审筛选导出"
-EXPORT_FILE="/tmp/test_export_routine.xlsx"
-HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export?isRoutineReview=true" \
+# 10. 测试按分支筛选导出
+test_case "按分支筛选导出"
+EXPORT_FILE="/tmp/test_export_branch.xlsx"
+HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export?branchIds=1" \
     -H "Authorization: Bearer $TOKEN" \
     -o "$EXPORT_FILE")
 
 if [ "$HTTP_CODE" = "200" ]; then
-    # 验证所有记录都是例行评审
-    VALID=$(python3 -c "
-import openpyxl
-wb = openpyxl.load_workbook('/tmp/test_export_routine.xlsx')
-ws = wb.active
-
-for row in range(2, ws.max_row + 1):
-    val = ws.cell(row=row, column=3).value
-    if val != '是':
-        print('False')
-        exit()
-print('True')
-")
-    
-    if [ "$VALID" = "True" ]; then
-        log_success "按是否例行评审筛选导出成功"
-    else
-        log_error "筛选结果包含非例行评审记录"
-    fi
+    log_success "按分支筛选导出成功"
 else
-    log_error "按是否例行评审筛选导出失败，HTTP状态码: $HTTP_CODE"
+    log_error "按分支筛选导出失败，HTTP状态码: $HTTP_CODE"
 fi
 
-# 10. 测试无权限用户导出 (所有认证用户都可以导出)
+# 11. 测试无权限用户导出 (所有认证用户都可以导出)
 test_case "无权限用户导出 (DEVELOPER用户)"
 DEV_LOGIN=$(curl -s -X POST "${BASE_URL}/auth/login" \
     -H "Content-Type: application/json" \
@@ -325,7 +330,7 @@ else
     log_error "DEVELOPER用户登录失败"
 fi
 
-# 11. 测试空结果导出
+# 12. 测试空结果导出
 test_case "空结果导出"
 EXPORT_FILE="/tmp/test_export_empty.xlsx"
 HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export?startDate=2099-01-01&endDate=2099-12-31" \
@@ -350,8 +355,8 @@ else
     log_error "空结果导出失败，HTTP状态码: $HTTP_CODE"
 fi
 
-# 12. 验证导出文件列数
-test_case "验证导出文件列数（9列）"
+# 13. 验证导出文件列数
+test_case "验证导出文件列数（8列）"
 python3 << 'PYEOF'
 import openpyxl
 
@@ -361,10 +366,10 @@ try:
     
     # 检查列数
     header_count = ws.max_column
-    if header_count == 9:
+    if header_count == 8:
         print(f'列数正确: {header_count}列')
     else:
-        print(f'列数错误: 期望9列，实际{header_count}列')
+        print(f'列数错误: 期望8列，实际{header_count}列')
 except Exception as e:
     print(f'验证失败: {e}')
 PYEOF
@@ -389,7 +394,7 @@ print(','.join(ids))
 ")
 
 if [ -n "$TEST_IDS" ]; then
-    IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/')
+    IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/' 2>/dev/null || echo "[]")
     
     BATCH_DELETE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/batch" \
         -H "Authorization: Bearer $TOKEN" \

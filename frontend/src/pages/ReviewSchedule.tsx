@@ -1,10 +1,9 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import {
   Table,
   Button,
   Modal,
   Form,
-  Input,
   Select,
   message,
   Space,
@@ -19,6 +18,7 @@ import {
   Alert,
   Divider,
 } from 'antd'
+
 import {
   PlusOutlined,
   EditOutlined,
@@ -26,35 +26,33 @@ import {
   CalendarOutlined,
   UploadOutlined,
   DownloadOutlined,
-  ReloadOutlined,
-  InfoCircleOutlined,
-  CheckCircleOutlined,
-  CloseCircleOutlined,
   FileExcelOutlined,
+  FilterOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { reviewScheduleService } from '../services/reviewSchedule.service'
 import { branchesService } from '../services/branches.service'
-import { usersService } from '../services/users.service'
 import { useAuth } from '../contexts/AuthContext'
 import type {
   ReviewSchedule,
   Branch,
-  User,
   CreateReviewScheduleDto,
   UpdateReviewScheduleDto,
   ImportResult,
   ReviewScheduleUser,
 } from '../types'
 import './ReviewSchedule.css'
+import SearchUserMultiSelect from '../components/SearchUserMultiSelect'
+// 【2026-04-09】引入用户筛选下拉框组件，用于表头人员筛选，保持与commercial-reviews页面一致
+import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
 
 const { RangePicker } = DatePicker
 
 function ReviewSchedulePage() {
   const { user } = useAuth()
   const [schedules, setSchedules] = useState<ReviewSchedule[]>([])
+  // 【2026-04-09】保留branches用于分支筛选下拉框
   const [branches, setBranches] = useState<Branch[]>([])
-  const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
   const [importModalVisible, setImportModalVisible] = useState(false)
@@ -65,9 +63,11 @@ function ReviewSchedulePage() {
   const darkModeRef = useRef(false)
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
+  // 【2026-04-09】使用ref防止重复请求，参考MainBranchReviews实现
+  const isFetchingRef = useRef(false)
+  const dataFetchedRef = useRef(false)
 
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null)
-  const [filterIsRoutine, setFilterIsRoutine] = useState<boolean[]>([])
   const [filterBranchIds, setFilterBranchIds] = useState<string[]>([])
   const [filterProjectManager, setFilterProjectManager] = useState<string[]>([])
   const [filterPlatformPm, setFilterPlatformPm] = useState<string[]>([])
@@ -75,32 +75,92 @@ function ReviewSchedulePage() {
   const [filterSecuritySe, setFilterSecuritySe] = useState<string[]>([])
   const [filterTes, setFilterTes] = useState<string[]>([])
 
-  const [pagination, setPagination] = useState({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-  })
+  // 【2026-04-09】将pagination扁平化，避免对象引用变化导致重复请求
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [totalCount, setTotalCount] = useState(0)
 
-  const [sorter, setSorter] = useState<{
-    field: string;
-    order: 'ascend' | 'descend' | null;
-  }>({
-    field: 'scheduleDate',
-    order: 'descend',
-  })
+  // 【2026-04-09】将sorter扁平化为独立的state，避免对象引用变化导致重复请求
+  const [sortField, setSortField] = useState<string>('scheduleDate')
+  const [sortOrder, setSortOrder] = useState<'ascend' | 'descend' | null>('descend')
 
   const hasWritePermission = useMemo(() => {
     return user?.role === 'PRODUCT_PM' || user?.role === 'ADMINISTRATOR'
   }, [user?.role])
 
+  // 【2026-04-09】fetchSchedules不使用useCallback，直接依赖状态
+  // 参考MainBranchReviews实现，使用isFetchingRef防止并发请求
+  const fetchSchedules = async () => {
+    if (isFetchingRef.current) return
+    isFetchingRef.current = true
+    try {
+      setLoading(true)
+      const params: any = {
+        page: currentPage,
+        pageSize: pageSize,
+      }
+
+      if (sortOrder) {
+        params.sortBy = sortField || 'scheduleDate'
+        params.sortOrder = sortOrder === 'ascend' ? 'asc' : 'desc'
+      }
+
+      if (dateRange && dateRange[0] && dateRange[1]) {
+        params.startDate = dateRange[0].format('YYYY-MM-DD')
+        params.endDate = dateRange[1].format('YYYY-MM-DD')
+      }
+      if (filterBranchIds.length > 0) {
+        params.branchId = filterBranchIds
+      }
+      if (filterProjectManager.length > 0) {
+        params.projectManager = filterProjectManager
+      }
+      if (filterPlatformPm.length > 0) {
+        params.platformPm = filterPlatformPm
+      }
+      if (filterSe.length > 0) {
+        params.se = filterSe
+      }
+      if (filterSecuritySe.length > 0) {
+        params.securitySe = filterSecuritySe
+      }
+      if (filterTes.length > 0) {
+        params.tes = filterTes
+      }
+
+      const response = await reviewScheduleService.getAll(params)
+      setSchedules(response.data)
+      setTotalCount(response.total)
+    } catch (error) {
+      message.error('获取排班列表失败')
+    } finally {
+      setLoading(false)
+      isFetchingRef.current = false
+    }
+  }
+
+  // 【2026-04-09】fetchBranches不使用useCallback
+  const fetchBranches = async () => {
+    try {
+      const result = await branchesService.getAll()
+      setBranches(result.data)
+    } catch (error) {
+      console.error('获取分支列表失败:', error)
+    }
+  }
+
+  // 【2026-04-09】初始加载数据，使用dataFetchedRef防止重复
   useEffect(() => {
+    if (dataFetchedRef.current) return
+    dataFetchedRef.current = true
     fetchBranches()
-    fetchUsers()
   }, [])
 
+  // 【2026-04-09】监听分页、排序、筛选变化时获取数据
   useEffect(() => {
+    if (!dataFetchedRef.current) return
     fetchSchedules()
-  }, [pagination.current, pagination.pageSize, sorter.field, sorter.order, dateRange, filterIsRoutine, filterBranchIds, filterProjectManager, filterPlatformPm, filterSe, filterSecuritySe, filterTes])
+  }, [currentPage, pageSize, sortField, sortOrder, dateRange, filterBranchIds, filterProjectManager, filterPlatformPm, filterSe, filterSecuritySe, filterTes])
 
   useEffect(() => {
     const savedMode = localStorage.getItem('loginDarkMode')
@@ -128,89 +188,9 @@ function ReviewSchedulePage() {
     }
   }, [])
 
-  const fetchSchedules = async () => {
-    try {
-      setLoading(true)
-      const params: any = {
-        page: pagination.current,
-        pageSize: pagination.pageSize,
-      }
 
-      if (sorter.order) {
-        params.sortBy = sorter.field || 'scheduleDate'
-        params.sortOrder = sorter.order === 'ascend' ? 'asc' : 'desc'
-      }
 
-      if (dateRange && dateRange[0] && dateRange[1]) {
-        params.startDate = dateRange[0].format('YYYY-MM-DD')
-        params.endDate = dateRange[1].format('YYYY-MM-DD')
-      }
-      if (filterIsRoutine.length > 0) {
-        params.isRoutineReview = filterIsRoutine
-      }
-      if (filterBranchIds.length > 0) {
-        params.branchId = filterBranchIds
-      }
-      if (filterProjectManager.length > 0) {
-        params.projectManager = filterProjectManager
-      }
-      if (filterPlatformPm.length > 0) {
-        params.platformPm = filterPlatformPm
-      }
-      if (filterSe.length > 0) {
-        params.se = filterSe
-      }
-      if (filterSecuritySe.length > 0) {
-        params.securitySe = filterSecuritySe
-      }
-      if (filterTes.length > 0) {
-        params.tes = filterTes
-      }
 
-      const response = await reviewScheduleService.getAll(params)
-      setSchedules(response.data)
-      setPagination(prev => ({ ...prev, total: response.total }))
-    } catch (error) {
-      message.error('获取排班列表失败')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  /**
-   * 获取分支列表
-   * 注意：branchesService.getAll() 返回格式为 { data, total, page, pageSize }
-   */
-  const fetchBranches = async () => {
-    try {
-      const result = await branchesService.getAll()
-      setBranches(result.data)
-    } catch (error) {
-      console.error('获取分支列表失败:', error)
-    }
-  }
-
-  const fetchUsers = async () => {
-    try {
-      const result = await usersService.getAll({ pageSize: 1000 })
-      setUsers(result.data)
-    } catch (error) {
-      console.error('获取用户列表失败:', error)
-    }
-  }
-
-  const stats = useMemo(() => {
-    const total = pagination.total
-    const routineCount = schedules.filter(s => s.isRoutineReview).length
-    const nonRoutineCount = schedules.filter(s => !s.isRoutineReview).length
-    const currentMonth = dayjs()
-    const thisMonthCount = schedules.filter(s =>
-      dayjs(s.scheduleDate).month() === currentMonth.month() &&
-      dayjs(s.scheduleDate).year() === currentMonth.year()
-    ).length
-
-    return { total, routineCount, nonRoutineCount, thisMonthCount }
-  }, [schedules, pagination.total])
 
   const getWeekday = (date: string) => {
     const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
@@ -282,7 +262,6 @@ function ReviewSchedulePage() {
     setEditingSchedule(schedule)
     form.setFieldsValue({
       scheduleDate: dayjs(schedule.scheduleDate),
-      isRoutineReview: schedule.isRoutineReview,
       branchIds: schedule.branchIds,
       projectManager: schedule.projectManager.map(u => u.email),
       platformPm: schedule.platformPm.map(u => u.email),
@@ -322,7 +301,6 @@ function ReviewSchedulePage() {
     try {
       const data: CreateReviewScheduleDto | UpdateReviewScheduleDto = {
         scheduleDate: values.scheduleDate.format('YYYY-MM-DD'),
-        isRoutineReview: values.isRoutineReview || false,
         branchIds: values.branchIds || [],
         projectManager: values.projectManager || [],
         platformPm: values.platformPm || [],
@@ -369,9 +347,6 @@ function ReviewSchedulePage() {
         params.startDate = dateRange[0].format('YYYY-MM-DD')
         params.endDate = dateRange[1].format('YYYY-MM-DD')
       }
-      if (filterIsRoutine.length > 0) {
-        params.isRoutineReview = filterIsRoutine
-      }
       if (filterBranchIds.length > 0) {
         params.branchId = filterBranchIds
       }
@@ -406,15 +381,17 @@ function ReviewSchedulePage() {
 
   const handleReset = () => {
     setDateRange(null)
-    setFilterIsRoutine([])
     setFilterBranchIds([])
     setFilterProjectManager([])
     setFilterPlatformPm([])
     setFilterSe([])
     setFilterSecuritySe([])
     setFilterTes([])
-    setSorter({ field: 'scheduleDate', order: 'descend' })
-    setPagination(prev => ({ ...prev, current: 1 }))
+    // 【2026-04-09】重置排序
+    setSortField('scheduleDate')
+    setSortOrder('descend')
+    // 【2026-04-09】重置分页
+    setCurrentPage(1)
   }
 
   const handleTableChange = (
@@ -425,34 +402,22 @@ function ReviewSchedulePage() {
     const { field, order } = tableSorter || {};
     
     const newField = field || 'scheduleDate';
-    const sortChanged = newField !== sorter.field || order !== sorter.order;
+    const sortChanged = newField !== sortField || order !== sortOrder
     
-    setSorter({
-      field: newField,
-      order: order,
-    });
+    // 【2026-04-09】更新排序状态
+    setSortField(newField)
+    setSortOrder(order)
     
     let filterChanged = false;
     
     if (filters.scheduleDate && filters.scheduleDate.length === 2) {
-      const newDateRange = filters.scheduleDate as [dayjs.Dayjs, dayjs.Dayjs];
+      const newDateRange: [dayjs.Dayjs, dayjs.Dayjs] = [dayjs(filters.scheduleDate[0]), dayjs(filters.scheduleDate[1])];
       if (JSON.stringify(newDateRange) !== JSON.stringify(dateRange)) {
         setDateRange(newDateRange);
         filterChanged = true;
       }
     } else if (dateRange !== null) {
       setDateRange(null);
-      filterChanged = true;
-    }
-    
-    if (filters.isRoutineReview && filters.isRoutineReview.length > 0) {
-      const newValues = filters.isRoutineReview as boolean[];
-      if (JSON.stringify(newValues) !== JSON.stringify(filterIsRoutine)) {
-        setFilterIsRoutine(newValues);
-        filterChanged = true;
-      }
-    } else if (filterIsRoutine.length > 0) {
-      setFilterIsRoutine([]);
       filterChanged = true;
     }
     
@@ -523,9 +488,16 @@ function ReviewSchedulePage() {
     }
     
     if (sortChanged || filterChanged) {
-      setPagination(prev => ({ ...prev, current: 1 }));
+      // 【2026-04-09】重置分页
+    setCurrentPage(1);
     }
   }
+
+  // 分支选项
+  const branchFilterOptions = useMemo(
+    () => branches.map(b => ({ label: b.name, value: b.id })),
+    [branches]
+  )
 
   const columns: any[] = [
     {
@@ -535,41 +507,53 @@ function ReviewSchedulePage() {
       width: 160,
       fixed: 'left' as const,
       sorter: true,
-      sortOrder: sorter.field === 'scheduleDate' ? sorter.order : null,
-      filteredValue: dateRange || null,
+      sortOrder: sortField === 'scheduleDate' ? sortOrder : null,
+      filteredValue: dateRange ? [dateRange[0]?.toISOString(), dateRange[1]?.toISOString()] : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
           <RangePicker
-            value={selectedKeys || null}
-            onChange={(dates) => setSelectedKeys(dates)}
-            style={{ width: 220, marginBottom: 8, display: 'block' }}
-            placeholder={['开始日期', '结束日期']}
+            value={selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] : dateRange}
+            onChange={(dates) => {
+              if (!dates) {
+                setSelectedKeys([])
+                return
+              }
+              setSelectedKeys([dates[0].toISOString(), dates[1].toISOString()])
+            }}
+            style={{ width: 260, marginBottom: 8 }}
+            placeholder={['开始日期(含)', '结束日期(含)']}
           />
-          <Space>
-            <Button
-              type="primary"
-              onClick={() => confirm()}
-              size="small"
-              style={{ width: 90 }}
-            >
-              筛选
-            </Button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <Button
               onClick={() => {
-                clearFilters?.();
-                confirm();
+                clearFilters?.()
+                confirm()
+                setDateRange(null)
+                // 【2026-04-09】重置分页
+    setCurrentPage(1)
               }}
               size="small"
               style={{ width: 90 }}
             >
               重置
             </Button>
-          </Space>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm()
+                setDateRange(selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] : null)
+                // 【2026-04-09】重置分页
+    setCurrentPage(1)
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
         </div>
       ),
-      filterIcon: (filtered: boolean) => (
-        <CalendarOutlined style={{ color: filtered ? '#2563eb' : undefined }} />
-      ),
+      filterIcon: () => <FilterOutlined style={{ color: dateRange ? '#2563eb' : undefined }} />,
       render: (date: string) => (
         <Space>
           <CalendarOutlined style={{ color: '#2563eb' }} />
@@ -584,66 +568,46 @@ function ReviewSchedulePage() {
       render: (_: any, record: ReviewSchedule) => getWeekday(record.scheduleDate),
     },
     {
-      title: '是否例行评审',
-      dataIndex: 'isRoutineReview',
-      key: 'isRoutineReview',
-      width: 130,
-      filters: [
-        { text: '是', value: true },
-        { text: '否', value: false },
-      ],
-      filteredValue: filterIsRoutine.length > 0 ? filterIsRoutine : null,
-      render: (isRoutine: boolean) => (
-        <Tag color={isRoutine ? 'green' : 'default'} icon={isRoutine ? <CheckCircleOutlined /> : <CloseCircleOutlined />}>
-          {isRoutine ? '是' : '否'}
-        </Tag>
-      ),
-    },
-    {
       title: '评审分支',
       dataIndex: 'branches',
       key: 'branches',
       width: 200,
+      // 【2026-04-09】修复分支筛选下拉框太宽的问题，使用固定宽度200px
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8, minWidth: 200 }}>
+        <div style={{ padding: 8 }}>
           <Select
             mode="multiple"
             placeholder="选择分支"
+            options={branchFilterOptions}
             value={selectedKeys}
             onChange={(values) => setSelectedKeys(values)}
-            style={{ width: '100%', marginBottom: 8 }}
             showSearch
-            optionFilterProp="children"
-
+            optionFilterProp="label"
             allowClear
-          >
-            {branches.map(b => (
-              <Select.Option key={b.id} value={b.id}>{b.name}</Select.Option>
-            ))}
-          </Select>
-          <Space>
-            <Button
-              type="primary"
-              onClick={() => confirm()}
-              size="small"
-              style={{ width: 90 }}
-            >
-              筛选
-            </Button>
+            // 【2026-04-09】限制下拉框宽度，避免超出屏幕
+            style={{ width: 200, marginBottom: 8 }}
+            // 【2026-04-09】限制下拉面板宽度，避免选项过长导致显示异常
+            dropdownStyle={{ maxWidth: 200 }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <Button
               onClick={() => {
-                clearFilters?.();
-                confirm();
+                clearFilters?.()
+                confirm()
               }}
               size="small"
               style={{ width: 90 }}
             >
               重置
             </Button>
-          </Space>
+            <Button type="primary" onClick={() => confirm()} size="small" style={{ width: 90 }}>
+              确定
+            </Button>
+          </div>
         </div>
       ),
       filteredValue: filterBranchIds.length > 0 ? filterBranchIds : null,
+      filterIcon: () => <FilterOutlined style={{ color: filterBranchIds.length > 0 ? '#2563eb' : undefined }} />,
       render: (branches: Branch[]) => renderMultipleTags(branches),
     },
     {
@@ -651,43 +615,22 @@ function ReviewSchedulePage() {
       dataIndex: 'projectManager',
       key: 'projectManager',
       width: 180,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8, minWidth: 200 }}>
-          <Select
-            mode="multiple"
-            placeholder="选择项目经理"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: '100%', marginBottom: 8 }}
-            showSearch
-            optionFilterProp="children"
-
-            allowClear
-          >
-            {users.map(u => (
-              <Select.Option key={u.email} value={u.email}>
-                {u.username} ({u.id})
-              </Select.Option>
-            ))}
-          </Select>
-          <Space>
-            <Button type="primary" onClick={() => confirm()} size="small" style={{ width: 90 }}>
-              筛选
-            </Button>
-            <Button
-              onClick={() => {
-                clearFilters?.();
-                confirm();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-          </Space>
-        </div>
+      // 【2026-04-09】使用UserFilterDropdown组件替代自定义筛选，保持与commercial-reviews页面一致
+      filterDropdown: (props: any) => (
+        <UserFilterDropdown
+          {...props}
+          value={filterProjectManager}
+          onChange={(values) => {
+            setFilterProjectManager(values)
+            // 【2026-04-09】重置分页
+    setCurrentPage(1)
+          }}
+          placeholder="搜索姓名或工号"
+          width={200}
+        />
       ),
       filteredValue: filterProjectManager.length > 0 ? filterProjectManager : null,
+      filterIcon: () => getUserFilterIcon(filterProjectManager.length > 0),
       render: (users: ReviewScheduleUser[]) => renderUserTags(users),
     },
     {
@@ -695,43 +638,22 @@ function ReviewSchedulePage() {
       dataIndex: 'platformPm',
       key: 'platformPm',
       width: 180,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8, minWidth: 200 }}>
-          <Select
-            mode="multiple"
-            placeholder="选择基础平台"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: '100%', marginBottom: 8 }}
-            showSearch
-            optionFilterProp="children"
-
-            allowClear
-          >
-            {users.map(u => (
-              <Select.Option key={u.email} value={u.email}>
-                {u.username} ({u.id})
-              </Select.Option>
-            ))}
-          </Select>
-          <Space>
-            <Button type="primary" onClick={() => confirm()} size="small" style={{ width: 90 }}>
-              筛选
-            </Button>
-            <Button
-              onClick={() => {
-                clearFilters?.();
-                confirm();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-          </Space>
-        </div>
+      // 【2026-04-09】使用UserFilterDropdown组件替代自定义筛选
+      filterDropdown: (props: any) => (
+        <UserFilterDropdown
+          {...props}
+          value={filterPlatformPm}
+          onChange={(values) => {
+            setFilterPlatformPm(values)
+            // 【2026-04-09】重置分页
+    setCurrentPage(1)
+          }}
+          placeholder="搜索姓名或工号"
+          width={200}
+        />
       ),
       filteredValue: filterPlatformPm.length > 0 ? filterPlatformPm : null,
+      filterIcon: () => getUserFilterIcon(filterPlatformPm.length > 0),
       render: (users: ReviewScheduleUser[]) => renderUserTags(users),
     },
     {
@@ -739,43 +661,22 @@ function ReviewSchedulePage() {
       dataIndex: 'se',
       key: 'se',
       width: 180,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8, minWidth: 200 }}>
-          <Select
-            mode="multiple"
-            placeholder="选择SE"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: '100%', marginBottom: 8 }}
-            showSearch
-            optionFilterProp="children"
-
-            allowClear
-          >
-            {users.map(u => (
-              <Select.Option key={u.email} value={u.email}>
-                {u.username} ({u.id})
-              </Select.Option>
-            ))}
-          </Select>
-          <Space>
-            <Button type="primary" onClick={() => confirm()} size="small" style={{ width: 90 }}>
-              筛选
-            </Button>
-            <Button
-              onClick={() => {
-                clearFilters?.();
-                confirm();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-          </Space>
-        </div>
+      // 【2026-04-09】使用UserFilterDropdown组件替代自定义筛选
+      filterDropdown: (props: any) => (
+        <UserFilterDropdown
+          {...props}
+          value={filterSe}
+          onChange={(values) => {
+            setFilterSe(values)
+            // 【2026-04-09】重置分页
+    setCurrentPage(1)
+          }}
+          placeholder="搜索姓名或工号"
+          width={200}
+        />
       ),
       filteredValue: filterSe.length > 0 ? filterSe : null,
+      filterIcon: () => getUserFilterIcon(filterSe.length > 0),
       render: (users: ReviewScheduleUser[]) => renderUserTags(users),
     },
     {
@@ -783,43 +684,22 @@ function ReviewSchedulePage() {
       dataIndex: 'securitySe',
       key: 'securitySe',
       width: 180,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8, minWidth: 200 }}>
-          <Select
-            mode="multiple"
-            placeholder="选择安全SE"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: '100%', marginBottom: 8 }}
-            showSearch
-            optionFilterProp="children"
-
-            allowClear
-          >
-            {users.map(u => (
-              <Select.Option key={u.email} value={u.email}>
-                {u.username} ({u.id})
-              </Select.Option>
-            ))}
-          </Select>
-          <Space>
-            <Button type="primary" onClick={() => confirm()} size="small" style={{ width: 90 }}>
-              筛选
-            </Button>
-            <Button
-              onClick={() => {
-                clearFilters?.();
-                confirm();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-          </Space>
-        </div>
+      // 【2026-04-09】使用UserFilterDropdown组件替代自定义筛选
+      filterDropdown: (props: any) => (
+        <UserFilterDropdown
+          {...props}
+          value={filterSecuritySe}
+          onChange={(values) => {
+            setFilterSecuritySe(values)
+            // 【2026-04-09】重置分页
+    setCurrentPage(1)
+          }}
+          placeholder="搜索姓名或工号"
+          width={200}
+        />
       ),
       filteredValue: filterSecuritySe.length > 0 ? filterSecuritySe : null,
+      filterIcon: () => getUserFilterIcon(filterSecuritySe.length > 0),
       render: (users: ReviewScheduleUser[]) => renderUserTags(users),
     },
     {
@@ -827,49 +707,29 @@ function ReviewSchedulePage() {
       dataIndex: 'tes',
       key: 'tes',
       width: 180,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8, minWidth: 200 }}>
-          <Select
-            mode="multiple"
-            placeholder="选择TSE"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: '100%', marginBottom: 8 }}
-            showSearch
-            optionFilterProp="children"
-
-            allowClear
-          >
-            {users.map(u => (
-              <Select.Option key={u.email} value={u.email}>
-                {u.username} ({u.id})
-              </Select.Option>
-            ))}
-          </Select>
-          <Space>
-            <Button type="primary" onClick={() => confirm()} size="small" style={{ width: 90 }}>
-              筛选
-            </Button>
-            <Button
-              onClick={() => {
-                clearFilters?.();
-                confirm();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-          </Space>
-        </div>
+      // 【2026-04-09】使用UserFilterDropdown组件替代自定义筛选
+      filterDropdown: (props: any) => (
+        <UserFilterDropdown
+          {...props}
+          value={filterTes}
+          onChange={(values) => {
+            setFilterTes(values)
+            // 【2026-04-09】重置分页
+    setCurrentPage(1)
+          }}
+          placeholder="搜索姓名或工号"
+          width={200}
+        />
       ),
       filteredValue: filterTes.length > 0 ? filterTes : null,
+      filterIcon: () => getUserFilterIcon(filterTes.length > 0),
       render: (users: ReviewScheduleUser[]) => renderUserTags(users),
     },
     {
       title: '操作',
       key: 'action',
       width: 150,
+      // 【2026-04-09】恢复fixed: 'right'，通过tableKey强制重新渲染解决错位
       fixed: 'right' as const,
       render: (_: any, record: ReviewSchedule) => {
         if (!hasWritePermission) return null
@@ -950,62 +810,7 @@ function ReviewSchedulePage() {
         </div>
       </div>
 
-      <Row gutter={16} style={{ marginBottom: 24 }}>
-        <Col span={6}>
-          <Card className="stats-card">
-            <div className="stats-content">
-              <div className="stats-icon total">
-                <CalendarOutlined />
-              </div>
-              <div className="stats-info">
-                <div className="stats-value">{stats.total}</div>
-                <div className="stats-label">总排班数</div>
-              </div>
-            </div>
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card className="stats-card">
-            <div className="stats-content">
-              <div className="stats-icon routine">
-                <CheckCircleOutlined />
-              </div>
-              <div className="stats-info">
-                <div className="stats-value">{stats.routineCount}</div>
-                <div className="stats-label">例行评审</div>
-              </div>
-            </div>
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card className="stats-card">
-            <div className="stats-content">
-              <div className="stats-icon non-routine">
-                <CloseCircleOutlined />
-              </div>
-              <div className="stats-info">
-                <div className="stats-value">{stats.nonRoutineCount}</div>
-                <div className="stats-label">非例行评审</div>
-              </div>
-            </div>
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card className="stats-card">
-            <div className="stats-content">
-              <div className="stats-icon this-month">
-                <CalendarOutlined />
-              </div>
-              <div className="stats-info">
-                <div className="stats-value">{stats.thisMonthCount}</div>
-                <div className="stats-label">本月排班</div>
-              </div>
-            </div>
-          </Card>
-        </Col>
-      </Row>
-
-      <div className="review-schedule-table-wrapper">
+      <div className="review-schedule-table-wrapper" style={{ marginTop: 24 }}>
         {loading ? (
           <div className="loading-container">
             <div className="loading-spinner"></div>
@@ -1017,7 +822,10 @@ function ReviewSchedulePage() {
             dataSource={schedules}
             rowKey="id"
             loading={loading}
-            scroll={{ x: 1800 }}
+            // 【2026-04-09】scroll.x需要大于列宽总和，预留空间防止错位
+            // 列宽总和: 160+90+200+180*5+150 = 1500，设置为1600确保足够
+            scroll={{ x: 1600, y: 'calc(100vh - 380px)' }}
+            sticky={true}
             onChange={handleTableChange}
             locale={{
               emptyText: (
@@ -1025,7 +833,7 @@ function ReviewSchedulePage() {
                   <CalendarOutlined className="empty-state-icon" />
                   <h3 className="empty-state-title">暂无排班数据</h3>
                   <p className="empty-state-description">
-                    {pagination.total === 0 && !dateRange && filterIsRoutine.length === 0 && filterBranchIds.length === 0 && filterProjectManager.length === 0 && filterPlatformPm.length === 0 && filterSe.length === 0 && filterSecuritySe.length === 0 && filterTes.length === 0
+                    {totalCount === 0 && !dateRange && filterBranchIds.length === 0 && filterProjectManager.length === 0 && filterPlatformPm.length === 0 && filterSe.length === 0 && filterSecuritySe.length === 0 && filterTes.length === 0
                       ? '系统中还没有排班记录，点击上方按钮创建第一个排班'
                       : '没有找到符合条件的排班记录，请调整筛选条件'}
                   </p>
@@ -1033,14 +841,17 @@ function ReviewSchedulePage() {
               ),
             }}
             pagination={{
-              current: pagination.current,
-              pageSize: pagination.pageSize,
-              total: pagination.total,
+              current: currentPage,
+              pageSize: pageSize,
+              total: totalCount,
               showSizeChanger: true,
               showTotal: (total) => `共 ${total} 条`,
               pageSizeOptions: ['10', '20', '50', '100'],
+              position: ['bottomRight'],
               onChange: (page, pageSize) => {
-                setPagination(prev => ({ ...prev, current: page, pageSize }))
+                // 【2026-04-09】更新分页状态
+                setCurrentPage(page)
+                setPageSize(pageSize)
               },
             }}
             rowSelection={
@@ -1069,27 +880,19 @@ function ReviewSchedulePage() {
         closable
       >
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item
-                label="排班日期"
-                name="scheduleDate"
-                rules={[{ required: true, message: '请选择排班日期' }]}
-              >
-                <DatePicker style={{ width: '100%' }} placeholder="请选择排班日期" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="是否例行评审" name="isRoutineReview">
-                <Select placeholder="请选择">
-                  <Select.Option value={true}>是</Select.Option>
-                  <Select.Option value={false}>否</Select.Option>
-                </Select>
-              </Form.Item>
-            </Col>
-          </Row>
+          <Form.Item
+            label="排班日期"
+            name="scheduleDate"
+            rules={[{ required: true, message: '请选择排班日期' }]}
+          >
+            <DatePicker style={{ width: '100%' }} placeholder="请选择排班日期" />
+          </Form.Item>
 
-          <Form.Item label="评审分支" name="branchIds">
+          <Form.Item
+            label="评审分支"
+            name="branchIds"
+            rules={[{ required: true, message: '请选择评审分支' }]}
+          >
             <Select
               mode="multiple"
               placeholder="请选择评审分支"
@@ -1107,92 +910,52 @@ function ReviewSchedulePage() {
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item label="项目经理" name="projectManager">
-                <Select
-                  mode="multiple"
-                  placeholder="请选择项目经理"
-                  allowClear
-                  showSearch
-                  optionFilterProp="children"
-                >
-                  {users.map(u => (
-                    <Select.Option key={u.email} value={u.email}>
-                      {u.username} ({u.id})
-                    </Select.Option>
-                  ))}
-                </Select>
+              <Form.Item
+                label="项目经理"
+                name="projectManager"
+                rules={[{ required: true, message: '请选择项目经理' }]}
+              >
+                <SearchUserMultiSelect placeholder="请输入工号、姓名或邮箱搜索" />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="基础平台" name="platformPm">
-                <Select
-                  mode="multiple"
-                  placeholder="请选择基础平台"
-                  allowClear
-                  showSearch
-                  optionFilterProp="children"
-                >
-                  {users.map(u => (
-                    <Select.Option key={u.email} value={u.email}>
-                      {u.username} ({u.id})
-                    </Select.Option>
-                  ))}
-                </Select>
+              <Form.Item
+                label="基础平台"
+                name="platformPm"
+                rules={[{ required: true, message: '请选择基础平台' }]}
+              >
+                <SearchUserMultiSelect placeholder="请输入工号、姓名或邮箱搜索" />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item label="SE" name="se">
-                <Select
-                  mode="multiple"
-                  placeholder="请选择SE"
-                  allowClear
-                  showSearch
-                  optionFilterProp="children"
-                >
-                  {users.map(u => (
-                    <Select.Option key={u.email} value={u.email}>
-                      {u.username} ({u.id})
-                    </Select.Option>
-                  ))}
-                </Select>
+              <Form.Item
+                label="SE"
+                name="se"
+                rules={[{ required: true, message: '请选择SE' }]}
+              >
+                <SearchUserMultiSelect placeholder="请输入工号、姓名或邮箱搜索" />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="安全SE" name="securitySe">
-                <Select
-                  mode="multiple"
-                  placeholder="请选择安全SE"
-                  allowClear
-                  showSearch
-                  optionFilterProp="children"
-                >
-                  {users.map(u => (
-                    <Select.Option key={u.email} value={u.email}>
-                      {u.username} ({u.id})
-                    </Select.Option>
-                  ))}
-                </Select>
+              <Form.Item
+                label="安全SE"
+                name="securitySe"
+                rules={[{ required: true, message: '请选择安全SE' }]}
+              >
+                <SearchUserMultiSelect placeholder="请输入工号、姓名或邮箱搜索" />
               </Form.Item>
             </Col>
           </Row>
 
-          <Form.Item label="TSE" name="tes">
-            <Select
-              mode="multiple"
-              placeholder="请选择TSE"
-              allowClear
-              showSearch
-              optionFilterProp="children"
-            >
-              {users.map(u => (
-                <Select.Option key={u.email} value={u.email}>
-                  {u.username} ({u.id})
-                </Select.Option>
-              ))}
-            </Select>
+          <Form.Item
+            label="TSE"
+            name="tes"
+            rules={[{ required: true, message: '请选择TSE' }]}
+          >
+            <SearchUserMultiSelect placeholder="请输入工号、姓名或邮箱搜索" />
           </Form.Item>
 
           <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
@@ -1234,13 +997,12 @@ function ReviewSchedulePage() {
               </p>
               <ul style={{ paddingLeft: 20, marginBottom: 8 }}>
                 <li><strong>A列：</strong>日期（格式：20260316），不能为空</li>
-                <li><strong>B列：</strong>是否例行评审（是/否）</li>
-                <li><strong>C列：</strong>评审分支名称</li>
-                <li><strong>D列：</strong>项目经理（姓名 工号，多人换行分隔）</li>
-                <li><strong>E列：</strong>基础平台（姓名 工号，多人换行分隔）</li>
-                <li><strong>F列：</strong>SE（姓名 工号，多人换行分隔）</li>
-                <li><strong>G列：</strong>安全SE（姓名 工号，多人换行分隔）</li>
-                <li><strong>H列：</strong>TSE（姓名 工号，多人换行分隔）</li>
+                <li><strong>B列：</strong>评审分支名称</li>
+                <li><strong>C列：</strong>项目经理（姓名 工号，多人换行分隔）</li>
+                <li><strong>D列：</strong>基础平台（姓名 工号，多人换行分隔）</li>
+                <li><strong>E列：</strong>SE（姓名 工号，多人换行分隔）</li>
+                <li><strong>F列：</strong>安全SE（姓名 工号，多人换行分隔）</li>
+                <li><strong>G列：</strong>TSE（姓名 工号，多人换行分隔）</li>
               </ul>
               <p style={{ marginBottom: 0, color: '#2563eb' }}>
                 <strong>提示：</strong>导出的Excel文件可直接导入，系统会自动跳过"星期"列

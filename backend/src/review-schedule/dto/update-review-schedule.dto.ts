@@ -1,6 +1,5 @@
 import {
   IsDateString,
-  IsBoolean,
   IsOptional,
   IsArray,
   IsString,
@@ -10,10 +9,6 @@ export class UpdateReviewScheduleDto {
   @IsDateString()
   @IsOptional()
   scheduleDate?: string;
-
-  @IsBoolean()
-  @IsOptional()
-  isRoutineReview?: boolean;
 
   @IsArray()
   @IsString({ each: true })

@@ -1,7 +1,5 @@
 import {
   IsDateString,
-  IsBoolean,
-  IsOptional,
   IsArray,
   IsString,
   IsNotEmpty,
@@ -12,37 +10,33 @@ export class CreateReviewScheduleDto {
   @IsNotEmpty()
   scheduleDate: string;
 
-  @IsBoolean()
-  @IsOptional()
-  isRoutineReview?: boolean;
+  @IsArray()
+  @IsString({ each: true })
+  @IsNotEmpty()
+  branchIds: string[];
 
   @IsArray()
   @IsString({ each: true })
-  @IsOptional()
-  branchIds?: string[];
+  @IsNotEmpty()
+  projectManager: string[];
 
   @IsArray()
   @IsString({ each: true })
-  @IsOptional()
-  projectManager?: string[];
+  @IsNotEmpty()
+  platformPm: string[];
 
   @IsArray()
   @IsString({ each: true })
-  @IsOptional()
-  platformPm?: string[];
+  @IsNotEmpty()
+  se: string[];
 
   @IsArray()
   @IsString({ each: true })
-  @IsOptional()
-  se?: string[];
+  @IsNotEmpty()
+  securitySe: string[];
 
   @IsArray()
   @IsString({ each: true })
-  @IsOptional()
-  securitySe?: string[];
-
-  @IsArray()
-  @IsString({ each: true })
-  @IsOptional()
-  tes?: string[];
+  @IsNotEmpty()
+  tes: string[];
 }

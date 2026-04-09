@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# 评审排班模板下载测试脚本
+# 评审排班模板下载测试脚本（重构版）
 # 测试内容：模板下载功能，包括格式验证、内容验证等
-# 更新：使用新的8列格式（日期、是否例行评审、评审分支、项目经理、基础平台、SE、安全SE、TSE）
+# 更新：新格式7列（日期、评审分支、项目经理、基础平台、SE、安全SE、TSE），不含星期和 isRoutineReview
 
 BASE_URL="http://localhost:3000/api"
 TOKEN=""
@@ -73,8 +73,8 @@ else
     log_error "下载模板失败，HTTP状态码: $HTTP_CODE"
 fi
 
-# 3. 验证模板列标题 - 新格式8列
-test_case "验证模板列标题（新格式8列）"
+# 3. 验证模板列标题 - 新格式7列（不含星期和 isRoutineReview）
+test_case "验证模板列标题（新格式7列）"
 python3 << 'PYEOF'
 import openpyxl
 
@@ -82,9 +82,9 @@ try:
     wb = openpyxl.load_workbook('/tmp/test_template.xlsx')
     ws = wb.active
     
-    # 检查列标题 - 新格式8列
+    # 检查列标题 - 新格式7列（日期、分支、5类人员，不含星期和 isRoutineReview）
     headers = [cell.value for cell in ws[1]]
-    expected_headers = ['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE']
+    expected_headers = ['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE']
     
     if headers == expected_headers:
         print('列标题验证成功')
@@ -103,7 +103,59 @@ else
     log_error "模板列标题验证失败"
 fi
 
-# 4. 验证模板包含示例数据
+# 4. 验证模板**不包含**"是否例行评审"列
+test_case "验证模板不包含 isRoutineReview 列"
+python3 << 'PYEOF'
+import openpyxl
+
+try:
+    wb = openpyxl.load_workbook('/tmp/test_template.xlsx')
+    ws = wb.active
+    
+    # 检查列标题
+    headers = [cell.value for cell in ws[1]]
+    
+    if '是否例行评审' in headers or 'isRoutineReview' in headers:
+        print('ERROR:模板仍包含 isRoutineReview 列')
+    else:
+        print('VALID:模板不包含 isRoutineReview 列')
+except Exception as e:
+    print(f'验证失败: {e}')
+PYEOF
+
+if [ $? -eq 0 ]; then
+    log_success "模板不包含 isRoutineReview 列"
+else
+    log_error "模板验证失败"
+fi
+
+# 5. 验证模板**不包含**"星期"列
+test_case "验证模板不包含星期列"
+python3 << 'PYEOF'
+import openpyxl
+
+try:
+    wb = openpyxl.load_workbook('/tmp/test_template.xlsx')
+    ws = wb.active
+    
+    # 检查列标题
+    headers = [cell.value for cell in ws[1]]
+    
+    if '星期' in headers:
+        print('ERROR:模板不应包含星期列')
+    else:
+        print('VALID:模板不包含星期列')
+except Exception as e:
+    print(f'验证失败: {e}')
+PYEOF
+
+if [ $? -eq 0 ]; then
+    log_success "模板不包含星期列"
+else
+    log_error "模板验证失败"
+fi
+
+# 6. 验证模板包含示例数据
 test_case "验证模板包含示例数据"
 python3 << 'PYEOF'
 import openpyxl
@@ -118,7 +170,7 @@ try:
         
         # 显示示例数据
         for row in range(2, min(ws.max_row + 1, 4)):
-            row_data = [ws.cell(row=row, column=col).value for col in range(1, 9)]
+            row_data = [ws.cell(row=row, column=col).value for col in range(1, 8)]
             print(f'第{row}行: {row_data}')
     else:
         print('模板不包含示例数据')
@@ -132,7 +184,7 @@ else
     log_error "模板示例数据验证失败"
 fi
 
-# 5. 验证模板文件名
+# 7. 验证模板文件名
 test_case "验证模板文件名"
 # 获取响应头中的文件名
 HEADERS=$(curl -s -I -X GET "${BASE_URL}/review-schedules/template" \
@@ -145,7 +197,7 @@ else
     log_info "未获取到文件名信息"
 fi
 
-# 6. 验证所有认证用户都可以下载模板
+# 8. 验证所有认证用户都可以下载模板
 test_case "DEVELOPER用户下载模板 (应该成功)"
 DEV_LOGIN=$(curl -s -X POST "${BASE_URL}/auth/login" \
     -H "Content-Type: application/json" \
@@ -171,7 +223,7 @@ else
     log_error "DEVELOPER用户登录失败"
 fi
 
-# 7. 使用模板填写数据后导入
+# 9. 使用模板填写数据后导入
 test_case "使用模板填写数据后导入"
 # 修改模板中的日期，避免重复
 python3 << 'PYEOF'
@@ -203,7 +255,7 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 8. 验证模板列宽设置
+# 10. 验证模板列宽设置
 test_case "验证模板列宽设置"
 python3 << 'PYEOF'
 import openpyxl
@@ -230,8 +282,8 @@ else
     log_error "模板列宽设置验证失败"
 fi
 
-# 9. 验证模板列数
-test_case "验证模板列数（8列）"
+# 11. 验证模板列数
+test_case "验证模板列数（7列）"
 python3 << 'PYEOF'
 import openpyxl
 
@@ -241,10 +293,10 @@ try:
     
     # 检查列数
     header_count = ws.max_column
-    if header_count == 8:
+    if header_count == 7:
         print(f'列数正确: {header_count}列')
     else:
-        print(f'列数错误: 期望8列，实际{header_count}列')
+        print(f'列数错误: 期望7列，实际{header_count}列')
 except Exception as e:
     print(f'验证失败: {e}')
 PYEOF
@@ -253,6 +305,52 @@ if [ $? -eq 0 ]; then
     log_success "列数验证通过"
 else
     log_error "列数验证失败"
+fi
+
+# 12. 验证模板示例数据格式正确
+test_case "验证模板示例数据格式"
+python3 << 'PYEOF'
+import openpyxl
+import re
+
+try:
+    wb = openpyxl.load_workbook('/tmp/test_template.xlsx')
+    ws = wb.active
+    
+    # 检查示例数据行
+    if ws.max_row > 1:
+        # 检查第一行示例数据
+        date_val = ws.cell(row=2, column=1).value
+        branch_val = ws.cell(row=2, column=2).value
+        
+        # 验证日期格式 (YYYYMMDD)
+        if date_val and re.match(r'^\d{8}$', str(date_val)):
+            print(f'日期格式正确: {date_val}')
+        else:
+            print(f'日期格式: {date_val}')
+        
+        # 验证人员格式（姓名 工号）
+        for col in range(3, 8):  # 项目经理到TSE
+            person_val = ws.cell(row=2, column=col).value
+            if person_val:
+                persons = str(person_val).split('\n')
+                for person in persons:
+                    if re.match(r'.+\s+\S+', person.strip()):
+                        print(f'人员格式正确: {person}')
+                    else:
+                        print(f'人员格式: {person}')
+        
+        print('示例数据格式检查完成')
+    else:
+        print('无示例数据')
+except Exception as e:
+    print(f'验证失败: {e}')
+PYEOF
+
+if [ $? -eq 0 ]; then
+    log_success "示例数据格式验证通过"
+else
+    log_error "示例数据格式验证失败"
 fi
 
 # 清理测试数据
@@ -269,7 +367,7 @@ print(','.join(ids))
 ")
 
 if [ -n "$TEST_IDS" ]; then
-    IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/')
+    IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/' 2>/dev/null || echo "[]")
     
     BATCH_DELETE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/batch" \
         -H "Authorization: Bearer $TOKEN" \

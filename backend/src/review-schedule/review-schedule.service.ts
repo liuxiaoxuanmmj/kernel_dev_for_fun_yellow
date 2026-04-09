@@ -53,7 +53,7 @@ export class ReviewScheduleService {
     const schedule = await this.prisma.reviewSchedule.create({
       data: {
         scheduleDate,
-        isRoutineReview: dto.isRoutineReview || false,
+        // 将分支ID字符串数组转为 BigInt 数组
         branchIds: dto.branchIds ? dto.branchIds.map((id) => BigInt(id)) : [],
         participants: {
           create: participantsData,
@@ -84,12 +84,6 @@ export class ReviewScheduleService {
       }
       if (filters.endDate) {
         where.scheduleDate.lte = this.parseDateUTC(filters.endDate);
-      }
-    }
-
-    if (filters.isRoutineReview && filters.isRoutineReview.length > 0) {
-      if (filters.isRoutineReview.length === 1) {
-        where.isRoutineReview = filters.isRoutineReview[0];
       }
     }
 
@@ -234,9 +228,6 @@ export class ReviewScheduleService {
     if (dto.scheduleDate) {
       updateData.scheduleDate = this.parseDateUTC(dto.scheduleDate);
     }
-    if (dto.isRoutineReview !== undefined) {
-      updateData.isRoutineReview = dto.isRoutineReview;
-    }
     if (dto.branchIds !== undefined) {
       updateData.branchIds = dto.branchIds.map((id) => BigInt(id));
     }
@@ -336,6 +327,13 @@ export class ReviewScheduleService {
       const userMap = new Map(allUsers.map((u) => [u.id, u]));
 
       const dateSet = new Set<string>();
+      
+      // 【修复】通过表头检测是否有"星期"列，而不是检测数据行
+      const headerRow = jsonData[0] || [];
+      const hasWeekdayColumn = headerRow.some((h: any) => 
+        h?.toString().includes('星期'),
+      );
+      const offset = hasWeekdayColumn ? 1 : 0;
 
       for (let i = 1; i < jsonData.length; i++) {
         const row = jsonData[i];
@@ -346,10 +344,6 @@ export class ReviewScheduleService {
         const rowNum = i + 1;
 
         try {
-          const hasWeekdayColumn = /^星期[一二三四五六日]$/.test(
-            row[1]?.toString() || '',
-          );
-          const offset = hasWeekdayColumn ? 1 : 0;
 
           const dateStr = row[0]?.toString() || '';
           if (!dateStr) {
@@ -392,9 +386,7 @@ export class ReviewScheduleService {
             continue;
           }
 
-          const isRoutineReview = row[1 + offset]?.toString() === '是';
-
-          const branchNames = this.parseCellMultiline(row[2 + offset]?.toString());
+          const branchNames = this.parseCellMultiline(row[1 + offset]?.toString());
           let hasBranchError = false;
           const branchIds: bigint[] = [];
           for (const branchName of branchNames) {
@@ -413,35 +405,35 @@ export class ReviewScheduleService {
           }
 
           const projectManager = await this.parseUserList(
-            this.parseCellMultiline(row[3 + offset]?.toString()),
+            this.parseCellMultiline(row[2 + offset]?.toString()),
             userMap,
             errors,
             rowNum,
             '项目经理',
           );
           const platformPm = await this.parseUserList(
-            this.parseCellMultiline(row[4 + offset]?.toString()),
+            this.parseCellMultiline(row[3 + offset]?.toString()),
             userMap,
             errors,
             rowNum,
             '基础平台',
           );
           const se = await this.parseUserList(
-            this.parseCellMultiline(row[5 + offset]?.toString()),
+            this.parseCellMultiline(row[4 + offset]?.toString()),
             userMap,
             errors,
             rowNum,
             'SE',
           );
           const securitySe = await this.parseUserList(
-            this.parseCellMultiline(row[6 + offset]?.toString()),
+            this.parseCellMultiline(row[5 + offset]?.toString()),
             userMap,
             errors,
             rowNum,
             '安全SE',
           );
           const tes = await this.parseUserList(
-            this.parseCellMultiline(row[7 + offset]?.toString()),
+            this.parseCellMultiline(row[6 + offset]?.toString()),
             userMap,
             errors,
             rowNum,
@@ -473,7 +465,7 @@ export class ReviewScheduleService {
           await this.prisma.reviewSchedule.create({
             data: {
               scheduleDate,
-              isRoutineReview,
+    
               branchIds,
               participants: {
                 create: participantsData,
@@ -518,7 +510,7 @@ export class ReviewScheduleService {
     });
 
     const data = [
-      ['日期', '星期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'],
+      ['日期', '星期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'],
     ];
 
     for (const schedule of schedules) {
@@ -537,7 +529,6 @@ export class ReviewScheduleService {
       data.push([
         dateStr,
         weekday,
-        schedule.isRoutineReview ? '是' : '否',
         this.formatCellMultiline(branchNames),
         this.formatCellMultiline(projectManagerNames),
         this.formatCellMultiline(platformPmNames),
@@ -553,7 +544,6 @@ export class ReviewScheduleService {
     worksheet['!cols'] = [
       { wch: 12 },
       { wch: 10 },
-      { wch: 14 },
       { wch: 30 },
       { wch: 25 },
       { wch: 25 },
@@ -569,9 +559,9 @@ export class ReviewScheduleService {
 
   async downloadTemplate() {
     const data = [
-      ['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'],
-      ['20260316', '是', 'hione_dev\nhione_main', '张三 EMP001\n李四 EMP002', '王五 EMP003', '赵六 EMP004', '钱七 EMP005', '孙八 EMP006'],
-      ['20260317', '否', '', '张三 EMP001', '', '', '', ''],
+      ['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'],
+      ['20260316', 'hione_dev\nhione_main', '张三 EMP001\n李四 EMP002', '王五 EMP003', '赵六 EMP004', '钱七 EMP005', '孙八 EMP006'],
+      ['20260317', '', '张三 EMP001', '', '', '', ''],
     ];
 
     const workbook = xlsx.utils.book_new();
@@ -579,7 +569,6 @@ export class ReviewScheduleService {
 
     worksheet['!cols'] = [
       { wch: 12 },
-      { wch: 14 },
       { wch: 30 },
       { wch: 25 },
       { wch: 25 },
@@ -703,7 +692,7 @@ export class ReviewScheduleService {
     return {
       id: schedule.id.toString(),
       scheduleDate: schedule.scheduleDate,
-      isRoutineReview: schedule.isRoutineReview,
+
       branchIds: schedule.branchIds.map((id: bigint) => id.toString()),
       branches,
       projectManager: this.formatParticipants(participantsByType[Role.PROJECT_MANAGER] || []),
@@ -771,12 +760,6 @@ export class ReviewScheduleService {
       }
       if (filters.endDate) {
         where.scheduleDate.lte = new Date(filters.endDate);
-      }
-    }
-
-    if (filters.isRoutineReview && filters.isRoutineReview.length > 0) {
-      if (filters.isRoutineReview.length === 1) {
-        where.isRoutineReview = filters.isRoutineReview[0];
       }
     }
 

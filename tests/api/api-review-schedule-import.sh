@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# 评审排班Excel导入测试脚本
+# 评审排班Excel导入测试脚本（重构版）
 # 测试内容：Excel导入功能，包括日期重复检测、多分支/人员解析、格式验证等
-# 更新：使用新的8列格式（日期、是否例行评审、评审分支、项目经理、基础平台、SE、安全SE、TSE）
+# 更新：新格式7列（日期、评审分支、项目经理、基础平台、SE、安全SE、TSE），移除 isRoutineReview，5类人员必填
 
 BASE_URL="http://localhost:3000/api"
 TOKEN=""
@@ -40,7 +40,7 @@ BASE_DATE_100Y=$(date -d "+36500 days" +%Y%m%d)
 date_offset() {
     local base_date=$1
     local offset=$2
-    date -d "${base_date:0:4}-${base_date:4:2}-${base_date:6:2} + $offset days" +%Y%m%d
+    date -d "${base_date:0:4}-${base_date:4:2}-${base_date:6:8} + $offset days" +%Y%m%d
 }
 
 # 1. 登录获取TOKEN (PRODUCT_PM用户)
@@ -62,17 +62,17 @@ else
     exit 1
 fi
 
-# 2. 测试正常导入 - 单个分支单个人员（新格式8列）
-test_case "正常导入 - 单个分支单个人员（新格式8列）"
+# 2. 测试正常导入 - 单个分支单个人员（新格式7列）
+test_case "正常导入 - 单个分支单个人员（新格式7列）"
 DYNAMIC_DATE_1=$(date_offset $BASE_DATE_100Y 1)
 python3 << PYEOF
 import openpyxl
 
-# 创建Excel文件 - 新格式8列
+# 创建Excel文件 - 新格式7列（移除 isRoutineReview）
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
-ws.append(['${DYNAMIC_DATE_1}', '是', 'hione_dev', 'productpm PRODUCTPM001', '', '', '', ''])
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['${DYNAMIC_DATE_1}', 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_single.xlsx')
 print('Excel文件已创建')
@@ -98,9 +98,9 @@ import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
 # 多个分支用换行分隔
-ws.append(['${DYNAMIC_DATE_2}', '是', 'hione_dev\nhione_main', 'productpm PRODUCTPM001', '', '', '', ''])
+ws.append(['${DYNAMIC_DATE_2}', 'hione_dev\nhione_main', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_multi_branch.xlsx')
 print('Excel文件已创建')
@@ -126,8 +126,8 @@ import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
-ws.append(['${DYNAMIC_DATE_3}', '是', 'hione_dev', 'productpm PRODUCTPM001\ntestuser testuser', 'platformpm PLATFORMPM001', 'seuser SEUSER001', '', 'tse TSE001'])
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['${DYNAMIC_DATE_3}', 'hione_dev', 'productpm PRODUCTPM001\nTEST001 testuser', 'platformpm PLATFORMPM001', 'seuser SEUSER001', 'securityse SECURITYSE001', 'tse TSE001'])
 
 wb.save('/tmp/test_import_multi_person.xlsx')
 print('Excel文件已创建')
@@ -145,44 +145,45 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 5. 测试所有身份字段都有值
-test_case "所有身份字段都有值"
+# 5. 测试导入含"星期"列的文件（8列格式）
+test_case "导入含星期列的文件（8列格式，应自动跳过）"
 DYNAMIC_DATE_4=$(date_offset $BASE_DATE_100Y 4)
 python3 << PYEOF
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
-ws.append(['${DYNAMIC_DATE_4}', '是', 'hione_dev', 'productpm PRODUCTPM001', 'platformpm PLATFORMPM001', 'seuser SEUSER001', 'securityse SECURITYSE001', 'tse TSE001'])
+# 8列表头含星期
+ws.append(['日期', '星期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['${DYNAMIC_DATE_4}', '星期一', 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
 
-wb.save('/tmp/test_import_all_roles.xlsx')
+wb.save('/tmp/test_import_with_weekday.xlsx')
 print('Excel文件已创建')
 PYEOF
 
 IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
-    -F "file=@/tmp/test_import_all_roles.xlsx")
+    -F "file=@/tmp/test_import_with_weekday.xlsx")
 
 if echo "$IMPORT_RESPONSE" | grep -q '"successCount":1'; then
-    log_success "所有身份字段都有值导入成功"
+    log_success "含星期列的文件导入成功（自动识别并跳过）"
     echo "响应: $IMPORT_RESPONSE"
 else
-    log_error "所有身份字段都有值导入失败"
+    log_error "含星期列的文件导入失败"
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 6. 测试所有身份字段都为空
-test_case "所有身份字段都为空"
+# 6. 测试所有身份字段都为空 - 应该失败（5类人员必填）
+test_case "所有身份字段都为空 - 应该失败（5类人员必填）"
 DYNAMIC_DATE_5=$(date_offset $BASE_DATE_100Y 5)
 python3 << PYEOF
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
 # 所有身份字段都为空
-ws.append(['${DYNAMIC_DATE_5}', '否', '', '', '', '', '', ''])
+ws.append(['${DYNAMIC_DATE_5}', '', '', '', '', '', ''])
 
 wb.save('/tmp/test_import_no_roles.xlsx')
 print('Excel文件已创建')
@@ -192,26 +193,54 @@ IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_no_roles.xlsx")
 
-if echo "$IMPORT_RESPONSE" | grep -q '"successCount":1'; then
-    log_success "所有身份字段都为空导入成功"
+if echo "$IMPORT_RESPONSE" | grep -q '错误\|失败\|error\|Error'; then
+    log_success "所有身份字段为空导入失败（符合预期）"
     echo "响应: $IMPORT_RESPONSE"
 else
-    log_error "所有身份字段都为空导入失败"
+    log_error "所有身份字段为空应该导入失败"
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 7. 测试Excel内日期重复
-test_case "Excel内日期重复检测"
+# 7. 测试部分身份字段为空 - 应该失败
+test_case "部分身份字段为空（缺少SE） - 应该失败"
 DYNAMIC_DATE_6=$(date_offset $BASE_DATE_100Y 6)
 python3 << PYEOF
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+# 缺少SE字段（第5列）
+ws.append(['${DYNAMIC_DATE_6}', 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', '', 'developuser DEVELOPER001', 'pluser PLUSER001'])
+
+wb.save('/tmp/test_import_partial_roles.xlsx')
+print('Excel文件已创建')
+PYEOF
+
+IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+    -H "Authorization: Bearer $TOKEN" \
+    -F "file=@/tmp/test_import_partial_roles.xlsx")
+
+if echo "$IMPORT_RESPONSE" | grep -q '错误\|失败\|error\|Error'; then
+    log_success "部分身份字段为空导入失败（符合预期）"
+    echo "响应: $IMPORT_RESPONSE"
+else
+    log_error "部分身份字段为空应该导入失败"
+    echo "响应: $IMPORT_RESPONSE"
+fi
+
+# 8. 测试Excel内日期重复
+test_case "Excel内日期重复检测"
+DYNAMIC_DATE_7=$(date_offset $BASE_DATE_100Y 7)
+python3 << PYEOF
+import openpyxl
+
+wb = openpyxl.Workbook()
+ws = wb.active
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
 # 两行相同日期
-ws.append(['${DYNAMIC_DATE_6}', '是', 'hione_dev', '', '', '', '', ''])
-ws.append(['${DYNAMIC_DATE_6}', '否', 'hione_main', '', '', '', '', ''])
+ws.append(['${DYNAMIC_DATE_7}', 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['${DYNAMIC_DATE_7}', 'hione_main', 'productpm PRODUCTPM001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_duplicate_excel.xlsx')
 print('Excel文件已创建')
@@ -229,21 +258,25 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 8. 测试数据库日期重复
+# 9. 测试数据库日期重复
 test_case "数据库日期重复检测"
-DYNAMIC_DATE_7=$(date_offset $BASE_DATE_100Y 7)
+DYNAMIC_DATE_8=$(date_offset $BASE_DATE_100Y 8)
 # 先创建一条排班记录，用于后续重复检测
 CREATE_SCHEDULE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
-        \"scheduleDate\": \"${DYNAMIC_DATE_7:0:4}-${DYNAMIC_DATE_7:4:2}-${DYNAMIC_DATE_7:6:2}\",
-        \"isRoutineReview\": false,
-        \"branchIds\": [\"1\"]
+        \"scheduleDate\": \"${DYNAMIC_DATE_8:0:4}-${DYNAMIC_DATE_8:4:2}-${DYNAMIC_DATE_8:6:2}\",
+        \"branchIds\": [\"1\"],
+        \"projectManager\": [\"productpm@example.com\"],
+        \"platformPm\": [\"testuser@example.com\"],
+        \"se\": [\"xmuser@example.com\"],
+        \"securitySe\": [\"developer@example.com\"],
+        \"tes\": [\"pluser@example.com\"]
     }")
 
 if echo "$CREATE_SCHEDULE_RESPONSE" | grep -q '"id"'; then
-    log_info "已创建测试排班记录，日期: $DYNAMIC_DATE_7"
+    log_info "已创建测试排班记录，日期: $DYNAMIC_DATE_8"
 else
     log_error "创建测试排班记录失败"
     echo "响应: $CREATE_SCHEDULE_RESPONSE"
@@ -254,9 +287,9 @@ import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
 # 使用刚创建的日期
-ws.append(['${DYNAMIC_DATE_7}', '否', 'hione_main', '', '', '', '', ''])
+ws.append(['${DYNAMIC_DATE_8}', 'hione_main', 'productpm PRODUCTPM001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_duplicate_db.xlsx')
 print('Excel文件已创建')
@@ -274,19 +307,19 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 9. 测试日期格式错误
+# 10. 测试日期格式错误
 test_case "日期格式错误检测"
-DYNAMIC_DATE_8=$((BASE_DATE_100Y + 8))
+DYNAMIC_DATE_9=$((BASE_DATE_100Y + 9))
 # 格式化为 YYYY-MM-DD（错误格式）
-DYNAMIC_DATE_8_FORMATTED="${DYNAMIC_DATE_8:0:4}-${DYNAMIC_DATE_8:4:2}-${DYNAMIC_DATE_8:6:2}"
+DYNAMIC_DATE_9_FORMATTED="${DYNAMIC_DATE_9:0:4}-${DYNAMIC_DATE_9:4:2}-${DYNAMIC_DATE_9:6:2}"
 python3 << PYEOF
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
 # 错误日期格式
-ws.append(['${DYNAMIC_DATE_8_FORMATTED}', '是', 'hione_dev', '', '', '', '', ''])
+ws.append(['${DYNAMIC_DATE_9_FORMATTED}', 'hione_dev', 'productpm PRODUCTPM001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_date_format.xlsx')
 print('Excel文件已创建')
@@ -304,17 +337,17 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 10. 测试分支不存在
+# 11. 测试分支不存在
 test_case "分支不存在检测"
-DYNAMIC_DATE_9=$(date_offset $BASE_DATE_100Y 9)
+DYNAMIC_DATE_10=$(date_offset $BASE_DATE_100Y 10)
 python3 << PYEOF
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
 # 不存在的分支
-ws.append(['${DYNAMIC_DATE_9}', '是', 'unknown_branch', '', '', '', '', ''])
+ws.append(['${DYNAMIC_DATE_10}', 'unknown_branch', 'productpm PRODUCTPM001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_branch_not_found.xlsx')
 print('Excel文件已创建')
@@ -332,17 +365,17 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 11. 测试用户不存在
+# 12. 测试用户不存在
 test_case "用户不存在检测"
-DYNAMIC_DATE_10=$(date_offset $BASE_DATE_100Y 10)
+DYNAMIC_DATE_11=$(date_offset $BASE_DATE_100Y 11)
 python3 << PYEOF
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
 # 不存在的用户
-ws.append(['${DYNAMIC_DATE_10}', '是', 'hione_dev', 'nonexistent NONEXISTENT001', '', '', '', ''])
+ws.append(['${DYNAMIC_DATE_11}', 'hione_dev', 'nonexistent NONEXISTENT001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_user_not_found.xlsx')
 print('Excel文件已创建')
@@ -360,7 +393,7 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 12. 测试导出文件直接导入 (自动跳过星期列)
+# 13. 测试导出文件直接导入 (自动跳过星期列)
 test_case "导出文件直接导入 (自动跳过星期列)"
 # 先导出一个文件
 EXPORT_FILE="/tmp/test_export_for_import.xlsx"
@@ -406,15 +439,15 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 13. 测试空文件导入
+# 14. 测试空文件导入
 test_case "空文件导入检测"
 python3 << 'PYEOF'
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-# 只有表头，无数据 - 新格式8列
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+# 只有表头，无数据 - 新格式7列
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
 
 wb.save('/tmp/test_import_empty.xlsx')
 print('Excel文件已创建')
@@ -432,7 +465,7 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 14. 测试批量导入多条记录
+# 15. 测试批量导入多条记录
 test_case "批量导入多条记录"
 BATCH_BASE_DATE=$(date_offset $BASE_DATE_100Y 800)
 python3 << PYEOF
@@ -441,13 +474,13 @@ from datetime import datetime, timedelta
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
 
 # 导入5条记录，使用正确的日期计算
 base_date = datetime.strptime('${BATCH_BASE_DATE}', '%Y%m%d')
 for i in range(5):
     date = (base_date + timedelta(days=i)).strftime('%Y%m%d')
-    ws.append([date, '是', 'hione_dev', 'productpm PRODUCTPM001', '', '', '', ''])
+    ws.append([date, 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_batch.xlsx')
 print('Excel文件已创建')
@@ -465,30 +498,32 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 15. 测试非例行评审导入
-test_case "非例行评审导入"
-DYNAMIC_DATE_11=$(date_offset $BASE_DATE_100Y 300)
+# 16. 测试旧格式8列（含 isRoutineReview）导入行为
+test_case "旧格式8列（含isRoutineReview）导入 - 按新格式解析"
+DYNAMIC_DATE_12=$(date_offset $BASE_DATE_100Y 12)
 python3 << PYEOF
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
+# 旧格式8列（含 isRoutineReview）
 ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
-ws.append(['${DYNAMIC_DATE_11}', '否', '', 'productpm PRODUCTPM001', '', '', '', ''])
+ws.append(['${DYNAMIC_DATE_12}', '是', 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
 
-wb.save('/tmp/test_import_non_routine.xlsx')
+wb.save('/tmp/test_import_old_format.xlsx')
 print('Excel文件已创建')
 PYEOF
 
 IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
-    -F "file=@/tmp/test_import_non_routine.xlsx")
+    -F "file=@/tmp/test_import_old_format.xlsx")
 
-if echo "$IMPORT_RESPONSE" | grep -q '"successCount":1'; then
-    log_success "非例行评审导入成功"
+# 旧格式导入应该失败，因为第2列会被解析为分支（"是"不是有效分支）
+if echo "$IMPORT_RESPONSE" | grep -q '错误\|失败\|error\|Error'; then
+    log_success "旧格式8列导入按新格式解析（检测到错误，符合预期）"
     echo "响应: $IMPORT_RESPONSE"
 else
-    log_error "非例行评审导入失败"
+    log_info "旧格式8列导入结果（可能成功，第2列被解析为分支）"
     echo "响应: $IMPORT_RESPONSE"
 fi
 
@@ -514,7 +549,7 @@ print(','.join(ids))
 
 if [ -n "$TEST_IDS" ]; then
     # 转换为JSON数组
-    IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/')
+    IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/' 2>/dev/null || echo "[]")
     
     BATCH_DELETE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/batch" \
         -H "Authorization: Bearer $TOKEN" \

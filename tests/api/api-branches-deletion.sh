@@ -177,8 +177,12 @@ if [ -n "$BRANCH_ID" ]; then
         -H "Content-Type: application/json" \
         -d "{
             \"scheduleDate\": \"2026-11-01\",
-            \"isRoutineReview\": true,
-            \"branchIds\": [\"$BRANCH_ID\"]
+            \"branchIds\": [\"$BRANCH_ID\"],
+            \"projectManager\": [\"productpm@example.com\"],
+            \"platformPm\": [\"testuser@example.com\"],
+            \"se\": [\"xmuser@example.com\"],
+            \"securitySe\": [\"developer@example.com\"],
+            \"tes\": [\"pluser@example.com\"]
         }")
     
     HTTP_CODE=$(echo "$CREATE_SCHEDULE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -246,8 +250,12 @@ if [ -n "$BRANCH_ID" ]; then
             -H "Content-Type: application/json" \
             -d "{
                 \"scheduleDate\": \"$DATE\",
-                \"isRoutineReview\": true,
-                \"branchIds\": [\"$BRANCH_ID\"]
+                \"branchIds\": [\"$BRANCH_ID\"],
+                \"projectManager\": [\"productpm@example.com\"],
+                \"platformPm\": [\"testuser@example.com\"],
+                \"se\": [\"xmuser@example.com\"],
+                \"securitySe\": [\"developer@example.com\"],
+                \"tes\": [\"pluser@example.com\"]
             }" > /dev/null
     done
     log_success "创建多个排班关联同一分支成功"
@@ -366,8 +374,12 @@ if [ -n "$EXISTING_BRANCH_ID" ]; then
         -H "Content-Type: application/json" \
         -d "{
             \"scheduleDate\": \"$UNIQUE_DATE\",
-            \"isRoutineReview\": true,
-            \"branchIds\": [\"$EXISTING_BRANCH_ID\"]
+            \"branchIds\": [\"$EXISTING_BRANCH_ID\"],
+            \"projectManager\": [\"productpm@example.com\"],
+            \"platformPm\": [\"testuser@example.com\"],
+            \"se\": [\"xmuser@example.com\"],
+            \"securitySe\": [\"developer@example.com\"],
+            \"tes\": [\"pluser@example.com\"]
         }")
     
     HTTP_CODE=$(echo "$CREATE_SCHEDULE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
