@@ -1,42 +1,37 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 
-/* ==================== 页面容器 ==================== */
-.approvals-page {
-  position: relative;
-  height: calc(100vh - 64px); /* 减去顶部导航栏高度 */
-  min-height: calc(100vh - 64px);
-  max-height: calc(100vh - 64px);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  width: 100%;
-  max-width: 100%;
-  overflow: hidden;
-  box-sizing: border-box;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
+/* 全局布局内容区无滚动状态 - 用于审批管理页面 */
+.layout-content.no-scroll {
+  overflow-y: hidden !important;
 }
 
-.approvals-page.light {
+/* ========== 容器样式 ========== */
+.approvals-container {
+  position: relative;
+  height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  box-sizing: border-box;
+  overflow: hidden; /* 隐藏页面级别的滚动条 */
+}
+
+.approvals-container.light {
   color: #0f172a;
 }
 
-.approvals-page.dark {
+.approvals-container.dark {
   color: #f1f5f9;
 }
 
-/* ==================== 页面头部 ==================== */
-.approvals-page .page-header {
+/* ========== 页面头部样式 ========== */
+.approvals-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 24px;
   animation: fadeInDown 0.6s ease-out;
-  /* 移除背景、边框、阴影 */
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  padding: 0;
-  flex-shrink: 0;
 }
 
 @keyframes fadeInDown {
@@ -50,27 +45,27 @@
   }
 }
 
-.approvals-page .header-left {
+.approvals-header-left {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.approvals-page .header-icon {
+.approvals-header-icon {
   width: 32px;
   height: 32px;
   transition: color 0.3s ease-out;
 }
 
-.light .header-icon {
+.light .approvals-header-icon {
   color: #2563eb;
 }
 
-.dark .header-icon {
+.dark .approvals-header-icon {
   color: #3b82f6;
 }
 
-.approvals-page .page-title {
+.approvals-title {
   font-size: 28px;
   font-weight: 700;
   margin: 0;
@@ -78,301 +73,116 @@
   transition: color 0.3s ease-out;
 }
 
-.light .page-title {
+.light .approvals-title {
   color: #0f172a;
 }
 
-.dark .page-title {
+.dark .approvals-title {
   color: #f1f5f9;
 }
 
-/*
-  ==================== 项目筛选栏 ====================
-  
-  【新增】位于表格上方的独立筛选区域
-  
-  设计说明：
-  1. 与表格列筛选不同，项目筛选以独立下拉框形式展示
-  2. 参考 commercial-reviews 页面的筛选栏设计
-  3. 支持多项目同时筛选（多选模式）
-  
-  样式特点：
-  - 圆角卡片式设计（border-radius: 12px）
-  - 半透明背景（适配浅色/深色主题）
-  - 底部外边距与表格保持间距（margin-bottom: 16px）
-  - 入场动画（fadeInUp）
-*/
-.approvals-filter-bar {
+.approvals-header-actions {
   display: flex;
-  align-items: center;
   gap: 12px;
-  margin-bottom: 16px;
-  padding: 16px 24px;
-  border-radius: 12px;
-  border: 1px solid;
-  animation: fadeInUp 0.5s ease-out;
-  flex-shrink: 0;
 }
 
-/* 浅色主题：白色半透明背景 + 浅灰边框 */
-.light .approvals-filter-bar {
-  background: rgba(255, 255, 255, 0.7);
-  border-color: rgba(0, 0, 0, 0.06);
-}
-
-/* 深色主题：深蓝灰半透明背景 + 深色边框 */
-.dark .approvals-filter-bar {
-  background: rgba(30, 41, 59, 0.7);
-  border-color: rgba(148, 163, 184, 0.1);
-}
-
-/* ==================== 表格包装器 ==================== */
-.approvals-page .table-wrapper {
+/* ========== 表格包装器样式 ========== */
+.approvals-table-wrapper {
   position: relative;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
   padding: 24px;
   border-radius: 16px;
   border: 1px solid;
-  overflow: hidden;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden; /* 容器本身不滚动，让表格内部滚动 */
   min-height: 0;
-  animation: fadeInUp 0.6s ease-out 0.1s both;
+  box-sizing: border-box;
 }
 
-.light .table-wrapper {
+.light .approvals-table-wrapper {
   background: rgba(255, 255, 255, 0.85);
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
-.dark .table-wrapper {
+.dark .approvals-table-wrapper {
   background: rgba(30, 41, 59, 0.85);
   border-color: rgba(148, 163, 184, 0.1);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* ==================== 表格样式 ==================== */
-.approvals-table {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.approvals-table .ant-table-wrapper {
-  flex: 1;
-  min-height: 0;
-}
-
-.approvals-table .ant-spin-nested-loading {
-  height: 100%;
-}
-
-.approvals-table .ant-spin-container {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-.approvals-table .ant-table {
-  background: transparent;
+.approvals-table-wrapper::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 100%;
-  flex: 1;
-}
-
-/* 表格容器 - 用于内部滚动 */
-.approvals-table .ant-table-container {
   height: 100%;
-  display: flex;
-  flex-direction: column;
+  background: linear-gradient(135deg, transparent 0%, rgba(255, 255, 255, 0.05) 50%, transparent 100%);
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 16px;
 }
 
-/* 表头样式 - 非透明背景 */
-.approvals-table .ant-table-thead > tr > th {
-  background: rgba(255, 255, 255, 0.9) !important;
-  font-weight: 600;
-  font-size: 14px;
-  border-bottom: 2px solid;
-  transition: all 0.3s ease-out;
+.approvals-table-wrapper:hover::before {
+  opacity: 1;
 }
 
-.light .approvals-table .ant-table-thead > tr > th {
-  color: #1e293b;
-  border-bottom-color: rgba(37, 99, 235, 0.2);
-  background: rgba(255, 255, 255, 0.95) !important;
+.light .approvals-table-wrapper:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
 }
 
-.dark .approvals-table .ant-table-thead > tr > th {
-  color: #f1f5f9;
-  border-bottom-color: rgba(59, 130, 246, 0.3);
-  background: rgba(30, 41, 59, 0.95) !important;
+.dark .approvals-table-wrapper:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 
-/* 固定列表头 - 不透明背景 */
-.light .approvals-table .ant-table-thead > tr > th.ant-table-cell-fix-left,
-.light .approvals-table .ant-table-thead > tr > th.ant-table-cell-fix-right,
-.light .approvals-table .ant-table-thead > tr > th.ant-table-cell-fix-end {
-  background: rgb(255, 255, 255) !important;
+/* ========== 表格样式 ========== */
+.approvals-table {
+  height: 100%;
 }
 
-.dark .approvals-table .ant-table-thead > tr > th.ant-table-cell-fix-left,
-.dark .approvals-table .ant-table-thead > tr > th.ant-table-cell-fix-right,
-.dark .approvals-table .ant-table-thead > tr > th.ant-table-cell-fix-end {
-  background: rgb(30, 41, 59) !important;
-}
-
-/* 单元格样式 - 非透明背景 */
-.approvals-table .ant-table-tbody > tr > td {
-  border-bottom: 1px solid;
-  transition: all 0.3s ease-out;
-}
-
-.light .approvals-table .ant-table-tbody > tr > td {
-  color: #0f172a;
-  border-bottom-color: rgba(148, 163, 184, 0.1);
-  background: rgba(255, 255, 255, 0.8) !important;
-}
-
-.dark .approvals-table .ant-table-tbody > tr > td {
-  color: #e2e8f0;
-  border-bottom-color: rgba(148, 163, 184, 0.1);
-  background: rgba(30, 41, 59, 0.8) !important;
-}
-
-/* 悬停效果 */
-.light .approvals-table .ant-table-tbody > tr:hover > td {
-  background: rgba(37, 99, 235, 0.08) !important;
-}
-
-.dark .approvals-table .ant-table-tbody > tr:hover > td {
-  background: rgba(59, 130, 246, 0.15) !important;
-}
-
-/* 固定列单元格 - 完全不透明背景 */
-.light .approvals-table .ant-table-tbody > tr > td.ant-table-cell-fix-left,
-.light .approvals-table .ant-table-tbody > tr > td.ant-table-cell-fix-right,
-.light .approvals-table .ant-table-tbody > tr > td.ant-table-cell-fix-end {
-  background: rgb(255, 255, 255) !important;
-}
-
-.dark .approvals-table .ant-table-tbody > tr > td.ant-table-cell-fix-left,
-.dark .approvals-table .ant-table-tbody > tr > td.ant-table-cell-fix-right,
-.dark .approvals-table .ant-table-tbody > tr > td.ant-table-cell-fix-end {
-  background: rgb(30, 41, 59) !important;
-}
-
-/* 固定列悬停效果 */
-.light .approvals-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left,
-.light .approvals-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
-.light .approvals-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
-  background: rgb(255, 255, 255) !important;
-}
-
-.dark .approvals-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left,
-.dark .approvals-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
-.dark .approvals-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
-  background: rgb(40, 51, 69) !important;
-}
-
-/* 固定列阴影效果 */
-.light .approvals-table .ant-table-cell-fix-end-shadow::after {
-  box-shadow: inset -10px 0 8px -8px rgba(0, 0, 0, 0.15);
-}
-
-.dark .approvals-table .ant-table-cell-fix-end-shadow::after {
-  box-shadow: inset -10px 0 8px -8px rgba(0, 0, 0, 0.3);
-}
-
-/* 表格主体 - 用于垂直滚动 */
+/* 表格内容区域滚动条样式 - 只在需要时显示 */
 .approvals-table .ant-table-body {
   overflow-y: auto !important;
-  overflow-x: auto !important;
 }
 
-/* 分页器样式 */
-.approvals-table .ant-pagination {
-  margin: 16px 0 0 0 !important;
-  flex-shrink: 0;
+/* 隐藏表格头部滚动条 */
+.approvals-table .ant-table-header {
+  overflow: hidden !important;
 }
 
-.light .approvals-table .ant-pagination {
-  color: #1e293b;
+/* 自定义滚动条样式 - 更美观且只在悬停时明显 */
+.approvals-table .ant-table-body::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
 
-.dark .approvals-table .ant-pagination {
-  color: #f1f5f9;
-}
-
-.approvals-table .ant-pagination-item {
-  border-radius: 8px;
-  transition: all 0.3s ease-out;
-}
-
-.light .approvals-table .ant-pagination-item {
-  border-color: rgba(37, 99, 235, 0.2);
-}
-
-.dark .approvals-table .ant-pagination-item {
-  border-color: rgba(59, 130, 246, 0.3);
+.approvals-table .ant-table-body::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.approvals-table .ant-pagination-item-active {
-  border-color: #2563eb !important;
+.approvals-table .ant-table-body::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 3px;
 }
 
-.light .approvals-table .ant-pagination-item-active {
-  background: #2563eb !important;
+.approvals-table .ant-table-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.3);
 }
 
-.dark .approvals-table .ant-pagination-item-active {
-  background: #3b82f6 !important;
+/* 暗色主题滚动条 */
+.dark .approvals-table .ant-table-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
 }
 
-.approvals-table .ant-pagination-item a {
-  transition: color 0.3s ease-out;
+.dark .approvals-table .ant-table-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
 }
 
-.light .approvals-table .ant-pagination-item a {
-  color: #1e293b;
-}
-
-.dark .approvals-table .ant-pagination-item a {
-  color: #e2e8f0;
-}
-
-.approvals-table .ant-pagination-item-active a {
-  color: #ffffff !important;
-}
-
-.approvals-table .ant-select-selector {
-  border-radius: 8px !important;
-  transition: all 0.3s ease-out;
-}
-
-.light .approvals-table .ant-select-selector {
-  background: rgba(255, 255, 255, 0.7) !important;
-  border-color: rgba(148, 163, 184, 0.2) !important;
-}
-
-.dark .approvals-table .ant-select-selector {
-  background: rgba(30, 41, 59, 0.6) !important;
-  border-color: rgba(148, 163, 184, 0.2) !important;
-}
-
-/* ==================== 弹窗样式 ==================== */
+/* ========== 模态框样式 ========== */
 .review-modal .ant-modal-content,
 .detail-modal .ant-modal-content {
   border-radius: 16px;
@@ -409,249 +219,220 @@
   border-bottom-color: rgba(148, 163, 184, 0.1);
 }
 
-.review-modal .ant-modal-title,
-.detail-modal .ant-modal-title {
-  font-weight: 600;
-  font-size: 18px;
-}
-
-.light .review-modal .ant-modal-title,
-.light .detail-modal .ant-modal-title {
-  color: #0f172a;
-}
-
-.dark .review-modal .ant-modal-title,
-.dark .detail-modal .ant-modal-title {
-  color: #f1f5f9;
-}
-
-/* 【修改】修复关闭按钮位置，固定在右上角 */
-.review-modal .ant-modal-close,
-.detail-modal .ant-modal-close {
-  top: 16px;
-  right: 16px;
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.review-modal .ant-modal-close-x,
-.detail-modal .ant-modal-close-x {
-  width: 40px;
-  height: 40px;
-  line-height: 40px;
-  font-size: 18px;
-  transition: color 0.3s ease-out;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.light .review-modal .ant-modal-close-x,
-.light .detail-modal .ant-modal-close-x {
-  color: #64748b;
-}
-
-.dark .review-modal .ant-modal-close-x,
-.dark .detail-modal .ant-modal-close-x {
-  color: #94a3b8;
-}
-
-.review-modal .ant-modal-close:hover .ant-modal-close-x,
-.detail-modal .ant-modal-close:hover .ant-modal-close-x {
-  color: #2563eb;
-}
-
 .review-modal .ant-modal-body,
 .detail-modal .ant-modal-body {
   padding: 24px;
 }
 
-.review-modal .ant-form-item-label > label,
-.detail-modal .ant-form-item-label > label {
-  font-weight: 500;
-  transition: color 0.3s ease-out;
-}
-
-.light .review-modal .ant-form-item-label > label,
-.light .detail-modal .ant-form-item-label > label {
-  color: #0f172a;
-}
-
-.dark .review-modal .ant-form-item-label > label,
-.dark .detail-modal .ant-form-item-label > label {
-  color: #f1f5f9;
-}
-
-.review-modal .ant-input,
-.review-modal .ant-input-number,
-.review-modal .ant-select-selector,
-.review-modal .ant-picker,
-.detail-modal .ant-input,
-.detail-modal .ant-input-number,
-.detail-modal .ant-select-selector,
-.detail-modal .ant-picker {
-  border-radius: 10px;
-  transition: all 0.3s ease-out;
-}
-
-.light .review-modal .ant-input,
-.light .review-modal .ant-input-number,
-.light .review-modal .ant-select-selector,
-.light .review-modal .ant-picker,
-.light .detail-modal .ant-input,
-.light .detail-modal .ant-input-number,
-.light .detail-modal .ant-select-selector,
-.light .detail-modal .ant-picker {
-  background: rgba(255, 255, 255, 0.8);
-  border-color: rgba(0, 0, 0, 0.1);
-}
-
-.dark .review-modal .ant-input,
-.dark .review-modal .ant-input-number,
-.dark .review-modal .ant-select-selector,
-.dark .review-modal .ant-picker,
-.dark .detail-modal .ant-input,
-.dark .detail-modal .ant-input-number,
-.dark .detail-modal .ant-select-selector,
-.dark .detail-modal .ant-picker {
-  background: rgba(30, 41, 59, 0.8);
-  border-color: rgba(148, 163, 184, 0.2);
-  color: #f1f5f9;
-}
-
-.review-modal .ant-input:focus,
-.review-modal .ant-input-focused,
-.review-modal .ant-input-number:focus,
-.review-modal .ant-input-number-focused,
-.review-modal .ant-select-focused .ant-select-selector,
-.review-modal .ant-picker-focused,
-.detail-modal .ant-input:focus,
-.detail-modal .ant-input-focused,
-.detail-modal .ant-input-number:focus,
-.detail-modal .ant-input-number-focused,
-.detail-modal .ant-select-focused .ant-select-selector,
-.detail-modal .ant-picker-focused {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
-}
-
-.review-modal .ant-input::placeholder,
-.detail-modal .ant-input::placeholder {
-  color: #94a3b8;
-}
-
-.review-modal .ant-btn,
-.detail-modal .ant-btn {
-  border-radius: 10px;
-  font-weight: 500;
-  transition: all 0.3s ease-out;
-}
-
-.review-modal .ant-btn-primary,
-.detail-modal .ant-btn-primary {
-  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
-  border: none;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
-}
-
-.review-modal .ant-btn-primary:hover,
-.detail-modal .ant-btn-primary:hover {
-  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.4);
-}
-
-/* ==================== 详情弹窗特殊样式 ==================== */
-/* 【修改】详情弹窗 label 加粗，增加内容区分度 */
-.detail-modal .detail-label {
-  font-weight: 600;
-  font-size: 14px;
-  margin-bottom: 4px;
-}
-
-.light .detail-modal .detail-label {
-  color: #1e293b;
-}
-
-.dark .detail-modal .detail-label {
-  color: #e2e8f0;
-}
-
-/* 【修改】详情项之间增加间距，提升可读性 */
-.detail-modal .detail-item {
+/* ========== 详情项样式 ========== */
+.detail-item {
   margin-bottom: 16px;
 }
 
-.detail-modal .detail-item:last-child {
+.detail-item:last-child {
   margin-bottom: 0;
 }
 
-/* 【修改】详情值样式优化 */
-.detail-modal .detail-value {
-  font-size: 14px;
-  line-height: 1.6;
+.detail-label {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
-.light .detail-modal .detail-value {
-  color: #475569;
-}
-
-.dark .detail-modal .detail-value {
-  color: #94a3b8;
-}
-
-.detail-modal .ant-descriptions-item-label {
-  font-weight: 500;
-}
-
-.light .detail-modal .ant-descriptions-item-label {
-  color: #475569;
-  background: rgba(248, 250, 252, 0.8);
-}
-
-.dark .detail-modal .ant-descriptions-item-label {
-  color: #94a3b8;
-  background: rgba(30, 41, 59, 0.6);
-}
-
-.light .detail-modal .ant-descriptions-item-content {
-  color: #0f172a;
-  background: rgba(255, 255, 255, 0.5);
-}
-
-.dark .detail-modal .ant-descriptions-item-content {
-  color: #e2e8f0;
-  background: rgba(30, 41, 59, 0.4);
-}
-
-.detail-modal .ant-descriptions-bordered .ant-descriptions-item-label,
-.detail-modal .ant-descriptions-bordered .ant-descriptions-item-content {
-  border-color: rgba(148, 163, 184, 0.1);
-}
-
-/* ==================== 空状态样式 ==================== */
-.approvals-table .ant-empty {
-  padding: 40px 0;
-}
-
-.approvals-table .ant-empty-description {
-  font-size: 14px;
-}
-
-.light .approvals-table .ant-empty-description {
+.light .detail-label {
   color: #64748b;
 }
 
-.dark .approvals-table .ant-empty-description {
+.dark .detail-label {
   color: #94a3b8;
 }
 
-/* ==================== 审批页面防止纵向滚动条 ==================== */
-/* 只在审批页面生效，通过限制 approvals-page 高度避免主区域滚动 */
-.approvals-page {
-  overflow: hidden;
+.detail-value {
+  font-size: 15px;
+  line-height: 1.6;
 }
 
+.light .detail-value {
+  color: #0f172a;
+}
 
+.dark .detail-value {
+  color: #f1f5f9;
+}
+
+/* ========== 骨架屏样式 ========== */
+.skeleton-wrapper {
+  padding: 16px 0;
+}
+
+.skeleton-row {
+  display: flex;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid;
+  animation: skeletonFadeIn 0.5s ease-out;
+}
+
+.light .skeleton-row {
+  border-bottom-color: rgba(0, 0, 0, 0.04);
+}
+
+.dark .skeleton-row {
+  border-bottom-color: rgba(148, 163, 184, 0.05);
+}
+
+@keyframes skeletonFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.skeleton-cell {
+  height: 20px;
+  border-radius: 8px;
+  animation: skeletonShimmer 2s infinite;
+}
+
+.light .skeleton-cell {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.04) 0%, rgba(0, 0, 0, 0.08) 50%, rgba(0, 0, 0, 0.04) 100%);
+  background-size: 200% 100%;
+}
+
+.dark .skeleton-cell {
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.05) 0%, rgba(148, 163, 184, 0.1) 50%, rgba(148, 163, 184, 0.05) 100%);
+  background-size: 200% 100%;
+}
+
+@keyframes skeletonShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ========== 空状态样式 ========== */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 80px 20px;
+  animation: fadeInUp 0.6s ease-out;
+}
+
+.empty-state-icon {
+  width: 120px;
+  height: 120px;
+  margin-bottom: 24px;
+  opacity: 0.4;
+  animation: float 3s ease-in-out infinite;
+}
+
+.light .empty-state-icon {
+  color: #94a3b8;
+}
+
+.dark .empty-state-icon {
+  color: #64748b;
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.empty-state-title {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 8px 0;
+}
+
+.light .empty-state-title {
+  color: #0f172a;
+}
+
+.dark .empty-state-title {
+  color: #f1f5f9;
+}
+
+.empty-state-description {
+  font-size: 14px;
+  margin: 0;
+  text-align: center;
+  max-width: 400px;
+}
+
+.light .empty-state-description {
+  color: #64748b;
+}
+
+.dark .empty-state-description {
+  color: #94a3b8;
+}
+
+/* ========== 响应式适配 ========== */
+@media (max-width: 768px) {
+  .approvals-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .approvals-header-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .approvals-table-wrapper {
+    padding: 16px;
+  }
+
+  .approvals-title {
+    font-size: 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .approvals-header-left {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .approvals-title {
+    font-size: 20px;
+  }
+
+  .approvals-table-wrapper {
+    padding: 12px;
+  }
+
+  .review-modal .ant-modal-body,
+  .detail-modal .ant-modal-body {
+    padding: 16px;
+  }
+}
