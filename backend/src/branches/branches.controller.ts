@@ -8,7 +8,10 @@ import {
   Param,
   Query,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { BranchesService } from './branches.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 
@@ -155,5 +158,25 @@ export class BranchesController {
   @Get('stats/summary')
   getStats() {
     return this.branchesService.getStats();
+  }
+
+  /**
+   * 批量导入分支
+   * @param file 上传的CSV或Excel文件
+   * @returns 导入结果
+   */
+  @Post('import')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: {
+        fileSize: 100 * 1024 * 1024, // 100MB
+      },
+    }),
+  )
+  async importBranches(@UploadedFile() file: Express.Multer.File) {
+    if (!file) {
+      throw new Error('请选择要上传的文件');
+    }
+    return this.branchesService.importBranches(file);
   }
 }

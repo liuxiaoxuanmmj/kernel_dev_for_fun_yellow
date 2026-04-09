@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge, Row, Col } from 'antd'
+import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge, Row, Col, Upload, Alert } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
-import { PlusOutlined, EditOutlined, DeleteOutlined, ExportOutlined, FilterOutlined, CheckCircleOutlined, PauseCircleOutlined, ThunderboltOutlined, InboxOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, DeleteOutlined, ExportOutlined, FilterOutlined, CheckCircleOutlined, PauseCircleOutlined, ThunderboltOutlined, InboxOutlined, UploadOutlined } from '@ant-design/icons'
 import { branchesService } from '../services/branches.service'
 import { SearchUserMultiSelect } from '../components/SearchUserMultiSelect'
 import type { Branch } from '../types'
@@ -30,7 +30,12 @@ function BranchesPage() {
   const [form] = Form.useForm()
   const [darkMode, setDarkMode] = useState(false)
   const darkModeRef = useRef(false)
-  
+
+  // 导入相关状态
+  const [importModalVisible, setImportModalVisible] = useState(false)
+  const [importLoading, setImportLoading] = useState(false)
+  const [importResult, setImportResult] = useState<any>(null)
+
   // 状态筛选：ALL(全部)、ACTIVE(活跃)、INACTIVE(非活跃)
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ACTIVE')
 
@@ -314,6 +319,7 @@ function BranchesPage() {
 
   /**
    * 导出分支列表为CSV
+   * 导出格式与导入格式保持一致
    */
   const handleExport = () => {
     const csvContent = [
@@ -331,7 +337,7 @@ function BranchesPage() {
         formatDate(b.createdAt)
       ].join(','))
     ].join('\n')
-    
+
     const BOM = '\uFEFF'
     const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
@@ -339,6 +345,49 @@ function BranchesPage() {
     link.download = `branches_${new Date().toISOString().split('T')[0]}.csv`
     link.click()
     message.success('导出成功')
+  }
+
+  /**
+   * 打开导入模态框
+   */
+  const handleImportClick = () => {
+    setImportResult(null)
+    setImportModalVisible(true)
+  }
+
+  /**
+   * 处理文件导入
+   */
+  const handleImport = async (file: File) => {
+    setImportLoading(true)
+    setImportResult(null)
+    try {
+      const result = await branchesService.import(file)
+      setImportResult(result)
+      if (result.successCount > 0) {
+        message.success(`成功导入 ${result.successCount} 条数据`)
+        fetchBranches()
+        fetchStats()
+      }
+      if (result.skippedCount > 0) {
+        message.warning(`跳过 ${result.skippedCount} 条已存在的数据`)
+      }
+      if (result.errorCount > 0) {
+        message.error(`导入失败 ${result.errorCount} 条数据`)
+      }
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.message || error?.message || '导入失败'
+      message.error(errorMessage)
+      setImportResult({
+        success: false,
+        successCount: 0,
+        skippedCount: 0,
+        errorCount: 1,
+        errorMessages: [errorMessage],
+      })
+    } finally {
+      setImportLoading(false)
+    }
   }
 
   /**
@@ -641,6 +690,10 @@ function BranchesPage() {
               </button>
             </Popconfirm>
           )}
+          <button className="add-branch-btn" onClick={handleImportClick}>
+            <UploadOutlined />
+            <span>导入</span>
+          </button>
           <button className="add-branch-btn" onClick={handleExport} disabled={branches.length === 0}>
             <ExportOutlined />
             <span>导出</span>
@@ -891,6 +944,75 @@ function BranchesPage() {
             </Space>
           </Form.Item>
         </Form>
+      </Modal>
+
+      {/* 导入模态框 */}
+      <Modal
+        title="批量导入分支"
+        open={importModalVisible}
+        onCancel={() => setImportModalVisible(false)}
+        footer={null}
+        width={600}
+      >
+        <div style={{ marginBottom: 16 }}>
+          <Button onClick={handleExport} style={{ marginRight: 8 }}>
+            下载导入模板
+          </Button>
+          <span style={{ color: '#666', fontSize: 12 }}>
+            请先下载模板，按模板格式填写数据后上传
+          </span>
+        </div>
+
+        <Upload
+          accept=".xlsx,.xls,.csv"
+          beforeUpload={(file) => {
+            handleImport(file)
+            return false
+          }}
+          showUploadList={false}
+        >
+          <Button icon={<UploadOutlined />} loading={importLoading}>
+            选择文件
+          </Button>
+        </Upload>
+
+        {importResult && (
+          <div style={{ marginTop: 16 }}>
+            <Alert
+              type={
+                importResult.successCount > 0 && importResult.errorCount === 0
+                  ? 'success'
+                  : importResult.errorCount > 0
+                  ? 'warning'
+                  : 'info'
+              }
+              message="导入结果"
+              description={
+                <div>
+                  <p>成功导入: {importResult.successCount} 条</p>
+                  {importResult.skippedCount > 0 && (
+                    <p>跳过重复: {importResult.skippedCount} 条</p>
+                  )}
+                  {importResult.errorCount > 0 && (
+                    <div>
+                      <p>导入失败: {importResult.errorCount} 条</p>
+                      {importResult.errorMessages.length > 0 && (
+                        <div style={{ marginTop: 8, maxHeight: 200, overflow: 'auto' }}>
+                          {importResult.errorMessages.map((msg: string, idx: number) => (
+                            <div key={idx} style={{ fontSize: 12, color: '#ff4d4f' }}>
+                              {msg}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              }
+              showIcon
+            />
+          </div>
+        )}
       </Modal>
     </div>
   )

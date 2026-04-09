@@ -92,4 +92,26 @@ export const branchesService = {
     const response = await api.get<{ total: number; active: number; inactive: number }>('/branches/stats/summary')
     return response.data
   },
+
+  /**
+   * 批量导入分支
+   * @param file 上传的CSV或Excel文件
+   * @returns 导入结果
+   */
+  async import(file: File) {
+    const formData = new FormData()
+    formData.append('file', file)
+    const response = await api.post<{
+      success: boolean
+      successCount: number
+      skippedCount: number
+      errorCount: number
+      errorMessages: string[]
+    }>('/branches/import', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    })
+    return response.data
+  },
 }
