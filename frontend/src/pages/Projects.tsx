@@ -283,7 +283,7 @@ function ProjectsPage() {
             if (Array.isArray(numbers)) {
               // 数组类型
               displayText = numbers
-                .filter((n): n is string => typeof n === 'string' && n.trim())
+                .filter((n): n is string => typeof n === 'string' && n.trim() !== '')
                 .join(', ')
             } else if (typeof numbers === 'string' && numbers) {
               displayText = numbers
