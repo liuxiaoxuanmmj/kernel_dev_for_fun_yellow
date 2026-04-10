@@ -44,6 +44,7 @@ Each skill is a decision-focused guide derived from the official Ant Design ecos
 | --- | --- | --- |
 | ant-design | antd v6, Pro 5 + ProComponents, and X v2 decision guide | ant.design / pro.ant.design / procomponents.ant.design / x.ant.design |
 | antd | Ant Design CLI workflow for offline metadata and migration tasks | @ant-design/cli |
+| table-column-filter | ProTable column filtering implementation guide with frontend-backend integration | Project practice summary |
 
 ## FAQ
 

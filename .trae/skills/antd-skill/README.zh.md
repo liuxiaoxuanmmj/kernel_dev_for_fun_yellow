@@ -35,6 +35,7 @@ npx skills add ant-design/antd-skill
 
 - `skills/ant-design/`
 - `skills/antd/`
+- `skills/table-column-filter/`
 
 ## 基于官方文档整理的技能
 
