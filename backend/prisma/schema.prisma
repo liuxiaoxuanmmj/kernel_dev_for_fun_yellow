@@ -389,6 +389,12 @@ model User {
   tasks TaskStatus[] // 关联的任务列表
   Feedbacks         Feedback[] // 关联的意见反馈列表
   ProcessedFeedbacks Feedback[] @relation("FeedbackProcessor") // 处理的意见反馈列表
+  MergedFeedbacks   Feedback[] @relation("FeedbackMerger") // 归并的意见反馈列表
+  ClosedFeedbacks   Feedback[] @relation("FeedbackCloser") // 关闭的意见反馈列表
+  RejectedFeedbacks Feedback[] @relation("FeedbackRejecter") // 拒绝的意见反馈列表
+  ClaimedFeedbacks  Feedback[] @relation("FeedbackClaimer") // 认领的意见反馈列表
+  FeedbackModuleOwners FeedbackModuleOwner[] // 关联的模块责任人列表
+  FeedbackOperationLogs FeedbackOperationLog[] // 关联的操作日志列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -966,20 +972,6 @@ enum FeedbackCategory {
   OTHER                // 其他
 }
 
-// 意见所属模块枚举
-enum FeedbackModule {
-  DASHBOARD            // 仪表板
-  MR_MANAGEMENT        // MR管理
-  REVIEW_MANAGEMENT    // 评审管理
-  DEVICE_MANAGEMENT    // 设备管理
-  TASK_MANAGEMENT      // 任务管理
-  USER_MANAGEMENT      // 用户管理
-  SYSTEM_SETTINGS      // 系统设置
-  AI_TESTING           // AI自主测试
-  COMPATIBILITY_TEST   // 兼容性测试
-  OTHER                // 其他
-}
-
 // 意见状态枚举
 enum FeedbackStatus {
   PENDING              // 待处理
@@ -987,26 +979,70 @@ enum FeedbackStatus {
   RESOLVED             // 已解决
   CLOSED               // 已关闭
   REJECTED             // 已拒绝
+  MERGED               // 已归并
+}
+
+// 意见操作类型枚举
+enum FeedbackOperationType {
+  CREATE               // 创建
+  UPDATE               // 修改
+  CLAIM                // 认领
+  MERGE                // 归并
+  REJECT               // 拒绝
+  CLOSE                // 关闭
+  REOPEN               // 重新打开
 }
 
 // 意见收集表 - 记录用户提交的意见反馈
 model Feedback {
   id              BigInt           @id @default(autoincrement())
-  title           String           @db.VarChar(200)
   content         String           @db.Text
   priority        FeedbackPriority @default(MEDIUM)
   category        FeedbackCategory
-  module          FeedbackModule
+  module          String           @db.VarChar(100)
   status          FeedbackStatus   @default(PENDING)
   createdBy       String           @map("created_by")
   createdAt       DateTime         @default(now()) @map("created_at")
   updatedAt       DateTime         @updatedAt @map("updated_at")
+  
+  // 处理相关字段（已有）
   processedAt     DateTime?        @map("processed_at")
   processedBy     String?          @map("processed_by")
   processNote     String?          @db.Text @map("process_note")
+  
+  // 新增字段：归并相关
+  mergedToId      BigInt?          @map("merged_to_id")
+  mergedAt        DateTime?        @map("merged_at")
+  mergedBy        String?          @map("merged_by")
+  mergeNote       String?          @db.Text @map("merge_note")
+  
+  // 新增字段：关闭相关
+  closedAt        DateTime?        @map("closed_at")
+  closedBy        String?          @map("closed_by")
+  closeMrLink     String?          @db.VarChar(500) @map("close_mr_link")
+  closeDescription String?         @db.Text @map("close_description")
+  
+  // 新增字段：拒绝相关
+  rejectedAt      DateTime?        @map("rejected_at")
+  rejectedBy      String?          @map("rejected_by")
+  rejectReason    String?          @db.Text @map("reject_reason")
+  
+  // 新增字段：认领相关
+  claimedAt       DateTime?        @map("claimed_at")
+  claimedBy       String?          @map("claimed_by")
 
+  // 关联关系
   User            User             @relation(fields: [createdBy], references: [email], onDelete: Cascade)
   Processor       User?            @relation("FeedbackProcessor", fields: [processedBy], references: [email], onDelete: SetNull)
+  Merger          User?            @relation("FeedbackMerger", fields: [mergedBy], references: [email], onDelete: SetNull)
+  Closer          User?            @relation("FeedbackCloser", fields: [closedBy], references: [email], onDelete: SetNull)
+  Rejecter        User?            @relation("FeedbackRejecter", fields: [rejectedBy], references: [email], onDelete: SetNull)
+  Claimer         User?            @relation("FeedbackClaimer", fields: [claimedBy], references: [email], onDelete: SetNull)
+  MergedTo        Feedback?        @relation("FeedbackMerge", fields: [mergedToId], references: [id], onDelete: SetNull)
+  MergedFrom      Feedback[]       @relation("FeedbackMerge")
+  
+  // 操作日志关联
+  OperationLogs   FeedbackOperationLog[]
 
   @@index([createdBy])
   @@index([status])
@@ -1014,5 +1050,61 @@ model Feedback {
   @@index([category])
   @@index([module])
   @@index([createdAt])
+  @@index([mergedToId])
   @@map("feedback")
+}
+
+// 意见模块配置表 - 记录意见模块的配置信息
+model FeedbackModuleConfig {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @db.VarChar(100)
+  description String?  @db.Text
+  sortOrder   Int      @default(0) @map("sort_order")
+  isEnabled   Boolean  @default(true) @map("is_enabled")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  Owners      FeedbackModuleOwner[]
+
+  @@unique([name])
+  @@index([isEnabled])
+  @@index([sortOrder])
+  @@map("feedback_module_config")
+}
+
+// 模块责任人关联表 - 记录模块与责任人的关联关系
+model FeedbackModuleOwner {
+  id         BigInt   @id @default(autoincrement())
+  moduleId   BigInt   @map("module_id")
+  userEmail  String   @map("user_email")
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  Module     FeedbackModuleConfig @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  User       User                @relation(fields: [userEmail], references: [email], onDelete: Cascade)
+
+  @@unique([moduleId, userEmail])
+  @@index([moduleId])
+  @@index([userEmail])
+  @@map("feedback_module_owner")
+}
+
+// 意见操作日志表 - 记录意见的全生命周期操作日志
+model FeedbackOperationLog {
+  id             BigInt                 @id @default(autoincrement())
+  feedbackId     BigInt                 @map("feedback_id")
+  operationType  FeedbackOperationType  @map("operation_type")
+  operator       String                 @map("operator")
+  operationNote  String?                @db.Text @map("operation_note")
+  oldValue       String?                @db.Text @map("old_value")
+  newValue       String?                @db.Text @map("new_value")
+  createdAt      DateTime               @default(now()) @map("created_at")
+
+  Feedback       Feedback               @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  User           User                   @relation(fields: [operator], references: [email], onDelete: Cascade)
+
+  @@index([feedbackId])
+  @@index([operationType])
+  @@index([createdAt])
+  @@map("feedback_operation_log")
 }

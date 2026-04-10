@@ -193,6 +193,10 @@ function MainLayout() {
           key: 'xmteam',
           label: '团队管理',
         },
+        {
+          key: 'feedback-module-config',
+          label: '意见模块配置',
+        },
       ],
     },
     {

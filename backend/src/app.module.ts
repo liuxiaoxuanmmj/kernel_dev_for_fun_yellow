@@ -26,6 +26,7 @@ import { TasksModule } from './tasks/tasks.module.js';
 import { SystemInfoModule } from './system-info/system-info.module.js';
 import { DTSModule } from './dts/dts.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
+import { FeedbackModuleConfigModule } from './feedback-module-config/feedback-module-config.module.js';
 
 @Module({
   imports: [
@@ -56,6 +57,7 @@ import { FeedbackModule } from './feedback/feedback.module.js';
     TasksModule,
     SystemInfoModule,
     FeedbackModule,
+    FeedbackModuleConfigModule,
   ],
   controllers: [AppController],
   providers: [AppService],

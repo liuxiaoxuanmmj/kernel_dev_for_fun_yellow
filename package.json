@@ -47,6 +47,7 @@
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/platform-socket.io": "^11.1.17",
     "@nestjs/schedule": "^6.1.1",
+    "@nestjs/swagger": "^11.2.7",
     "@nestjs/websockets": "^11.1.17",
     "@types/multer": "^2.1.0",
     "@uiw/react-md-editor": "^4.0.11",

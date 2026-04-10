@@ -1,5 +1,5 @@
-import { IsEnum, IsOptional, IsInt, Min } from 'class-validator';
-import { FeedbackStatus, FeedbackPriority, FeedbackCategory, FeedbackModule } from '../../../generated/prisma';
+import { IsEnum, IsOptional, IsInt, Min, IsString } from 'class-validator';
+import { FeedbackStatus, FeedbackPriority, FeedbackCategory } from '../../../generated/prisma';
 import { Type } from 'class-transformer';
 
 export class QueryFeedbackDto {
@@ -15,9 +15,9 @@ export class QueryFeedbackDto {
   @IsOptional()
   category?: FeedbackCategory;
 
-  @IsEnum(FeedbackModule)
+  @IsString()
   @IsOptional()
-  module?: FeedbackModule;
+  module?: string;
 
   @IsInt()
   @Min(1)

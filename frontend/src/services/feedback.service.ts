@@ -17,34 +17,21 @@ export enum FeedbackCategory {
   OTHER = 'OTHER',
 }
 
-export enum FeedbackModule {
-  DASHBOARD = 'DASHBOARD',
-  MR_MANAGEMENT = 'MR_MANAGEMENT',
-  REVIEW_MANAGEMENT = 'REVIEW_MANAGEMENT',
-  DEVICE_MANAGEMENT = 'DEVICE_MANAGEMENT',
-  TASK_MANAGEMENT = 'TASK_MANAGEMENT',
-  USER_MANAGEMENT = 'USER_MANAGEMENT',
-  SYSTEM_SETTINGS = 'SYSTEM_SETTINGS',
-  AI_TESTING = 'AI_TESTING',
-  COMPATIBILITY_TEST = 'COMPATIBILITY_TEST',
-  OTHER = 'OTHER',
-}
-
 export enum FeedbackStatus {
   PENDING = 'PENDING',
   IN_PROGRESS = 'IN_PROGRESS',
   RESOLVED = 'RESOLVED',
   CLOSED = 'CLOSED',
   REJECTED = 'REJECTED',
+  MERGED = 'MERGED',
 }
 
 export interface Feedback {
   id: number;
-  title: string;
   content: string;
   priority: FeedbackPriority;
   category: FeedbackCategory;
-  module: FeedbackModule;
+  module: string;
   status: FeedbackStatus;
   createdBy: string;
   createdAt: string;
@@ -52,7 +39,21 @@ export interface Feedback {
   processedAt: string | null;
   processedBy: string | null;
   processNote: string | null;
-  attachments: string[];
+  // 新增字段
+  claimedAt: string | null;
+  claimedBy: string | null;
+  mergedToId: number | null;
+  mergedAt: string | null;
+  mergedBy: string | null;
+  mergeNote: string | null;
+  closedAt: string | null;
+  closedBy: string | null;
+  closeMrLink: string | null;
+  closeDescription: string | null;
+  rejectedAt: string | null;
+  rejectedBy: string | null;
+  rejectReason: string | null;
+  // 关联用户
   User: {
     email: string;
     username: string;
@@ -63,6 +64,28 @@ export interface Feedback {
     username: string;
     displayName: string | null;
   } | null;
+  Claimer: {
+    email: string;
+    username: string;
+    displayName: string | null;
+  } | null;
+  Merger: {
+    email: string;
+    username: string;
+    displayName: string | null;
+  } | null;
+  Closer: {
+    email: string;
+    username: string;
+    displayName: string | null;
+  } | null;
+  Rejecter: {
+    email: string;
+    username: string;
+    displayName: string | null;
+  } | null;
+  // 操作日志
+  operationLogs?: any[];
 }
 
 export interface FeedbackStatistics {
@@ -100,7 +123,7 @@ export const feedbackService = {
     status?: FeedbackStatus;
     priority?: FeedbackPriority;
     category?: FeedbackCategory;
-    module?: FeedbackModule;
+    module?: string;
     page?: number;
     limit?: number;
   }): Promise<{ items: Feedback[]; total: number; page: number; limit: number }> {
@@ -117,11 +140,10 @@ export const feedbackService = {
   },
 
   async createFeedback(data: {
-    title: string;
     content: string;
     priority?: FeedbackPriority;
     category: FeedbackCategory;
-    module: FeedbackModule;
+    module: string;
   }): Promise<Feedback> {
     const response = await api.post<ApiResponse<Feedback>>('/feedback', data);
     if (!response.data.data) {
@@ -146,5 +168,102 @@ export const feedbackService = {
     if (!response.data.success) {
       throw new Error(response.data.error?.message || '删除意见失败');
     }
+  },
+
+  // 意见处理操作
+  async claimFeedback(id: number): Promise<Feedback> {
+    const response = await api.post<ApiResponse<Feedback>>(`/feedback/${id}/claim`);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '认领意见失败');
+    }
+    return response.data.data;
+  },
+
+  async mergeFeedback(id: number, data: { targetId: number; note: string }): Promise<Feedback> {
+    const response = await api.post<ApiResponse<Feedback>>(`/feedback/${id}/merge`, data);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '归并意见失败');
+    }
+    return response.data.data;
+  },
+
+  async rejectFeedback(id: number, data: { reason: string }): Promise<Feedback> {
+    const response = await api.post<ApiResponse<Feedback>>(`/feedback/${id}/reject`, data);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '拒绝意见失败');
+    }
+    return response.data.data;
+  },
+
+  async closeFeedback(id: number, data: { mrLink: string; description: string }): Promise<Feedback> {
+    const response = await api.post<ApiResponse<Feedback>>(`/feedback/${id}/close`, data);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '关闭意见失败');
+    }
+    return response.data.data;
+  },
+
+  async getFeedbackLogs(id: number): Promise<any[]> {
+    const response = await api.get<ApiResponse<any[]>>(`/feedback/${id}/logs`);
+    return response.data.data || [];
+  },
+
+  // 模块配置管理
+  async getModuleConfigs(): Promise<any[]> {
+    const response = await api.get<ApiResponse<any[]>>('/feedback-module/config');
+    return response.data.data || [];
+  },
+
+  async createModuleConfig(data: { name: string; description?: string; sortOrder?: number }): Promise<any> {
+    const response = await api.post<ApiResponse<any>>('/feedback-module/config', data);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '创建模块配置失败');
+    }
+    return response.data.data;
+  },
+
+  async updateModuleConfig(id: number, data: { name?: string; description?: string; sortOrder?: number; isEnabled?: boolean }): Promise<any> {
+    const response = await api.put<ApiResponse<any>>(`/feedback-module/config/${id}`, data);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '更新模块配置失败');
+    }
+    return response.data.data;
+  },
+
+  async deleteModuleConfig(id: number): Promise<void> {
+    const response = await api.delete<ApiResponse<void>>(`/feedback-module/config/${id}`);
+    if (!response.data.success) {
+      throw new Error(response.data.error?.message || '删除模块配置失败');
+    }
+  },
+
+  // 责任人管理
+  async addModuleOwner(moduleId: number, userEmail: string, isPrimary?: boolean): Promise<any> {
+    const response = await api.post<ApiResponse<any>>(`/feedback-module/config/${moduleId}/owners`, { userEmail, isPrimary });
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '添加责任人失败');
+    }
+    return response.data.data;
+  },
+
+  async removeModuleOwner(moduleId: number, userEmail: string): Promise<void> {
+    const response = await api.delete<ApiResponse<void>>(`/feedback-module/config/${moduleId}/owners/${userEmail}`);
+    if (!response.data.success) {
+      throw new Error(response.data.error?.message || '移除责任人失败');
+    }
+  },
+
+  async setPrimaryOwner(moduleId: number, userEmail: string): Promise<any> {
+    const response = await api.put<ApiResponse<any>>(`/feedback-module/config/${moduleId}/owners/${userEmail}/primary`);
+    if (!response.data.data) {
+      throw new Error(response.data.error?.message || '设置主责任人失败');
+    }
+    return response.data.data;
+  },
+
+  // 统计报表
+  async getModuleStatistics(timeRange?: string): Promise<any[]> {
+    const response = await api.get<ApiResponse<any[]>>('/feedback-module/config/statistics', { params: { timeRange } });
+    return response.data.data || [];
   },
 };

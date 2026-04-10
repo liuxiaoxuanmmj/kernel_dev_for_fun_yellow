@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Modal, Form, Input, Select, Button, message } from 'antd';
-import { feedbackService, FeedbackPriority, FeedbackCategory, FeedbackModule } from '../../services/feedback.service';
+import { feedbackService, FeedbackPriority, FeedbackCategory } from '../../services/feedback.service';
 
 const { TextArea } = Input;
 const { Option } = Select;
@@ -18,6 +18,48 @@ export const CreateFeedbackModal: React.FC<CreateFeedbackModalProps> = ({
 }) => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
+  const [moduleOptions, setModuleOptions] = useState<{ value: string; label: string }[]>([]);
+  const [modulesLoading, setModulesLoading] = useState(false);
+
+  // 获取模块配置列表
+  useEffect(() => {
+    if (visible) {
+      fetchModuleConfigs();
+    }
+  }, [visible]);
+
+  const fetchModuleConfigs = async () => {
+    try {
+      setModulesLoading(true);
+      const configs = await feedbackService.getModuleConfigs();
+      // 只显示启用的模块,并按排序字段排序
+      const options = configs
+        .filter((config: any) => config.isEnabled)
+        .sort((a: any, b: any) => a.sortOrder - b.sortOrder)
+        .map((config: any) => ({
+          value: config.name,
+          label: config.name,
+        }));
+      setModuleOptions(options);
+    } catch (error: any) {
+      console.error('获取模块配置失败:', error);
+      // 如果获取失败,使用默认的枚举值
+      setModuleOptions([
+        { value: '仪表板', label: '仪表板' },
+        { value: 'MR管理', label: 'MR管理' },
+        { value: '评审管理', label: '评审管理' },
+        { value: '设备管理', label: '设备管理' },
+        { value: '任务管理', label: '任务管理' },
+        { value: '用户管理', label: '用户管理' },
+        { value: '系统设置', label: '系统设置' },
+        { value: 'AI自主测试', label: 'AI自主测试' },
+        { value: '兼容性测试', label: '兼容性测试' },
+        { value: '其他', label: '其他' },
+      ]);
+    } finally {
+      setModulesLoading(false);
+    }
+  };
 
   const handleSubmit = async () => {
     try {
@@ -58,19 +100,6 @@ export const CreateFeedbackModal: React.FC<CreateFeedbackModalProps> = ({
     { value: FeedbackCategory.OTHER, label: '其他' },
   ];
 
-  const moduleOptions = [
-    { value: FeedbackModule.DASHBOARD, label: '仪表板' },
-    { value: FeedbackModule.MR_MANAGEMENT, label: 'MR管理' },
-    { value: FeedbackModule.REVIEW_MANAGEMENT, label: '评审管理' },
-    { value: FeedbackModule.DEVICE_MANAGEMENT, label: '设备管理' },
-    { value: FeedbackModule.TASK_MANAGEMENT, label: '任务管理' },
-    { value: FeedbackModule.USER_MANAGEMENT, label: '用户管理' },
-    { value: FeedbackModule.SYSTEM_SETTINGS, label: '系统设置' },
-    { value: FeedbackModule.AI_TESTING, label: 'AI自主测试' },
-    { value: FeedbackModule.COMPATIBILITY_TEST, label: '兼容性测试' },
-    { value: FeedbackModule.OTHER, label: '其他' },
-  ];
-
   return (
     <Modal
       title="新增意见"
@@ -88,11 +117,14 @@ export const CreateFeedbackModal: React.FC<CreateFeedbackModalProps> = ({
     >
       <Form form={form} layout="vertical">
         <Form.Item
-          label="意见标题"
-          name="title"
-          rules={[{ required: true, message: '请输入意见标题' }]}
+          label="意见内容"
+          name="content"
+          rules={[{ required: true, message: '请输入意见内容' }]}
         >
-          <Input placeholder="请简要描述你的意见" />
+          <TextArea
+            rows={6}
+            placeholder="请详细描述你的意见"
+          />
         </Form.Item>
 
         <Form.Item
@@ -114,7 +146,7 @@ export const CreateFeedbackModal: React.FC<CreateFeedbackModalProps> = ({
           name="module"
           rules={[{ required: true, message: '请选择所属模块' }]}
         >
-          <Select placeholder="请选择所属模块">
+          <Select placeholder="请选择所属模块" loading={modulesLoading}>
             {moduleOptions.map(option => (
               <Option key={option.value} value={option.value}>
                 {option.label}
@@ -136,17 +168,6 @@ export const CreateFeedbackModal: React.FC<CreateFeedbackModalProps> = ({
               </Option>
             ))}
           </Select>
-        </Form.Item>
-
-        <Form.Item
-          label="详细描述"
-          name="content"
-          rules={[{ required: true, message: '请输入详细描述' }]}
-        >
-          <TextArea
-            rows={6}
-            placeholder="请详细描述你的意见，支持简单的富文本格式"
-          />
         </Form.Item>
       </Form>
     </Modal>
