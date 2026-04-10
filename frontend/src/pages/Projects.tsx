@@ -272,13 +272,26 @@ function ProjectsPage() {
         dataIndex: 'arOrDtsNumbers',
         key: 'arOrDtsNumbers',
         width: '15%',
-        ellipsis: {
-          showTitle: false,
-        },
-        render: (numbers: string[] | string) => {
-          const displayText = Array.isArray(numbers)
-            ? numbers.join(', ')
-            : (numbers || '-')
+        render: (_: any, record: MR) => {
+          // 从 record 中获取实际数据
+          const numbers = record.arOrDtsNumbers
+          
+          // 处理各种类型的问题单号
+          let displayText = '-'
+          
+          try {
+            if (Array.isArray(numbers)) {
+              // 数组类型
+              displayText = numbers
+                .filter((n): n is string => typeof n === 'string' && n.trim())
+                .join(', ')
+            } else if (typeof numbers === 'string' && numbers) {
+              displayText = numbers
+            }
+          } catch (error) {
+            console.error('Error processing arOrDtsNumbers:', error)
+          }
+
           return (
             <Tooltip
               title={<span style={{ color: '#fff' }}>{displayText}</span>}
