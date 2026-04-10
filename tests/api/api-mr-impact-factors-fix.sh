@@ -47,7 +47,7 @@ print_info "使用排班日期: $SCHEDULE_DATE"
 
 # 3. 创建MR - 测试兼容性影响因素
 print_step 3 "创建MR - 测试兼容性影响因素"
-MR_URL="https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test_compatibility_$(date +%s)"
+MR_URL=$(generate_valid_mr_url "compat")
 CREATE_RESPONSE=$(api_request POST "/mr" "$TOKEN" "{
   \"projectId\": \"$PROJECT_ID\",
   \"description\": \"测试兼容性影响因素 - $(date +%Y%m%d%H%M%S)\",
@@ -86,7 +86,7 @@ fi
 
 # 5. 创建MR - 测试一致性影响因素
 print_step 5 "创建MR - 测试一致性影响因素"
-MR_URL2="https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test_consistency_$(date +%s)"
+MR_URL2=$(generate_valid_mr_url "consist")
 CREATE_RESPONSE2=$(api_request POST "/mr" "$TOKEN" "{
   \"projectId\": \"$PROJECT_ID\",
   \"description\": \"测试一致性影响因素 - $(date +%Y%m%d%H%M%S)\",
@@ -125,7 +125,7 @@ fi
 
 # 7. 创建MR - 测试多个影响因素
 print_step 7 "创建MR - 测试多个影响因素"
-MR_URL3="https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test_multi_$(date +%s)"
+MR_URL3=$(generate_valid_mr_url "multi")
 CREATE_RESPONSE3=$(api_request POST "/mr" "$TOKEN" "{
   \"projectId\": \"$PROJECT_ID\",
   \"description\": \"测试多个影响因素 - $(date +%Y%m%d%H%M%S)\",

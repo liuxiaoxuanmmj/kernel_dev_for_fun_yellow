@@ -85,8 +85,7 @@ print_info "创建新的测试MR..."
   print_info "使用商业分支ID: $BRANCH_ID"
   
   # 生成唯一的MR URL
-  UNIQUE_SUFFIX=$(date +%s%N)
-  TEST_MR_URL="https://example.com/change_id=test_mr_${UNIQUE_SUFFIX}"
+  TEST_MR_URL=$(generate_valid_mr_url "mr")
   
   # 获取未来日期的排班（需要有效的排班日期）
   FUTURE_DATE=$(date -d "+7 days" +%Y-%m-%d 2>/dev/null || date -v+7d +%Y-%m-%d 2>/dev/null || echo "2026-04-01")
@@ -103,7 +102,7 @@ print_info "创建新的测试MR..."
   "description": "测试MR - 用于商分评审测试",
   "mrUrl": "$TEST_MR_URL",
   "otherMrUrls": {
-    "$BRANCH_ID": "https://example.com/change_id=commercial_${UNIQUE_SUFFIX}"
+    "$BRANCH_ID": "$(generate_valid_mr_url "commercial")"
   },
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "PASSED",

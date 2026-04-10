@@ -66,7 +66,7 @@ MR_DATA_INIT=$(cat <<EOF
   "arOrDtsNumbers": ["AR_UPDATE_001"],
   "projectId": "$PROJECT_ID",
   "description": "Initial MR for update test",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=update001_${UNIQUE_SUFFIX}",
+  "mrUrl": "$(generate_valid_mr_url "upd1")",
   "branchIds": ["$BRANCH_ID_1"],
   "mrTypes": ["PERFORMANCE_OPTIMIZATION"],
   "selfTestResult": "自测通过",
@@ -351,7 +351,7 @@ MR_DATA_SECOND=$(cat <<EOF
   "arOrDtsNumbers": ["AR_URL_002"],
   "projectId": "$PROJECT_ID",
   "description": "Second MR for URL conflict test",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=urlconflict002_${UNIQUE_SUFFIX}",
+  "mrUrl": "$(generate_valid_mr_url "conflict2")",
   "branchIds": ["$BRANCH_ID_1"],
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
@@ -377,7 +377,7 @@ fi
 print_step 19 "异常场景-更新MR URL为已存在的URL..."
 UPDATE_DUPLICATE_URL_DATA=$(cat <<EOF
 {
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=urlconflict002"
+  "mrUrl": "$(generate_valid_mr_url "conflict2")"
 }
 EOF
 )
@@ -394,7 +394,7 @@ fi
 print_step 20 "正常场景-更新MR URL为新值..."
 UPDATE_NEW_URL_DATA=$(cat <<EOF
 {
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=updated001_${UNIQUE_SUFFIX}"
+  "mrUrl": "$(generate_valid_mr_url "updated")"
 }
 EOF
 )
@@ -411,7 +411,7 @@ fi
 print_step 21 "异常场景-更新MR URL不含change_id..."
 UPDATE_INVALID_URL_DATA=$(cat <<EOF
 {
-  "mrUrl": "https://example.com/invalid-url"
+  "mrUrl": "https://example.com/invalid-url"  /* 故意使用无效URL测试校验 */
 }
 EOF
 )
@@ -433,10 +433,9 @@ echo "========================================="
 print_step 22 "正常场景-添加其他MR URL..."
 UPDATE_ADD_OTHER_URLS_DATA=$(cat <<EOF
 {
-  "otherMrUrls": [
-    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other001",
-    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other002"
-  ]
+  "otherMrUrls": {
+    "$BRANCH_ID_1": "$(generate_valid_mr_url "other01")"
+  }
 }
 EOF
 )
@@ -451,16 +450,26 @@ else
 fi
 
 print_step 23 "正常场景-修改其他MR URL..."
-UPDATE_MODIFY_OTHER_URLS_DATA=$(cat <<EOF
+if [ -n "$BRANCH_ID_2" ]; then
+  UPDATE_MODIFY_OTHER_URLS_DATA=$(cat <<EOF
 {
-  "otherMrUrls": [
-    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other003",
-    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other004",
-    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other005"
-  ]
+  "otherMrUrls": {
+    "$BRANCH_ID_1": "$(generate_valid_mr_url "other03")",
+    "$BRANCH_ID_2": "$(generate_valid_mr_url "other04")"
+  }
 }
 EOF
 )
+else
+  UPDATE_MODIFY_OTHER_URLS_DATA=$(cat <<EOF
+{
+  "otherMrUrls": {
+    "$BRANCH_ID_1": "$(generate_valid_mr_url "other03")"
+  }
+}
+EOF
+)
+fi
 
 UPDATE_MODIFY_OTHER_RESPONSE=$(api_request_with_status "PUT" "/mr/$MR_ID" "$TOKEN" "$UPDATE_MODIFY_OTHER_URLS_DATA")
 HTTP_CODE_MODIFY_OTHER=$(extract_http_code "$UPDATE_MODIFY_OTHER_RESPONSE")
@@ -491,9 +500,9 @@ fi
 print_step 25 "异常场景-其他MR URL不含change_id..."
 UPDATE_INVALID_OTHER_URLS_DATA=$(cat <<EOF
 {
-  "otherMrUrls": [
-    "https://example.com/invalid"
-  ]
+  "otherMrUrls": {
+    "$BRANCH_ID_1": "https://example.com/invalid"
+  }
 }
 EOF
 )
@@ -510,10 +519,10 @@ fi
 print_step 26 "边界场景-混合更新MR URL和其他MR URL..."
 UPDATE_MIXED_DATA=$(cat <<EOF
 {
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=mixed001_${UNIQUE_SUFFIX}",
-  "otherMrUrls": [
-    "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=mixed_other001_${UNIQUE_SUFFIX}"
-  ],
+  "mrUrl": "$(generate_valid_mr_url "mixed")",
+  "otherMrUrls": {
+    "$BRANCH_ID_1": "$(generate_valid_mr_url "mixed_other")"
+  },
   "description": "Updated with mixed URL changes"
 }
 EOF

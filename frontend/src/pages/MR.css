@@ -525,57 +525,7 @@ body.modal-open {
   color: #f1f5f9;
 }
 
-/* 使用 Form 的 size 属性统一控制组件大小，不手动设置高度 */
-.mr-modal .ant-input,
-.mr-modal .ant-input-number,
-.mr-modal .ant-select-selector,
-.mr-modal .ant-picker {
-  border-radius: 10px;
-  border: 1px solid;
-  transition: all 150ms ease-out;
-  font-size: 14px;
-  box-sizing: border-box;
-}
-
-.light .mr-modal .ant-input,
-.light .mr-modal .ant-input-number,
-.light .mr-modal .ant-select-selector,
-.light .mr-modal .ant-picker {
-  background: rgba(255, 255, 255, 0.7);
-  border-color: rgba(148, 163, 184, 0.2);
-  color: #0f172a;
-}
-
-.dark .mr-modal .ant-input,
-.dark .mr-modal .ant-input-number,
-.dark .mr-modal .ant-select-selector,
-.dark .mr-modal .ant-picker {
-  background: rgba(30, 41, 59, 0.6);
-  border-color: rgba(148, 163, 184, 0.2);
-  color: #f1f5f9;
-}
-
-.mr-modal .ant-input:hover,
-.mr-modal .ant-input-number:hover,
-.mr-modal .ant-select-selector:hover,
-.mr-modal .ant-picker:hover {
-  border-color: rgba(37, 99, 235, 0.3);
-}
-
-.mr-modal .ant-input:focus,
-.mr-modal .ant-input-focused,
-.mr-modal .ant-input-number:focus,
-.mr-modal .ant-input-number-focused,
-.mr-modal .ant-select-focused .ant-select-selector,
-.mr-modal .ant-picker-focused {
-  outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-.mr-modal .ant-input::placeholder {
-  color: #94a3b8;
-}
+/* 使用 antd 组件自带样式，不做额外覆盖 */
 
 .mr-modal .ant-btn {
   border-radius: 10px;

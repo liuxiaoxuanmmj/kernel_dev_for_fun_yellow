@@ -91,7 +91,7 @@ echo -e "\n========================================" | tee -a "$RESULT_FILE"
 echo "测试场景1: 正常创建MR并验证评审记录" | tee -a "$RESULT_FILE"
 echo "========================================" | tee -a "$RESULT_FILE"
 
-MR_URL="https://gitee.com/test/project/merge/$(date +%s)?change_id=I$(cat /dev/urandom | tr -dc 'a-f0-9' | head -c 40)"
+MR_URL=$(generate_valid_mr_url "auto")
 MR_DESCRIPTION="测试MR-自动创建评审记录-$(date +%Y%m%d%H%M%S)"
 PLANNED_COMMERCIAL_DATE=$(date -d '+7 days' +%Y-%m-%d)
 PLANNED_MAIN_DATE=$(date -d '+14 days' +%Y-%m-%d)
@@ -209,7 +209,7 @@ if [ -n "$DEV_TOKEN" ] && [ "$DEV_TOKEN" != "null" ]; then
     echo "✅ developuser登录成功" | tee -a "$RESULT_FILE"
     
     # 尝试创建MR
-    MR_URL2="https://gitee.com/test/project/merge/$(date +%s)?change_id=I$(cat /dev/urandom | tr -dc 'a-f0-9' | head -c 40)"
+    MR_URL2=$(generate_valid_mr_url "auto2")
     PLANNED_COMMERCIAL_DATE2=$(date -d '+7 days' +%Y-%m-%d)
     PLANNED_MAIN_DATE2=$(date -d '+14 days' +%Y-%m-%d)
     CREATE_MR2=$(curl -s -X POST "$BASE_URL/api/mr" \

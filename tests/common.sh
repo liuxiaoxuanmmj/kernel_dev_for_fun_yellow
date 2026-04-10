@@ -182,3 +182,32 @@ function get_main_review_date() {
   local commercial_date="$1"
   date -d "${commercial_date} + 7 days" +%Y-%m-%d 2>/dev/null || echo "2026-04-22"
 }
+
+# ============================================
+# MR URL 生成工具函数
+# ============================================
+
+# 生成符合格式要求的 MR URL
+# 格式: https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx（41位数字字母混合）
+# 用法: generate_valid_mr_url [前缀] [额外随机因子]
+function generate_valid_mr_url() {
+  local prefix="${1:-test}"
+  local extra_suffix="${2:-}"
+  local timestamp=$(date +%s%N)
+  
+  # 构建前缀部分（最多20字符）
+  local prefix_part="${prefix}${extra_suffix}$(date +%s)"
+  prefix_part="${prefix_part:0:20}"
+  
+  # 计算需要补充的随机字符数
+  local remaining=$((41 - ${#prefix_part}))
+  local random_part=""
+  
+  if [ $remaining -gt 0 ]; then
+    random_part="${prefix_part}$(cat /dev/urandom | tr -dc 'a-zA-Z0-9' | head -c $remaining)"
+  else
+    random_part="${prefix_part}"
+  fi
+  
+  echo "https://kirin-ci.hisi.hawei.com/#/report/report?change_id=${random_part}"
+}

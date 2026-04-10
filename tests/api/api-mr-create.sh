@@ -78,7 +78,7 @@ MR_DATA=$(cat <<EOF
   "arOrDtsNumbers": ["AR999999"],
   "projectId": "$PROJECT_ID",
   "description": "Test new MR record with hione_dev only",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)123",
+  "mrUrl": "$(generate_valid_mr_url "test1")",
   "mrTypes": ["PERFORMANCE_OPTIMIZATION"],
   "selfTestResult": "自测通过",
   "impactFactors": ["POWER", "COMPATIBILITY"],
@@ -115,9 +115,9 @@ if [ -n "$OTHER_BRANCH_ID" ]; then
   "arOrDtsNumbers": ["AR888888"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with other branch MR URLs",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)456",
+  "mrUrl": "$(generate_valid_mr_url "test2")",
   "otherMrUrls": {
-    "$OTHER_BRANCH_ID": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other001"
+    "$OTHER_BRANCH_ID": "$(generate_valid_mr_url "other001")"
   },
   "mrTypes": ["FEATURE_COMPLETION"],
   "selfTestResult": "自测通过",
@@ -163,7 +163,7 @@ MR_DATA_ALL_FACTORS=$(cat <<EOF
   "arOrDtsNumbers": ["AR777777"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with all impact factors",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)789",
+  "mrUrl": "$(generate_valid_mr_url "test3")",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
   "impactFactors": ["POWER", "PERFORMANCE", "SECURITY", "COMPATIBILITY", "CONSISTENCY"],
@@ -199,7 +199,7 @@ MR_DATA_EMPTY_OTHER=$(cat <<EOF
   "arOrDtsNumbers": ["AR666666"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with empty otherMrUrls object",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)000",
+  "mrUrl": "$(generate_valid_mr_url "test4")",
   "otherMrUrls": {},
   "mrTypes": ["OTHER"],
   "selfTestResult": "自测通过",
@@ -227,7 +227,7 @@ MR_DATA_LONG=$(cat <<EOF
   "arOrDtsNumbers": ["AR555555"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with long impact description",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)111",
+  "mrUrl": "$(generate_valid_mr_url "test5")",
   "mrTypes": ["PERFORMANCE_OPTIMIZATION"],
   "selfTestResult": "自测通过",
   "impactFactors": ["COMPATIBILITY", "CONSISTENCY"],
@@ -291,7 +291,7 @@ MR_DATA_EMPTY_OTHER_URL=$(cat <<EOF
   "arOrDtsNumbers": ["AR333333"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with empty other MR URL",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)222",
+  "mrUrl": "$(generate_valid_mr_url "test6")",
   "otherMrUrls": {
     "$OTHER_BRANCH_ID": ""
   },
@@ -325,7 +325,7 @@ MR_DATA_DUPLICATE_URL=$(cat <<EOF
   "arOrDtsNumbers": ["AR222222"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with duplicate URL",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test123",
+  "mrUrl": "$(generate_valid_mr_url "dup")",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
   "impactFactors": ["POWER"],
@@ -397,9 +397,9 @@ if [ -n "$HMCC_BRANCH_ID" ]; then
   "arOrDtsNumbers": ["AR$(date +%s)"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with hmcc branch",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)hmcc",
+  "mrUrl": "$(generate_valid_mr_url "hmcc")",
   "otherMrUrls": {
-    "$HMCC_BRANCH_ID": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=hmcc$(date +%s)"
+    "$HMCC_BRANCH_ID": "$(generate_valid_mr_url "hmccother")"
   },
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
@@ -431,7 +431,7 @@ if [ -n "$HMCC_BRANCH_ID" ]; then
   "arOrDtsNumbers": ["AR$(date +%s)"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with empty hmcc URL",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test$(date +%s)empty",
+  "mrUrl": "$(generate_valid_mr_url "empty")",
   "otherMrUrls": {
     "$HMCC_BRANCH_ID": ""
   },
