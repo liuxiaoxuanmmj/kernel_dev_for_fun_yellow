@@ -384,7 +384,6 @@ function MainLayout() {
           </div>
         </div>
         <div className="header-right">
-          <FeedbackButton />
           <div className="theme-toggle-container">
             {darkMode ? (
               <svg className="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -591,8 +590,10 @@ function MainLayout() {
         </aside>
         
         <main className="layout-content" style={{ flex: 1 }}>
-          <div className="content-wrapper">
+          <div className="content-wrapper" style={{ position: 'relative' }}>
             <Outlet />
+            {/* 意见反馈悬浮按钮 */}
+            <FeedbackButton />
           </div>
         </main>
       </div>

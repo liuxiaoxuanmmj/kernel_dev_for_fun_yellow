@@ -22,7 +22,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
   const [selectedFeedback, setSelectedFeedback] = useState<Feedback | null>(null);
   const [detailVisible, setDetailVisible] = useState(false);
-  const [activeTab, setActiveTab] = useState('all');
+  const [activeTab, setActiveTab] = useState<FeedbackStatus | 'all'>(FeedbackStatus.PENDING);
 
   useEffect(() => {
     if (visible) {
@@ -75,13 +75,17 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
     }
   };
 
+  const handleTabChange = (key: string) => {
+    setActiveTab(key as FeedbackStatus | 'all');
+  };
+
   const handleExport = async () => {
     try {
       message.loading('正在导出数据...', 0);
 
       // 获取所有数据（不分页）
       const allData = await feedbackService.getFeedbackList({
-        status: activeTab === 'all' ? undefined : activeTab as any,
+        status: activeTab === 'all' ? undefined : activeTab,
         page: 1,
         limit: 10000, // 获取所有数据
       });
@@ -217,20 +221,20 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: 'ID',
       dataIndex: 'id',
       key: 'id',
-      width: 80,
+      width: '8%',
     },
     {
       title: '标题',
       dataIndex: 'title',
       key: 'title',
-      width: 200,
+      width: '20%',
       ellipsis: true,
     },
     {
       title: '分类',
       dataIndex: 'category',
       key: 'category',
-      width: 100,
+      width: '10%',
       render: (category: FeedbackCategory) => (
         <Tag>{getCategoryText(category)}</Tag>
       ),
@@ -239,7 +243,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: '模块',
       dataIndex: 'module',
       key: 'module',
-      width: 120,
+      width: '12%',
       render: (module: FeedbackModule) => (
         <Tag>{getModuleText(module)}</Tag>
       ),
@@ -248,7 +252,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: '优先级',
       dataIndex: 'priority',
       key: 'priority',
-      width: 80,
+      width: '8%',
       render: (priority: FeedbackPriority) => (
         <Tag color={getPriorityColor(priority)}>
           {getPriorityText(priority)}
@@ -259,7 +263,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: '状态',
       dataIndex: 'status',
       key: 'status',
-      width: 100,
+      width: '10%',
       render: (status: FeedbackStatus) => (
         <Badge
           status={getStatusColor(status) as any}
@@ -271,22 +275,22 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: '创建人',
       dataIndex: 'User',
       key: 'User',
-      width: 120,
+      width: '12%',
       render: (user: Feedback['User']) => user?.displayName || user?.username || '-',
     },
     {
       title: '创建时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: 180,
+      width: '12%',
       render: (text: string) => new Date(text).toLocaleString(),
     },
     {
       title: '操作',
       key: 'action',
-      width: 120,
+      width: '8%',
       render: (_: any, record: Feedback) => (
-        <Space>
+        <Space size="small">
           <Button
             type="link"
             size="small"
@@ -331,9 +335,9 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
         }
         width={1200}
       >
-        <Tabs activeKey={activeTab} onChange={setActiveTab}>
-          <TabPane tab="全部" key="all" />
+        <Tabs activeKey={activeTab} onChange={handleTabChange}>
           <TabPane tab="待处理" key={FeedbackStatus.PENDING} />
+          <TabPane tab="全部" key="all" />
           <TabPane tab="处理中" key={FeedbackStatus.IN_PROGRESS} />
           <TabPane tab="已解决" key={FeedbackStatus.RESOLVED} />
         </Tabs>
@@ -343,6 +347,8 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
           dataSource={feedbacks}
           rowKey="id"
           loading={loading}
+          size="small"
+          bordered
           pagination={{
             current: pagination.current,
             pageSize: pagination.pageSize,
