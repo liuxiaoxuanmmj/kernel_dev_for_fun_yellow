@@ -405,3 +405,101 @@ A: 使用 `--version <x.y.z>` 标志,或让 CLI 从 `node_modules` 自动检测�
 
 ### Q: 主题定制最佳实践?
 A: 优先级: 全局令牌 → 组件令牌 → classNames/styles。避免使用 CSS 选择器覆盖 `.ant-*` 类。
+
+---
+
+## ProTable 列渲染最佳实践
+
+### 问题：valueEnum 覆盖自定义 render
+
+在 ProTable 的列配置中，如果同时存在 `valueType`、`valueEnum` 和 `render` 函数，ProTable 会优先使用 `valueEnum` 的配置来渲染，导致自定义的 `render` 函数被忽略。
+
+#### 错误示例
+
+```tsx
+const columns: ProColumns<Branch>[] = [
+  {
+    title: '类型',
+    dataIndex: 'type',
+    key: 'type',
+    valueType: 'select',  // ❌ 会导致 render 被忽略
+    valueEnum: {          // ❌ 会导致 render 被忽略
+      HIONE_DEV: { text: 'HIONE开发分支', status: 'Processing' },
+      HIONE_MAIN: { text: 'HIONE主线分支', status: 'Success' },
+    },
+    render: (type: string) => {
+      // 这个 render 函数不会被执行！
+      return <Tag color="blue">{type}</Tag>
+    },
+  },
+]
+```
+
+#### 正确示例
+
+如果需要自定义渲染，移除 `valueType` 和 `valueEnum`，只保留 `render` 函数：
+
+```tsx
+const columns: ProColumns<Branch>[] = [
+  {
+    title: '类型',
+    dataIndex: 'type',
+    key: 'type',
+    // ✅ 移除 valueType 和 valueEnum
+    render: (type: string) => {
+      const colorMap: Record<string, string> = {
+        'HIONE_DEV': 'blue',
+        'HIONE_MAIN': 'green',
+        'COMMERCIAL': 'purple',
+        'INTERNAL': 'orange',
+      }
+      return <Tag color={colorMap[type] || 'default'}>{formatBranchType(type)}</Tag>
+    },
+  },
+]
+```
+
+### valueEnum 的 status 属性
+
+`valueEnum` 中的 `status` 属性（如 `Processing`、`Success`、`Warning`、`Default`）会被 ProTable 转换为 Badge 组件的 status 样式，显示为带圆点的样式：
+
+```tsx
+valueEnum: {
+  HIONE_DEV: { text: 'HIONE开发分支', status: 'Processing' },  // 蓝色圆点（闪烁）
+  HIONE_MAIN: { text: 'HIONE主线分支', status: 'Success' },     // 绿色圆点
+  COMMERCIAL: { text: '商业版分支', status: 'Warning' },         // 黄色圆点
+  INTERNAL: { text: '内部分支', status: 'Default' },             // 灰色圆点
+}
+```
+
+如果需要 Tag 样式（彩色背景 + 同色文字），必须使用自定义 `render` 函数。
+
+### Tag 组件颜色预设
+
+Ant Design 的 Tag 组件支持预设颜色名，会自动应用 filled 样式（浅色背景 + 同色文字）：
+
+| 颜色名 | 背景色 | 文字色 |
+|--------|--------|--------|
+| `blue` | 浅蓝色 | 蓝色 |
+| `green` | 浅绿色 | 绿色 |
+| `purple` | 浅紫色 | 紫色 |
+| `orange` | 浅橙色 | 橙色 |
+| `success` | 浅绿色 | 绿色 |
+| `warning` | 浅黄色 | 黄色 |
+| `default` | 浅灰色 | 灰色 |
+
+### 统一样式原则
+
+确保表格列和下拉列表使用相同的组件和颜色配置，保持 UI 一致性：
+
+```tsx
+// 表格列
+render: (type: string) => (
+  <Tag color={colorMap[type]} style={{ margin: 0 }}>{formatBranchType(type)}</Tag>
+)
+
+// 下拉列表
+<Select.Option value={type}>
+  <Tag color={colorMap[type]} style={{ margin: 0 }}>{label}</Tag>
+</Select.Option>
+```

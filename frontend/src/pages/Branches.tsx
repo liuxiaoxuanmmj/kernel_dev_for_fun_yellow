@@ -1,13 +1,14 @@
 import { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge, Row, Col, Upload, Alert } from 'antd'
+import { Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge, Row, Col, Upload, Alert, Card, Statistic } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
-import { PlusOutlined, EditOutlined, DeleteOutlined, ExportOutlined, FilterOutlined, CheckCircleOutlined, PauseCircleOutlined, ThunderboltOutlined, InboxOutlined, UploadOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, DeleteOutlined, ExportOutlined, CheckCircleOutlined, PauseCircleOutlined, ThunderboltOutlined, InboxOutlined, UploadOutlined } from '@ant-design/icons'
+import { ProTable } from '@ant-design/pro-components'
+import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { branchesService } from '../services/branches.service'
 import { SearchUserMultiSelect } from '../components/SearchUserMultiSelect'
 import type { Branch } from '../types'
 import { BRANCH_TYPE_OPTIONS, BRANCH_STATUS_OPTIONS } from '../utils/constants'
-import { formatDate, formatBranchType } from '../utils/formatters'
-import './Branches.css'
+import { formatDate, formatDateOnly, formatBranchType } from '../utils/formatters'
 
 /**
  * 分支管理页面
@@ -18,18 +19,13 @@ import './Branches.css'
  * 3. 统计卡片支持快速筛选（活跃分支、非活跃分支、所有分支）
  * 4. 支持批量删除和导出
  * 5. 支持多PM Owner管理（多对多关系）
- * 6. 支持代码仓地址和Git分支名管理
+ * 6. 支持代码仓地址和分支名管理
  */
 function BranchesPage() {
   // ================== 状态管理 ==================
-  const [branches, setBranches] = useState<Branch[]>([])
-  const [loading, setLoading] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null)
-  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [form] = Form.useForm()
-  const [darkMode, setDarkMode] = useState(false)
-  const darkModeRef = useRef(false)
 
   // 导入相关状态
   const [importModalVisible, setImportModalVisible] = useState(false)
@@ -39,138 +35,21 @@ function BranchesPage() {
   // 状态筛选：ALL(全部)、ACTIVE(活跃)、INACTIVE(非活跃)
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ACTIVE')
 
-  // 分页和过滤状态
-  const [currentPage, setCurrentPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
-  const [total, setTotal] = useState(0)
-  const [filters, setFilters] = useState({
-    types: [] as string[],  // 类型过滤（表头）
-  })
-  // 排序状态：'ascend' | 'descend' | null
+  // 排序状态
   const [sortField, setSortField] = useState<string>('createdAt')
-  const [sortOrder, setSortOrder] = useState<SortOrder>(null)
-  const isFirstRender = useRef(true)
-  const isLoadingRef = useRef(false)
+  const [sortOrder, setSortOrder] = useState<SortOrder>('descend')
 
-  // ================== 副作用 ==================
-  // 初始加载：只在组件挂载时执行一次
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false
-      fetchBranches(1, pageSize)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const actionRef = useRef<ActionType>(null)
 
-  // 分页变化：仅在页码或页大小真正改变时触发（跳过初始渲染）
-  useEffect(() => {
-    if (isFirstRender.current) {
-      return
-    }
-    fetchBranches(currentPage, pageSize)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, pageSize])
-
-  // 监听暗黑模式变化
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
-    }
-
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
-      }
-    }
-
-    window.addEventListener('storage', handleStorageChange)
-    
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-    }
-  }, [])
-
-  /**
-   * 获取分支列表
-   * 支持类型过滤（表头）和状态过滤（统计卡片）
-   */
-  const fetchBranches = async (
-    page = currentPage,
-    size = pageSize,
-    customFilters?: typeof filters,
-    customStatusFilter?: typeof statusFilter,
-    customSortField?: string,
-    customSortOrder?: 'asc' | 'desc'
-  ) => {
-    // 防止并发请求
-    if (isLoadingRef.current) {
-      return
-    }
-    
-    const activeFilters = customFilters !== undefined ? customFilters : filters
-    const activeStatusFilter = customStatusFilter !== undefined ? customStatusFilter : statusFilter
-    const activeSortField = customSortField !== undefined ? customSortField : sortField
-    const activeBackendSortOrder = customSortOrder !== undefined 
-      ? customSortOrder 
-      : (sortOrder === 'ascend' ? 'asc' : 'desc')
-    
-    // 确定最终的状态过滤：仅通过统计卡片
-    let finalStatuses: string[] | undefined
-    if (activeStatusFilter !== 'ALL') {
-      finalStatuses = [activeStatusFilter]
-    }
-    
-    try {
-      isLoadingRef.current = true
-      setLoading(true)
-      const result = await branchesService.getAll({
-        page,
-        pageSize: size,
-        types: activeFilters.types.length > 0 ? activeFilters.types : undefined,
-        statuses: finalStatuses,
-        sortField: activeSortField,
-        sortOrder: activeBackendSortOrder,
-      })
-      setBranches(result.data)
-      setTotal(result.total)
-      // 只在服务器返回的页码与当前不同时才更新，避免触发额外渲染
-      if (result.page !== page) {
-        setCurrentPage(result.page)
-      }
-    } catch (error) {
-      message.error('获取分支列表失败')
-    } finally {
-      setLoading(false)
-      isLoadingRef.current = false
-    }
-  }
-
-  /**
-   * 统计数据管理
-   * 使用后端统计接口获取各状态分支数量
-   */
+  // ================== 统计数据管理 ==================
   const [stats, setStats] = useState({
     activeBranches: 0,
     inactiveBranches: 0,
     total: 0,
   })
-  const isStatsLoadingRef = useRef(false)
 
   const fetchStats = async () => {
-    // 防止并发请求
-    if (isStatsLoadingRef.current) {
-      return
-    }
     try {
-      isStatsLoadingRef.current = true
       const result = await branchesService.getStats()
       setStats({
         activeBranches: result.active,
@@ -179,80 +58,18 @@ function BranchesPage() {
       })
     } catch (error) {
       // 忽略错误，不影响主要功能
-    } finally {
-      isStatsLoadingRef.current = false
     }
   }
 
-  // 初始加载统计数据：只在组件挂载时执行一次
+  // 初始加载统计数据
   useEffect(() => {
     fetchStats()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // 处理状态筛选
   const handleStatusFilter = (filter: 'ALL' | 'ACTIVE' | 'INACTIVE') => {
     setStatusFilter(filter)
-    setFilters({ types: [] })
-    setSelectedRowKeys([])
-    setCurrentPage(1)
-    fetchBranches(1, pageSize, { types: [] }, filter)
-  }
-
-  /**
-   * 处理分页变化
-   * 当修改每页条目数时，自动将页码重置为 1，避免数据为空
-   * 
-   * 注意：pageSize 变化时需要直接调用 fetchBranches，
-   * 因为 React 的 setState 是异步的，useEffect 可能读取到旧的 pageSize
-   */
-  const handlePaginationChange = (page: number, size: number) => {
-    if (size !== pageSize) {
-      // 先更新状态
-      setPageSize(size)
-      setCurrentPage(1)
-      // 直接调用 fetchBranches，使用新的 size 值，而不是等待 useEffect
-      fetchBranches(1, size, filters, statusFilter, sortField, sortOrder === 'ascend' ? 'asc' : 'desc')
-    } else if (page !== currentPage) {
-      setCurrentPage(page)
-    }
-  }
-
-  /**
-   * 处理表格变化（分页、过滤、排序）
-   * 支持三种状态循环切换：升序 -> 降序 -> 取消 -> 升序
-   * 
-   * 注意：使用 _filters 参数而不是 filters 状态，确保获取最新的过滤值
-   * 因为 confirm() 触发 onChange 时，filters 状态可能还没有更新
-   */
-  const handleTableChange = (pagination: any, _filters: any, sorter: any) => {
-    const newSortOrder: SortOrder = sorter?.order || null
-    const newSortField = sorter?.field || 'createdAt'
-    
-    // 从 _filters 获取最新的类型过滤值（key 为列的 dataIndex 'type'）
-    const newFilters = {
-      types: _filters?.type || []
-    }
-    setFilters(newFilters)
-    
-    setSortField(newSortField)
-    setSortOrder(newSortOrder)
-    
-    // 更新分页状态
-    if (pagination) {
-      setCurrentPage(pagination.current)
-      setPageSize(pagination.pageSize)
-    }
-    
-    const backendSortOrder = newSortOrder === 'ascend' ? 'asc' : 'desc'
-    fetchBranches(
-      pagination?.current || currentPage, 
-      pagination?.pageSize || pageSize, 
-      newFilters, 
-      statusFilter, 
-      newSortField, 
-      backendSortOrder
-    )
+    actionRef.current?.reload()
   }
 
   /**
@@ -266,7 +83,6 @@ function BranchesPage() {
 
   /**
    * 打开编辑分支弹窗
-   * 将分支数据转换为表单格式（pmOwners -> pmOwnerIds）
    */
   const handleEdit = (branch: Branch) => {
     setEditingBranch(branch)
@@ -278,7 +94,6 @@ function BranchesPage() {
       branchName: branch.branchName,
       repoUrl: branch.repoUrl,
       wikiUrl: branch.wikiUrl,
-      // 将pmOwners数组转换为pmOwnerIds数组用于表单多选
       pmOwnerIds: branch.pmOwners?.map(po => po.pmOwnerId) || []
     })
     setModalVisible(true)
@@ -291,7 +106,7 @@ function BranchesPage() {
     try {
       await branchesService.delete(id)
       message.success('删除成功')
-      fetchBranches()
+      actionRef.current?.reload()
       fetchStats()
     } catch (error) {
       message.error('删除失败')
@@ -299,52 +114,56 @@ function BranchesPage() {
   }
 
   /**
-   * 批量删除分支
-   */
-  const handleBatchDelete = async () => {
-    if (selectedRowKeys.length === 0) {
-      message.warning('请选择要删除的分支')
-      return
-    }
-    try {
-      await Promise.all(selectedRowKeys.map(id => branchesService.delete(id as string)))
-      message.success(`成功删除 ${selectedRowKeys.length} 个分支`)
-      setSelectedRowKeys([])
-      fetchBranches()
-      fetchStats()
-    } catch (error) {
-      message.error('批量删除失败')
-    }
-  }
-
-  /**
    * 导出分支列表为CSV
-   * 导出格式与导入格式保持一致
    */
-  const handleExport = () => {
-    const csvContent = [
-      ['分支名称', 'Git分支名', '类型', '状态', '描述', 'PM Owner', '代码仓地址', 'Wiki链接', '创建时间'].join(','),
-      ...branches.map(b => [
-        b.name,
-        b.branchName || '',
-        formatBranchType(b.type),
-        b.status,
-        b.description || '',
-        // 多个PM Owner用分号分隔，格式：姓名 ID
-        b.pmOwners?.map(po => po.pmOwner ? `${po.pmOwner.username} ${po.pmOwner.id}` : po.pmOwnerId).filter(Boolean).join(';') || '',
-        b.repoUrl || '',
-        b.wikiUrl || '',
-        formatDate(b.createdAt)
-      ].join(','))
-    ].join('\n')
+  const handleExport = async () => {
+    try {
+      // 确定最终的状态过滤
+      let statuses: string[] | undefined
+      if (statusFilter !== 'ALL') {
+        statuses = [statusFilter]
+      }
+      
+      // 获取所有数据（设置较大的pageSize）
+      const result = await branchesService.getAll({
+        page: 1,
+        pageSize: 10000,
+        statuses: statuses,
+        sortField: sortField,
+        sortOrder: sortOrder === 'ascend' ? 'asc' : 'desc',
+      })
+      
+      const data = result.data
+      if (data.length === 0) {
+        message.warning('暂无数据可导出')
+        return
+      }
+      
+      const csvContent = [
+        ['分支简称', '分支名', '类型', '状态', '描述', 'PM Owner', '代码仓地址', 'Wiki链接', '创建时间'].join(','),
+        ...data.map(b => [
+          b.name,
+          b.branchName || '',
+          formatBranchType(b.type),
+          b.status,
+          b.description || '',
+          b.pmOwners?.map(po => po.pmOwner ? `${po.pmOwner.username} ${po.pmOwner.id}` : po.pmOwnerId).filter(Boolean).join(';') || '',
+          b.repoUrl || '',
+          b.wikiUrl || '',
+          formatDate(b.createdAt)
+        ].join(','))
+      ].join('\n')
 
-    const BOM = '\uFEFF'
-    const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = `branches_${new Date().toISOString().split('T')[0]}.csv`
-    link.click()
-    message.success('导出成功')
+      const BOM = '\uFEFF'
+      const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' })
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = `branches_${new Date().toISOString().split('T')[0]}.csv`
+      link.click()
+      message.success('导出成功')
+    } catch (error) {
+      message.error('导出失败')
+    }
   }
 
   /**
@@ -366,7 +185,7 @@ function BranchesPage() {
       setImportResult(result)
       if (result.successCount > 0) {
         message.success(`成功导入 ${result.successCount} 条数据`)
-        fetchBranches()
+        actionRef.current?.reload()
         fetchStats()
       }
       if (result.skippedCount > 0) {
@@ -395,7 +214,6 @@ function BranchesPage() {
    */
   const handleSubmit = async (values: any) => {
     try {
-      // 过滤掉空的pmOwnerIds
       const submitData = {
         ...values,
         pmOwnerIds: values.pmOwnerIds?.filter(Boolean) || []
@@ -409,7 +227,7 @@ function BranchesPage() {
         message.success('创建成功')
       }
       setModalVisible(false)
-      fetchBranches()
+      actionRef.current?.reload()
       fetchStats()
     } catch (error) {
       message.error('操作失败')
@@ -417,11 +235,12 @@ function BranchesPage() {
   }
 
   // ================== 表格列配置 ==================
-  const columns = [
+  const columns: ProColumns<Branch>[] = [
     {
-      title: '分支名称',
+      title: '分支简称',
       dataIndex: 'name',
       key: 'name',
+      width: '10%',
       render: (name: string) => (
         <Space>
           <span style={{ fontWeight: 500 }}>{name}</span>
@@ -429,9 +248,10 @@ function BranchesPage() {
       ),
     },
     {
-      title: 'Git分支名',
+      title: '分支名',
       dataIndex: 'branchName',
       key: 'branchName',
+      width: '15%',
       render: (branchName: string) => branchName ? (
         <Tag color="cyan" style={{ fontFamily: 'monospace' }}>
           {branchName}
@@ -442,95 +262,36 @@ function BranchesPage() {
       title: '类型',
       dataIndex: 'type',
       key: 'type',
-      // filteredValue 用于控制过滤图标的显示状态，必须是数组类型
-      // 空数组表示没有过滤，Ant Design 会显示未激活的过滤图标
-      filteredValue: filters.types,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="选择类型"
-            mode="multiple"
-            allowClear
-            maxTagCount={1}
-            maxTagPlaceholder={(omittedValues) => `+${omittedValues.length}`}
-            value={selectedKeys}
-            onChange={(values: string[]) => setSelectedKeys(values)}
-            style={{ width: 200, marginBottom: 8 }}
-          >
-            {BRANCH_TYPE_OPTIONS.map(opt => (
-              <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-            ))}
-          </Select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            {/* 重置按钮：清除类型过滤并将页码重置为1 */}
-            {/* clearFilters() + confirm() 会触发 onChange，handleTableChange 会处理后续逻辑 */}
-            <Button
-              onClick={() => {
-                clearFilters()
-                confirm()
-                setCurrentPage(1)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            {/* 确定按钮：应用类型过滤并将页码重置为1 */}
-            {/* confirm() 会触发 Table 的 onChange，handleTableChange 会处理状态更新和请求 */}
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                setCurrentPage(1)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => (
-        <FilterOutlined style={{ color: filters.types.length > 0 ? '#2563eb' : undefined }} />
-      ),
+      width: '8%',
       render: (type: string) => {
         const colorMap: Record<string, string> = {
-          'HIONE_DEV': 'blue',
-          'HIONE_MAIN': 'green',
-          'COMMERCIAL': 'purple',
-          'INTERNAL': 'orange',
+          'HIONE_DEV': 'blue',      // 浅蓝色
+          'HIONE_MAIN': 'gold',     // 浅黄色
+          'COMMERCIAL': 'purple',   // 浅紫色
+          'INTERNAL': 'green',      // 浅绿色
         }
-        return <Tag color={colorMap[type] || 'default'}>{formatBranchType(type)}</Tag>
+        return <Tag color={colorMap[type] || 'default'} style={{ margin: 0 }}>{formatBranchType(type)}</Tag>
       },
     },
     {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
+      width: '5%',
       render: (status: string) => {
-        const statusConfig: Record<string, { color: string; icon: any; text: string }> = {
-          'ACTIVE': { color: 'success', icon: <CheckCircleOutlined />, text: '活跃' },
-          'INACTIVE': { color: 'default', icon: <PauseCircleOutlined />, text: '非活跃' },
+        const statusConfig: Record<string, { color: string; text: string }> = {
+          'ACTIVE': { color: 'success', text: '活跃' },
+          'INACTIVE': { color: 'default', text: '非活跃' },
         }
-        const config = statusConfig[status] || { color: 'default', icon: null, text: status }
-        return (
-          <Badge 
-            status={config.color as any} 
-            text={
-              <Space size={4}>
-                {config.icon}
-                <span>{config.text}</span>
-              </Space>
-            }
-          />
-        )
+        const config = statusConfig[status] || { color: 'default', text: status }
+        return <Tag color={config.color}>{config.text}</Tag>
       },
     },
     {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
+      width: '22%',
       ellipsis: true,
       render: (desc: string) => (
         <Tooltip title={desc}>
@@ -544,7 +305,7 @@ function BranchesPage() {
       title: 'PM Owner',
       dataIndex: 'pmOwners',
       key: 'pmOwners',
-      // 渲染多个PM Owner标签，格式：姓名 ID
+      width: '15%',
       render: (pmOwners: any[]) => {
         if (!pmOwners || pmOwners.length === 0) {
           return <span style={{ color: '#94a3b8' }}>未分配</span>
@@ -568,9 +329,11 @@ function BranchesPage() {
       },
     },
     {
-      title: 'Wiki链接',
+      title: 'Wiki',
       dataIndex: 'wikiUrl',
       key: 'wikiUrl',
+      width: '5%',
+      align: 'center',
       render: (url: string) => url ? (
         <Button 
           type="link" 
@@ -588,29 +351,31 @@ function BranchesPage() {
       title: '创建时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
+      width: '8%',
+      align: 'center',
       sorter: true,
-      sortDirections: ['ascend', 'descend', null] as SortOrder[],
       sortOrder: sortField === 'createdAt' ? sortOrder : undefined,
       render: (date: string) => (
         <Tooltip title={formatDate(date)}>
-          <span>{formatDate(date)}</span>
+          <span>{formatDateOnly(date)}</span>
         </Tooltip>
       ),
     },
     {
       title: '操作',
       key: 'action',
-      render: (_: any, record: Branch) => (
+      width: '4%',
+      render: (_, record) => (
         <Space size="small">
-          <Button 
-            type="link" 
-            size="small" 
-            icon={<EditOutlined />} 
-            onClick={() => handleEdit(record)}
-            style={{ padding: '0 4px' }}
-          >
-            编辑
-          </Button>
+          <Tooltip title="编辑">
+            <Button 
+              type="link" 
+              size="small" 
+              icon={<EditOutlined />} 
+              onClick={() => handleEdit(record)}
+              style={{ padding: '0 4px' }}
+            />
+          </Tooltip>
           <Popconfirm 
             title="确认删除" 
             description="确定要删除这个分支吗？此操作不可恢复。" 
@@ -619,181 +384,181 @@ function BranchesPage() {
             cancelText="取消"
             okButtonProps={{ danger: true }}
           >
-            <Button 
-              type="link" 
-              danger 
-              size="small" 
-              icon={<DeleteOutlined />}
-              style={{ padding: '0 4px' }}
-            >
-              删除
-            </Button>
+            <Tooltip title="删除">
+              <Button 
+                type="link" 
+                danger 
+                size="small" 
+                icon={<DeleteOutlined />}
+                style={{ padding: '0 4px' }}
+              />
+            </Tooltip>
           </Popconfirm>
         </Space>
       ),
     },
   ]
 
-  const renderSkeleton = () => (
-    <div className="skeleton-wrapper">
-      {[...Array(5)].map((_, index) => (
-        <div key={index} className="skeleton-row" style={{ animationDelay: `${index * 0.1}s` }}>
-          <div className="skeleton-cell" style={{ width: '15%' }} />
-          <div className="skeleton-cell" style={{ width: '12%' }} />
-          <div className="skeleton-cell" style={{ width: '10%' }} />
-          <div className="skeleton-cell" style={{ width: '20%' }} />
-          <div className="skeleton-cell" style={{ width: '12%' }} />
-          <div className="skeleton-cell" style={{ width: '10%' }} />
-          <div className="skeleton-cell" style={{ width: '15%' }} />
-        </div>
-      ))}
-    </div>
-  )
-
-  const renderEmptyState = () => (
-    <div className="empty-state">
-      <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <line x1="6" y1="3" x2="6" y2="15"/>
-        <circle cx="18" cy="6" r="3"/>
-        <circle cx="6" cy="18" r="3"/>
-        <path d="M18 9a9 9 0 0 1-9 9"/>
-      </svg>
-      <h3 className="empty-state-title">暂无分支数据</h3>
-      <p className="empty-state-description">系统中还没有分支，点击下方按钮创建第一个分支</p>
-      <button className="empty-state-btn" onClick={handleAdd}>
-        <PlusOutlined />
-        <span>新增分支</span>
-      </button>
-    </div>
-  )
-
   return (
-    <div className={`branches-container ${darkMode ? 'dark' : 'light'}`}>
-      {/* 页面头部 */}
-      <div className="branches-header">
-        <div className="branches-header-left">
-          <h1 className="branches-title">分支管理</h1>
-        </div>
-        <div className="branches-header-actions">
-          {selectedRowKeys.length > 0 && (
-            <Popconfirm
-              title="批量删除确认"
-              description={`确定要删除选中的 ${selectedRowKeys.length} 个分支吗？此操作不可恢复。`}
-              onConfirm={handleBatchDelete}
-              okText="确定"
-              cancelText="取消"
-              okButtonProps={{ danger: true }}
-            >
-              <button className="add-branch-btn" style={{ background: 'linear-gradient(135deg, #ef4444 0%, #f97316 100%)' }}>
-                <DeleteOutlined />
-                <span>批量删除 ({selectedRowKeys.length})</span>
-              </button>
-            </Popconfirm>
-          )}
-          <button className="add-branch-btn" onClick={handleImportClick}>
-            <UploadOutlined />
-            <span>导入</span>
-          </button>
-          <button className="add-branch-btn" onClick={handleExport} disabled={branches.length === 0}>
-            <ExportOutlined />
-            <span>导出</span>
-          </button>
-          <button className="add-branch-btn" onClick={handleAdd}>
-            <PlusOutlined />
-            <span>新增分支</span>
-          </button>
-        </div>
-      </div>
-
+    <div style={{ padding: 24 }}>
       {/* 统计卡片 */}
-      <div className="stats-grid">
-        <div 
-          className={`stat-card ${statusFilter === 'ACTIVE' ? 'active' : ''}`}
-          onClick={() => handleStatusFilter('ACTIVE')}
-        >
-          <div className="stat-icon active">
-            <ThunderboltOutlined />
-          </div>
-          <div className="stat-info">
-            <div className="stat-value">{stats.activeBranches}</div>
-            <div className="stat-label">活跃分支</div>
-          </div>
-        </div>
-        <div 
-          className={`stat-card ${statusFilter === 'INACTIVE' ? 'active' : ''}`}
-          onClick={() => handleStatusFilter('INACTIVE')}
-        >
-          <div className="stat-icon inactive">
-            <InboxOutlined />
-          </div>
-          <div className="stat-info">
-            <div className="stat-value">{stats.inactiveBranches}</div>
-            <div className="stat-label">非活跃分支</div>
-          </div>
-        </div>
-        <div 
-          className={`stat-card ${statusFilter === 'ALL' ? 'active' : ''}`}
-          onClick={() => handleStatusFilter('ALL')}
-        >
-          <div className="stat-icon branches">
-            <ThunderboltOutlined />
-          </div>
-          <div className="stat-info">
-            <div className="stat-value">{stats.total}</div>
-            <div className="stat-label">所有分支</div>
-          </div>
-        </div>
-      </div>
+      <Row gutter={16} style={{ marginBottom: 24 }}>
+        <Col span={8}>
+          <Card 
+            hoverable 
+            style={{ 
+              cursor: 'pointer', 
+              borderColor: statusFilter === 'ACTIVE' ? '#52c41a' : undefined,
+              background: 'linear-gradient(135deg, #f6ffed 0%, #d9f7be 100%)',
+            }}
+            onClick={() => handleStatusFilter('ACTIVE')}
+          >
+            <Statistic 
+              title="活跃分支" 
+              value={stats.activeBranches} 
+              prefix={<ThunderboltOutlined style={{ color: '#52c41a' }} />}
+              styles={{ content: { color: '#52c41a' } }}
+            />
+          </Card>
+        </Col>
+        <Col span={8}>
+          <Card 
+            hoverable 
+            style={{ 
+              cursor: 'pointer', 
+              borderColor: statusFilter === 'INACTIVE' ? '#8c8c8c' : undefined,
+              background: 'linear-gradient(135deg, #f5f5f5 0%, #e8e8e8 100%)',
+            }}
+            onClick={() => handleStatusFilter('INACTIVE')}
+          >
+            <Statistic 
+              title="非活跃分支" 
+              value={stats.inactiveBranches} 
+              prefix={<InboxOutlined style={{ color: '#8c8c8c' }} />}
+              styles={{ content: { color: '#8c8c8c' } }}
+            />
+          </Card>
+        </Col>
+        <Col span={8}>
+          <Card 
+            hoverable 
+            style={{ 
+              cursor: 'pointer', 
+              borderColor: statusFilter === 'ALL' ? '#667eea' : undefined,
+              background: 'linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%)',
+            }}
+            onClick={() => handleStatusFilter('ALL')}
+          >
+            <Statistic 
+              title="所有分支" 
+              value={stats.total} 
+              prefix={<ThunderboltOutlined style={{ color: '#667eea' }} />}
+              styles={{ content: { color: '#667eea' } }}
+            />
+          </Card>
+        </Col>
+      </Row>
 
-      {/* 分支表格 */}
-      <div className="branches-table-wrapper">
-        {loading ? (
-          renderSkeleton()
-        ) : (
-          <Table
-            className="branches-table"
-            columns={columns}
-            dataSource={branches}
-            rowKey="id"
-            loading={false}
-            size="small"
-            // scroll.y 设置表格最大高度，超出后表格内部出现纵向滚动条，表头固定
-            // calc(100vh - 350px) 根据视口高度动态计算，预留空间给顶部导航、标题、统计卡片和分页器
-            scroll={{ x: '100%', y: 'calc(100vh - 350px)' }}
-            tableLayout="auto"
-            onChange={handleTableChange}
-            pagination={{
-              current: currentPage,
+      {/* 表格 */}
+      <ProTable<Branch>
+        columns={columns}
+        actionRef={actionRef}
+        rowKey="id"
+        headerTitle="分支管理"
+        toolBarRender={() => [
+          <Button
+            key="import"
+            icon={<UploadOutlined />}
+            onClick={handleImportClick}
+          >
+            导入
+          </Button>,
+          <Button
+            key="export"
+            icon={<ExportOutlined />}
+            onClick={handleExport}
+          >
+            导出
+          </Button>,
+          <Button
+            key="create"
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={handleAdd}
+          >
+            新增分支
+          </Button>,
+        ]}
+        request={async (params, sort) => {
+          const { current, pageSize, type } = params
+          
+          // 处理排序
+          let sortFieldStr = 'createdAt'
+          let sortOrderStr: 'asc' | 'desc' = 'desc'
+          if (sort && sort.createdAt) {
+            sortFieldStr = 'createdAt'
+            sortOrderStr = sort.createdAt === 'ascend' ? 'asc' : 'desc'
+            setSortField(sortFieldStr)
+            setSortOrder(sort.createdAt)
+          }
+          
+          // 确定最终的状态过滤
+          let statuses: string[] | undefined
+          if (statusFilter !== 'ALL') {
+            statuses = [statusFilter]
+          }
+          
+          // 处理类型过滤
+          let types: string[] | undefined
+          if (type) {
+            types = Array.isArray(type) ? type : [type]
+          }
+          
+          try {
+            const result = await branchesService.getAll({
+              page: current,
               pageSize: pageSize,
-              total: total,
-              showSizeChanger: true,
-              showTotal: (total) => `共 ${total} 条`,
-              pageSizeOptions: ['10', '20', '50', '100'],
-              onChange: handlePaginationChange,
-            }}
-            rowSelection={{
-              selectedRowKeys,
-              onChange: setSelectedRowKeys,
-              selections: [
-                Table.SELECTION_ALL,
-                Table.SELECTION_INVERT,
-                Table.SELECTION_NONE,
-              ],
-            }}
-            locale={{ emptyText: renderEmptyState() }}
-          />
-        )}
-      </div>
+              types: types,
+              statuses: statuses,
+              sortField: sortFieldStr,
+              sortOrder: sortOrderStr,
+            })
+            return {
+              data: result.data,
+              total: result.total,
+              success: true,
+            }
+          } catch (error) {
+            message.error('获取分支列表失败')
+            return {
+              data: [],
+              total: 0,
+              success: false,
+            }
+          }
+        }}
+        pagination={{
+          defaultPageSize: 10,
+          showSizeChanger: true,
+          pageSizeOptions: ['10', '20', '50', '100'],
+        }}
+        search={false}
+        options={{
+          reload: true,
+          density: true,
+          setting: true,
+        }}
+      />
 
-      {/* 新增/编辑弹窗 - 双列布局，禁止点击空白处关闭 */}
+      {/* 新增/编辑弹窗 */}
       <Modal 
-        className="branches-modal"
+        title={editingBranch ? '编辑分支' : '新增分支'}
         open={modalVisible} 
         onCancel={() => setModalVisible(false)} 
         footer={null}
         width={720}
-        destroyOnClose
-        maskClosable={false}
+        destroyOnHidden
+        mask={{ closable: false }}
         keyboard={false}
       >
         <Form 
@@ -802,28 +567,28 @@ function BranchesPage() {
           onFinish={handleSubmit}
           style={{ marginTop: 16 }}
         >
-          {/* 第一行：分支名称 + Git分支名 */}
+          {/* 第一行：分支简称 + 分支名 */}
           <Row gutter={24}>
             <Col span={12}>
               <Form.Item 
-                label="分支名称" 
+                label="分支简称" 
                 name="name" 
                 rules={[
-                  { required: true, message: '请输入分支名称' },
-                  { min: 2, message: '分支名称至少2个字符' },
-                  { max: 50, message: '分支名称最多50个字符' },
+                  { required: true, message: '请输入分支简称' },
+                  { min: 2, message: '分支简称至少2个字符' },
+                  { max: 50, message: '分支简称最多50个字符' },
                 ]}
               >
-                <Input placeholder="请输入分支名称，如 HIONE_MAIN" />
+                <Input placeholder="请输入分支简称，如 HIONE_MAIN" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item 
-                label="Git分支名" 
+                label="分支名" 
                 name="branchName"
                 tooltip="代码仓中的实际分支名，如 main、develop 等"
               >
-                <Input placeholder="请输入Git分支名，如 main" />
+                <Input placeholder="请输入分支名，如 main" />
               </Form.Item>
             </Col>
           </Row>
@@ -841,9 +606,10 @@ function BranchesPage() {
                     <Select.Option key={opt.value} value={opt.value}>
                       <Space>
                         <Tag color={
-                          opt.value === 'HIONE_DEV' ? 'blue' :
-                          opt.value === 'HIONE_MAIN' ? 'green' :
-                          opt.value === 'COMMERCIAL' ? 'purple' : 'orange'
+                          opt.value === 'HIONE_DEV' ? 'blue' :      // 浅蓝色
+                          opt.value === 'HIONE_MAIN' ? 'gold' :     // 浅黄色
+                          opt.value === 'COMMERCIAL' ? 'purple' :   // 浅紫色
+                          'green'                                     // 浅绿色 (INTERNAL)
                         } style={{ margin: 0 }}>
                           {opt.label}
                         </Tag>
@@ -938,7 +704,7 @@ function BranchesPage() {
               <Button onClick={() => setModalVisible(false)}>
                 取消
               </Button>
-              <Button type="primary" htmlType="submit" loading={loading}>
+              <Button type="primary" htmlType="submit">
                 {editingBranch ? '更新' : '创建'}
               </Button>
             </Space>

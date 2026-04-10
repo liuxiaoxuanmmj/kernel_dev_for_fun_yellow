@@ -1182,7 +1182,7 @@ function MainBranchReviewsPage() {
         okText="提交"
         cancelText="取消"
         closable={true}
-        maskClosable={false}
+        mask={{ closable: false }}
       >
         <Form
           form={form}

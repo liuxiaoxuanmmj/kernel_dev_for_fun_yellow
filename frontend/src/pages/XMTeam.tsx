@@ -270,7 +270,7 @@ function XMTeamPage() {
         onOpenChange={setModalVisible}
         width={520}
         modalProps={{
-          maskClosable: false
+          mask: { closable: false }
         }}
         submitter={{
           searchConfig: {

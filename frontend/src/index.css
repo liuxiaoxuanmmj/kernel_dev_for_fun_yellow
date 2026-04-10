@@ -243,3 +243,16 @@ body {
 .ant-table-header {
   overflow: hidden !important;
 }
+
+/* 展开行样式 - 移除默认padding使内容与父表格对齐 */
+.ant-table-expanded-row > td {
+  padding: 0 !important;
+}
+
+.ant-table-expanded-row .ant-table-wrapper .ant-table {
+  margin: 0 !important;
+}
+
+.ant-table-expanded-row .ant-table-wrapper .ant-table .ant-table-container {
+  padding: 0 !important;
+}
