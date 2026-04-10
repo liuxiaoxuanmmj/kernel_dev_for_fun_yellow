@@ -1,10 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { Card, Button, Table, Tag, Space, Row, Col, Badge, message, Modal, Descriptions, Statistic, Empty } from 'antd';
+import React, { useState, useEffect, useRef } from 'react';
+import { Card, Button, Table, Tag, Space, Row, Col, Badge, message, Modal, Descriptions, Statistic, Empty, Input, DatePicker } from 'antd';
 import type { ModalProps } from 'antd';
-import { RobotOutlined, CodeOutlined, AuditOutlined, BugOutlined, SyncOutlined, StopOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons';
+import type { InputRef } from 'antd';
+import { RobotOutlined, CodeOutlined, AuditOutlined, BugOutlined, SyncOutlined, StopOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined, SearchOutlined } from '@ant-design/icons';
+import type { FilterDropdownProps } from 'antd/es/table/interface';
 import ReactECharts from 'echarts-for-react';
 import { aiAgentService, AIAgentType, AITaskSource, AITaskStatus, AITaskReviewResult, AIAgentTask, AgentStatus, AIStatistics } from '../../services/ai-agent.service';
 import './AITestPage.css';
+import dayjs from 'dayjs';
+import type { Dayjs } from 'dayjs';
 
 const AGENT_CONFIG = {
   [AIAgentType.GENERATE]: {
@@ -50,6 +54,9 @@ export const AITestPage: React.FC = () => {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [batchUrls, setBatchUrls] = useState<string[]>([]);
   const [batchVisible, setBatchVisible] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [searchedColumn, setSearchedColumn] = useState('');
+  const searchInput = useRef<InputRef>(null);
 
   useEffect(() => {
     fetchData();
@@ -113,6 +120,118 @@ export const AITestPage: React.FC = () => {
   const handleTableChange = (p: any) => {
     setPagination({ current: p.current || 1, pageSize: p.pageSize || 10, total: p.total || pagination.total });
   };
+
+  const handleSearch = (
+    selectedKeys: string[],
+    confirm: FilterDropdownProps['confirm'],
+    dataIndex: string,
+  ) => {
+    confirm();
+    setSearchText(selectedKeys[0]);
+    setSearchedColumn(dataIndex);
+  };
+
+  const handleReset = (clearFilters: () => void) => {
+    clearFilters();
+    setSearchText('');
+  };
+
+  const getColumnSearchProps = (dataIndex: string) => ({
+    filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: FilterDropdownProps) => (
+      <div style={{ padding: 8 }} onKeyDown={(e) => e.stopPropagation()}>
+        <Input
+          ref={searchInput}
+          placeholder={`搜索 ${dataIndex}`}
+          value={selectedKeys[0]}
+          onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
+          onPressEnter={() => handleSearch(selectedKeys as string[], confirm, dataIndex)}
+          style={{ marginBottom: 8, display: 'block' }}
+        />
+        <Space>
+          <Button
+            type="primary"
+            onClick={() => handleSearch(selectedKeys as string[], confirm, dataIndex)}
+            icon={<SearchOutlined />}
+            size="small"
+            style={{ width: 90 }}
+          >
+            搜索
+          </Button>
+          <Button
+            onClick={() => clearFilters && handleReset(clearFilters)}
+            size="small"
+            style={{ width: 90 }}
+          >
+            重置
+          </Button>
+        </Space>
+      </div>
+    ),
+    filterIcon: (filtered: boolean) => (
+      <SearchOutlined style={{ color: filtered ? '#1677ff' : undefined }} />
+    ),
+    onFilter: (value: any, record: any) =>
+      record[dataIndex]
+        ? record[dataIndex].toString().toLowerCase().includes(value.toLowerCase())
+        : '',
+    filterDropdownProps: {
+      onOpenChange(open: boolean) {
+        if (open) {
+          setTimeout(() => searchInput.current?.select(), 100);
+        }
+      },
+    },
+  });
+
+  const getDateRangeFilterProps = (dataIndex: string) => ({
+    filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: FilterDropdownProps) => (
+      <div style={{ padding: 8 }} onKeyDown={(e) => e.stopPropagation()}>
+        <div style={{ marginBottom: 8 }}>
+          <DatePicker.RangePicker
+            value={selectedKeys[0] ? selectedKeys[0].toString().split('|').map(d => dayjs(d)) as [Dayjs, Dayjs] : null}
+            onChange={(dates) => {
+              if (dates && dates.length === 2) {
+                setSelectedKeys([`${dates[0].toISOString()}|${dates[1].toISOString()}`]);
+              } else {
+                setSelectedKeys([]);
+              }
+            }}
+            style={{ width: 220 }}
+          />
+        </div>
+        <Space>
+          <Button
+            type="primary"
+            onClick={() => confirm()}
+            size="small"
+            style={{ width: 90 }}
+          >
+            确定
+          </Button>
+          <Button
+            onClick={() => clearFilters && clearFilters()}
+            size="small"
+            style={{ width: 90 }}
+          >
+            重置
+          </Button>
+        </Space>
+      </div>
+    ),
+    filterIcon: (filtered: boolean) => (
+      <ClockCircleOutlined style={{ color: filtered ? '#1677ff' : undefined }} />
+    ),
+    onFilter: (value: any, record: any) => {
+      if (!value || typeof value !== 'string') return true;
+      const parts = value.toString().split('|');
+      if (parts.length !== 2) return true;
+      
+      const recordDate = dayjs(record[dataIndex]);
+      const startDate = dayjs(parts[0]);
+      const endDate = dayjs(parts[1]);
+      return recordDate.isAfter(startDate) && recordDate.isBefore(endDate.add(1, 'day'));
+    },
+  });
 
   const handleStartAgent = async (agentType: AIAgentType) => {
     try {
@@ -207,7 +326,7 @@ export const AITestPage: React.FC = () => {
     if (!selectedTask) return;
     try {
       await aiAgentService.updateTask(selectedTask.id, { reviewResult: result });
-      message.success(result === AITaskReviewResult.ADOPTED ? '已采纳' : '已不采纳');
+      message.success(result === AITaskReviewResult.ADOPTED ? '已采纳' : '不采纳');
       setDetailVisible(false);
       fetchData();
     } catch (error: any) {
@@ -227,16 +346,20 @@ export const AITestPage: React.FC = () => {
 
   const columns = [
     {
-      title: '任务ID',
+      title: 'ID',
       dataIndex: 'taskId',
       key: 'taskId',
-      width: 80,
+      width: 60,
+      align: 'center' as const,
+      ...getColumnSearchProps('taskId'),
     },
     {
       title: '任务时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: 180,
+      width: 160,
+      align: 'center' as const,
+      ...getDateRangeFilterProps('createdAt'),
       render: (text: string) => new Date(text).toLocaleString(),
     },
     {
@@ -244,6 +367,12 @@ export const AITestPage: React.FC = () => {
       dataIndex: 'source',
       key: 'source',
       width: 100,
+      align: 'center' as const,
+      filters: [
+        { text: '自主运行', value: AITaskSource.AUTO },
+        { text: '人工创建', value: AITaskSource.MANUAL },
+      ],
+      onFilter: (value: any, record: AIAgentTask) => record.source === value,
       render: (source: AITaskSource) => (
         <Tag color={source === AITaskSource.AUTO ? 'blue' : 'green'}>
           {source === AITaskSource.AUTO ? '自主运行' : '人工创建'}
@@ -254,7 +383,14 @@ export const AITestPage: React.FC = () => {
       title: '所属智能体',
       dataIndex: 'agentType',
       key: 'agentType',
-      width: 150,
+      width: 140,
+      align: 'center' as const,
+      filters: [
+        { text: '用例生成智能体', value: AIAgentType.GENERATE },
+        { text: '用例审查智能体', value: AIAgentType.REVIEW },
+        { text: '代码修复智能体', value: AIAgentType.FIX },
+      ],
+      onFilter: (value: any, record: AIAgentTask) => record.agentType === value,
       render: (agentType: AIAgentType) => {
         const config = AGENT_CONFIG[agentType];
         return (
@@ -268,13 +404,31 @@ export const AITestPage: React.FC = () => {
       title: '运行结果',
       dataIndex: 'result',
       key: 'result',
+      align: 'left' as const,
       ellipsis: true,
+      ...getColumnSearchProps('result'),
       render: (result: string) => result || '-',
     },
     {
       title: '操作',
       key: 'action',
-      width: 120,
+      width: 100,
+      align: 'center' as const,
+      filters: [
+        { text: '待审核', value: 'pending' },
+        { text: '已采纳', value: 'adopted' },
+        { text: '不采纳', value: 'rejected' },
+      ],
+      onFilter: (value: any, record: AIAgentTask) => {
+        if (value === 'pending') {
+          return !record.reviewResult || record.reviewResult === AITaskReviewResult.PENDING;
+        } else if (value === 'adopted') {
+          return record.reviewResult === AITaskReviewResult.ADOPTED;
+        } else if (value === 'rejected') {
+          return record.reviewResult === AITaskReviewResult.REJECTED;
+        }
+        return true;
+      },
       render: (_: any, record: AIAgentTask) => {
         if (record.reviewResult === AITaskReviewResult.ADOPTED) {
           return (

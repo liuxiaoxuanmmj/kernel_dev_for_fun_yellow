@@ -313,3 +313,37 @@
     color: #94a3b8;
   }
 }
+
+/* 表格样式 */
+.ai-test-page .ant-table-thead > tr > th {
+  text-align: center !important;
+  white-space: nowrap;
+  padding: 12px 8px !important;
+  height: 48px !important;
+}
+
+.ai-test-page .ant-table-tbody > tr {
+  height: 48px !important;
+}
+
+.ai-test-page .ant-table-tbody > tr > td {
+  text-align: center;
+  padding: 8px 8px !important;
+  height: 48px !important;
+  vertical-align: middle !important;
+}
+
+.ai-test-page .ant-table-tbody > tr > td:nth-child(5) {
+  text-align: left;
+}
+
+/* 操作列 Tag 宽度一致 */
+.ai-test-page .ant-table-tbody > tr > td:last-child .ant-tag {
+  min-width: 60px !important;
+  width: 60px !important;
+  text-align: center !important;
+  display: inline-flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  padding: 2px 8px !important;
+}
