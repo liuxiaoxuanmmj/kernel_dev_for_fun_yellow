@@ -236,25 +236,35 @@ function ProjectsPage() {
         dataIndex: 'description',
         key: 'description',
         width: '40%',
-        ellipsis: true,
+        ellipsis: {
+          showTitle: false,
+        },
         render: (text: string, record: MR) => (
-          <a 
-            href={record.mrUrl} 
-            target="_blank" 
-            rel="noopener noreferrer" 
-            style={{ color: '#1890ff', display: 'block', width: '100%' }}
-            title={text}
+          <Tooltip
+            title={<span style={{ color: '#fff' }}>{text}</span>}
+            placement="topLeft"
+            color="#1f1f1f"
+            styles={{
+              root: {
+                maxWidth: 'min(500px, 100vw)',
+              },
+              container: {
+                maxHeight: 'min(200px, 50vh)',
+                overflow: 'auto',
+                wordBreak: 'break-word',
+                backgroundColor: '#1f1f1f',
+              }
+            }}
           >
-            <span style={{ 
-              display: 'block', 
-              overflow: 'hidden', 
-              textOverflow: 'ellipsis', 
-              whiteSpace: 'nowrap',
-              width: '100%'
-            }}>
+            <a
+              href={record.mrUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: '#1890ff' }}
+            >
               {text}
-            </span>
-          </a>
+            </a>
+          </Tooltip>
         )
       },
       {
@@ -262,24 +272,31 @@ function ProjectsPage() {
         dataIndex: 'arOrDtsNumbers',
         key: 'arOrDtsNumbers',
         width: '15%',
-        ellipsis: true,
+        ellipsis: {
+          showTitle: false,
+        },
         render: (numbers: string[] | string) => {
-          const displayText = Array.isArray(numbers) 
-            ? numbers.join(', ') 
+          const displayText = Array.isArray(numbers)
+            ? numbers.join(', ')
             : (numbers || '-')
           return (
-            <span 
-              title={displayText}
-              style={{ 
-                display: 'block', 
-                overflow: 'hidden', 
-                textOverflow: 'ellipsis', 
-                whiteSpace: 'nowrap',
-                width: '100%'
+            <Tooltip
+              title={<span style={{ color: '#fff' }}>{displayText}</span>}
+              placement="topLeft"
+              color="#1f1f1f"
+              styles={{
+                root: {
+                  maxWidth: 'min(300px, 80vw)',
+                },
+                container: {
+                  maxHeight: 'min(150px, 40vh)',
+                  overflow: 'auto',
+                  wordBreak: 'break-all',
+                }
               }}
             >
-              {displayText}
-            </span>
+              <span>{displayText}</span>
+            </Tooltip>
           )
         }
       },
