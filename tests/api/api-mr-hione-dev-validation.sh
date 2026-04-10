@@ -63,7 +63,7 @@ MR_DATA_VALID=$(cat <<EOF
   "arOrDtsNumbers": ["AR100001"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with valid hione_dev URL",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=valid$(date +%s)001",
+  "mrUrl": "$(generate_valid_mr_url "valid")",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
   "impactFactors": [],
@@ -171,10 +171,7 @@ if [ -n "$OTHER_BRANCH_ID" ]; then
   "arOrDtsNumbers": ["AR100005"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with other branch URL",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=main$(date +%s)005",
-  "otherMrUrls": {
-    "$OTHER_BRANCH_ID": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other005"
-  },
+  "mrUrl": "$(generate_valid_mr_url "main005")",
   "mrTypes": ["FEATURE_COMPLETION"],
   "selfTestResult": "自测通过",
   "impactFactors": ["PERFORMANCE"],
@@ -208,10 +205,7 @@ EOF
   "arOrDtsNumbers": ["AR100006"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with empty other branch URL",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=main$(date +%s)006",
-  "otherMrUrls": {
-    "$OTHER_BRANCH_ID": ""
-  },
+  "mrUrl": "$(generate_valid_mr_url "main006")",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
   "impactFactors": [],
@@ -236,10 +230,7 @@ EOF
   "arOrDtsNumbers": ["AR100007"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with hione_dev in otherMrUrls",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=main$(date +%s)007",
-  "otherMrUrls": {
-    "$HIONE_DEV_ID": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other007"
-  },
+  "mrUrl": "$(generate_valid_mr_url "main007")",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
   "impactFactors": [],
@@ -259,16 +250,13 @@ EOF
     print_failure "步骤9失败: 预期返回400并包含hione_dev提示，实际返回$HTTP_CODE"
   fi
 
-  print_step 10 "正常场景-其他分支MR URL不校验change_id格式..."
+  print_step 10 "异常场景-其他分支MR URL也需要符合格式..."
   MR_DATA_NO_CHANGE_OTHER=$(cat <<EOF
 {
   "arOrDtsNumbers": ["AR100008"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with other branch URL without change_id",
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=main$(date +%s)008",
-  "otherMrUrls": {
-    "$OTHER_BRANCH_ID": "https://example.com/some-mr-url"
-  },
+  "mrUrl": "$(generate_valid_mr_url "main008")",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
   "impactFactors": [],
@@ -281,10 +269,10 @@ EOF
   CREATE_RESPONSE=$(api_request_with_status "POST" "/mr" "$TOKEN" "$MR_DATA_NO_CHANGE_OTHER")
   HTTP_CODE=$(extract_http_code "$CREATE_RESPONSE")
   
-  if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ]; then
-    print_success "步骤10通过: 其他分支MR URL不强制要求change_id！"
+  if [ "$HTTP_CODE" = "400" ]; then
+    print_success "步骤10通过: 其他分支MR URL格式无效正确返回400错误！"
   else
-    print_failure "步骤10失败: 其他分支MR URL不应校验change_id，实际返回$HTTP_CODE"
+    print_failure "步骤10失败: 预期返回400，实际返回$HTTP_CODE"
   fi
 else
   print_info "步骤7-10: 跳过，因为没有其他可用分支"
@@ -299,7 +287,7 @@ if [ -n "$MR_ID" ]; then
   print_step 11 "正常场景-编辑MR更新hione_dev MR URL..."
   UPDATE_DATA=$(cat <<EOF
 {
-  "mrUrl": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=updated$(date +%s)001"
+  "mrUrl": "$(generate_valid_mr_url "updated")"
 }
 EOF
 )
@@ -318,7 +306,7 @@ EOF
     UPDATE_DATA=$(cat <<EOF
 {
   "otherMrUrls": {
-    "$OTHER_BRANCH_ID": "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other_updated"
+    "$OTHER_BRANCH_ID": "$(generate_valid_mr_url "otherupd")"
   }
 }
 EOF

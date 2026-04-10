@@ -20,25 +20,32 @@ export class MRService {
   }
 
   /**
-   * 校验URL格式：必须包含 change_id=
+   * 校验MR URL格式
+   * 格式要求：https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx
+   * 其中 xxx 为41位数字字母混合
    */
   private validateUrlFormat(url: string, fieldName: string = 'MR URL'): void {
-    if (!url.includes('change_id=')) {
-      throw new BadRequestException(`${fieldName}必须包含change_id=`);
+    const mrUrlPattern = /^https:\/\/kirin-ci\.hisi\.hawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/;
+    if (!mrUrlPattern.test(url)) {
+      throw new BadRequestException(
+        `${fieldName}格式必须为：https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）`
+      );
     }
   }
 
   /**
-   * 获取 hione_dev 分支，不存在则抛出错误
+   * 获取 HIONE_DEV 类型的分支，不存在则抛出错误
+   * 注意：通过分支类型查询，而非分支名，因为上生产后分支名可能变化
+   * 系统中 HIONE_DEV 类型的分支有且只有一个
    */
   private async getHioneDevBranch(): Promise<{ id: bigint; name: string }> {
     const hioneDevBranch = await this.prisma.reviewBranch.findFirst({
-      where: { name: 'hione_dev' },
+      where: { type: 'HIONE_DEV' },
     });
 
     if (!hioneDevBranch) {
       throw new BadRequestException(
-        '系统中不存在 hione_dev 分支，请先联系管理员创建该分支后再提交MR',
+        '系统中不存在 HIONE_DEV 类型的分支，请先联系管理员创建该分支后再提交MR',
       );
     }
 
@@ -46,16 +53,18 @@ export class MRService {
   }
 
   /**
-   * 获取 hione_main 分支，不存在则抛出错误
+   * 获取 HIONE_MAIN 类型的分支，不存在则抛出错误
+   * 注意：通过分支类型查询，而非分支名，因为上生产后分支名可能变化
+   * 系统中 HIONE_MAIN 类型的分支有且只有一个
    */
   private async getHioneMainBranch(): Promise<{ id: bigint; name: string }> {
     const hioneMainBranch = await this.prisma.reviewBranch.findFirst({
-      where: { name: 'hione_main' },
+      where: { type: 'HIONE_MAIN' },
     });
 
     if (!hioneMainBranch) {
       throw new BadRequestException(
-        '系统中不存在 hione_main 分支，请先联系管理员创建该分支',
+        '系统中不存在 HIONE_MAIN 类型的分支，请先联系管理员创建该分支',
       );
     }
 
@@ -210,7 +219,7 @@ export class MRService {
       throw new ConflictException('MR URL已存在');
     }
 
-    // 处理其他MR URLs：校验必填（但不校验change_id）
+    // 处理其他MR URLs：校验必填和URL格式
     const otherMrUrls: Record<string, string> = {};
     if (data.otherMrUrls) {
       for (const [branchId, url] of Object.entries(data.otherMrUrls)) {
@@ -218,13 +227,15 @@ export class MRService {
         if (!normalizedUrl) {
           throw new BadRequestException(`分支 ${branchId} 的MR URL不能为空`);
         }
-        // 校验分支不能是 hione_dev
+        // 校验URL格式：必须为 https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx
+        this.validateUrlFormat(normalizedUrl, `分支 ${branchId} 的MR URL`);
+        // 校验分支不能是 hione_dev 类型
         const branch = await this.prisma.reviewBranch.findUnique({
           where: { id: BigInt(branchId) },
         });
-        if (branch && branch.name === 'hione_dev') {
+        if (branch && branch.type === 'HIONE_DEV') {
           throw new BadRequestException(
-            '其他MR URL不能选择hione_dev分支，hione_dev分支的MR URL请填写在主MR URL中',
+            '其他MR URL不能选择HIONE_DEV类型的分支，HIONE_DEV类型的MR URL请填写在主MR URL中',
           );
         }
         otherMrUrls[branchId] = normalizedUrl;
@@ -734,7 +745,7 @@ export class MRService {
       }
     }
 
-    // 处理其他MR URLs
+    // 处理其他MR URLs：校验必填和URL格式
     if (data.otherMrUrls !== undefined) {
       normalizedOtherMrUrls = {};
       for (const [branchId, url] of Object.entries(data.otherMrUrls)) {
@@ -742,13 +753,15 @@ export class MRService {
         if (!normalizedUrl) {
           throw new BadRequestException(`分支 ${branchId} 的MR URL不能为空`);
         }
-        // 校验分支不能是 hione_dev
+        // 校验URL格式：必须为 https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx
+        this.validateUrlFormat(normalizedUrl, `分支 ${branchId} 的MR URL`);
+        // 校验分支不能是 HIONE_DEV 类型
         const branch = await this.prisma.reviewBranch.findUnique({
           where: { id: BigInt(branchId) },
         });
-        if (branch && branch.name === 'hione_dev') {
+        if (branch && branch.type === 'HIONE_DEV') {
           throw new BadRequestException(
-            '其他MR URL不能选择hione_dev分支，hione_dev分支的MR URL请填写在主MR URL中',
+            '其他MR URL不能选择HIONE_DEV类型的分支，HIONE_DEV类型的MR URL请填写在主MR URL中',
           );
         }
         normalizedOtherMrUrls[branchId] = normalizedUrl;

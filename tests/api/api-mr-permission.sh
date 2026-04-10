@@ -77,7 +77,7 @@ print_info "使用排班日期: $SCHEDULE_DATE"
 
 # 5. DEVELOPER创建MR
 print_step 5 "DEVELOPER创建MR"
-MR_URL="https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test_permission_$(date +%s)"
+MR_URL=$(generate_valid_mr_url "perm")
 CREATE_RESPONSE=$(api_request POST "/mr" "$DEV_TOKEN" "{
   \"projectId\": \"$PROJECT_ID\",
   \"description\": \"DEVELOPER创建的MR - $(date +%Y%m%d%H%M%S)\",
@@ -145,7 +145,7 @@ fi
 
 # 9. 创建ADMINISTRATOR的MR
 print_step 9 "创建ADMINISTRATOR的MR"
-MR_URL2="https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test_admin_$(date +%s)"
+MR_URL2=$(generate_valid_mr_url "admin")
 CREATE_RESPONSE2=$(api_request POST "/mr" "$ADMIN_TOKEN" "{
   \"projectId\": \"$PROJECT_ID\",
   \"description\": \"ADMINISTRATOR创建的MR - $(date +%Y%m%d%H%M%S)\",
@@ -198,7 +198,7 @@ fi
 
 # 12. 创建新的MR用于测试删除权限
 print_step 12 "创建新的MR用于测试删除权限"
-MR_URL3="https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test_delete_$(date +%s)"
+MR_URL3=$(generate_valid_mr_url "delete")
 CREATE_RESPONSE3=$(api_request POST "/mr" "$DEV_TOKEN" "{
   \"projectId\": \"$PROJECT_ID\",
   \"description\": \"DEVELOPER创建的MR用于删除测试 - $(date +%Y%m%d%H%M%S)\",
@@ -233,7 +233,7 @@ fi
 
 # 14. 创建新的MR用于测试DEVELOPER删除ADMINISTRATOR的MR
 print_step 14 "创建新的MR用于测试DEVELOPER删除ADMINISTRATOR的MR"
-MR_URL4="https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test_delete2_$(date +%s)"
+MR_URL4=$(generate_valid_mr_url "del2")
 CREATE_RESPONSE4=$(api_request POST "/mr" "$ADMIN_TOKEN" "{
   \"projectId\": \"$PROJECT_ID\",
   \"description\": \"ADMINISTRATOR创建的MR用于删除测试 - $(date +%Y%m%d%H%M%S)\",

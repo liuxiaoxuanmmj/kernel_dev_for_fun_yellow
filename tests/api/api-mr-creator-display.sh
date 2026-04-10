@@ -55,7 +55,7 @@ print_info "使用排班日期: $SCHEDULE_DATE"
 
 # 4. 创建MR
 print_step 4 "创建MR"
-MR_URL="https://kirin-ci.hisi.huawei.com/#/report/report?change_id=test_creator_$(date +%s)"
+MR_URL=$(generate_valid_mr_url "creator")
 CREATE_RESPONSE=$(api_request POST "/mr" "$TOKEN" "{
   \"projectId\": \"$PROJECT_ID\",
   \"description\": \"测试创建人显示 - $(date +%Y%m%d%H%M%S)\",

@@ -115,30 +115,30 @@ describe('MRService', () => {
   describe('normalizeUrl', () => {
     it('should remove leading and trailing spaces', () => {
       const result = (service as any).normalizeUrl(
-        '  https://example.com/change_id=123  ',
+        '  https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345  ',
       );
-      expect(result).toBe('https://example.com/change_id=123');
+      expect(result).toBe('https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345');
     });
 
     it('should remove trailing slash', () => {
       const result = (service as any).normalizeUrl(
-        'https://example.com/change_id=123/',
+        'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345/',
       );
-      expect(result).toBe('https://example.com/change_id=123');
+      expect(result).toBe('https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345');
     });
 
     it('should preserve uppercase letters', () => {
       const result = (service as any).normalizeUrl(
-        'https://EXAMPLE.com/change_id=ABC123/',
+        'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=ABC123def45678901234567890123456789010000/',
       );
-      expect(result).toBe('https://EXAMPLE.com/change_id=ABC123');
+      expect(result).toBe('https://kirin-ci.hisi.hawei.com/#/report/report?change_id=ABC123def45678901234567890123456789010000');
     });
 
     it('should handle multiple trailing slashes', () => {
       const result = (service as any).normalizeUrl(
-        'https://example.com/change_id=123///',
+        'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345///',
       );
-      expect(result).toBe('https://example.com/change_id=123');
+      expect(result).toBe('https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345');
     });
 
     it('should handle empty string', () => {
@@ -151,7 +151,7 @@ describe('MRService', () => {
     it('should not throw for valid URL with change_id', () => {
       expect(() => {
         (service as any).validateUrlFormat(
-          'https://example.com/change_id=123',
+          'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345',
           'hione_dev MR URL',
         );
       }).not.toThrow();
@@ -172,13 +172,13 @@ describe('MRService', () => {
           'https://example.com/',
           'hione_dev MR URL',
         );
-      }).toThrow('hione_dev MR URL必须包含change_id=');
+      }).toThrow('hione_dev MR URL格式必须为：https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）');
     });
   });
 
   describe('getHioneDevBranch', () => {
     it('should return hione_dev branch when it exists', async () => {
-      const mockBranch = { id: BigInt(1), name: 'hione_dev' };
+      const mockBranch = { id: BigInt(1), name: 'hione_dev', type: 'HIONE_DEV' };
       jest
         .spyOn(prisma.reviewBranch, 'findFirst')
         .mockResolvedValue(mockBranch as any);
@@ -194,7 +194,7 @@ describe('MRService', () => {
         BadRequestException,
       );
       await expect((service as any).getHioneDevBranch()).rejects.toThrow(
-        '系统中不存在 hione_dev 分支',
+        '系统中不存在 HIONE_DEV 类型的分支',
       );
     });
   });
@@ -203,8 +203,8 @@ describe('MRService', () => {
     it('should include hione_dev branch and other MR URL branches', () => {
       const hioneDevId = BigInt(1);
       const otherMrUrls = {
-        '2': 'https://example.com/change_id=abc',
-        '3': 'https://example.com/change_id=def',
+        '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345',
+        '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=def456abc78901234567890123456789010000000',
       };
 
       const result = (service as any).calculateBranchIds(
@@ -217,8 +217,8 @@ describe('MRService', () => {
     it('should deduplicate branch IDs', () => {
       const hioneDevId = BigInt(1);
       const otherMrUrls = {
-        '1': 'https://example.com/change_id=abc', // Same as hione_dev
-        '2': 'https://example.com/change_id=def',
+        '1': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345', // Same as hione_dev
+        '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=def456abc78901234567890123456789010000000',
       };
 
       const result = (service as any).calculateBranchIds(
@@ -245,8 +245,8 @@ describe('MRService', () => {
       arOrDtsNumbers: ['AR000001'],
       projectId: BigInt(1),
       description: 'Test MR',
-      mrUrl: 'https://example.com/change_id=abc123',
-      otherMrUrls: { '2': 'https://example.com/change_id=def456' },
+      mrUrl: 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345',
+      otherMrUrls: { '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=def456abc78901234567890123456789010000000' },
       mrTypes: ['BUGFIX'],
       selfTestResult: 'Pass',
       createdBy: 'TEST001',
@@ -254,7 +254,7 @@ describe('MRService', () => {
       plannedMainReviewDate: new Date('2026-03-27'),
     };
 
-    const mockHioneDevBranch = { id: BigInt(1), name: 'hione_dev' };
+    const mockHioneDevBranch = { id: BigInt(1), name: 'hione_dev', type: 'HIONE_DEV' };
     const mockHioneMainBranch = { id: BigInt(2), name: 'hione_main' };
 
     beforeEach(() => {
@@ -277,7 +277,7 @@ describe('MRService', () => {
         impactFactors: [],
         createdAt: new Date(),
         reviewStatus: 'PENDING',
-        otherMrUrls: { '2': 'https://example.com/change_id=def456' },
+        otherMrUrls: { '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=def456abc78901234567890123456789010000000' },
       };
 
       jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
@@ -301,7 +301,7 @@ describe('MRService', () => {
         impactFactors: [],
         createdAt: new Date(),
         reviewStatus: 'PENDING',
-        otherMrUrls: { '2': 'https://example.com/change_id=def456' },
+        otherMrUrls: { '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=def456abc78901234567890123456789010000000' },
       };
 
       jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
@@ -360,7 +360,7 @@ describe('MRService', () => {
         BadRequestException,
       );
       await expect(service.create(validCreateData)).rejects.toThrow(
-        '系统中不存在 hione_dev 分支',
+        '系统中不存在 HIONE_DEV 类型的分支',
       );
     });
 
@@ -382,14 +382,14 @@ describe('MRService', () => {
         BadRequestException,
       );
       await expect(service.create(invalidData)).rejects.toThrow(
-        'hione_dev MR URL必须包含change_id=',
+        'hione_dev MR URL格式必须为：https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）',
       );
     });
 
     it('should throw ConflictException when mrUrl already exists', async () => {
       const existingMR = {
         id: BigInt(1),
-        mrUrl: 'https://example.com/change_id=abc123',
+        mrUrl: 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345',
       };
 
       jest
@@ -405,14 +405,14 @@ describe('MRService', () => {
     });
 
     it('should throw BadRequestException when other MR URL branch is hione_dev', async () => {
-      const hioneDevBranch2 = { id: BigInt(2), name: 'hione_dev' };
+      const hioneDevBranch2 = { id: BigInt(2), name: 'hione_dev', type: 'HIONE_DEV' };
       jest
         .spyOn(prisma.reviewBranch, 'findUnique')
         .mockResolvedValue(hioneDevBranch2 as any);
 
       const invalidData = {
         ...validCreateData,
-        otherMrUrls: { '2': 'https://example.com/change_id=def456' },
+        otherMrUrls: { '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=def456abc78901234567890123456789010000000' },
       };
 
       jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
@@ -421,7 +421,7 @@ describe('MRService', () => {
         BadRequestException,
       );
       await expect(service.create(invalidData)).rejects.toThrow(
-        '其他MR URL不能选择hione_dev分支',
+        '其他MR URL不能选择HIONE_DEV类型的分支',
       );
     });
 
@@ -448,12 +448,12 @@ describe('MRService', () => {
     it('should normalize hione_dev MR URL before saving', async () => {
       const dataWithSpaces = {
         ...validCreateData,
-        mrUrl: '  https://example.com/change_id=abc123/  ',
+        mrUrl: '  https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345/  ',
       };
 
       jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
       jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
-        expect(args.data.mrUrl).toBe('https://example.com/change_id=abc123');
+        expect(args.data.mrUrl).toBe('https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345');
         return Promise.resolve({ id: BigInt(1), ...args.data });
       });
 
@@ -467,13 +467,13 @@ describe('MRService', () => {
 
       const dataWithSpaces = {
         ...validCreateData,
-        otherMrUrls: { '2': '  https://example.com/change_id=def456/  ' },
+        otherMrUrls: { '2': '  https://kirin-ci.hisi.hawei.com/#/report/report?change_id=def456abc78901234567890123456789010000000/  ' },
       };
 
       jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
       jest.spyOn(prisma.mRRecord, 'create').mockImplementation((args: any) => {
         expect(args.data.otherMrUrls).toEqual({
-          '2': 'https://example.com/change_id=def456',
+          '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=def456abc78901234567890123456789010000000',
         });
         return Promise.resolve({ id: BigInt(1), ...args.data });
       });
@@ -534,7 +534,7 @@ describe('MRService', () => {
 
       const dataWithHmcc = {
         ...validCreateData,
-        otherMrUrls: { '2': 'https://example.com/change_id=hmcc123' },
+        otherMrUrls: { '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=hmcc123def4567890123456789012345678000000' },
       };
 
       jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
@@ -542,7 +542,7 @@ describe('MRService', () => {
         expect(args.data.branchIds).toContainEqual(BigInt(1)); // hione_dev
         expect(args.data.branchIds).toContainEqual(BigInt(2)); // hmcc
         expect(args.data.otherMrUrls).toEqual({
-          '2': 'https://example.com/change_id=hmcc123',
+          '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=hmcc123def4567890123456789012345678000000',
         });
         return Promise.resolve({ id: BigInt(1), ...args.data });
       });
@@ -732,8 +732,8 @@ with multiple lines
       const dataWithMultipleBranches = {
         ...validCreateData,
         otherMrUrls: {
-          '2': 'https://example.com/change_id=other123',
-          '3': 'https://example.com/change_id=hmcc456',
+          '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=other123abc456789012345678901234567800000',
+          '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=hmcc456abc7890123456789012345678900000000',
         },
       };
 
@@ -853,12 +853,12 @@ with multiple lines
   describe('update', () => {
     const existingMR = {
       id: BigInt(1),
-      mrUrl: 'https://example.com/change_id=abc123',
-      otherMrUrls: { '2': 'https://example.com/change_id=old456' },
+      mrUrl: 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345',
+      otherMrUrls: { '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=old456abc78901234567890123456789010000000' },
       createdBy: 'TEST001',
     };
 
-    const mockHioneDevBranch = { id: BigInt(1), name: 'hione_dev' };
+    const mockHioneDevBranch = { id: BigInt(1), name: 'hione_dev', type: 'HIONE_DEV' };
 
     beforeEach(() => {
       jest
@@ -873,7 +873,7 @@ with multiple lines
 
       const updateData = {
         description: 'Updated description',
-        otherMrUrls: { '3': 'https://example.com/change_id=new789' },
+        otherMrUrls: { '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
       };
 
       const updatedMR = {
@@ -1023,12 +1023,12 @@ with multiple lines
         .mockResolvedValue({ id: BigInt(2), name: 'other_branch' } as any);
 
       const updateData = {
-        mrUrl: 'https://example.com/change_id=existing',
+        mrUrl: 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=existingabc012345678901234567890120000000',
       };
 
       const anotherMR = {
         id: BigInt(2),
-        mrUrl: 'https://example.com/change_id=existing',
+        mrUrl: 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=existingabc012345678901234567890120000000',
       };
 
       jest
@@ -1043,7 +1043,7 @@ with multiple lines
 
     it('should allow keeping same mrUrl without uniqueness check conflict', async () => {
       const updateData = {
-        mrUrl: 'https://example.com/change_id=abc123',
+        mrUrl: 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345',
         description: 'Updated',
       };
 
@@ -1096,13 +1096,13 @@ with multiple lines
     });
 
     it('should throw BadRequestException when updated other MR URL branch is hione_dev', async () => {
-      const hioneDevBranch2 = { id: BigInt(2), name: 'hione_dev' };
+      const hioneDevBranch2 = { id: BigInt(2), name: 'hione_dev', type: 'HIONE_DEV' };
       jest
         .spyOn(prisma.reviewBranch, 'findUnique')
         .mockResolvedValue(hioneDevBranch2 as any);
 
       const updateData = {
-        otherMrUrls: { '2': 'https://example.com/change_id=def456' },
+        otherMrUrls: { '2': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=def456abc78901234567890123456789010000000' },
       };
 
       jest
@@ -1114,7 +1114,7 @@ with multiple lines
       ).rejects.toThrow(BadRequestException);
       await expect(
         service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR'),
-      ).rejects.toThrow('其他MR URL不能选择hione_dev分支');
+      ).rejects.toThrow('其他MR URL不能选择HIONE_DEV类型的分支');
     });
 
     it('should throw BadRequestException when other MR URL is empty', async () => {
@@ -1137,14 +1137,14 @@ with multiple lines
 
     it('should normalize hione_dev MR URL when updating', async () => {
       const updateData = {
-        mrUrl: '  https://example.com/change_id=new789/  ',
+        mrUrl: '  https://kirin-ci.hisi.hawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000/  ',
       };
 
       jest
         .spyOn(prisma.mRRecord, 'findUnique')
         .mockResolvedValue(existingMR as any);
       jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
-        expect(args.data.mrUrl).toBe('https://example.com/change_id=new789');
+        expect(args.data.mrUrl).toBe('https://kirin-ci.hisi.hawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000');
         return Promise.resolve({ ...existingMR, ...args.data });
       });
 
@@ -1157,7 +1157,7 @@ with multiple lines
         .mockResolvedValue({ id: BigInt(3), name: 'other_branch' } as any);
 
       const updateData = {
-        otherMrUrls: { '3': '  https://example.com/change_id=new789/  ' },
+        otherMrUrls: { '3': '  https://kirin-ci.hisi.hawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000/  ' },
       };
 
       jest
@@ -1165,7 +1165,7 @@ with multiple lines
         .mockResolvedValue(existingMR as any);
       jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
         expect(args.data.otherMrUrls).toEqual({
-          '3': 'https://example.com/change_id=new789',
+          '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000',
         });
         return Promise.resolve({ ...existingMR, ...args.data });
       });
@@ -1179,7 +1179,7 @@ with multiple lines
         .mockResolvedValue({ id: BigInt(3), name: 'other_branch' } as any);
 
       const updateData = {
-        otherMrUrls: { '3': 'https://example.com/change_id=new789' },
+        otherMrUrls: { '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
       };
 
       jest
@@ -1201,7 +1201,7 @@ with multiple lines
         .mockResolvedValueOnce({ id: BigInt(3), name: 'hmcc' } as any);
 
       const updateData = {
-        otherMrUrls: { '3': 'https://example.com/change_id=hmcc789' },
+        otherMrUrls: { '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=hmcc789abc0123456789012345678901230000000' },
       };
 
       const updatedMR = {
@@ -1253,8 +1253,8 @@ with multiple lines
 
       const updateData = {
         otherMrUrls: {
-          '3': 'https://example.com/change_id=other789',
-          '4': 'https://example.com/change_id=hmcc789',
+          '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=other789abc012345678901234567890120000000',
+          '4': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=hmcc789abc0123456789012345678901230000000',
         },
       };
 
@@ -1417,7 +1417,7 @@ Unicode: 中文 🎉 émojis
 
         // 模拟前端传 hmccMrUrl 字段（实际上后端直接使用 otherMrUrls）
         const updateData = {
-          otherMrUrls: { '3': 'https://example.com/change_id=hmcc_new' },
+          otherMrUrls: { '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=hmccnewabc0123456789012345678901230000000' },
         };
 
         jest
@@ -1425,7 +1425,7 @@ Unicode: 中文 🎉 émojis
           .mockResolvedValue(existingMR as any);
         jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
           expect(args.data.otherMrUrls).toEqual({
-            '3': 'https://example.com/change_id=hmcc_new',
+            '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=hmccnewabc0123456789012345678901230000000',
           });
           return Promise.resolve({ ...existingMR, ...args.data });
         });
@@ -1446,7 +1446,7 @@ Unicode: 中文 🎉 émojis
           .mockResolvedValueOnce(hmccBranch as any);
 
         const updateData = {
-          otherMrUrls: { '3': 'https://example.com/change_id=hmcc_only_update' },
+          otherMrUrls: { '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=hmcconlyupdate012345678901234567890000000' },
         };
 
         jest
@@ -1454,7 +1454,7 @@ Unicode: 中文 🎉 émojis
           .mockResolvedValue(existingMR as any);
         jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
           expect(args.data.otherMrUrls).toEqual({
-            '3': 'https://example.com/change_id=hmcc_only_update',
+            '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=hmcconlyupdate012345678901234567890000000',
           });
           expect(args.data.branchIds).toContainEqual(BigInt(1)); // hione_dev
           expect(args.data.branchIds).toContainEqual(BigInt(3)); // hmcc
@@ -1467,7 +1467,7 @@ Unicode: 中文 🎉 émojis
       it('should remove hmcc when otherMrUrls does not contain hmcc branch', async () => {
         const existingMRWithHmcc = {
           ...existingMR,
-          otherMrUrls: { '3': 'https://example.com/change_id=hmcc_old' },
+          otherMrUrls: { '3': 'https://kirin-ci.hisi.hawei.com/#/report/report?change_id=hmccoldabc0123456789012345678901230000000' },
           branchIds: [BigInt(1), BigInt(3)],
         };
 
