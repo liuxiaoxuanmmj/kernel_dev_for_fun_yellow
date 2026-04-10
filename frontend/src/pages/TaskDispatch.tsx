@@ -3,6 +3,7 @@ import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty
 import type { TreeDataNode } from 'antd'
 import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined, PlusOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext'
 import devicesService, { LocalDevice, RemoteDevice, DevicePoolInfo, DevicePoolDetail, Device } from '../services/devices.service'
 import testCasesService, { SelectionScope } from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
@@ -14,6 +15,7 @@ const { useForm } = Form
 
 const TaskDispatchPage = () => {
   const navigate = useNavigate()
+  const { user } = useAuth()
   
   const [deviceType, setDeviceType] = useState<'local' | 'remote' | 'virtual'>('local')
   const [localDevices, setLocalDevices] = useState<LocalDevice[]>([])
@@ -407,7 +409,8 @@ const TaskDispatchPage = () => {
         device_ip: selectedDevice!.ip_address,
         test_cases: formattedTestCases,
         test_type: selectedTestCaseType,
-        is_remote: isRemote
+        is_remote: isRemote,
+        created_by: user?.email || user?.username || 'unknown'
       }
 
       if (selectedTestCaseType === 'CONSIST') {
@@ -528,6 +531,11 @@ const TaskDispatchPage = () => {
       ip_address: 'remote',
       forwarder_id: 'pool',
     } as RemoteDevice)
+  }
+
+  const handleViewDevicePoolDetail = (pool: DevicePoolInfo) => {
+    setSelectedDevicePool(pool)
+    setDeviceDetailModalVisible(true)
   }
 
   const handleSelectDeviceFromPool = (device: Device) => {
@@ -660,6 +668,7 @@ const TaskDispatchPage = () => {
                 <DevicePoolList 
                   pools={devicePool}
                   onSelectPool={handleSelectDevicePool}
+                  onViewPoolDetail={handleViewDevicePoolDetail}
                   selectedModel={selectedDevicePool?.device_model}
                   loading={loading}
                 />

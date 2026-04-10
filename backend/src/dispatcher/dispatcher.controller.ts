@@ -9,6 +9,7 @@ import {
   Body,
   Req,
   Logger,
+  UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { execSync } from 'child_process';
@@ -26,6 +27,7 @@ import { DeviceSyncService } from './device-sync.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @Controller('dispatcher')
 export class DispatcherController {
@@ -126,8 +128,13 @@ export class DispatcherController {
   @Post('tasks')
   async createTask(@Body() data: any) {
     this.logger.log(`[createTask] 创建任务, data: ${JSON.stringify(data)}`);
+    
+    if (!data.taskId && !data.task_id) {
+      data.taskId = `temp_${Date.now()}_${process.pid}_${Math.floor(Math.random() * 1000000)}`;
+    }
+    
     const result = await this.taskStatusService.create(data);
-    this.logger.log(`[createTask] 任务创建成功, taskId: ${result.id}`);
+    this.logger.log(`[createTask] 任务创建成功, id: ${result.id}`);
     return result;
   }
 
@@ -284,8 +291,13 @@ export class DispatcherController {
 
   @Post('run/task')
   @Post('run/task/')
-  async runTask(@Body() taskData: any) {
+  @UseGuards(JwtAuthGuard)
+  async runTask(@Body() taskData: any, @Req() req: Request) {
     this.logger.log('Received runTask request with data:', JSON.stringify(taskData, null, 2));
+    
+    const user = (req as any).user;
+    const createdBy = taskData.created_by || taskData.createdBy || user?.email || user?.username || 'system@example.com';
+    
     try {
       const testType = taskData.testType || taskData.test_type;
       const testCases = taskData.testCases || taskData.test_cases || [];
@@ -321,7 +333,6 @@ export class DispatcherController {
       }
       
       const processedTaskData = {
-        id: taskData.id || taskData.task_id || 0,
         deviceId: taskData.deviceId || taskData.device_id,
         deviceSn: taskData.deviceSn || taskData.device_sn,
         deviceIp: taskData.deviceIp || taskData.device_ip,
@@ -332,6 +343,7 @@ export class DispatcherController {
         flashOptions: taskData.flashOptions || taskData.flash_options,
         runDuration: taskData.runDuration || taskData.run_duration,
         commands: commands,
+        createdBy: createdBy,
         getDeviceId: () => taskData.deviceId || taskData.device_id || '',
         getDeviceSn: () => taskData.deviceSn || taskData.device_sn || '',
         getDeviceIp: () => taskData.deviceIp || taskData.device_ip || '',
@@ -341,7 +353,8 @@ export class DispatcherController {
         getIsRemote: () => taskData.isRemote || taskData.is_remote || false,
         getFlashOptions: () => taskData.flashOptions || taskData.flash_options,
         getRunDuration: () => taskData.runDuration || taskData.run_duration || 3600,
-        getCommands: () => commands
+        getCommands: () => commands,
+        getCreatedBy: () => createdBy
       };
       
       this.logger.log('Processed task data:', JSON.stringify(processedTaskData, null, 2));
@@ -460,9 +473,34 @@ export class DispatcherController {
     this.logger.log(`[getDevicePoolByModel] 获取指定型号设备池, model: ${model}`);
     
     try {
-      const result = await this.externalServiceClient.forwardToDeviceService('GET', `/master/device-pool/${encodeURIComponent(model)}`);
-      this.logger.log(`[getDevicePoolByModel] 查询成功, model: ${model}`);
-      return result;
+      const masterResult = await this.externalServiceClient.forwardToDeviceService('GET', `/master/device-pool/${encodeURIComponent(model)}`);
+      this.logger.log(`[getDevicePoolByModel] Master返回数据: ${JSON.stringify(masterResult)}`);
+      
+      const statusCounts = masterResult.status_counts || {};
+      const devices = (masterResult.devices || []).map((device: any) => ({
+        device_id: device.device_id,
+        device_sn: device.device_id,
+        device_model: device.model,
+        ip_address: device.worker_host,
+        status: device.status?.toLowerCase() || 'unknown',
+        forwarder_id: device.worker_id,
+      }));
+      
+      const result = {
+        device_model: masterResult.model || model,
+        total_count: masterResult.total || devices.length,
+        available_count: statusCounts.NORMAL || statusCounts.normal || 0,
+        busy_count: statusCounts.BUSY || statusCounts.busy || 0,
+        offline_count: statusCounts.OFFLINE || statusCounts.offline || 0,
+        error_count: statusCounts.ERROR || statusCounts.error || 0,
+        devices,
+      };
+      
+      this.logger.log(`[getDevicePoolByModel] 转换后数据: ${JSON.stringify(result)}`);
+      return {
+        success: true,
+        data: result,
+      };
     } catch (error) {
       this.logger.error(`[getDevicePoolByModel] 查询失败, model: ${model}, error: ${error.message}`);
       throw error;

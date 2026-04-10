@@ -35,6 +35,7 @@ export interface TaskSubmitRequest {
   is_remote: boolean
   flash_options?: FlashOptions
   run_duration?: number
+  created_by?: string
 }
 
 export interface TaskResult {

@@ -6,10 +6,16 @@ export class CallbackService {
   private readonly logger = new Logger(CallbackService.name);
   constructor(private readonly taskService: TaskStatusService) {}
 
-  async handleTaskCallback(taskId: number, data: any) {
+  async handleTaskCallback(taskId: string | number, data: any) {
     this.logger.log(`[handleTaskCallback] 收到任务回调, taskId: ${taskId}, data: ${JSON.stringify(data)}`);
     
-    const task = await this.taskService.findOne(taskId);
+    let task;
+    if (typeof taskId === 'string') {
+      task = await this.taskService.findByTaskId(taskId);
+    } else {
+      task = await this.taskService.findOne(taskId);
+    }
+    
     if (!task) {
       this.logger.warn(`[handleTaskCallback] 任务不存在, taskId: ${taskId}`);
       return { success: false, message: 'Task not found' };
@@ -40,7 +46,7 @@ export class CallbackService {
 
     this.logger.log(`[handleTaskCallback] 更新任务数据: ${JSON.stringify(updateData)}`);
     
-    await this.taskService.update(taskId, updateData);
+    await this.taskService.update(task.id, updateData);
     
     this.logger.log(`[handleTaskCallback] 任务回调处理完成, taskId: ${taskId}`);
     return { success: true, message: 'Callback handled successfully' };

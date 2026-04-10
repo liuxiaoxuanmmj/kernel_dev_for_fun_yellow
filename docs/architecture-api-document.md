@@ -316,9 +316,15 @@
     "enable": true,
     "image_url": "http://..."
   },
-  "run_duration": 3600
+  "run_duration": 3600,
+  "is_remote": true
 }
 ```
+
+**重要说明**:
+- `is_remote` 字段用于标识设备类型，必须明确传递
+- `true`: 远程设备，Master将任务调度到远程Worker执行
+- `false`: 本地设备，Master需要特殊处理（当前版本暂不支持）
 
 ### 3.2 设备池查询
 

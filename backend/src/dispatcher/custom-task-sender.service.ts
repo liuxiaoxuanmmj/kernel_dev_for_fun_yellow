@@ -127,14 +127,37 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       const testCases = taskData.getTestCases?.() || taskData.testCases || taskData.test_cases;
       const flashOptions = taskData.getFlashOptions?.() || taskData.flashOptions || taskData.flash_options;
       const runDuration = taskData.getRunDuration?.() || taskData.runDuration || taskData.run_duration || 3600;
+      const createdBy = taskData.getCreatedBy?.() || taskData.createdBy || taskData.created_by || 'system@example.com';
 
       this.logger.log(`[submitTaskToMaster] 设备信息: deviceId=${deviceId}, deviceSn=${deviceSn}, deviceModel=${deviceModel}, isRemote=${isRemote}`);
       this.logger.log(`[submitTaskToMaster] 测试用例数量: ${testCases?.length || 0}`);
       this.logger.log(`[submitTaskToMaster] 测试用例: ${JSON.stringify(testCases)}`);
       this.logger.log(`[submitTaskToMaster] flashOptions: ${JSON.stringify(flashOptions)}`);
       this.logger.log(`[submitTaskToMaster] runDuration: ${runDuration}`);
+      this.logger.log(`[submitTaskToMaster] createdBy: ${createdBy}`);
 
-      this.logger.log(`[submitTaskToMaster] 步骤1: 构建Master请求`);
+      this.logger.log(`[submitTaskToMaster] 步骤1: 先创建数据库记录获取唯一ID`);
+      
+      const tempTaskId = `temp_${Date.now()}_${process.pid}_${Math.floor(Math.random() * 1000000)}`;
+      
+      const createResult = await this.taskStatusService.create({
+        taskId: tempTaskId,
+        status: 'PENDING',
+        testType: testType,
+        isLocal: false,
+        submittedAt: new Date(),
+        deviceIdArray: [],
+        createdBy: createdBy,
+      });
+      
+      const createdTaskId = Number(createResult.id);
+      const uniqueTaskId = `task_${createdTaskId}`;
+      this.logger.log(`[submitTaskToMaster] 数据库记录创建成功, id: ${createdTaskId}, 临时taskId: ${tempTaskId}`);
+      
+      await this.taskStatusService.update(createdTaskId, { taskId: uniqueTaskId });
+      this.logger.log(`[submitTaskToMaster] taskId更新成功: ${uniqueTaskId}`);
+
+      this.logger.log(`[submitTaskToMaster] 步骤2: 构建Master请求`);
 
       const parsedDeviceId = deviceId ? parseInt(deviceId) : NaN;
       const isSpecificDevice = !isNaN(parsedDeviceId) && isRemote !== false;
@@ -142,7 +165,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       this.logger.log(`[submitTaskToMaster] parsedDeviceId=${parsedDeviceId}, isSpecificDevice=${isSpecificDevice}`);
 
       const masterRequest: TaskSubmitRequest = {
-        task_id: `task_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+        task_id: uniqueTaskId,
         callback_url: `${process.env.BACKEND_URL || 'http://localhost:3000'}/dispatcher/callback/result`,
         device_selection: isSpecificDevice
           ? {
@@ -158,17 +181,19 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         test_commands: taskData.commands || [],
         flash_options: flashOptions,
         run_duration: runDuration,
+        is_remote: isRemote,
       };
 
       this.logger.log(`[submitTaskToMaster] Master请求: ${JSON.stringify(masterRequest, null, 2)}`);
       this.logger.log(`[submitTaskToMaster] callback_url: ${masterRequest.callback_url}`);
       this.logger.log(`[submitTaskToMaster] device_selection: ${JSON.stringify(masterRequest.device_selection)}`);
+      this.logger.log(`[submitTaskToMaster] is_remote: ${masterRequest.is_remote}`);
 
-      this.logger.log(`[submitTaskToMaster] 步骤2: 提交任务到Master`);
+      this.logger.log(`[submitTaskToMaster] 步骤3: 提交任务到Master`);
       const masterResponse = await this.externalServiceClient.submitTaskToMaster(masterRequest);
       this.logger.log(`[submitTaskToMaster] Master响应: ${JSON.stringify(masterResponse)}`);
 
-      this.logger.log(`[submitTaskToMaster] 步骤3: 根据Master响应创建任务状态记录`);
+      this.logger.log(`[submitTaskToMaster] 步骤4: 处理Master返回的设备信息`);
       
       const masterTaskId = masterResponse?.task_id || masterResponse?.taskId || masterResponse?.id;
       const masterDeviceId = masterResponse?.device_id || masterResponse?.deviceId;
@@ -183,16 +208,16 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(`[submitTaskToMaster] 处理Master设备ID: ${masterDeviceId}`);
         
         // 从masterDeviceId中提取SN号（格式：hdc:sn号）
-        const deviceSn = masterDeviceId.includes(':') 
+        const extractedDeviceSn = masterDeviceId.includes(':') 
           ? masterDeviceId.split(':')[1] 
           : masterDeviceId;
         
-        this.logger.log(`[submitTaskToMaster] 提取的设备SN: ${deviceSn}`);
+        this.logger.log(`[submitTaskToMaster] 提取的设备SN: ${extractedDeviceSn}`);
         
         // 根据SN号在数据库中查找设备
         try {
           const device = await this.prisma.device.findFirst({
-            where: { sn: deviceSn },
+            where: { sn: extractedDeviceSn },
             select: { id: true, sn: true }
           });
           
@@ -200,17 +225,17 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
             this.logger.log(`[submitTaskToMaster] 在数据库中找到设备: id=${device.id}, sn=${device.sn}`);
             deviceIdArray.push(device.id);
           } else {
-            this.logger.warn(`[submitTaskToMaster] 在数据库中未找到SN为 ${deviceSn} 的设备，自动创建新设备`);
+            this.logger.warn(`[submitTaskToMaster] 在数据库中未找到SN为 ${extractedDeviceSn} 的设备，自动创建新设备`);
             
             // 设备不存在，自动创建新设备
             try {
               const newDevice = await this.prisma.device.create({
                 data: {
-                  sn: deviceSn,
+                  sn: extractedDeviceSn,
                   deviceModel: deviceModel || 'Unknown',
-                  deviceName: deviceModel || `Device-${deviceSn}`,
+                  deviceName: deviceModel || `Device-${extractedDeviceSn}`,
                   executor: 'unknown',
-                  assetCode: deviceSn,
+                  assetCode: extractedDeviceSn,
                   cpu: 'unknown',
                   ram: 'unknown',
                   rom: 'unknown',
@@ -218,7 +243,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
                 },
               });
               
-              this.logger.log(`[submitTaskToMaster] 设备创建成功: id=${newDevice.id}, sn=${deviceSn}`);
+              this.logger.log(`[submitTaskToMaster] 设备创建成功: id=${newDevice.id}, sn=${extractedDeviceSn}`);
               deviceIdArray.push(newDevice.id);
             } catch (createError) {
               this.logger.error(`[submitTaskToMaster] 创建设备失败: ${createError.message}`);
@@ -251,18 +276,12 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       
       this.logger.log(`[submitTaskToMaster] 最终设备ID数组: ${JSON.stringify(deviceIdArray)}`);
 
-      const createResult = await this.taskStatusService.create({
-        status: 'PENDING',
-        testType: testType,
-        isLocal: false,
-        submittedAt: new Date(),
-        deviceIdArray: deviceIdArray,
-      });
-      
-      const createdTaskId = Number(createResult.id);
-      this.logger.log(`[submitTaskToMaster] 任务状态记录创建成功, 生成的id: ${createdTaskId}`);
+      if (deviceIdArray.length > 0) {
+        await this.taskStatusService.update(createdTaskId, { deviceIdArray: deviceIdArray });
+        this.logger.log(`[submitTaskToMaster] 更新设备ID数组成功`);
+      }
 
-      this.logger.log(`[submitTaskToMaster] 步骤4: 启动任务轮询`);
+      this.logger.log(`[submitTaskToMaster] 步骤5: 启动任务轮询`);
       this.startPolling(createdTaskId);
 
       this.logger.log(`[submitTaskToMaster] ========== 任务提交完成 ==========`);

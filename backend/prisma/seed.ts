@@ -2232,10 +2232,9 @@ async function main() {
     const completedAt = status === 'COMPLETED' ? new Date(createdAt.getTime() + Math.random() * 86400000) : null;
 
     const personalTask = await prisma.taskStatus.upsert({
-      where: { id: i + 1 },
+      where: { taskId: `PERSONAL-${String(i + 1).padStart(5, '0')}` },
       update: {},
       create: {
-        id: i + 1,
         taskId: `PERSONAL-${String(i + 1).padStart(5, '0')}`,
         taskName: `个人测试任务-${i + 1}`,
         creatorId: user.email,
@@ -2283,10 +2282,9 @@ async function main() {
     const completedAt = status === 'COMPLETED' || status === 'FAILED' ? new Date(scheduleDate.getTime() + Math.random() * 86400000 * 2) : null;
 
     const versionTask = await prisma.taskStatus.upsert({
-      where: { id: i + 101 },
+      where: { taskId: `VERSION-${scheduleDate.toISOString().split('T')[0].replace(/-/g, '')}-${String(i + 1).padStart(3, '0')}` },
       update: {},
       create: {
-        id: i + 101,
         taskId: `VERSION-${scheduleDate.toISOString().split('T')[0].replace(/-/g, '')}-${String(i + 1).padStart(3, '0')}`,
         versionAlias: `v${Math.floor(Math.random() * 10)}.${Math.floor(Math.random() * 10)}.${Math.floor(Math.random() * 10)}`,
         versionType: versionType as any,
