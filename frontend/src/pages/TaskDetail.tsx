@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Card, Tag, Button, Spin, Alert, Table, message, Typography, Progress, Space, Tooltip, Row, Col, Statistic, Divider, Descriptions } from 'antd'
-import { ReloadOutlined, LinkOutlined, PauseCircleOutlined, PlayCircleOutlined, StopOutlined, ClockCircleOutlined, WarningOutlined, CheckCircleOutlined, ThunderboltOutlined, DashboardOutlined, SyncOutlined } from '@ant-design/icons'
+import { ReloadOutlined, LinkOutlined, PauseCircleOutlined, PlayCircleOutlined, StopOutlined, ClockCircleOutlined, WarningOutlined, CheckCircleOutlined, ThunderboltOutlined, DashboardOutlined, SyncOutlined, CopyOutlined } from '@ant-design/icons'
 import tasksService, { Task, TaskResult, TestCaseStatus, ConsistStatistics } from '../services/tasks.service'
 import { useParams, useNavigate } from 'react-router-dom'
 
@@ -176,7 +176,7 @@ function TaskDetailPage() {
   const startPolling = useCallback(() => {
     stopPolling()
     pollTaskStatus()
-    pollingIntervalRef.current = setInterval(pollTaskStatus, 10000)
+    pollingIntervalRef.current = setInterval(pollTaskStatus, 60000)
   }, [pollTaskStatus, stopPolling])
 
   const startStatisticsPolling = useCallback(() => {
@@ -185,7 +185,7 @@ function TaskDetailPage() {
       statisticsIntervalRef.current = null
     }
     fetchStatistics()
-    statisticsIntervalRef.current = setInterval(fetchStatistics, 10000)
+    statisticsIntervalRef.current = setInterval(fetchStatistics, 60000)
   }, [fetchStatistics])
 
   const fetchTaskDetail = useCallback(async () => {
@@ -315,33 +315,43 @@ function TaskDetailPage() {
 
   const isConsistTest = task?.test_type === 'CONSIST'
 
-  const renderBasicInfo = () => (
-    <Descriptions 
-      title="任务基本信息" 
-      bordered 
-      size="small" 
-      column={2}
-      styles={{ label: { width: 120, fontWeight: 'bold' } }}
-    >
-      <Descriptions.Item label="任务ID">{task?.task_id}</Descriptions.Item>
-      <Descriptions.Item label="设备ID">{task?.device_id}</Descriptions.Item>
-      <Descriptions.Item label="设备SN">{task?.device_sn || '-'}</Descriptions.Item>
-      <Descriptions.Item label="设备IP">{task?.device_ip || '-'}</Descriptions.Item>
-      <Descriptions.Item label="测试类型">
-        <Tag color={isConsistTest ? 'purple' : 'blue'}>{isConsistTest ? '数据一致性压测' : task?.test_type}</Tag>
-      </Descriptions.Item>
-      <Descriptions.Item label="任务状态">
-        <Tag color={getStatusColor(task?.status || '')}>{getStatusText(task?.status || '')}</Tag>
-      </Descriptions.Item>
-      <Descriptions.Item label="创建时间">{task?.created_at}</Descriptions.Item>
-      <Descriptions.Item label="开始时间">{task?.started_at || '-'}</Descriptions.Item>
-      <Descriptions.Item label="完成时间">{task?.completed_at || '-'}</Descriptions.Item>
-      <Descriptions.Item label="用例数量">{taskResult?.test_cases?.length || testCaseStatuses.length || 0}</Descriptions.Item>
-    </Descriptions>
-  )
+  const renderBasicInfo = () => {
+    const deviceSn = task?.forwarder?.deviceSn || task?.device_sn || '-'
+    const deviceIp = task?.forwarder?.deviceIp || task?.device_ip || '-'
+    const logLinks = task?.log_links || task?.logLinks || {}
+    const logLinkValues = Object.values(logLinks).filter(Boolean) as string[]
 
-  const renderConsistBasicInfo = () => (
-    <>
+    const handleCopyLink = (link: string) => {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(() => {
+          message.success('链接已复制到剪贴板')
+        }).catch(() => {
+          fallbackCopyText(link)
+        })
+      } else {
+        fallbackCopyText(link)
+      }
+    }
+
+    const fallbackCopyText = (text: string) => {
+      const textArea = document.createElement('textarea')
+      textArea.value = text
+      textArea.style.position = 'fixed'
+      textArea.style.left = '-999999px'
+      textArea.style.top = '-999999px'
+      document.body.appendChild(textArea)
+      textArea.focus()
+      textArea.select()
+      try {
+        document.execCommand('copy')
+        message.success('链接已复制到剪贴板')
+      } catch (err) {
+        message.error('复制失败，请手动复制')
+      }
+      document.body.removeChild(textArea)
+    }
+    
+    return (
       <Descriptions 
         title="任务基本信息" 
         bordered 
@@ -350,65 +360,155 @@ function TaskDetailPage() {
         styles={{ label: { width: 120, fontWeight: 'bold' } }}
       >
         <Descriptions.Item label="任务ID">{task?.task_id}</Descriptions.Item>
-        <Descriptions.Item label="设备ID">{task?.device_id}</Descriptions.Item>
-        <Descriptions.Item label="设备SN">{task?.device_sn || '-'}</Descriptions.Item>
-        <Descriptions.Item label="设备IP">{task?.device_ip || '-'}</Descriptions.Item>
+        <Descriptions.Item label="设备SN">{deviceSn}</Descriptions.Item>
+        <Descriptions.Item label="设备IP">{deviceIp}</Descriptions.Item>
         <Descriptions.Item label="测试类型">
-          <Tag color="purple">数据一致性压测</Tag>
+          <Tag color={isConsistTest ? 'purple' : 'blue'}>{isConsistTest ? '数据一致性压测' : task?.test_type}</Tag>
         </Descriptions.Item>
         <Descriptions.Item label="任务状态">
           <Tag color={getStatusColor(task?.status || '')}>{getStatusText(task?.status || '')}</Tag>
         </Descriptions.Item>
         <Descriptions.Item label="创建时间">{task?.created_at}</Descriptions.Item>
-        <Descriptions.Item label="开始时间">{task?.started_at || '-'}</Descriptions.Item>
         <Descriptions.Item label="完成时间">{task?.completed_at || '-'}</Descriptions.Item>
-        <Descriptions.Item label="用例数量">{taskResult?.test_cases?.length || testCaseStatuses.length || 0}</Descriptions.Item>
-        {taskResult?.log_link && (
-          <Descriptions.Item label="执行日志" span={2}>
-            <Link href={taskResult.log_link} target="_blank">
-              <LinkOutlined /> 查看执行日志
-            </Link>
+        {logLinkValues.length > 0 && (
+          <Descriptions.Item label="日志链接" span={2}>
+            <div style={{ display: 'flex', gap: 8, flexDirection: 'column' }}>
+              {logLinkValues.map((link, index) => (
+                <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Typography.Text code style={{ maxWidth: 400, overflow: 'hidden', textOverflow: 'ellipsis' }}>{link}</Typography.Text>
+                  <Button 
+                    size="small"
+                    icon={<CopyOutlined />}
+                    onClick={() => handleCopyLink(link)}
+                  >
+                    复制
+                  </Button>
+                </div>
+              ))}
+            </div>
           </Descriptions.Item>
         )}
-        <Descriptions.Item label="测试用例" span={2}>
-          {testCaseStatuses.length === 0 ? (
-            <span style={{ color: '#999' }}>暂无测试用例</span>
-          ) : (
-            <>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-                {testCaseStatuses.map((tc, index) => (
-                  <Tooltip key={index} title={`${tc.name}: ${tc.status}`}>
-                    <div
-                      style={{
-                        backgroundColor: getTestCaseStatusColor(tc.status),
-                        color: '#fff',
-                        padding: '2px 8px',
-                        borderRadius: '2px',
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                      }}
+      </Descriptions>
+    )
+  }
+
+  const renderConsistBasicInfo = () => {
+    const deviceSn = task?.forwarder?.deviceSn || task?.device_sn || '-'
+    const deviceIp = task?.forwarder?.deviceIp || task?.device_ip || '-'
+    const logLinks = task?.log_links || task?.logLinks || {}
+    const logLinkValues = Object.values(logLinks).filter(Boolean) as string[]
+    const testCases: string[] = task?.testResults?.testCases || task?.test_cases || []
+
+    const handleCopyLink = (link: string) => {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(() => {
+          message.success('链接已复制到剪贴板')
+        }).catch(() => {
+          fallbackCopyText(link)
+        })
+      } else {
+        fallbackCopyText(link)
+      }
+    }
+
+    const fallbackCopyText = (text: string) => {
+      const textArea = document.createElement('textarea')
+      textArea.value = text
+      textArea.style.position = 'fixed'
+      textArea.style.left = '-999999px'
+      textArea.style.top = '-999999px'
+      document.body.appendChild(textArea)
+      textArea.focus()
+      textArea.select()
+      try {
+        document.execCommand('copy')
+        message.success('链接已复制到剪贴板')
+      } catch (err) {
+        message.error('复制失败，请手动复制')
+      }
+      document.body.removeChild(textArea)
+    }
+    
+    return (
+      <>
+        <Descriptions 
+          title="任务基本信息" 
+          bordered 
+          size="small" 
+          column={2}
+          styles={{ label: { width: 120, fontWeight: 'bold' } }}
+        >
+          <Descriptions.Item label="任务ID">{task?.task_id}</Descriptions.Item>
+          <Descriptions.Item label="设备SN">{deviceSn}</Descriptions.Item>
+          <Descriptions.Item label="设备IP">{deviceIp}</Descriptions.Item>
+          <Descriptions.Item label="测试类型">
+            <Tag color="purple">数据一致性压测</Tag>
+          </Descriptions.Item>
+          <Descriptions.Item label="任务状态">
+            <Tag color={getStatusColor(task?.status || '')}>{getStatusText(task?.status || '')}</Tag>
+          </Descriptions.Item>
+          <Descriptions.Item label="创建时间">{task?.created_at}</Descriptions.Item>
+          <Descriptions.Item label="完成时间">{task?.completed_at || '-'}</Descriptions.Item>
+          {logLinkValues.length > 0 && (
+            <Descriptions.Item label="日志链接" span={2}>
+              <div style={{ display: 'flex', gap: 8, flexDirection: 'column' }}>
+                {logLinkValues.map((link, index) => (
+                  <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Typography.Text code style={{ maxWidth: 400, overflow: 'hidden', textOverflow: 'ellipsis' }}>{link}</Typography.Text>
+                    <Button 
+                      size="small"
+                      icon={<CopyOutlined />}
+                      onClick={() => handleCopyLink(link)}
                     >
-                      {tc.name}
-                    </div>
-                  </Tooltip>
+                      复制
+                    </Button>
+                  </div>
                 ))}
               </div>
-              <div style={{ fontSize: 12, color: '#666' }}>
-                通过: <span style={{ color: '#52c41a' }}>{testCaseStatuses.filter(tc => tc.status === 'passed').length}</span>
-                {' | '}
-                失败: <span style={{ color: '#ff4d4f' }}>{testCaseStatuses.filter(tc => tc.status === 'failed').length}</span>
-                {' | '}
-                执行中: <span style={{ color: '#faad14' }}>{testCaseStatuses.filter(tc => tc.status === 'running').length}</span>
-                {' | '}
-                待执行: <span style={{ color: '#8c8c8c' }}>{testCaseStatuses.filter(tc => tc.status === 'pending').length}</span>
-              </div>
-            </>
+            </Descriptions.Item>
           )}
-        </Descriptions.Item>
-      </Descriptions>
-    </>
-  )
+          <Descriptions.Item label="测试用例" span={2}>
+            {testCases.length === 0 && testCaseStatuses.length === 0 ? (
+              <span style={{ color: '#999' }}>暂无测试用例</span>
+            ) : (
+              <>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                  {(testCases.length > 0 ? testCases : testCaseStatuses.map(tc => tc.name)).map((tc, index) => (
+                    <Tooltip key={index} title={tc}>
+                      <div
+                        style={{
+                          backgroundColor: '#1890ff',
+                          color: '#fff',
+                          padding: '2px 8px',
+                          borderRadius: '2px',
+                          fontSize: '12px',
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {tc}
+                      </div>
+                    </Tooltip>
+                  ))}
+                </div>
+                {testCaseStatuses.length > 0 && (
+                  <div style={{ fontSize: 12, color: '#666' }}>
+                    通过: <span style={{ color: '#52c41a' }}>{testCaseStatuses.filter(tc => tc.status === 'passed').length}</span>
+                    {' | '}
+                    失败: <span style={{ color: '#ff4d4f' }}>{testCaseStatuses.filter(tc => tc.status === 'failed').length}</span>
+                    {' | '}
+                    执行中: <span style={{ color: '#faad14' }}>{testCaseStatuses.filter(tc => tc.status === 'running').length}</span>
+                    {' | '}
+                    待执行: <span style={{ color: '#8c8c8c' }}>{testCaseStatuses.filter(tc => tc.status === 'pending').length}</span>
+                  </div>
+                )}
+              </>
+            )}
+          </Descriptions.Item>
+        </Descriptions>
+      </>
+    )
+  }
 
   const renderProgress = () => (
     <div style={{ marginBottom: 16 }}>

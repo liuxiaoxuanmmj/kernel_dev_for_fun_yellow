@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import api from '../services/api';
 import './Devices.css';
 
 interface Device {
@@ -101,18 +102,8 @@ function DevicesPage() {
       queryParams.append('page', page.toString());
       queryParams.append('pageSize', pageSize.toString());
 
-      const apiUrl = import.meta.env.VITE_API_URL_PROD || 'http://localhost:3000/api';
-      const fullUrl = `${apiUrl}/devices?${queryParams.toString()}`;
-      console.log('Fetching devices from:', fullUrl);
-      const response = await fetch(fullUrl, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('获取设备列表失败');
-      }
-
-      const result: DeviceListResponse = await response.json();
+      const response = await api.get(`/devices?${queryParams.toString()}`);
+      const result: DeviceListResponse = response.data;
       setDevices(result.data);
       setTotal(result.total);
       setTotalPages(result.totalPages);
@@ -177,16 +168,11 @@ function DevicesPage() {
         if (value) queryParams.append(key, value as string);
       });
 
-      const apiUrl = import.meta.env.VITE_API_URL_PROD || 'http://localhost:3000/api';
-      const response = await fetch(`${apiUrl}/devices/export/excel?${queryParams.toString()}`, {
-        credentials: 'include',
+      const response = await api.get(`/devices/export/excel?${queryParams.toString()}`, {
+        responseType: 'blob',
       });
 
-      if (!response.ok) {
-        throw new Error('导出失败');
-      }
-
-      const blob = await response.blob();
+      const blob = response.data;
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -213,18 +199,13 @@ function DevicesPage() {
       const formData = new FormData();
       formData.append('file', file);
 
-      const apiUrl = import.meta.env.VITE_API_URL_PROD || 'http://localhost:3000/api';
-      const response = await fetch(`${apiUrl}/devices/import/excel`, {
-        method: 'POST',
-        credentials: 'include',
-        body: formData,
+      const response = await api.post('/devices/import/excel', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
       });
 
-      if (!response.ok) {
-        throw new Error('导入失败');
-      }
-
-      const result = await response.json();
+      const result = response.data;
       alert(`导入成功: ${result.success} 条\n失败: ${result.errors.length} 条`);
       fetchDevices();
     } catch (error) {
@@ -251,20 +232,7 @@ function DevicesPage() {
   // 保存备注
   const saveRemark = async (deviceId: string) => {
     try {
-      const apiUrl = import.meta.env.VITE_API_URL_PROD || 'http://localhost:3000/api';
-      const response = await fetch(`${apiUrl}/devices/${deviceId}`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ remark: remarkValue }),
-      });
-
-      if (!response.ok) {
-        throw new Error('保存备注失败');
-      }
-
+      await api.patch(`/devices/${deviceId}`, { remark: remarkValue });
       setEditingRemark(null);
       fetchDevices();
     } catch (error) {

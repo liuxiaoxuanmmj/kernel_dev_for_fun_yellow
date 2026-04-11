@@ -44,6 +44,7 @@ export interface PersonalTask {
   createdBy: string
   creatorName?: string
   taskSource: TaskSource
+  testType?: string
   createdAt: string
   currentDuration?: bigint
   testServices: Record<string, TestServiceStatus[]>
@@ -52,6 +53,22 @@ export interface PersonalTask {
   cancelledAt?: string
   logLinks?: Record<string, string>
   reportLinks?: Record<string, string>
+  deviceSn?: string
+  deviceId?: string
+  deviceIp?: string
+  deviceName?: string
+  deviceModel?: string
+  ohosVersion?: string
+  submittedAt?: string
+  testCaseCount?: number
+  testCases?: any[]
+  result?: {
+    passed: number
+    failed: number
+    skipped?: number
+    total: number
+    duration?: number
+  }
 }
 
 export interface CreatePersonalTaskRequest {
@@ -96,8 +113,24 @@ const personalTasksService = {
    * 获取个人任务详情
    */
   getTaskDetail: async (taskId: string): Promise<PersonalTask> => {
+    console.log('[personalTasksService.getTaskDetail] 请求任务详情, taskId:', taskId)
     const response = await api.get(`/personal-tasks/${taskId}`)
-    return response.data
+    console.log('[personalTasksService.getTaskDetail] API响应状态:', response.status)
+    console.log('[personalTasksService.getTaskDetail] API响应数据:', JSON.stringify(response.data, null, 2))
+    
+    const data = response.data
+    console.log('[personalTasksService.getTaskDetail] 解析后的数据:')
+    console.log('  - taskId:', data.taskId)
+    console.log('  - taskName:', data.taskName)
+    console.log('  - status:', data.status)
+    console.log('  - deviceSn:', data.deviceSn)
+    console.log('  - deviceId:', data.deviceId)
+    console.log('  - deviceIp:', data.deviceIp)
+    console.log('  - submittedAt:', data.submittedAt)
+    console.log('  - testCaseCount:', data.testCaseCount)
+    console.log('  - result:', data.result)
+    
+    return data
   },
 
   /**

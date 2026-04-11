@@ -275,20 +275,162 @@
 
 ### 2.6 回调接口
 
-#### 2.6.1 任务结果回调
+#### 2.6.1 任务结果回调（扩展版）
 
 **接口**: `POST /dispatcher/callback/result`
 
 **请求体**:
 ```json
 {
-  "taskId": 123456,
+  "taskId": "task_123456",
   "status": "COMPLETED",
+  "progress": 100,
+  "message": "任务执行完成",
+  
+  "deviceInfo": {
+    "deviceId": "hdc:ABC123456789",
+    "deviceSn": "ABC123456789",
+    "deviceModel": "Mate60",
+    "status": "NORMAL",
+    "batteryLevel": 85,
+    "ohosVersion": "OpenHarmony-5.1.0.51",
+    "internalVersion": "xxx",
+    "executor": "10.30.221.182"
+  },
+  
+  "testServices": {
+    "CIDA": [
+      { "name": "test_service_1", "status": "FINISHED", "duration": 300 },
+      { "name": "test_service_2", "status": "ERROR", "error": "超时" }
+    ]
+  },
+  
+  "logLinks": {
+    "main": "http://10.30.221.182/robot/task_001/main.log",
+    "error": "http://10.30.221.182/robot/task_001/error.log",
+    "device": "http://10.30.221.182/robot/task_001/device.log"
+  },
+  
+  "reportLinks": {
+    "html": "http://10.30.221.182/robot/task_001/report.html",
+    "junit": "http://10.30.221.182/robot/task_001/junit.xml"
+  },
+  
   "result": {
     "passed": 10,
     "failed": 2,
-    "log": "..."
+    "skipped": 1,
+    "total": 13,
+    "duration": 3600,
+    "testCaseResults": [
+      {
+        "testcaseId": 1001,
+        "testsuite": "suite/function",
+        "testcase": "test_case_001",
+        "result": "PASS",
+        "startTime": "2024-01-01T10:00:00Z",
+        "testTime": 120,
+        "log": "http://...",
+        "message": "",
+        "conclusion": "",
+        "issueType": "",
+        "dts": ""
+      }
+    ]
+  },
+  
+  "performanceResults": [
+    {
+      "testcaseId": 2001,
+      "testcase": "performance_test_001",
+      "result": "PASS",
+      "value": 95.5,
+      "unit": "fps",
+      "dts": ""
+    }
+  ],
+  
+  "supertestTaskId": "st_001",
+  "completedAt": "2024-01-01T11:00:00Z"
+}
+```
+
+**响应**:
+```json
+{
+  "success": true,
+  "message": "回调处理成功",
+  "data": {
+    "taskId": 123456,
+    "status": "COMPLETED",
+    "deviceUpdated": true,
+    "resultsCreated": 13,
+    "performanceResultsCreated": 1
   }
+}
+```
+
+#### 2.6.2 设备状态回调
+
+**接口**: `POST /dispatcher/callback/device`
+
+**请求体**:
+```json
+{
+  "deviceSn": "ABC123456789",
+  "deviceModel": "Mate60",
+  "status": "BUSY",
+  "taskId": "task_123456",
+  "batteryLevel": 80,
+  "ohosVersion": "OpenHarmony-5.1.0.51",
+  "internalVersion": "xxx",
+  "executor": "10.30.221.182",
+  "message": "设备正在执行任务"
+}
+```
+
+**响应**:
+```json
+{
+  "success": true,
+  "message": "设备状态更新成功",
+  "data": {
+    "deviceSn": "ABC123456789",
+    "status": "BUSY",
+    "taskId": "task_123456"
+  }
+}
+```
+
+#### 2.6.3 任务进度回调
+
+**接口**: `POST /dispatcher/callback/progress`
+
+**请求体**:
+```json
+{
+  "taskId": "task_123456",
+  "progress": 50,
+  "currentTest": {
+    "suite": "suite/function",
+    "case": "test_case_005",
+    "status": "RUNNING"
+  },
+  "message": "正在执行测试用例 test_case_005",
+  "testServices": {
+    "CIDA": [
+      { "name": "test_service_1", "status": "FINISHED", "progress": 100 },
+      { "name": "test_service_2", "status": "EXECUTING", "progress": 50 }
+    ]
+  }
+}
+```
+
+**响应**:
+```json
+{
+  "success": true,
+  "message": "进度更新成功"
 }
 ```
 

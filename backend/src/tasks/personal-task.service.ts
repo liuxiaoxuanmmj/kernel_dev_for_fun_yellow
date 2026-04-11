@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   TaskStatus,
@@ -6,19 +6,26 @@ import {
   TaskSource,
   Prisma,
 } from '../../generated/prisma';
+import { ExternalServiceClient } from '../dispatcher/external-service.client';
+import { DataSyncService } from '../dispatcher/data-sync.service';
 
-// 测试服务项状态枚举
 export enum TestServiceStatus {
-  NOT_EXECUTED = 'NOT_EXECUTED', // 未执行
-  WAITING = 'WAITING', // 等待中
-  EXECUTING = 'EXECUTING', // 执行中
-  FINISHED = 'FINISHED', // 执行结束
-  ERROR = 'ERROR', // 执行异常
+  NOT_EXECUTED = 'NOT_EXECUTED',
+  WAITING = 'WAITING',
+  EXECUTING = 'EXECUTING',
+  FINISHED = 'FINISHED',
+  ERROR = 'ERROR',
 }
 
 @Injectable()
 export class PersonalTaskService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(PersonalTaskService.name);
+  
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly externalServiceClient: ExternalServiceClient,
+    private readonly dataSyncService: DataSyncService,
+  ) {}
 
   // 获取个人任务列表
   async findAll(params: {
@@ -46,11 +53,53 @@ export class PersonalTaskService {
     return { tasks, total };
   }
 
-  // 获取单个个人任务
-  async findOne(taskId: string): Promise<TaskStatus | null> {
-    return this.prisma.taskStatus.findUnique({
+  async findOne(taskId: string): Promise<any | null> {
+    this.logger.log(`[findOne] ========== 开始查询个人任务 ==========`);
+    this.logger.log(`[findOne] taskId: ${taskId}`);
+    
+    const task = await this.prisma.taskStatus.findUnique({
       where: { taskId },
     });
+    
+    if (!task) {
+      this.logger.warn(`[findOne] 任务不存在, taskId: ${taskId}`);
+      return null;
+    }
+
+    this.logger.log(`[findOne] 数据库查询结果:`);
+    this.logger.log(`[findOne] - id: ${task.id}`);
+    this.logger.log(`[findOne] - status: ${task.status}`);
+    this.logger.log(`[findOne] - forwarder: ${JSON.stringify(task.forwarder)}`);
+    this.logger.log(`[findOne] - testResults: ${JSON.stringify(task.testResults)}`);
+    this.logger.log(`[findOne] - submittedAt: ${task.submittedAt}`);
+
+    const runningStatuses = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED', 'RUNNING'];
+    if (runningStatuses.includes(task.status)) {
+      this.logger.log(`[findOne] 任务 ${taskId} 正在执行，查询 Master 实时状态`);
+      try {
+        const masterData = await this.externalServiceClient.getTaskStatusFromMaster(Number(task.id));
+        this.logger.log(`[findOne] Master返回完整数据: ${JSON.stringify(masterData, null, 2)}`);
+        
+        if (masterData) {
+          const updatedTask = await this.dataSyncService.syncTaskDataFromMaster(Number(task.id), masterData);
+          if (updatedTask) {
+            const refreshedTask = await this.prisma.taskStatus.findUnique({
+              where: { taskId },
+            });
+            if (refreshedTask) {
+              this.logger.log(`[findOne] 更新后数据库数据:`);
+              this.logger.log(`[findOne] - forwarder: ${JSON.stringify(refreshedTask.forwarder)}`);
+              this.logger.log(`[findOne] - testResults: ${JSON.stringify(refreshedTask.testResults)}`);
+              return this.dataSyncService.formatTaskForResponse(refreshedTask);
+            }
+          }
+        }
+      } catch (error) {
+        this.logger.error(`[findOne] 查询 Master 状态失败: ${error.message}`);
+      }
+    }
+    
+    return this.dataSyncService.formatTaskForResponse(task);
   }
 
   // 创建个人任务

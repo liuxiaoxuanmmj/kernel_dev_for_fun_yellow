@@ -24,9 +24,9 @@ import { StatisticsService } from './statistics.service';
 import { DevicePoolService } from './device-pool.service';
 import { ExternalServiceClient } from './external-service.client';
 import { DeviceSyncService } from './device-sync.service';
+import { DataSyncService } from './data-sync.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
-import { TaskCallbackDto } from './dto/callback.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @Controller('dispatcher')
@@ -44,6 +44,7 @@ export class DispatcherController {
     private readonly devicePoolService: DevicePoolService,
     private readonly externalServiceClient: ExternalServiceClient,
     private readonly deviceSyncService: DeviceSyncService,
+    private readonly dataSyncService: DataSyncService,
   ) {}
 
   @Get('prefixes-list')
@@ -141,31 +142,35 @@ export class DispatcherController {
   @Get('tasks/:task_id')
   @Get('tasks/:task_id/')
   async getTaskDetail(@Param('task_id') taskId: number) {
-    this.logger.log(`[getTaskDetail] 查询任务详情, taskId: ${taskId}`);
+    this.logger.log(`[getTaskDetail] ========== 查询任务详情 ==========`);
+    this.logger.log(`[getTaskDetail] taskId: ${taskId}`);
+    
     const task = await this.taskStatusService.findOne(taskId);
     if (!task) {
       this.logger.warn(`[getTaskDetail] 任务不存在, taskId: ${taskId}`);
       return task;
     }
 
-    // 查询 Master 获取实时状态
-    const runningStatuses = ['CREATED', 'PENDING', 'QUEUED', 'RUNNING'];
+    this.logger.log(`[getTaskDetail] 数据库查询结果:`);
+    this.logger.log(`[getTaskDetail] - status: ${task.status}`);
+    this.logger.log(`[getTaskDetail] - forwarder: ${JSON.stringify(task.forwarder)}`);
+    this.logger.log(`[getTaskDetail] - testResults: ${JSON.stringify(task.testResults)}`);
+
+    const runningStatuses = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED', 'RUNNING'];
     if (runningStatuses.includes(task.status)) {
       this.logger.log(`[getTaskDetail] 任务 ${taskId} 正在执行，查询 Master 实时状态`);
       try {
-        const masterStatus = await this.externalServiceClient.getTaskStatusFromMaster(taskId);
-        if (masterStatus && masterStatus.status && masterStatus.status !== task.status) {
-          this.logger.log(`[getTaskDetail] 任务 ${taskId} 状态变更: ${task.status} -> ${masterStatus.status}`);
-          await this.taskStatusService.updateTaskStatusFromMaster(taskId, masterStatus);
-          task.status = masterStatus.status;
-          if (masterStatus.progress !== undefined) {
-            task.progress = masterStatus.progress;
-          }
-          if (masterStatus.currentTest !== undefined) {
-            task.currentTest = masterStatus.currentTest;
-          }
-          if (masterStatus.message !== undefined) {
-            task.message = masterStatus.message;
+        const masterData = await this.externalServiceClient.getTaskStatusFromMaster(taskId);
+        this.logger.log(`[getTaskDetail] Master返回完整数据: ${JSON.stringify(masterData, null, 2)}`);
+        
+        if (masterData) {
+          const updatedTask = await this.dataSyncService.syncTaskDataFromMaster(taskId, masterData);
+          if (updatedTask) {
+            const refreshedTask = await this.taskStatusService.findOne(taskId);
+            if (refreshedTask) {
+              this.logger.log(`[getTaskDetail] 任务 ${taskId} 数据已同步`);
+              return this.dataSyncService.formatTaskForResponse(refreshedTask);
+            }
           }
         }
       } catch (error) {
@@ -174,7 +179,7 @@ export class DispatcherController {
     }
 
     this.logger.log(`[getTaskDetail] 查询成功, taskId: ${taskId}, status: ${task.status}`);
-    return task;
+    return this.dataSyncService.formatTaskForResponse(task);
   }
 
   @Delete('tasks/:task_id')
@@ -524,7 +529,7 @@ export class DispatcherController {
   }
 
   @Post('callback/result')
-  async receiveTaskResult(@Body() data: TaskCallbackDto) {
+  async receiveTaskResult(@Body() data: any) {
     this.logger.log(`[receiveTaskResult] 收到任务结果回调`);
     this.logger.log(`[receiveTaskResult] taskId: ${data.taskId}`);
     this.logger.log(`[receiveTaskResult] status: ${data.status}`);
@@ -535,6 +540,32 @@ export class DispatcherController {
     const result = await this.callbackService.handleTaskCallback(data.taskId, data);
     
     this.logger.log(`[receiveTaskResult] 回调处理结果: ${JSON.stringify(result)}`);
+    return result;
+  }
+
+  @Post('callback/device')
+  async receiveDeviceCallback(@Body() data: any) {
+    this.logger.log(`[receiveDeviceCallback] 收到设备状态回调`);
+    this.logger.log(`[receiveDeviceCallback] deviceSn: ${data.deviceSn}`);
+    this.logger.log(`[receiveDeviceCallback] status: ${data.status}`);
+    this.logger.log(`[receiveDeviceCallback] 完整数据: ${JSON.stringify(data)}`);
+    
+    const result = await this.callbackService.handleDeviceCallback(data);
+    
+    this.logger.log(`[receiveDeviceCallback] 回调处理结果: ${JSON.stringify(result)}`);
+    return result;
+  }
+
+  @Post('callback/progress')
+  async receiveProgressCallback(@Body() data: any) {
+    this.logger.log(`[receiveProgressCallback] 收到进度回调`);
+    this.logger.log(`[receiveProgressCallback] taskId: ${data.taskId}`);
+    this.logger.log(`[receiveProgressCallback] progress: ${data.progress}`);
+    this.logger.log(`[receiveProgressCallback] 完整数据: ${JSON.stringify(data)}`);
+    
+    const result = await this.callbackService.handleProgressCallback(data);
+    
+    this.logger.log(`[receiveProgressCallback] 回调处理结果: ${JSON.stringify(result)}`);
     return result;
   }
 

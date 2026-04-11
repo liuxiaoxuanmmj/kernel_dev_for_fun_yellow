@@ -18,6 +18,24 @@ export interface Task {
   current_test?: string
   success?: boolean
   message?: string
+  forwarder?: {
+    deviceSn?: string
+    deviceId?: string
+    deviceIp?: string
+    deviceName?: string
+    deviceModel?: string
+    ohosVersion?: string
+  }
+  testResults?: {
+    passed?: number
+    failed?: number
+    skipped?: number
+    total?: number
+    duration?: number
+    testCases?: string[]
+  }
+  log_links?: Record<string, string>
+  logLinks?: Record<string, string>
 }
 
 export interface FlashOptions {
