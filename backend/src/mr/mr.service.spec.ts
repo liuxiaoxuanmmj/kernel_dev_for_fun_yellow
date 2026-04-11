@@ -534,7 +534,7 @@ describe('MRService', () => {
 
       const dataWithHmcc = {
         ...validCreateData,
-        otherMrUrls: { '2': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=hmcc123def4567890123456789012345678000000' },
+        otherMrUrls: { '2': 'https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/1234' },
       };
 
       jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(null);
@@ -542,7 +542,7 @@ describe('MRService', () => {
         expect(args.data.branchIds).toContainEqual(BigInt(1)); // hione_dev
         expect(args.data.branchIds).toContainEqual(BigInt(2)); // hmcc
         expect(args.data.otherMrUrls).toEqual({
-          '2': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=hmcc123def4567890123456789012345678000000',
+          '2': 'https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/1234',
         });
         return Promise.resolve({ id: BigInt(1), ...args.data });
       });
@@ -733,7 +733,7 @@ with multiple lines
         ...validCreateData,
         otherMrUrls: {
           '2': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other123abc456789012345678901234567800000',
-          '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=hmcc456abc7890123456789012345678900000000',
+          '3': 'https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/5678',
         },
       };
 
@@ -1201,7 +1201,7 @@ with multiple lines
         .mockResolvedValueOnce({ id: BigInt(3), name: 'hmcc' } as any);
 
       const updateData = {
-        otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=hmcc789abc0123456789012345678901230000000' },
+        otherMrUrls: { '3': 'https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/9012' },
       };
 
       const updatedMR = {
@@ -1254,7 +1254,7 @@ with multiple lines
       const updateData = {
         otherMrUrls: {
           '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=other789abc012345678901234567890120000000',
-          '4': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=hmcc789abc0123456789012345678901230000000',
+          '4': 'https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/9012',
         },
       };
 
@@ -1417,7 +1417,7 @@ Unicode: 中文 🎉 émojis
 
         // 模拟前端传 hmccMrUrl 字段（实际上后端直接使用 otherMrUrls）
         const updateData = {
-          otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=hmccnewabc0123456789012345678901230000000' },
+          otherMrUrls: { '3': 'https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/1111' },
         };
 
         jest
@@ -1425,7 +1425,7 @@ Unicode: 中文 🎉 émojis
           .mockResolvedValue(existingMR as any);
         jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
           expect(args.data.otherMrUrls).toEqual({
-            '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=hmccnewabc0123456789012345678901230000000',
+            '3': 'https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/1111',
           });
           return Promise.resolve({ ...existingMR, ...args.data });
         });
@@ -1446,7 +1446,7 @@ Unicode: 中文 🎉 émojis
           .mockResolvedValueOnce(hmccBranch as any);
 
         const updateData = {
-          otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=hmcconlyupdate012345678901234567890000000' },
+          otherMrUrls: { '3': 'https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/2222' },
         };
 
         jest
@@ -1454,7 +1454,7 @@ Unicode: 中文 🎉 émojis
           .mockResolvedValue(existingMR as any);
         jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
           expect(args.data.otherMrUrls).toEqual({
-            '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=hmcconlyupdate012345678901234567890000000',
+            '3': 'https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/2222',
           });
           expect(args.data.branchIds).toContainEqual(BigInt(1)); // hione_dev
           expect(args.data.branchIds).toContainEqual(BigInt(3)); // hmcc
@@ -1467,7 +1467,7 @@ Unicode: 中文 🎉 émojis
       it('should remove hmcc when otherMrUrls does not contain hmcc branch', async () => {
         const existingMRWithHmcc = {
           ...existingMR,
-          otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=hmccoldabc0123456789012345678901230000000' },
+          otherMrUrls: { '3': 'https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/3333' },
           branchIds: [BigInt(1), BigInt(3)],
         };
 

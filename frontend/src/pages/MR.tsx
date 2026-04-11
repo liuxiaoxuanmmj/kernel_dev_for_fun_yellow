@@ -10,10 +10,32 @@ import { usersService } from '../services/users.service'
 import { branchesService } from '../services/branches.service'
 import { problemTagService, type ProblemTag } from '../services/problemTag.service'
 import { uploadService } from '../services/upload.service'
-import type { MR, Project, User, MRType, Branch } from '../types'
+import type { MR, Project, User, MRType, Branch, BranchType } from '../types'
 import { REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
 import { formatDate, formatDateOnly, getStatusColor, formatArOrDtsNumbers } from '../utils/formatters'
 import './MR.css'
+
+// ============================================
+// MR URL 校验规则常量定义
+// ============================================
+
+/** 
+ * 内部(INTERNAL)分支及hmcc MR URL前缀规则 
+ * 适用于：INTERNAL 类型的分支、以及名称为hmcc的分支
+ */
+const INTERNAL_BRANCH_URL_PREFIX = 'https://codehub-y.huawei.com/HongMengOS';
+
+/** 
+ * 内部(INTERNAL)分支及hmcc MR URL校验正则
+ * 要求以 https://codehub-y.huawei.com/HongMengOS 开头
+ */
+const INTERNAL_BRANCH_URL_PATTERN = /^https:\/\/codehub-y\.huawei\.com\/HongMengOS/;
+
+/**
+ * 商业版(COMMERCIAL)及其他分支MR URL校验正则
+ * 适用于：COMMERCIAL、HIONE_DEV、HIONE_MAIN 类型的分支
+ */
+const COMMERCIAL_BRANCH_URL_PATTERN = /^https:\/\/kirin-ci\.hisi\.huawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/;
 
 // 按需导入 Markdown 编辑器
 import MDEditor from '@uiw/react-md-editor'
@@ -544,15 +566,18 @@ function MRPage() {
     try {
       const formImpactFactors = values.impactFactors || []
       
-      // 校验其他分支MR：如果选择了分支，必须填写MR链接（排除hmcc）
-      // 业务规则：选择了分支就必须填写对应的MR链接，且URL格式必须符合规范
+      // ============================================
+      // 其他分支MR URL 校验
+      // 根据分支类型采用不同的校验规则：
+      // - INTERNAL 类型：使用 codehub-y 前缀
+      // - COMMERCIAL 类型：使用 kirin-ci 格式
+      // ============================================
       const hmccBranch = getHmccBranch()
-      // MR URL格式正则：必须以 https://kirin-ci.hisi.huawei.com/#/report/report?change_id= 开头，后跟41位数字字母
-      const mrUrlPattern = /^https:\/\/kirin-ci\.hisi\.huawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/
       
       for (let i = 0; i < otherMrUrls.length; i++) {
         const item = otherMrUrls[i]
-        // 跳过 hmcc 分支的校验（因为它是独立输入框）
+        
+        // 跳过hmcc分支（因为它有独立的输入框）
         if (item.branchId === hmccBranch?.id) continue
         
         // 1. 非空校验：如果选择了分支但没有填写MR链接
@@ -564,11 +589,16 @@ function MRPage() {
           return
         }
         
-        // 2. URL格式校验：如果填写了链接，必须满足指定格式
+        // 2. 根据分支类型进行URL格式校验
         if (item.branchId && item.url.trim()) {
-          if (!mrUrlPattern.test(item.url.trim())) {
+          const branch = getBranchById(item.branchId)
+          if (!branch) continue
+          
+          const validationRule = getMrUrlValidationRule(branch.type)
+          
+          if (!validationRule.pattern.test(item.url.trim())) {
             message.error({
-              content: `其他分支MR第${i + 1}行：URL格式必须为 https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）`,
+              content: `其他分支MR第${i + 1}行（${branch.name}）：${validationRule.message}`,
               style: { zIndex: 1100 },
             }, 5)
             return
@@ -656,6 +686,38 @@ function MRPage() {
 
   // 获取 hmcc 分支
   const getHmccBranch = () => branches.find(b => b.name === 'hmcc')
+
+  /**
+   * 根据分支ID获取分支信息
+   * @param branchId 分支ID
+   * @returns 分支对象或undefined
+   */
+  const getBranchById = (branchId: string): Branch | undefined => {
+    return branches.find(b => b.id === branchId);
+  };
+
+  /**
+   * 获取分支对应的MR URL校验规则
+   * 根据分支类型返回不同的校验规则：
+   * - INTERNAL 类型：使用 codehub-y 前缀
+   * - COMMERCIAL, HIONE_DEV, HIONE_MAIN 类型：使用 kirin-ci 格式
+   * @param branchType 分支类型
+   * @returns 校验规则对象 { pattern: 正则表达式, message: 错误提示 }
+   */
+  const getMrUrlValidationRule = (branchType: BranchType) => {
+    if (branchType === 'INTERNAL') {
+      return {
+        pattern: INTERNAL_BRANCH_URL_PATTERN,
+        message: `内部分支的MR URL必须以 ${INTERNAL_BRANCH_URL_PREFIX} 开头`
+      };
+    } else {
+      // COMMERCIAL, HIONE_DEV, HIONE_MAIN 都使用kirin-ci格式
+      return {
+        pattern: COMMERCIAL_BRANCH_URL_PATTERN,
+        message: 'URL格式必须为：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）'
+      };
+    }
+  };
   
   // 获取可用于其他MR URL的分支
   // 排除逻辑：
@@ -678,6 +740,22 @@ function MRPage() {
     return otherMrUrls
       .map(item => item.branchId)
       .filter(id => id && id !== hmccBranch?.id)
+  }
+
+  /**
+   * 根据分支ID获取分支名称
+   * 用于处理ID类型不匹配问题（BigInt转String）
+   * @param branchId 分支ID（可能是字符串或数字）
+   * @returns 分支名称，如果找不到则返回ID本身
+   */
+  const getBranchNameById = (branchId: string): string => {
+    // 尝试精确匹配
+    const branch = branches.find(b => b.id === branchId)
+    if (branch) return branch.name
+    // 尝试数字转换匹配（处理BigInt字符串问题）
+    const branchByNumber = branches.find(b => String(b.id) === String(branchId))
+    if (branchByNumber) return branchByNumber.name
+    return branchId
   }
   
   // 获取 hmcc MR URL 的值
@@ -1212,7 +1290,7 @@ function MRPage() {
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>
             查看
           </Button>
-          {(user?.role === 'ADMINISTRATOR' || user?.id === record.createdBy) && (
+          {(user?.role === 'ADMINISTRATOR' || user?.email === record.createdBy) && (
             <Button type="link" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
               编辑
             </Button>
@@ -1408,9 +1486,16 @@ function MRPage() {
                 <Form.Item 
                   label="hmcc MR URL" 
                   name="hmccMrUrl"
-                  rules={[{ required: true, message: '请输入hmcc分支的MR链接' }]}
+                  rules={[
+                    { required: true, message: '请输入hmcc分支的MR链接' },
+                    // hmcc使用内部分支的URL前缀规则
+                    { 
+                      pattern: INTERNAL_BRANCH_URL_PATTERN, 
+                      message: `hmcc MR URL必须以 ${INTERNAL_BRANCH_URL_PREFIX} 开头` 
+                    }
+                  ]}
                 >
-                  <Input placeholder="请输入hmcc分支的MR链接" allowClear />
+                  <Input placeholder={`请输入hmcc分支的MR链接，以 ${INTERNAL_BRANCH_URL_PREFIX} 开头`} allowClear />
                 </Form.Item>
               </Col>
             )}
@@ -1430,6 +1515,30 @@ function MRPage() {
                   if (item.branchId === getHmccBranch()?.id) return null
                   
                   const usedBranchIds = getUsedBranchIds()
+                  
+                  /**
+                   * 获取Select的options列表
+                   * 包含可用分支列表，同时确保已选中的分支也在列表中（即使它现在不可用）
+                   * 这样才能正确显示已选分支的名称而不是ID
+                   */
+                  const getSelectOptions = () => {
+                    const availableBranches = getAvailableBranchesForOtherMr()
+                    const options = [...availableBranches]
+                    
+                    // 如果当前选中的分支不在可用列表中，添加它（用于正确显示名称）
+                    if (item.branchId) {
+                      const isBranchInOptions = options.some(b => String(b.id) === String(item.branchId))
+                      if (!isBranchInOptions) {
+                        const selectedBranch = getBranchById(item.branchId)
+                        if (selectedBranch) {
+                          options.push(selectedBranch)
+                        }
+                      }
+                    }
+                    
+                    return options
+                  }
+                  
                   return (
                     <div key={originalIndex} style={{ display: 'flex', gap: 8, width: '100%', alignItems: 'flex-start' }}>
                       <Form.Item style={{ marginBottom: 0, width: 180, flexShrink: 0 }}>
@@ -1439,7 +1548,7 @@ function MRPage() {
                           placeholder="选择分支"
                           allowClear
                         >
-                          {getAvailableBranchesForOtherMr().map(b => (
+                          {getSelectOptions().map(b => (
                             <Select.Option 
                               key={b.id} 
                               value={b.id}
@@ -1636,9 +1745,16 @@ function MRPage() {
                 <Form.Item 
                   label="hmcc MR URL" 
                   name="hmccMrUrl"
-                  rules={[{ required: true, message: '请输入hmcc分支的MR链接' }]}
+                  rules={[
+                    { required: true, message: '请输入hmcc分支的MR链接' },
+                    // hmcc使用内部分支的URL前缀规则
+                    { 
+                      pattern: INTERNAL_BRANCH_URL_PATTERN, 
+                      message: `hmcc MR URL必须以 ${INTERNAL_BRANCH_URL_PREFIX} 开头` 
+                    }
+                  ]}
                 >
-                  <Input placeholder="请输入hmcc分支的MR链接" allowClear />
+                  <Input placeholder={`请输入hmcc分支的MR链接，以 ${INTERNAL_BRANCH_URL_PREFIX} 开头`} allowClear />
                 </Form.Item>
               </Col>
             )}
@@ -1658,6 +1774,30 @@ function MRPage() {
                   if (item.branchId === getHmccBranch()?.id) return null
                   
                   const usedBranchIds = getUsedBranchIds()
+                  
+                  /**
+                   * 获取Select的options列表
+                   * 包含可用分支列表，同时确保已选中的分支也在列表中（即使它现在不可用）
+                   * 这样才能正确显示已选分支的名称而不是ID
+                   */
+                  const getSelectOptions = () => {
+                    const availableBranches = getAvailableBranchesForOtherMr()
+                    const options = [...availableBranches]
+                    
+                    // 如果当前选中的分支不在可用列表中，添加它（用于正确显示名称）
+                    if (item.branchId) {
+                      const isBranchInOptions = options.some(b => String(b.id) === String(item.branchId))
+                      if (!isBranchInOptions) {
+                        const selectedBranch = getBranchById(item.branchId)
+                        if (selectedBranch) {
+                          options.push(selectedBranch)
+                        }
+                      }
+                    }
+                    
+                    return options
+                  }
+                  
                   return (
                     <div key={originalIndex} style={{ display: 'flex', gap: 8, width: '100%', alignItems: 'flex-start' }}>
                       <Form.Item style={{ marginBottom: 0, width: 180, flexShrink: 0 }}>
@@ -1667,7 +1807,7 @@ function MRPage() {
                           placeholder="选择分支"
                           allowClear
                         >
-                          {getAvailableBranchesForOtherMr().map(b => (
+                          {getSelectOptions().map(b => (
                             <Select.Option 
                               key={b.id} 
                               value={b.id}
@@ -1749,7 +1889,7 @@ function MRPage() {
               <Button onClick={() => setEditVisible(false)}>
                 取消
               </Button>
-              {editingMR && (user?.role === 'ADMINISTRATOR' || user?.id === editingMR.createdBy) && (
+              {editingMR && (user?.role === 'ADMINISTRATOR' || user?.email === editingMR.createdBy) && (
                 <Popconfirm title="确认删除" description="确定要删除这个MR吗？" onConfirm={() => handleDelete(editingMR.id)} okText="确定" cancelText="取消">
                   <Button danger>
                     删除
