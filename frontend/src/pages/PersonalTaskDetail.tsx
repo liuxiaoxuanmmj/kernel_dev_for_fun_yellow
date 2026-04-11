@@ -38,6 +38,7 @@ interface PersonalTask {
   taskName: string
   creatorName: string
   taskSource: string
+  testType?: string
   createdAt: string
   currentDuration?: number
   testServices: Record<string, TestService>
@@ -48,6 +49,22 @@ interface PersonalTask {
   reportLinks?: Record<string, string>
   error?: string
   statusCode?: number
+  deviceSn?: string
+  deviceId?: string
+  deviceIp?: string
+  deviceName?: string
+  deviceModel?: string
+  ohosVersion?: string
+  submittedAt?: string
+  testCaseCount?: number
+  testCases?: any[]
+  result?: {
+    passed: number
+    failed: number
+    skipped?: number
+    total: number
+    duration?: number
+  }
 }
 
 interface LogEntry {
@@ -67,6 +84,12 @@ const PersonalTaskDetailPage = () => {
 
   useEffect(() => {
     fetchTaskDetail()
+    
+    const interval = setInterval(() => {
+      fetchTaskDetail(true)
+    }, 60000)
+    
+    return () => clearInterval(interval)
   }, [taskId])
 
   const generateServiceLogs = (serviceName: string, status: string): LogEntry[] => {
@@ -165,15 +188,40 @@ const PersonalTaskDetailPage = () => {
     return date.toISOString().replace('T', ' ').substring(0, 19)
   }
 
-  const fetchTaskDetail = async () => {
-    setLoading(true)
+  const fetchTaskDetail = async (isAutoRefresh = false) => {
+    console.log('========== [fetchTaskDetail] 开始获取任务详情 ==========')
+    console.log('[fetchTaskDetail] taskId:', taskId)
+    console.log('[fetchTaskDetail] isAutoRefresh:', isAutoRefresh)
+    
+    if (!isAutoRefresh) {
+      setLoading(true)
+    }
     try {
       const response = await personalTasksService.getTaskDetail(taskId || '')
+      console.log('[fetchTaskDetail] API返回完整数据:', JSON.stringify(response, null, 2))
+      
       if ((response as any).error) {
-        message.error('任务不存在')
+        console.error('[fetchTaskDetail] API返回错误:', (response as any).error)
+        if (!isAutoRefresh) {
+          message.error('任务不存在')
+        }
         setTask(null)
         return
       }
+      
+      console.log('[fetchTaskDetail] 解析设备信息:')
+      console.log('  - deviceSn:', response.deviceSn)
+      console.log('  - deviceId:', response.deviceId)
+      console.log('  - deviceIp:', response.deviceIp)
+      console.log('  - deviceName:', response.deviceName)
+      console.log('  - deviceModel:', response.deviceModel)
+      console.log('  - ohosVersion:', response.ohosVersion)
+      
+      console.log('[fetchTaskDetail] 解析测试信息:')
+      console.log('  - testCaseCount:', response.testCaseCount)
+      console.log('  - submittedAt:', response.submittedAt)
+      console.log('  - testCases:', response.testCases)
+      console.log('  - result:', response.result)
       
       const rawTestServices = response.testServices || {}
       const testServices: Record<string, TestService> = {}
@@ -193,6 +241,7 @@ const PersonalTaskDetailPage = () => {
         taskName: response.taskName,
         creatorName: response.creatorName || '--',
         taskSource: response.taskSource,
+        testType: response.testType,
         createdAt: response.createdAt,
         currentDuration: response.currentDuration ? Number(response.currentDuration) : undefined,
         testServices,
@@ -201,7 +250,19 @@ const PersonalTaskDetailPage = () => {
         cancelledAt: response.cancelledAt,
         logLinks: response.logLinks,
         reportLinks: response.reportLinks,
+        deviceSn: response.deviceSn,
+        deviceId: response.deviceId,
+        deviceIp: response.deviceIp,
+        deviceName: response.deviceName,
+        deviceModel: response.deviceModel,
+        ohosVersion: response.ohosVersion,
+        submittedAt: response.submittedAt,
+        testCaseCount: response.testCaseCount,
+        testCases: response.testCases,
+        result: response.result,
       }
+      
+      console.log('[fetchTaskDetail] 构建的taskData:', JSON.stringify(taskData, null, 2))
       setTask(taskData)
 
       const mockLogs: LogEntry[] = [
@@ -235,11 +296,17 @@ const PersonalTaskDetailPage = () => {
       } else if (Object.keys(testServices).length > 0) {
         setSelectedService(Object.keys(testServices)[0])
       }
+      
+      console.log('[fetchTaskDetail] 任务详情获取完成')
     } catch (error) {
-      console.error('Error fetching task detail:', error)
-      message.error('获取任务详情失败')
+      console.error('[fetchTaskDetail] 获取任务详情失败:', error)
+      if (!isAutoRefresh) {
+        message.error('获取任务详情失败')
+      }
     } finally {
-      setLoading(false)
+      if (!isAutoRefresh) {
+        setLoading(false)
+      }
     }
   }
 
@@ -328,8 +395,8 @@ const PersonalTaskDetailPage = () => {
           <AppstoreOutlined />
         </div>
         <div className="info-block-content">
-          <div className="info-block-label">任务来源：个人</div>
-          <div className="info-block-sub">测试类型：白盒功能</div>
+          <div className="info-block-label">任务来源：{task?.taskSource === 'PERSONAL' ? '个人' : task?.taskSource || '--'}</div>
+          <div className="info-block-sub">测试类型：{task?.testType || '白盒功能'}</div>
           <div className="info-block-sub">创建人：{task?.creatorName || '--'}</div>
         </div>
       </div>
@@ -339,9 +406,11 @@ const PersonalTaskDetailPage = () => {
           <MobileOutlined />
         </div>
         <div className="info-block-content">
-          <div className="info-block-label">设备SN：0123456789ABCDEF</div>
-          <div className="info-block-sub">设备名称：XXX-ALXX</div>
-          <div className="info-block-sub">设备版本：XXXX</div>
+          <div className="info-block-label">设备SN：{task?.deviceSn || '--'}</div>
+          <div className="info-block-sub">设备ID：{task?.deviceId || '--'}</div>
+          <div className="info-block-sub">设备IP：{task?.deviceIp || '--'}</div>
+          <div className="info-block-sub">设备型号：{task?.deviceModel || '--'}</div>
+          <div className="info-block-sub">系统版本：{task?.ohosVersion || '--'}</div>
         </div>
       </div>
       <div className="info-block-divider"></div>
@@ -351,8 +420,8 @@ const PersonalTaskDetailPage = () => {
         </div>
         <div className="info-block-content">
           <div className="info-block-label">任务名称：{task?.taskName || '--'}</div>
-          <div className="info-block-sub">子模块：--</div>
-          <div className="info-block-sub">测试套：--</div>
+          <div className="info-block-sub">用例数量：{task?.testCaseCount || task?.result?.total || '--'}</div>
+          <div className="info-block-sub">通过/失败：{task?.result ? `${task.result.passed}/${task.result.failed}` : '--'}</div>
         </div>
       </div>
       <div className="info-block-divider"></div>
@@ -361,8 +430,8 @@ const PersonalTaskDetailPage = () => {
           <CalendarOutlined />
         </div>
         <div className="info-block-content">
-          <div className="info-block-label">开始时间：{task?.createdAt || '--'}</div>
-          <div className="info-block-sub">结束时间：--</div>
+          <div className="info-block-label">开始时间：{task?.submittedAt || task?.createdAt || '--'}</div>
+          <div className="info-block-sub">结束时间：{task?.completedAt || '--'}</div>
           <div className="info-block-sub">测试时长：{formatDuration(task?.currentDuration)}</div>
         </div>
       </div>

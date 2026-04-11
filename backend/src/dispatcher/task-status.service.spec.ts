@@ -168,15 +168,21 @@ describe('TaskStatusService', () => {
         testType: 'CIDA',
         isLocal: true,
         testCases: ['test1'],
-        deviceSn: 'SN123',
-        deviceIp: '192.168.1.1',
-        deviceId: 'device_1',
+        forwarder: {
+          deviceSn: 'SN123',
+          deviceIp: '192.168.1.1',
+          deviceId: 'device_1',
+        },
+        testResults: {
+          total: 10,
+        },
+        tasklogLinks: { main: 'http://log.example.com' },
+        logLink: 'http://log.example.com',
+        supertestTaskId: 'super_1',
         createdAt: new Date(),
         updatedAt: new Date(),
         submittedAt: new Date(),
         completedAt: null,
-        logLink: 'http://log.example.com',
-        supertestTaskId: 'super_1',
         progress: 50,
         currentTest: 'test1',
       };
@@ -192,6 +198,7 @@ describe('TaskStatusService', () => {
       expect(result?.test_type).toBe('CIDA');
       expect(result?.log_link).toBe('http://log.example.com');
       expect(result?.supertest_task_id).toBe('super_1');
+      expect(result?.testCaseCount).toBe(10);
     });
 
     it('should return null for non-existent task', async () => {
@@ -474,6 +481,204 @@ describe('TaskStatusService', () => {
       expect(result).toHaveLength(1);
       expect(result[0].task_id).toBe(1);
       expect(result[0].status).toBe('RUNNING');
+    });
+  });
+
+  describe('updateTaskStatusFromMaster', () => {
+    it('should return null when masterStatus is null', async () => {
+      const result = await service.updateTaskStatusFromMaster(1, null);
+      expect(result).toBeNull();
+    });
+
+    it('should return null when masterStatus has no status', async () => {
+      const result = await service.updateTaskStatusFromMaster(1, { progress: 50 });
+      expect(result).toBeNull();
+    });
+
+    it('should return null when task not found', async () => {
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(null);
+      const result = await service.updateTaskStatusFromMaster(999, { status: 'running' });
+      expect(result).toBeNull();
+    });
+
+    it('should map master status to db status', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'PENDING',
+        forwarder: {},
+        testResults: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        status: 'RUNNING',
+      });
+
+      const result = await service.updateTaskStatusFromMaster(1, { status: 'running' });
+
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: 'RUNNING' }),
+        })
+      );
+    });
+
+    it('should sync progress and message', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        forwarder: {},
+        testResults: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        progress: 50,
+        message: 'Test message',
+      });
+
+      await service.updateTaskStatusFromMaster(1, {
+        status: 'running',
+        progress: 50,
+        message: 'Test message',
+      });
+
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            progress: 50,
+            message: 'Test message',
+          }),
+        })
+      );
+    });
+
+    it('should sync device info to forwarder', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        forwarder: {},
+        testResults: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        forwarder: { deviceSn: 'ABC123', deviceIp: '10.0.0.1' },
+      });
+
+      await service.updateTaskStatusFromMaster(1, {
+        status: 'running',
+        deviceInfo: {
+          deviceSn: 'ABC123',
+          deviceIp: '10.0.0.1',
+        },
+      });
+
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            forwarder: expect.objectContaining({
+              deviceSn: 'ABC123',
+              deviceIp: '10.0.0.1',
+            }),
+          }),
+        })
+      );
+    });
+
+    it('should set completedAt when task status is COMPLETED', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        forwarder: {},
+        testResults: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        status: 'COMPLETED',
+        completedAt: new Date(),
+      });
+
+      await service.updateTaskStatusFromMaster(1, { status: 'completed' });
+
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            completedAt: expect.any(Date),
+          }),
+        })
+      );
+    });
+
+    it('should sync log links when task is completed', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        forwarder: {},
+        testResults: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        status: 'COMPLETED',
+        tasklogLinks: { main: 'file:///log' },
+      });
+
+      await service.updateTaskStatusFromMaster(1, {
+        status: 'completed',
+        logLinks: { main: 'file:///log' },
+      });
+
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            tasklogLinks: { main: 'file:///log' },
+          }),
+        })
+      );
+    });
+  });
+
+  describe('findByTaskId', () => {
+    it('should return a task by taskId with transformed fields', async () => {
+      const taskId = 'task_1';
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        testType: 'CIDA',
+        forwarder: { deviceSn: 'SN123' },
+        testResults: { total: 10 },
+        createdAt: new Date(),
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+
+      const result = await service.findByTaskId(taskId);
+
+      expect(result).toBeDefined();
+      expect(result?.task_id).toBe(1);
+      expect(result?.deviceSn).toBe('SN123');
+      expect(result?.testCaseCount).toBe(10);
+    });
+
+    it('should return null for non-existent taskId', async () => {
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(null);
+
+      const result = await service.findByTaskId('non_existent');
+
+      expect(result).toBeNull();
     });
   });
 

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { mapMasterStatusToDb, isValidDbStatus } from './status-mapper';
 type TaskStatus = {
   id: number;
   taskId: string;
@@ -118,6 +119,9 @@ export class TaskStatusService {
     }
     
     this.logger.log(`[findOne] 查询到任务: id=${id}, status=${task.status}, testType=${task.testType}`);
+
+    const forwarder = task.forwarder as any || {};
+    const testResults = task.testResults as any || {};
     
     return {
       ...task,
@@ -131,6 +135,14 @@ export class TaskStatusService {
       current_test: task.currentTest,
       log_link: task.logLink,
       supertest_task_id: task.supertestTaskId,
+      deviceSn: forwarder.deviceSn || null,
+      deviceId: forwarder.deviceId || null,
+      deviceIp: forwarder.deviceIp || null,
+      deviceName: forwarder.deviceName || null,
+      deviceModel: forwarder.deviceModel || null,
+      ohosVersion: forwarder.ohosVersion || null,
+      testCaseCount: testResults.total || null,
+      result: testResults,
     };
   }
 
@@ -145,6 +157,9 @@ export class TaskStatusService {
     }
     
     this.logger.log(`[findByTaskId] 查询到任务: id=${task.id}, taskId=${taskId}, status=${task.status}, testType=${task.testType}`);
+
+    const forwarder = task.forwarder as any || {};
+    const testResults = task.testResults as any || {};
     
     return {
       ...task,
@@ -158,6 +173,14 @@ export class TaskStatusService {
       current_test: task.currentTest,
       log_link: task.logLink,
       supertest_task_id: task.supertestTaskId,
+      deviceSn: forwarder.deviceSn || null,
+      deviceId: forwarder.deviceId || null,
+      deviceIp: forwarder.deviceIp || null,
+      deviceName: forwarder.deviceName || null,
+      deviceModel: forwarder.deviceModel || null,
+      ohosVersion: forwarder.ohosVersion || null,
+      testCaseCount: testResults.total || null,
+      result: testResults,
     };
   }
 
@@ -362,15 +385,20 @@ export class TaskStatusService {
   }
 
   async updateTaskStatusFromMaster(taskId: number, masterStatus: any): Promise<any> {
-    this.logger.log(`[updateTaskStatusFromMaster] 更新任务状态, taskId: ${taskId}, masterStatus: ${JSON.stringify(masterStatus)}`);
+    this.logger.log(`[updateTaskStatusFromMaster] ========== 开始更新任务状态 ==========`);
+    this.logger.log(`[updateTaskStatusFromMaster] taskId: ${taskId}`);
+    this.logger.log(`[updateTaskStatusFromMaster] masterStatus完整数据: ${JSON.stringify(masterStatus, null, 2)}`);
     
     if (!masterStatus || !masterStatus.status) {
       this.logger.warn(`[updateTaskStatusFromMaster] masterStatus无效, 跳过更新`);
       return null;
     }
 
+    const dbStatus = mapMasterStatusToDb(masterStatus.status);
+    this.logger.log(`[updateTaskStatusFromMaster] 状态转换: ${masterStatus.status} -> ${dbStatus}`);
+
     const updateData: any = {
-      status: masterStatus.status,
+      status: dbStatus,
     };
 
     if (masterStatus.progress !== undefined) {
@@ -385,9 +413,65 @@ export class TaskStatusService {
       updateData.message = masterStatus.message;
     }
 
-    if (masterStatus.status === 'COMPLETED' || masterStatus.status === 'FAILED' || masterStatus.status === 'CANCELLED') {
-      updateData.completedAt = new Date();
+    if (masterStatus.testServices !== undefined) {
+      updateData.testServices = masterStatus.testServices;
     }
+
+    if (masterStatus.submittedAt !== undefined || masterStatus.startedAt !== undefined) {
+      updateData.submittedAt = masterStatus.submittedAt || masterStatus.startedAt;
+    }
+
+    const deviceInfo = masterStatus.deviceInfo || masterStatus.device || {};
+    this.logger.log(`[updateTaskStatusFromMaster] deviceInfo: ${JSON.stringify(deviceInfo)}`);
+    
+    if (deviceInfo.deviceSn || deviceInfo.deviceId || deviceInfo.deviceIp || deviceInfo.deviceModel) {
+      const existingTask = await this.prisma.taskStatus.findUnique({
+        where: { id: taskId },
+        select: { forwarder: true },
+      });
+      const existingForwarder = (existingTask?.forwarder as any) || {};
+      
+      this.logger.log(`[updateTaskStatusFromMaster] 现有forwarder: ${JSON.stringify(existingForwarder)}`);
+      
+      updateData.forwarder = {
+        ...existingForwarder,
+        deviceSn: deviceInfo.deviceSn || existingForwarder.deviceSn,
+        deviceId: deviceInfo.deviceId || existingForwarder.deviceId,
+        deviceIp: deviceInfo.deviceIp || deviceInfo.executor || existingForwarder.deviceIp,
+        deviceName: deviceInfo.deviceName || existingForwarder.deviceName,
+        deviceModel: deviceInfo.deviceModel || existingForwarder.deviceModel,
+        ohosVersion: deviceInfo.ohosVersion || existingForwarder.ohosVersion,
+      };
+      
+      this.logger.log(`[updateTaskStatusFromMaster] 更新后forwarder: ${JSON.stringify(updateData.forwarder)}`);
+    }
+
+    if (dbStatus === 'COMPLETED' || dbStatus === 'FAILED' || dbStatus === 'CANCELLED' || dbStatus === 'ERROR') {
+      updateData.completedAt = masterStatus.completedAt ? new Date(masterStatus.completedAt) : new Date();
+
+      if (masterStatus.logLinks !== undefined) {
+        updateData.tasklogLinks = masterStatus.logLinks;
+      }
+
+      if (masterStatus.reportLinks !== undefined) {
+        updateData.taskreportLinks = masterStatus.reportLinks;
+      }
+
+      if (masterStatus.logLink !== undefined) {
+        updateData.logLink = masterStatus.logLink;
+      }
+
+      if (masterStatus.result !== undefined) {
+        updateData.testResults = masterStatus.result;
+        this.logger.log(`[updateTaskStatusFromMaster] 测试结果: ${JSON.stringify(masterStatus.result)}`);
+      }
+
+      if (masterStatus.supertestTaskId !== undefined) {
+        updateData.supertestTaskId = masterStatus.supertestTaskId;
+      }
+    }
+
+    this.logger.log(`[updateTaskStatusFromMaster] 最终更新数据: ${JSON.stringify(updateData, null, 2)}`);
 
     try {
       const result = await this.prisma.taskStatus.update({

@@ -3,13 +3,24 @@ import { PrismaService } from '../prisma/prisma.service';
 import { DeviceStatus } from '../../generated/prisma';
 
 export interface MasterDeviceData {
-  device_id: string; // 格式：hdc:sn号
+  device_id: string;
   device_sn?: string;
   device_model?: string;
   device_name?: string;
   status?: string;
   forwarder_id?: string;
   [key: string]: any;
+}
+
+export interface DeviceCallbackInfo {
+  deviceId?: string;
+  deviceSn: string;
+  deviceModel?: string;
+  status?: string;
+  batteryLevel?: number;
+  ohosVersion?: string;
+  internalVersion?: string;
+  executor?: string;
 }
 
 export interface MasterDevicePoolData {
@@ -202,12 +213,10 @@ export class DeviceSyncService {
     this.logger.log(`[findDeviceIdByMasterId] 查找设备: masterDeviceId=${masterDeviceId}`);
 
     try {
-      // 从masterDeviceId中提取SN号
       const deviceSn = this.extractSnFromMasterDeviceId(masterDeviceId);
       
       this.logger.log(`[findDeviceIdByMasterId] 提取的SN: ${deviceSn}`);
 
-      // 根据SN查找设备
       const device = await this.prisma.device.findFirst({
         where: { sn: deviceSn },
         select: { id: true, sn: true }
@@ -223,6 +232,94 @@ export class DeviceSyncService {
     } catch (error) {
       this.logger.error(`[findDeviceIdByMasterId] 查找设备失败: ${error.message}`);
       return null;
+    }
+  }
+
+  /**
+   * 从回调数据同步设备信息
+   * @param deviceInfo 回调中的设备信息
+   * @returns 是否更新成功
+   */
+  async syncDeviceFromCallback(deviceInfo: DeviceCallbackInfo): Promise<boolean> {
+    this.logger.log(`[syncDeviceFromCallback] 开始同步设备回调数据: ${JSON.stringify(deviceInfo)}`);
+
+    try {
+      const deviceSn = deviceInfo.deviceSn || this.extractSnFromMasterDeviceId(deviceInfo.deviceId || '');
+      
+      if (!deviceSn) {
+        this.logger.warn(`[syncDeviceFromCallback] 无法获取设备SN，跳过同步`);
+        return false;
+      }
+
+      const existingDevice = await this.prisma.device.findFirst({
+        where: { sn: deviceSn },
+      });
+
+      if (existingDevice) {
+        this.logger.log(`[syncDeviceFromCallback] 设备已存在，更新设备: id=${existingDevice.id}, sn=${deviceSn}`);
+        
+        const updateData: any = {};
+        
+        if (deviceInfo.deviceModel) {
+          updateData.deviceModel = deviceInfo.deviceModel;
+        }
+        if (deviceInfo.status) {
+          updateData.status = this.mapDeviceStatus(deviceInfo.status);
+        }
+        if (deviceInfo.batteryLevel !== undefined) {
+          updateData.batteryLevel = deviceInfo.batteryLevel;
+        }
+        if (deviceInfo.ohosVersion) {
+          updateData.ohosVersion = deviceInfo.ohosVersion;
+        }
+        if (deviceInfo.internalVersion) {
+          updateData.internalVersion = deviceInfo.internalVersion;
+        }
+        if (deviceInfo.executor) {
+          updateData.executor = deviceInfo.executor;
+        }
+
+        if (Object.keys(updateData).length > 0) {
+          await this.prisma.device.update({
+            where: { id: existingDevice.id },
+            data: updateData,
+          });
+          this.logger.log(`[syncDeviceFromCallback] 设备更新成功: id=${existingDevice.id}`);
+        }
+        
+        return true;
+      } else {
+        this.logger.log(`[syncDeviceFromCallback] 设备不存在，创建新设备: sn=${deviceSn}`);
+        
+        try {
+          await this.prisma.device.create({
+            data: {
+              sn: deviceSn,
+              deviceModel: deviceInfo.deviceModel || 'Unknown',
+              deviceName: deviceInfo.deviceModel || `Device-${deviceSn}`,
+              executor: deviceInfo.executor || 'unknown',
+              assetCode: deviceSn,
+              cpu: 'unknown',
+              ram: 'unknown',
+              rom: 'unknown',
+              status: this.mapDeviceStatus(deviceInfo.status),
+              batteryLevel: deviceInfo.batteryLevel || 100,
+              ohosVersion: deviceInfo.ohosVersion,
+              internalVersion: deviceInfo.internalVersion,
+            },
+          });
+          
+          this.logger.log(`[syncDeviceFromCallback] 设备创建成功: sn=${deviceSn}`);
+          return true;
+        } catch (createError) {
+          this.logger.error(`[syncDeviceFromCallback] 创建设备失败: ${createError.message}`);
+          return false;
+        }
+      }
+    } catch (error) {
+      this.logger.error(`[syncDeviceFromCallback] 同步设备失败: ${error.message}`);
+      this.logger.error(`[syncDeviceFromCallback] 设备数据: ${JSON.stringify(deviceInfo)}`);
+      return false;
     }
   }
 }
