@@ -21,14 +21,14 @@ export class MRService {
 
   /**
    * 校验MR URL格式
-   * 格式要求：https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx
+   * 格式要求：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx
    * 其中 xxx 为41位数字字母混合
    */
   private validateUrlFormat(url: string, fieldName: string = 'MR URL'): void {
-    const mrUrlPattern = /^https:\/\/kirin-ci\.hisi\.hawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/;
+    const mrUrlPattern = /^https:\/\/kirin-ci\.hisi\.huawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/;
     if (!mrUrlPattern.test(url)) {
       throw new BadRequestException(
-        `${fieldName}格式必须为：https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）`
+        `${fieldName}格式必须为：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）`
       );
     }
   }
@@ -227,7 +227,7 @@ export class MRService {
         if (!normalizedUrl) {
           throw new BadRequestException(`分支 ${branchId} 的MR URL不能为空`);
         }
-        // 校验URL格式：必须为 https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx
+        // 校验URL格式：必须为 https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx
         this.validateUrlFormat(normalizedUrl, `分支 ${branchId} 的MR URL`);
         // 校验分支不能是 hione_dev 类型
         const branch = await this.prisma.reviewBranch.findUnique({
@@ -753,7 +753,7 @@ export class MRService {
         if (!normalizedUrl) {
           throw new BadRequestException(`分支 ${branchId} 的MR URL不能为空`);
         }
-        // 校验URL格式：必须为 https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx
+        // 校验URL格式：必须为 https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx
         this.validateUrlFormat(normalizedUrl, `分支 ${branchId} 的MR URL`);
         // 校验分支不能是 HIONE_DEV 类型
         const branch = await this.prisma.reviewBranch.findUnique({

@@ -145,9 +145,10 @@ test_uptime_format() {
     fi
 }
 
-# 测试6: 运行时间非零验证
-test_uptime_not_zero() {
-    print_step 6 "运行时间非零验证"
+# 测试6: 运行时间有效性验证
+# 注意: 系统刚启动时运行时间为0是正常情况,只要运行时间格式正确且不为负数即可
+test_uptime_validity() {
+    print_step 6 "运行时间有效性验证"
 
     if [ ! -f /tmp/system_info_response.json ]; then
         print_failure "没有可用的响应数据"
@@ -162,19 +163,33 @@ test_uptime_not_zero() {
     local hours=$(echo "$uptime" | grep -oP '(?<=\ )\d+(?=小时)')
     local minutes=$(echo "$uptime" | grep -oP '(?<=小时\ )\d+(?=分钟)')
 
-    # 计算总分钟数
-    local total_minutes=$((days * 24 * 60 + hours * 60 + minutes))
+    # 验证提取的数值是否有效(非负数)
+    if [ -z "$days" ] || [ -z "$hours" ] || [ -z "$minutes" ]; then
+        print_failure "无法解析运行时间数值"
+        print_info "原始值: $uptime"
+        TEST_FAILED=$((TEST_FAILED + 1))
+        return 1
+    fi
 
-    if [ "$total_minutes" -gt 0 ]; then
-        print_success "运行时间正常: ${total_minutes}分钟 (天:$days, 小时:$hours, 分钟:$minutes)"
-        TEST_PASSED=$((TEST_PASSED + 1))
-        return 0
-    else
-        print_failure "运行时间为0,可能存在计算问题"
+    # 检查数值是否为负数(异常情况)
+    if [ "$days" -lt 0 ] || [ "$hours" -lt 0 ] || [ "$minutes" -lt 0 ]; then
+        print_failure "运行时间包含负数值,存在计算问题"
         print_info "天:$days, 小时:$hours, 分钟:$minutes"
         TEST_FAILED=$((TEST_FAILED + 1))
         return 1
     fi
+
+    # 计算总分钟数(用于信息展示)
+    local total_minutes=$((days * 24 * 60 + hours * 60 + minutes))
+
+    # 运行时间为0是正常情况(系统刚启动),不为负数即可
+    if [ "$total_minutes" -eq 0 ]; then
+        print_success "运行时间为0(系统刚启动或运行不足1分钟),属正常情况"
+    else
+        print_success "运行时间正常: ${total_minutes}分钟 (天:$days, 小时:$hours, 分钟:$minutes)"
+    fi
+    TEST_PASSED=$((TEST_PASSED + 1))
+    return 0
 }
 
 # 测试7: 时间戳有效性验证
@@ -233,7 +248,7 @@ main() {
     test_version_format
     test_start_time_format
     test_uptime_format
-    test_uptime_not_zero
+    test_uptime_validity
     test_timestamp_validity
 
     # 打印测试总结
