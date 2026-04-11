@@ -1,5 +1,19 @@
 import api from './api';
 
+function serializeParams(params: any): string {
+  const parts: string[] = [];
+  Object.keys(params || {}).forEach(key => {
+    const value = params[key];
+    if (value === undefined || value === null || value === '') return;
+    if (Array.isArray(value)) {
+      value.forEach(item => parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(item)}`));
+    } else {
+      parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
+    }
+  });
+  return parts.join('&');
+}
+
 export enum AIAgentType {
   GENERATE = 'GENERATE',
   REVIEW = 'REVIEW',
@@ -93,12 +107,20 @@ export const aiAgentService = {
   },
 
   async getTaskList(params: {
-    agentType?: AIAgentType;
+    taskId?: string;
+    agentType?: AIAgentType[];
+    source?: AITaskSource[];
     status?: AITaskStatus;
+    reviewResult?: AITaskReviewResult[];
+    result?: string;
+    startDate?: string;
+    endDate?: string;
     page?: number;
     limit?: number;
   }): Promise<{ items: AIAgentTask[]; total: number; page: number; limit: number }> {
-    const response = await api.get<ApiResponse<{ items: AIAgentTask[]; total: number; page: number; limit: number }>>('/ai-agent/tasks', { params });
+    const queryString = serializeParams(params);
+    const url = queryString ? `/ai-agent/tasks?${queryString}` : '/ai-agent/tasks';
+    const response = await api.get<ApiResponse<{ items: AIAgentTask[]; total: number; page: number; limit: number }>>(url);
     return response.data.data || { items: [], total: 0, page: 1, limit: 20 };
   },
 

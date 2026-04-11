@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Card, Button, Table, Tag, Space, Row, Col, Badge, message, Modal, Descriptions, Statistic, Empty, Input, DatePicker } from 'antd';
 import type { ModalProps } from 'antd';
 import type { InputRef } from 'antd';
@@ -57,32 +57,75 @@ export const AITestPage: React.FC = () => {
   const [searchText, setSearchText] = useState('');
   const [searchedColumn, setSearchedColumn] = useState('');
   const searchInput = useRef<InputRef>(null);
+  const [filters, setFilters] = useState<any>({});
+  const filtersRef = useRef<any>({});
+  const paginationRef = useRef({ current: 1, pageSize: 10 });
 
   useEffect(() => {
-    fetchData();
-    // 修改说明：将刷新频率从30秒改为10秒，以匹配后端AgentMonitorService的监控频率
-    // 后端每10秒检查一次任务列表并更新智能体状态，前端也需要以相同频率刷新以获得实时状态
-    const interval = setInterval(fetchData, 10000);
-    return () => clearInterval(interval);
-  }, [pagination.current, pagination.pageSize]);
+    filtersRef.current = filters;
+  }, [filters]);
 
-  const fetchData = async () => {
+  useEffect(() => {
+    paginationRef.current = pagination;
+  }, [pagination]);
+
+  const fetchData = useCallback(async (filterParams?: any, pageParams?: any) => {
     try {
+      setLoading(true);
+      const currentFilters = filterParams || filtersRef.current;
+      const currentPagination = pageParams || paginationRef.current;
+      
+      const params: any = {
+        page: currentPagination.current,
+        limit: currentPagination.pageSize,
+      };
+
+      console.log('fetchData called with filters:', JSON.stringify(currentFilters));
+
+      if (currentFilters.taskId) params.taskId = currentFilters.taskId;
+      if (currentFilters.source) params.source = currentFilters.source;
+      if (currentFilters.agentType) params.agentType = currentFilters.agentType;
+      if (currentFilters.result) params.result = currentFilters.result;
+      if (currentFilters.reviewResult) {
+        params.reviewResult = currentFilters.reviewResult.map((value: string) => {
+          if (value === 'pending') {
+            return AITaskReviewResult.PENDING;
+          } else if (value === 'adopted') {
+            return AITaskReviewResult.ADOPTED;
+          } else if (value === 'rejected') {
+            return AITaskReviewResult.REJECTED;
+          }
+          return value;
+        });
+      }
+      if (currentFilters.createdAt && currentFilters.createdAt.length === 2) {
+        params.startDate = currentFilters.createdAt[0];
+        params.endDate = currentFilters.createdAt[1];
+      }
+
+      console.log('API params:', JSON.stringify(params));
+
       const [statusData, taskData, allTasksData] = await Promise.all([
         aiAgentService.getAgentStatus(),
-        aiAgentService.getTaskList({ page: pagination.current, limit: pagination.pageSize }),
-        // 获取所有任务用于统计（设置一个很大的limit）
+        aiAgentService.getTaskList(params),
         aiAgentService.getTaskList({ page: 1, limit: 10000 }),
       ]);
       setAgentStatuses(statusData);
       setTasks(taskData.items);
       setPagination(prev => ({ ...prev, total: taskData.total }));
-      // 从所有任务中计算统计数据
       calculateStatistics(allTasksData.items);
     } catch (error) {
       console.error('Failed to fetch data:', error);
+    } finally {
+      setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+    const interval = setInterval(fetchData, 10000);
+    return () => clearInterval(interval);
+  }, [fetchData]);
 
   const calculateStatistics = (taskList: AIAgentTask[]) => {
     // 1. 计算待处理和已处理的数量
@@ -117,8 +160,29 @@ export const AITestPage: React.FC = () => {
     });
   };
 
-  const handleTableChange = (p: any) => {
-    setPagination({ current: p.current || 1, pageSize: p.pageSize || 10, total: p.total || pagination.total });
+  const handleTableChange = (p: any, f: any) => {
+    console.log('handleTableChange called with filters:', JSON.stringify(f));
+    const newPagination = { current: p.current || 1, pageSize: p.pageSize || 10, total: p.total || pagination.total };
+    setPagination(newPagination);
+    
+    const processedFilters: any = {};
+    Object.keys(f || {}).forEach(key => {
+      const value = f[key];
+      if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) return;
+      if (key === 'taskId' || key === 'result') {
+        if (value[0]) processedFilters[key] = value[0];
+      } else if (key === 'createdAt') {
+        const dateStr = value[0];
+        if (dateStr && dateStr.includes('|')) {
+          processedFilters[key] = dateStr.split('|');
+        }
+      } else {
+        processedFilters[key] = value;
+      }
+    });
+    console.log('Processed filters:', JSON.stringify(processedFilters));
+    setFilters(processedFilters);
+    fetchData(processedFilters, newPagination);
   };
 
   const handleSearch = (
@@ -127,13 +191,10 @@ export const AITestPage: React.FC = () => {
     dataIndex: string,
   ) => {
     confirm();
-    setSearchText(selectedKeys[0]);
-    setSearchedColumn(dataIndex);
   };
 
-  const handleReset = (clearFilters: () => void) => {
+  const handleReset = (clearFilters: () => void, dataIndex: string) => {
     clearFilters();
-    setSearchText('');
   };
 
   const getColumnSearchProps = (dataIndex: string) => ({
@@ -158,7 +219,7 @@ export const AITestPage: React.FC = () => {
             搜索
           </Button>
           <Button
-            onClick={() => clearFilters && handleReset(clearFilters)}
+            onClick={() => clearFilters && handleReset(clearFilters, dataIndex)}
             size="small"
             style={{ width: 90 }}
           >
@@ -170,10 +231,6 @@ export const AITestPage: React.FC = () => {
     filterIcon: (filtered: boolean) => (
       <SearchOutlined style={{ color: filtered ? '#1677ff' : undefined }} />
     ),
-    onFilter: (value: any, record: any) =>
-      record[dataIndex]
-        ? record[dataIndex].toString().toLowerCase().includes(value.toLowerCase())
-        : '',
     filterDropdownProps: {
       onOpenChange(open: boolean) {
         if (open) {
@@ -202,14 +259,18 @@ export const AITestPage: React.FC = () => {
         <Space>
           <Button
             type="primary"
-            onClick={() => confirm()}
+            onClick={() => {
+              confirm();
+            }}
             size="small"
             style={{ width: 90 }}
           >
             确定
           </Button>
           <Button
-            onClick={() => clearFilters && clearFilters()}
+            onClick={() => {
+              clearFilters && clearFilters();
+            }}
             size="small"
             style={{ width: 90 }}
           >
@@ -221,16 +282,6 @@ export const AITestPage: React.FC = () => {
     filterIcon: (filtered: boolean) => (
       <ClockCircleOutlined style={{ color: filtered ? '#1677ff' : undefined }} />
     ),
-    onFilter: (value: any, record: any) => {
-      if (!value || typeof value !== 'string') return true;
-      const parts = value.toString().split('|');
-      if (parts.length !== 2) return true;
-      
-      const recordDate = dayjs(record[dataIndex]);
-      const startDate = dayjs(parts[0]);
-      const endDate = dayjs(parts[1]);
-      return recordDate.isAfter(startDate) && recordDate.isBefore(endDate.add(1, 'day'));
-    },
   });
 
   const handleStartAgent = async (agentType: AIAgentType) => {
@@ -372,7 +423,6 @@ export const AITestPage: React.FC = () => {
         { text: '自主运行', value: AITaskSource.AUTO },
         { text: '人工创建', value: AITaskSource.MANUAL },
       ],
-      onFilter: (value: any, record: AIAgentTask) => record.source === value,
       render: (source: AITaskSource) => (
         <Tag color={source === AITaskSource.AUTO ? 'blue' : 'green'}>
           {source === AITaskSource.AUTO ? '自主运行' : '人工创建'}
@@ -390,7 +440,6 @@ export const AITestPage: React.FC = () => {
         { text: '用例审查智能体', value: AIAgentType.REVIEW },
         { text: '代码修复智能体', value: AIAgentType.FIX },
       ],
-      onFilter: (value: any, record: AIAgentTask) => record.agentType === value,
       render: (agentType: AIAgentType) => {
         const config = AGENT_CONFIG[agentType];
         return (
@@ -411,7 +460,8 @@ export const AITestPage: React.FC = () => {
     },
     {
       title: '操作',
-      key: 'action',
+      key: 'reviewResult',
+      dataIndex: 'reviewResult',
       width: 100,
       align: 'center' as const,
       filters: [
@@ -419,16 +469,6 @@ export const AITestPage: React.FC = () => {
         { text: '已采纳', value: 'adopted' },
         { text: '不采纳', value: 'rejected' },
       ],
-      onFilter: (value: any, record: AIAgentTask) => {
-        if (value === 'pending') {
-          return !record.reviewResult || record.reviewResult === AITaskReviewResult.PENDING;
-        } else if (value === 'adopted') {
-          return record.reviewResult === AITaskReviewResult.ADOPTED;
-        } else if (value === 'rejected') {
-          return record.reviewResult === AITaskReviewResult.REJECTED;
-        }
-        return true;
-      },
       render: (_: any, record: AIAgentTask) => {
         if (record.reviewResult === AITaskReviewResult.ADOPTED) {
           return (
@@ -714,7 +754,7 @@ export const AITestPage: React.FC = () => {
             showTotal: (total) => `共 ${total} 条记录`,
             pageSizeOptions: ['10', '20', '50', '100'],
           }}
-          onChange={(p) => setPagination({ current: p.current || 1, pageSize: p.pageSize || 10, total: p.total || 0 })}
+          onChange={handleTableChange}
           getPopupContainer={(triggerNode) => triggerNode.parentNode as HTMLElement}
         />
       </div>
