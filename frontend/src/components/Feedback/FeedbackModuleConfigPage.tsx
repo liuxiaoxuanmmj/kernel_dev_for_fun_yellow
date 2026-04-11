@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Table, Button, Space, Modal, Form, Input, Switch, InputNumber, message, Popconfirm, Badge } from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, TeamOutlined } from '@ant-design/icons';
+import { Card, Table, Button, Space, Modal, Form, Input, Switch, InputNumber, message, Popconfirm, Badge, Tabs } from 'antd';
+import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, TeamOutlined, BarChartOutlined } from '@ant-design/icons';
 import { feedbackService } from '../../services/feedback.service';
 import ModuleOwnerManageModal from './ModuleOwnerManageModal';
+import { FeedbackStatisticsModal } from './FeedbackStatisticsModal';
 
 interface ModuleConfig {
   id: number;
@@ -31,6 +32,9 @@ const FeedbackModuleConfigPage: React.FC = () => {
   const [ownerModalVisible, setOwnerModalVisible] = useState(false);
   const [currentConfig, setCurrentConfig] = useState<ModuleConfig | null>(null);
   const [form] = Form.useForm();
+  const [statisticsVisible, setStatisticsVisible] = useState(false);
+  
+  const { TabPane } = Tabs;
 
   useEffect(() => {
     fetchConfigs();
@@ -190,18 +194,33 @@ const FeedbackModuleConfigPage: React.FC = () => {
   ];
 
   return (
-    <Card title="意见模块配置管理" extra={
-      <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
-        新建模块
-      </Button>
-    }>
-      <Table
-        columns={columns}
-        dataSource={configs}
-        rowKey="id"
-        loading={loading}
-        pagination={false}
-      />
+    <Card title="意见模块配置管理">
+      <Tabs defaultActiveKey="config">
+        <TabPane tab="模块配置" key="config">
+          <div style={{ marginBottom: 16 }}>
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+              新建模块
+            </Button>
+          </div>
+          <Table
+            columns={columns}
+            dataSource={configs}
+            rowKey="id"
+            loading={loading}
+            pagination={false}
+          />
+        </TabPane>
+        <TabPane tab="统计报表" key="statistics">
+          <Button 
+            type="primary" 
+            icon={<BarChartOutlined />} 
+            onClick={() => setStatisticsVisible(true)}
+            style={{ marginBottom: 16 }}
+          >
+            查看统计报表
+          </Button>
+        </TabPane>
+      </Tabs>
 
       <Modal
         title={currentConfig ? '编辑模块配置' : '新建模块配置'}
@@ -250,6 +269,11 @@ const FeedbackModuleConfigPage: React.FC = () => {
           onSuccess={fetchConfigs}
         />
       )}
+
+      <FeedbackStatisticsModal
+        visible={statisticsVisible}
+        onCancel={() => setStatisticsVisible(false)}
+      />
     </Card>
   );
 };
