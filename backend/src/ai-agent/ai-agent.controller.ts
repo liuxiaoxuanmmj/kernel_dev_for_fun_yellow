@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   UseGuards,
   Req,
+  Logger,
 } from '@nestjs/common';
 import { AIAgentService } from './ai-agent.service';
 import { CreateAIAgentTaskDto } from './dto/create-task.dto';
@@ -20,6 +21,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 @UseGuards(JwtAuthGuard)
 @Controller('ai-agent')
 export class AIAgentController {
+  private readonly logger = new Logger(AIAgentController.name);
   constructor(private readonly aiAgentService: AIAgentService) {}
 
   @Get('status')
@@ -36,6 +38,7 @@ export class AIAgentController {
 
   @Get('tasks')
   async getTaskList(@Query() query: QueryAIAgentTaskDto) {
+    this.logger.log('Received query: ' + JSON.stringify(query));
     const data = await this.aiAgentService.getTaskList(query);
     return { success: true, data };
   }

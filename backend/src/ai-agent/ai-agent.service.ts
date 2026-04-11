@@ -90,12 +90,51 @@ export class AIAgentService {
     page: number;
     limit: number;
   }> {
-    const { agentType, status, page = 1, limit = 20 } = query;
+    const { 
+      taskId, 
+      agentType, 
+      source, 
+      status, 
+      reviewResult, 
+      result, 
+      startDate, 
+      endDate, 
+      page = 1, 
+      limit = 20 
+    } = query;
     const skip = (page - 1) * limit;
 
     const where: any = {};
-    if (agentType) where.agentType = agentType;
+    if (taskId) {
+      where.taskId = { contains: taskId };
+    }
+    if (agentType && agentType.length > 0) {
+      where.agentType = { in: agentType };
+    }
+    if (source && source.length > 0) {
+      where.source = { in: source };
+    }
     if (status) where.status = status;
+    if (reviewResult && reviewResult.length > 0) {
+      where.reviewResult = { in: reviewResult };
+    }
+    if (result) {
+      where.result = { contains: result };
+    }
+    if (startDate || endDate) {
+      where.createdAt = {};
+      if (startDate) {
+        where.createdAt.gte = new Date(startDate);
+      }
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        where.createdAt.lte = end;
+      }
+    }
+
+    this.logger.log('Filter conditions: ' + JSON.stringify(where));
+    this.logger.log('Query params: ' + JSON.stringify({ taskId, agentType, source, status, reviewResult, result, startDate, endDate, page, limit }));
 
     const [items, total] = await Promise.all([
       this.prisma.aIAgentTask.findMany({
@@ -106,6 +145,8 @@ export class AIAgentService {
       }),
       this.prisma.aIAgentTask.count({ where }),
     ]);
+
+    this.logger.log(`Found ${total} tasks matching filter conditions`);
 
     return { items, total, page, limit };
   }
