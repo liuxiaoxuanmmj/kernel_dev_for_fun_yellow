@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Table, Tag, Button, Space, Card, Descriptions, message, Tabs, Badge, Timeline, Spin } from 'antd';
-import { EyeOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, DownloadOutlined } from '@ant-design/icons';
+import { Modal, Table, Tag, Button, Space, Card, Descriptions, message, Tabs, Badge, Steps, Spin, Timeline } from 'antd';
+import { EyeOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, DownloadOutlined, PlusCircleOutlined, MinusCircleOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
@@ -468,37 +468,62 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
           size="small"
           bordered
           expandable={{
-            expandedRowRender: (record: Feedback) => (
-              <div style={{ padding: '12px 0' }}>
-                <Timeline
-                  mode="left"
-                  items={record.operationLogs?.map((log: any) => ({
-                    color: log.operationType === 'CREATE' ? 'green' : 
-                           log.operationType === 'REJECT' ? 'red' :
-                           log.operationType === 'CLOSE' ? 'gray' : 'blue',
-                    children: (
-                      <div>
-                        <div style={{ fontWeight: 'bold', display: 'inline-block', marginRight: 8 }}>
-                          {getOperationText(log.operationType)}
-                        </div>
-                        <span style={{ color: '#666', fontSize: '12px', marginRight: 8 }}>
-                          操作人: {log.User?.displayName || log.User?.username || log.operator}
-                        </span>
-                        <span style={{ color: '#999', fontSize: '12px' }}>
-                          {new Date(log.createdAt).toLocaleString()}
-                        </span>
-                        {log.operationNote && (
-                          <div style={{ marginTop: 4, color: '#666' }}>
-                            {log.operationNote}
+            expandedRowRender: (record: Feedback) => {
+              const logs = (record as any).OperationLogs || record.operationLogs || [];
+              return (
+                <div style={{ padding: '12px 0', overflowX: 'auto' }}>
+                  <Steps
+                    current={-1}
+                    items={logs.map((log: any) => {
+                      // 根据操作类型设置图标和颜色
+                      let icon;
+                      const operationType = log.operationType;
+                      
+                      if (operationType === 'CREATE') {
+                        // 创建意见 - 蓝色
+                        icon = <PlusCircleOutlined style={{ color: '#1890ff', fontSize: 24 }} />;
+                      } else if (operationType === 'CLAIM') {
+                        // 认领意见 - 橙色
+                        icon = <CheckCircleOutlined style={{ color: '#fa8c16', fontSize: 24 }} />;
+                      } else if (operationType === 'REJECT') {
+                        // 拒绝意见 - 橙色
+                        icon = <CloseCircleOutlined style={{ color: '#fa8c16', fontSize: 24 }} />;
+                      } else if (operationType === 'MERGE') {
+                        // 归并意见 - 绿色
+                        icon = <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 24 }} />;
+                      } else if (operationType === 'CLOSE') {
+                        // 关闭意见 - 绿色
+                        icon = <MinusCircleOutlined style={{ color: '#52c41a', fontSize: 24 }} />;
+                      } else {
+                        // 其他操作 - 蓝色
+                        icon = <CheckCircleOutlined style={{ color: '#1890ff', fontSize: 24 }} />;
+                      }
+                      
+                      return {
+                        icon,
+                        title: getOperationText(log.operationType),
+                        description: (
+                          <div>
+                            <div style={{ color: '#666', fontSize: '12px' }}>
+                              操作人: {log.User?.displayName || log.User?.username || log.operator}
+                            </div>
+                            <div style={{ color: '#999', fontSize: '12px' }}>
+                              {new Date(log.createdAt).toLocaleString()}
+                            </div>
+                            {log.operationNote && (
+                              <div style={{ marginTop: 4, color: '#666', fontSize: '12px' }}>
+                                {log.operationNote}
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    ),
-                  })) || []}
-                />
-              </div>
-            ),
-            rowExpandable: (record: Feedback) => record.operationLogs && record.operationLogs.length > 0,
+                        ),
+                      };
+                    })}
+                  />
+                </div>
+              );
+            },
+            rowExpandable: (record: Feedback) => ((record as any).OperationLogs && (record as any).OperationLogs.length > 0) || (record.operationLogs && record.operationLogs.length > 0),
           }}
           pagination={{
             current: pagination.current,
