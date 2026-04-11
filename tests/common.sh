@@ -188,7 +188,7 @@ function get_main_review_date() {
 # ============================================
 
 # 生成符合格式要求的 MR URL
-# 格式: https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx（41位数字字母混合）
+# 格式: https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（41位数字字母混合）
 # 用法: generate_valid_mr_url [前缀] [额外随机因子]
 function generate_valid_mr_url() {
   local prefix="${1:-test}"
@@ -209,5 +209,5 @@ function generate_valid_mr_url() {
     random_part="${prefix_part}"
   fi
   
-  echo "https://kirin-ci.hisi.hawei.com/#/report/report?change_id=${random_part}"
+  echo "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${random_part}"
 }

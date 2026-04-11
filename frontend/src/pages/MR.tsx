@@ -547,8 +547,8 @@ function MRPage() {
       // 校验其他分支MR：如果选择了分支，必须填写MR链接（排除hmcc）
       // 业务规则：选择了分支就必须填写对应的MR链接，且URL格式必须符合规范
       const hmccBranch = getHmccBranch()
-      // MR URL格式正则：必须以 https://kirin-ci.hisi.hawei.com/#/report/report?change_id= 开头，后跟41位数字字母
-      const mrUrlPattern = /^https:\/\/kirin-ci\.hisi\.hawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/
+      // MR URL格式正则：必须以 https://kirin-ci.hisi.huawei.com/#/report/report?change_id= 开头，后跟41位数字字母
+      const mrUrlPattern = /^https:\/\/kirin-ci\.hisi\.huawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/
       
       for (let i = 0; i < otherMrUrls.length; i++) {
         const item = otherMrUrls[i]
@@ -568,7 +568,7 @@ function MRPage() {
         if (item.branchId && item.url.trim()) {
           if (!mrUrlPattern.test(item.url.trim())) {
             message.error({
-              content: `其他分支MR第${i + 1}行：URL格式必须为 https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）`,
+              content: `其他分支MR第${i + 1}行：URL格式必须为 https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）`,
               style: { zIndex: 1100 },
             }, 5)
             return
@@ -1394,8 +1394,8 @@ function MRPage() {
                 rules={[
                   { required: true, message: '请输入hione_dev MR URL' }, 
                   { 
-                    pattern: /^https:\/\/kirin-ci\.hisi\.hawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/, 
-                    message: 'URL格式必须为：https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）' 
+                    pattern: /^https:\/\/kirin-ci\.hisi\.huawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/, 
+                    message: 'URL格式必须为：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）' 
                   }
                 ]}
               >
@@ -1622,8 +1622,8 @@ function MRPage() {
                 rules={[
                   { required: true, message: '请输入hione_dev MR URL' }, 
                   { 
-                    pattern: /^https:\/\/kirin-ci\.hisi\.hawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/, 
-                    message: 'URL格式必须为：https://kirin-ci.hisi.hawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）' 
+                    pattern: /^https:\/\/kirin-ci\.hisi\.huawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/, 
+                    message: 'URL格式必须为：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）' 
                   }
                 ]}
               >
