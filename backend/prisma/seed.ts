@@ -944,17 +944,50 @@ async function main() {
     const impactFactorOptions = ['POWER', 'PERFORMANCE', 'SECURITY', 'COMPATIBILITY', 'CONSISTENCY'];
     const selectedImpactFactors = generateRandomArray(impactFactorOptions, 1, 3) as any[];
 
-    // 随机生成其他MR URLs（30%概率生成1-2个），格式为 { [branchId: string]: string }
-    const otherMrUrlsCount = Math.random() < 0.3 ? Math.floor(Math.random() * 2) + 1 : 0;
+    // ============================================
+    // 随机生成其他MR URLs（80%概率生成1-3个），格式为 { [branchId: string]: string }
+    // 
+    // 业务规则：
+    // - HIONE_DEV 类型的分支：MR URL 必须填写在主 mrUrl 字段中，不会出现在 otherMrUrls
+    // - HIONE_MAIN 类型的分支：不会出现在 otherMrUrls（主干分支单独处理）
+    // - hmcc 分支：不会出现在 otherMrUrls（它有独立的输入框）
+    // - 只有 COMMERCIAL 类型和 INTERNAL 类型（除 hmcc 外）的分支可以出现在 otherMrUrls
+    // 
+    // URL格式规则：
+    // - INTERNAL 类型（包括hmcc）：使用 codehub-y 前缀
+    // - COMMERCIAL 类型：使用 kirin-ci 格式
+    // ============================================
+    const otherMrUrlsCount = Math.random() < 0.8 ? Math.floor(Math.random() * 3) + 1 : 0;
     const otherMrUrls: Record<string, string> = {};
     const usedBranchIds: string[] = [];
 
-    // 获取除第一个分支外的其他分支（用于其他MR URL）
-    const otherBranches = shuffledBranches.slice(1);
+    // 
+    // 获取可用于其他分支MR的分支列表
+    // 排除规则：
+    // 1. 排除 HIONE_DEV 类型（必须在主 mrUrl 字段中填写）
+    // 2. 排除 HIONE_MAIN 类型（主干分支）
+    // 3. 排除名称为 hmcc 的分支（它有独立的输入框）
+    // 4. 只保留 COMMERCIAL 和 INTERNAL 类型（除 hmcc 外）
+    //
+    const availableBranchesForOtherMr = shuffledBranches.filter(b => 
+      (b.type === BranchType.COMMERCIAL || b.type === BranchType.INTERNAL) && 
+      b.name !== 'hmcc'
+    );
 
-    for (let j = 0; j < otherMrUrlsCount && j < otherBranches.length; j++) {
-      const branchId = otherBranches[j].id.toString();
-      otherMrUrls[branchId] = `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`;
+    // 辅助函数：根据分支类型生成对应的MR URL
+    const generateMrUrlByBranchType = (branch: ReviewBranch): string => {
+      // INTERNAL 类型或名称为 hmcc 的分支使用 codehub-y 前缀
+      if (branch.type === BranchType.INTERNAL || branch.name === 'hmcc') {
+        return `https://codehub-y.huawei.com/HongMengOS/${branch.name}/-/merge_requests/${Math.floor(Math.random() * 9000) + 1000}`;
+      }
+      // COMMERCIAL 等其他类型使用 kirin-ci 格式
+      return `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`;
+    };
+
+    for (let j = 0; j < otherMrUrlsCount && j < availableBranchesForOtherMr.length; j++) {
+      const branch = availableBranchesForOtherMr[j];
+      const branchId = branch.id.toString();
+      otherMrUrls[branchId] = generateMrUrlByBranchType(branch);
       usedBranchIds.push(branchId);
     }
 

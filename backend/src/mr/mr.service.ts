@@ -34,6 +34,40 @@ export class MRService {
   }
 
   /**
+   * 校验内部(INTERNAL)分支MR URL格式
+   * 格式要求：以 https://codehub-y.huawei.com/HongMengOS 开头
+   */
+  private validateInternalUrlFormat(url: string, fieldName: string = 'MR URL'): void {
+    const internalUrlPattern = /^https:\/\/codehub-y\.huawei\.com\/HongMengOS/;
+    if (!internalUrlPattern.test(url)) {
+      throw new BadRequestException(
+        `${fieldName}必须以 https://codehub-y.huawei.com/HongMengOS 开头`
+      );
+    }
+  }
+
+  /**
+   * 根据分支类型校验MR URL格式
+   * - INTERNAL 类型：使用 codehub-y 前缀
+   * - COMMERCIAL, HIONE_DEV, HIONE_MAIN 类型：使用 kirin-ci 格式
+   * @param url MR URL
+   * @param branchType 分支类型
+   * @param fieldName 字段名称（用于错误提示）
+   */
+  private validateUrlFormatByBranchType(
+    url: string, 
+    branchType: string, 
+    fieldName: string = 'MR URL'
+  ): void {
+    if (branchType === 'INTERNAL') {
+      this.validateInternalUrlFormat(url, fieldName);
+    } else {
+      // COMMERCIAL, HIONE_DEV, HIONE_MAIN 都使用kirin-ci格式
+      this.validateUrlFormat(url, fieldName);
+    }
+  }
+
+  /**
    * 获取 HIONE_DEV 类型的分支，不存在则抛出错误
    * 注意：通过分支类型查询，而非分支名，因为上生产后分支名可能变化
    * 系统中 HIONE_DEV 类型的分支有且只有一个
@@ -219,7 +253,12 @@ export class MRService {
       throw new ConflictException('MR URL已存在');
     }
 
+    // ============================================
     // 处理其他MR URLs：校验必填和URL格式
+    // 根据分支类型采用不同的校验规则：
+    // - INTERNAL 类型：使用 codehub-y 前缀
+    // - COMMERCIAL, HIONE_DEV, HIONE_MAIN 类型：使用 kirin-ci 格式
+    // ============================================
     const otherMrUrls: Record<string, string> = {};
     if (data.otherMrUrls) {
       for (const [branchId, url] of Object.entries(data.otherMrUrls)) {
@@ -227,16 +266,27 @@ export class MRService {
         if (!normalizedUrl) {
           throw new BadRequestException(`分支 ${branchId} 的MR URL不能为空`);
         }
-        // 校验URL格式：必须为 https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx
-        this.validateUrlFormat(normalizedUrl, `分支 ${branchId} 的MR URL`);
-        // 校验分支不能是 hione_dev 类型
+        // 查询分支信息以获取分支类型
         const branch = await this.prisma.reviewBranch.findUnique({
           where: { id: BigInt(branchId) },
         });
+        // 校验分支不能是 HIONE_DEV 类型
         if (branch && branch.type === 'HIONE_DEV') {
           throw new BadRequestException(
             '其他MR URL不能选择HIONE_DEV类型的分支，HIONE_DEV类型的MR URL请填写在主MR URL中',
           );
+        }
+        // 根据分支类型或名称校验URL格式
+        // 特殊处理：分支名称为 hmcc 的也使用内部URL格式
+        if (branch) {
+          if (branch.name === 'hmcc' || branch.type === 'INTERNAL') {
+            this.validateInternalUrlFormat(normalizedUrl, `分支 ${branch.name} 的MR URL`);
+          } else {
+            this.validateUrlFormat(normalizedUrl, `分支 ${branch.name} 的MR URL`);
+          }
+        } else {
+          // 如果分支不存在，使用默认的kirin-ci格式校验
+          this.validateUrlFormat(normalizedUrl, `分支 ${branchId} 的MR URL`);
         }
         otherMrUrls[branchId] = normalizedUrl;
       }
@@ -745,7 +795,12 @@ export class MRService {
       }
     }
 
+    // ============================================
     // 处理其他MR URLs：校验必填和URL格式
+    // 根据分支类型采用不同的校验规则：
+    // - INTERNAL 类型：使用 codehub-y 前缀
+    // - COMMERCIAL, HIONE_DEV, HIONE_MAIN 类型：使用 kirin-ci 格式
+    // ============================================
     if (data.otherMrUrls !== undefined) {
       normalizedOtherMrUrls = {};
       for (const [branchId, url] of Object.entries(data.otherMrUrls)) {
@@ -753,16 +808,27 @@ export class MRService {
         if (!normalizedUrl) {
           throw new BadRequestException(`分支 ${branchId} 的MR URL不能为空`);
         }
-        // 校验URL格式：必须为 https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx
-        this.validateUrlFormat(normalizedUrl, `分支 ${branchId} 的MR URL`);
-        // 校验分支不能是 HIONE_DEV 类型
+        // 查询分支信息以获取分支类型
         const branch = await this.prisma.reviewBranch.findUnique({
           where: { id: BigInt(branchId) },
         });
+        // 校验分支不能是 HIONE_DEV 类型
         if (branch && branch.type === 'HIONE_DEV') {
           throw new BadRequestException(
             '其他MR URL不能选择HIONE_DEV类型的分支，HIONE_DEV类型的MR URL请填写在主MR URL中',
           );
+        }
+        // 根据分支类型或名称校验URL格式
+        // 特殊处理：分支名称为 hmcc 的也使用内部URL格式
+        if (branch) {
+          if (branch.name === 'hmcc' || branch.type === 'INTERNAL') {
+            this.validateInternalUrlFormat(normalizedUrl, `分支 ${branch.name} 的MR URL`);
+          } else {
+            this.validateUrlFormat(normalizedUrl, `分支 ${branch.name} 的MR URL`);
+          }
+        } else {
+          // 如果分支不存在，使用默认的kirin-ci格式校验
+          this.validateUrlFormat(normalizedUrl, `分支 ${branchId} 的MR URL`);
         }
         normalizedOtherMrUrls[branchId] = normalizedUrl;
       }
