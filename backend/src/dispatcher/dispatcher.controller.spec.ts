@@ -12,6 +12,7 @@ import { StatisticsService } from './statistics.service';
 import { DevicePoolService } from './device-pool.service';
 import { ExternalServiceClient } from './external-service.client';
 import { DeviceSyncService } from './device-sync.service';
+import { DataSyncService } from './data-sync.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
@@ -99,6 +100,14 @@ class MockDeviceSyncService {
   findDeviceIdByMasterId = jest.fn().mockResolvedValue(BigInt(1));
 }
 
+// Mock DataSyncService for dependency injection
+class MockDataSyncService {
+  syncTaskData = jest.fn().mockResolvedValue({ success: true });
+  syncDeviceStatus = jest.fn().mockResolvedValue({ success: true });
+  formatTaskForResponse = jest.fn().mockImplementation((task) => task);
+  syncTaskDataFromMaster = jest.fn().mockResolvedValue({ success: true });
+}
+
 describe('DispatcherController', () => {
   let controller: DispatcherController;
   let testcaseService: TestcaseService;
@@ -110,6 +119,7 @@ describe('DispatcherController', () => {
   let statisticsService: StatisticsService;
   let externalServiceClient: ExternalServiceClient;
   let deviceSyncService: DeviceSyncService;
+  let dataSyncService: DataSyncService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -127,6 +137,7 @@ describe('DispatcherController', () => {
         { provide: DevicePoolService, useClass: MockDevicePoolService },
         { provide: ExternalServiceClient, useClass: MockExternalServiceClient },
         { provide: DeviceSyncService, useClass: MockDeviceSyncService },
+        { provide: DataSyncService, useClass: MockDataSyncService },
       ],
     }).compile();
 
@@ -140,6 +151,7 @@ describe('DispatcherController', () => {
     statisticsService = module.get<StatisticsService>(StatisticsService);
     externalServiceClient = module.get<ExternalServiceClient>(ExternalServiceClient);
     deviceSyncService = module.get<DeviceSyncService>(DeviceSyncService);
+    dataSyncService = module.get<DataSyncService>(DataSyncService);
   });
 
   describe('getTestcasePrefixes', () => {
@@ -272,7 +284,8 @@ describe('DispatcherController', () => {
       
       const result = await controller.getTaskDetail(taskId);
       expect(taskStatusService.findOne).toHaveBeenCalledWith(taskId);
-      expect(taskStatusService.updateTaskStatusFromMaster).toHaveBeenCalled();
+      expect(externalServiceClient.getTaskStatusFromMaster).toHaveBeenCalled();
+      expect(dataSyncService.syncTaskDataFromMaster).toHaveBeenCalled();
     });
   });
 
