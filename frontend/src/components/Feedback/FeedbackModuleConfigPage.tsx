@@ -409,13 +409,14 @@ const FeedbackModuleConfigPage: React.FC = () => {
               placeholder="请选择主责任人"
               loading={usersLoading}
               showSearch
-              optionFilterProp="children"
-              filterOption={(input, option) =>
-                (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              optionFilterProp="label"
             >
               {users.map(user => (
-                <Select.Option key={user.email} value={user.email}>
+                <Select.Option 
+                  key={user.email} 
+                  value={user.email}
+                  label={`${user.displayName || user.username} (${user.email})`}
+                >
                   {user.displayName || user.username} ({user.email})
                 </Select.Option>
               ))}
@@ -430,13 +431,14 @@ const FeedbackModuleConfigPage: React.FC = () => {
               placeholder="请选择其他责任人(可多选)"
               loading={usersLoading}
               showSearch
-              optionFilterProp="children"
-              filterOption={(input, option) =>
-                (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              optionFilterProp="label"
             >
               {users.map(user => (
-                <Select.Option key={user.email} value={user.email}>
+                <Select.Option 
+                  key={user.email} 
+                  value={user.email}
+                  label={`${user.displayName || user.username} (${user.email})`}
+                >
                   {user.displayName || user.username} ({user.email})
                 </Select.Option>
               ))}
