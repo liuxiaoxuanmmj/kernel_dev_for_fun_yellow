@@ -45,6 +45,7 @@ coverage
 .backend.pid
 .frontend.pid
 logs/
+backend/prisma/backups/*
 
 __pycache__/
 
