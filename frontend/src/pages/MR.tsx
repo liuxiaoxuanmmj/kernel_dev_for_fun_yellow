@@ -1015,7 +1015,7 @@ function MRPage() {
       title: '状态',
       dataIndex: 'reviewStatus',
       key: 'reviewStatus',
-      width: 100,
+      width: 160,
       filteredValue: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
