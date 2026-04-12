@@ -74,7 +74,8 @@ export class FeedbackModuleConfigController {
   @ApiOperation({ summary: '删除模块配置' })
   async deleteModule(@Param('id', ParseIntPipe) id: bigint, @Req() req: Request) {
     // TODO: 验证用户是否为系统管理员
-    return this.moduleConfigService.deleteModule(id);
+    await this.moduleConfigService.deleteModule(id);
+    return { success: true };
   }
 
   // ==================== 责任人管理 ====================
