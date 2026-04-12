@@ -43,7 +43,9 @@ tests/
 │   ├── api-mr-local-chief-se.sh # MR创建时属地SE分配专项测试
 │   ├── api-mr-hione-main-exclude.sh # hione_main分支排除验证测试
 │   ├── api-user-create.sh # API用户新增功能测试
-│   └── api-user-update.sh # API用户更新功能测试
+│   ├── api-user-update.sh # API用户更新功能测试
+│   ├── api-feedback-count.sh # 意见数量统计功能测试
+│   └── api-feedback-module.sh # 意见模块配置CRUD测试
 ├── database/
      ├── database-user.ts   # 数据库用户验证测试
      ├── database-projects.ts # 数据库项目查询测试
@@ -1401,3 +1403,58 @@ cd /home/chen/kernel_dev_for_fun
 - 错误信息包含关联的排班日期
 - 删除排班后可以删除分支
 - **v3.6** (2026-04-03): 新增系统信息API接口测试用例,验证系统版本、启动时间、运行时间等信息的正确性,使用归一化测试框架
+- **v3.7** (2026-04-12): 新增意见数量统计功能测试用例,验证模块意见数量的自动更新机制
+
+#### 意见数量统计功能测试 (api/api-feedback-count.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建模块配置
+- 验证初始意见数量为0
+- 创建第一条意见
+- 验证意见数量增加到1
+- 创建第二条意见
+- 验证意见数量增加到2
+- 删除第一条意见
+- 验证意见数量减少到1
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/gxn/kernel_dev_for_fun
+./tests/api/api-feedback-count.sh
+```
+
+**预期结果：**
+- 登录成功
+- 创建模块成功
+- 初始意见数量为0
+- 创建意见后数量自动增加
+- 删除意见后数量自动减少
+- 所有验证通过
+- 测试数据清理成功
+
+#### 意见模块配置CRUD测试 (api/api-feedback-module.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取模块配置列表
+- 创建模块配置
+- 创建意见
+- 尝试删除有意见的模块（应失败，返回400）
+- 删除意见
+- 删除模块（应成功）
+- 获取统计报表
+
+**使用方法：**
+```bash
+cd /home/gxn/kernel_dev_for_fun
+./tests/api/api-feedback-module.sh
+```
+
+**预期结果：**
+- 登录成功
+- 模块配置CRUD操作成功
+- 删除保护机制正常（有意见时无法删除）
+- 统计报表获取成功
+- 测试数据清理成功
