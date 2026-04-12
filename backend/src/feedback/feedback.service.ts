@@ -59,6 +59,9 @@ export class FeedbackService {
       operationNote: '创建意见',
     });
 
+    // 更新模块的意见数量
+    await this.moduleConfigService.incrementFeedbackCount(dto.module);
+
     this.logger.log(`Created feedback: ${feedback.id}`);
     return feedback;
   }
@@ -188,9 +191,21 @@ export class FeedbackService {
   }
 
   async deleteFeedback(id: bigint): Promise<Feedback> {
+    // 先获取意见信息,用于更新模块数量
+    const feedbackToDelete = await this.prisma.feedback.findUnique({
+      where: { id },
+    });
+
+    if (!feedbackToDelete) {
+      throw new NotFoundException(`意见 ID ${id} 不存在`);
+    }
+
     const feedback = await this.prisma.feedback.delete({
       where: { id },
     });
+
+    // 更新模块的意见数量
+    await this.moduleConfigService.decrementFeedbackCount(feedbackToDelete.module);
 
     this.logger.log(`Deleted feedback: ${feedback.id}`);
     return feedback;

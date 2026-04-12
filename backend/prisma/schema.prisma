@@ -1056,19 +1056,19 @@ model Feedback {
 
 // 意见模块配置表 - 记录意见模块的配置信息
 model FeedbackModuleConfig {
-  id          BigInt   @id @default(autoincrement())
-  name        String   @db.VarChar(100)
-  description String?  @db.Text
-  sortOrder   Int      @default(0) @map("sort_order")
-  isEnabled   Boolean  @default(true) @map("is_enabled")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id            BigInt   @id @default(autoincrement())
+  name          String   @db.VarChar(100)
+  description   String?  @db.Text
+  feedbackCount Int      @default(0) @map("feedback_count")
+  isEnabled     Boolean  @default(true) @map("is_enabled")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
-  Owners      FeedbackModuleOwner[]
+  Owners        FeedbackModuleOwner[]
 
   @@unique([name])
   @@index([isEnabled])
-  @@index([sortOrder])
+  @@index([feedbackCount])
   @@map("feedback_module_config")
 }
 

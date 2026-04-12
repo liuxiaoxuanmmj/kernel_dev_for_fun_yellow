@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, IsBoolean, MaxLength } from 'class-validator';
+import { IsString, IsOptional, IsBoolean, MaxLength } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpdateModuleConfigDto {
@@ -12,11 +12,6 @@ export class UpdateModuleConfigDto {
   @IsString()
   @IsOptional()
   description?: string;
-
-  @ApiPropertyOptional({ description: '排序序号' })
-  @IsNumber()
-  @IsOptional()
-  sortOrder?: number;
 
   @ApiPropertyOptional({ description: '是否启用' })
   @IsBoolean()

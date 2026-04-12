@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Table, Button, Space, Modal, Form, Input, Switch, InputNumber, message, Popconfirm, Badge, Tabs } from 'antd';
+import { Card, Table, Button, Space, Modal, Form, Input, Switch, InputNumber, message, Popconfirm, Badge, Tabs, Spin } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, TeamOutlined, BarChartOutlined } from '@ant-design/icons';
+import { Column } from '@ant-design/charts';
 import { feedbackService } from '../../services/feedback.service';
 import ModuleOwnerManageModal from './ModuleOwnerManageModal';
-import { FeedbackStatisticsModal } from './FeedbackStatisticsModal';
 
 interface ModuleConfig {
   id: number;
   name: string;
   description: string | null;
-  sortOrder: number;
+  feedbackCount: number;
   isEnabled: boolean;
   createdAt: string;
   updatedAt: string;
@@ -32,12 +32,16 @@ const FeedbackModuleConfigPage: React.FC = () => {
   const [ownerModalVisible, setOwnerModalVisible] = useState(false);
   const [currentConfig, setCurrentConfig] = useState<ModuleConfig | null>(null);
   const [form] = Form.useForm();
-  const [statisticsVisible, setStatisticsVisible] = useState(false);
+  
+  // 统计报表相关状态
+  const [statisticsLoading, setStatisticsLoading] = useState(false);
+  const [statisticsData, setStatisticsData] = useState<any[]>([]);
   
   const { TabPane } = Tabs;
 
   useEffect(() => {
     fetchConfigs();
+    fetchStatistics();
   }, []);
 
   const fetchConfigs = async () => {
@@ -54,6 +58,62 @@ const FeedbackModuleConfigPage: React.FC = () => {
     }
   };
 
+  const fetchStatistics = async () => {
+    try {
+      setStatisticsLoading(true);
+      // 获取所有意见
+      const result = await feedbackService.getFeedbackList({ page: 1, limit: 1000 });
+      const feedbacks = result.items;
+
+      // 统计每个模块各状态的数量
+      const stats: { [key: string]: { [key: string]: number } } = {};
+      
+      feedbacks.forEach((feedback: any) => {
+        const module = feedback.module || '未分类';
+        const status = feedback.status;
+        
+        if (!stats[module]) {
+          stats[module] = {};
+        }
+        if (!stats[module][status]) {
+          stats[module][status] = 0;
+        }
+        stats[module][status]++;
+      });
+
+      // 转换为图表数据
+      const chartData: any[] = [];
+      Object.keys(stats).forEach(module => {
+        Object.keys(stats[module]).forEach(status => {
+          chartData.push({
+            module,
+            status: getStatusText(status),
+            count: stats[module][status],
+          });
+        });
+      });
+
+      setStatisticsData(chartData);
+    } catch (error: any) {
+      console.error('获取统计数据失败:', error);
+      message.error(error.message || '获取统计数据失败');
+    } finally {
+      setStatisticsLoading(false);
+    }
+  };
+
+  const getStatusText = (status: string): string => {
+    const statusMap: { [key: string]: string } = {
+      PENDING: '待认领',
+      IN_PROGRESS: '处理中',
+      RESOLVED: '已解决',
+      REJECTED: '已拒绝',
+      CLOSED: '已关闭',
+      MERGED: '已归并',
+    };
+    return statusMap[status] || status;
+  };
+
   const handleCreate = () => {
     setCurrentConfig(null);
     form.resetFields();
@@ -65,7 +125,6 @@ const FeedbackModuleConfigPage: React.FC = () => {
     form.setFieldsValue({
       name: record.name,
       description: record.description,
-      sortOrder: record.sortOrder,
       isEnabled: record.isEnabled,
     });
     setModalVisible(true);
@@ -75,7 +134,7 @@ const FeedbackModuleConfigPage: React.FC = () => {
     try {
       await feedbackService.deleteModuleConfig(id);
       message.success('删除成功');
-      fetchConfigs();
+      await fetchConfigs(); // 刷新模块列表
     } catch (error: any) {
       console.error('删除失败:', error);
       const errorMsg = error.response?.data?.message || error.message || '删除失败';
@@ -118,14 +177,17 @@ const FeedbackModuleConfigPage: React.FC = () => {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
-      width: '30%',
+      width: '25%',
       render: (text: string) => text || '-',
     },
     {
-      title: '排序',
-      dataIndex: 'sortOrder',
-      key: 'sortOrder',
+      title: '意见数量',
+      dataIndex: 'feedbackCount',
+      key: 'feedbackCount',
       width: '10%',
+      render: (count: number) => (
+        <Badge count={count} showZero color={count > 0 ? 'blue' : 'default'} />
+      ),
     },
     {
       title: '状态',
@@ -140,7 +202,7 @@ const FeedbackModuleConfigPage: React.FC = () => {
       title: '责任人',
       dataIndex: 'Owners',
       key: 'Owners',
-      width: '20%',
+      width: '15%',
       render: (owners: ModuleConfig['Owners']) => {
         if (!owners || owners.length === 0) return '-';
         return owners.map(owner => (
@@ -211,14 +273,36 @@ const FeedbackModuleConfigPage: React.FC = () => {
           />
         </TabPane>
         <TabPane tab="统计报表" key="statistics">
-          <Button 
-            type="primary" 
-            icon={<BarChartOutlined />} 
-            onClick={() => setStatisticsVisible(true)}
-            style={{ marginBottom: 16 }}
-          >
-            查看统计报表
-          </Button>
+          {statisticsLoading ? (
+            <div style={{ textAlign: 'center', padding: '50px' }}>
+              <Spin size="large" />
+            </div>
+          ) : statisticsData.length > 0 ? (
+            <Column 
+              data={statisticsData}
+              isStack={true}
+              xField="module"
+              yField="count"
+              seriesField="status"
+              color={['#1890ff', '#52c41a', '#faad14', '#ff4d4f', '#d9d9d9', '#722ed1']}
+              label={{
+                position: 'middle' as const,
+                layout: [
+                  { type: 'interval-adjust-label' },
+                ],
+              }}
+              interactions={[
+                { type: 'active-region', enable: false },
+              ]}
+              legend={{
+                position: 'top' as const,
+              }}
+            />
+          ) : (
+            <div style={{ textAlign: 'center', padding: '50px', color: '#999' }}>
+              暂无统计数据
+            </div>
+          )}
         </TabPane>
       </Tabs>
 
@@ -244,13 +328,6 @@ const FeedbackModuleConfigPage: React.FC = () => {
             <Input.TextArea rows={3} placeholder="请输入描述" />
           </Form.Item>
           <Form.Item
-            label="排序"
-            name="sortOrder"
-            initialValue={0}
-          >
-            <InputNumber min={0} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
             label="是否启用"
             name="isEnabled"
             valuePropName="checked"
@@ -269,11 +346,6 @@ const FeedbackModuleConfigPage: React.FC = () => {
           onSuccess={fetchConfigs}
         />
       )}
-
-      <FeedbackStatisticsModal
-        visible={statisticsVisible}
-        onCancel={() => setStatisticsVisible(false)}
-      />
     </Card>
   );
 };

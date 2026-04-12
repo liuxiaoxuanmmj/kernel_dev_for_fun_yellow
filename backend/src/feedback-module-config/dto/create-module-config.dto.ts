@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, IsBoolean, MaxLength, Min } from 'class-validator';
+import { IsString, IsOptional, IsBoolean, MaxLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateModuleConfigDto {
@@ -11,11 +11,6 @@ export class CreateModuleConfigDto {
   @IsOptional()
   @IsString()
   description?: string;
-
-  @ApiProperty({ description: '排序序号', default: 0 })
-  @IsNumber()
-  @Min(0)
-  sortOrder: number;
 
   @ApiProperty({ description: '是否启用', default: true })
   @IsBoolean()

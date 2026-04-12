@@ -36,7 +36,7 @@ export class FeedbackModuleConfigService {
       data: {
         name: dto.name,
         description: dto.description,
-        sortOrder: dto.sortOrder,
+        feedbackCount: 0,
         isEnabled: dto.isEnabled,
       },
       include: {
@@ -63,7 +63,7 @@ export class FeedbackModuleConfigService {
    */
   async getModuleList() {
     const modules = await this.prisma.feedbackModuleConfig.findMany({
-      orderBy: { sortOrder: 'asc' },
+      orderBy: { id: 'asc' },
       include: {
         Owners: {
           include: {
@@ -136,7 +136,6 @@ export class FeedbackModuleConfigService {
       data: {
         name: dto.name,
         description: dto.description,
-        sortOrder: dto.sortOrder,
         isEnabled: dto.isEnabled,
       },
       include: {
@@ -353,7 +352,7 @@ export class FeedbackModuleConfigService {
   async getModuleStatistics(timeRange?: string) {
     const modules = await this.prisma.feedbackModuleConfig.findMany({
       where: { isEnabled: true },
-      orderBy: { sortOrder: 'asc' },
+      orderBy: { id: 'asc' },
     });
 
     const statistics: any[] = [];
@@ -452,5 +451,57 @@ export class FeedbackModuleConfigService {
     }
 
     return statistics;
+  }
+
+  // ==================== 意见数量管理 ====================
+
+  /**
+   * 更新模块的意见数量
+   */
+  async updateFeedbackCount(moduleName: string) {
+    // 统计该模块的意见数量
+    const count = await this.prisma.feedback.count({
+      where: { module: moduleName },
+    });
+
+    // 更新模块配置中的意见数量
+    await this.prisma.feedbackModuleConfig.updateMany({
+      where: { name: moduleName },
+      data: { feedbackCount: count },
+    });
+
+    this.logger.log(`Updated feedback count for module "${moduleName}": ${count}`);
+  }
+
+  /**
+   * 增加模块的意见数量
+   */
+  async incrementFeedbackCount(moduleName: string) {
+    await this.prisma.feedbackModuleConfig.updateMany({
+      where: { name: moduleName },
+      data: {
+        feedbackCount: {
+          increment: 1,
+        },
+      },
+    });
+
+    this.logger.log(`Incremented feedback count for module "${moduleName}"`);
+  }
+
+  /**
+   * 减少模块的意见数量
+   */
+  async decrementFeedbackCount(moduleName: string) {
+    await this.prisma.feedbackModuleConfig.updateMany({
+      where: { name: moduleName },
+      data: {
+        feedbackCount: {
+          decrement: 1,
+        },
+      },
+    });
+
+    this.logger.log(`Decremented feedback count for module "${moduleName}"`);
   }
 }
