@@ -67,7 +67,8 @@ export class FeedbackModuleConfigController {
     @Req() req: Request,
   ) {
     // TODO: 验证用户是否为系统管理员
-    return this.moduleConfigService.updateModule(id, dto);
+    const data = await this.moduleConfigService.updateModule(id, dto);
+    return { success: true, data };
   }
 
   @Delete(':id')

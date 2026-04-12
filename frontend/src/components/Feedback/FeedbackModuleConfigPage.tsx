@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Table, Button, Space, Modal, Form, Input, Switch, InputNumber, message, Popconfirm, Badge, Tabs, Spin } from 'antd';
+import { Card, Table, Button, Space, Modal, Form, Input, Switch, message, Popconfirm, Badge, Tabs, Spin, Select } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, TeamOutlined, BarChartOutlined } from '@ant-design/icons';
 import { Column } from '@ant-design/charts';
 import { feedbackService } from '../../services/feedback.service';
+import { usersService } from '../../services/users.service';
 import ModuleOwnerManageModal from './ModuleOwnerManageModal';
 
 interface ModuleConfig {
@@ -32,6 +33,10 @@ const FeedbackModuleConfigPage: React.FC = () => {
   const [ownerModalVisible, setOwnerModalVisible] = useState(false);
   const [currentConfig, setCurrentConfig] = useState<ModuleConfig | null>(null);
   const [form] = Form.useForm();
+  
+  // 用户列表
+  const [users, setUsers] = useState<any[]>([]);
+  const [usersLoading, setUsersLoading] = useState(false);
   
   // 统计报表相关状态
   const [statisticsLoading, setStatisticsLoading] = useState(false);
@@ -65,6 +70,19 @@ const FeedbackModuleConfigPage: React.FC = () => {
       window.removeEventListener('feedbackChanged', handleFeedbackChange);
     };
   }, []);
+
+  // 获取用户列表
+  const fetchUsers = async () => {
+    try {
+      setUsersLoading(true);
+      const response = await usersService.getAll({ pageSize: 1000 });
+      setUsers(response.data || []);
+    } catch (error: any) {
+      console.error('获取用户列表失败:', error);
+    } finally {
+      setUsersLoading(false);
+    }
+  };
 
   const fetchConfigs = async () => {
     try {
@@ -139,15 +157,20 @@ const FeedbackModuleConfigPage: React.FC = () => {
   const handleCreate = () => {
     setCurrentConfig(null);
     form.resetFields();
+    fetchUsers(); // 获取用户列表
     setModalVisible(true);
   };
 
   const handleEdit = (record: ModuleConfig) => {
     setCurrentConfig(record);
+    fetchUsers(); // 获取用户列表
     form.setFieldsValue({
       name: record.name,
       description: record.description,
       isEnabled: record.isEnabled,
+      // 设置责任人
+      primaryOwner: record.Owners?.find(o => o.isPrimary)?.userEmail,
+      otherOwners: record.Owners?.filter(o => !o.isPrimary).map(o => o.userEmail) || [],
     });
     setModalVisible(true);
   };
@@ -172,11 +195,47 @@ const FeedbackModuleConfigPage: React.FC = () => {
   const handleSubmit = async () => {
     try {
       const values = await form.validateFields();
+      const { primaryOwner, otherOwners, ...moduleData } = values;
+      
       if (currentConfig) {
-        await feedbackService.updateModuleConfig(currentConfig.id, values);
+        // 更新模块
+        await feedbackService.updateModuleConfig(currentConfig.id, moduleData);
+        
+        // 更新责任人
+        // 1. 删除所有现有责任人
+        const existingOwners = currentConfig.Owners || [];
+        for (const owner of existingOwners) {
+          await feedbackService.removeModuleOwner(currentConfig.id, owner.userEmail);
+        }
+        
+        // 2. 添加主责任人
+        if (primaryOwner) {
+          await feedbackService.addModuleOwner(currentConfig.id, primaryOwner, true);
+        }
+        
+        // 3. 添加其他责任人
+        if (otherOwners && otherOwners.length > 0) {
+          for (const ownerEmail of otherOwners) {
+            await feedbackService.addModuleOwner(currentConfig.id, ownerEmail, false);
+          }
+        }
+        
         message.success('更新成功');
       } else {
-        await feedbackService.createModuleConfig(values);
+        // 创建模块
+        const result = await feedbackService.createModuleConfig(moduleData);
+        
+        // 添加责任人
+        if (primaryOwner) {
+          await feedbackService.addModuleOwner(result.id, primaryOwner, true);
+        }
+        
+        if (otherOwners && otherOwners.length > 0) {
+          for (const ownerEmail of otherOwners) {
+            await feedbackService.addModuleOwner(result.id, ownerEmail, false);
+          }
+        }
+        
         message.success('创建成功');
       }
       setModalVisible(false);
@@ -238,17 +297,9 @@ const FeedbackModuleConfigPage: React.FC = () => {
     {
       title: '操作',
       key: 'action',
-      width: '10%',
+      width: '15%',
       render: (_: any, record: ModuleConfig) => (
         <Space size="small">
-          <Button
-            type="link"
-            size="small"
-            icon={<TeamOutlined />}
-            onClick={() => handleManageOwners(record)}
-          >
-            责任人
-          </Button>
           <Button
             type="link"
             size="small"
@@ -348,6 +399,48 @@ const FeedbackModuleConfigPage: React.FC = () => {
             name="description"
           >
             <Input.TextArea rows={3} placeholder="请输入描述" />
+          </Form.Item>
+          <Form.Item
+            label="主责任人"
+            name="primaryOwner"
+            rules={[{ required: true, message: '请选择主责任人' }]}
+          >
+            <Select
+              placeholder="请选择主责任人"
+              loading={usersLoading}
+              showSearch
+              optionFilterProp="children"
+              filterOption={(input, option) =>
+                (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
+              }
+            >
+              {users.map(user => (
+                <Select.Option key={user.email} value={user.email}>
+                  {user.displayName || user.username} ({user.email})
+                </Select.Option>
+              ))}
+            </Select>
+          </Form.Item>
+          <Form.Item
+            label="其他责任人"
+            name="otherOwners"
+          >
+            <Select
+              mode="multiple"
+              placeholder="请选择其他责任人(可多选)"
+              loading={usersLoading}
+              showSearch
+              optionFilterProp="children"
+              filterOption={(input, option) =>
+                (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
+              }
+            >
+              {users.map(user => (
+                <Select.Option key={user.email} value={user.email}>
+                  {user.displayName || user.username} ({user.email})
+                </Select.Option>
+              ))}
+            </Select>
           </Form.Item>
           <Form.Item
             label="是否启用"
