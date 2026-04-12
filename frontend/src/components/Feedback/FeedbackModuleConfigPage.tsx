@@ -329,7 +329,7 @@ const FeedbackModuleConfigPage: React.FC = () => {
   ];
 
   return (
-    <Card title="意见模块配置管理">
+    <Card title="意见箱后台">
       <Tabs defaultActiveKey="config">
         <TabPane tab="模块配置" key="config">
           <div style={{ marginBottom: 16 }}>
