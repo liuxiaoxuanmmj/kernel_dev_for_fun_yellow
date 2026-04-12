@@ -42,6 +42,28 @@ const FeedbackModuleConfigPage: React.FC = () => {
   useEffect(() => {
     fetchConfigs();
     fetchStatistics();
+    
+    // 监听页面可见性变化,当用户切换回该页面时自动刷新
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchConfigs();
+        fetchStatistics();
+      }
+    };
+    
+    // 监听意见创建/删除事件,实时更新模块的意见数量
+    const handleFeedbackChange = () => {
+      fetchConfigs();
+      fetchStatistics();
+    };
+    
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('feedbackChanged', handleFeedbackChange);
+    
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('feedbackChanged', handleFeedbackChange);
+    };
   }, []);
 
   const fetchConfigs = async () => {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Modal, Form, Input, Select, Button, message } from 'antd';
 import { feedbackService, FeedbackPriority, FeedbackCategory } from '../../services/feedback.service';
+import { triggerFeedbackChanged } from '../../utils/feedbackEvents';
 
 const { TextArea } = Input;
 const { Option } = Select;
@@ -73,6 +74,10 @@ export const CreateFeedbackModal: React.FC<CreateFeedbackModalProps> = ({
 
       message.success('意见提交成功');
       form.resetFields();
+      
+      // 触发意见变更事件,通知模块配置页面更新意见数量
+      triggerFeedbackChanged();
+      
       onSuccess();
       onCancel();
     } catch (error: any) {
