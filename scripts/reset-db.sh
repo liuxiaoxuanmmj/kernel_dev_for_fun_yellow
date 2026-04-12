@@ -20,8 +20,6 @@ NC='\033[0m' # No Color
 # 默认配置
 DEFAULT_ENV="development"
 BACKUP_RETENTION_DAYS=7
-BACKUP_DIR="./prisma/backups"
-LOG_DIR="./prisma/logs"
 
 # 环境配置
 declare -A ENV_CONFIG
@@ -545,14 +543,26 @@ if [[ ! -v ENV_CONFIG[$ENVIRONMENT] ]]; then
     exit 1
 fi
 
-# 检查是否在项目根目录
-if [ ! -f "package.json" ]; then
-    print_error "请在项目根目录执行此脚本"
+# 获取脚本所在目录和项目根目录
+SCRIPT_DIR=$(dirname $(realpath $0))
+PROJECT_ROOT=$(dirname $SCRIPT_DIR)
+BACKEND_DIR=$PROJECT_ROOT/backend
+
+# 检查项目根目录是否存在
+if [ ! -d "$BACKEND_DIR" ]; then
+    print_error "无法找到项目根目录"
+    echo "脚本目录: $SCRIPT_DIR"
+    echo "期望的项目根目录: $PROJECT_ROOT"
     exit 1
 fi
 
-cd $(dirname $(realpath $0))/../backend
+# 切换到 backend 目录
+cd $BACKEND_DIR
 SCHEMA_PATH=./prisma/schema.prisma
+
+# 使用绝对路径设置备份和日志目录
+BACKUP_DIR=$BACKEND_DIR/prisma/backups
+LOG_DIR=$BACKEND_DIR/prisma/logs
 
 # 创建必要目录
 mkdir -p $BACKUP_DIR
