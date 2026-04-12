@@ -62,7 +62,10 @@ log() {
     local message=$2
     local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
     
-    echo "[$timestamp] [$level] $message" >> $LOG_FILE
+    # 只有在 LOG_FILE 已初始化时才写入日志文件
+    if [ -n "$LOG_FILE" ] && [ -f "$LOG_FILE" ]; then
+        echo "[$timestamp] [$level] $message" >> $LOG_FILE
+    fi
     
     # 同时输出到控制台
     case $level in
@@ -77,7 +80,9 @@ log() {
 # 记录命令执行
 log_command() {
     local command=$1
-    echo "[COMMAND] $command" >> $LOG_FILE
+    if [ -n "$LOG_FILE" ] && [ -f "$LOG_FILE" ]; then
+        echo "[COMMAND] $command" >> $LOG_FILE
+    fi
 }
 
 # 记录备份信息
