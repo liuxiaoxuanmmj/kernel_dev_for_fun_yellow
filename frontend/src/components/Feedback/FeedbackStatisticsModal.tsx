@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Modal, Spin, message } from 'antd';
-import { Column } from '@ant-design/charts';
+import { Column } from '@ant-design/plots';
 import { feedbackService } from '../../services/feedback.service';
 
 interface FeedbackStatisticsModalProps {
@@ -84,7 +84,7 @@ export const FeedbackStatisticsModal: React.FC<FeedbackStatisticsModalProps> = (
       const chartData: StatisticsData[] = [];
       Object.keys(stats).forEach(module => {
         const owner = getPrimaryOwner(module);
-        const moduleWithOwner = `${module}\n(${owner})`;
+        const moduleWithOwner = `${module}(${owner})`;
         Object.keys(stats[module]).forEach(status => {
           chartData.push({
             module,
@@ -117,40 +117,22 @@ export const FeedbackStatisticsModal: React.FC<FeedbackStatisticsModalProps> = (
   };
 
   // 根据状态设置不同颜色
-  const getStatusColor = (status: string): string => {
-    const colorMap: { [key: string]: string } = {
-      '待认领': '#1890ff',      // 蓝色
-      '处理中': '#722ed1',      // 紫色
-      '已解决': '#52c41a',      // 绿色
-      '已拒绝': '#ff4d4f',      // 红色
-      '已关闭': '#8c8c8c',      // 灰色
-      '已归并': '#13c2c2',      // 青色
-    };
-    return colorMap[status] || '#d9d9d9';
+  const statusColorMap: { [key: string]: string } = {
+    '待认领': '#1890ff',      // 蓝色
+    '处理中': '#722ed1',      // 紫色
+    '已解决': '#52c41a',      // 绿色
+    '已拒绝': '#ff4d4f',      // 红色
+    '已关闭': '#8c8c8c',      // 灰色
+    '已归并': '#13c2c2',      // 青色
   };
-
-  // 获取所有状态并按顺序排列
-  const statusOrder = ['待认领', '处理中', '已解决', '已归并', '已拒绝', '已关闭'];
-  const uniqueStatuses = Array.from(new Set(data.map(d => d.status)));
-  const sortedStatuses = statusOrder.filter(s => uniqueStatuses.includes(s));
-  const colors = sortedStatuses.map(status => getStatusColor(status));
 
   const config = {
     data,
-    isStack: true,
     xField: 'moduleWithOwner',
     yField: 'count',
-    seriesField: 'status',
-    color: colors,
-    label: {
-      position: 'middle' as const,
-      layout: [
-        { type: 'interval-adjust-label' },
-      ],
-    },
-    interactions: [
-      { type: 'active-region', enable: false },
-    ],
+    colorField: 'status',
+    stack: true,
+    color: ['#1890ff', '#722ed1', '#52c41a', '#13c2c2', '#ff4d4f', '#8c8c8c'],
     legend: {
       position: 'top' as const,
     },
@@ -159,21 +141,15 @@ export const FeedbackStatisticsModal: React.FC<FeedbackStatisticsModalProps> = (
         autoRotate: false,
         rotate: -45,
         style: {
-          fontSize: 12,
+          fontSize: 11,
+          textAlign: 'right' as const,
+          textBaseline: 'top' as const,
         },
       },
     },
     yAxis: {
       label: {
         formatter: (text: string) => `${text}`,
-      },
-    },
-    meta: {
-      moduleWithOwner: {
-        alias: '模块(责任人)',
-      },
-      count: {
-        alias: '数量',
       },
     },
   };

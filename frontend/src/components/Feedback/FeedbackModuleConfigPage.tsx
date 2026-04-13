@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Card, Table, Button, Space, Modal, Form, Input, Switch, message, Popconfirm, Badge, Tabs, Spin, Select } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, TeamOutlined, BarChartOutlined } from '@ant-design/icons';
-import { Column } from '@ant-design/charts';
+import { Column } from '@ant-design/plots';
 import { feedbackService } from '../../services/feedback.service';
 import { usersService } from '../../services/users.service';
 import ModuleOwnerManageModal from './ModuleOwnerManageModal';
@@ -353,20 +353,11 @@ const FeedbackModuleConfigPage: React.FC = () => {
           ) : statisticsData.length > 0 ? (
             <Column 
               data={statisticsData}
-              isStack={true}
+              stack={true}
               xField="module"
               yField="count"
-              seriesField="status"
+              colorField="status"
               color={['#1890ff', '#52c41a', '#faad14', '#ff4d4f', '#d9d9d9', '#722ed1']}
-              label={{
-                position: 'middle' as const,
-                layout: [
-                  { type: 'interval-adjust-label' },
-                ],
-              }}
-              interactions={[
-                { type: 'active-region', enable: false },
-              ]}
               legend={{
                 position: 'top' as const,
               }}
