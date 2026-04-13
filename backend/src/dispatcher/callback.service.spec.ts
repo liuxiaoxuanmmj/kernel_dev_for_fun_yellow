@@ -219,14 +219,15 @@ describe('CallbackService', () => {
       expect(result.message).toBe('设备状态更新成功');
     });
 
-    it('should handle device callback with error status', () => {
-      const deviceId = 'device_1';
+    it('should handle device callback with error status', async () => {
       const callbackData = {
+        deviceSn: 'device_1',
         status: 'error',
         errorMessage: 'Device connection lost',
       };
 
-      const result = service.handleDeviceCallback(deviceId, callbackData);
+      deviceSyncService.syncDeviceFromCallback.mockResolvedValue(true);
+      const result = await service.handleDeviceCallback(callbackData);
 
       expect(result.success).toBe(true);
     });

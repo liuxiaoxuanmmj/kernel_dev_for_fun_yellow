@@ -654,7 +654,10 @@ async function main() {
     if (user.email === 'testuser@example.com' && localChiefSEGroup) {
       targetGroup = localChiefSEGroup;
     } else if (user.email === 'testuser@example.com' && seUserGroup) {
-      // 备选：如果没有找到属地SE组，则分配到SE组
+      targetGroup = seUserGroup;
+    } else if (user.email === 'developer@example.com' && localChiefSEGroup) {
+      targetGroup = localChiefSEGroup;
+    } else if (user.email === 'developer@example.com' && seUserGroup) {
       targetGroup = seUserGroup;
     } else {
       const groupIndex = i % allGroups.length;
@@ -675,6 +678,10 @@ async function main() {
     console.log(`✓ 已将 testuser 分配到 属地SE为localchiefse 的责任组: ${localChiefSEGroup.name}`);
   } else if (testUserForGroup && seUserGroup) {
     console.log(`✓ 已将 testuser 分配到 SE为seuser 的责任组: ${seUserGroup.name}`);
+  }
+  const developUserForGroup = allUsers.find(u => u.email === 'developer@example.com');
+  if (developUserForGroup && localChiefSEGroup) {
+    console.log(`✓ 已将 developuser 分配到 属地SE为localchiefse 的责任组: ${localChiefSEGroup.name}`);
   }
   console.log(`✓ 已将 ${allUsers.length} 个用户分配到责任组中`);
 
@@ -950,8 +957,7 @@ async function main() {
     // 业务规则：
     // - HIONE_DEV 类型的分支：MR URL 必须填写在主 mrUrl 字段中，不会出现在 otherMrUrls
     // - HIONE_MAIN 类型的分支：不会出现在 otherMrUrls（主干分支单独处理）
-    // - hmcc 分支：不会出现在 otherMrUrls（它有独立的输入框）
-    // - 只有 COMMERCIAL 类型和 INTERNAL 类型（除 hmcc 外）的分支可以出现在 otherMrUrls
+    // - 只有 COMMERCIAL 类型和 INTERNAL 类型的分支可以出现在 otherMrUrls
     // 
     // URL格式规则：
     // - INTERNAL 类型（包括hmcc）：使用 codehub-y 前缀
@@ -966,18 +972,16 @@ async function main() {
     // 排除规则：
     // 1. 排除 HIONE_DEV 类型（必须在主 mrUrl 字段中填写）
     // 2. 排除 HIONE_MAIN 类型（主干分支）
-    // 3. 排除名称为 hmcc 的分支（它有独立的输入框）
-    // 4. 只保留 COMMERCIAL 和 INTERNAL 类型（除 hmcc 外）
+    // 3. 只保留 COMMERCIAL 和 INTERNAL 类型
     //
     const availableBranchesForOtherMr = shuffledBranches.filter(b => 
-      (b.type === BranchType.COMMERCIAL || b.type === BranchType.INTERNAL) && 
-      b.name !== 'hmcc'
+      b.type === BranchType.COMMERCIAL || b.type === BranchType.INTERNAL
     );
 
     // 辅助函数：根据分支类型生成对应的MR URL
     const generateMrUrlByBranchType = (branch: ReviewBranch): string => {
-      // INTERNAL 类型或名称为 hmcc 的分支使用 codehub-y 前缀
-      if (branch.type === BranchType.INTERNAL || branch.name === 'hmcc') {
+      // INTERNAL 类型的分支（包括hmcc）使用 codehub-y 前缀
+      if (branch.type === BranchType.INTERNAL) {
         return `https://codehub-y.huawei.com/HongMengOS/${branch.name}/-/merge_requests/${Math.floor(Math.random() * 9000) + 1000}`;
       }
       // COMMERCIAL 等其他类型使用 kirin-ci 格式
@@ -989,6 +993,19 @@ async function main() {
       const branchId = branch.id.toString();
       otherMrUrls[branchId] = generateMrUrlByBranchType(branch);
       usedBranchIds.push(branchId);
+    }
+    
+    // ===================================================================
+    // 【关键修改】确保所有MRRecord都有 hmcc 分支的MR URL
+    // 如果 otherMrUrls 中还没有 hmcc 分支，则随机决定是否添加（70%概率）
+    // ===================================================================
+    const hmccBranch = branches.find(b => b.name === 'hmcc');
+    if (hmccBranch) {
+      const hmccBranchId = hmccBranch.id.toString();
+      // 如果还没有添加 hmcc 分支的URL，则以70%概率添加
+      if (!otherMrUrls[hmccBranchId] && Math.random() < 0.7) {
+        otherMrUrls[hmccBranchId] = `https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/${Math.floor(Math.random() * 9000) + 1000}`;
+      }
     }
 
     // 生成规划商评日期和规划主干评审日期
@@ -1434,6 +1451,120 @@ async function main() {
   }
 
   console.log(`✓ 评审结果数据生成完成，总计 ${reviewRecords.length} 条 ReviewRecord`);
+
+  // ===================================================================
+  // 8.1 为 developuser 创建20条主干待评审的 MRRecord 和 ReviewRecord
+  // ===================================================================
+  // 【业务规则说明】
+  // 1. 这20条MRRecord由 developer@example.com (developuser) 创建
+  // 2. 必须包含 hione_dev 和 hione_main 分支在 branchIds 中
+  // 3. otherMrUrls 中必须包含：
+  //    - 至少1个商分分支（COMMERCIAL类型）的MR URL
+  //    - hmcc内部分支的MR URL
+  // 4. hmcc分支使用 codehub-y.huawei.com 格式的URL
+  // 5. 商分分支使用 kirin-ci.hisi.huawei.com 格式的URL
+  // ===================================================================
+  console.log('📝 为 developuser 生成20条主干待评审的MR和评审记录...');
+  const developerEmail = 'developer@example.com';
+  const localChiefSEEmail = 'localchiefse@example.com';
+  const hioneDevBranchForDev = branches.find(b => b.name === 'hione_dev');
+  const hioneMainBranchForDev = branches.find(b => b.type === BranchType.HIONE_MAIN);
+  
+  // 【新增】获取 hmcc 内部分支（用于 hmcc MR URL）
+  const hmccBranchForDev = branches.find(b => b.name === 'hmcc');
+  // 【新增】获取所有商用分支（用于其他分支MR中的商分分支）
+  const commercialBranchesForDev = branches.filter(b => b.type === BranchType.COMMERCIAL);
+
+  if (!hioneDevBranchForDev || !hioneMainBranchForDev) {
+    console.error('  ⚠ 未找到 hione_dev 或 hione_main 分支，跳过 developuser MR 生成');
+  } else {
+    // branchIds 仍只包含 hione_dev 和 hione_main（业务要求）
+    const devBranchIds = [hioneDevBranchForDev.id, hioneMainBranchForDev.id];
+
+    for (let i = 0; i < 20; i++) {
+      const project = projects[i % projects.length];
+      const arNumbers = [`AR_DEV_${String(i + 1).padStart(6, '0')}`];
+      const dtsNumbers = [`DTS_DEV_${String(i + 1).padStart(6, '0')}`];
+      const impactFactorOptions = ['POWER', 'PERFORMANCE', 'SECURITY', 'COMPATIBILITY', 'CONSISTENCY'];
+      const selectedImpactFactors = generateRandomArray(impactFactorOptions, 1, 3) as any[];
+      const mrTypeOptions = ['PERFORMANCE_OPTIMIZATION', 'POWER_OPTIMIZATION', 'FEATURE_COMPLETION', 'BUGFIX', 'OTHER'];
+      const selectedMrTypes = generateRandomArray(mrTypeOptions, 1, 2) as any[];
+
+      const createdAt = generateRandomDate(startDate, endDate);
+      const plannedCommercialReviewDate = generateRandomDate(new Date(2024, 0, 1), new Date(2024, 11, 31));
+      const plannedMainReviewDate = new Date(plannedCommercialReviewDate);
+      plannedMainReviewDate.setDate(plannedMainReviewDate.getDate() + 7);
+
+      // ===================================================================
+      // 【关键修改】构建 otherMrUrls，必须包含商分分支和 hmcc 分支
+      // ===================================================================
+      const otherMrUrls: Record<string, string> = {};
+      
+      // 【新增】添加1-2个随机商分分支的MR URL到 otherMrUrls
+      // 商分分支URL格式: https://kirin-ci.hisi.huawei.com/#/report/report?change_id={64位十六进制}
+      if (commercialBranchesForDev.length > 0) {
+        const commercialCount = Math.min(Math.floor(Math.random() * 2) + 1, commercialBranchesForDev.length);
+        const shuffledCommercialBranches = [...commercialBranchesForDev].sort(() => 0.5 - Math.random());
+        for (let j = 0; j < commercialCount; j++) {
+          const commercialBranch = shuffledCommercialBranches[j];
+          otherMrUrls[commercialBranch.id.toString()] = `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`;
+        }
+      }
+      
+      // 【新增】添加 hmcc 分支的MR URL到 otherMrUrls（如果存在hmcc分支）
+      // hmcc分支URL格式: https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/{随机编号}
+      if (hmccBranchForDev) {
+        otherMrUrls[hmccBranchForDev.id.toString()] = `https://codehub-y.huawei.com/HongMengOS/hmcc/-/merge_requests/${Math.floor(Math.random() * 9000) + 1000}`;
+      }
+
+      const devMrRecord = await prisma.mRRecord.create({
+        data: {
+          arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
+          projectId: project.id,
+          description: `developuser主干待评审MR记录${i + 1}，由开发人员提交的代码变更`,
+          mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`,
+          // 【关键】otherMrUrls 现在包含商分分支和 hmcc 分支的MR链接
+          otherMrUrls: Object.keys(otherMrUrls).length > 0 ? otherMrUrls : undefined,
+          branchIds: devBranchIds,
+          selfTestResult: '自测通过',
+          problemTagIds: generateRandomArray(problemTags.map(t => t.id), 0, 3),
+          createdBy: developerEmail,
+          impactFactors: selectedImpactFactors,
+          mrTypes: selectedMrTypes,
+          performanceImpact: selectedImpactFactors.includes('PERFORMANCE') ? '无明显性能影响' : undefined,
+          powerImpact: selectedImpactFactors.includes('POWER') ? '无明显功耗影响' : undefined,
+          securityImpact: selectedImpactFactors.includes('SECURITY') ? '无明显安全影响' : undefined,
+          compatibilityImpact: selectedImpactFactors.includes('COMPATIBILITY') ? '无明显兼容性影响' : undefined,
+          consistencyImpact: selectedImpactFactors.includes('CONSISTENCY') ? '无明显一致性影响' : undefined,
+          plannedCommercialReviewDate: plannedCommercialReviewDate,
+          plannedMainReviewDate: plannedMainReviewDate,
+          reviewStatus: ReviewStatus.PENDING,
+        },
+      });
+      mrRecords.push(devMrRecord);
+
+      const devReviewRecord = await prisma.reviewRecord.create({
+        data: {
+          mrRecordId: devMrRecord.id,
+          branchId: hioneMainBranchForDev.id,
+          branchType: hioneMainBranchForDev.type,
+          status: ReviewStatus.PENDING,
+          reviewTime: undefined,
+          content: `主干评审意见：待评审（developuser提交的MR，审核人为localchiefse）`,
+          reviewers: {
+            create: [{ reviewerId: localChiefSEEmail }],
+          },
+        },
+      });
+      reviewRecords.push(devReviewRecord);
+    }
+
+    console.log(`✓ 已为 developuser 生成 20 条主干待评审的 MRRecord 和 ReviewRecord`);
+    console.log(`  - 创建人: developer@example.com (developuser)`);
+    console.log(`  - 评审状态: PENDING (主干待评审)`);
+    console.log(`  - 审核人: localchiefse@example.com`);
+    console.log(`  - 所属组: 与 testuser 同组（属地SE为localchiefse的责任组）`);
+  }
 
   // 9. 创建审批记录数据（多级审批流程）
   // 【关键】只为商分评审通过的 ReviewRecord 生成 ApprovalRecord
@@ -2339,6 +2470,284 @@ async function main() {
   }
   console.log(`✓ 已生成 ${versionTasks.length} 条版本任务数据`);
 
+  // 17. 生成准出版本数据
+  console.log('📝 生成准出版本数据...');
+  const exportVersionCount = 150;
+  const exportVersions: any[] = [];
+
+  // 准出状态分布：全部准出 60%, 部分准出 25%, 全部拒绝 15%
+  const getRandomExportStatus = () => {
+    const rand = Math.random();
+    if (rand < 0.6) return 'ALL_ALLOWED';
+    if (rand < 0.85) return 'PARTIAL_ALLOWED';
+    return 'ALL_REJECTED';
+  };
+
+  // 分支类型分布
+  const branchTypes = ['HIONE_DEV', 'HIONE_MAIN', 'COMMERCIAL', 'INTERNAL'];
+
+  // 获取可用于主干准出的 MR（MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY）
+  const mainExportMRs = await prisma.mRRecord.findMany({
+    where: {
+      reviewStatus: {
+        in: ['MOUSE_REVIEW_APPROVED', 'REVIEW_WITH_MOUSE_ONLY'],
+      },
+    },
+    take: 200,
+  });
+
+  // 获取可用于商分准出的 MR（COMMERCIAL_REVIEW_APPROVED）
+  const commercialExportMRs = await prisma.mRRecord.findMany({
+    where: {
+      reviewStatus: 'COMMERCIAL_REVIEW_APPROVED',
+    },
+    take: 100,
+  });
+
+  console.log(`  - 找到 ${mainExportMRs.length} 个可用于主干准出的 MR`);
+  console.log(`  - 找到 ${commercialExportMRs.length} 个可用于商分准出的 MR`);
+
+  // 获取评审人列表
+  const reviewers = await prisma.user.findMany({
+    where: {
+      role: {
+        in: ['SE', 'LOCAL_CHIEF_SE', 'CHIEF_ARCHITECT'],
+      },
+    },
+    take: 20,
+  });
+
+  // 生成准出版本数据
+  for (let i = 0; i < exportVersionCount; i++) {
+    const branchType = branchTypes[Math.floor(Math.random() * branchTypes.length)];
+    const isCommercial = branchType === 'COMMERCIAL';
+    const exportStatus = getRandomExportStatus();
+
+    // 选择对应的 MR 列表
+    const availableMRs = isCommercial ? commercialExportMRs : mainExportMRs;
+    if (availableMRs.length === 0) continue;
+
+    // 随机选择 3-10 个 MR
+    const mrCount = Math.floor(Math.random() * 8) + 3;
+    const selectedMRs: typeof availableMRs = [];
+    for (let j = 0; j < mrCount && j < availableMRs.length; j++) {
+      const mr = availableMRs[Math.floor(Math.random() * availableMRs.length)];
+      if (!selectedMRs.find((m) => m.id === mr.id)) {
+        selectedMRs.push(mr);
+      }
+    }
+
+    if (selectedMRs.length === 0) continue;
+
+    // 确定准出和拒绝的 MR
+    let allowedMRs: typeof selectedMRs = [];
+    let rejectedMRs: typeof selectedMRs = [];
+
+    if (exportStatus === 'ALL_ALLOWED') {
+      allowedMRs = selectedMRs;
+    } else if (exportStatus === 'ALL_REJECTED') {
+      rejectedMRs = selectedMRs;
+    } else {
+      // 部分准出：随机分配
+      const splitIndex = Math.floor(Math.random() * (selectedMRs.length - 1)) + 1;
+      allowedMRs = selectedMRs.slice(0, splitIndex);
+      rejectedMRs = selectedMRs.slice(splitIndex);
+    }
+
+    // 生成创建时间（最近30天）
+    const createdAt = generateRandomDate(
+      new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
+      new Date(),
+    );
+
+    // 随机选择评审人
+    const reviewer = reviewers[Math.floor(Math.random() * reviewers.length)];
+
+    // 生成评审意见
+    const reviewComments =
+      exportStatus === 'ALL_ALLOWED'
+        ? '评审通过，代码质量良好，可以准出'
+        : exportStatus === 'PARTIAL_ALLOWED'
+        ? '部分功能通过评审，建议优化后再次提交'
+        : '评审未通过，存在重大问题需要修复';
+
+    // 创建准出版本
+    const exportVersion = await prisma.exportVersion.create({
+      data: {
+        branchType: branchType as any,
+        exportStatus: exportStatus as any,
+        versionLink: `https://version.example.com/export/${createdAt.getTime()}_${i}`,
+        remark: `https://docs.google.com/spreadsheets/d/${generateRandomString(44)}/edit`,
+        reviewedBy: reviewer?.email,
+        reviewComments: reviewer ? reviewComments : null,
+        reviewedAt: reviewer ? new Date(createdAt.getTime() + Math.random() * 86400000) : null,
+        createdAt,
+      },
+    });
+
+    // 创建 ExportVersionMRRecord 关联
+    const mrRelations = [
+      ...allowedMRs.map((mr) => ({
+        exportVersionId: exportVersion.id,
+        mrRecordId: mr.id,
+        allowExport: true,
+      })),
+      ...rejectedMRs.map((mr) => ({
+        exportVersionId: exportVersion.id,
+        mrRecordId: mr.id,
+        allowExport: false,
+      })),
+    ];
+
+    await prisma.exportVersionMRRecord.createMany({
+      data: mrRelations,
+    });
+
+    // 更新 MR 状态（模拟真实业务逻辑）
+    if (!isCommercial) {
+      // 主干准出：更新 MR 状态
+      for (const mr of allowedMRs) {
+        const newStatus =
+          exportStatus === 'ALL_ALLOWED'
+            ? 'MOUSE_RELEASE_APPROVED'
+            : exportStatus === 'PARTIAL_ALLOWED'
+            ? 'MOUSE_RELEASE_PARTIAL_APPROVED'
+            : 'MOUSE_RELEASE_REJECTED';
+
+        await prisma.mRRecord.update({
+          where: { id: mr.id },
+          data: { reviewStatus: newStatus as any },
+        });
+
+        // REVIEW_WITH_MOUSE_ONLY 不创建商分评审记录
+        if (mr.reviewStatus !== 'REVIEW_WITH_MOUSE_ONLY' && exportStatus !== 'ALL_REJECTED') {
+          // 创建商分评审记录（简化处理，直接使用 plannedCommercialReviewDate）
+          const schedule = await prisma.reviewSchedule.findFirst({
+            where: {
+              scheduleDate: mr.plannedCommercialReviewDate,
+            },
+            include: { participants: true },
+          });
+
+          if (schedule && mr.branchIds && mr.branchIds.length > 0) {
+            for (const branchId of mr.branchIds.slice(0, 1)) {
+              const reviewRecord = await prisma.reviewRecord.create({
+                data: {
+                  mrRecordId: mr.id,
+                  branchId: branchId,
+                  branchType: 'COMMERCIAL',
+                  status: 'COMMERCIAL_PENDING',
+                  reviewTime: mr.plannedCommercialReviewDate,
+                },
+              });
+
+              // 创建评审人关联
+              for (const participant of schedule.participants.slice(0, 3)) {
+                await prisma.reviewRecordReviewer.create({
+                  data: {
+                    reviewRecordId: reviewRecord.id,
+                    reviewerId: participant.userEmail,
+                  },
+                });
+              }
+            }
+          }
+        }
+      }
+
+      for (const mr of rejectedMRs) {
+        await prisma.mRRecord.update({
+          where: { id: mr.id },
+          data: { reviewStatus: 'MOUSE_RELEASE_REJECTED' as any },
+        });
+      }
+    } else {
+      // 商分准出：更新 MR 状态并创建 ApprovalRecord
+      for (const mr of allowedMRs) {
+        const newStatus =
+          exportStatus === 'ALL_ALLOWED'
+            ? 'COMMERCIAL_MOUSE_RELEASE_APPROVED'
+            : exportStatus === 'PARTIAL_ALLOWED'
+            ? 'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED'
+            : 'COMMERCIAL_MOUSE_RELEASE_REJECTED';
+
+        await prisma.mRRecord.update({
+          where: { id: mr.id },
+          data: { reviewStatus: newStatus as any },
+        });
+
+        // 创建 ApprovalRecord
+        if (exportStatus !== 'ALL_REJECTED') {
+          const commercialReview = await prisma.reviewRecord.findFirst({
+            where: {
+              mrRecordId: mr.id,
+              branchType: 'COMMERCIAL',
+            },
+            include: {
+              ReviewBranch: {
+                include: {
+                  pmOwners: true,
+                },
+              },
+            },
+          });
+
+          if (commercialReview) {
+            const approvers =
+              commercialReview.ReviewBranch?.pmOwners.map((o) => o.pmOwnerId) || [];
+
+            if (approvers.length > 0) {
+              await prisma.approvalRecord.create({
+                data: {
+                  mrRecordId: mr.id,
+                  reviewRecordId: commercialReview.id,
+                  status: 'PENDING',
+                  branchOwnerIds: approvers,
+                },
+              });
+            }
+          }
+        }
+      }
+
+      for (const mr of rejectedMRs) {
+        await prisma.mRRecord.update({
+          where: { id: mr.id },
+          data: { reviewStatus: 'COMMERCIAL_MOUSE_RELEASE_REJECTED' as any },
+        });
+      }
+    }
+
+    exportVersions.push(exportVersion);
+
+    if ((i + 1) % 30 === 0) {
+      console.log(`  - 已生成 ${i + 1}/${exportVersionCount} 条准出版本数据`);
+    }
+  }
+
+  console.log(`✓ 已生成 ${exportVersions.length} 条准出版本数据`);
+
+  // 按准出状态统计
+  const exportStatusStats = await prisma.exportVersion.groupBy({
+    by: ['exportStatus'],
+    _count: true,
+  });
+  console.log('\n按准出状态统计:');
+  exportStatusStats.forEach((stat) => {
+    const percentage = ((stat._count / exportVersions.length) * 100).toFixed(1);
+    console.log(`  - ${stat.exportStatus}: ${stat._count} 条 (${percentage}%)`);
+  });
+
+  // 按分支类型统计
+  const branchStats = await prisma.exportVersion.groupBy({
+    by: ['branchType'],
+    _count: true,
+  });
+  console.log('\n按分支类型统计:');
+  branchStats.forEach((stat) => {
+    console.log(`  - ${stat.branchType}: ${stat._count} 条`);
+  });
+
   // 最终统计信息
   console.log('');
   console.log('📊 最终数据统计:');
@@ -2348,7 +2757,7 @@ async function main() {
   console.log('');
   console.log('总计数据:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length +
               problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length +
-              buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length + totalDevices + personalTasks.length + versionTasks.length, '条');
+              buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length + totalDevices + personalTasks.length + versionTasks.length + exportVersions.length, '条');
   console.log('');
   console.log('📝 注意: AIAgentTask 表数据不再由 seed 生成，运行 reset-db.sh 时会保留原有数据');
 }

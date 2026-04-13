@@ -126,6 +126,7 @@ model BuildTask {
   User       User        @relation(fields: [createdBy], references: [email], onDelete: Cascade) // 关联创建人
 
   mrRecords  BuildTaskMRRecord[] // 关联的MR记录列表（多对多）
+  exportVersions ExportVersion[] // 关联的准出版本列表
 
   // 索引定义
   @@index([buildType])  // 按构建类型索引，用于快速查询特定类型的构建任务
@@ -202,6 +203,7 @@ model MRRecord {
   TestResult     TestResult[]    // 关联的测试结果列表
   ApprovalRecord ApprovalRecord[] // 关联的审批记录列表
   mrTypes       MrType[] // MR类型枚举数组
+  exportVersionMRs ExportVersionMRRecord[] // 关联的准出版本MR列表
 
   // 索引定义
   @@index([createdBy])     // 按MR提交人/创建人ID索引，用于快速查询特定用户创建的MR
@@ -383,6 +385,7 @@ model User {
   groupsAsMember    Group[]         @relation("GroupMembers") // 作为组员的责任组
   reviewScheduleParticipants ReviewScheduleParticipant[] // 关联的评审排班参与记录列表
   reviewRecordReviewers ReviewRecordReviewer[] // 作为评审人参与的评审记录
+  reviewedExportVersions ExportVersion[] @relation("ExportVersionReviewer") // 评审的准出版本列表
 
   CompatCoverages   CompatCoverage[] // 关联的覆盖率记录列表
   AIAgentTasks      AIAgentTask[] // 关联的AI智能体任务列表
@@ -574,6 +577,13 @@ enum ImpactFactor {
   CONSISTENCY   // 一致性
 }
 
+// 准出结果枚举
+enum ExportStatus {
+  ALL_ALLOWED      // 全部允许
+  PARTIAL_ALLOWED  // 部分允许
+  ALL_REJECTED     // 全部拒绝
+}
+
 // 问题类型枚举
 enum ProblemType {
   TWO_C_BETA    // 2Cbeta
@@ -589,10 +599,10 @@ enum ReviewStatus {
   MOUSE_REVIEW_REJECTED                 // 小白鼠评审拒绝
   REVIEW_WITH_MOUSE_ONLY                // 评审仅带小白鼠
 
-  MOUSE_WAIT_RELEASE                    // 小白鼠准出
-  MOUSE_RELEASE_REJECTED                // 小白鼠准出拒绝
-  MOUSE_RELEASE_APPROVED                // 小白鼠准出通过
-  MOUSE_RELEASE_PARTIAL_APPROVED        // 小白鼠准出部分通过
+  MOUSE_WAIT_RELEASE                    // 主干小白鼠准出
+  MOUSE_RELEASE_REJECTED                // 主干小白鼠准出拒绝
+  MOUSE_RELEASE_APPROVED                // 主干小白鼠准出通过
+  MOUSE_RELEASE_PARTIAL_APPROVED        // 主干小白鼠准出部分通过
 
   COMMERCIAL_PENDING                    // 商分待评审
   COMMERCIAL_REVIEW_APPROVED            // 商分评审通过
@@ -750,6 +760,7 @@ model TaskStatus {
 
   basetestResult    BaseTestResult[]
   performanceTestResult PerformanceTestResult[]
+  exportVersionTasks ExportVersionTaskStatus[] // 关联的准出版本任务列表（预留）
 
   User            User              @relation(fields: [createdBy], references: [email], onDelete: Cascade) // 关联创建人
 
@@ -1107,4 +1118,78 @@ model FeedbackOperationLog {
   @@index([operationType])
   @@index([createdAt])
   @@map("feedback_operation_log")
+}
+// ============================================================================
+// 版本准出相关模型
+// ============================================================================
+
+// 准出版本表 - 记录主干/商分准出评审结果
+model ExportVersion {
+  id              BigInt       @id @default(autoincrement()) // 准出版本ID，自增主键
+  buildTaskId     BigInt?      // 关联的构建任务ID，可选
+  branchType      BranchType   // 分支类型（同时决定准出类型）
+  exportStatus    ExportStatus // 准出结果：全部允许/部分允许/全部拒绝
+  versionLink     String       // 版本链接，必填
+  remark          String?      @db.Text // 备注，当前临时方案存放测试表格链接
+  reviewedBy      String?      // 评审人邮箱
+  reviewComments  String?      // 评审意见
+  reviewedAt      DateTime?    // 评审时间
+  createdAt       DateTime     @default(now()) // 创建时间
+
+  // 关联关系
+  buildTask       BuildTask?   @relation(fields: [buildTaskId], references: [id], onDelete: SetNull) // 关联构建任务
+  reviewer        User?        @relation("ExportVersionReviewer", fields: [reviewedBy], references: [email], onDelete: SetNull) // 关联评审人
+  taskRecords     ExportVersionTaskStatus[] // 关联的任务状态记录列表（预留）
+  mrRecords       ExportVersionMRRecord[]   // 关联的MR记录列表
+
+  // 索引定义
+  @@index([buildTaskId])  // 按构建任务ID索引
+  @@index([branchType])   // 按分支类型索引
+  @@index([exportStatus]) // 按准出结果索引
+  @@index([reviewedBy])   // 按评审人索引
+  @@index([createdAt])    // 按创建时间索引
+  @@map("export_version")
+}
+
+// 准出版本-MR记录关联表 - 记录准出版本与MR记录的多对多关系
+model ExportVersionMRRecord {
+  id              BigInt   @id @default(autoincrement()) // 关联记录ID，自增主键
+  exportVersionId BigInt   // 准出版本ID
+  mrRecordId      BigInt   // MR记录ID
+  allowExport     Boolean  // 是否允许出口
+
+  // 关联关系
+  exportVersion   ExportVersion @relation(fields: [exportVersionId], references: [id], onDelete: Cascade) // 关联准出版本
+  mrRecord        MRRecord      @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录
+
+  // 约束：同一准出版本中，同一MR只能关联一次
+  @@unique([exportVersionId, mrRecordId])
+
+  // 索引定义
+  @@index([exportVersionId]) // 按准出版本ID索引
+  @@index([mrRecordId])      // 按MR记录ID索引
+  @@map("export_version_mr_record")
+}
+
+// 准出版本-任务状态关联表 - 记录准出版本与测试任务的多对多关系（预留）
+model ExportVersionTaskStatus {
+  id              BigInt     @id @default(autoincrement()) // 关联记录ID，自增主键
+  exportVersionId BigInt     // 准出版本ID
+  taskId          BigInt     // 任务状态ID
+  module          ModuleType // 模块类型
+  pass            Boolean    // 是否通过
+  dts             String?    // DTS单号，允许为空
+
+  // 关联关系
+  exportVersion   ExportVersion @relation(fields: [exportVersionId], references: [id], onDelete: Cascade) // 关联准出版本
+  task            TaskStatus    @relation(fields: [taskId], references: [id], onDelete: Cascade) // 关联任务状态
+
+  // 约束：同一准出版本中，同一任务只能关联一次
+  @@unique([exportVersionId, taskId])
+
+  // 索引定义
+  @@index([exportVersionId]) // 按准出版本ID索引
+  @@index([taskId])          // 按任务状态ID索引
+  @@index([module])          // 按模块类型索引
+  @@map("export_version_task_status")
 }

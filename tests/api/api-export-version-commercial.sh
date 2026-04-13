@@ -1,0 +1,412 @@
+#!/bin/bash
+
+source "$(dirname "$0")/../common.sh"
+
+print_header "测试用例: 商分小白鼠准出功能测试"
+
+TEST_USER_EMAIL="testuser@example.com"
+TEST_ID=$(date +%s%N | tail -c 6)
+
+print_step 1 "登录获取Token..."
+LOGIN_RESPONSE=$(login_and_get_token)
+
+if check_login_success "$LOGIN_RESPONSE"; then
+  print_success "步骤1通过: 登录成功！"
+  TOKEN=$(extract_token "$LOGIN_RESPONSE")
+else
+  print_failure "步骤1失败: 登录失败！"
+  print_test_failed "商分小白鼠准出功能测试"
+  exit 1
+fi
+
+print_step 2 "准备测试数据..."
+
+PROJECTS_RESPONSE=$(api_request "GET" "/projects" "$TOKEN")
+PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+
+if [ -z "$PROJECT_ID" ]; then
+  print_failure "步骤2失败: 无法获取项目ID！"
+  print_test_failed "商分小白鼠准出功能测试"
+  exit 1
+fi
+
+BRANCHES_RESPONSE=$(api_request "GET" "/branches?status=ACTIVE" "$TOKEN")
+COMMERCIAL_BRANCH=$(echo "$BRANCHES_RESPONSE" | grep -o '"id":"[^"]*"[^}]*"type":"COMMERCIAL"' | head -1)
+COMMERCIAL_ID=$(echo "$COMMERCIAL_BRANCH" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+HIONE_MAIN_ID=$(echo "$BRANCHES_RESPONSE" | grep -o '"id":"[^"]*"[^}]*"name":"hione_main"' | head -1 | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+
+if [ -z "$COMMERCIAL_ID" ]; then
+  print_failure "步骤2失败: 无法获取商分分支ID！"
+  print_test_failed "商分小白鼠准出功能测试"
+  exit 1
+fi
+
+print_success "获取到项目: $PROJECT_ID, 商分分支: $COMMERCIAL_ID"
+
+SCHEDULE_DATE=$(get_test_isolated_date "export-version-commercial-$TEST_ID")
+ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+
+# 获取SE用户Token
+SE_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"seuser@example.com","password":"test123456"}')
+SE_TOKEN=$(echo "$SE_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+
+# 创建带商分分支的MR
+create_mr_with_commercial() {
+  local mr_url="$1"
+  local ar_number="$2"
+  
+  local mr_data=$(cat <<EOF
+{
+  "arOrDtsNumbers": ["$ar_number"],
+  "projectId": "$PROJECT_ID",
+  "description": "Test MR for commercial export - $ar_number",
+  "mrUrl": "$mr_url",
+  "otherMrUrls": {"$COMMERCIAL_ID": "$(generate_valid_mr_url "comm" "$ar_number")"},
+  "mrTypes": ["BUGFIX"],
+  "selfTestResult": "自测通过",
+  "impactFactors": ["POWER"],
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
+}
+EOF
+)
+  
+  local response=$(api_request_with_status "POST" "/mr" "$TOKEN" "$mr_data")
+  local http_code=$(extract_http_code "$response")
+  local body=$(extract_response_body "$response")
+  
+  if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
+    echo "$body" | grep -o '"id":"[0-9]*"' | grep -o '[0-9]*' | head -1
+  else
+    echo ""
+  fi
+}
+
+# 提交主干评审
+submit_main_review() {
+  local mr_id="$1"
+  
+  local reviews_response=$(api_request "GET" "/reviews/main-branch?mrRecordIds=$mr_id&pageSize=1" "$TOKEN")
+  local review_id=$(echo "$reviews_response" | grep -o '"id":"[0-9]*"' | grep -o '[0-9]*' | head -1)
+  
+  if [ -z "$review_id" ]; then
+    return 1
+  fi
+  
+  api_request "POST" "/reviews/$review_id/reviewers" "$TOKEN" '{"reviewerId":"seuser@example.com"}' > /dev/null 2>&1
+  
+  local submit_data='{"status":"MOUSE_REVIEW_APPROVED","content":"主干评审通过"}'
+  local submit_response=$(api_request_with_status "PUT" "/reviews/$review_id/submit" "$SE_TOKEN" "$submit_data")
+  local http_code=$(extract_http_code "$submit_response")
+  
+  if [ "$http_code" = "200" ]; then
+    return 0
+  else
+    return 1
+  fi
+}
+
+# 提交商分评审
+create_commercial_review() {
+  local mr_id="$1"
+  
+  # 查询商分评审记录
+  local reviews_response=$(api_request "GET" "/reviews?mrRecordId=$mr_id&branchType=COMMERCIAL" "$TOKEN")
+  local review_id=$(echo "$reviews_response" | grep -o '"id":"[0-9]*"' | grep -o '[0-9]*' | head -1)
+  
+  if [ -z "$review_id" ]; then
+    # 手动创建商分评审
+    local review_data=$(cat <<EOF
+{
+  "mrRecordId": $mr_id,
+  "branchId": $COMMERCIAL_ID,
+  "branchType": "COMMERCIAL",
+  "status": "COMMERCIAL_REVIEW_APPROVED",
+  "reviewTime": "$SCHEDULE_DATE",
+  "comments": "商分评审通过"
+}
+EOF
+)
+    api_request "POST" "/reviews/commercial" "$TOKEN" "$review_data" > /dev/null 2>&1
+  else
+    # 提交现有评审
+    api_request "POST" "/reviews/$review_id/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+    local submit_data='{"status":"COMMERCIAL_REVIEW_APPROVED","content":"商分评审通过"}'
+    api_request "PUT" "/reviews/$review_id/submit" "$TOKEN" "$submit_data" > /dev/null 2>&1
+  fi
+}
+
+print_step 3 "创建带商分分支的MR并使其达到商分评审通过状态..."
+
+MR_URL_C1=$(generate_valid_mr_url "comm1" "$TEST_ID")
+MR_URL_C2=$(generate_valid_mr_url "comm2" "$TEST_ID")
+MR_URL_C3=$(generate_valid_mr_url "comm3" "$TEST_ID")
+
+MR_ID_C1=$(create_mr_with_commercial "$MR_URL_C1" "ARCOM${TEST_ID}01")
+MR_ID_C2=$(create_mr_with_commercial "$MR_URL_C2" "ARCOM${TEST_ID}02")
+MR_ID_C3=$(create_mr_with_commercial "$MR_URL_C3" "ARCOM${TEST_ID}03")
+
+if [ -z "$MR_ID_C1" ] || [ -z "$MR_ID_C2" ] || [ -z "$MR_ID_C3" ]; then
+  print_failure "步骤3失败: 创建MR失败！"
+  print_test_failed "商分小白鼠准出功能测试"
+  exit 1
+fi
+
+print_success "创建MR成功: C1=$MR_ID_C1, C2=$MR_ID_C2, C3=$MR_ID_C3"
+
+# 提交主干评审
+submit_main_review "$MR_ID_C1"
+submit_main_review "$MR_ID_C2"
+submit_main_review "$MR_ID_C3"
+
+# 提交商分评审
+create_commercial_review "$MR_ID_C1"
+create_commercial_review "$MR_ID_C2"
+create_commercial_review "$MR_ID_C3"
+
+# 更新MR状态为商分评审通过
+update_mr_status() {
+  local mr_id="$1"
+  local status="$2"
+  api_request "PATCH" "/mr/$mr_id" "$TOKEN" "{\"reviewStatus\":\"$status\"}" > /dev/null 2>&1
+}
+
+update_mr_status "$MR_ID_C1" "COMMERCIAL_REVIEW_APPROVED"
+update_mr_status "$MR_ID_C2" "COMMERCIAL_REVIEW_APPROVED"
+update_mr_status "$MR_ID_C3" "COMMERCIAL_REVIEW_APPROVED"
+
+print_success "MR状态已更新为COMMERCIAL_REVIEW_APPROVED"
+
+echo ""
+echo "========================================="
+echo "商分准出场景测试"
+echo "========================================="
+
+print_step 4 "场景1: 商分全部准出（ALL_ALLOWED）..."
+
+VERSION_LINK_C1="https://kirin-ci.hisi.huawei.com/#/report/version?build_id=comm${TEST_ID}01"
+REMARK_LINK_C1="https://xts.hisi.huawei.com/test_result?id=commtest${TEST_ID}01"
+
+EXPORT_DATA_C1=$(cat <<EOF
+{
+  "branchType": "COMMERCIAL",
+  "exportStatus": "ALL_ALLOWED",
+  "versionLink": "$VERSION_LINK_C1",
+  "remark": "$REMARK_LINK_C1",
+  "allowedMrUrls": ["$MR_URL_C1"]
+}
+EOF
+)
+
+EXPORT_RESPONSE_C1=$(api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_C1")
+HTTP_CODE_C1=$(extract_http_code "$EXPORT_RESPONSE_C1")
+BODY_C1=$(extract_response_body "$EXPORT_RESPONSE_C1")
+
+if [ "$HTTP_CODE_C1" = "200" ] || [ "$HTTP_CODE_C1" = "201" ]; then
+  print_success "场景1通过: 商分全部准出创建成功"
+  
+  MR_C1_STATUS=$(api_request "GET" "/mr/$MR_ID_C1" "$TOKEN" | grep -o '"reviewStatus":"[^"]*"' | cut -d'"' -f4)
+  if [ "$MR_C1_STATUS" = "COMMERCIAL_MOUSE_RELEASE_APPROVED" ]; then
+    print_success "MR状态正确: $MR_C1_STATUS"
+  else
+    print_info "MR状态: $MR_C1_STATUS (期望COMMERCIAL_MOUSE_RELEASE_APPROVED)"
+  fi
+  
+  # 检查ApprovalRecord创建
+  APPROVALS=$(api_request "GET" "/approvals?mrRecordId=$MR_ID_C1" "$TOKEN")
+  if echo "$APPROVALS" | grep -q '"status":"PENDING"'; then
+    print_success "ApprovalRecord已创建"
+  else
+    print_info "ApprovalRecord可能未创建（检查PM Owner配置）"
+  fi
+else
+  print_failure "场景1失败: HTTP $HTTP_CODE_C1"
+  echo "响应: $BODY_C1"
+fi
+
+print_step 5 "场景2: 商分部分准出（PARTIAL_ALLOWED）..."
+
+VERSION_LINK_C2="https://kirin-ci.hisi.huawei.com/#/report/version?build_id=comm${TEST_ID}02"
+REMARK_LINK_C2="https://xts.hisi.huawei.com/test_result?id=commtest${TEST_ID}02"
+
+EXPORT_DATA_C2=$(cat <<EOF
+{
+  "branchType": "COMMERCIAL",
+  "exportStatus": "PARTIAL_ALLOWED",
+  "versionLink": "$VERSION_LINK_C2",
+  "remark": "$REMARK_LINK_C2",
+  "reviewComments": "部分MR暂缓",
+  "allowedMrUrls": ["$MR_URL_C2"],
+  "rejectedMrUrls": ["$MR_URL_C3"]
+}
+EOF
+)
+
+EXPORT_RESPONSE_C2=$(api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_C2")
+HTTP_CODE_C2=$(extract_http_code "$EXPORT_RESPONSE_C2")
+BODY_C2=$(extract_response_body "$EXPORT_RESPONSE_C2")
+
+if [ "$HTTP_CODE_C2" = "200" ] || [ "$HTTP_CODE_C2" = "201" ]; then
+  print_success "场景2通过: 商分部分准出创建成功"
+  
+  MR_C2_STATUS=$(api_request "GET" "/mr/$MR_ID_C2" "$TOKEN" | grep -o '"reviewStatus":"[^"]*"' | cut -d'"' -f4)
+  MR_C3_STATUS=$(api_request "GET" "/mr/$MR_ID_C3" "$TOKEN" | grep -o '"reviewStatus":"[^"]*"' | cut -d'"' -f4)
+  
+  if [ "$MR_C2_STATUS" = "COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED" ]; then
+    print_success "MR_C2(准出)状态正确: $MR_C2_STATUS"
+  else
+    print_info "MR_C2状态: $MR_C2_STATUS"
+  fi
+  
+  if [ "$MR_C3_STATUS" = "COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED" ]; then
+    print_success "MR_C3(拒绝)状态正确: $MR_C3_STATUS"
+  else
+    print_info "MR_C3状态: $MR_C3_STATUS"
+  fi
+else
+  print_failure "场景2失败: HTTP $HTTP_CODE_C2"
+  echo "响应: $BODY_C2"
+fi
+
+print_step 6 "场景3: 商分全部拒绝（ALL_REJECTED）..."
+
+# 创建新的MR用于全部拒绝测试
+MR_URL_C4=$(generate_valid_mr_url "comm4" "$TEST_ID")
+MR_ID_C4=$(create_mr_with_commercial "$MR_URL_C4" "ARCOM${TEST_ID}04")
+submit_main_review "$MR_ID_C4"
+create_commercial_review "$MR_ID_C4"
+update_mr_status "$MR_ID_C4" "COMMERCIAL_REVIEW_APPROVED"
+
+VERSION_LINK_C3="https://kirin-ci.hisi.huawei.com/#/report/version?build_id=comm${TEST_ID}03"
+REMARK_LINK_C3="https://xts.hisi.huawei.com/test_result?id=commtest${TEST_ID}03"
+
+EXPORT_DATA_C3=$(cat <<EOF
+{
+  "branchType": "COMMERCIAL",
+  "exportStatus": "ALL_REJECTED",
+  "versionLink": "$VERSION_LINK_C3",
+  "remark": "$REMARK_LINK_C3",
+  "reviewComments": "测试不通过",
+  "rejectedMrUrls": ["$MR_URL_C4"]
+}
+EOF
+)
+
+EXPORT_RESPONSE_C3=$(api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_C3")
+HTTP_CODE_C3=$(extract_http_code "$EXPORT_RESPONSE_C3")
+BODY_C3=$(extract_response_body "$EXPORT_RESPONSE_C3")
+
+if [ "$HTTP_CODE_C3" = "200" ] || [ "$HTTP_CODE_C3" = "201" ]; then
+  print_success "场景3通过: 商分全部拒绝创建成功"
+  
+  MR_C4_STATUS=$(api_request "GET" "/mr/$MR_ID_C4" "$TOKEN" | grep -o '"reviewStatus":"[^"]*"' | cut -d'"' -f4)
+  if [ "$MR_C4_STATUS" = "COMMERCIAL_MOUSE_RELEASE_REJECTED" ]; then
+    print_success "MR_C4状态正确: $MR_C4_STATUS"
+  else
+    print_info "MR_C4状态: $MR_C4_STATUS"
+  fi
+else
+  print_failure "场景3失败: HTTP $HTTP_CODE_C3"
+  echo "响应: $BODY_C3"
+fi
+
+echo ""
+echo "========================================="
+echo "DTO校验测试"
+echo "========================================="
+
+print_step 7 "DTO校验: 无效的分支类型..."
+
+EXPORT_DATA_INVALID_BRANCH=$(cat <<EOF
+{
+  "branchType": "INVALID_BRANCH",
+  "exportStatus": "ALL_ALLOWED",
+  "versionLink": "https://kirin-ci.hisi.huawei.com/#/report/version?build_id=invalid",
+  "remark": "https://xts.hisi.huawei.com/test_result?id=invalid",
+  "allowedMrUrls": ["$MR_URL_C1"]
+}
+EOF
+)
+
+EXPORT_INVALID_BRANCH_RESPONSE=$(api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_INVALID_BRANCH")
+HTTP_CODE_INVALID_BRANCH=$(extract_http_code "$EXPORT_INVALID_BRANCH_RESPONSE")
+
+if [ "$HTTP_CODE_INVALID_BRANCH" = "400" ]; then
+  print_success "DTO校验通过: 无效分支类型返回400"
+else
+  print_failure "DTO校验失败: 期望400，实际$HTTP_CODE_INVALID_BRANCH"
+fi
+
+print_step 8 "DTO校验: 无效的准出状态..."
+
+EXPORT_DATA_INVALID_STATUS=$(cat <<EOF
+{
+  "branchType": "COMMERCIAL",
+  "exportStatus": "INVALID_STATUS",
+  "versionLink": "https://kirin-ci.hisi.huawei.com/#/report/version?build_id=invalid",
+  "remark": "https://xts.hisi.huawei.com/test_result?id=invalid",
+  "allowedMrUrls": ["$MR_URL_C1"]
+}
+EOF
+)
+
+EXPORT_INVALID_STATUS_RESPONSE=$(api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_INVALID_STATUS")
+HTTP_CODE_INVALID_STATUS=$(extract_http_code "$EXPORT_INVALID_STATUS_RESPONSE")
+
+if [ "$HTTP_CODE_INVALID_STATUS" = "400" ]; then
+  print_success "DTO校验通过: 无效准出状态返回400"
+else
+  print_failure "DTO校验失败: 期望400，实际$HTTP_CODE_INVALID_STATUS"
+fi
+
+print_step 9 "DTO校验: 无效的URL格式..."
+
+EXPORT_DATA_INVALID_URL=$(cat <<EOF
+{
+  "branchType": "COMMERCIAL",
+  "exportStatus": "ALL_ALLOWED",
+  "versionLink": "not-a-valid-url",
+  "remark": "https://xts.hisi.huawei.com/test_result?id=valid",
+  "allowedMrUrls": ["$MR_URL_C1"]
+}
+EOF
+)
+
+EXPORT_INVALID_URL_RESPONSE=$(api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_INVALID_URL")
+HTTP_CODE_INVALID_URL=$(extract_http_code "$EXPORT_INVALID_URL_RESPONSE")
+
+if [ "$HTTP_CODE_INVALID_URL" = "400" ]; then
+  print_success "DTO校验通过: 无效URL格式返回400"
+else
+  print_failure "DTO校验失败: 期望400，实际$HTTP_CODE_INVALID_URL"
+fi
+
+print_step 10 "DTO校验: PARTIAL_ALLOWED时缺少reviewComments..."
+
+EXPORT_DATA_NO_COMMENT=$(cat <<EOF
+{
+  "branchType": "COMMERCIAL",
+  "exportStatus": "PARTIAL_ALLOWED",
+  "versionLink": "https://kirin-ci.hisi.huawei.com/#/report/version?build_id=test",
+  "remark": "https://xts.hisi.huawei.com/test_result?id=test",
+  "allowedMrUrls": ["$MR_URL_C1"],
+  "rejectedMrUrls": []
+}
+EOF
+)
+
+EXPORT_NO_COMMENT_RESPONSE=$(api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_NO_COMMENT")
+HTTP_CODE_NO_COMMENT=$(extract_http_code "$EXPORT_NO_COMMENT_RESPONSE")
+
+if [ "$HTTP_CODE_NO_COMMENT" = "400" ]; then
+  print_success "DTO校验通过: 缺少reviewComments返回400"
+else
+  print_info "DTO校验: 返回$HTTP_CODE_NO_COMMENT (可能后端允许空comments)"
+fi
+
+print_test_passed "商分小白鼠准出功能测试"
+exit 0

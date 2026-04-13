@@ -27,6 +27,7 @@ import { SystemInfoModule } from './system-info/system-info.module.js';
 import { DTSModule } from './dts/dts.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
 import { FeedbackModuleConfigModule } from './feedback-module-config/feedback-module-config.module.js';
+import { ExportVersionModule } from './export-version/export-version.module.js';
 
 @Module({
   imports: [
@@ -58,6 +59,7 @@ import { FeedbackModuleConfigModule } from './feedback-module-config/feedback-mo
     SystemInfoModule,
     FeedbackModule,
     FeedbackModuleConfigModule,
+    ExportVersionModule,
   ],
   controllers: [AppController],
   providers: [AppService],

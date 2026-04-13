@@ -1,0 +1,192 @@
+/**
+ * 准出版本服务
+ * 
+ * 提供准出版本的API接口调用
+ */
+import api from './api';
+
+/**
+ * 准出版本-MR关联记录
+ */
+export interface ExportVersionMRRecord {
+  id: string;
+  exportVersionId: string;
+  mrRecordId: string;
+  allowExport: boolean;
+  mrRecord: {
+    id: string;
+    mrUrl: string;
+    description: string;
+    reviewStatus: string;
+    User?: {
+      email: string;
+      username: string;
+    };
+    Project?: {
+      id: string;
+      name: string;
+    };
+  };
+}
+
+/**
+ * 准出版本
+ */
+export interface ExportVersion {
+  id: string;
+  branchType: string;
+  exportStatus: 'ALL_ALLOWED' | 'PARTIAL_ALLOWED' | 'ALL_REJECTED';
+  versionLink: string;
+  remark?: string;
+  reviewComments?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  reviewer?: {
+    email: string;
+    username: string;
+  };
+  mrRecords: ExportVersionMRRecord[];
+}
+
+/**
+ * 准出版本列表响应
+ */
+export interface ExportVersionListResponse {
+  data: ExportVersion[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/**
+ * 创建准出版本参数
+ */
+export interface CreateExportVersionParams {
+  branchType: string;
+  exportStatus: string;
+  versionLink: string;
+  remark: string;
+  reviewComments?: string;
+  allowedMrUrls?: string[];
+  rejectedMrUrls?: string[];
+}
+
+/**
+ * 准出版本服务
+ */
+export const exportVersionService = {
+  /**
+   * 创建准出版本
+   * 
+   * @param data 创建参数
+   * @returns 创建的准出版本
+   */
+  async create(data: CreateExportVersionParams) {
+    const response = await api.post<ExportVersion>('/export-versions', data);
+    return response.data;
+  },
+
+  /**
+   * 查询准出版本列表
+   * 
+   * @param filters 筛选条件
+   * @returns 准出版本列表（分页）
+   */
+  async getAll(filters?: {
+    branchTypes?: string[];
+    exportStatuses?: string[];
+    reviewedBy?: string;
+    page?: number;
+    pageSize?: number;
+    sortField?: string;
+    sortOrder?: 'asc' | 'desc';
+  }) {
+    const params: Record<string, any> = {};
+    
+    if (filters?.branchTypes && filters.branchTypes.length > 0) {
+      params.branchTypes = filters.branchTypes.join(',');
+    }
+    if (filters?.exportStatuses && filters.exportStatuses.length > 0) {
+      params.exportStatuses = filters.exportStatuses.join(',');
+    }
+    if (filters?.reviewedBy) params.reviewedBy = filters.reviewedBy;
+    if (filters?.page) params.page = filters.page;
+    if (filters?.pageSize) params.pageSize = filters.pageSize;
+    if (filters?.sortField) params.sortField = filters.sortField;
+    if (filters?.sortOrder) params.sortOrder = filters.sortOrder;
+
+    const response = await api.get<ExportVersionListResponse>('/export-versions', { params });
+    return response.data;
+  },
+
+  /**
+   * 查询准出版本详情
+   * 
+   * @param id 准出版本ID
+   * @returns 准出版本详情
+   */
+  async getById(id: string) {
+    const response = await api.get<ExportVersion>(`/export-versions/${id}`);
+    return response.data;
+  },
+};
+
+/**
+ * 分支类型选项
+ * 仅支持HIONE主线分支和商业版分支两种类型
+ */
+export const branchTypeOptions = [
+  { value: 'HIONE_MAIN', label: 'HIONE主线分支' },
+  { value: 'COMMERCIAL', label: '商业版分支' },
+];
+
+/**
+ * 准出结果选项
+ */
+export const exportStatusOptions = [
+  { value: 'ALL_ALLOWED', label: '全部准出' },
+  { value: 'PARTIAL_ALLOWED', label: '部分准出' },
+  { value: 'ALL_REJECTED', label: '全部拒绝' },
+];
+
+/**
+ * 获取分支类型标签
+ */
+export const getBranchTypeLabel = (branchType: string): string => {
+  const option = branchTypeOptions.find((opt) => opt.value === branchType);
+  return option?.label || branchType;
+};
+
+/**
+ * 获取分支类型颜色
+ */
+export const getBranchTypeColor = (branchType: string): string => {
+  const colorMap: Record<string, string> = {
+    HIONE_DEV: 'blue',
+    HIONE_MAIN: 'green',
+    COMMERCIAL: 'orange',
+    INTERNAL: 'purple',
+  };
+  return colorMap[branchType] || 'default';
+};
+
+/**
+ * 获取准出结果标签
+ */
+export const getExportStatusLabel = (exportStatus: string): string => {
+  const option = exportStatusOptions.find((opt) => opt.value === exportStatus);
+  return option?.label || exportStatus;
+};
+
+/**
+ * 获取准出结果颜色
+ */
+export const getExportStatusColor = (exportStatus: string): string => {
+  const colorMap: Record<string, string> = {
+    ALL_ALLOWED: 'success',
+    PARTIAL_ALLOWED: 'warning',
+    ALL_REJECTED: 'error',
+  };
+  return colorMap[exportStatus] || 'default';
+};

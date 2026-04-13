@@ -523,7 +523,7 @@ function CommercialReviewsPage() {
     {
       title: 'MR状态',
       key: 'mrStatus',
-      width: 120,
+      width: 160,
       filteredValue: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>

@@ -534,7 +534,7 @@ function MainBranchReviewsPage() {
     {
       title: 'MR状态',
       key: 'mrStatus',
-      width: 120,
+      width: 160,
       filteredValue: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -740,7 +740,9 @@ function MainBranchReviewsPage() {
       title: '评审状态',
       dataIndex: 'status',
       key: 'status',
-      width: 120,
+      // 【修复】增加列宽从120到160，避免评审状态文字较长时与其他列重叠
+      // 评审状态包括：'主干待评审'、'小白鼠评审通过'、'小白鼠评审拒绝'等较长文本
+      width: 160,
       filteredValue: filters.reviewStatuses2.length > 0 ? filters.reviewStatuses2 : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -925,7 +927,8 @@ function MainBranchReviewsPage() {
       title: '评审状态',
       dataIndex: 'status',
       key: 'status',
-      width: 120,
+      // 【修复】增加列宽从120到160，与主表格保持一致，避免文字重叠
+      width: 160,
       render: (status: string) => <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>,
     },
     {
