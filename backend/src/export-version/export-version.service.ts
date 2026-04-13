@@ -80,8 +80,8 @@ export class ExportVersionService {
       );
     }
 
-    // 3. 【新增】前置校验：所有MR必须处于 MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY 状态
-    await this.validateMRReviewStatus(mrRecords);
+    // 3. 【新增】前置校验：根据准出类型校验MR状态
+    await this.validateMRReviewStatus(mrRecords, branchType);
 
     // 4. 创建ExportVersion记录
     const exportVersion = await this.prisma.exportVersion.create({
@@ -168,45 +168,63 @@ export class ExportVersionService {
   }
 
   /**
-   * 【新增】前置校验：所有MR必须处于 MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY 状态
+   * 【修复】前置校验：根据准出类型校验MR状态
    *
    * 校验规则：
-   * - 所有提交的MR（包括准出和不准出）的主干评审状态必须是 MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY
-   * - PENDING 或 MOUSE_REVIEW_REJECTED 状态的MR不允许提交准出
+   * - 主干准出：MR的主干评审状态必须是 MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY
+   * - 商分准出：MR的商分评审状态必须是 COMMERCIAL_REVIEW_APPROVED 或 COMMERCIAL_REVIEW_PARTIAL_APPROVED
    *
    * @param mrRecords MR记录列表
+   * @param branchType 准出类型（主干或商分）
    * @throws BadRequestException 当存在不符合条件的MR时抛出
    */
-  private async validateMRReviewStatus(mrRecords: any[]) {
+  private async validateMRReviewStatus(mrRecords: any[], branchType: BranchType) {
+    const isCommercial = this.isCommercialExport(branchType);
+
     for (const mr of mrRecords) {
-      // 获取该MR的主干评审记录（HIONE_MAIN分支）
-      const mainReview = await this.prisma.reviewRecord.findFirst({
-        where: {
-          mrRecordId: mr.id,
-          branchType: BranchType.HIONE_MAIN,
-        },
-        orderBy: {
-          createdAt: 'desc', // 取最新的评审记录
-        },
-      });
+      if (isCommercial) {
+        // 【修复】商分准出：检查MR的商分评审状态
+        const validCommercialStatuses = [
+          ReviewStatus.COMMERCIAL_REVIEW_APPROVED,
+          ReviewStatus.COMMERCIAL_REVIEW_PARTIAL_APPROVED,
+        ] as string[];
 
-      if (!mainReview) {
-        throw new BadRequestException(
-          `MR ${mr.mrUrl} 没有主干评审记录，无法加入准出`
-        );
-      }
+        if (!validCommercialStatuses.includes(mr.reviewStatus)) {
+          const currentStatusChinese = this.getChineseStatus(mr.reviewStatus);
+          throw new BadRequestException(
+            `MR ${mr.mrUrl} 的商分评审状态为"${currentStatusChinese}"，无法加入商分准出。仅允许状态为"商分评审通过"或"商分评审部分通过"的MR`
+          );
+        }
+      } else {
+        // 【保留】主干准出：检查主干评审记录状态
+        const mainReview = await this.prisma.reviewRecord.findFirst({
+          where: {
+            mrRecordId: mr.id,
+            branchType: BranchType.HIONE_MAIN,
+          },
+          orderBy: {
+            createdAt: 'desc', // 取最新的评审记录
+          },
+        });
 
-      // 只允许 MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY 状态的MR
-      const validStatusValues = [
-        ReviewStatus.MOUSE_REVIEW_APPROVED,
-        ReviewStatus.REVIEW_WITH_MOUSE_ONLY,
-      ] as string[];
+        if (!mainReview) {
+          throw new BadRequestException(
+            `MR ${mr.mrUrl} 没有主干评审记录，无法加入准出`
+          );
+        }
 
-      if (!validStatusValues.includes(mainReview.status)) {
-        const currentStatusChinese = this.getChineseStatus(mainReview.status);
-        throw new BadRequestException(
-          `MR ${mr.mrUrl} 的主干评审状态为"${currentStatusChinese}"，无法加入准出。仅允许状态为"小白鼠评审通过"或"评审仅带小白鼠"的MR`
-        );
+        // 只允许 MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY 状态的MR
+        const validStatusValues = [
+          ReviewStatus.MOUSE_REVIEW_APPROVED,
+          ReviewStatus.REVIEW_WITH_MOUSE_ONLY,
+        ] as string[];
+
+        if (!validStatusValues.includes(mainReview.status)) {
+          const currentStatusChinese = this.getChineseStatus(mainReview.status);
+          throw new BadRequestException(
+            `MR ${mr.mrUrl} 的主干评审状态为"${currentStatusChinese}"，无法加入准出。仅允许状态为"小白鼠评审通过"或"评审仅带小白鼠"的MR`
+          );
+        }
       }
     }
   }
@@ -492,12 +510,71 @@ export class ExportVersionService {
   }
 
   /**
-   * 处理商分准出的状态流转
+   * 【修复】计算MR商分准出状态（结合历史准出记录）
+   *
+   * 状态计算规则：
+   * - 从未准出过（当前准出是首次）：
+   *   * 当前准出 → COMMERCIAL_MOUSE_RELEASE_APPROVED
+   *   * 当前不准出 → COMMERCIAL_MOUSE_RELEASE_REJECTED
+   * - 历史有准出记录：
+   *   * 历史上全部准出过，当前不准出 → COMMERCIAL_MOUSE_RELEASE_REJECTED
+   *   * 历史上全部拒绝过，当前准出 → COMMERCIAL_MOUSE_RELEASE_APPROVED
+   *   * 历史上部分准出过，当前准出 → COMMERCIAL_MOUSE_RELEASE_APPROVED
+   *   * 历史上部分准出过，当前不准出 → COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED
+   *
+   * @param mrId MR记录ID
+   * @param currentAllowed 当前是否准出
+   * @returns 计算后的MR状态
+   */
+  private async calculateMRCommercialExportStatus(
+    mrId: bigint,
+    currentAllowed: boolean,
+  ): Promise<ReviewStatus> {
+    // 查询历史所有包含此MR的商分准出版本记录（排除当前正在创建的）
+    const historicalRecords = await this.prisma.exportVersionMRRecord.findMany({
+      where: {
+        mrRecordId: mrId,
+        exportVersion: {
+          branchType: BranchType.COMMERCIAL, // 只考虑商分准出
+        },
+      },
+      include: {
+        exportVersion: true,
+      },
+    });
+
+    // 历史上是否有过准出
+    const hasHistoricalApproved = historicalRecords.some((r) => r.allowExport);
+    // 历史上是否有过拒绝
+    const hasHistoricalRejected = historicalRecords.some((r) => !r.allowExport);
+
+    if (currentAllowed) {
+      // 当前准出
+      if (hasHistoricalRejected) {
+        // 历史上曾有拒绝，现在准出 → 部分准出
+        return ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED;
+      } else {
+        // 历史上全部准出（或无历史），现在准出 → 全部准出
+        return ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED;
+      }
+    } else {
+      // 当前不准出
+      if (hasHistoricalApproved) {
+        // 历史上曾有过准出，现在不准出 → 部分准出
+        return ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED;
+      } else {
+        // 历史上全部拒绝（或无历史），现在不准出 → 全部拒绝
+        return ReviewStatus.COMMERCIAL_MOUSE_RELEASE_REJECTED;
+      }
+    }
+  }
+
+  /**
+   * 【修复】处理商分准出的状态流转
    *
    * 流程：
-   * 1. 更新各MR的状态（准出/拒绝）
-   * 2. 计算MR整体状态
-   * 3. 为准出的MR创建ApprovalRecord
+   * 1. 【修复】更新各MR的状态（结合历史准出记录计算最终状态）
+   * 2. 为准出的MR创建ApprovalRecord（带存在性检查）
    *
    * @param mrRecords 所有关联的MR记录
    * @param allowedMrUrls 准出的MR链接
@@ -510,16 +587,14 @@ export class ExportVersionService {
     rejectedMrUrls: string[],
     exportStatus: ExportStatus,
   ) {
-    // 1. 更新各MR的状态
+    // 1. 【修复】更新各MR的状态（结合历史记录计算最终状态）
     for (const mr of mrRecords) {
       const isAllowed = allowedMrUrls.includes(mr.mrUrl);
-      let newStatus: ReviewStatus;
-
-      if (isAllowed) {
-        newStatus = ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED;
-      } else {
-        newStatus = ReviewStatus.COMMERCIAL_MOUSE_RELEASE_REJECTED;
-      }
+      // 【修复】使用新的计算方法，考虑历史准出记录
+      const newStatus = await this.calculateMRCommercialExportStatus(
+        mr.id,
+        isAllowed,
+      );
 
       await this.prisma.mRRecord.update({
         where: { id: mr.id },
@@ -527,19 +602,7 @@ export class ExportVersionService {
       });
     }
 
-    // 2. 如果是部分准出，更新为PARTIAL_APPROVED
-    if (exportStatus === ExportStatus.PARTIAL_ALLOWED) {
-      for (const mr of mrRecords) {
-        await this.prisma.mRRecord.update({
-          where: { id: mr.id },
-          data: {
-            reviewStatus: ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED,
-          },
-        });
-      }
-    }
-
-    // 3. 为准出的MR创建ApprovalRecord
+    // 2. 【修复】为准出的MR创建ApprovalRecord（带存在性检查）
     if (
       exportStatus === ExportStatus.ALL_ALLOWED ||
       exportStatus === ExportStatus.PARTIAL_ALLOWED
@@ -609,18 +672,22 @@ export class ExportVersionService {
   }
 
   /**
-   * 创建审批记录
+   * 【修复】创建审批记录
    *
-   * 从ReviewBranch.pmOwners获取审批人
+   * 【修复说明】：
+   * - 为MR的每个商分评审通过的ReviewRecord创建ApprovalRecord
+   * - 只有状态为 COMMERCIAL_REVIEW_APPROVED 的评审记录才会创建审批
+   * - 如果ReviewRecord已有PENDING或APPROVED状态的ApprovalRecord，不再创建
    *
    * @param mr MR记录
    */
   private async createApprovalRecords(mr: any) {
-    // 找到该MR的商分评审记录
-    const commercialReview = await this.prisma.reviewRecord.findFirst({
+    // 【修复】查询该MR所有已通过的商分评审记录（而非只查一条）
+    const approvedCommercialReviews = await this.prisma.reviewRecord.findMany({
       where: {
         mrRecordId: mr.id,
         branchType: BranchType.COMMERCIAL,
+        status: ReviewStatus.COMMERCIAL_REVIEW_APPROVED, // 【修复】只查评审通过的
       },
       include: {
         ReviewBranch: {
@@ -631,21 +698,42 @@ export class ExportVersionService {
       },
     });
 
-    if (!commercialReview) return;
+    // 【修复】没有通过的商分评审，不创建审批记录
+    if (approvedCommercialReviews.length === 0) {
+      return;
+    }
 
-    // 获取分支的pmOwners
-    const pmOwners = commercialReview.ReviewBranch?.pmOwners || [];
-    const approverEmails = pmOwners.map((o) => o.pmOwnerId);
+    // 【修复】为每个通过的商分评审创建ApprovalRecord
+    for (const review of approvedCommercialReviews) {
+      // 检查该ReviewRecord是否已有有效的审批记录（PENDING或APPROVED状态）
+      const existingApproval = await this.prisma.approvalRecord.findFirst({
+        where: {
+          reviewRecordId: review.id,
+          status: {
+            in: ['PENDING', 'APPROVED'],
+          },
+        },
+      });
 
-    // 创建审批记录
-    await this.prisma.approvalRecord.create({
-      data: {
-        mrRecordId: mr.id,
-        reviewRecordId: commercialReview.id,
-        status: 'PENDING' as any,
-        branchOwnerIds: approverEmails,
-      },
-    });
+      // 如果已有待审批或已通过的记录，跳过该分支
+      if (existingApproval) {
+        continue;
+      }
+
+      // 获取分支的pmOwners
+      const pmOwners = review.ReviewBranch?.pmOwners || [];
+      const approverEmails = pmOwners.map((o) => o.pmOwnerId);
+
+      // 创建审批记录
+      await this.prisma.approvalRecord.create({
+        data: {
+          mrRecordId: mr.id,
+          reviewRecordId: review.id,
+          status: 'PENDING' as any,
+          branchOwnerIds: approverEmails,
+        },
+      });
+    }
   }
 
   /**

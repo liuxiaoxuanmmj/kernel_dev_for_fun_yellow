@@ -599,8 +599,45 @@ export class ReviewsService {
   }
 
   /**
+   * 根据所有商分评审记录计算MR状态
+   * 规则：
+   * - 任一评审仍处于 COMMERCIAL_PENDING → MR 保持 COMMERCIAL_PENDING
+   * - 全部通过 → COMMERCIAL_REVIEW_APPROVED
+   * - 全部拒绝 → COMMERCIAL_REVIEW_REJECTED
+   * - 既有通过又有拒绝 → COMMERCIAL_REVIEW_PARTIAL_APPROVED
+   */
+  private calculateMRStatusFromCommercialReviews(
+    reviews: Array<{ status: string }>,
+  ): string {
+    const statuses = new Set(reviews.map((r) => r.status));
+
+    const hasPending = statuses.has('COMMERCIAL_PENDING');
+    const hasApproved = statuses.has('COMMERCIAL_REVIEW_APPROVED');
+    const hasRejected = statuses.has('COMMERCIAL_REVIEW_REJECTED');
+
+    // [2026-04-13] 修复：只要还有未评审的分支，MR就保持待评审状态
+    if (hasPending) {
+      return 'COMMERCIAL_PENDING';
+    }
+
+    // 全部通过（没有拒绝，没有待评审）
+    if (hasApproved && !hasRejected) {
+      return 'COMMERCIAL_REVIEW_APPROVED';
+    }
+
+    // 全部拒绝（没有通过，没有待评审）
+    if (hasRejected && !hasApproved) {
+      return 'COMMERCIAL_REVIEW_REJECTED';
+    }
+
+    // 既有通过又有拒绝（没有待评审）
+    return 'COMMERCIAL_REVIEW_PARTIAL_APPROVED';
+  }
+
+  /**
    * 处理商分评审通过
-   * 任一通过即整体通过
+   * [2026-04-13] 修复：改为统一状态计算逻辑，不再"任一通过即整体通过"
+   * 现在需要根据所有分支的评审结果综合计算MR状态
    */
   private async handleCommercialReviewApproved(
     reviewId: bigint,
@@ -608,7 +645,7 @@ export class ReviewsService {
     data: { status: string; content?: string },
   ) {
     return this.prisma.$transaction(async (tx) => {
-      // 更新评审记录
+      // 1. 更新当前评审记录为通过
       const updatedReview = await tx.reviewRecord.update({
         where: { id: reviewId },
         data: {
@@ -618,11 +655,24 @@ export class ReviewsService {
         },
       });
 
-      // 任一通过即更新MR状态为通过
+      // 2. 查询该MR的所有商分评审（包含刚更新的这条）
+      const allCommercialReviews = await tx.reviewRecord.findMany({
+        where: {
+          mrRecordId,
+          branchType: 'COMMERCIAL',
+        },
+      });
+
+      // 3. 根据所有评审状态计算MR应处于的状态
+      const newMRStatus = this.calculateMRStatusFromCommercialReviews(
+        allCommercialReviews,
+      );
+
+      // 4. 更新MR状态
       await tx.mRRecord.update({
         where: { id: mrRecordId },
         data: {
-          reviewStatus: 'COMMERCIAL_REVIEW_APPROVED',
+          reviewStatus: newMRStatus as any,
         },
       });
 
@@ -632,7 +682,8 @@ export class ReviewsService {
 
   /**
    * 处理商分评审拒绝
-   * 全部拒绝才更新MR状态为拒绝
+   * [2026-04-13] 修复：改为统一状态计算逻辑，不再"全部拒绝才更新"
+   * 现在需要根据所有分支的评审结果综合计算MR状态
    */
   private async handleCommercialReviewRejected(
     reviewId: bigint,
@@ -640,7 +691,7 @@ export class ReviewsService {
     data: { status: string; content?: string },
   ) {
     return this.prisma.$transaction(async (tx) => {
-      // 更新评审记录
+      // 1. 更新当前评审记录为拒绝
       const updatedReview = await tx.reviewRecord.update({
         where: { id: reviewId },
         data: {
@@ -650,7 +701,7 @@ export class ReviewsService {
         },
       });
 
-      // 检查该MR的所有商分评审是否全部拒绝
+      // 2. 查询该MR的所有商分评审（包含刚更新的这条）
       const allCommercialReviews = await tx.reviewRecord.findMany({
         where: {
           mrRecordId,
@@ -658,19 +709,18 @@ export class ReviewsService {
         },
       });
 
-      const allRejected = allCommercialReviews.every(
-        (r) => r.status === 'COMMERCIAL_REVIEW_REJECTED',
+      // 3. 根据所有评审状态计算MR应处于的状态
+      const newMRStatus = this.calculateMRStatusFromCommercialReviews(
+        allCommercialReviews,
       );
 
-      // 全部拒绝才更新MR状态
-      if (allRejected) {
-        await tx.mRRecord.update({
-          where: { id: mrRecordId },
-          data: {
-            reviewStatus: 'COMMERCIAL_REVIEW_REJECTED',
-          },
-        });
-      }
+      // 4. 更新MR状态
+      await tx.mRRecord.update({
+        where: { id: mrRecordId },
+        data: {
+          reviewStatus: newMRStatus as any,
+        },
+      });
 
       return updatedReview;
     });
