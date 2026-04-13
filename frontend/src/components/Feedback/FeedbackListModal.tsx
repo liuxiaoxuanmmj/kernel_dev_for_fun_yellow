@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Modal, Table, Tag, Button, Space, message, Tabs, Badge, Steps, Select } from 'antd';
+import { Modal, Table, Tag, Button, Space, message, Tabs, Badge, Steps, Select, Tooltip } from 'antd';
 import { CheckCircleOutlined, CloseCircleOutlined, DownloadOutlined, PlusCircleOutlined, MinusCircleOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import * as XLSX from 'xlsx';
@@ -347,10 +347,29 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       dataIndex: 'content',
       key: 'content',
       width: '18%',
-      ellipsis: true,
+      ellipsis: {
+        showTitle: false,
+      },
       render: (content: string) => {
         const summary = content.length > 20 ? content.substring(0, 20) + '...' : content;
-        return summary;
+        return (
+          <Tooltip
+            placement="topLeft"
+            title={
+              <div style={{
+                maxWidth: 300,
+                maxHeight: 200,
+                overflow: 'auto',
+                wordBreak: 'break-word',
+                whiteSpace: 'pre-wrap',
+              }}>
+                {content}
+              </div>
+            }
+          >
+            {summary}
+          </Tooltip>
+        );
       },
     },
     {
