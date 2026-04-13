@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Table, Tag, Button, Space, Card, Descriptions, message, Tabs, Badge, Steps, Spin, Timeline } from 'antd';
-import { EyeOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, DownloadOutlined, PlusCircleOutlined, MinusCircleOutlined } from '@ant-design/icons';
+import { Modal, Table, Tag, Button, Space, message, Tabs, Badge, Steps } from 'antd';
+import { CheckCircleOutlined, CloseCircleOutlined, DownloadOutlined, PlusCircleOutlined, MinusCircleOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
@@ -23,8 +23,6 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
   const [loading, setLoading] = useState(false);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
-  const [selectedFeedback, setSelectedFeedback] = useState<Feedback | null>(null);
-  const [detailVisible, setDetailVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<FeedbackStatus | 'all'>(FeedbackStatus.PENDING);
   
   // 新增状态：处理弹窗
@@ -32,10 +30,6 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
   const [rejectVisible, setRejectVisible] = useState(false);
   const [closeVisible, setCloseVisible] = useState(false);
   const [currentFeedbackId, setCurrentFeedbackId] = useState<number | null>(null);
-  
-  // 操作日志状态
-  const [operationLogs, setOperationLogs] = useState<any[]>([]);
-  const [logsLoading, setLogsLoading] = useState(false);
   
   // 模块配置状态
   const [moduleConfigs, setModuleConfigs] = useState<any[]>([]);
@@ -89,23 +83,6 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       message.error(error.message || '获取意见列表失败');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleViewDetail = async (feedback: Feedback) => {
-    setSelectedFeedback(feedback);
-    setDetailVisible(true);
-    
-    // 获取操作日志
-    try {
-      setLogsLoading(true);
-      const logs = await feedbackService.getFeedbackLogs(feedback.id);
-      setOperationLogs(logs);
-    } catch (error: any) {
-      console.error('获取操作日志失败:', error);
-      message.error(error.message || '获取操作日志失败');
-    } finally {
-      setLogsLoading(false);
     }
   };
 
@@ -302,16 +279,16 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: 'ID',
       dataIndex: 'id',
       key: 'id',
-      width: '8%',
+      width: '4%',
     },
     {
       title: '内容摘要',
       dataIndex: 'content',
       key: 'content',
-      width: '25%',
+      width: '20%',
       ellipsis: true,
       render: (content: string) => {
-        const summary = content.length > 50 ? content.substring(0, 50) + '...' : content;
+        const summary = content.length > 20 ? content.substring(0, 20) + '...' : content;
         return summary;
       },
     },
@@ -319,7 +296,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: '分类',
       dataIndex: 'category',
       key: 'category',
-      width: '10%',
+      width: '8%',
       render: (category: FeedbackCategory) => (
         <Tag>{getCategoryText(category)}</Tag>
       ),
@@ -328,7 +305,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: '模块',
       dataIndex: 'module',
       key: 'module',
-      width: '12%',
+      width: '10%',
       render: (module: string) => (
         <Tag>{getModuleText(module)}</Tag>
       ),
@@ -337,7 +314,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: '优先级',
       dataIndex: 'priority',
       key: 'priority',
-      width: '8%',
+      width: '6%',
       render: (priority: FeedbackPriority) => (
         <Tag color={getPriorityColor(priority)}>
           {getPriorityText(priority)}
@@ -348,7 +325,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: '状态',
       dataIndex: 'status',
       key: 'status',
-      width: '10%',
+      width: '7%',
       render: (status: FeedbackStatus) => (
         <Badge
           status={getStatusColor(status) as any}
@@ -373,23 +350,15 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: '创建时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: '12%',
+      width: '8%',
       render: (text: string) => new Date(text).toLocaleString(),
     },
     {
       title: '操作',
       key: 'action',
-      width: '15%',
+      width: '17%',
       render: (_: any, record: Feedback) => (
-        <Space size="small" wrap>
-          <Button
-            type="link"
-            size="small"
-            icon={<EyeOutlined />}
-            onClick={() => handleViewDetail(record)}
-          >
-            详情
-          </Button>
+        <Space size={0} wrap={false}>
           {record.status === FeedbackStatus.PENDING && (
             <>
               <Button
@@ -544,92 +513,6 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
             },
           }}
         />
-      </Modal>
-
-      <Modal
-        title="意见详情"
-        open={detailVisible}
-        onCancel={() => setDetailVisible(false)}
-        footer={null}
-        width={800}
-      >
-        {selectedFeedback && (
-          <Card bodyStyle={{ padding: '12px' }}>
-            <Descriptions column={2} bordered size="small" labelStyle={{ padding: '8px 12px' }} contentStyle={{ padding: '8px 12px' }}>
-              <Descriptions.Item label="ID">{selectedFeedback.id}</Descriptions.Item>
-              <Descriptions.Item label="状态">
-                <Badge
-                  status={getStatusColor(selectedFeedback.status) as any}
-                  text={getStatusText(selectedFeedback.status)}
-                />
-              </Descriptions.Item>
-              <Descriptions.Item label="意见内容" span={2}>
-                <div
-                  style={{
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                    maxHeight: '300px',
-                    overflow: 'auto',
-                  }}
-                >
-                  {selectedFeedback.content}
-                </div>
-              </Descriptions.Item>
-              {selectedFeedback.processedBy && (
-                <>
-                  <Descriptions.Item label="处理人">
-                    {selectedFeedback.Processor?.displayName ||
-                      selectedFeedback.Processor?.username ||
-                      '-'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="处理时间">
-                    {selectedFeedback.processedAt
-                      ? new Date(selectedFeedback.processedAt).toLocaleString()
-                      : '-'}
-                  </Descriptions.Item>
-                  {selectedFeedback.processNote && (
-                    <Descriptions.Item label="处理备注" span={2}>
-                      {selectedFeedback.processNote}
-                    </Descriptions.Item>
-                  )}
-                </>
-              )}
-            </Descriptions>
-            
-            {/* 操作日志时间线 */}
-            <Card title="操作记录" style={{ marginTop: 8 }} bodyStyle={{ padding: '12px' }}>
-              {logsLoading ? (
-                <Spin />
-              ) : (
-                <Timeline
-                  items={operationLogs.map(log => ({
-                    color: log.operationType === 'CREATE' ? 'green' : 
-                           log.operationType === 'REJECT' ? 'red' :
-                           log.operationType === 'CLOSE' ? 'gray' : 'blue',
-                    children: (
-                      <div>
-                        <div style={{ fontWeight: 'bold' }}>
-                          {getOperationText(log.operationType)}
-                        </div>
-                        <div style={{ color: '#666', fontSize: '12px' }}>
-                          操作人: {log.User?.displayName || log.User?.username || log.operator}
-                        </div>
-                        <div style={{ color: '#999', fontSize: '12px' }}>
-                          时间: {new Date(log.createdAt).toLocaleString()}
-                        </div>
-                        {log.operationNote && (
-                          <div style={{ marginTop: 4, color: '#666' }}>
-                            {log.operationNote}
-                          </div>
-                        )}
-                      </div>
-                    ),
-                  }))}
-                />
-              )}
-            </Card>
-          </Card>
-        )}
       </Modal>
 
       {/* 处理操作弹窗 */}
