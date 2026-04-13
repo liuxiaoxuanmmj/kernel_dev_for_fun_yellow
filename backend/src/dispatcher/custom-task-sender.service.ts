@@ -128,6 +128,24 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       const flashOptions = taskData.getFlashOptions?.() || taskData.flashOptions || taskData.flash_options;
       const runDuration = taskData.getRunDuration?.() || taskData.runDuration || taskData.run_duration || 3600;
       const createdBy = taskData.getCreatedBy?.() || taskData.createdBy || taskData.created_by || 'system@example.com';
+      const creatorId = taskData.creatorId || taskData.creator_id || createdBy;
+      const taskSource = taskData.taskSource || taskData.task_source || 'PERSONAL';
+      const testServices = taskData.testServices || taskData.test_services;
+      const taskName = taskData.taskName || taskData.task_name;
+
+      let creatorName = taskData.creatorName || taskData.creator_name;
+      if (!creatorName && creatorId) {
+        try {
+          const user = await this.prisma.user.findUnique({
+            where: { email: creatorId },
+            select: { username: true, displayName: true },
+          });
+          creatorName = user?.displayName || user?.username || null;
+          this.logger.log(`[submitTaskToMaster] 从数据库查询creatorName: ${creatorName}, creatorId: ${creatorId}`);
+        } catch (error) {
+          this.logger.warn(`[submitTaskToMaster] 查询用户名失败: ${error.message}`);
+        }
+      }
 
       this.logger.log(`[submitTaskToMaster] 设备信息: deviceId=${deviceId}, deviceSn=${deviceSn}, deviceModel=${deviceModel}, isRemote=${isRemote}`);
       this.logger.log(`[submitTaskToMaster] 测试用例数量: ${testCases?.length || 0}`);
@@ -148,6 +166,11 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         submittedAt: new Date(),
         deviceIdArray: [],
         createdBy: createdBy,
+        ...(creatorId && { creatorId }),
+        ...(creatorName && { creatorName }),
+        ...(taskSource && { taskSource }),
+        ...(testServices && { testServices }),
+        ...(taskName && { taskName }),
       });
       
       const createdTaskId = Number(createResult.id);

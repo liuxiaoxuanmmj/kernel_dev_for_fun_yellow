@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { TaskStatusService } from './task-status.service';
+import { TaskStatusService, TaskSyncData } from './task-status.service';
 import { DeviceSyncService } from './device-sync.service';
-import { mapMasterStatusToDb } from './status-mapper';
 
 export interface TestServiceItem {
   name: string;
@@ -29,7 +28,10 @@ export interface TaskCallbackRequest {
     executor?: string;
   };
   
-  testServices?: Record<string, TestServiceItem[]>;
+  testServices?: Record<string, any>;
+  
+  creatorId?: string;
+  creatorName?: string;
   
   logLinks?: Record<string, string>;
   reportLinks?: Record<string, string>;
@@ -72,7 +74,7 @@ export interface ProgressCallbackRequest {
     status: string;
   };
   message?: string;
-  testServices?: Record<string, TestServiceItem[]>;
+  testServices?: Record<string, any>;
 }
 
 @Injectable()
@@ -102,58 +104,24 @@ export class CallbackService {
 
     this.logger.log(`[handleTaskCallback] 当前任务状态: ${task.status}, 新状态: ${data.status}`);
 
-    const dbStatus = mapMasterStatusToDb(data.status);
-    this.logger.log(`[handleTaskCallback] 状态转换: ${data.status} -> ${dbStatus}`);
-
-    const updateData: any = {
-      status: dbStatus,
+    const syncData: TaskSyncData = {
+      status: data.status,
       progress: data.progress,
       message: data.message,
+      currentTest: data.currentTest,
+      testServices: data.testServices,
+      creatorId: data.creatorId,
+      creatorName: data.creatorName,
+      result: data.result,
+      deviceInfo: data.deviceInfo,
+      logLinks: data.logLinks,
+      reportLinks: data.reportLinks,
+      logLink: data.logLink,
+      supertestTaskId: data.supertestTaskId,
+      completedAt: data.completedAt,
     };
 
-    if (data.currentTest) {
-      updateData.currentTest = data.currentTest;
-    }
-
-    if (data.testServices) {
-      updateData.testServices = data.testServices;
-    }
-
-    if (
-      dbStatus === 'COMPLETED' ||
-      dbStatus === 'FAILED' ||
-      dbStatus === 'CANCELLED' ||
-      dbStatus === 'ERROR'
-    ) {
-      this.logger.log(`[handleTaskCallback] 任务结束, status: ${dbStatus}, 更新结果和完成时间`);
-      updateData.completedAt = data.completedAt || new Date().toISOString();
-      
-      if (data.logLinks) {
-        updateData.tasklogLinks = data.logLinks;
-        this.logger.log(`[handleTaskCallback] 日志链接: ${JSON.stringify(data.logLinks)}`);
-      }
-      
-      if (data.reportLinks) {
-        updateData.taskreportLinks = data.reportLinks;
-        this.logger.log(`[handleTaskCallback] 报告链接: ${JSON.stringify(data.reportLinks)}`);
-      }
-      
-      if (data.logLink) {
-        updateData.logLink = data.logLink;
-      }
-      
-      if (data.result) {
-        updateData.result = data.result;
-      }
-      
-      if (data.supertestTaskId) {
-        updateData.supertestTaskId = data.supertestTaskId;
-      }
-    }
-
-    this.logger.log(`[handleTaskCallback] 更新任务数据: ${JSON.stringify(updateData)}`);
-    
-    await this.taskStatusService.update(task.id, updateData);
+    await this.taskStatusService.syncTaskStatus(task.id, syncData);
     
     let deviceUpdated = false;
     if (data.deviceInfo) {
@@ -210,20 +178,14 @@ export class CallbackService {
       return { success: false, message: 'Task not found' };
     }
 
-    const updateData: any = {
+    const syncData: TaskSyncData = {
       progress: data.progress,
       message: data.message,
+      currentTest: data.currentTest,
+      testServices: data.testServices,
     };
 
-    if (data.currentTest) {
-      updateData.currentTest = data.currentTest;
-    }
-
-    if (data.testServices) {
-      updateData.testServices = data.testServices;
-    }
-
-    await this.taskStatusService.update(task.id, updateData);
+    await this.taskStatusService.syncTaskStatus(task.id, syncData);
     
     this.logger.log(`[handleProgressCallback] 进度回调处理完成, taskId: ${data.taskId}`);
     return { success: true, message: '进度更新成功' };

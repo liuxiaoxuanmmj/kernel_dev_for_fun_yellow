@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { mapMasterStatusToDb } from './status-mapper';
+import { TaskStatusService, TaskSyncData } from './task-status.service';
 
 export interface MasterTaskData {
   taskId?: string | number;
@@ -64,7 +64,10 @@ export interface MasterTaskData {
 export class DataSyncService {
   private readonly logger = new Logger(DataSyncService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly taskStatusService: TaskStatusService,
+  ) {}
 
   async syncTaskDataFromMaster(taskId: number, masterData: MasterTaskData): Promise<any> {
     this.logger.log(`[syncTaskDataFromMaster] ========== 开始同步任务数据 ==========`);
@@ -76,65 +79,26 @@ export class DataSyncService {
       return null;
     }
 
-    const existingTask = await this.prisma.taskStatus.findUnique({
-      where: { id: taskId },
-    });
-
-    if (!existingTask) {
-      this.logger.warn(`[syncTaskDataFromMaster] 任务不存在, taskId: ${taskId}`);
-      return null;
-    }
-
-    this.logger.log(`[syncTaskDataFromMaster] 现有任务数据:`);
-    this.logger.log(`[syncTaskDataFromMaster] - status: ${existingTask.status}`);
-    this.logger.log(`[syncTaskDataFromMaster] - forwarder: ${JSON.stringify(existingTask.forwarder)}`);
-    this.logger.log(`[syncTaskDataFromMaster] - testResults: ${JSON.stringify(existingTask.testResults)}`);
-
-    const updateData: any = {};
-
-    const rawStatus = (masterData as any).status || (masterData as any).task_status || (masterData as any).taskStatus;
-    if (rawStatus) {
-      const dbStatus = mapMasterStatusToDb(rawStatus);
-      updateData.status = dbStatus;
-      this.logger.log(`[syncTaskDataFromMaster] 状态转换: ${rawStatus} -> ${dbStatus}`);
-    }
-
-    const rawProgress = (masterData as any).progress || (masterData as any).task_progress || (masterData as any).taskProgress;
-    if (rawProgress !== undefined) {
-      updateData.progress = rawProgress;
-      this.logger.log(`[syncTaskDataFromMaster] 进度: ${rawProgress}`);
-    }
-
-    const rawMessage = (masterData as any).message || (masterData as any).task_message || (masterData as any).taskMessage;
-    if (rawMessage !== undefined) {
-      updateData.message = rawMessage;
-      this.logger.log(`[syncTaskDataFromMaster] 消息: ${rawMessage}`);
-    }
-
-    const rawCurrentTest = (masterData as any).currentTest || (masterData as any).current_test || (masterData as any).currentTestCase;
-    if (rawCurrentTest !== undefined) {
-      updateData.currentTest = rawCurrentTest;
-      this.logger.log(`[syncTaskDataFromMaster] 当前测试: ${JSON.stringify(rawCurrentTest)}`);
-    }
-
-    const rawTestServices = (masterData as any).testServices || (masterData as any).test_services || (masterData as any).services;
-    if (rawTestServices !== undefined) {
-      updateData.testServices = rawTestServices;
-      this.logger.log(`[syncTaskDataFromMaster] 测试服务: ${JSON.stringify(rawTestServices)}`);
-    }
-
-    const rawSubmittedAt = (masterData as any).submittedAt || (masterData as any).submitted_at || (masterData as any).startedAt || (masterData as any).started_at || (masterData as any).start_time;
-    if (rawSubmittedAt) {
-      updateData.submittedAt = rawSubmittedAt;
-      this.logger.log(`[syncTaskDataFromMaster] 提交时间: ${rawSubmittedAt}`);
-    }
-
     const args = (masterData as any).args || {};
     this.logger.log(`[syncTaskDataFromMaster] 解析args字段: ${JSON.stringify(args)}`);
 
+    const rawStatus = (masterData as any).status || (masterData as any).task_status || (masterData as any).taskStatus;
+    const rawProgress = (masterData as any).progress || (masterData as any).task_progress || (masterData as any).taskProgress;
+    const rawMessage = (masterData as any).message || (masterData as any).task_message || (masterData as any).taskMessage;
+    const rawCurrentTest = (masterData as any).currentTest || (masterData as any).current_test || (masterData as any).currentTestCase;
+    const rawTestServices = (masterData as any).testServices || (masterData as any).test_services || (masterData as any).services || args.test_services || args.services;
+    const rawCreatorId = (masterData as any).creatorId || (masterData as any).creator_id || args.creator_id || args.creatorId;
+    const rawCreatorName = (masterData as any).creatorName || (masterData as any).creator_name || args.creator_name || args.creatorName;
+    const rawSubmittedAt = (masterData as any).submittedAt || (masterData as any).submitted_at || (masterData as any).startedAt || (masterData as any).started_at || (masterData as any).start_time;
+    const rawCompletedAt = (masterData as any).completedAt || (masterData as any).completed_at || (masterData as any).end_time || (masterData as any).finish_time;
+    const rawLogLinks = (masterData as any).logLinks || (masterData as any).log_links || (masterData as any).logs || args.log_links || args.logs;
+    const rawLogLink = (masterData as any).logLink || (masterData as any).log_link || (masterData as any).log_url || args.log_link || args.log_url;
+    const rawReportLinks = (masterData as any).reportLinks || (masterData as any).report_links || (masterData as any).reports || args.report_links || args.reports;
+    const rawSupertestTaskId = (masterData as any).supertestTaskId || (masterData as any).supertest_task_id;
+    const rawTestType = (masterData as any).testType || (masterData as any).test_type || args.test_type;
+    const resultData = (masterData as any).result || (masterData as any).testResults || (masterData as any).test_results || (masterData as any).results;
+
     const deviceInfo = (masterData as any).deviceInfo || (masterData as any).device_info || (masterData as any).device || {};
-    this.logger.log(`[syncTaskDataFromMaster] 解析设备信息(deviceInfo/device/device_info): ${JSON.stringify(deviceInfo)}`);
-    
     const directDeviceFields = {
       deviceSn: (masterData as any).deviceSn || (masterData as any).device_sn || args.device_sn,
       deviceId: (masterData as any).deviceId || (masterData as any).device_id || args.device_id,
@@ -145,9 +109,6 @@ export class DataSyncService {
       internalVersion: (masterData as any).internalVersion || (masterData as any).internal_version || args.internal_version,
       batteryLevel: (masterData as any).batteryLevel || (masterData as any).battery_level || args.battery_level,
     };
-    
-    this.logger.log(`[syncTaskDataFromMaster] 直接字段设备信息(含args): ${JSON.stringify(directDeviceFields)}`);
-
     const mergedDeviceInfo = {
       deviceSn: deviceInfo.deviceSn || directDeviceFields.deviceSn,
       deviceId: deviceInfo.deviceId || directDeviceFields.deviceId,
@@ -159,118 +120,53 @@ export class DataSyncService {
       batteryLevel: deviceInfo.batteryLevel ?? directDeviceFields.batteryLevel,
       status: deviceInfo.status,
     };
-    
-    this.logger.log(`[syncTaskDataFromMaster] 合并后设备信息: ${JSON.stringify(mergedDeviceInfo)}`);
 
-    if (mergedDeviceInfo.deviceSn || mergedDeviceInfo.deviceId || mergedDeviceInfo.deviceIp || mergedDeviceInfo.deviceModel) {
-      const existingForwarder = (existingTask.forwarder as any) || {};
-      const newForwarder = {
-        ...existingForwarder,
-      };
+    const syncData: TaskSyncData = {
+      ...(rawStatus && { status: rawStatus }),
+      ...(rawProgress !== undefined && { progress: rawProgress }),
+      ...(rawMessage !== undefined && { message: rawMessage }),
+      ...(rawCurrentTest !== undefined && { currentTest: rawCurrentTest }),
+      ...(rawTestServices && { testServices: rawTestServices }),
+      ...(rawCreatorId && { creatorId: rawCreatorId }),
+      ...(rawCreatorName && { creatorName: rawCreatorName }),
+      ...(rawSubmittedAt && { submittedAt: rawSubmittedAt }),
+      ...(rawCompletedAt && { completedAt: rawCompletedAt }),
+      ...(rawLogLinks && { logLinks: rawLogLinks }),
+      ...(rawLogLink && { logLink: rawLogLink }),
+      ...(rawReportLinks && { reportLinks: rawReportLinks }),
+      ...(rawSupertestTaskId && { supertestTaskId: rawSupertestTaskId }),
+      ...(rawTestType && { testType: rawTestType }),
+      ...(resultData && { result: resultData }),
+      ...(args && { args }),
+      deviceInfo: mergedDeviceInfo,
+    };
 
-      if (mergedDeviceInfo.deviceSn) newForwarder.deviceSn = mergedDeviceInfo.deviceSn;
-      if (mergedDeviceInfo.deviceId) newForwarder.deviceId = mergedDeviceInfo.deviceId;
-      if (mergedDeviceInfo.deviceIp) newForwarder.deviceIp = mergedDeviceInfo.deviceIp;
-      if (mergedDeviceInfo.deviceName) newForwarder.deviceName = mergedDeviceInfo.deviceName;
-      if (mergedDeviceInfo.deviceModel) newForwarder.deviceModel = mergedDeviceInfo.deviceModel;
-      if (mergedDeviceInfo.ohosVersion) newForwarder.ohosVersion = mergedDeviceInfo.ohosVersion;
-      if (mergedDeviceInfo.internalVersion) newForwarder.internalVersion = mergedDeviceInfo.internalVersion;
-      if (mergedDeviceInfo.batteryLevel !== undefined) newForwarder.batteryLevel = mergedDeviceInfo.batteryLevel;
-      if (mergedDeviceInfo.status) newForwarder.deviceStatus = mergedDeviceInfo.status;
+    const result = await this.taskStatusService.syncTaskStatus(taskId, syncData);
 
-      updateData.forwarder = newForwarder;
-      this.logger.log(`[syncTaskDataFromMaster] 更新forwarder: ${JSON.stringify(newForwarder)}`);
-    }
-
-    const resultData = (masterData as any).result || (masterData as any).testResults || (masterData as any).test_results || (masterData as any).results;
-    this.logger.log(`[syncTaskDataFromMaster] 解析测试结果(result/testResults/test_results): ${JSON.stringify(resultData)}`);
-    
-    if (resultData) {
-      const existingResults = (existingTask.testResults as any) || {};
-      const newResults = {
-        ...existingResults,
-      };
-
-      if (resultData.passed !== undefined) newResults.passed = resultData.passed;
-      if (resultData.failed !== undefined) newResults.failed = resultData.failed;
-      if (resultData.skipped !== undefined) newResults.skipped = resultData.skipped;
-      if (resultData.total !== undefined) newResults.total = resultData.total;
-      if (resultData.duration !== undefined) newResults.duration = resultData.duration;
-      if (resultData.testCaseResults) newResults.testCaseResults = resultData.testCaseResults;
-
-      updateData.testResults = newResults;
-      this.logger.log(`[syncTaskDataFromMaster] 更新testResults: ${JSON.stringify(newResults)}`);
+    if (!result) {
+      return null;
     }
 
     const rawTestCaseCount = (masterData as any).testCaseCount || (masterData as any).test_case_count || (masterData as any).case_count || args.test_case_count || args.case_count;
-    if (rawTestCaseCount !== undefined) {
-      const existingResults = (existingTask.testResults as any) || {};
-      updateData.testResults = {
-        ...existingResults,
-        total: rawTestCaseCount,
-      };
-      this.logger.log(`[syncTaskDataFromMaster] 用例数量: ${rawTestCaseCount}`);
-    }
-
     const rawTestCases = (masterData as any).testCases || (masterData as any).test_cases || (masterData as any).cases || args.test_cases || args.cases;
-    if (rawTestCases !== undefined) {
-      const existingResults = updateData.testResults || (existingTask.testResults as any) || {};
-      updateData.testResults = {
-        ...existingResults,
-        testCases: rawTestCases,
-      };
-      this.logger.log(`[syncTaskDataFromMaster] 测试用例: ${JSON.stringify(rawTestCases).substring(0, 200)}...`);
-    }
 
-    const rawLogLinks = (masterData as any).logLinks || (masterData as any).log_links || (masterData as any).logs || args.log_links || args.logs;
-    if (rawLogLinks) {
-      updateData.tasklogLinks = rawLogLinks;
-      this.logger.log(`[syncTaskDataFromMaster] 日志链接: ${JSON.stringify(rawLogLinks)}`);
-    }
+    if (rawTestCaseCount !== undefined || rawTestCases !== undefined) {
+      const existingResults = (result.testResults as any) || {};
+      const newResults: any = { ...existingResults };
+      if (rawTestCaseCount !== undefined) newResults.total = rawTestCaseCount;
+      if (rawTestCases !== undefined) newResults.testCases = rawTestCases;
 
-    const rawLogLink = (masterData as any).logLink || (masterData as any).log_link || (masterData as any).log_url || args.log_link || args.log_url;
-    if (rawLogLink) {
-      updateData.logLink = rawLogLink;
-      this.logger.log(`[syncTaskDataFromMaster] 单个日志链接: ${rawLogLink}`);
-    }
-
-    const dbStatus = updateData.status || existingTask.status;
-    if (['COMPLETED', 'FAILED', 'CANCELLED', 'ERROR'].includes(dbStatus)) {
-      this.logger.log(`[syncTaskDataFromMaster] 任务结束状态, 同步完成数据`);
-      
-      const rawCompletedAt = (masterData as any).completedAt || (masterData as any).completed_at || (masterData as any).end_time || (masterData as any).finish_time;
-      updateData.completedAt = rawCompletedAt ? new Date(rawCompletedAt) : new Date();
-
-      const rawReportLinks = (masterData as any).reportLinks || (masterData as any).report_links || (masterData as any).reports || args.report_links || args.reports;
-      if (rawReportLinks) {
-        updateData.taskreportLinks = rawReportLinks;
-        this.logger.log(`[syncTaskDataFromMaster] 报告链接: ${JSON.stringify(rawReportLinks)}`);
-      }
-
-      const rawSupertestTaskId = (masterData as any).supertestTaskId || (masterData as any).supertest_task_id;
-      if (rawSupertestTaskId) {
-        updateData.supertestTaskId = rawSupertestTaskId;
+      try {
+        return await this.prisma.taskStatus.update({
+          where: { id: taskId },
+          data: { testResults: newResults },
+        });
+      } catch (error) {
+        this.logger.error(`[syncTaskDataFromMaster] 更新testCases失败: ${error.message}`);
       }
     }
 
-    this.logger.log(`[syncTaskDataFromMaster] 最终更新数据: ${JSON.stringify(updateData, null, 2)}`);
-
-    if (Object.keys(updateData).length === 0) {
-      this.logger.log(`[syncTaskDataFromMaster] 没有需要更新的数据`);
-      return existingTask;
-    }
-
-    try {
-      const result = await this.prisma.taskStatus.update({
-        where: { id: taskId },
-        data: updateData,
-      });
-      this.logger.log(`[syncTaskDataFromMaster] 任务数据同步成功, taskId: ${taskId}`);
-      return result;
-    } catch (error) {
-      this.logger.error(`[syncTaskDataFromMaster] 同步失败, taskId: ${taskId}, error: ${error.message}`);
-      return null;
-    }
+    return result;
   }
 
   async syncDeviceData(deviceInfo: any): Promise<boolean> {
@@ -343,6 +239,7 @@ export class DataSyncService {
       task_id: task.id,
       taskId: task.taskId,
       taskName: task.taskName,
+      creatorId: task.creatorId,
       creatorName: task.creatorName,
       taskSource: task.taskSource,
       testType: task.testType,

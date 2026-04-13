@@ -1,6 +1,39 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { mapMasterStatusToDb, isValidDbStatus } from './status-mapper';
+
+export interface TaskSyncData {
+  status?: string;
+  progress?: number;
+  message?: string;
+  currentTest?: any;
+  testServices?: any;
+  result?: any;
+  testResults?: any;
+  deviceInfo?: {
+    deviceSn?: string;
+    deviceId?: string;
+    deviceIp?: string;
+    deviceModel?: string;
+    deviceName?: string;
+    ohosVersion?: string;
+    internalVersion?: string;
+    executor?: string;
+    batteryLevel?: number;
+    status?: string;
+  };
+  creatorId?: string;
+  creatorName?: string;
+  logLinks?: any;
+  reportLinks?: any;
+  logLink?: string;
+  supertestTaskId?: string;
+  completedAt?: string | Date;
+  submittedAt?: string | Date;
+  testType?: string;
+  args?: any;
+}
+
 type TaskStatus = {
   id: number;
   taskId: string;
@@ -86,6 +119,41 @@ export class TaskStatusService {
       prismaData.createdBy = data.createdBy ?? data.created_by;
     } else {
       prismaData.createdBy = 'system@example.com';
+    }
+
+    if (data.creatorId !== undefined || data.creator_id !== undefined) {
+      prismaData.creatorId = data.creatorId ?? data.creator_id;
+    } else if (prismaData.createdBy) {
+      prismaData.creatorId = prismaData.createdBy;
+    }
+
+    if (data.creatorName !== undefined || data.creator_name !== undefined) {
+      prismaData.creatorName = data.creatorName ?? data.creator_name;
+    } else if (prismaData.creatorId) {
+      try {
+        const user = await this.prisma.user.findUnique({
+          where: { email: prismaData.creatorId },
+          select: { username: true, displayName: true },
+        });
+        prismaData.creatorName = user?.displayName || user?.username || null;
+        this.logger.log(`[create] 从数据库查询creatorName: ${prismaData.creatorName}, creatorId: ${prismaData.creatorId}`);
+      } catch (error) {
+        this.logger.warn(`[create] 查询用户名失败: ${error.message}`);
+      }
+    }
+
+    if (data.testServices !== undefined || data.test_services !== undefined) {
+      prismaData.testServices = data.testServices ?? data.test_services;
+    }
+
+    if (data.taskSource !== undefined || data.task_source !== undefined) {
+      prismaData.taskSource = data.taskSource ?? data.task_source;
+    } else {
+      prismaData.taskSource = 'PERSONAL';
+    }
+
+    if (data.taskName !== undefined || data.task_name !== undefined) {
+      prismaData.taskName = data.taskName ?? data.task_name;
     }
     
     // taskId 必须提供，如果没有则生成一个唯一的
@@ -186,13 +254,218 @@ export class TaskStatusService {
 
   async update(id: number, data: any): Promise<any> {
     this.logger.log(`[update] 更新任务状态, id: ${id}, data: ${JSON.stringify(data)}`);
-    
+
     try {
+      if (data.status !== undefined) {
+        const existingTask = await this.prisma.taskStatus.findUnique({
+          where: { id },
+          select: { taskSource: true, testType: true, testServices: true },
+        });
+
+        const isPersonalTask = !existingTask?.taskSource || existingTask?.taskSource === 'PERSONAL';
+        if (isPersonalTask && existingTask?.testType) {
+          const existingTestServices = (existingTask.testServices as any) || {};
+          const existingEntry = existingTestServices[existingTask.testType] || {};
+          const mergedTestServices = {
+            ...existingTestServices,
+            [existingTask.testType]: {
+              ...existingEntry,
+              status: data.status,
+            },
+          };
+
+          if (data.testServices) {
+            const incomingTestServices = data.testServices as any;
+            if (typeof incomingTestServices === 'object') {
+              for (const [key, value] of Object.entries(incomingTestServices)) {
+                mergedTestServices[key] = {
+                  ...(mergedTestServices[key] || {}),
+                  ...(value as any),
+                };
+              }
+            }
+          }
+
+          data.testServices = mergedTestServices;
+          this.logger.log(`[update] 个人任务状态变更，同步更新testServices: ${JSON.stringify(mergedTestServices)}`);
+        }
+      }
+
       const result = await this.prisma.taskStatus.update({ where: { id }, data });
       this.logger.log(`[update] 任务状态更新成功, id: ${id}, 新状态: ${result.status}`);
       return result;
     } catch (error) {
       this.logger.error(`[update] 更新任务状态失败, id: ${id}, error: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  async syncTaskStatus(taskId: number | string, syncData: TaskSyncData, options?: { skipStatusCheck?: boolean }): Promise<any> {
+    const taskIdNum = typeof taskId === 'string' ? parseInt(taskId, 10) : taskId;
+    this.logger.log(`[syncTaskStatus] ========== 开始同步任务状态 ==========`);
+    this.logger.log(`[syncTaskStatus] taskId: ${taskIdNum}, syncData: ${JSON.stringify(syncData)}`);
+
+    const existingTask = await this.prisma.taskStatus.findUnique({
+      where: { id: taskIdNum },
+    });
+
+    if (!existingTask) {
+      this.logger.warn(`[syncTaskStatus] 任务不存在, taskId: ${taskIdNum}`);
+      return null;
+    }
+
+    const updateData: any = {};
+    const isPersonalTask = !existingTask.taskSource || existingTask.taskSource === 'PERSONAL';
+    this.logger.log(`[syncTaskStatus] 任务来源: ${existingTask.taskSource}, 是否个人任务: ${isPersonalTask}`);
+
+    if (syncData.status !== undefined) {
+      const dbStatus = mapMasterStatusToDb(syncData.status);
+      updateData.status = dbStatus;
+      this.logger.log(`[syncTaskStatus] 状态转换: ${syncData.status} -> ${dbStatus}`);
+    }
+
+    if (syncData.progress !== undefined) {
+      updateData.progress = syncData.progress;
+    }
+    if (syncData.message !== undefined) {
+      updateData.message = syncData.message;
+    }
+    if (syncData.currentTest !== undefined) {
+      updateData.currentTest = syncData.currentTest;
+    }
+
+    if (isPersonalTask) {
+      const existingTestServices = (existingTask.testServices as any) || {};
+      let mergedTestServices = { ...existingTestServices };
+
+      if (syncData.testServices) {
+        mergedTestServices = { ...mergedTestServices, ...syncData.testServices };
+        this.logger.log(`[syncTaskStatus] 从同步数据合并testServices`);
+      }
+
+      const resultData = syncData.result || syncData.testResults;
+      const testType = existingTask.testType || syncData.testType;
+      if (testType) {
+        const existingEntry = mergedTestServices[testType] || {};
+        const testServiceEntry: any = { ...existingEntry };
+
+        if (resultData) {
+          if (resultData.passed !== undefined) testServiceEntry.passed = resultData.passed;
+          if (resultData.failed !== undefined) testServiceEntry.failed = resultData.failed;
+          if (resultData.skipped !== undefined) testServiceEntry.skipped = resultData.skipped;
+          if (resultData.total !== undefined) testServiceEntry.total = resultData.total;
+        }
+
+        const statusForEntry = updateData.status || existingTask.status;
+        if (statusForEntry) {
+          testServiceEntry.status = statusForEntry;
+        }
+
+        if (Object.keys(testServiceEntry).length > 0) {
+          mergedTestServices[testType] = testServiceEntry;
+          this.logger.log(`[syncTaskStatus] 更新testServices[${testType}]: ${JSON.stringify(testServiceEntry)}`);
+        }
+      }
+
+      if (Object.keys(mergedTestServices).length > 0) {
+        updateData.testServices = mergedTestServices;
+        this.logger.log(`[syncTaskStatus] testServices最终结果: ${JSON.stringify(updateData.testServices)}`);
+      }
+
+      if (syncData.creatorId && !existingTask.creatorId) {
+        updateData.creatorId = syncData.creatorId;
+      }
+      if (!existingTask.creatorName) {
+        if (syncData.creatorName) {
+          updateData.creatorName = syncData.creatorName;
+        } else {
+          const lookupId = syncData.creatorId || existingTask.creatorId || existingTask.createdBy;
+          if (lookupId) {
+            try {
+              const user = await this.prisma.user.findUnique({
+                where: { email: lookupId },
+                select: { username: true, displayName: true },
+              });
+              const resolvedName = user?.displayName || user?.username;
+              if (resolvedName) {
+                updateData.creatorName = resolvedName;
+                this.logger.log(`[syncTaskStatus] 从数据库查询creatorName: ${resolvedName}`);
+              }
+            } catch (error) {
+              this.logger.warn(`[syncTaskStatus] 查询用户名失败: ${error.message}`);
+            }
+          }
+        }
+      }
+    } else {
+      if (syncData.testServices) {
+        updateData.testServices = syncData.testServices;
+      }
+    }
+
+    const deviceInfo = syncData.deviceInfo || {};
+    const args = syncData.args || {};
+    const mergedDeviceInfo = {
+      deviceSn: deviceInfo.deviceSn || args.device_sn,
+      deviceId: deviceInfo.deviceId || args.device_id,
+      deviceIp: deviceInfo.deviceIp || deviceInfo.executor || args.device_ip || args.executor,
+      deviceName: deviceInfo.deviceName || args.device_name,
+      deviceModel: deviceInfo.deviceModel || args.device_model,
+      ohosVersion: deviceInfo.ohosVersion || args.ohos_version,
+      internalVersion: deviceInfo.internalVersion || args.internal_version,
+      batteryLevel: deviceInfo.batteryLevel ?? args.battery_level,
+      status: deviceInfo.status,
+    };
+
+    if (mergedDeviceInfo.deviceSn || mergedDeviceInfo.deviceId || mergedDeviceInfo.deviceIp || mergedDeviceInfo.deviceModel) {
+      const existingForwarder = (existingTask.forwarder as any) || {};
+      updateData.forwarder = {
+        ...existingForwarder,
+        ...(mergedDeviceInfo.deviceSn && { deviceSn: mergedDeviceInfo.deviceSn }),
+        ...(mergedDeviceInfo.deviceId && { deviceId: mergedDeviceInfo.deviceId }),
+        ...(mergedDeviceInfo.deviceIp && { deviceIp: mergedDeviceInfo.deviceIp }),
+        ...(mergedDeviceInfo.deviceName && { deviceName: mergedDeviceInfo.deviceName }),
+        ...(mergedDeviceInfo.deviceModel && { deviceModel: mergedDeviceInfo.deviceModel }),
+        ...(mergedDeviceInfo.ohosVersion && { ohosVersion: mergedDeviceInfo.ohosVersion }),
+        ...(mergedDeviceInfo.internalVersion && { internalVersion: mergedDeviceInfo.internalVersion }),
+        ...(mergedDeviceInfo.batteryLevel !== undefined && { batteryLevel: mergedDeviceInfo.batteryLevel }),
+        ...(mergedDeviceInfo.status && { deviceStatus: mergedDeviceInfo.status }),
+      };
+      this.logger.log(`[syncTaskStatus] 更新forwarder设备信息`);
+    }
+
+    if (syncData.submittedAt) {
+      updateData.submittedAt = syncData.submittedAt;
+    }
+
+    const dbStatus = updateData.status || existingTask.status;
+    if (['COMPLETED', 'FAILED', 'CANCELLED', 'ERROR'].includes(dbStatus)) {
+      this.logger.log(`[syncTaskStatus] 任务终态, 处理完成数据`);
+      updateData.completedAt = syncData.completedAt ? new Date(syncData.completedAt) : new Date();
+
+      if (syncData.logLinks) updateData.tasklogLinks = syncData.logLinks;
+      if (syncData.reportLinks) updateData.taskreportLinks = syncData.reportLinks;
+      if (syncData.logLink) updateData.logLink = syncData.logLink;
+      if (syncData.result) updateData.testResults = syncData.result;
+      if (syncData.supertestTaskId) updateData.supertestTaskId = syncData.supertestTaskId;
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      this.logger.log(`[syncTaskStatus] 没有需要更新的数据`);
+      return existingTask;
+    }
+
+    this.logger.log(`[syncTaskStatus] 最终更新数据: ${JSON.stringify(updateData)}`);
+
+    try {
+      const result = await this.prisma.taskStatus.update({
+        where: { id: taskIdNum },
+        data: updateData,
+      });
+      this.logger.log(`[syncTaskStatus] 同步成功, taskId: ${taskIdNum}, 新状态: ${result.status}`);
+      return result;
+    } catch (error) {
+      this.logger.error(`[syncTaskStatus] 同步失败, taskId: ${taskIdNum}, error: ${error.message}`);
       throw error;
     }
   }
@@ -382,107 +655,5 @@ export class TaskStatusService {
     this.logger.log(`[getRunningTaskIds] 查询到 ${taskIds.length} 个正在执行的任务`);
 
     return taskIds;
-  }
-
-  async updateTaskStatusFromMaster(taskId: number, masterStatus: any): Promise<any> {
-    this.logger.log(`[updateTaskStatusFromMaster] ========== 开始更新任务状态 ==========`);
-    this.logger.log(`[updateTaskStatusFromMaster] taskId: ${taskId}`);
-    this.logger.log(`[updateTaskStatusFromMaster] masterStatus完整数据: ${JSON.stringify(masterStatus, null, 2)}`);
-    
-    if (!masterStatus || !masterStatus.status) {
-      this.logger.warn(`[updateTaskStatusFromMaster] masterStatus无效, 跳过更新`);
-      return null;
-    }
-
-    const dbStatus = mapMasterStatusToDb(masterStatus.status);
-    this.logger.log(`[updateTaskStatusFromMaster] 状态转换: ${masterStatus.status} -> ${dbStatus}`);
-
-    const updateData: any = {
-      status: dbStatus,
-    };
-
-    if (masterStatus.progress !== undefined) {
-      updateData.progress = masterStatus.progress;
-    }
-
-    if (masterStatus.currentTest !== undefined) {
-      updateData.currentTest = masterStatus.currentTest;
-    }
-
-    if (masterStatus.message !== undefined) {
-      updateData.message = masterStatus.message;
-    }
-
-    if (masterStatus.testServices !== undefined) {
-      updateData.testServices = masterStatus.testServices;
-    }
-
-    if (masterStatus.submittedAt !== undefined || masterStatus.startedAt !== undefined) {
-      updateData.submittedAt = masterStatus.submittedAt || masterStatus.startedAt;
-    }
-
-    const deviceInfo = masterStatus.deviceInfo || masterStatus.device || {};
-    this.logger.log(`[updateTaskStatusFromMaster] deviceInfo: ${JSON.stringify(deviceInfo)}`);
-    
-    if (deviceInfo.deviceSn || deviceInfo.deviceId || deviceInfo.deviceIp || deviceInfo.deviceModel) {
-      const existingTask = await this.prisma.taskStatus.findUnique({
-        where: { id: taskId },
-        select: { forwarder: true },
-      });
-      const existingForwarder = (existingTask?.forwarder as any) || {};
-      
-      this.logger.log(`[updateTaskStatusFromMaster] 现有forwarder: ${JSON.stringify(existingForwarder)}`);
-      
-      updateData.forwarder = {
-        ...existingForwarder,
-        deviceSn: deviceInfo.deviceSn || existingForwarder.deviceSn,
-        deviceId: deviceInfo.deviceId || existingForwarder.deviceId,
-        deviceIp: deviceInfo.deviceIp || deviceInfo.executor || existingForwarder.deviceIp,
-        deviceName: deviceInfo.deviceName || existingForwarder.deviceName,
-        deviceModel: deviceInfo.deviceModel || existingForwarder.deviceModel,
-        ohosVersion: deviceInfo.ohosVersion || existingForwarder.ohosVersion,
-      };
-      
-      this.logger.log(`[updateTaskStatusFromMaster] 更新后forwarder: ${JSON.stringify(updateData.forwarder)}`);
-    }
-
-    if (dbStatus === 'COMPLETED' || dbStatus === 'FAILED' || dbStatus === 'CANCELLED' || dbStatus === 'ERROR') {
-      updateData.completedAt = masterStatus.completedAt ? new Date(masterStatus.completedAt) : new Date();
-
-      if (masterStatus.logLinks !== undefined) {
-        updateData.tasklogLinks = masterStatus.logLinks;
-      }
-
-      if (masterStatus.reportLinks !== undefined) {
-        updateData.taskreportLinks = masterStatus.reportLinks;
-      }
-
-      if (masterStatus.logLink !== undefined) {
-        updateData.logLink = masterStatus.logLink;
-      }
-
-      if (masterStatus.result !== undefined) {
-        updateData.testResults = masterStatus.result;
-        this.logger.log(`[updateTaskStatusFromMaster] 测试结果: ${JSON.stringify(masterStatus.result)}`);
-      }
-
-      if (masterStatus.supertestTaskId !== undefined) {
-        updateData.supertestTaskId = masterStatus.supertestTaskId;
-      }
-    }
-
-    this.logger.log(`[updateTaskStatusFromMaster] 最终更新数据: ${JSON.stringify(updateData, null, 2)}`);
-
-    try {
-      const result = await this.prisma.taskStatus.update({
-        where: { id: taskId },
-        data: updateData,
-      });
-      this.logger.log(`[updateTaskStatusFromMaster] 任务状态更新成功, taskId: ${taskId}, 新状态: ${result.status}`);
-      return result;
-    } catch (error) {
-      this.logger.error(`[updateTaskStatusFromMaster] 更新任务状态失败, taskId: ${taskId}, error: ${error.message}`);
-      return null;
-    }
   }
 }

@@ -16,7 +16,6 @@ import {
   TaskStatusEnum,
   TaskSource,
 } from '../../generated/prisma';
-import { TestServiceStatus } from './personal-task.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @Controller('personal-tasks')
@@ -99,7 +98,7 @@ export class PersonalTaskController {
     creatorId: string;
     creatorName?: string;
     taskSource?: TaskSource;
-    testServices: Record<string, TestServiceStatus[]>;
+    testServices: Record<string, any>;
   }) {
     return this.personalTaskService.create(createDto);
   }
@@ -117,7 +116,7 @@ export class PersonalTaskController {
   @Patch(':taskId/test-services')
   async updateTestServices(
     @Param('taskId') taskId: string,
-    @Body('testServices') testServices: Record<string, TestServiceStatus[]>,
+    @Body('testServices') testServices: Record<string, any>,
   ) {
     return this.personalTaskService.updateTestServices(taskId, testServices);
   }
