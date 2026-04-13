@@ -120,14 +120,20 @@ export const feedbackService = {
   },
 
   async getFeedbackList(params: {
-    status?: FeedbackStatus;
-    priority?: FeedbackPriority;
-    category?: FeedbackCategory;
-    module?: string;
+    status?: FeedbackStatus | FeedbackStatus[];
+    priority?: FeedbackPriority | FeedbackPriority[];
+    category?: FeedbackCategory | FeedbackCategory[];
+    module?: string | string[];
+    createdBy?: string | string[];
     page?: number;
     limit?: number;
   }): Promise<{ items: Feedback[]; total: number; page: number; limit: number }> {
-    const response = await api.get<ApiResponse<{ items: Feedback[]; total: number; page: number; limit: number }>>('/feedback', { params });
+    const response = await api.get<ApiResponse<{ items: Feedback[]; total: number; page: number; limit: number }>>('/feedback', {
+      params,
+      paramsSerializer: {
+        indexes: null  // 使用 fieldName=value1&fieldName=value2 格式
+      }
+    });
     return response.data.data || { items: [], total: 0, page: 1, limit: 20 };
   },
 

@@ -1,23 +1,44 @@
-import { IsEnum, IsOptional, IsInt, Min, IsString } from 'class-validator';
+import { IsEnum, IsOptional, IsInt, Min, IsString, IsArray } from 'class-validator';
 import { FeedbackStatus, FeedbackPriority, FeedbackCategory } from '../../../generated/prisma';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
+
+// 将各种格式的参数转换为数组
+function toArray(value: any): any[] | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (Array.isArray(value)) return value;
+  return [value];
+}
 
 export class QueryFeedbackDto {
-  @IsEnum(FeedbackStatus)
   @IsOptional()
-  status?: FeedbackStatus;
+  @Transform(({ value }) => toArray(value))
+  @IsArray()
+  @IsEnum(FeedbackStatus, { each: true })
+  status?: FeedbackStatus[];
 
-  @IsEnum(FeedbackPriority)
   @IsOptional()
-  priority?: FeedbackPriority;
+  @Transform(({ value }) => toArray(value))
+  @IsArray()
+  @IsEnum(FeedbackPriority, { each: true })
+  priority?: FeedbackPriority[];
 
-  @IsEnum(FeedbackCategory)
   @IsOptional()
-  category?: FeedbackCategory;
+  @Transform(({ value }) => toArray(value))
+  @IsArray()
+  @IsEnum(FeedbackCategory, { each: true })
+  category?: FeedbackCategory[];
 
-  @IsString()
   @IsOptional()
-  module?: string;
+  @Transform(({ value }) => toArray(value))
+  @IsArray()
+  @IsString({ each: true })
+  module?: string[];
+
+  @IsOptional()
+  @Transform(({ value }) => toArray(value))
+  @IsArray()
+  @IsString({ each: true })
+  createdBy?: string[];
 
   @IsInt()
   @Min(1)

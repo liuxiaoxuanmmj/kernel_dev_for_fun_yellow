@@ -72,15 +72,16 @@ export class FeedbackService {
     page: number;
     limit: number;
   }> {
-    const { status, priority, category, module, page = 1, limit = 20 } = query;
+    const { status, priority, category, module, createdBy, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
 
     const where: any = {};
 
-    if (status) where.status = status;
-    if (priority) where.priority = priority;
-    if (category) where.category = category;
-    if (module) where.module = module;
+    if (status && status.length > 0) where.status = { in: status };
+    if (priority && priority.length > 0) where.priority = { in: priority };
+    if (category && category.length > 0) where.category = { in: category };
+    if (module && module.length > 0) where.module = { in: module };
+    if (createdBy && createdBy.length > 0) where.createdBy = { in: createdBy };
 
     // 如果不是管理员，只显示自己创建的意见
     // 这里可以根据实际需求调整权限逻辑

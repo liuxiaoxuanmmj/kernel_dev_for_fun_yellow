@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Modal, Table, Tag, Button, Space, message, Tabs, Badge, Steps } from 'antd';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Modal, Table, Tag, Button, Space, message, Tabs, Badge, Steps, Select } from 'antd';
 import { CheckCircleOutlined, CloseCircleOutlined, DownloadOutlined, PlusCircleOutlined, MinusCircleOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import * as XLSX from 'xlsx';
@@ -24,15 +24,28 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
   const [activeTab, setActiveTab] = useState<FeedbackStatus | 'all'>(FeedbackStatus.PENDING);
-  
+
+  // 筛选状态
+  const [filters, setFilters] = useState<any>({});
+  const filtersRef = useRef<any>({});
+  const paginationRef = useRef({ current: 1, pageSize: 10 });
+
   // 新增状态：处理弹窗
   const [mergeVisible, setMergeVisible] = useState(false);
   const [rejectVisible, setRejectVisible] = useState(false);
   const [closeVisible, setCloseVisible] = useState(false);
   const [currentFeedbackId, setCurrentFeedbackId] = useState<number | null>(null);
-  
+
   // 模块配置状态
   const [moduleConfigs, setModuleConfigs] = useState<any[]>([]);
+
+  useEffect(() => {
+    filtersRef.current = filters;
+  }, [filters]);
+
+  useEffect(() => {
+    paginationRef.current = { current: pagination.current, pageSize: pagination.pageSize };
+  }, [pagination]);
 
   useEffect(() => {
     if (visible) {
@@ -63,28 +76,58 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
     return config.Owners[0].User.displayName || config.Owners[0].User.username;
   };
 
-  const fetchFeedbacks = async () => {
+  const fetchFeedbacks = useCallback(async (filterParams?: any, pageParams?: any) => {
     try {
       setLoading(true);
+      const currentFilters = filterParams || filtersRef.current;
+      const currentPagination = pageParams || paginationRef.current;
+
       const params: any = {
-        page: pagination.current,
-        limit: pagination.pageSize,
+        page: currentPagination.current,
+        limit: currentPagination.pageSize,
       };
 
       if (activeTab !== 'all') {
         params.status = activeTab;
       }
 
+      // 添加筛选参数
+      if (currentFilters.category && currentFilters.category.length > 0) {
+        params.category = currentFilters.category;
+      }
+      if (currentFilters.module && currentFilters.module.length > 0) {
+        params.module = currentFilters.module;
+      }
+      if (currentFilters.priority && currentFilters.priority.length > 0) {
+        params.priority = currentFilters.priority;
+      }
+      if (currentFilters.status && currentFilters.status.length > 0 && activeTab === 'all') {
+        params.status = currentFilters.status;
+      }
+      if (currentFilters.createdBy && currentFilters.createdBy.length > 0) {
+        params.createdBy = currentFilters.createdBy;
+      }
+
       const data = await feedbackService.getFeedbackList(params);
-      setFeedbacks(data.items);
-      setPagination(prev => ({ ...prev, total: data.total }));
+
+      // 前端过滤处理责任人
+      let filteredItems = data.items;
+      if (currentFilters.primaryOwner && currentFilters.primaryOwner.length > 0) {
+        filteredItems = data.items.filter((item: Feedback) => {
+          const owner = getPrimaryOwner(item.module);
+          return currentFilters.primaryOwner.includes(owner);
+        });
+      }
+
+      setFeedbacks(filteredItems);
+      setPagination(prev => ({ ...prev, total: currentFilters.primaryOwner ? filteredItems.length : data.total }));
     } catch (error: any) {
       console.error('获取意见列表失败:', error);
       message.error(error.message || '获取意见列表失败');
     } finally {
       setLoading(false);
     }
-  };
+  }, [activeTab]);
 
   // 新增处理函数
   const handleClaim = async (feedback: Feedback) => {
@@ -274,6 +317,24 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
     return textMap[operationType] || operationType;
   };
 
+  const handleTableChange = (p: any, f: any) => {
+    const newPagination = { current: p.current || 1, pageSize: p.pageSize || 10, total: p.total || pagination.total };
+    setPagination(newPagination);
+
+    // 处理 filters，注意 null 值处理
+    const processedFilters: any = {};
+    Object.keys(f || {}).forEach(key => {
+      const value = f[key];
+      // 跳过 null、undefined、空数组
+      if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) return;
+      processedFilters[key] = value;
+    });
+
+    setFilters(processedFilters);
+    // 直接传递参数，避免闭包问题
+    fetchFeedbacks(processedFilters, newPagination);
+  };
+
   const columns: ColumnsType<Feedback> = [
     {
       title: 'ID',
@@ -285,7 +346,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: '内容摘要',
       dataIndex: 'content',
       key: 'content',
-      width: '20%',
+      width: '18%',
       ellipsis: true,
       render: (content: string) => {
         const summary = content.length > 20 ? content.substring(0, 20) + '...' : content;
@@ -297,6 +358,16 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       dataIndex: 'category',
       key: 'category',
       width: '8%',
+      filteredValue: filters.category || null,
+      filters: [
+        { text: 'Bug报告', value: FeedbackCategory.BUG_REPORT },
+        { text: '功能需求', value: FeedbackCategory.FEATURE_REQUEST },
+        { text: '改进建议', value: FeedbackCategory.IMPROVEMENT },
+        { text: '界面体验', value: FeedbackCategory.UI_UX },
+        { text: '性能问题', value: FeedbackCategory.PERFORMANCE },
+        { text: '文档问题', value: FeedbackCategory.DOCUMENTATION },
+        { text: '其他', value: FeedbackCategory.OTHER },
+      ],
       render: (category: FeedbackCategory) => (
         <Tag>{getCategoryText(category)}</Tag>
       ),
@@ -306,6 +377,48 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       dataIndex: 'module',
       key: 'module',
       width: '10%',
+      filteredValue: filters.module || null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="请选择模块"
+            mode="multiple"
+            allowClear
+            showSearch
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 200, marginBottom: 8 }}
+          >
+            {moduleConfigs.map(config => (
+              <Select.Option key={config.name} value={config.name}>{config.name}</Select.Option>
+            ))}
+          </Select>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setFilters((prev: any) => ({ ...prev, module: undefined }));
+                clearFilters();
+                confirm();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
       render: (module: string) => (
         <Tag>{getModuleText(module)}</Tag>
       ),
@@ -314,7 +427,49 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       title: '优先级',
       dataIndex: 'priority',
       key: 'priority',
-      width: '6%',
+      width: '8%',
+      filteredValue: filters.priority || null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="请选择优先级"
+            mode="multiple"
+            allowClear
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 150, marginBottom: 8 }}
+          >
+            <Select.Option value={FeedbackPriority.LOW}>低</Select.Option>
+            <Select.Option value={FeedbackPriority.MEDIUM}>中</Select.Option>
+            <Select.Option value={FeedbackPriority.HIGH}>高</Select.Option>
+            <Select.Option value={FeedbackPriority.URGENT}>紧急</Select.Option>
+          </Select>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setFilters((prev: any) => ({ ...prev, priority: undefined }));
+                clearFilters();
+                confirm();
+              }}
+              size="small"
+              style={{ width: 70 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm();
+              }}
+              size="small"
+              style={{ width: 70 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
       render: (priority: FeedbackPriority) => (
         <Tag color={getPriorityColor(priority)}>
           {getPriorityText(priority)}
@@ -326,6 +481,49 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       dataIndex: 'status',
       key: 'status',
       width: '7%',
+      filteredValue: activeTab === 'all' ? (filters.status || null) : null,
+      filterDropdown: activeTab === 'all' ? ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="请选择状态"
+            mode="multiple"
+            allowClear
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 150, marginBottom: 8 }}
+          >
+            <Select.Option value={FeedbackStatus.PENDING}>待认领</Select.Option>
+            <Select.Option value={FeedbackStatus.IN_PROGRESS}>处理中</Select.Option>
+            <Select.Option value={FeedbackStatus.RESOLVED}>已解决</Select.Option>
+            <Select.Option value={FeedbackStatus.CLOSED}>已关闭</Select.Option>
+            <Select.Option value={FeedbackStatus.REJECTED}>已拒绝</Select.Option>
+          </Select>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setFilters((prev: any) => ({ ...prev, status: undefined }));
+                clearFilters();
+                confirm();
+              }}
+              size="small"
+              style={{ width: 70 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                confirm();
+              }}
+              size="small"
+              style={{ width: 70 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ) : false,
       render: (status: FeedbackStatus) => (
         <Badge
           status={getStatusColor(status) as any}
@@ -338,12 +536,116 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       dataIndex: 'User',
       key: 'User',
       width: '10%',
+      filteredValue: filters.createdBy || null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => {
+        // 获取所有创建人
+        const creators = Array.from(new Set(feedbacks.map(f => f.User?.email).filter(Boolean)));
+        return (
+          <div style={{ padding: 8 }}>
+            <Select
+              placeholder="请选择创建人"
+              mode="multiple"
+              allowClear
+              showSearch
+              maxTagCount="responsive"
+              value={selectedKeys}
+              onChange={(values) => setSelectedKeys(values)}
+              style={{ width: 200, marginBottom: 8 }}
+            >
+              {creators.map(email => {
+                const user = feedbacks.find(f => f.User?.email === email)?.User;
+                return (
+                  <Select.Option key={email} value={email}>
+                    {user?.displayName || user?.username || email}
+                  </Select.Option>
+                );
+              })}
+            </Select>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <Button
+                onClick={() => {
+                  setFilters((prev: any) => ({ ...prev, createdBy: undefined }));
+                  clearFilters();
+                  confirm();
+                }}
+                size="small"
+                style={{ width: 90 }}
+              >
+                重置
+              </Button>
+              <Button
+                type="primary"
+                onClick={() => {
+                  confirm();
+                }}
+                size="small"
+                style={{ width: 90 }}
+              >
+                确定
+              </Button>
+            </div>
+          </div>
+        );
+      },
       render: (user: Feedback['User']) => user?.displayName || user?.username || '-',
     },
     {
       title: '处理责任人',
       key: 'primaryOwner',
       width: '10%',
+      filteredValue: filters.primaryOwner || null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => {
+        // 获取所有处理责任人
+        const owners = Array.from(new Set(
+          feedbacks
+            .map(f => {
+              const owner = getPrimaryOwner(f.module);
+              return owner !== '-' ? owner : null;
+            })
+            .filter(Boolean)
+        ));
+        return (
+          <div style={{ padding: 8 }}>
+            <Select
+              placeholder="请选择处理责任人"
+              mode="multiple"
+              allowClear
+              showSearch
+              maxTagCount="responsive"
+              value={selectedKeys}
+              onChange={(values) => setSelectedKeys(values)}
+              style={{ width: 200, marginBottom: 8 }}
+            >
+              {owners.map(owner => (
+                <Select.Option key={owner} value={owner}>{owner}</Select.Option>
+              ))}
+            </Select>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <Button
+                onClick={() => {
+                  setFilters((prev: any) => ({ ...prev, primaryOwner: undefined }));
+                  clearFilters();
+                  confirm();
+                }}
+                size="small"
+                style={{ width: 70 }}
+              >
+                重置
+              </Button>
+              <Button
+                type="primary"
+                onClick={() => {
+                  confirm();
+                }}
+                size="small"
+                style={{ width: 70 }}
+              >
+                确定
+              </Button>
+            </div>
+          </div>
+        );
+      },
       render: (_: any, record: Feedback) => getPrimaryOwner(record.module),
     },
     {
@@ -351,7 +653,10 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       dataIndex: 'createdAt',
       key: 'createdAt',
       width: '8%',
-      render: (text: string) => new Date(text).toLocaleString(),
+      render: (text: string) => {
+        const date = new Date(text);
+        return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+      },
     },
     {
       title: '操作',
@@ -436,6 +741,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
           loading={loading}
           size="small"
           bordered
+          onChange={handleTableChange}
           expandable={{
             expandedRowRender: (record: Feedback) => {
               const logs = (record as any).OperationLogs || record.operationLogs || [];
