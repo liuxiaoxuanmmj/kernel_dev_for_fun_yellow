@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Row, Col, Statistic, Progress, Table, Tag, DatePicker, Spin, Empty, Select, Upload, Button, message, Dropdown, Menu, Tabs } from 'antd';
+import { Card, Row, Col, Statistic, Progress, Table, Tag, Spin, Empty, Select, Upload, Button, message, Dropdown, Menu, Tabs } from 'antd';
 import {
   CheckCircleOutlined,
   ClockCircleOutlined,
@@ -15,15 +15,11 @@ import {
   DownOutlined,
   ImportOutlined
 } from '@ant-design/icons';
-import type { Dayjs } from 'dayjs';
-import dayjs from 'dayjs';
 import * as XLSX from 'xlsx';
 import ReactECharts from 'echarts-for-react';
 import { compatTestService } from '../../services/compatTest.service';
 import { CompatTestReportImport } from './components/CompatTestReportImport';
 import './CompatTestOverview.css';
-
-const { RangePicker } = DatePicker;
 
 interface CoverageHistoryItem {
   date: string;
@@ -199,10 +195,6 @@ interface LdkCoverageData {
 
 export const CompatTestOverviewPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
-  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>([
-    dayjs().subtract(30, 'days'),
-    dayjs()
-  ]);
   const [testCaseStats, setTestCaseStats] = useState<TestCaseStats | null>(null);
   const [coverageData, setCoverageData] = useState<CoverageData[]>([]);
   const [testResults, setTestResults] = useState<TestResult[]>([]);
@@ -224,7 +216,6 @@ export const CompatTestOverviewPage: React.FC = () => {
   const [ldkHistory, setLdkHistory] = useState<any[]>([]);
 
   useEffect(() => {
-    loadData();
     loadImportBatches();
     loadCoverageHistory();
   }, []); // 只在组件挂载时加载一次
@@ -350,12 +341,15 @@ export const CompatTestOverviewPage: React.FC = () => {
   const loadImportBatches = async () => {
     try {
       setLoadingBatches(true);
+      console.log('正在获取导入批次...');
       const batches = await compatTestService.getImportBatches();
+      console.log('获取到的批次数据:', batches);
       setImportBatches(batches);
-      if (batches.length > 0 && !selectedBatchId) {
+      // 自动选择第一个批次（最新的）并加载其数据
+      if (batches.length > 0) {
         const firstBatchId = batches[0].batchId || batches[0].importBatchId;
         setSelectedBatchId(firstBatchId);
-        handleBatchChange(firstBatchId);
+        await handleBatchChange(firstBatchId);
       }
     } catch (error) {
       console.error('Failed to load import batches:', error);
@@ -843,10 +837,6 @@ export const CompatTestOverviewPage: React.FC = () => {
           <h1 className="page-title">总览</h1>
         </div>
         <div className="page-header-actions">
-          <RangePicker
-            value={dateRange}
-            onChange={(dates) => dates && setDateRange(dates as [Dayjs, Dayjs])}
-          />
         </div>
       </div>
 
@@ -868,7 +858,9 @@ export const CompatTestOverviewPage: React.FC = () => {
               >
                 {importBatches.map((batch) => {
                   const batchId = batch.batchId || batch.importBatchId;
-                  const label = `批次 ${batchId?.slice(-6) || ''} (${batch.count || 0}条)`;
+                  const label = batch.version && batch.taskId
+                    ? `${batch.version}-${batch.taskId}`
+                    : `批次 ${batchId?.slice(-6) || ''} (${batch.count || 0}条)`;
                   return (
                     <Select.Option key={batchId} value={batchId}>
                       {label}
@@ -1232,6 +1224,7 @@ export const CompatTestOverviewPage: React.FC = () => {
         onClose={() => setImportModalVisible(false)}
         onSuccess={() => {
           loadData();
+          loadImportBatches();
           message.success('导入成功，统计数据已更新');
         }}
       />
