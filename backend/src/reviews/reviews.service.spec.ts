@@ -19,6 +19,7 @@ describe('ReviewsService', () => {
     },
     mRRecord: {
       findUnique: jest.fn(),
+      update: jest.fn(),
     },
     reviewBranch: {
       findUnique: jest.fn(),
@@ -865,6 +866,233 @@ describe('ReviewsService', () => {
 
       expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(2);
       expect(result.data).toHaveLength(1);
+    });
+  });
+
+  // ============================================================
+  // 商分评审状态计算测试（calculateMRStatusFromCommercialReviews）
+  // 对应Commit: 847047e3 - 修复商分评审通过/拒绝的状态计算
+  // ============================================================
+  describe('calculateMRStatusFromCommercialReviews', () => {
+    it('全部待评审时应返回 COMMERCIAL_PENDING', () => {
+      const result = (service as any).calculateMRStatusFromCommercialReviews([
+        { status: 'COMMERCIAL_PENDING' },
+        { status: 'COMMERCIAL_PENDING' },
+      ]);
+      expect(result).toBe('COMMERCIAL_PENDING');
+    });
+
+    it('全部通过时应返回 COMMERCIAL_REVIEW_APPROVED', () => {
+      const result = (service as any).calculateMRStatusFromCommercialReviews([
+        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+      ]);
+      expect(result).toBe('COMMERCIAL_REVIEW_APPROVED');
+    });
+
+    it('全部拒绝时应返回 COMMERCIAL_REVIEW_REJECTED', () => {
+      const result = (service as any).calculateMRStatusFromCommercialReviews([
+        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+      ]);
+      expect(result).toBe('COMMERCIAL_REVIEW_REJECTED');
+    });
+
+    it('通过+拒绝混合时应返回 COMMERCIAL_REVIEW_PARTIAL_APPROVED', () => {
+      const result = (service as any).calculateMRStatusFromCommercialReviews([
+        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+      ]);
+      expect(result).toBe('COMMERCIAL_REVIEW_PARTIAL_APPROVED');
+    });
+
+    it('通过+拒绝+待评审混合时，待评审优先级最高', () => {
+      const result = (service as any).calculateMRStatusFromCommercialReviews([
+        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+        { status: 'COMMERCIAL_PENDING' },
+      ]);
+      expect(result).toBe('COMMERCIAL_PENDING');
+    });
+  });
+
+  // ============================================================
+  // 商分评审通过处理测试（handleCommercialReviewApproved）
+  // 对应Commit: 847047e3 - 修复商分评审通过/拒绝的状态计算
+  // ============================================================
+  describe('handleCommercialReviewApproved', () => {
+    beforeEach(() => {
+      mockPrismaService.reviewRecord.update.mockResolvedValue({
+        id: BigInt(1),
+        status: 'COMMERCIAL_REVIEW_APPROVED',
+      });
+      mockPrismaService.mRRecord.update.mockResolvedValue({});
+    });
+
+    it('单分支通过时，MR状态应更新为 COMMERCIAL_REVIEW_APPROVED', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+      ]);
+
+      await (service as any).handleCommercialReviewApproved(
+        BigInt(1),
+        BigInt(2),
+        { status: 'COMMERCIAL_REVIEW_APPROVED', content: '通过' },
+      );
+
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(2) },
+          data: { reviewStatus: 'COMMERCIAL_REVIEW_APPROVED' },
+        }),
+      );
+    });
+
+    it('多分支中仅一个通过，其余待评审时，MR应保持 COMMERCIAL_PENDING', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+        { status: 'COMMERCIAL_PENDING' },
+      ]);
+
+      await (service as any).handleCommercialReviewApproved(
+        BigInt(1),
+        BigInt(2),
+        { status: 'COMMERCIAL_REVIEW_APPROVED', content: '通过' },
+      );
+
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { reviewStatus: 'COMMERCIAL_PENDING' },
+        }),
+      );
+    });
+
+    it('多分支全部通过时，MR状态应更新为 COMMERCIAL_REVIEW_APPROVED', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+      ]);
+
+      await (service as any).handleCommercialReviewApproved(
+        BigInt(1),
+        BigInt(2),
+        { status: 'COMMERCIAL_REVIEW_APPROVED', content: '通过' },
+      );
+
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { reviewStatus: 'COMMERCIAL_REVIEW_APPROVED' },
+        }),
+      );
+    });
+
+    it('多分支1通过1拒绝时，MR状态应更新为 COMMERCIAL_REVIEW_PARTIAL_APPROVED', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+      ]);
+
+      await (service as any).handleCommercialReviewApproved(
+        BigInt(1),
+        BigInt(2),
+        { status: 'COMMERCIAL_REVIEW_APPROVED', content: '通过' },
+      );
+
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { reviewStatus: 'COMMERCIAL_REVIEW_PARTIAL_APPROVED' },
+        }),
+      );
+    });
+  });
+
+  // ============================================================
+  // 商分评审拒绝处理测试（handleCommercialReviewRejected）
+  // 对应Commit: 847047e3 - 修复商分评审通过/拒绝的状态计算
+  // ============================================================
+  describe('handleCommercialReviewRejected', () => {
+    beforeEach(() => {
+      mockPrismaService.reviewRecord.update.mockResolvedValue({
+        id: BigInt(1),
+        status: 'COMMERCIAL_REVIEW_REJECTED',
+      });
+      mockPrismaService.mRRecord.update.mockResolvedValue({});
+    });
+
+    it('单分支拒绝时，MR状态应更新为 COMMERCIAL_REVIEW_REJECTED', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+      ]);
+
+      await (service as any).handleCommercialReviewRejected(
+        BigInt(1),
+        BigInt(2),
+        { status: 'COMMERCIAL_REVIEW_REJECTED', content: '拒绝' },
+      );
+
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(2) },
+          data: { reviewStatus: 'COMMERCIAL_REVIEW_REJECTED' },
+        }),
+      );
+    });
+
+    it('多分支中仅一个拒绝，其余待评审时，MR应保持 COMMERCIAL_PENDING', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+        { status: 'COMMERCIAL_PENDING' },
+      ]);
+
+      await (service as any).handleCommercialReviewRejected(
+        BigInt(1),
+        BigInt(2),
+        { status: 'COMMERCIAL_REVIEW_REJECTED', content: '拒绝' },
+      );
+
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { reviewStatus: 'COMMERCIAL_PENDING' },
+        }),
+      );
+    });
+
+    it('多分支全部拒绝时，MR状态应更新为 COMMERCIAL_REVIEW_REJECTED', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+      ]);
+
+      await (service as any).handleCommercialReviewRejected(
+        BigInt(1),
+        BigInt(2),
+        { status: 'COMMERCIAL_REVIEW_REJECTED', content: '拒绝' },
+      );
+
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { reviewStatus: 'COMMERCIAL_REVIEW_REJECTED' },
+        }),
+      );
+    });
+
+    it('多分支1通过1拒绝时，MR状态应更新为 COMMERCIAL_REVIEW_PARTIAL_APPROVED', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+      ]);
+
+      await (service as any).handleCommercialReviewRejected(
+        BigInt(1),
+        BigInt(2),
+        { status: 'COMMERCIAL_REVIEW_REJECTED', content: '拒绝' },
+      );
+
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { reviewStatus: 'COMMERCIAL_REVIEW_PARTIAL_APPROVED' },
+        }),
+      );
     });
   });
 

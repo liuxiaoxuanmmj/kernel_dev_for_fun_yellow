@@ -106,6 +106,32 @@ print_success "步骤3通过: 商分评审提交成功，状态更新为通过"
 # ========== 测试4: 验证MR状态同步更新 ==========
 print_step "4" "验证MR状态同步更新为通过..."
 
+# 先查询该MR的所有商分评审，如果有多分支且未全部通过，需全部通过后再验证
+ALL_MR_REVIEWS=$(api_request "GET" "/reviews/commercial/mr/$MR_ID" "$TOKEN")
+ALL_REVIEW_IDS=$(echo "$ALL_MR_REVIEWS" | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
+REVIEW_TOTAL=$(echo "$ALL_REVIEW_IDS" | wc -w)
+
+if [ "$REVIEW_TOTAL" -gt 1 ]; then
+  print_info "MR $MR_ID 有 $REVIEW_TOTAL 个商分评审分支，将其余分支也提交通过..."
+  for RID in $ALL_REVIEW_IDS; do
+    if [ "$RID" = "$REVIEW_ID" ]; then
+      continue
+    fi
+    R_DETAIL=$(api_request "GET" "/reviews/$RID" "$TOKEN")
+    R_STATUS=$(echo "$R_DETAIL" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)
+    if [ "$R_STATUS" != "COMMERCIAL_REVIEW_APPROVED" ]; then
+      api_request "POST" "/reviews/$RID/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+      SUBMIT_R=$(api_request_with_status "PUT" "/reviews/$RID/submit" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"通过"}')
+      SUBMIT_R_HTTP=$(extract_http_code "$SUBMIT_R")
+      if [ "$SUBMIT_R_HTTP" = "200" ]; then
+        print_info "评审 $RID 已通过"
+      else
+        print_info "评审 $RID 提交失败 HTTP $SUBMIT_R_HTTP"
+      fi
+    fi
+  done
+fi
+
 MR_DETAIL=$(api_request "GET" "/mr/$MR_ID" "$TOKEN")
 MR_STATUS=$(echo "$MR_DETAIL" | grep -o '"reviewStatus":"[^"]*"' | head -1 | cut -d'"' -f4)
 
@@ -117,17 +143,76 @@ fi
 
 print_success "步骤4通过: MR状态同步更新为COMMERCIAL_REVIEW_APPROVED"
 
-# ========== 测试5: 验证通过后的评审不能再评审 ==========
-print_step "5" "验证通过后的评审不能再评审..."
+# ========== 测试5: 多分支部分通过场景 ==========
+print_step "5" "多分支部分通过场景..."
+
+MR_RESPONSE=$(api_request "GET" "/mr?reviewStatus=COMMERCIAL_PENDING&pageSize=20" "$TOKEN")
+MR_IDS=$(echo "$MR_RESPONSE" | grep -o '"id":"[^"]*"' | cut -d'"' -f4 | sort | uniq)
+
+MULTI_BRANCH_MR_ID=""
+MULTI_BRANCH_REVIEW_IDS=""
+
+for MID in $MR_IDS; do
+  REVIEWS=$(api_request "GET" "/reviews/commercial/mr/$MID" "$TOKEN")
+  REVIEW_COUNT=$(echo "$REVIEWS" | grep -o '"id":"[^"]*"' | wc -l)
+  if [ "$REVIEW_COUNT" -gt 1 ]; then
+    MULTI_BRANCH_MR_ID="$MID"
+    MULTI_BRANCH_REVIEW_IDS=$(echo "$REVIEWS" | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
+    print_info "找到多分支MR: $MID，有 $REVIEW_COUNT 个商分评审"
+    break
+  fi
+done
+
+if [ -n "$MULTI_BRANCH_MR_ID" ]; then
+  REVIEW_ID_1=$(echo "$MULTI_BRANCH_REVIEW_IDS" | head -1)
+  REVIEW_ID_2=$(echo "$MULTI_BRANCH_REVIEW_IDS" | tail -1)
+
+  # 第一个分支通过
+  api_request "POST" "/reviews/$REVIEW_ID_1/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+  SUBMIT_RESPONSE_1=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID_1/submit" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"通过"}')
+  HTTP_CODE_1=$(extract_http_code "$SUBMIT_RESPONSE_1")
+
+  if [ "$HTTP_CODE_1" = "200" ]; then
+    MR_STATUS_1=$(api_request "GET" "/mr/$MULTI_BRANCH_MR_ID" "$TOKEN" | grep -o '"reviewStatus":"[^"]*"' | cut -d'"' -f4)
+    if [ "$MR_STATUS_1" = "COMMERCIAL_PENDING" ]; then
+      print_success "步骤5-1通过: 仅1个分支通过，MR保持COMMERCIAL_PENDING"
+    else
+      print_info "步骤5-1结果: MR状态为 $MR_STATUS_1（期望COMMERCIAL_PENDING）"
+    fi
+  else
+    print_info "步骤5-1: 第一个分支提交失败 HTTP $HTTP_CODE_1"
+  fi
+
+  # 第二个分支通过
+  api_request "POST" "/reviews/$REVIEW_ID_2/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+  SUBMIT_RESPONSE_2=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID_2/submit" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"通过"}')
+  HTTP_CODE_2=$(extract_http_code "$SUBMIT_RESPONSE_2")
+
+  if [ "$HTTP_CODE_2" = "200" ]; then
+    MR_STATUS_2=$(api_request "GET" "/mr/$MULTI_BRANCH_MR_ID" "$TOKEN" | grep -o '"reviewStatus":"[^"]*"' | cut -d'"' -f4)
+    if [ "$MR_STATUS_2" = "COMMERCIAL_REVIEW_APPROVED" ]; then
+      print_success "步骤5-2通过: 全部分支通过，MR变为COMMERCIAL_REVIEW_APPROVED"
+    else
+      print_info "步骤5-2结果: MR状态为 $MR_STATUS_2（期望COMMERCIAL_REVIEW_APPROVED）"
+    fi
+  else
+    print_info "步骤5-2: 第二个分支提交失败 HTTP $HTTP_CODE_2"
+  fi
+else
+  print_info "步骤5: 未找到多分支MR，跳过部分通过场景"
+fi
+
+# ========== 测试6: 验证通过后的评审不能再评审 ==========
+print_step "6" "验证通过后的评审不能再评审..."
 
 SUBMIT_RESPONSE=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID/submit" "$TOKEN" "$SUBMIT_DATA")
 HTTP_CODE=$(extract_http_code "$SUBMIT_RESPONSE")
 
 # 应该返回403或其他错误，因为已通过
 if [ "$HTTP_CODE" == "403" ] || [ "$HTTP_CODE" == "400" ]; then
-  print_success "步骤5通过: 已通过评审无法再提交"
+  print_success "步骤6通过: 已通过评审无法再提交"
 else
-  print_info "步骤5结果: 返回HTTP $HTTP_CODE（期望阻止重复提交）"
+  print_info "步骤6结果: 返回HTTP $HTTP_CODE（期望阻止重复提交）"
 fi
 
 print_test_passed "商分评审提交-通过流程"

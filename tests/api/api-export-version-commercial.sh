@@ -385,7 +385,113 @@ else
   print_failure "DTO校验失败: 期望400，实际$HTTP_CODE_INVALID_URL"
 fi
 
-print_step 10 "DTO校验: PARTIAL_ALLOWED时缺少reviewComments..."
+print_step 10 "历史准出场景: 先全部拒绝再全部准出..."
+
+MR_URL_C5=$(generate_valid_mr_url "comm5" "$TEST_ID")
+MR_ID_C5=$(create_mr_with_commercial "$MR_URL_C5" "ARCOM${TEST_ID}05")
+submit_main_review "$MR_ID_C5"
+create_commercial_review "$MR_ID_C5"
+update_mr_status "$MR_ID_C5" "COMMERCIAL_REVIEW_APPROVED"
+
+VERSION_LINK_C4="https://kirin-ci.hisi.huawei.com/#/report/version?build_id=comm${TEST_ID}04"
+REMARK_LINK_C4="https://xts.hisi.huawei.com/test_result?id=commtest${TEST_ID}04"
+
+EXPORT_DATA_HIST1=$(cat <<EOF
+{
+  "branchType": "COMMERCIAL",
+  "exportStatus": "ALL_REJECTED",
+  "versionLink": "$VERSION_LINK_C4",
+  "remark": "$REMARK_LINK_C4",
+  "reviewComments": "首次拒绝",
+  "rejectedMrUrls": ["$MR_URL_C5"]
+}
+EOF
+)
+
+api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_HIST1" > /dev/null 2>&1
+
+VERSION_LINK_C5="https://kirin-ci.hisi.huawei.com/#/report/version?build_id=comm${TEST_ID}05"
+REMARK_LINK_C5="https://xts.hisi.huawei.com/test_result?id=commtest${TEST_ID}05"
+
+EXPORT_DATA_HIST2=$(cat <<EOF
+{
+  "branchType": "COMMERCIAL",
+  "exportStatus": "ALL_ALLOWED",
+  "versionLink": "$VERSION_LINK_C5",
+  "remark": "$REMARK_LINK_C5",
+  "allowedMrUrls": ["$MR_URL_C5"]
+}
+EOF
+)
+
+EXPORT_RESPONSE_HIST=$(api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_HIST2")
+HTTP_CODE_HIST=$(extract_http_code "$EXPORT_RESPONSE_HIST")
+
+if [ "$HTTP_CODE_HIST" = "200" ] || [ "$HTTP_CODE_HIST" = "201" ]; then
+  MR_C5_STATUS=$(api_request "GET" "/mr/$MR_ID_C5" "$TOKEN" | grep -o '"reviewStatus":"[^"]*"' | cut -d'"' -f4)
+  if [ "$MR_C5_STATUS" = "COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED" ]; then
+    print_success "步骤10通过: 历史拒绝后准出，MR状态为 $MR_C5_STATUS"
+  else
+    print_info "步骤10结果: MR状态为 $MR_C5_STATUS（期望COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED）"
+  fi
+else
+  print_failure "步骤10失败: HTTP $HTTP_CODE_HIST"
+fi
+
+print_step 11 "历史准出场景: 先全部准出再全部拒绝..."
+
+MR_URL_C6=$(generate_valid_mr_url "comm6" "$TEST_ID")
+MR_ID_C6=$(create_mr_with_commercial "$MR_URL_C6" "ARCOM${TEST_ID}06")
+submit_main_review "$MR_ID_C6"
+create_commercial_review "$MR_ID_C6"
+update_mr_status "$MR_ID_C6" "COMMERCIAL_REVIEW_APPROVED"
+
+VERSION_LINK_C6="https://kirin-ci.hisi.huawei.com/#/report/version?build_id=comm${TEST_ID}06"
+REMARK_LINK_C6="https://xts.hisi.huawei.com/test_result?id=commtest${TEST_ID}06"
+
+EXPORT_DATA_HIST3=$(cat <<EOF
+{
+  "branchType": "COMMERCIAL",
+  "exportStatus": "ALL_ALLOWED",
+  "versionLink": "$VERSION_LINK_C6",
+  "remark": "$REMARK_LINK_C6",
+  "allowedMrUrls": ["$MR_URL_C6"]
+}
+EOF
+)
+
+api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_HIST3" > /dev/null 2>&1
+
+VERSION_LINK_C7="https://kirin-ci.hisi.huawei.com/#/report/version?build_id=comm${TEST_ID}07"
+REMARK_LINK_C7="https://xts.hisi.huawei.com/test_result?id=commtest${TEST_ID}07"
+
+EXPORT_DATA_HIST4=$(cat <<EOF
+{
+  "branchType": "COMMERCIAL",
+  "exportStatus": "ALL_REJECTED",
+  "versionLink": "$VERSION_LINK_C7",
+  "remark": "$REMARK_LINK_C7",
+  "reviewComments": "后续拒绝",
+  "rejectedMrUrls": ["$MR_URL_C6"]
+}
+EOF
+)
+
+EXPORT_RESPONSE_HIST2=$(api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_HIST4")
+HTTP_CODE_HIST2=$(extract_http_code "$EXPORT_RESPONSE_HIST2")
+
+if [ "$HTTP_CODE_HIST2" = "200" ] || [ "$HTTP_CODE_HIST2" = "201" ]; then
+  MR_C6_STATUS=$(api_request "GET" "/mr/$MR_ID_C6" "$TOKEN" | grep -o '"reviewStatus":"[^"]*"' | cut -d'"' -f4)
+  if [ "$MR_C6_STATUS" = "COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED" ]; then
+    print_success "步骤11通过: 历史准出后拒绝，MR状态为 $MR_C6_STATUS"
+  else
+    print_info "步骤11结果: MR状态为 $MR_C6_STATUS（期望COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED）"
+  fi
+else
+  print_failure "步骤11失败: HTTP $HTTP_CODE_HIST2"
+fi
+
+print_step 12 "DTO校验: PARTIAL_ALLOWED时缺少reviewComments..."
 
 EXPORT_DATA_NO_COMMENT=$(cat <<EOF
 {

@@ -1,0 +1,378 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ExportVersionService } from './export-version.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BranchType, ExportStatus, ReviewStatus } from '../../generated/prisma/index.js';
+
+describe('ExportVersionService', () => {
+  let service: ExportVersionService;
+  let prismaService: PrismaService;
+
+  const mockPrismaService = {
+    exportVersion: {
+      create: jest.fn(),
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+      count: jest.fn(),
+    },
+    exportVersionMRRecord: {
+      createMany: jest.fn(),
+      findMany: jest.fn(),
+    },
+    mRRecord: {
+      findMany: jest.fn(),
+      update: jest.fn(),
+    },
+    reviewRecord: {
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      create: jest.fn(),
+    },
+    approvalRecord: {
+      findFirst: jest.fn(),
+      create: jest.fn(),
+    },
+    reviewBranch: {
+      findMany: jest.fn(),
+    },
+    reviewSchedule: {
+      findFirst: jest.fn(),
+    },
+    reviewRecordReviewer: {
+      create: jest.fn(),
+    },
+  };
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ExportVersionService,
+        {
+          provide: PrismaService,
+          useValue: mockPrismaService,
+        },
+      ],
+    }).compile();
+
+    service = module.get<ExportVersionService>(ExportVersionService);
+    prismaService = module.get<PrismaService>(PrismaService);
+
+    jest.clearAllMocks();
+  });
+
+  // ============================================================
+  // 前置校验测试（validateMRReviewStatus）
+  // 对应Commit: 847047e3 - 修复商分准出MR状态校验逻辑
+  // ============================================================
+  describe('validateMRReviewStatus', () => {
+    const mockMR = (id: bigint, reviewStatus: string, mrUrl: string) => ({
+      id,
+      reviewStatus,
+      mrUrl,
+    });
+
+    it('主干准出：MR有MOUSE_REVIEW_APPROVED主干评审时应通过', async () => {
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({
+        status: ReviewStatus.MOUSE_REVIEW_APPROVED,
+      });
+
+      await expect(
+        (service as any).validateMRReviewStatus(
+          [mockMR(BigInt(1), 'PENDING', 'http://example.com/mr/1')],
+          BranchType.HIONE_MAIN,
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it('主干准出：MR没有主干评审记录时应抛异常', async () => {
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue(null);
+
+      await expect(
+        (service as any).validateMRReviewStatus(
+          [mockMR(BigInt(1), 'PENDING', 'http://example.com/mr/1')],
+          BranchType.HIONE_MAIN,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('主干准出：主干评审状态为PENDING时应抛异常', async () => {
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({
+        status: ReviewStatus.PENDING,
+      });
+
+      await expect(
+        (service as any).validateMRReviewStatus(
+          [mockMR(BigInt(1), 'PENDING', 'http://example.com/mr/1')],
+          BranchType.HIONE_MAIN,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('商分准出：MR状态为COMMERCIAL_REVIEW_APPROVED时应通过', async () => {
+      await expect(
+        (service as any).validateMRReviewStatus(
+          [mockMR(BigInt(1), ReviewStatus.COMMERCIAL_REVIEW_APPROVED, 'http://example.com/mr/1')],
+          BranchType.COMMERCIAL,
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it('商分准出：MR状态为COMMERCIAL_REVIEW_PARTIAL_APPROVED时应通过', async () => {
+      await expect(
+        (service as any).validateMRReviewStatus(
+          [mockMR(BigInt(1), ReviewStatus.COMMERCIAL_REVIEW_PARTIAL_APPROVED, 'http://example.com/mr/1')],
+          BranchType.COMMERCIAL,
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it('商分准出：MR状态为COMMERCIAL_PENDING时应抛异常', async () => {
+      await expect(
+        (service as any).validateMRReviewStatus(
+          [mockMR(BigInt(1), ReviewStatus.COMMERCIAL_PENDING, 'http://example.com/mr/1')],
+          BranchType.COMMERCIAL,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  // ============================================================
+  // 商分准出状态计算测试（calculateMRCommercialExportStatus）
+  // 对应Commit: 847047e3 - 修复商分准出状态流转
+  // ============================================================
+  describe('calculateMRCommercialExportStatus', () => {
+    it('首次准出（无历史）+ 当前准出 → COMMERCIAL_MOUSE_RELEASE_APPROVED', async () => {
+      mockPrismaService.exportVersionMRRecord.findMany.mockResolvedValue([]);
+
+      const result = await (service as any).calculateMRCommercialExportStatus(
+        BigInt(1),
+        true,
+      );
+      expect(result).toBe(ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED);
+    });
+
+    it('首次准出（无历史）+ 当前拒绝 → COMMERCIAL_MOUSE_RELEASE_REJECTED', async () => {
+      mockPrismaService.exportVersionMRRecord.findMany.mockResolvedValue([]);
+
+      const result = await (service as any).calculateMRCommercialExportStatus(
+        BigInt(1),
+        false,
+      );
+      expect(result).toBe(ReviewStatus.COMMERCIAL_MOUSE_RELEASE_REJECTED);
+    });
+
+    it('历史全部准出 + 当前拒绝 → COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED', async () => {
+      mockPrismaService.exportVersionMRRecord.findMany.mockResolvedValue([
+        { allowExport: true },
+        { allowExport: true },
+      ]);
+
+      const result = await (service as any).calculateMRCommercialExportStatus(
+        BigInt(1),
+        false,
+      );
+      expect(result).toBe(ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED);
+    });
+
+    it('历史全部拒绝 + 当前准出 → COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED', async () => {
+      mockPrismaService.exportVersionMRRecord.findMany.mockResolvedValue([
+        { allowExport: false },
+        { allowExport: false },
+      ]);
+
+      const result = await (service as any).calculateMRCommercialExportStatus(
+        BigInt(1),
+        true,
+      );
+      expect(result).toBe(ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED);
+    });
+
+    it('历史部分准出 + 当前准出 → COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED', async () => {
+      mockPrismaService.exportVersionMRRecord.findMany.mockResolvedValue([
+        { allowExport: true },
+        { allowExport: false },
+      ]);
+
+      const result = await (service as any).calculateMRCommercialExportStatus(
+        BigInt(1),
+        true,
+      );
+      expect(result).toBe(ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED);
+    });
+
+    it('历史部分准出 + 当前拒绝 → COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED', async () => {
+      mockPrismaService.exportVersionMRRecord.findMany.mockResolvedValue([
+        { allowExport: true },
+        { allowExport: false },
+      ]);
+
+      const result = await (service as any).calculateMRCommercialExportStatus(
+        BigInt(1),
+        false,
+      );
+      expect(result).toBe(ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED);
+    });
+  });
+
+  // ============================================================
+  // 审批记录创建测试（createApprovalRecords）
+  // 对应Commit: 847047e3 - 修复审批记录创建逻辑
+  // ============================================================
+  describe('createApprovalRecords', () => {
+    const makeApprovedReview = (id: bigint, pmOwners: string[]) => ({
+      id,
+      ReviewBranch: {
+        pmOwners: pmOwners.map((email) => ({ pmOwnerId: email })),
+      },
+    });
+
+    it('为2条通过的商分评审各创建1条PENDING审批记录', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        makeApprovedReview(BigInt(10), ['pm1@example.com']),
+        makeApprovedReview(BigInt(11), ['pm2@example.com']),
+      ]);
+      mockPrismaService.approvalRecord.findFirst.mockResolvedValue(null);
+      mockPrismaService.approvalRecord.create.mockResolvedValue({});
+
+      await (service as any).createApprovalRecords({ id: BigInt(1) });
+
+      expect(mockPrismaService.approvalRecord.create).toHaveBeenCalledTimes(2);
+      expect(mockPrismaService.approvalRecord.create).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            mrRecordId: BigInt(1),
+            reviewRecordId: BigInt(10),
+            status: 'PENDING',
+            branchOwnerIds: ['pm1@example.com'],
+          }),
+        }),
+      );
+    });
+
+    it('已有PENDING审批记录时跳过该分支，只为另一条创建', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        makeApprovedReview(BigInt(10), ['pm1@example.com']),
+        makeApprovedReview(BigInt(11), ['pm2@example.com']),
+      ]);
+      mockPrismaService.approvalRecord.findFirst
+        .mockResolvedValueOnce({ id: BigInt(100), status: 'PENDING' })
+        .mockResolvedValueOnce(null);
+
+      await (service as any).createApprovalRecords({ id: BigInt(1) });
+
+      expect(mockPrismaService.approvalRecord.create).toHaveBeenCalledTimes(1);
+      expect(mockPrismaService.approvalRecord.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            reviewRecordId: BigInt(11),
+          }),
+        }),
+      );
+    });
+
+    it('已有APPROVED审批记录时跳过该分支', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        makeApprovedReview(BigInt(10), ['pm1@example.com']),
+      ]);
+      mockPrismaService.approvalRecord.findFirst.mockResolvedValue({
+        id: BigInt(100),
+        status: 'APPROVED',
+      });
+
+      await (service as any).createApprovalRecords({ id: BigInt(1) });
+
+      expect(mockPrismaService.approvalRecord.create).not.toHaveBeenCalled();
+    });
+
+    it('没有通过的商分评审时不创建任何记录', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([]);
+
+      await (service as any).createApprovalRecords({ id: BigInt(1) });
+
+      expect(mockPrismaService.approvalRecord.findFirst).not.toHaveBeenCalled();
+      expect(mockPrismaService.approvalRecord.create).not.toHaveBeenCalled();
+    });
+  });
+
+  // ============================================================
+  // 商分准出端到端测试（create 方法）
+  // ============================================================
+  describe('create - 商分准出', () => {
+    const mockMR1 = {
+      id: BigInt(1),
+      mrUrl: 'http://example.com/mr/1',
+      reviewStatus: ReviewStatus.COMMERCIAL_REVIEW_APPROVED,
+    };
+
+    beforeEach(() => {
+      mockPrismaService.mRRecord.findMany.mockResolvedValue([mockMR1]);
+      mockPrismaService.exportVersion.create.mockResolvedValue({
+        id: BigInt(100),
+        branchType: BranchType.COMMERCIAL,
+        exportStatus: ExportStatus.ALL_ALLOWED,
+      });
+      mockPrismaService.exportVersionMRRecord.createMany.mockResolvedValue({ count: 1 });
+      mockPrismaService.exportVersion.findUnique.mockResolvedValue({
+        id: BigInt(100),
+        branchType: BranchType.COMMERCIAL,
+        exportStatus: ExportStatus.ALL_ALLOWED,
+        mrRecords: [{ mrRecord: mockMR1, allowExport: true }],
+      });
+      mockPrismaService.exportVersionMRRecord.findMany.mockResolvedValue([]);
+      mockPrismaService.mRRecord.update.mockResolvedValue({});
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        {
+          id: BigInt(10),
+          ReviewBranch: {
+            pmOwners: [{ pmOwnerId: 'pm@example.com' }],
+          },
+        },
+      ]);
+      mockPrismaService.approvalRecord.findFirst.mockResolvedValue(null);
+      mockPrismaService.approvalRecord.create.mockResolvedValue({});
+    });
+
+    it('ALL_ALLOWED商分准出应成功创建并更新MR状态', async () => {
+      const result = await service.create(
+        {
+          branchType: BranchType.COMMERCIAL,
+          exportStatus: ExportStatus.ALL_ALLOWED,
+          versionLink: 'http://version.link',
+          remark: 'http://remark.link',
+          allowedMrUrls: ['http://example.com/mr/1'],
+        } as any,
+        'reviewer@example.com',
+      );
+
+      expect(mockPrismaService.exportVersion.create).toHaveBeenCalled();
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(1) },
+          data: { reviewStatus: ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED },
+        }),
+      );
+      expect(mockPrismaService.approvalRecord.create).toHaveBeenCalled();
+      expect(result).toBeDefined();
+    });
+
+    it('商分准出时MR状态不符合应抛BadRequestException', async () => {
+      mockPrismaService.mRRecord.findMany.mockResolvedValue([
+        { ...mockMR1, reviewStatus: ReviewStatus.COMMERCIAL_PENDING },
+      ]);
+
+      await expect(
+        service.create(
+          {
+            branchType: BranchType.COMMERCIAL,
+            exportStatus: ExportStatus.ALL_ALLOWED,
+            versionLink: 'http://version.link',
+            remark: 'http://remark.link',
+            allowedMrUrls: ['http://example.com/mr/1'],
+          } as any,
+          'reviewer@example.com',
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+});

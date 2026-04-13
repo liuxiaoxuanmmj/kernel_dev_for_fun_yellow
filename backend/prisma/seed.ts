@@ -1997,6 +1997,15 @@ async function main() {
       participantsData.push({ userEmail: user.email, participantType: Role.TSE });
     });
 
+    // 6. 【新增】将 localchiefse@example.com 添加到所有排班的 SE 列中
+    // 检查是否已存在，避免重复添加
+    const localChiefSEEmail = 'localchiefse@example.com';
+    const alreadyExists = participantsData.some(p => p.userEmail === localChiefSEEmail);
+    if (!alreadyExists) {
+      // participantType 使用 SE，确保显示在 SE 列，用户本身角色保持 LOCAL_CHIEF_SE 不变
+      participantsData.push({ userEmail: localChiefSEEmail, participantType: Role.SE });
+    }
+
     // 创建排班记录
     const reviewSchedule = await prisma.reviewSchedule.create({
       data: {
