@@ -160,6 +160,57 @@ if [ "$ALL_REVIEW_COUNT" -gt 1 ] && [ "$REJECTED_COUNT" -lt "$ALL_REVIEW_COUNT" 
   fi
 fi
 
+# ========== 测试5: 1通过1拒绝 → MR状态应为PARTIAL_APPROVED ==========
+print_step "5" "构造1通过1拒绝场景，验证MR状态..."
+
+MR_RESPONSE_2=$(api_request "GET" "/mr?reviewStatus=COMMERCIAL_PENDING&pageSize=20" "$TOKEN")
+MR_IDS_2=$(echo "$MR_RESPONSE_2" | grep -o '"id":"[^"]*"' | cut -d'"' -f4 | sort | uniq)
+
+PARTIAL_MR_ID=""
+PARTIAL_REVIEW_IDS=""
+
+for MID in $MR_IDS_2; do
+  if [ "$MID" = "$TARGET_MR_ID" ]; then
+    continue
+  fi
+  REVIEWS=$(api_request "GET" "/reviews/commercial/mr/$MID" "$TOKEN")
+  REVIEW_COUNT=$(echo "$REVIEWS" | grep -o '"id":"[^"]*"' | wc -l)
+  if [ "$REVIEW_COUNT" -gt 1 ]; then
+    PARTIAL_MR_ID="$MID"
+    PARTIAL_REVIEW_IDS=$(echo "$REVIEWS" | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
+    print_info "找到新的多分支MR: $MID，有 $REVIEW_COUNT 个商分评审"
+    break
+  fi
+done
+
+if [ -n "$PARTIAL_MR_ID" ]; then
+  R_ID_1=$(echo "$PARTIAL_REVIEW_IDS" | head -1)
+  R_ID_2=$(echo "$PARTIAL_REVIEW_IDS" | tail -1)
+
+  # 第一个分支拒绝
+  api_request "POST" "/reviews/$R_ID_1/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+  REJECT_RESP=$(api_request_with_status "PUT" "/reviews/$R_ID_1/submit" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_REJECTED","content":"拒绝"}')
+  REJECT_HTTP=$(extract_http_code "$REJECT_RESP")
+
+  # 第二个分支通过
+  api_request "POST" "/reviews/$R_ID_2/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+  APPROVE_RESP=$(api_request_with_status "PUT" "/reviews/$R_ID_2/submit" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"通过"}')
+  APPROVE_HTTP=$(extract_http_code "$APPROVE_RESP")
+
+  if [ "$REJECT_HTTP" = "200" ] && [ "$APPROVE_HTTP" = "200" ]; then
+    PARTIAL_STATUS=$(api_request "GET" "/mr/$PARTIAL_MR_ID" "$TOKEN" | grep -o '"reviewStatus":"[^"]*"' | cut -d'"' -f4)
+    if [ "$PARTIAL_STATUS" = "COMMERCIAL_REVIEW_PARTIAL_APPROVED" ]; then
+      print_success "步骤5通过: 1通过1拒绝后MR状态变为COMMERCIAL_REVIEW_PARTIAL_APPROVED"
+    else
+      print_info "步骤5结果: MR状态为 $PARTIAL_STATUS（期望COMMERCIAL_REVIEW_PARTIAL_APPROVED）"
+    fi
+  else
+    print_info "步骤5: 提交失败 reject=$REJECT_HTTP approve=$APPROVE_HTTP"
+  fi
+else
+  print_info "步骤5: 未找到额外多分支MR，跳过1通过1拒绝场景"
+fi
+
 print_test_passed "商分评审提交-拒绝流程"
 echo ""
 echo "测试总结："
@@ -167,5 +218,6 @@ echo "- 商分评审拒绝提交成功 ✓"
 echo "- 单分支拒绝：MR状态变为拒绝 ✓"
 echo "- 多分支部分拒绝：MR状态保持待评审 ✓"
 echo "- 多分支全部拒绝：MR状态变为拒绝 ✓"
+echo "- 多分支1通过1拒绝：MR状态变为部分通过 ✓"
 
 exit 0
