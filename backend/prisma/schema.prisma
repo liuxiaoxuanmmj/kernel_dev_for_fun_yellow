@@ -395,6 +395,9 @@ model User {
   MergedFeedbacks   Feedback[] @relation("FeedbackMerger") // 归并的意见反馈列表
   ClosedFeedbacks   Feedback[] @relation("FeedbackCloser") // 关闭的意见反馈列表
   RejectedFeedbacks Feedback[] @relation("FeedbackRejecter") // 拒绝的意见反馈列表
+  assignedIssues    Issue[] @relation("IssueAssignee") // 作为责任人的问题单列表
+  plIssues          Issue[] @relation("IssuePL") // 作为PL的问题单列表
+  xmIssues          Issue[] @relation("IssueXM") // 作为XM的问题单列表
   ClaimedFeedbacks  Feedback[] @relation("FeedbackClaimer") // 认领的意见反馈列表
   FeedbackModuleOwners FeedbackModuleOwner[] // 关联的模块责任人列表
   FeedbackOperationLogs FeedbackOperationLog[] // 关联的操作日志列表
@@ -648,6 +651,9 @@ model ProblemTag {
   id          BigInt   @id @default(autoincrement()) // 标签ID，自增主键
   name        String   @unique                       // 标签名称，唯一约束，最大50字符
   description String?                                // 标签描述，可选，最大200字符
+
+  // 关联关系
+  issues      Issue[]  @relation("IssueProblemTags")
 
   // 索引定义
   @@index([name]) // 按标签名称索引，用于快速查询
@@ -1192,4 +1198,59 @@ model ExportVersionTaskStatus {
   @@index([taskId])          // 按任务状态ID索引
   @@index([module])          // 按模块类型索引
   @@map("export_version_task_status")
+}
+
+// 问题关键类型枚举
+enum IssueCriticalType {
+  PERFORMANCE_POWER    // 性能功耗专项
+  TWO_D                 // 2D专项
+  STABILITY             // 稳定性专项
+}
+
+// 问题严重程度枚举
+enum IssueSeverityType {
+  HINT                  // 提示
+  GENERAL               // 一般
+  SEVERE                // 严重
+}
+
+// 问题单表 - 记录问题单详细信息
+model Issue {
+  id                      BigInt             @id @default(autoincrement())
+  issueNumber             String             @unique                                           // 问题单号
+  description             String             @db.Text                                          // 问题描述
+  domain                  String                                                               // 领域
+  severity                IssueSeverityType                                                    // 严重程度
+  tags                    String[]                                                             // 标签属性
+  status                  String                                                               // 状态
+  version                 String                                                               // 版本
+  assigneeId              String             @map("assignee_id")                               // 责任人ID
+  plId                    String             @map("pl_id")                                     // PL ID
+  xmId                    String             @map("xm_id")                                     // XM ID
+  plannedResolutionTime   DateTime           @map("planned_resolution_time")                   // 计划解决时间
+  criticalType            IssueCriticalType? @map("critical_type")                             // 关键问题标记
+  impactScope             String             @map("impact_scope")                              // 自提单影响和原因
+  rootCause               String             @map("root_cause")                                // 根本原因
+  progress                String?            @default("") @map("progress")                     // 问题进展
+  parentNo                String?            @default("") @map("parent_no")                    // 父问题单号
+  createdAt               DateTime           @default(now()) @map("created_at")                // 创建时间
+  updatedAt               DateTime           @updatedAt @map("updated_at")                     // 更新时间
+
+  // 关联关系
+  assignee                User               @relation("IssueAssignee", fields: [assigneeId], references: [email], onDelete: Cascade)
+  pl                      User               @relation("IssuePL", fields: [plId], references: [email], onDelete: Cascade)
+  xm                      User               @relation("IssueXM", fields: [xmId], references: [email], onDelete: Cascade)
+  problemTags             ProblemTag[]       @relation("IssueProblemTags")
+
+  @@index([issueNumber])
+  @@index([domain])
+  @@index([severity])
+  @@index([version])
+  @@index([assigneeId])
+  @@index([plId])
+  @@index([xmId])
+  @@index([plannedResolutionTime])
+  @@index([version, plannedResolutionTime])
+  @@index([criticalType])
+  @@map("issues")
 }
