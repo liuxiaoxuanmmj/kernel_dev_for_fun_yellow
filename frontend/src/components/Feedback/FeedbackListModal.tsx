@@ -8,6 +8,8 @@ import { feedbackService, Feedback, FeedbackStatus, FeedbackPriority, FeedbackCa
 import { MergeFeedbackModal } from './MergeFeedbackModal';
 import { RejectFeedbackModal } from './RejectFeedbackModal';
 import { CloseFeedbackModal } from './CloseFeedbackModal';
+import { MarkdownPreview } from '../MarkdownEditor';
+import '../MarkdownEditor/MarkdownEditor.css';
 
 interface FeedbackListModalProps {
   visible: boolean;
@@ -351,19 +353,24 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
         showTitle: false,
       },
       render: (content: string) => {
-        const summary = content.length > 20 ? content.substring(0, 20) + '...' : content;
+        // 提取纯文本摘要（去除 Markdown 语法）
+        const plainText = content
+          .replace(/!\[.*?\]\(.*?\)/g, '[图片]')
+          .replace(/\[([^\]]*)\]\(.*?\)/g, '$1')
+          .replace(/#{1,6}\s/g, '')
+          .replace(/[*_~`]/g, '')
+          .replace(/\n/g, ' ');
+        const summary = plainText.length > 20 ? plainText.substring(0, 20) + '...' : plainText;
         return (
           <Tooltip
             placement="topLeft"
             title={
               <div style={{
-                maxWidth: 300,
-                maxHeight: 200,
+                maxWidth: 400,
+                maxHeight: 300,
                 overflow: 'auto',
-                wordBreak: 'break-word',
-                whiteSpace: 'pre-wrap',
               }}>
-                {content}
+                <MarkdownPreview source={content} />
               </div>
             }
           >
@@ -766,9 +773,16 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
               const logs = (record as any).OperationLogs || record.operationLogs || [];
               return (
                 <div style={{ padding: '12px 0', overflowX: 'auto' }}>
-                  <Steps
-                    current={-1}
-                    items={logs.map((log: any) => {
+                  <div style={{ marginBottom: 16 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 8, color: '#666' }}>意见内容:</div>
+                    <MarkdownPreview source={record.content} />
+                  </div>
+                  {logs.length > 0 && (
+                    <>
+                      <div style={{ fontWeight: 600, marginBottom: 8, color: '#666' }}>处理记录:</div>
+                      <Steps
+                        current={-1}
+                        items={logs.map((log: any) => {
                       // 根据操作类型设置图标和颜色
                       let icon;
                       const operationType = log.operationType;
@@ -814,10 +828,12 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
                       };
                     })}
                   />
+                    </>
+                  )}
                 </div>
               );
             },
-            rowExpandable: (record: Feedback) => ((record as any).OperationLogs && (record as any).OperationLogs.length > 0) || (record.operationLogs && record.operationLogs.length > 0),
+            rowExpandable: () => true,
           }}
           pagination={{
             current: pagination.current,

@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Form, Input, Select, Button, message } from 'antd';
+import { Modal, Form, Select, Button, message } from 'antd';
 import { feedbackService, FeedbackPriority, FeedbackCategory } from '../../services/feedback.service';
 import { triggerFeedbackChanged } from '../../utils/feedbackEvents';
+import { MarkdownEditor } from '../MarkdownEditor';
+import '../MarkdownEditor/MarkdownEditor.css';
 
-const { TextArea } = Input;
 const { Option } = Select;
 
 interface CreateFeedbackModalProps {
@@ -126,9 +127,9 @@ export const CreateFeedbackModal: React.FC<CreateFeedbackModalProps> = ({
           name="content"
           rules={[{ required: true, message: '请输入意见内容' }]}
         >
-          <TextArea
-            rows={6}
-            placeholder="请详细描述你的意见"
+          <MarkdownEditor
+            height={200}
+            placeholder="请详细描述你的意见，支持 Markdown 格式，可上传图片"
           />
         </Form.Item>
 

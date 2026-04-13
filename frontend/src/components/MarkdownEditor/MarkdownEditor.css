@@ -1,0 +1,276 @@
+/* ==================== Markdown 编辑器样式 ==================== */
+
+/* Markdown 编辑器包装器 */
+.markdown-editor-wrapper {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  transition: all 150ms ease-out;
+}
+
+.markdown-editor-wrapper:hover {
+  border-color: rgba(37, 99, 235, 0.3);
+}
+
+.markdown-editor-wrapper:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+/* MDEditor 容器样式 */
+.markdown-editor-wrapper .w-md-editor {
+  border-radius: 10px;
+  box-shadow: none !important;
+  background: transparent;
+}
+
+.light .markdown-editor-wrapper .w-md-editor {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.dark .markdown-editor-wrapper .w-md-editor {
+  background: rgba(30, 41, 59, 0.6);
+}
+
+/* MDEditor 工具栏 */
+.markdown-editor-wrapper .w-md-editor-toolbar {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  background: transparent;
+  padding: 8px;
+}
+
+.light .markdown-editor-wrapper .w-md-editor-toolbar {
+  background: rgba(248, 250, 252, 0.5);
+}
+
+.dark .markdown-editor-wrapper .w-md-editor-toolbar {
+  background: rgba(15, 23, 42, 0.3);
+}
+
+/* MDEditor 工具栏按钮 */
+.markdown-editor-wrapper .w-md-editor-toolbar-btn {
+  border-radius: 6px;
+  transition: all 150ms ease-out;
+  color: #64748b;
+}
+
+.markdown-editor-wrapper .w-md-editor-toolbar-btn:hover {
+  background: rgba(37, 99, 235, 0.1);
+  color: #2563eb;
+}
+
+.markdown-editor-wrapper .w-md-editor-toolbar-btn.active {
+  background: rgba(37, 99, 235, 0.15);
+  color: #2563eb;
+}
+
+/* 分隔线 */
+.markdown-editor-wrapper .w-md-editor-toolbar-divider {
+  background: rgba(148, 163, 184, 0.2);
+}
+
+/* 文本区域 */
+.markdown-editor-wrapper .w-md-editor-text {
+  padding: 12px;
+}
+
+.markdown-editor-wrapper .w-md-editor-text-pre,
+.markdown-editor-wrapper .w-md-editor-text-input {
+  font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, Monaco, monospace;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.light .markdown-editor-wrapper .w-md-editor-text-pre,
+.light .markdown-editor-wrapper .w-md-editor-text-input {
+  color: #0f172a;
+  background: transparent;
+}
+
+.dark .markdown-editor-wrapper .w-md-editor-text-pre,
+.dark .markdown-editor-wrapper .w-md-editor-text-input {
+  color: #f1f5f9;
+  background: transparent;
+}
+
+/* 预览区域 */
+.markdown-editor-wrapper .w-md-editor-preview {
+  border-left: 1px solid rgba(148, 163, 184, 0.2);
+  padding: 12px;
+}
+
+/* Markdown 预览包装器 */
+.markdown-preview-wrapper {
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(255, 255, 255, 0.5);
+  min-height: 44px;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.light .markdown-preview-wrapper {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.dark .markdown-preview-wrapper {
+  background: rgba(30, 41, 59, 0.6);
+}
+
+/* Markdown 内容样式 */
+.markdown-preview-wrapper .wmde-markdown {
+  font-size: 14px;
+  line-height: 1.6;
+  color: inherit;
+  background: transparent;
+}
+
+.markdown-preview-wrapper .wmde-markdown p {
+  margin: 0 0 12px 0;
+}
+
+.markdown-preview-wrapper .wmde-markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-preview-wrapper .wmde-markdown img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+
+.markdown-preview-wrapper .wmde-markdown a {
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.markdown-preview-wrapper .wmde-markdown a:hover {
+  text-decoration: underline;
+}
+
+.markdown-preview-wrapper .wmde-markdown code {
+  font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, Monaco, monospace;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 13px;
+  background: rgba(148, 163, 184, 0.15);
+}
+
+.markdown-preview-wrapper .wmde-markdown pre {
+  background: rgba(15, 23, 42, 0.05);
+  padding: 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.dark .markdown-preview-wrapper .wmde-markdown pre {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.markdown-preview-wrapper .wmde-markdown pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.markdown-preview-wrapper .wmde-markdown ul,
+.markdown-preview-wrapper .wmde-markdown ol {
+  padding-left: 24px;
+  margin: 8px 0;
+}
+
+.markdown-preview-wrapper .wmde-markdown li {
+  margin: 4px 0;
+}
+
+.markdown-preview-wrapper .wmde-markdown blockquote {
+  border-left: 3px solid #2563eb;
+  padding-left: 12px;
+  margin: 12px 0;
+  color: #64748b;
+}
+
+.markdown-preview-wrapper .wmde-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+}
+
+.markdown-preview-wrapper .wmde-markdown th,
+.markdown-preview-wrapper .wmde-markdown td {
+  padding: 8px 12px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  text-align: left;
+}
+
+.markdown-preview-wrapper .wmde-markdown th {
+  background: rgba(37, 99, 235, 0.05);
+  font-weight: 600;
+}
+
+.markdown-preview-wrapper .wmde-markdown hr {
+  border: none;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  margin: 16px 0;
+}
+
+.markdown-preview-wrapper .wmde-markdown h1,
+.markdown-preview-wrapper .wmde-markdown h2,
+.markdown-preview-wrapper .wmde-markdown h3,
+.markdown-preview-wrapper .wmde-markdown h4,
+.markdown-preview-wrapper .wmde-markdown h5,
+.markdown-preview-wrapper .wmde-markdown h6 {
+  margin: 16px 0 12px 0;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.markdown-preview-wrapper .wmde-markdown h1 {
+  font-size: 20px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  padding-bottom: 8px;
+}
+
+.markdown-preview-wrapper .wmde-markdown h2 {
+  font-size: 18px;
+}
+
+.markdown-preview-wrapper .wmde-markdown h3 {
+  font-size: 16px;
+}
+
+.markdown-preview-wrapper .wmde-markdown h4,
+.markdown-preview-wrapper .wmde-markdown h5,
+.markdown-preview-wrapper .wmde-markdown h6 {
+  font-size: 14px;
+}
+
+/* 上传按钮样式 */
+.markdown-editor-wrapper .w-md-editor-toolbar-btn[data-name="upload"] {
+  padding: 4px 8px;
+}
+
+.markdown-editor-wrapper .w-md-editor-toolbar-btn[data-name="upload"]:hover {
+  background: rgba(37, 99, 235, 0.1);
+}
+
+/* 滚动条样式 */
+.markdown-preview-wrapper::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.markdown-preview-wrapper::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.markdown-preview-wrapper::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 3px;
+}
+
+.markdown-preview-wrapper::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
+}
