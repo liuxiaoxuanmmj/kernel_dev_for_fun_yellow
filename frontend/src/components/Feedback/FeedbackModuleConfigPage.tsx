@@ -41,6 +41,7 @@ const FeedbackModuleConfigPage: React.FC = () => {
   // 统计报表相关状态
   const [statisticsLoading, setStatisticsLoading] = useState(false);
   const [statisticsData, setStatisticsData] = useState<any[]>([]);
+  const [moduleConfigs, setModuleConfigs] = useState<ModuleConfig[]>([]);
 
   useEffect(() => {
     fetchConfigs();
@@ -103,6 +104,19 @@ const FeedbackModuleConfigPage: React.FC = () => {
       const result = await feedbackService.getFeedbackList({ page: 1, limit: 1000 });
       const feedbacks = result.items;
 
+      // 获取模块配置信息（包含责任人）
+      const moduleConfigData = await feedbackService.getModuleConfigs();
+      setModuleConfigs(moduleConfigData);
+
+      // 创建模块名到责任人的映射
+      const moduleOwnerMap: { [key: string]: string } = {};
+      moduleConfigData.forEach((config: ModuleConfig) => {
+        const primaryOwner = config.Owners?.find(o => o.isPrimary);
+        if (primaryOwner) {
+          moduleOwnerMap[config.name] = primaryOwner.User.displayName || primaryOwner.User.username;
+        }
+      });
+
       // 统计每个模块各状态的数量
       const stats: { [key: string]: { [key: string]: number } } = {};
       
@@ -122,9 +136,11 @@ const FeedbackModuleConfigPage: React.FC = () => {
       // 转换为图表数据
       const chartData: any[] = [];
       Object.keys(stats).forEach(module => {
+        const owner = moduleOwnerMap[module] || '未指定';
+        const displayName = owner !== '未指定' ? `${module} (${owner})` : module;
         Object.keys(stats[module]).forEach(status => {
           chartData.push({
-            module,
+            module: displayName,
             status: getStatusText(status),
             count: stats[module][status],
           });

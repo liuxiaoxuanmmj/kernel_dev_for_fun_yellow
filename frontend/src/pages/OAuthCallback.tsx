@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { message, Spin } from 'antd';
+import { App, Spin } from 'antd';
 import { useAuth } from '../contexts/AuthContext';
 
 function OAuthCallback() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { setToken } = useAuth();
+  const { message } = App.useApp();
   const hasProcessed = useRef(false);
 
   useEffect(() => {
@@ -34,7 +35,7 @@ function OAuthCallback() {
       message.error('未获取到登录凭证');
       navigate('/login');
     }
-  }, [searchParams, navigate, setToken]);
+  }, [searchParams, navigate, setToken, message]);
 
   return (
     <div style={{ 
