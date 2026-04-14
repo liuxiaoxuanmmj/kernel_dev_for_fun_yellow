@@ -110,6 +110,8 @@ export const CompatTestReportImport: React.FC<CompatTestReportImportProps> = ({
         
         setImportData(parsedData);
         if (parsedData.length > 0) {
+          console.log('解析的第一条数据:', parsedData[0]);
+          console.log('taskId:', parsedData[0].taskId, 'version:', parsedData[0].version);
           message.success(`成功解析 ${parsedData.length} 条数据`);
         } else {
           message.warning('未解析到有效数据，请检查文件格式');

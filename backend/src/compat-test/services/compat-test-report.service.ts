@@ -76,21 +76,25 @@ export class CompatTestReportService {
     const importBatchId = `batch_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
     const batchTaskId = BigInt(Date.now());
 
-    let taskStatus = await this.prisma.taskStatus.findFirst({
-      where: { testType: 'CIDA' },
-      orderBy: { id: 'desc' },
+    // 获取第一条报告的taskId和version作为批次标识
+    const firstReport = reports[0];
+    const batchTaskIdFromExcel = firstReport?.taskId || '';
+    const batchVersion = firstReport?.version || '';
+
+    this.logger.log(`Importing reports - firstReport: ${JSON.stringify(firstReport)}`);
+    this.logger.log(`batchTaskIdFromExcel: ${batchTaskIdFromExcel}, batchVersion: ${batchVersion}`);
+
+    // 每次导入都创建新的taskStatus，使用表格中的taskId
+    const taskStatus = await this.prisma.taskStatus.create({
+      data: {
+        taskId: batchTaskIdFromExcel || `compat_test_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+        testType: 'CIDA',
+        status: 'COMPLETED',
+        createdBy: userEmail,
+      },
     });
 
-    if (!taskStatus) {
-      taskStatus = await this.prisma.taskStatus.create({
-        data: {
-          taskId: `compat_test_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
-          testType: 'CIDA',
-          status: 'COMPLETED',
-          createdBy: userEmail,
-        },
-      });
-    }
+    this.logger.log(`Created taskStatus with taskId: ${taskStatus.taskId}`);
 
     const createdReports: any[] = [];
     for (const report of reports) {
@@ -170,8 +174,10 @@ export class CompatTestReportService {
 
   private isProcSys(testsuite: string): boolean {
     const lower = testsuite.toLowerCase();
-    return lower.includes('proc') || lower.includes('sys') || 
-           lower.includes('procfs') || lower.includes('sysfs');
+    // 排除syscall，只匹配procfs、sysfs、proc、sys（但不包括syscall）
+    if (lower.includes('syscall')) return false;
+    return lower.includes('procfs') || lower.includes('sysfs') || 
+           lower.includes('proc') || lower.includes('sys');
   }
 
   private isLdk(testsuite: string): boolean {
@@ -282,8 +288,12 @@ export class CompatTestReportService {
   }
 
   async getStatisticsByBatch(batchId: string) {
+    // 根据batchId（task字段的值）过滤数据
     const reports = await this.prisma.baseTestResult.findMany({
-      where: { module: ModuleType.COMPAT_TEST },
+      where: { 
+        module: ModuleType.COMPAT_TEST,
+        task: BigInt(batchId),
+      },
     });
 
     const total = reports.length;
@@ -346,9 +356,16 @@ export class CompatTestReportService {
     const reports = await this.prisma.baseTestResult.findMany({
       where: { module: ModuleType.COMPAT_TEST },
       orderBy: { startTime: 'desc' },
+      include: {
+        job: {
+          select: {
+            taskId: true,
+          },
+        },
+      },
     });
 
-    const batchMap = new Map<string, { count: number; firstImport: Date; lastImport: Date }>();
+    const batchMap = new Map<string, { count: number; firstImport: Date; lastImport: Date; version: string; taskId: string }>();
     reports.forEach(r => {
       const batchId = String(r.task);
       const existing = batchMap.get(batchId);
@@ -361,6 +378,8 @@ export class CompatTestReportService {
           count: 1,
           firstImport: r.startTime!,
           lastImport: r.startTime!,
+          version: r.version,
+          taskId: r.job?.taskId || '',
         });
       }
     });
@@ -370,6 +389,8 @@ export class CompatTestReportService {
       count: data.count,
       firstImport: data.firstImport,
       lastImport: data.lastImport,
+      version: data.version,
+      taskId: data.taskId,
     }));
   }
 
