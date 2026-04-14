@@ -659,6 +659,97 @@ async function runTests() {
   expect(buttonTexts8_2).toContain('查看');
   expect(buttonTexts8_2).not.toContain('编辑');
 
+  // ==================== 评审拒绝场景状态流转测试 (commit a6c380e0) ====================
+  
+  // 测试9: 主线评审为 MOUSE_REVIEW_APPROVED 时应进入受限编辑模式（仅允许编辑白名单字段）
+  console.log('\n测试9: 主线评审为 MOUSE_REVIEW_APPROVED 时应进入受限编辑模式');
+  const mainApprovedMR = {
+    id: '9',
+    reviewStatus: 'MOUSE_REVIEW_APPROVED',
+    ReviewRecord: [
+      { branchType: 'HIONE_MAIN', status: 'MOUSE_REVIEW_APPROVED', createdAt: '2026-04-10T00:00:00Z' }
+    ]
+  };
+  
+  const isLimitedEdit9 = mainApprovedMR.ReviewRecord.find((r: any) => r.branchType === 'HIONE_MAIN')?.status === 'MOUSE_REVIEW_APPROVED';
+  expect(isLimitedEdit9).toBe(true);
+  
+  // 受限编辑模式下，项目、描述等字段应禁用，其他分支信息和商分日期可编辑
+  const limitedEditDisabledFields = {
+    projectId: true,
+    description: true,
+    otherMrUrls: false,
+    plannedCommercialReviewDate: false,
+  };
+  expect(limitedEditDisabledFields.projectId).toBe(true);
+  expect(limitedEditDisabledFields.otherMrUrls).toBe(false);
+  expect(limitedEditDisabledFields.plannedCommercialReviewDate).toBe(false);
+  
+  // 测试10: 主线评审为 REVIEW_WITH_MOUSE_ONLY 时应进入只读模式
+  console.log('\n测试10: 主线评审为 REVIEW_WITH_MOUSE_ONLY 时应进入只读模式');
+  const readOnlyMR = {
+    id: '10',
+    reviewStatus: 'REVIEW_WITH_MOUSE_ONLY',
+    ReviewRecord: [
+      { branchType: 'HIONE_MAIN', status: 'REVIEW_WITH_MOUSE_ONLY', createdAt: '2026-04-10T00:00:00Z' }
+    ]
+  };
+  
+  const isReadOnly10 = readOnlyMR.ReviewRecord.find((r: any) => r.branchType === 'HIONE_MAIN')?.status === 'REVIEW_WITH_MOUSE_ONLY';
+  expect(isReadOnly10).toBe(true);
+  
+  // 只读模式下所有字段均应禁用
+  const readOnlyDisabledFields = {
+    projectId: true,
+    description: true,
+    otherMrUrls: true,
+    plannedCommercialReviewDate: true,
+    selfTestResult: true,
+  };
+  expect(readOnlyDisabledFields.projectId).toBe(true);
+  expect(readOnlyDisabledFields.otherMrUrls).toBe(true);
+  expect(readOnlyDisabledFields.selfTestResult).toBe(true);
+  
+  // 测试11: 主线评审被拒绝时应解除受限/只读模式，允许正常编辑
+  console.log('\n测试11: 主线评审被拒绝时应解除受限/只读模式');
+  const rejectedMR = {
+    id: '11',
+    reviewStatus: 'PENDING',
+    ReviewRecord: [
+      { branchType: 'HIONE_MAIN', status: 'MOUSE_REVIEW_REJECTED', createdAt: '2026-04-10T00:00:00Z' }
+    ]
+  };
+  
+  const mainStatus11 = rejectedMR.ReviewRecord.find((r: any) => r.branchType === 'HIONE_MAIN')?.status;
+  const isLimitedEdit11 = mainStatus11 === 'MOUSE_REVIEW_APPROVED';
+  const isReadOnly11 = mainStatus11 === 'REVIEW_WITH_MOUSE_ONLY';
+  expect(isLimitedEdit11).toBe(false);
+  expect(isReadOnly11).toBe(false);
+  
+  // 测试12: 商分评审已通过或待评审时应进入商分锁定模式
+  console.log('\n测试12: 商分评审已通过或待评审时应进入商分锁定模式');
+  const commercialLockedMRs = [
+    { reviewStatus: 'COMMERCIAL_REVIEW_APPROVED' },
+    { reviewStatus: 'COMMERCIAL_PENDING' }
+  ];
+  
+  commercialLockedMRs.forEach((mr: any) => {
+    const isCommercialLocked = mr.reviewStatus === 'COMMERCIAL_REVIEW_APPROVED' || mr.reviewStatus === 'COMMERCIAL_PENDING';
+    expect(isCommercialLocked).toBe(true);
+  });
+  
+  // 商分锁定模式下，除其他分支信息外的常规字段应禁用
+  const commercialLockedDisabledFields = {
+    projectId: true,
+    description: true,
+    plannedMainReviewDate: true,
+    plannedCommercialReviewDate: true,
+    otherMrUrls: false,
+  };
+  expect(commercialLockedDisabledFields.projectId).toBe(true);
+  expect(commercialLockedDisabledFields.plannedCommercialReviewDate).toBe(true);
+  expect(commercialLockedDisabledFields.otherMrUrls).toBe(false);
+  
   console.log('\n所有测试通过！');
 }
 

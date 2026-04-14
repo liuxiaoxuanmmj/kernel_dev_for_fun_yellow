@@ -45,6 +45,15 @@ interface ColumnFilters {
 }
 
 /**
+ * 判断商分评审记录是否已经评审过
+ * 商分评审状态不是 COMMERCIAL_PENDING 即视为已评审
+ * [2026-04-14] 提取为模块级函数，方便单元测试
+ */
+export function isReviewed(review: Review): boolean {
+  return review.status !== 'COMMERCIAL_PENDING'
+}
+
+/**
  * 商分评审页面
  * 展示分支类型为 COMMERCIAL 的 ReviewRecord
  * 按 (MR, 分支) 维度聚合，支持历史记录展开
@@ -268,11 +277,6 @@ function CommercialReviewsPage() {
     // 已归档或进入小白鼠发布阶段的评审记录不能再修改商分评审结论
     const finalStatuses = ['ARCHIVED', 'COMMERCIAL_MOUSE_RELEASE_APPROVED', 'COMMERCIAL_MOUSE_RELEASE_REJECTED', 'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED']
     return !finalStatuses.includes(review.status)
-  }
-
-  // 判断评审记录是否已经评审过（商分评审状态不是 COMMERCIAL_PENDING 即视为已评审）
-  const isReviewed = (review: Review): boolean => {
-    return review.status !== 'COMMERCIAL_PENDING'
   }
 
   const handleReview = (review: Review) => {

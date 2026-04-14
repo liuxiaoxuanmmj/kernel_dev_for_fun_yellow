@@ -931,7 +931,7 @@ describe('ReviewsService', () => {
 
     it('单分支通过时，MR状态应更新为 COMMERCIAL_REVIEW_APPROVED', async () => {
       mockPrismaService.reviewRecord.findMany.mockResolvedValue([
-        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2024-01-01') },
       ]);
 
       await (service as any).handleCommercialReviewApproved(
@@ -950,8 +950,8 @@ describe('ReviewsService', () => {
 
     it('多分支中仅一个通过，其余待评审时，MR应保持 COMMERCIAL_PENDING', async () => {
       mockPrismaService.reviewRecord.findMany.mockResolvedValue([
-        { status: 'COMMERCIAL_REVIEW_APPROVED' },
-        { status: 'COMMERCIAL_PENDING' },
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2024-01-01') },
+        { branchId: BigInt(101), status: 'COMMERCIAL_PENDING', createdAt: new Date('2024-01-01') },
       ]);
 
       await (service as any).handleCommercialReviewApproved(
@@ -969,8 +969,8 @@ describe('ReviewsService', () => {
 
     it('多分支全部通过时，MR状态应更新为 COMMERCIAL_REVIEW_APPROVED', async () => {
       mockPrismaService.reviewRecord.findMany.mockResolvedValue([
-        { status: 'COMMERCIAL_REVIEW_APPROVED' },
-        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2024-01-01') },
+        { branchId: BigInt(101), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2024-01-01') },
       ]);
 
       await (service as any).handleCommercialReviewApproved(
@@ -988,8 +988,8 @@ describe('ReviewsService', () => {
 
     it('多分支1通过1拒绝时，MR状态应更新为 COMMERCIAL_REVIEW_PARTIAL_APPROVED', async () => {
       mockPrismaService.reviewRecord.findMany.mockResolvedValue([
-        { status: 'COMMERCIAL_REVIEW_APPROVED' },
-        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2024-01-01') },
+        { branchId: BigInt(101), status: 'COMMERCIAL_REVIEW_REJECTED', createdAt: new Date('2024-01-01') },
       ]);
 
       await (service as any).handleCommercialReviewApproved(
@@ -1000,7 +1000,10 @@ describe('ReviewsService', () => {
 
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { reviewStatus: 'COMMERCIAL_REVIEW_PARTIAL_APPROVED' },
+          data: expect.objectContaining({
+            reviewStatus: 'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+            plannedCommercialReviewDate: new Date('1970-01-01'),
+          }),
         }),
       );
     });
@@ -1021,7 +1024,7 @@ describe('ReviewsService', () => {
 
     it('单分支拒绝时，MR状态应更新为 COMMERCIAL_REVIEW_REJECTED', async () => {
       mockPrismaService.reviewRecord.findMany.mockResolvedValue([
-        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_REJECTED', createdAt: new Date('2024-01-01') },
       ]);
 
       await (service as any).handleCommercialReviewRejected(
@@ -1033,15 +1036,18 @@ describe('ReviewsService', () => {
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
-          data: { reviewStatus: 'COMMERCIAL_REVIEW_REJECTED' },
+          data: expect.objectContaining({
+            reviewStatus: 'COMMERCIAL_REVIEW_REJECTED',
+            plannedCommercialReviewDate: new Date('1970-01-01'),
+          }),
         }),
       );
     });
 
     it('多分支中仅一个拒绝，其余待评审时，MR应保持 COMMERCIAL_PENDING', async () => {
       mockPrismaService.reviewRecord.findMany.mockResolvedValue([
-        { status: 'COMMERCIAL_REVIEW_REJECTED' },
-        { status: 'COMMERCIAL_PENDING' },
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_REJECTED', createdAt: new Date('2024-01-01') },
+        { branchId: BigInt(101), status: 'COMMERCIAL_PENDING', createdAt: new Date('2024-01-01') },
       ]);
 
       await (service as any).handleCommercialReviewRejected(
@@ -1059,8 +1065,8 @@ describe('ReviewsService', () => {
 
     it('多分支全部拒绝时，MR状态应更新为 COMMERCIAL_REVIEW_REJECTED', async () => {
       mockPrismaService.reviewRecord.findMany.mockResolvedValue([
-        { status: 'COMMERCIAL_REVIEW_REJECTED' },
-        { status: 'COMMERCIAL_REVIEW_REJECTED' },
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_REJECTED', createdAt: new Date('2024-01-01') },
+        { branchId: BigInt(101), status: 'COMMERCIAL_REVIEW_REJECTED', createdAt: new Date('2024-01-01') },
       ]);
 
       await (service as any).handleCommercialReviewRejected(
@@ -1071,15 +1077,18 @@ describe('ReviewsService', () => {
 
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { reviewStatus: 'COMMERCIAL_REVIEW_REJECTED' },
+          data: expect.objectContaining({
+            reviewStatus: 'COMMERCIAL_REVIEW_REJECTED',
+            plannedCommercialReviewDate: new Date('1970-01-01'),
+          }),
         }),
       );
     });
 
     it('多分支1通过1拒绝时，MR状态应更新为 COMMERCIAL_REVIEW_PARTIAL_APPROVED', async () => {
       mockPrismaService.reviewRecord.findMany.mockResolvedValue([
-        { status: 'COMMERCIAL_REVIEW_REJECTED' },
-        { status: 'COMMERCIAL_REVIEW_APPROVED' },
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_REJECTED', createdAt: new Date('2024-01-01') },
+        { branchId: BigInt(101), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2024-01-01') },
       ]);
 
       await (service as any).handleCommercialReviewRejected(
@@ -1090,7 +1099,10 @@ describe('ReviewsService', () => {
 
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { reviewStatus: 'COMMERCIAL_REVIEW_PARTIAL_APPROVED' },
+          data: expect.objectContaining({
+            reviewStatus: 'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+            plannedCommercialReviewDate: new Date('1970-01-01'),
+          }),
         }),
       );
     });
@@ -1152,6 +1164,174 @@ describe('ReviewsService', () => {
 
       expect(result).toEqual([]);
       expect(mockPrismaService.reviewRecord.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  // ============================================================
+  // Commit a6c380e0: 评审拒绝场景状态流转测试
+  // ============================================================
+
+  /**
+   * 主干评审提交后的级联影响测试
+   * 验证主干评审结论变更时是否正确影响 MR 状态及商分评审
+   */
+  describe('submitReview - main branch rejection cascade', () => {
+    beforeEach(() => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'MOUSE_REVIEW_APPROVED',
+        reviewers: [{ reviewerId: 'testuser@example.com' }],
+      });
+      mockPrismaService.reviewRecord.update.mockResolvedValue({});
+      mockPrismaService.mRRecord.update.mockResolvedValue({});
+    });
+
+    it('主干评审被拒绝时，应重置MR规划日期并回退状态为PENDING', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'PENDING',
+        reviewers: [{ reviewerId: 'testuser@example.com' }],
+      });
+
+      await service.submitReview(BigInt(1), { status: 'MOUSE_REVIEW_REJECTED', content: '拒绝' }, 'testuser@example.com');
+
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(2) },
+          data: expect.objectContaining({
+            reviewStatus: 'PENDING',
+            plannedMainReviewDate: new Date('1970-01-01'),
+            plannedCommercialReviewDate: new Date('1970-01-01'),
+          }),
+        }),
+      );
+    });
+
+    it('主干评审从通过改拒绝时，应自动关闭所有待评审商分记录', async () => {
+      const pendingCommercialReviews = [
+        { id: BigInt(10), mrRecordId: BigInt(2), branchType: 'COMMERCIAL', status: 'COMMERCIAL_PENDING' },
+        { id: BigInt(11), mrRecordId: BigInt(2), branchType: 'COMMERCIAL', status: 'COMMERCIAL_PENDING' },
+      ];
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue(pendingCommercialReviews);
+
+      await service.submitReview(BigInt(1), { status: 'MOUSE_REVIEW_REJECTED', content: '改拒绝' }, 'testuser@example.com');
+
+      expect(mockPrismaService.reviewRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(10) },
+          data: expect.objectContaining({
+            status: 'COMMERCIAL_REVIEW_REJECTED',
+            content: '主干评审结论从通过改成拒绝，系统自动关闭商分评审流程',
+          }),
+        }),
+      );
+      expect(mockPrismaService.reviewRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(11) },
+          data: expect.objectContaining({
+            status: 'COMMERCIAL_REVIEW_REJECTED',
+            content: '主干评审结论从通过改成拒绝，系统自动关闭商分评审流程',
+          }),
+        }),
+      );
+    });
+
+    it('主干评审从通过改仅带小白鼠时，应自动关闭所有待评审商分记录', async () => {
+      const pendingCommercialReviews = [
+        { id: BigInt(10), mrRecordId: BigInt(2), branchType: 'COMMERCIAL', status: 'COMMERCIAL_PENDING' },
+      ];
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue(pendingCommercialReviews);
+
+      await service.submitReview(BigInt(1), { status: 'REVIEW_WITH_MOUSE_ONLY', content: '仅带小白鼠' }, 'testuser@example.com');
+
+      expect(mockPrismaService.reviewRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(10) },
+          data: expect.objectContaining({
+            status: 'COMMERCIAL_REVIEW_REJECTED',
+            content: '主干评审结论从通过改成仅带小白鼠，系统自动关闭商分评审流程',
+          }),
+        }),
+      );
+    });
+  });
+
+  /**
+   * 按 branchId 取最新商分评审记录测试
+   * 验证同一分支存在多条记录时是否只取最新的一条参与状态计算
+   */
+  describe('getLatestCommercialReviewPerBranch', () => {
+    it('同一分支存在多条记录时，应取createdAt最新的一条', () => {
+      const reviews = [
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_REJECTED', createdAt: new Date('2024-01-01') },
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2024-02-01') },
+        { branchId: BigInt(101), status: 'COMMERCIAL_PENDING', createdAt: new Date('2024-01-15') },
+      ];
+      const result = (service as any).getLatestCommercialReviewPerBranch(reviews);
+      expect(result).toHaveLength(2);
+      expect(result.find((r: any) => r.status === 'COMMERCIAL_REVIEW_APPROVED')).toBeDefined();
+      expect(result.find((r: any) => r.status === 'COMMERCIAL_PENDING')).toBeDefined();
+    });
+  });
+
+  /**
+   * 商分评审通过后日期重置测试
+   * 验证所有商分都已终态且存在拒绝时，plannedCommercialReviewDate 是否正确重置
+   */
+  describe('handleCommercialReviewApproved - date reset', () => {
+    beforeEach(() => {
+      mockPrismaService.reviewRecord.update.mockResolvedValue({ id: BigInt(1), status: 'COMMERCIAL_REVIEW_APPROVED' });
+      mockPrismaService.mRRecord.update.mockResolvedValue({});
+    });
+
+    it('所有商分终态且存在拒绝时，应重置plannedCommercialReviewDate为1970-01-01', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2024-01-01') },
+        { branchId: BigInt(101), status: 'COMMERCIAL_REVIEW_REJECTED', createdAt: new Date('2024-01-01') },
+      ]);
+
+      await (service as any).handleCommercialReviewApproved(BigInt(1), BigInt(2), { status: 'COMMERCIAL_REVIEW_APPROVED', content: '通过' });
+
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            reviewStatus: 'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+            plannedCommercialReviewDate: new Date('1970-01-01'),
+          }),
+        }),
+      );
+    });
+  });
+
+  /**
+   * 商分评审拒绝后日期重置测试
+   */
+  describe('handleCommercialReviewRejected - date reset', () => {
+    beforeEach(() => {
+      mockPrismaService.reviewRecord.update.mockResolvedValue({ id: BigInt(1), status: 'COMMERCIAL_REVIEW_REJECTED' });
+      mockPrismaService.mRRecord.update.mockResolvedValue({});
+    });
+
+    it('所有商分终态且存在拒绝时，应重置plannedCommercialReviewDate为1970-01-01', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_REJECTED', createdAt: new Date('2024-01-01') },
+        { branchId: BigInt(101), status: 'COMMERCIAL_REVIEW_REJECTED', createdAt: new Date('2024-01-02') },
+      ]);
+
+      await (service as any).handleCommercialReviewRejected(BigInt(1), BigInt(2), { status: 'COMMERCIAL_REVIEW_REJECTED', content: '拒绝' });
+
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            reviewStatus: 'COMMERCIAL_REVIEW_REJECTED',
+            plannedCommercialReviewDate: new Date('1970-01-01'),
+          }),
+        }),
+      );
     });
   });
 });

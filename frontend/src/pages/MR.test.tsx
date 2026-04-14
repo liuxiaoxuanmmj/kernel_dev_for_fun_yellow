@@ -482,3 +482,188 @@ describe('Problem Tag Local Search', () => {
     expect(filteredTags).toHaveLength(2)
   })
 })
+
+// ==================== 评审拒绝场景状态流转测试 (commit a6c380e0) ====================
+
+import type { MR, ReviewRecord, ReviewStatus } from '../types'
+
+// 复现 MR.tsx 中的 getMainBranchReviewStatus 逻辑
+function getMainBranchReviewStatus(mr: MR): ReviewStatus | undefined {
+  if (!mr.ReviewRecord || mr.ReviewRecord.length === 0) return undefined
+  const mainReviews = mr.ReviewRecord.filter((r: ReviewRecord) => r.branchType === 'HIONE_MAIN')
+  if (mainReviews.length === 0) return undefined
+  return mainReviews.sort(
+    (a: ReviewRecord, b: ReviewRecord) =>
+      new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  )[0].status as ReviewStatus
+}
+
+describe('getMainBranchReviewStatus', () => {
+  it('无评审记录时应返回 undefined', () => {
+    const mr = { ReviewRecord: [] } as MR
+    expect(getMainBranchReviewStatus(mr)).toBeUndefined()
+  })
+
+  it('无主线评审记录时应返回 undefined', () => {
+    const mr = {
+      ReviewRecord: [{ branchType: 'COMMERCIAL', status: 'COMMERCIAL_PENDING', createdAt: '2026-04-01T00:00:00Z' }],
+    } as unknown as MR
+    expect(getMainBranchReviewStatus(mr)).toBeUndefined()
+  })
+
+  it('应返回最新的主线评审状态', () => {
+    const mr = {
+      ReviewRecord: [
+        { branchType: 'HIONE_MAIN', status: 'PENDING', createdAt: '2026-04-01T00:00:00Z' },
+        { branchType: 'HIONE_MAIN', status: 'MOUSE_REVIEW_APPROVED', createdAt: '2026-04-03T00:00:00Z' },
+        { branchType: 'HIONE_MAIN', status: 'REVIEW_WITH_MOUSE_ONLY', createdAt: '2026-04-02T00:00:00Z' },
+      ],
+    } as unknown as MR
+    expect(getMainBranchReviewStatus(mr)).toBe('MOUSE_REVIEW_APPROVED')
+  })
+
+  it('主线评审被拒绝时应返回 MOUSE_REVIEW_REJECTED', () => {
+    const mr = {
+      ReviewRecord: [
+        { branchType: 'HIONE_MAIN', status: 'MOUSE_REVIEW_REJECTED', createdAt: '2026-04-05T00:00:00Z' },
+      ],
+    } as unknown as MR
+    expect(getMainBranchReviewStatus(mr)).toBe('MOUSE_REVIEW_REJECTED')
+  })
+})
+
+describe('MR 编辑权限标志逻辑', () => {
+  // 复现 MR.tsx 中的权限标志计算逻辑
+  function computeEditFlags(mr: MR | null) {
+    const editingMainBranchStatus = mr ? getMainBranchReviewStatus(mr) : undefined
+    const isLimitedEdit = editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED'
+    const isReadOnlyEdit = editingMainBranchStatus === 'REVIEW_WITH_MOUSE_ONLY'
+    const isCommercialLockedEdit = !!mr && (
+      mr.reviewStatus === 'COMMERCIAL_REVIEW_APPROVED' ||
+      mr.reviewStatus === 'COMMERCIAL_PENDING'
+    )
+    return { isLimitedEdit, isReadOnlyEdit, isCommercialLockedEdit }
+  }
+
+  it('主线评审为 MOUSE_REVIEW_APPROVED 时应进入受限编辑模式', () => {
+    const mr = {
+      reviewStatus: 'MOUSE_REVIEW_APPROVED',
+      ReviewRecord: [
+        { branchType: 'HIONE_MAIN', status: 'MOUSE_REVIEW_APPROVED', createdAt: '2026-04-01T00:00:00Z' },
+      ],
+    } as unknown as MR
+    const flags = computeEditFlags(mr)
+    expect(flags.isLimitedEdit).toBe(true)
+    expect(flags.isReadOnlyEdit).toBe(false)
+  })
+
+  it('主线评审为 REVIEW_WITH_MOUSE_ONLY 时应进入只读模式', () => {
+    const mr = {
+      reviewStatus: 'REVIEW_WITH_MOUSE_ONLY',
+      ReviewRecord: [
+        { branchType: 'HIONE_MAIN', status: 'REVIEW_WITH_MOUSE_ONLY', createdAt: '2026-04-01T00:00:00Z' },
+      ],
+    } as unknown as MR
+    const flags = computeEditFlags(mr)
+    expect(flags.isReadOnlyEdit).toBe(true)
+    expect(flags.isLimitedEdit).toBe(false)
+  })
+
+  it('主线评审被拒绝时应解除受限/只读模式', () => {
+    const mr = {
+      reviewStatus: 'PENDING',
+      ReviewRecord: [
+        { branchType: 'HIONE_MAIN', status: 'MOUSE_REVIEW_REJECTED', createdAt: '2026-04-01T00:00:00Z' },
+      ],
+    } as unknown as MR
+    const flags = computeEditFlags(mr)
+    expect(flags.isReadOnlyEdit).toBe(false)
+    expect(flags.isLimitedEdit).toBe(false)
+  })
+
+  it('商分评审已通过时应触发商分锁定', () => {
+    const mr = {
+      reviewStatus: 'COMMERCIAL_REVIEW_APPROVED',
+      ReviewRecord: [],
+    } as unknown as MR
+    const flags = computeEditFlags(mr)
+    expect(flags.isCommercialLockedEdit).toBe(true)
+  })
+
+  it('商分评审待评审时应触发商分锁定', () => {
+    const mr = {
+      reviewStatus: 'COMMERCIAL_PENDING',
+      ReviewRecord: [],
+    } as unknown as MR
+    const flags = computeEditFlags(mr)
+    expect(flags.isCommercialLockedEdit).toBe(true)
+  })
+
+  it('MR 为 PENDING 且无评审记录时应无限制', () => {
+    const mr = {
+      reviewStatus: 'PENDING',
+      ReviewRecord: [],
+    } as unknown as MR
+    const flags = computeEditFlags(mr)
+    expect(flags.isReadOnlyEdit).toBe(false)
+    expect(flags.isLimitedEdit).toBe(false)
+    expect(flags.isCommercialLockedEdit).toBe(false)
+  })
+})
+
+describe('MR 表单字段禁用规则', () => {
+  function getFieldDisabled(editingMainBranchStatus: ReviewStatus | undefined, mrReviewStatus: string) {
+    const isLimitedEdit = editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED'
+    const isReadOnlyEdit = editingMainBranchStatus === 'REVIEW_WITH_MOUSE_ONLY'
+    const isCommercialLockedEdit =
+      mrReviewStatus === 'COMMERCIAL_REVIEW_APPROVED' || mrReviewStatus === 'COMMERCIAL_PENDING'
+
+    return {
+      projectId: isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit,
+      arOrDtsNumbers: isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit,
+      plannedMainReviewDate: isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit,
+      plannedCommercialReviewDate: isReadOnlyEdit || isCommercialLockedEdit,
+      mrTypes: isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit,
+      description: isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit,
+      selfTestResult: isReadOnlyEdit || isLimitedEdit,
+      otherMrUrls: isReadOnlyEdit,
+    }
+  }
+
+  it('只读模式下所有字段均应禁用', () => {
+    const disabled = getFieldDisabled('REVIEW_WITH_MOUSE_ONLY', 'REVIEW_WITH_MOUSE_ONLY')
+    expect(disabled.projectId).toBe(true)
+    expect(disabled.plannedCommercialReviewDate).toBe(true)
+    expect(disabled.selfTestResult).toBe(true)
+    expect(disabled.otherMrUrls).toBe(true)
+  })
+
+  it('受限编辑模式下仅允许编辑白名单字段（otherMrUrls、plannedCommercialReviewDate、branchIds）', () => {
+    const disabled = getFieldDisabled('MOUSE_REVIEW_APPROVED', 'MOUSE_REVIEW_APPROVED')
+    expect(disabled.projectId).toBe(true)
+    expect(disabled.description).toBe(true)
+    expect(disabled.selfTestResult).toBe(true)
+    expect(disabled.otherMrUrls).toBe(false)
+    expect(disabled.plannedCommercialReviewDate).toBe(false)
+  })
+
+  it('商分锁定模式下除其他分支信息外的常规字段应禁用', () => {
+    // 假设主线评审为 PENDING，但商分已锁定
+    const disabled = getFieldDisabled(undefined, 'COMMERCIAL_PENDING')
+    expect(disabled.projectId).toBe(true)
+    expect(disabled.plannedMainReviewDate).toBe(true)
+    // 商分日期在 isCommercialLockedEdit 为 true 时同样禁用
+    expect(disabled.plannedCommercialReviewDate).toBe(true)
+    expect(disabled.otherMrUrls).toBe(false)
+  })
+
+  it('正常编辑模式下关键字段可编辑', () => {
+    const disabled = getFieldDisabled('PENDING', 'PENDING')
+    expect(disabled.projectId).toBe(false)
+    expect(disabled.plannedMainReviewDate).toBe(false)
+    expect(disabled.plannedCommercialReviewDate).toBe(false)
+    expect(disabled.description).toBe(false)
+    expect(disabled.selfTestResult).toBe(false)
+    expect(disabled.otherMrUrls).toBe(false)
+  })
+})

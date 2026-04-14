@@ -280,6 +280,20 @@ interface OtherMrUrlItem {
   url: string
 }
 
+/**
+ * 获取 MR 最新 HIONE_MAIN 评审记录的状态，用于控制编辑权限
+ * [2026-04-14] 提取为模块级函数，方便单元测试
+ */
+export function getMainBranchReviewStatus(mr: MR): ReviewStatus | undefined {
+  if (!mr.ReviewRecord || mr.ReviewRecord.length === 0) return undefined
+  const mainReviews = mr.ReviewRecord.filter(r => r.branchType === 'HIONE_MAIN')
+  if (mainReviews.length === 0) return undefined
+  // 按 createdAt 降序取最新一条
+  return mainReviews.sort((a, b) =>
+    new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  )[0].status
+}
+
 function MRPage() {
   const { user } = useAuth()
   const [mrs, setMRs] = useState<MR[]>([])
@@ -799,17 +813,6 @@ function MRPage() {
       return urls
     }
     return urls
-  }
-
-  // 获取 MR 最新 HIONE_MAIN 评审记录的状态，用于控制编辑权限
-  const getMainBranchReviewStatus = (mr: MR): ReviewStatus | undefined => {
-    if (!mr.ReviewRecord || mr.ReviewRecord.length === 0) return undefined
-    const mainReviews = mr.ReviewRecord.filter(r => r.branchType === 'HIONE_MAIN')
-    if (mainReviews.length === 0) return undefined
-    // 按 createdAt 降序取最新一条
-    return mainReviews.sort((a, b) =>
-      new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-    )[0].status
   }
 
   // 当前编辑 MR 的主线评审状态

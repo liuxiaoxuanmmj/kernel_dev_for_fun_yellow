@@ -94,6 +94,7 @@ describe('MRService', () => {
                     reviewStatus: 'PENDING',
                   });
                 }),
+                update: jest.fn().mockImplementation((args: any) => Promise.resolve({ id: BigInt(1), ...args.data })),
               },
               project: {
                 findUnique: jest.fn().mockResolvedValue({ id: BigInt(1), name: 'Test Project', members: [] }),
@@ -101,6 +102,8 @@ describe('MRService', () => {
               },
               reviewRecord: {
                 create: jest.fn(),
+                findFirst: jest.fn().mockResolvedValue(null),
+                update: jest.fn().mockResolvedValue({}),
               },
             })),
           },
@@ -1589,6 +1592,218 @@ Unicode: 中文 🎉 émojis
 
         const result = await service.update(BigInt(1), updateData, 'TEST001', 'ADMINISTRATOR');
         expect(result).toBeDefined();
+      });
+    });
+
+    // ==================== Commit a6c380e0: 评审拒绝场景状态流转测试 ====================
+    describe('review rejection status flow (commit a6c380e0)', () => {
+      /**
+       * 编辑权限控制测试
+       * 验证不同评审状态下 MR 的编辑权限是否正确受限
+       */
+
+      it('商分评审已通过时编辑应抛 ForbiddenException', async () => {
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
+          ...existingMR,
+          reviewStatus: 'COMMERCIAL_REVIEW_APPROVED',
+        } as any);
+
+        await expect(
+          service.update(BigInt(1), { description: 'test' }, 'TEST001', 'ADMINISTRATOR'),
+        ).rejects.toThrow(ForbiddenException);
+      });
+
+      it('商分评审进行中时编辑应抛 ForbiddenException', async () => {
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
+          ...existingMR,
+          reviewStatus: 'COMMERCIAL_PENDING',
+        } as any);
+
+        await expect(
+          service.update(BigInt(1), { description: 'test' }, 'TEST001', 'ADMINISTRATOR'),
+        ).rejects.toThrow(ForbiddenException);
+      });
+
+      it('主线评审结论为 REVIEW_WITH_MOUSE_ONLY 时编辑应抛 ForbiddenException', async () => {
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+        jest.spyOn(prisma.reviewRecord, 'findFirst').mockResolvedValue({
+          status: 'REVIEW_WITH_MOUSE_ONLY',
+          createdAt: new Date(),
+        } as any);
+
+        await expect(
+          service.update(BigInt(1), { description: 'test' }, 'TEST001', 'ADMINISTRATOR'),
+        ).rejects.toThrow(ForbiddenException);
+      });
+
+      it('主线评审结论为 MOUSE_REVIEW_APPROVED 时仅允许编辑白名单字段', async () => {
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+        jest.spyOn(prisma.reviewRecord, 'findFirst').mockResolvedValue({
+          status: 'MOUSE_REVIEW_APPROVED',
+          createdAt: new Date(),
+        } as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+          // 非白名单字段应被忽略
+          expect(args.data.description).toBeUndefined();
+          expect(args.data.mrUrl).toBeUndefined();
+          // 白名单字段应被保留
+          expect(args.data.otherMrUrls).toBeDefined();
+          expect(args.data.branchIds).toBeDefined();
+          expect(args.data.plannedCommercialReviewDate).toBeDefined();
+          return Promise.resolve({ ...existingMR, ...args.data });
+        });
+
+        await service.update(
+          BigInt(1),
+          {
+            description: 'should be ignored',
+            otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
+            plannedCommercialReviewDate: new Date('2026-04-20'),
+          },
+          'TEST001',
+          'ADMINISTRATOR',
+        );
+      });
+
+      /**
+       * 规划主干评审日期变更同步测试
+       * 验证修改 plannedMainReviewDate 时是否正确同步 HIONE_MAIN 评审记录
+       */
+
+      it('最新主干评审为 PENDING 时，修改日期应同步更新 reviewTime', async () => {
+        const mockTx = {
+          mRRecord: { update: jest.fn().mockResolvedValue({}) },
+          reviewRecord: {
+            findFirst: jest.fn().mockResolvedValue({ id: BigInt(10), status: 'PENDING' }),
+            update: jest.fn().mockResolvedValue({}),
+          },
+        };
+        jest.spyOn(prisma, '$transaction').mockImplementation(async (cb: any) => cb(mockTx));
+        jest.spyOn(service as any, 'getHioneMainBranch').mockResolvedValue({ id: BigInt(2), name: 'hione_main' });
+        jest.spyOn(service as any, 'getCreatorLocalChiefSEs').mockResolvedValue(['se1@example.com']);
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
+          ...existingMR,
+          plannedMainReviewDate: new Date('2026-04-01'),
+        } as any);
+
+        await service.update(
+          BigInt(1),
+          { plannedMainReviewDate: new Date('2026-04-20') },
+          'TEST001',
+          'ADMINISTRATOR',
+        );
+
+        expect(mockTx.reviewRecord.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: BigInt(10) },
+            data: { reviewTime: new Date('2026-04-20') },
+          }),
+        );
+      });
+
+      it('最新主干评审为 MOUSE_REVIEW_REJECTED 时，修改日期应重新发起评审', async () => {
+        const mockTx = {
+          mRRecord: { update: jest.fn().mockResolvedValue({}) },
+          reviewRecord: {
+            findFirst: jest.fn().mockResolvedValue({ id: BigInt(10), status: 'MOUSE_REVIEW_REJECTED' }),
+            create: jest.fn().mockResolvedValue({}),
+          },
+        };
+        jest.spyOn(prisma, '$transaction').mockImplementation(async (cb: any) => cb(mockTx));
+        jest.spyOn(service as any, 'getHioneMainBranch').mockResolvedValue({ id: BigInt(2), name: 'hione_main' });
+        jest.spyOn(service as any, 'getCreatorLocalChiefSEs').mockResolvedValue(['se1@example.com']);
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
+          ...existingMR,
+          plannedMainReviewDate: new Date('2026-04-01'),
+        } as any);
+
+        await service.update(
+          BigInt(1),
+          { plannedMainReviewDate: new Date('2026-04-20') },
+          'TEST001',
+          'ADMINISTRATOR',
+        );
+
+        expect(mockTx.reviewRecord.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              branchType: 'HIONE_MAIN',
+              status: 'PENDING',
+              reviewTime: new Date('2026-04-20'),
+            }),
+          }),
+        );
+      });
+
+      /**
+       * 商分评审重新发起测试（直接调用 private 方法）
+       * 验证 MR 处于商分拒绝/部分通过状态时，修改 plannedCommercialReviewDate 的行为
+       */
+
+      describe('recreateCommercialReviews', () => {
+        it('新日期无评审排班时应抛 BadRequestException', async () => {
+          jest.spyOn(prisma.reviewSchedule, 'findFirst').mockResolvedValue(null);
+
+          await expect(
+            (service as any).recreateCommercialReviews(BigInt(1), new Date('2026-04-20')),
+          ).rejects.toThrow(BadRequestException);
+        });
+
+        it('MR 无 COMMERCIAL 分支时应抛 BadRequestException', async () => {
+          jest.spyOn(prisma.reviewSchedule, 'findFirst').mockResolvedValue({
+            id: BigInt(1),
+            participants: [{ userEmail: 'reviewer@example.com' }],
+          } as any);
+          jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
+            ...existingMR,
+            otherMrUrls: { '1': 'https://example.com/1' },
+          } as any);
+          jest.spyOn(prisma.reviewBranch, 'findUnique').mockResolvedValue({ id: BigInt(1), type: 'HIONE_DEV' } as any);
+
+          await expect(
+            (service as any).recreateCommercialReviews(BigInt(1), new Date('2026-04-20')),
+          ).rejects.toThrow(BadRequestException);
+        });
+
+        it('应跳过 PENDING/APPROVED 分支，仅为拒绝分支创建新评审，并回退 MR 状态', async () => {
+          const mockTx = {
+            reviewRecord: {
+              findFirst: jest.fn()
+                .mockResolvedValueOnce({ status: 'COMMERCIAL_REVIEW_REJECTED' }) // branch 100
+                .mockResolvedValueOnce({ status: 'COMMERCIAL_PENDING' }),       // branch 101
+              create: jest.fn().mockResolvedValue({}),
+            },
+            mRRecord: { update: jest.fn().mockResolvedValue({}) },
+          };
+          jest.spyOn(prisma.reviewSchedule, 'findFirst').mockResolvedValue({
+            id: BigInt(1),
+            participants: [{ userEmail: 'reviewer@example.com' }],
+          } as any);
+          jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
+            ...existingMR,
+            otherMrUrls: { '100': 'https://example.com/100', '101': 'https://example.com/101' },
+          } as any);
+          jest.spyOn(prisma.reviewBranch, 'findUnique')
+            .mockResolvedValueOnce({ id: BigInt(100), type: 'COMMERCIAL' } as any)
+            .mockResolvedValueOnce({ id: BigInt(101), type: 'COMMERCIAL' } as any);
+          jest.spyOn(prisma, '$transaction').mockImplementation(async (cb: any) => cb(mockTx));
+
+          await (service as any).recreateCommercialReviews(BigInt(1), new Date('2026-04-20'));
+
+          // 只应为被拒绝的 branch 100 创建新记录
+          expect(mockTx.reviewRecord.create).toHaveBeenCalledTimes(1);
+          expect(mockTx.reviewRecord.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+              data: expect.objectContaining({ branchId: BigInt(100), status: 'COMMERCIAL_PENDING' }),
+            }),
+          );
+          // MR 状态应回退为 COMMERCIAL_PENDING
+          expect(mockTx.mRRecord.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+              data: { reviewStatus: 'COMMERCIAL_PENDING' },
+            }),
+          );
+        });
       });
     });
   });
