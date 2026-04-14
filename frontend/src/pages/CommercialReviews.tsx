@@ -763,7 +763,7 @@ function CommercialReviewsPage() {
       </Modal>
 
       {/* 评审提交模态框 */}
-      <Modal className="commercial-reviews-modal" title={null} open={reviewModalVisible} onCancel={handleReviewModalCancel} onOk={() => form.submit()} confirmLoading={submitLoading} width={560} okText="提交" cancelText="取消" closable={true} maskClosable={false}>
+      <Modal className="commercial-reviews-modal" title={null} open={reviewModalVisible} onCancel={handleReviewModalCancel} onOk={() => form.submit()} confirmLoading={submitLoading} width={560} okText="提交" cancelText="取消" closable={true} mask={{ closable: false }}>
         <Form form={form} layout="vertical" onFinish={handleReviewSubmit} autoComplete="off">
           <Form.Item name="conclusion" label="评审结论" rules={[{ required: true, message: '请选择评审结论' }]}>
             <Radio.Group>

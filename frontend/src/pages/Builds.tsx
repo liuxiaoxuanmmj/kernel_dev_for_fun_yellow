@@ -161,6 +161,7 @@ function BuildsPage() {
       dataIndex: 'mrRecords',
       key: 'mrRecords',
       width: 180,
+      filteredValue: filterMR ? [filterMR] : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => {
         const displayOptions = filterMrOption 
           ? [filterMrOption, ...mrOptions.filter(m => m.id !== filterMrOption.id)]
