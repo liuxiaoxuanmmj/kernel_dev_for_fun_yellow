@@ -41,8 +41,6 @@ const FeedbackModuleConfigPage: React.FC = () => {
   // 统计报表相关状态
   const [statisticsLoading, setStatisticsLoading] = useState(false);
   const [statisticsData, setStatisticsData] = useState<any[]>([]);
-  
-  const { TabPane } = Tabs;
 
   useEffect(() => {
     fetchConfigs();
@@ -330,45 +328,56 @@ const FeedbackModuleConfigPage: React.FC = () => {
 
   return (
     <Card title="意见箱后台">
-      <Tabs defaultActiveKey="config">
-        <TabPane tab="模块配置" key="config">
-          <div style={{ marginBottom: 16 }}>
-            <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
-              新建模块
-            </Button>
-          </div>
-          <Table
-            columns={columns}
-            dataSource={configs}
-            rowKey="id"
-            loading={loading}
-            pagination={false}
-          />
-        </TabPane>
-        <TabPane tab="统计报表" key="statistics">
-          {statisticsLoading ? (
-            <div style={{ textAlign: 'center', padding: '50px' }}>
-              <Spin size="large" />
-            </div>
-          ) : statisticsData.length > 0 ? (
-            <Column 
-              data={statisticsData}
-              stack={true}
-              xField="module"
-              yField="count"
-              colorField="status"
-              color={['#1890ff', '#52c41a', '#faad14', '#ff4d4f', '#d9d9d9', '#722ed1']}
-              legend={{
-                position: 'top' as const,
-              }}
-            />
-          ) : (
-            <div style={{ textAlign: 'center', padding: '50px', color: '#999' }}>
-              暂无统计数据
-            </div>
-          )}
-        </TabPane>
-      </Tabs>
+      <Tabs
+        defaultActiveKey="config"
+        items={[
+          {
+            key: 'config',
+            label: '模块配置',
+            children: (
+              <>
+                <div style={{ marginBottom: 16 }}>
+                  <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+                    新建模块
+                  </Button>
+                </div>
+                <Table
+                  columns={columns}
+                  dataSource={configs}
+                  rowKey="id"
+                  loading={loading}
+                  pagination={false}
+                />
+              </>
+            ),
+          },
+          {
+            key: 'statistics',
+            label: '统计报表',
+            children: statisticsLoading ? (
+              <div style={{ textAlign: 'center', padding: '50px' }}>
+                <Spin size="large" />
+              </div>
+            ) : statisticsData.length > 0 ? (
+              <Column 
+                data={statisticsData}
+                stack={true}
+                xField="module"
+                yField="count"
+                colorField="status"
+                color={['#1890ff', '#52c41a', '#faad14', '#ff4d4f', '#d9d9d9', '#722ed1']}
+                legend={{
+                  position: 'top' as const,
+                }}
+              />
+            ) : (
+              <div style={{ textAlign: 'center', padding: '50px', color: '#999' }}>
+                暂无统计数据
+              </div>
+            ),
+          },
+        ]}
+      />
 
       <Modal
         title={currentConfig ? '编辑模块配置' : '新建模块配置'}
