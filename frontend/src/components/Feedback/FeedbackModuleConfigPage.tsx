@@ -307,7 +307,9 @@ const FeedbackModuleConfigPage: React.FC = () => {
                 {owner.User.displayName || owner.User.username}
               </Tag>
             ) : (
-              owner.User.displayName || owner.User.username
+              <Tag color="default" style={{ margin: 0 }}>
+                {owner.User.displayName || owner.User.username}
+              </Tag>
             )}
           </div>
         ));
