@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import { Button, Modal, Form, Input, Select, message, Space, Tag, Popconfirm, Tooltip, Badge, Row, Col, Upload, Alert, Card, Statistic } from 'antd'
-import type { SortOrder } from 'antd/es/table/interface'
+import { Button, Modal, Form, Input, Select, App, Space, Tag, Popconfirm, Tooltip, Badge, Row, Col, Upload, Alert, Card, Statistic } from 'antd'
+import type { SorterResult, SortOrder } from 'antd/es/table/interface'
 import { PlusOutlined, EditOutlined, DeleteOutlined, ExportOutlined, CheckCircleOutlined, PauseCircleOutlined, ThunderboltOutlined, InboxOutlined, UploadOutlined } from '@ant-design/icons'
 import { ProTable } from '@ant-design/pro-components'
 import type { ProColumns, ActionType } from '@ant-design/pro-components'
@@ -22,6 +22,7 @@ import { formatDate, formatDateOnly, formatBranchType } from '../utils/formatter
  * 6. 支持代码仓地址和分支名管理
  */
 function BranchesPage() {
+  const { message } = App.useApp()
   // ================== 状态管理 ==================
   const [modalVisible, setModalVisible] = useState(false)
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null)
@@ -752,7 +753,7 @@ function BranchesPage() {
                   ? 'warning'
                   : 'info'
               }
-              message="导入结果"
+              title="导入结果"
               description={
                 <div>
                   <p>成功导入: {importResult.successCount} 条</p>

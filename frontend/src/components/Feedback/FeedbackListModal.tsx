@@ -16,8 +16,6 @@ interface FeedbackListModalProps {
   onCancel: () => void;
 }
 
-const { TabPane } = Tabs;
-
 export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
   visible,
   onCancel,
@@ -750,11 +748,16 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
         width={1200}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <Tabs activeKey={activeTab} onChange={handleTabChange} style={{ marginBottom: 0 }}>
-            <TabPane tab="待认领" key={FeedbackStatus.PENDING} />
-            <TabPane tab="处理中" key={FeedbackStatus.IN_PROGRESS} />
-            <TabPane tab="全部意见" key="all" />
-          </Tabs>
+          <Tabs 
+            activeKey={activeTab} 
+            onChange={handleTabChange} 
+            style={{ marginBottom: 0 }}
+            items={[
+              { key: FeedbackStatus.PENDING, label: '待认领' },
+              { key: FeedbackStatus.IN_PROGRESS, label: '处理中' },
+              { key: 'all', label: '全部意见' },
+            ]}
+          />
           <Button icon={<DownloadOutlined />} onClick={handleExport}>
             导出Excel
           </Button>
@@ -810,7 +813,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
                       return {
                         icon,
                         title: getOperationText(log.operationType),
-                        description: (
+                        content: (
                           <div>
                             <div style={{ color: '#666', fontSize: '12px' }}>
                               操作人: {log.User?.displayName || log.User?.username || log.operator}
