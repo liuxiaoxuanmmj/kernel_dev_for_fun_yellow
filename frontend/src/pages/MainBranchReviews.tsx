@@ -306,9 +306,21 @@ function MainBranchReviewsPage() {
     return !finalStatuses.includes(review.status)
   }
 
+  // 判断评审记录是否已经评审过（status 不是 PENDING 即视为已评审）
+  const isReviewed = (review: Review): boolean => {
+    return review.status !== 'PENDING'
+  }
+
   const handleReview = (review: Review) => {
     setReviewingRecord(review)
-    form.resetFields()
+    if (isReviewed(review)) {
+      form.setFieldsValue({
+        conclusion: review.status,
+        comment: review.content || '',
+      })
+    } else {
+      form.resetFields()
+    }
     setReviewModalVisible(true)
   }
 
@@ -899,7 +911,7 @@ function MainBranchReviewsPage() {
     {
       title: '操作',
       key: 'action',
-      width: 180,
+      width: 220,
       // 将操作列固定在右侧，横向滚动时始终可见
       fixed: 'right' as const,
       render: (_: any, record: Review) => (
@@ -913,7 +925,7 @@ function MainBranchReviewsPage() {
               icon={<EditOutlined />} 
               onClick={() => handleReview(record)}
             >
-              评审
+              {isReviewed(record) ? '修改结论' : '评审'}
             </Button>
           )}
         </Space>
@@ -1083,7 +1095,7 @@ function MainBranchReviewsPage() {
             scroll={{
               // x 必须设置为固定数值（而非 max-content），
               // 否则 AntD 固定列无法正确计算偏移量，会导致表头与内容错位
-              x: 1800,
+              x: 1840,
               // y 根据容器剩余高度动态计算，保证页面本身不出现滚动条
               y: scrollY,
             }}
@@ -1094,7 +1106,7 @@ function MainBranchReviewsPage() {
 
       {/* 评审详情模态框 */}
       <Modal
-        className="reviews-modal"
+        className="main-branch-modal"
         title={null}
         open={detailVisible}
         onCancel={() => setDetailVisible(false)}
@@ -1175,7 +1187,7 @@ function MainBranchReviewsPage() {
 
       {/* 评审提交模态框 */}
       <Modal
-        className="reviews-modal"
+        className="main-branch-modal"
         title={null}
         open={reviewModalVisible}
         onCancel={handleReviewModalCancel}

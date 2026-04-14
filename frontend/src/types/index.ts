@@ -121,6 +121,8 @@ export interface MR {
   reviewStatus: ReviewStatus
   createdAt?: string
   updatedAt?: string
+  /** 关联的评审记录，用于前端判断主线评审状态 */
+  ReviewRecord?: Review[]
 }
 
 export interface ReviewRecordReviewer {

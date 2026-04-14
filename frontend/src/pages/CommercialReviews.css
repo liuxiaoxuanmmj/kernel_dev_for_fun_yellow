@@ -201,151 +201,123 @@
 }
 
 /* ========== 模态框样式 ========== */
-.reviews-modal .ant-modal-content {
+.commercial-reviews-modal .ant-modal-content {
   border-radius: 16px;
   backdrop-filter: blur(20px);
   border: 1px solid;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
 }
 
-.light .reviews-modal .ant-modal-content {
+.light .commercial-reviews-modal .ant-modal-content {
   background: rgba(255, 255, 255, 0.95);
   border-color: rgba(255, 255, 255, 0.5);
 }
 
-.dark .reviews-modal .ant-modal-content {
+.dark .commercial-reviews-modal .ant-modal-content {
   background: rgba(30, 41, 59, 0.95);
   border-color: rgba(148, 163, 184, 0.1);
 }
 
-.reviews-modal .ant-modal-header {
+.commercial-reviews-modal .ant-modal-header {
   background: transparent;
   border-bottom: 1px solid;
 }
 
-.light .reviews-modal .ant-modal-header {
+.light .commercial-reviews-modal .ant-modal-header {
   border-bottom-color: rgba(0, 0, 0, 0.06);
 }
 
-.dark .reviews-modal .ant-modal-header {
+.dark .commercial-reviews-modal .ant-modal-header {
   border-bottom-color: rgba(148, 163, 184, 0.1);
 }
 
-.reviews-modal .ant-modal-title {
+.commercial-reviews-modal .ant-modal-title {
   font-weight: 600;
   font-size: 18px;
 }
 
-.light .reviews-modal .ant-modal-title {
+.light .commercial-reviews-modal .ant-modal-title {
   color: #0f172a;
 }
 
-.dark .reviews-modal .ant-modal-title {
+.dark .commercial-reviews-modal .ant-modal-title {
   color: #f1f5f9;
 }
 
-.reviews-modal .ant-modal-close {
-  top: 8px;
-  right: 8px;
-}
-
-.reviews-modal .ant-modal-close-x {
-  width: 40px;
-  height: 40px;
-  line-height: 40px;
-  font-size: 18px;
-  transition: color 0.3s ease-out;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.light .reviews-modal .ant-modal-close-x {
-  color: #64748b;
-}
-
-.dark .reviews-modal .ant-modal-close-x {
-  color: #94a3b8;
-}
-
-.reviews-modal .ant-modal-close:hover .ant-modal-close-x {
-  color: #2563eb;
-}
-
-.reviews-modal .ant-modal-body {
+.commercial-reviews-modal .ant-modal-body {
   padding: 24px;
 }
 
-.reviews-modal .ant-form-item-label > label {
+.commercial-reviews-modal .ant-form-item-label > label {
   font-weight: 500;
   transition: color 0.3s ease-out;
 }
 
-.light .reviews-modal .ant-form-item-label > label {
+.light .commercial-reviews-modal .ant-form-item-label > label {
   color: #0f172a;
 }
 
-.dark .reviews-modal .ant-form-item-label > label {
+.dark .commercial-reviews-modal .ant-form-item-label > label {
   color: #f1f5f9;
 }
 
-.reviews-modal .ant-input,
-.reviews-modal .ant-input-number,
-.reviews-modal .ant-select-selector,
-.reviews-modal .ant-picker {
+.commercial-reviews-modal .ant-input,
+.commercial-reviews-modal .ant-input-number,
+.commercial-reviews-modal .ant-select-selector,
+.commercial-reviews-modal .ant-picker {
   border-radius: 10px;
   transition: all 0.3s ease-out;
 }
 
-.light .reviews-modal .ant-input,
-.light .reviews-modal .ant-input-number,
-.light .reviews-modal .ant-select-selector,
-.light .reviews-modal .ant-picker {
+.light .commercial-reviews-modal .ant-input,
+.light .commercial-reviews-modal .ant-input-number,
+.light .commercial-reviews-modal .ant-select-selector,
+.light .commercial-reviews-modal .ant-picker {
   background: rgba(255, 255, 255, 0.8);
   border-color: rgba(0, 0, 0, 0.1);
 }
 
-.dark .reviews-modal .ant-input,
-.dark .reviews-modal .ant-input-number,
-.dark .reviews-modal .ant-select-selector,
-.dark .reviews-modal .ant-picker {
+.dark .commercial-reviews-modal .ant-input,
+.dark .commercial-reviews-modal .ant-input-number,
+.dark .commercial-reviews-modal .ant-select-selector,
+.dark .commercial-reviews-modal .ant-picker {
   background: rgba(30, 41, 59, 0.8);
   border-color: rgba(148, 163, 184, 0.2);
   color: #f1f5f9;
 }
 
-.reviews-modal .ant-input:focus,
-.reviews-modal .ant-input-focused,
-.reviews-modal .ant-input-number:focus,
-.reviews-modal .ant-input-number-focused,
-.reviews-modal .ant-select-focused .ant-select-selector,
-.reviews-modal .ant-picker-focused {
+.commercial-reviews-modal .ant-input:focus,
+.commercial-reviews-modal .ant-input-focused,
+.commercial-reviews-modal .ant-input-number:focus,
+.commercial-reviews-modal .ant-input-number-focused,
+.commercial-reviews-modal .ant-select-focused .ant-select-selector,
+.commercial-reviews-modal .ant-picker-focused {
   border-color: #2563eb;
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
 }
 
-.reviews-modal .ant-input::placeholder {
+.commercial-reviews-modal .ant-input::placeholder {
   color: #94a3b8;
 }
 
-.reviews-modal .ant-btn {
+.commercial-reviews-modal .ant-btn {
   border-radius: 10px;
   font-weight: 500;
   transition: all 0.3s ease-out;
 }
 
-.reviews-modal .ant-btn-primary {
+.commercial-reviews-modal .ant-btn-primary {
   background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
   border: none;
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
 }
 
-.reviews-modal .ant-btn-primary:hover {
+.commercial-reviews-modal .ant-btn-primary:hover {
   background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
   box-shadow: 0 6px 16px rgba(37, 99, 235, 0.4);
 }
 
-.reviews-modal .ant-btn-dangerous {
+.commercial-reviews-modal .ant-btn-dangerous {
   border-radius: 10px;
 }
 
@@ -618,7 +590,7 @@
     padding: 12px;
   }
 
-  .reviews-modal .ant-modal-body {
+  .commercial-reviews-modal .ant-modal-body {
     padding: 16px;
   }
 }

@@ -1,14 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio, DatePicker, type TableColumnsType } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
-import { EyeOutlined, FilterOutlined, EditOutlined, PlusOutlined, RightOutlined, DownOutlined } from '@ant-design/icons'
+import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { reviewsService } from '../services/reviews.service'
 // [2026-04-08] 移除项目筛选功能，不再需要导入 projectsService
 // import { projectsService } from '../services/projects.service'
 import { branchesService } from '../services/branches.service'
-import { mrService } from '../services/mr.service'
-import { usersService } from '../services/users.service'
 import { useAuth } from '../contexts/AuthContext'
 import type { Review, MR, ReviewStatus, Project, Branch } from '../types'
 import { REVIEW_STATUS_OPTIONS, MR_TYPE_OPTIONS } from '../utils/constants'
@@ -59,13 +57,10 @@ function CommercialReviewsPage() {
   const [loading, setLoading] = useState(false)
   const [detailVisible, setDetailVisible] = useState(false)
   const [reviewModalVisible, setReviewModalVisible] = useState(false)
-  const [createModalVisible, setCreateModalVisible] = useState(false)
   const [viewingReview, setViewingReview] = useState<Review | null>(null)
   const [reviewingRecord, setReviewingRecord] = useState<Review | null>(null)
   const [form] = Form.useForm()
-  const [createForm] = Form.useForm()
   const [submitLoading, setSubmitLoading] = useState(false)
-  const [createLoading, setCreateLoading] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
@@ -95,8 +90,6 @@ function CommercialReviewsPage() {
   
   // [2026-04-08] 移除项目筛选功能：删除 projects state
   const [branches, setBranches] = useState<Branch[]>([])
-  const [availableMRs, setAvailableMRs] = useState<MR[]>([])
-  const [users, setUsers] = useState<any[]>([])
 
   const isFetchingRef = useRef(false)
   const dataFetchedRef = useRef(false)
@@ -152,7 +145,6 @@ function CommercialReviewsPage() {
     if (dataFetchedRef.current) return
     dataFetchedRef.current = true
     fetchBranches()
-    fetchUsers()
   }, [])
 
   useEffect(() => {
@@ -224,15 +216,6 @@ function CommercialReviewsPage() {
     }
   }
 
-  const fetchUsers = async () => {
-    try {
-      const result = await usersService.getAll({ pageSize: 1000 })
-      setUsers(result.data)
-    } catch (error) {
-      console.error('获取用户列表失败', error)
-    }
-  }
-
   /**
    * 处理表格行展开/收起事件
    */
@@ -282,13 +265,27 @@ function CommercialReviewsPage() {
     if (!isCurrentUserReviewer(review)) {
       return false
     }
-    const finalStatuses = ['COMMERCIAL_REVIEW_APPROVED', 'COMMERCIAL_REVIEW_REJECTED', 'COMMERCIAL_REVIEW_PARTIAL_APPROVED', 'COMMERCIAL_MOUSE_RELEASE_APPROVED', 'COMMERCIAL_MOUSE_RELEASE_REJECTED', 'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED']
+    // 已归档或进入小白鼠发布阶段的评审记录不能再修改商分评审结论
+    const finalStatuses = ['ARCHIVED', 'COMMERCIAL_MOUSE_RELEASE_APPROVED', 'COMMERCIAL_MOUSE_RELEASE_REJECTED', 'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED']
     return !finalStatuses.includes(review.status)
+  }
+
+  // 判断评审记录是否已经评审过（商分评审状态不是 COMMERCIAL_PENDING 即视为已评审）
+  const isReviewed = (review: Review): boolean => {
+    return review.status !== 'COMMERCIAL_PENDING'
   }
 
   const handleReview = (review: Review) => {
     setReviewingRecord(review)
-    form.resetFields()
+    // 如果已经评审过，回显已有的评审结论和意见，供修改
+    if (isReviewed(review)) {
+      form.setFieldsValue({
+        conclusion: review.status,
+        comment: review.content || '',
+      })
+    } else {
+      form.resetFields()
+    }
     setReviewModalVisible(true)
   }
 
@@ -316,56 +313,6 @@ function CommercialReviewsPage() {
     setReviewModalVisible(false)
     setReviewingRecord(null)
     form.resetFields()
-  }
-
-  // 获取可创建商分评审的MR列表
-  const fetchAvailableMRs = async (keyword?: string) => {
-    try {
-      const result = await mrService.getAll({ 
-        reviewStatus: 'COMMERCIAL_PENDING',
-        excludeWithCommercialReview: true,
-        keyword,
-        pageSize: 100 
-      })
-      setAvailableMRs(result.data)
-    } catch (error) {
-      message.error('获取可用MR列表失败')
-    }
-  }
-
-  const handleMRSearch = async (value: string) => {
-    if (value && value.trim()) {
-      await fetchAvailableMRs(value.trim())
-    }
-  }
-
-  const handleOpenCreateModal = async () => {
-    await fetchAvailableMRs()
-    createForm.resetFields()
-    setCreateModalVisible(true)
-  }
-
-  const handleCreateModalCancel = () => {
-    setCreateModalVisible(false)
-    createForm.resetFields()
-  }
-
-  const handleCreateCommercialReview = async (values: { mrRecordId: string; reviewerIds: string[] }) => {
-    try {
-      setCreateLoading(true)
-      await reviewsService.createCommercialReview({
-        mrRecordId: values.mrRecordId,
-        reviewerIds: values.reviewerIds,
-      })
-      message.success('商分评审创建成功')
-      setCreateModalVisible(false)
-      createForm.resetFields()
-      fetchReviews()
-    } catch (error: any) {
-      message.error(error.response?.data?.message || '创建失败')
-    } finally {
-      setCreateLoading(false)
-    }
   }
 
   /**
@@ -688,12 +635,16 @@ function CommercialReviewsPage() {
     {
       title: '操作',
       key: 'action',
-      width: 180,
+      width: 220,
       fixed: 'right' as const,
       render: (_: any, record: Review) => (
         <Space size="small">
           <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>查看</Button>
-          {canReview(record) && <Button type="link" icon={<EditOutlined />} onClick={() => handleReview(record)}>评审</Button>}
+          {canReview(record) && (
+            <Button type="link" icon={<EditOutlined />} onClick={() => handleReview(record)}>
+              {isReviewed(record) ? '修改结论' : '评审'}
+            </Button>
+          )}
         </Space>
       ),
     },
@@ -748,7 +699,6 @@ function CommercialReviewsPage() {
           </svg>
           <h1 className="reviews-title">商分评审</h1>
         </div>
-        <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreateModal}>添加商分评审</Button>
       </div>
 
       {/* [2026-04-08] 移除项目筛选功能：删除项目筛选区域 */}
@@ -790,7 +740,7 @@ function CommercialReviewsPage() {
       </div>
 
       {/* 评审详情模态框 */}
-      <Modal className="reviews-modal" title={null} open={detailVisible} onCancel={() => setDetailVisible(false)} footer={null} width={600} closable={true}>
+      <Modal className="commercial-reviews-modal" title={null} open={detailVisible} onCancel={() => setDetailVisible(false)} footer={null} width={600} closable={true}>
         {viewingReview && (
           <div className="review-detail">
             <div className="review-detail-item"><div className="review-detail-label">项目</div><div className="review-detail-value">{viewingReview.MRRecord?.Project?.name || '-'}</div></div>
@@ -809,7 +759,7 @@ function CommercialReviewsPage() {
       </Modal>
 
       {/* 评审提交模态框 */}
-      <Modal className="reviews-modal" title={null} open={reviewModalVisible} onCancel={handleReviewModalCancel} onOk={() => form.submit()} confirmLoading={submitLoading} width={560} okText="提交" cancelText="取消" closable={true} maskClosable={false}>
+      <Modal className="commercial-reviews-modal" title={null} open={reviewModalVisible} onCancel={handleReviewModalCancel} onOk={() => form.submit()} confirmLoading={submitLoading} width={560} okText="提交" cancelText="取消" closable={true} maskClosable={false}>
         <Form form={form} layout="vertical" onFinish={handleReviewSubmit} autoComplete="off">
           <Form.Item name="conclusion" label="评审结论" rules={[{ required: true, message: '请选择评审结论' }]}>
             <Radio.Group>
@@ -818,22 +768,6 @@ function CommercialReviewsPage() {
           </Form.Item>
           <Form.Item name="comment" label="评审意见" rules={[{ required: true, message: '请输入评审意见' }, { min: 1, message: '评审意见不能为空' }, { max: 2000, message: '评审意见最多2000字符' }]}>
             <TextArea rows={4} placeholder="请输入评审意见..." showCount maxLength={2000} />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      {/* 添加商分评审模态框 */}
-      <Modal className="reviews-modal" title={null} open={createModalVisible} onCancel={handleCreateModalCancel} onOk={() => createForm.submit()} confirmLoading={createLoading} width={600} okText="创建" cancelText="取消" closable={true} maskClosable={false}>
-        <Form form={createForm} layout="vertical" onFinish={handleCreateCommercialReview} autoComplete="off">
-          <Form.Item name="mrRecordId" label="选择MR" rules={[{ required: true, message: '请选择MR' }]}>
-            <Select placeholder="输入关键词搜索MR" showSearch onSearch={handleMRSearch} filterOption={false}>
-              {availableMRs.map(mr => <Select.Option key={mr.id} value={mr.id}>MR-{mr.id.slice(-6)} - {mr.description?.slice(0, 30) || '无描述'}</Select.Option>)}
-            </Select>
-          </Form.Item>
-          <Form.Item name="reviewerIds" label="评审人" rules={[{ required: true, message: '请选择评审人' }]}>
-            <Select mode="multiple" placeholder="请选择评审人" showSearch optionFilterProp="children">
-              {users.map(user => <Select.Option key={user.email} value={user.email}>{user.username} ({user.id})</Select.Option>)}
-            </Select>
           </Form.Item>
         </Form>
       </Modal>

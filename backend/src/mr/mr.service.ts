@@ -216,6 +216,126 @@ export class MRService {
     return mrs.map((mr) => this.transformMRData(mr));
   }
 
+  /**
+   * 重新发起商分评审
+   * 当 MR 处于 COMMERCIAL_REVIEW_REJECTED 或 COMMERCIAL_REVIEW_PARTIAL_APPROVED 状态，
+   * 且用户在 /mr 页面修改了 plannedCommercialReviewDate 时触发。
+   *
+   * 规则：
+   * 1. 检查新日期是否有评审排班；
+   * 2. 遍历 MR 的 otherMrUrls 中类型为 COMMERCIAL 的分支；
+   * 3. 跳过已有 COMMERCIAL_PENDING 或 COMMERCIAL_REVIEW_APPROVED 的 ReviewRecord 的分支；
+   * 4. 为剩余分支创建新的 COMMERCIAL_PENDING 评审记录。
+   */
+  private async recreateCommercialReviews(
+    mrRecordId: bigint,
+    newPlannedDate: Date,
+  ) {
+    // 1. 检查新日期是否有评审排班
+    const startOfDay = new Date(newPlannedDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(newPlannedDate);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const schedule = await this.prisma.reviewSchedule.findFirst({
+      where: {
+        scheduleDate: {
+          gte: startOfDay,
+          lte: endOfDay,
+        },
+      },
+      include: {
+        participants: true,
+      },
+    });
+
+    if (!schedule) {
+      const dateStr = newPlannedDate.toISOString().split('T')[0];
+      throw new BadRequestException(
+        `日期 ${dateStr} 无评审排班，无法重新发起商分评审`,
+      );
+    }
+
+    const reviewerIds = schedule.participants.map((p) => p.userEmail);
+
+    // 2. 获取 MR 和 COMMERCIAL 分支
+    const mr = await this.prisma.mRRecord.findUnique({
+      where: { id: mrRecordId },
+    });
+
+    if (!mr) {
+      throw new NotFoundException('MR记录不存在');
+    }
+
+    const commercialBranchIds: bigint[] = [];
+    for (const branchIdStr of Object.keys(mr.otherMrUrls || {})) {
+      const branch = await this.prisma.reviewBranch.findUnique({
+        where: { id: BigInt(branchIdStr) },
+      });
+      if (branch?.type === 'COMMERCIAL') {
+        commercialBranchIds.push(branch.id);
+      }
+    }
+
+    if (commercialBranchIds.length === 0) {
+      throw new BadRequestException('MR没有关联的商业分支');
+    }
+
+    // 3. 遍历分支，为需要重新发起的分支创建评审记录
+    await this.prisma.$transaction(async (tx) => {
+      let createdCount = 0;
+
+      for (const branchId of commercialBranchIds) {
+        // 查询该分支最新的商分评审记录
+        const existingReview = await tx.reviewRecord.findFirst({
+          where: {
+            mrRecordId,
+            branchId,
+            branchType: 'COMMERCIAL',
+          },
+          orderBy: {
+            createdAt: 'desc',
+          },
+        });
+
+        // 跳过已有 PENDING 或 APPROVED 的分支
+        if (
+          existingReview &&
+          (existingReview.status === 'COMMERCIAL_PENDING' ||
+            existingReview.status === 'COMMERCIAL_REVIEW_APPROVED')
+        ) {
+          continue;
+        }
+
+        // 创建新的商分评审记录
+        await tx.reviewRecord.create({
+          data: {
+            mrRecordId,
+            branchId,
+            branchType: 'COMMERCIAL',
+            status: 'COMMERCIAL_PENDING',
+            reviewers: {
+              create: reviewerIds.map((id) => ({ reviewerId: id })),
+            },
+          },
+        });
+        createdCount++;
+      }
+
+      // [2026-04-14] 修复：只要成功创建了新的商分评审记录，
+      // 就意味着 MR 下存在 COMMERCIAL_PENDING 的评审，
+      // 必须将 MR 状态同步回 COMMERCIAL_PENDING，保持数据一致性。
+      if (createdCount > 0) {
+        await tx.mRRecord.update({
+          where: { id: mrRecordId },
+          data: {
+            reviewStatus: 'COMMERCIAL_PENDING' as any,
+          },
+        });
+      }
+    });
+  }
+
   async create(data: {
     arOrDtsNumbers: string[];
     projectId: bigint;
@@ -756,19 +876,35 @@ export class MRService {
       );
     }
 
-    // 校验：如果关联的评审记录已通过（MOUSE_REVIEW_APPROVED），则禁止编辑
-    const approvedReview = await this.prisma.reviewRecord.findFirst({
-      where: {
-        mrRecordId: id,
-        status: 'MOUSE_REVIEW_APPROVED',
-      },
-    });
-    
-    if (approvedReview) {
+    // [2026-04-14] 商分评审锁定状态：已通过或评审中禁止编辑
+    const commercialLockedStatuses = [
+      'COMMERCIAL_REVIEW_APPROVED',
+      'COMMERCIAL_PENDING',
+    ];
+    if (commercialLockedStatuses.includes(mr.reviewStatus)) {
       throw new ForbiddenException(
-        '该MR已通过评审，禁止编辑',
+        '当前MR处于商分评审中或已通过，禁止编辑',
       );
     }
+
+    // 获取该 MR 最新的 HIONE_MAIN 评审记录，根据评审结论控制编辑权限
+    const mainBranchReview = await this.prisma.reviewRecord.findFirst({
+      where: {
+        mrRecordId: id,
+        branchType: 'HIONE_MAIN',
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    // 若主干评审结论为 REVIEW_WITH_MOUSE_ONLY，直接禁止编辑
+    if (mainBranchReview && mainBranchReview.status === 'REVIEW_WITH_MOUSE_ONLY') {
+      throw new ForbiddenException('该MR当前禁止编辑');
+    }
+
+    // 若主干评审结论为 MOUSE_REVIEW_APPROVED，进入字段白名单模式
+    const isMouseReviewApproved = mainBranchReview && mainBranchReview.status === 'MOUSE_REVIEW_APPROVED';
 
     // 获取 hione_dev 分支（必须存在）
     const hioneDevBranch = await this.getHioneDevBranch();
@@ -776,8 +912,8 @@ export class MRService {
     let normalizedMrUrl: string | undefined;
     let normalizedOtherMrUrls: Record<string, string> | undefined;
 
-    // 处理主MR URL更新
-    if (data.mrUrl !== undefined) {
+    // 处理主MR URL更新（仅在非 MOUSE_REVIEW_APPROVED 状态下允许修改）
+    if (!isMouseReviewApproved && data.mrUrl !== undefined) {
       normalizedMrUrl = this.normalizeUrl(data.mrUrl);
       if (!normalizedMrUrl) {
         throw new BadRequestException('hione_dev MR URL不能为空');
@@ -840,8 +976,8 @@ export class MRService {
       normalizedOtherMrUrls || (mr.otherMrUrls as Record<string, string>) || {},
     );
 
-    // 校验 problemTagIds 是否存在
-    if (data.problemTagIds && data.problemTagIds.length > 0) {
+    // 校验 problemTagIds 是否存在（仅在非 MOUSE_REVIEW_APPROVED 状态下校验）
+    if (!isMouseReviewApproved && data.problemTagIds && data.problemTagIds.length > 0) {
       const existingTags = await this.prisma.problemTag.findMany({
         where: {
           id: {
@@ -865,43 +1001,138 @@ export class MRService {
     }
 
     // 更新MR记录
-    const updateData: any = {
-      // 单独处理projectId，使用关联字段更新
-      ...(data.projectId && { Project: { connect: { id: data.projectId } } }),
-      // 其他字段
-      arOrDtsNumbers: data.arOrDtsNumbers,
-      description: data.description,
-      mrUrl: normalizedMrUrl,
-      otherMrUrls: normalizedOtherMrUrls,
-      branchIds: branchIds,
-      mrTypes: data.mrTypes ? (data.mrTypes as any) : undefined,
-      selfTestResult: data.selfTestResult,
-      problemTagIds: data.problemTagIds,
-      impactFactors: data.impactFactors
-        ? (data.impactFactors as any)
-        : undefined,
-      performanceImpact: data.performanceImpact,
-      powerImpact: data.powerImpact,
-      securityImpact: data.securityImpact,
-      compatibilityImpact: data.compatibilityImpact,
-      consistencyImpact: data.consistencyImpact,
-      reviewStatus: data.reviewStatus
-        ? (data.reviewStatus as any)
-        : undefined,
-    };
+    let updateData: any;
 
-    // 处理日期字段更新：只有当日期字段有有效值时才更新，避免将null写入必填字段
-    if (data.plannedCommercialReviewDate) {
-      updateData.plannedCommercialReviewDate = data.plannedCommercialReviewDate;
-    }
-    if (data.plannedMainReviewDate) {
-      updateData.plannedMainReviewDate = data.plannedMainReviewDate;
+    if (isMouseReviewApproved) {
+      // 【字段白名单模式】MOUSE_REVIEW_APPROVED 状态下仅允许编辑商分评审时间和其他分支信息
+      updateData = {
+        otherMrUrls: normalizedOtherMrUrls,
+        branchIds: branchIds,
+      };
+      if (data.plannedCommercialReviewDate !== undefined) {
+        updateData.plannedCommercialReviewDate = data.plannedCommercialReviewDate;
+      }
+    } else {
+      // 正常编辑模式：允许更新所有字段
+      updateData = {
+        // 单独处理projectId，使用关联字段更新
+        ...(data.projectId && { Project: { connect: { id: data.projectId } } }),
+        // 其他字段
+        arOrDtsNumbers: data.arOrDtsNumbers,
+        description: data.description,
+        mrUrl: normalizedMrUrl,
+        otherMrUrls: normalizedOtherMrUrls,
+        branchIds: branchIds,
+        mrTypes: data.mrTypes ? (data.mrTypes as any) : undefined,
+        selfTestResult: data.selfTestResult,
+        problemTagIds: data.problemTagIds,
+        impactFactors: data.impactFactors
+          ? (data.impactFactors as any)
+          : undefined,
+        performanceImpact: data.performanceImpact,
+        powerImpact: data.powerImpact,
+        securityImpact: data.securityImpact,
+        compatibilityImpact: data.compatibilityImpact,
+        consistencyImpact: data.consistencyImpact,
+        reviewStatus: data.reviewStatus
+          ? (data.reviewStatus as any)
+          : undefined,
+      };
+
+      // 处理日期字段更新：只有当日期字段有有效值时才更新，避免将null写入必填字段
+      if (data.plannedCommercialReviewDate) {
+        updateData.plannedCommercialReviewDate = data.plannedCommercialReviewDate;
+      }
+      if (data.plannedMainReviewDate) {
+        updateData.plannedMainReviewDate = data.plannedMainReviewDate;
+      }
     }
 
-    const updatedMr = await this.prisma.mRRecord.update({
-      where: { id },
-      data: updateData,
-    });
+    // 判断是否需要同步处理 HIONE_MAIN 评审记录
+    const shouldSyncMainReview =
+      !isMouseReviewApproved &&
+      data.plannedMainReviewDate !== undefined &&
+      data.plannedMainReviewDate !== null &&
+      new Date(data.plannedMainReviewDate).getTime() !==
+        new Date(mr.plannedMainReviewDate || 0).getTime();
+
+    let updatedMr: any;
+
+    if (shouldSyncMainReview) {
+      // 获取 hione_main 分支
+      const hioneMainBranch = await this.getHioneMainBranch();
+      // 获取创建人责任组的属地SE列表
+      const localChiefSeEmails = await this.getCreatorLocalChiefSEs(userId);
+
+      updatedMr = await this.prisma.$transaction(async (tx) => {
+        // 更新 MR 记录
+        const mrRecord = await tx.mRRecord.update({
+          where: { id },
+          data: updateData,
+        });
+
+        // 查询该 MR 最新的 HIONE_MAIN 评审记录
+        const latestMainReview = await tx.reviewRecord.findFirst({
+          where: {
+            mrRecordId: id,
+            branchType: 'HIONE_MAIN',
+          },
+          orderBy: {
+            createdAt: 'desc',
+          },
+        });
+
+        if (latestMainReview && latestMainReview.status === 'PENDING') {
+          // 若最新记录仍为待评审，仅同步更新评审时间
+          await tx.reviewRecord.update({
+            where: { id: latestMainReview.id },
+            data: {
+              reviewTime: data.plannedMainReviewDate,
+            },
+          });
+        } else if (!latestMainReview || latestMainReview.status === 'MOUSE_REVIEW_REJECTED') {
+          // 若最新记录为拒绝状态（已通过的情况外层已拦截不会走到这里），创建新的主干评审记录重新发起评审
+          await tx.reviewRecord.create({
+            data: {
+              mrRecordId: id,
+              branchId: hioneMainBranch.id,
+              branchType: 'HIONE_MAIN',
+              status: 'PENDING',
+              reviewTime: data.plannedMainReviewDate as Date,
+              reviewers: {
+                create: localChiefSeEmails.map((email) => ({
+                  reviewerId: email,
+                })),
+              },
+            },
+          });
+        }
+
+        return mrRecord;
+      });
+    } else {
+      updatedMr = await this.prisma.mRRecord.update({
+        where: { id },
+        data: updateData,
+      });
+    }
+
+    // [2026-04-14] 重新发起商分评审
+    // 条件：MR 处于商分拒绝或部分通过状态，且用户修改了规划商评日期
+    const shouldRecreateCommercialReviews =
+      (mr.reviewStatus === 'COMMERCIAL_REVIEW_REJECTED' ||
+        mr.reviewStatus === 'COMMERCIAL_REVIEW_PARTIAL_APPROVED') &&
+      data.plannedCommercialReviewDate !== undefined &&
+      data.plannedCommercialReviewDate !== null &&
+      new Date(data.plannedCommercialReviewDate).getTime() !==
+        new Date(mr.plannedCommercialReviewDate || 0).getTime();
+
+    if (shouldRecreateCommercialReviews) {
+      await this.recreateCommercialReviews(
+        id,
+        data.plannedCommercialReviewDate as Date,
+      );
+    }
 
     return this.transformMRData(updatedMr);
   }
