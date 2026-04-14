@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Form, Select, Button, message } from 'antd';
+import { Modal, Form, Select, Button, message, Row, Col } from 'antd';
 import { feedbackService, FeedbackPriority, FeedbackCategory } from '../../services/feedback.service';
 import { triggerFeedbackChanged } from '../../utils/feedbackEvents';
 import { MarkdownEditor } from '../MarkdownEditor';
@@ -119,9 +119,58 @@ export const CreateFeedbackModal: React.FC<CreateFeedbackModalProps> = ({
           提交
         </Button>,
       ]}
-      width={600}
+      width={700}
     >
       <Form form={form} layout="vertical">
+        <Row gutter={16}>
+          <Col span={8}>
+            <Form.Item
+              label="意见分类"
+              name="category"
+              rules={[{ required: true, message: '请选择意见分类' }]}
+            >
+              <Select placeholder="请选择意见分类">
+                {categoryOptions.map(option => (
+                  <Option key={option.value} value={option.value}>
+                    {option.label}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+          <Col span={8}>
+            <Form.Item
+              label="所属模块"
+              name="module"
+              rules={[{ required: true, message: '请选择所属模块' }]}
+            >
+              <Select placeholder="请选择所属模块" loading={modulesLoading}>
+                {moduleOptions.map(option => (
+                  <Option key={option.value} value={option.value}>
+                    {option.label}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+          <Col span={8}>
+            <Form.Item
+              label="优先级"
+              name="priority"
+              initialValue={FeedbackPriority.MEDIUM}
+              rules={[{ required: true, message: '请选择优先级' }]}
+            >
+              <Select placeholder="请选择优先级">
+                {priorityOptions.map(option => (
+                  <Option key={option.value} value={option.value}>
+                    {option.label}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+        </Row>
+
         <Form.Item
           label="意见内容"
           name="content"
@@ -131,49 +180,6 @@ export const CreateFeedbackModal: React.FC<CreateFeedbackModalProps> = ({
             height={200}
             placeholder="请详细描述你的意见，支持 Markdown 格式，可上传图片"
           />
-        </Form.Item>
-
-        <Form.Item
-          label="意见分类"
-          name="category"
-          rules={[{ required: true, message: '请选择意见分类' }]}
-        >
-          <Select placeholder="请选择意见分类">
-            {categoryOptions.map(option => (
-              <Option key={option.value} value={option.value}>
-                {option.label}
-              </Option>
-            ))}
-          </Select>
-        </Form.Item>
-
-        <Form.Item
-          label="所属模块"
-          name="module"
-          rules={[{ required: true, message: '请选择所属模块' }]}
-        >
-          <Select placeholder="请选择所属模块" loading={modulesLoading}>
-            {moduleOptions.map(option => (
-              <Option key={option.value} value={option.value}>
-                {option.label}
-              </Option>
-            ))}
-          </Select>
-        </Form.Item>
-
-        <Form.Item
-          label="优先级"
-          name="priority"
-          initialValue={FeedbackPriority.MEDIUM}
-          rules={[{ required: true, message: '请选择优先级' }]}
-        >
-          <Select placeholder="请选择优先级">
-            {priorityOptions.map(option => (
-              <Option key={option.value} value={option.value}>
-                {option.label}
-              </Option>
-            ))}
-          </Select>
         </Form.Item>
       </Form>
     </Modal>
