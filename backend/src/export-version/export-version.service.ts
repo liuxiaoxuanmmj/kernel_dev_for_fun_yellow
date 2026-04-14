@@ -58,14 +58,28 @@ export class ExportVersionService {
       versionLink,
       remark,
       reviewComments,
-      allowedMrUrls = [],
-      rejectedMrUrls = [],
+      allowedMrUrls: rawAllowedMrUrls = [],
+      rejectedMrUrls: rawRejectedMrUrls = [],
     } = dto;
 
+    // 【修复】对输入的 MR URL 列表去重，防止重复 MR 触发数据库唯一约束冲突
+    const allowedMrUrls = [...new Set(rawAllowedMrUrls)];
+    const rejectedMrUrls = [...new Set(rawRejectedMrUrls)];
+
     // 1. 校验至少有一个MR
-    const allMrUrls = [...allowedMrUrls, ...rejectedMrUrls];
+    const allMrUrls = [...new Set([...allowedMrUrls, ...rejectedMrUrls])];
     if (allMrUrls.length === 0) {
       throw new BadRequestException('请至少输入一个MR的链接');
+    }
+
+    // 【新增】部分准出时，校验允许和拒绝列表不能包含相同的 MR
+    if (exportStatus === ExportStatus.PARTIAL_ALLOWED) {
+      const duplicatedUrls = allowedMrUrls.filter((url) => rejectedMrUrls.includes(url));
+      if (duplicatedUrls.length > 0) {
+        throw new BadRequestException(
+          `MR ${duplicatedUrls.join(', ')} 在允许和拒绝列表中重复，需要用户确认`,
+        );
+      }
     }
 
     // 2. 通过MR链接匹配对应的MR记录
