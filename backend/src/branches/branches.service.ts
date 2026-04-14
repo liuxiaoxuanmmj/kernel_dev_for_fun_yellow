@@ -626,9 +626,11 @@ export class BranchesService {
 
     // 字段名映射：支持中文和英文两种格式
     const fieldMapping: Record<string, string> = {
+      '分支简称': 'name',
       '分支名称': 'name',
       'name': 'name',
       'Branch Name': 'name',
+      '分支名': 'branchName',
       'Git分支名': 'branchName',
       'branchName': 'branchName',
       'Git Branch': 'branchName',
