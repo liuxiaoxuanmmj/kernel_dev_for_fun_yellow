@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Table, Button, Space, Modal, Form, Input, Switch, message, Popconfirm, Badge, Tabs, Spin, Select } from 'antd';
+import { Card, Table, Button, Space, Modal, Form, Input, Switch, message, Popconfirm, Badge, Tabs, Spin, Select, Tag } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, TeamOutlined, BarChartOutlined } from '@ant-design/icons';
 import { Column } from '@ant-design/plots';
 import { feedbackService } from '../../services/feedback.service';
@@ -303,15 +303,9 @@ const FeedbackModuleConfigPage: React.FC = () => {
         return owners.map(owner => (
           <div key={owner.userEmail}>
             {owner.isPrimary ? (
-              <span style={{
-                backgroundColor: '#1890ff',
-                color: '#fff',
-                padding: '2px 8px',
-                borderRadius: '4px',
-                marginRight: '4px'
-              }}>
+              <Tag color="geekblue" style={{ margin: 0 }}>
                 {owner.User.displayName || owner.User.username}
-              </span>
+              </Tag>
             ) : (
               owner.User.displayName || owner.User.username
             )}
