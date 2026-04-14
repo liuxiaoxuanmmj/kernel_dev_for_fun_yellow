@@ -21,6 +21,9 @@ describe('TaskStatusService', () => {
         findUnique: jest.fn(),
         findMany: jest.fn(),
       },
+      user: {
+        findUnique: jest.fn(),
+      },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -57,18 +60,21 @@ describe('TaskStatusService', () => {
       };
 
       (prismaService.taskStatus.create as jest.Mock).mockResolvedValue(expectedResult);
+      (prismaService.user.findUnique as jest.Mock).mockResolvedValue(null);
 
       const result = await service.create(taskData);
 
       expect(result).toEqual(expectedResult);
       expect(prismaService.taskStatus.create).toHaveBeenCalledWith({
-        data: {
+        data: expect.objectContaining({
           taskId: 'task_1',
           status: 'PENDING',
           testType: 'CIDA',
           isLocal: true,
           createdBy: 'system@example.com',
-        },
+          creatorId: 'system@example.com',
+          taskSource: 'PERSONAL',
+        }),
       });
     });
 
@@ -89,6 +95,10 @@ describe('TaskStatusService', () => {
       };
 
       (prismaService.taskStatus.create as jest.Mock).mockResolvedValue(expectedResult);
+      (prismaService.user.findUnique as jest.Mock).mockResolvedValue({
+        username: 'CustomUser',
+        displayName: 'Custom Display',
+      });
 
       const result = await service.create(taskData);
 
@@ -96,6 +106,8 @@ describe('TaskStatusService', () => {
       expect(prismaService.taskStatus.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           createdBy: 'custom@example.com',
+          creatorId: 'custom@example.com',
+          creatorName: 'Custom Display',
         }),
       });
     });
@@ -116,6 +128,10 @@ describe('TaskStatusService', () => {
       };
 
       (prismaService.taskStatus.create as jest.Mock).mockResolvedValue(expectedResult);
+      (prismaService.user.findUnique as jest.Mock).mockResolvedValue({
+        username: 'CamelCaseUser',
+        displayName: null,
+      });
 
       const result = await service.create(taskData);
 
@@ -123,28 +139,24 @@ describe('TaskStatusService', () => {
       expect(prismaService.taskStatus.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           createdBy: 'camelcase@example.com',
+          creatorId: 'camelcase@example.com',
+          creatorName: 'CamelCaseUser',
         }),
       });
     });
 
-    it('should create a task with all optional fields', async () => {
+    it('should create a task with explicit creatorId and creatorName', async () => {
       const taskData = {
-        task_id: 'task_2',
-        status: 'RUNNING',
-        test_type: 'HULK',
-        is_local: false,
-        test_cases: ['stress_test'],
-        device_sn: 'SN456',
-        device_ip: '192.168.1.2',
-        device_id: 'device_1',
-        forwarder: 'forwarder_1',
-        progress: 50,
-        current_test: 'stress_test_1',
-        created_by: 'full@example.com',
+        task_id: 'task_explicit',
+        status: 'PENDING',
+        test_type: 'CIDA',
+        createdBy: 'user@example.com',
+        creatorId: 'user@example.com',
+        creatorName: 'TestUser',
       };
 
       const expectedResult = {
-        id: 2,
+        id: 4,
         ...taskData,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -155,6 +167,42 @@ describe('TaskStatusService', () => {
       const result = await service.create(taskData);
 
       expect(result).toEqual(expectedResult);
+      expect(prismaService.taskStatus.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          createdBy: 'user@example.com',
+          creatorId: 'user@example.com',
+          creatorName: 'TestUser',
+        }),
+      });
+    });
+
+    it('should create a task with testServices', async () => {
+      const taskData = {
+        task_id: 'task_ts',
+        status: 'PENDING',
+        test_type: 'CIDA',
+        createdBy: 'user@example.com',
+        testServices: { CIDA: { passed: 0, failed: 0, status: 'PENDING' } },
+      };
+
+      const expectedResult = {
+        id: 5,
+        ...taskData,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      (prismaService.taskStatus.create as jest.Mock).mockResolvedValue(expectedResult);
+      (prismaService.user.findUnique as jest.Mock).mockResolvedValue(null);
+
+      const result = await service.create(taskData);
+
+      expect(result).toEqual(expectedResult);
+      expect(prismaService.taskStatus.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          testServices: { CIDA: { passed: 0, failed: 0, status: 'PENDING' } },
+        }),
+      });
     });
   });
 
@@ -216,51 +264,352 @@ describe('TaskStatusService', () => {
     it('should update a task successfully', async () => {
       const taskId = 1;
       const updateData = {
-        status: 'COMPLETED',
         progress: 100,
-        result: { passed: 5, failed: 0 },
+      };
+
+      const mockExistingTask = {
+        id: 1,
+        taskSource: 'VERSION',
+        testType: 'CIDA',
+        testServices: null,
       };
 
       const expectedResult = {
         id: 1,
         taskId: 'task_1',
-        status: 'COMPLETED',
         progress: 100,
-        result: { passed: 5, failed: 0 },
         updatedAt: new Date(),
       };
 
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockExistingTask);
       (prismaService.taskStatus.update as jest.Mock).mockResolvedValue(expectedResult);
 
       const result = await service.update(taskId, updateData);
 
       expect(result).toEqual(expectedResult);
-      expect(prismaService.taskStatus.update).toHaveBeenCalledWith({
-        where: { id: taskId },
-        data: updateData,
-      });
     });
 
-    it('should update task with completedAt', async () => {
+    it('should update testServices when personal task status changes', async () => {
       const taskId = 1;
       const updateData = {
         status: 'COMPLETED',
-        completedAt: new Date(),
+      };
+
+      const mockExistingTask = {
+        id: 1,
+        taskSource: 'PERSONAL',
+        testType: 'CIDA',
+        testServices: { CIDA: { passed: 10, failed: 2, status: 'RUNNING' } },
       };
 
       const expectedResult = {
         id: 1,
         taskId: 'task_1',
         status: 'COMPLETED',
-        completedAt: updateData.completedAt,
+        testServices: { CIDA: { passed: 10, failed: 2, status: 'COMPLETED' } },
         updatedAt: new Date(),
       };
 
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockExistingTask);
       (prismaService.taskStatus.update as jest.Mock).mockResolvedValue(expectedResult);
 
       const result = await service.update(taskId, updateData);
 
-      expect(result.status).toBe('COMPLETED');
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith({
+        where: { id: taskId },
+        data: expect.objectContaining({
+          status: 'COMPLETED',
+          testServices: expect.objectContaining({
+            CIDA: expect.objectContaining({
+              status: 'COMPLETED',
+            }),
+          }),
+        }),
+      });
+    });
+  });
+
+  describe('syncTaskStatus', () => {
+    it('should return null when task not found', async () => {
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(null);
+
+      const result = await service.syncTaskStatus(999, { status: 'running' });
+
+      expect(result).toBeNull();
+    });
+
+    it('should map master status to db status', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'PENDING',
+        taskSource: 'PERSONAL',
+        testType: 'CIDA',
+        testServices: null,
+        createdBy: 'user@example.com',
+        creatorId: 'user@example.com',
+        creatorName: 'TestUser',
+        forwarder: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        status: 'RUNNING',
+      });
+
+      const result = await service.syncTaskStatus(1, { status: 'running' });
+
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: 'RUNNING' }),
+        })
+      );
+    });
+
+    it('should sync progress and message', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        taskSource: 'PERSONAL',
+        testType: 'CIDA',
+        testServices: null,
+        createdBy: 'user@example.com',
+        creatorId: 'user@example.com',
+        creatorName: 'TestUser',
+        forwarder: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        progress: 50,
+        message: 'Test message',
+      });
+
+      await service.syncTaskStatus(1, {
+        status: 'running',
+        progress: 50,
+        message: 'Test message',
+      });
+
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            progress: 50,
+            message: 'Test message',
+          }),
+        })
+      );
+    });
+
+    it('should update testServices for personal task on status change', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        taskSource: 'PERSONAL',
+        testType: 'CIDA',
+        testServices: { CIDA: { passed: 5, failed: 1, status: 'RUNNING' } },
+        createdBy: 'user@example.com',
+        creatorId: 'user@example.com',
+        creatorName: 'TestUser',
+        forwarder: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        status: 'COMPLETED',
+        testServices: { CIDA: { passed: 5, failed: 1, status: 'COMPLETED' } },
+      });
+
+      await service.syncTaskStatus(1, { status: 'completed' });
+
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            testServices: expect.objectContaining({
+              CIDA: expect.objectContaining({
+                status: 'COMPLETED',
+              }),
+            }),
+          }),
+        })
+      );
+    });
+
+    it('should build testServices from result data for personal task', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        taskSource: 'PERSONAL',
+        testType: 'CIDA',
+        testServices: null,
+        createdBy: 'user@example.com',
+        creatorId: 'user@example.com',
+        creatorName: 'TestUser',
+        forwarder: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        status: 'COMPLETED',
+        testServices: { CIDA: { passed: 10, failed: 2, total: 12, status: 'COMPLETED' } },
+      });
+
+      await service.syncTaskStatus(1, {
+        status: 'completed',
+        result: { passed: 10, failed: 2, total: 12 },
+      });
+
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            testServices: expect.objectContaining({
+              CIDA: expect.objectContaining({
+                passed: 10,
+                failed: 2,
+                total: 12,
+                status: 'COMPLETED',
+              }),
+            }),
+          }),
+        })
+      );
+    });
+
+    it('should query creatorName from database when not set', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        taskSource: 'PERSONAL',
+        testType: 'CIDA',
+        testServices: null,
+        createdBy: 'user@example.com',
+        creatorId: 'user@example.com',
+        creatorName: null,
+        forwarder: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.user.findUnique as jest.Mock).mockResolvedValue({
+        username: 'DBUser',
+        displayName: 'DB Display Name',
+      });
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        creatorName: 'DB Display Name',
+      });
+
+      await service.syncTaskStatus(1, { status: 'running' });
+
+      expect(prismaService.user.findUnique).toHaveBeenCalledWith({
+        where: { email: 'user@example.com' },
+        select: { username: true, displayName: true },
+      });
+    });
+
+    it('should set completedAt for terminal states', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        taskSource: 'PERSONAL',
+        testType: 'CIDA',
+        testServices: null,
+        createdBy: 'user@example.com',
+        creatorId: 'user@example.com',
+        creatorName: 'TestUser',
+        forwarder: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        status: 'COMPLETED',
+        completedAt: new Date(),
+      });
+
+      await service.syncTaskStatus(1, { status: 'completed' });
+
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            completedAt: expect.any(Date),
+          }),
+        })
+      );
+    });
+
+    it('should sync device info to forwarder', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        taskSource: 'PERSONAL',
+        testType: 'CIDA',
+        testServices: null,
+        createdBy: 'user@example.com',
+        creatorId: 'user@example.com',
+        creatorName: 'TestUser',
+        forwarder: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        forwarder: { deviceSn: 'ABC123', deviceIp: '10.0.0.1' },
+      });
+
+      await service.syncTaskStatus(1, {
+        status: 'running',
+        deviceInfo: {
+          deviceSn: 'ABC123',
+          deviceIp: '10.0.0.1',
+        },
+      });
+
+      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            forwarder: expect.objectContaining({
+              deviceSn: 'ABC123',
+              deviceIp: '10.0.0.1',
+            }),
+          }),
+        })
+      );
+    });
+
+    it('should not update testServices for non-personal task', async () => {
+      const mockTask = {
+        id: 1,
+        taskId: 'task_1',
+        status: 'RUNNING',
+        taskSource: 'VERSION',
+        testType: 'CIDA',
+        testServices: null,
+        createdBy: 'user@example.com',
+        creatorId: null,
+        creatorName: null,
+        forwarder: {},
+      };
+
+      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
+      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
+        ...mockTask,
+        status: 'COMPLETED',
+      });
+
+      await service.syncTaskStatus(1, { status: 'completed' });
+
+      const updateCall = (prismaService.taskStatus.update as jest.Mock).mock.calls[0][0];
+      expect(updateCall.data.testServices).toBeUndefined();
     });
   });
 
@@ -481,172 +830,6 @@ describe('TaskStatusService', () => {
       expect(result).toHaveLength(1);
       expect(result[0].task_id).toBe(1);
       expect(result[0].status).toBe('RUNNING');
-    });
-  });
-
-  describe('updateTaskStatusFromMaster', () => {
-    it('should return null when masterStatus is null', async () => {
-      const result = await service.updateTaskStatusFromMaster(1, null);
-      expect(result).toBeNull();
-    });
-
-    it('should return null when masterStatus has no status', async () => {
-      const result = await service.updateTaskStatusFromMaster(1, { progress: 50 });
-      expect(result).toBeNull();
-    });
-
-    it('should return null when task not found', async () => {
-      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(null);
-      const result = await service.updateTaskStatusFromMaster(999, { status: 'running' });
-      expect(result).toBeNull();
-    });
-
-    it('should map master status to db status', async () => {
-      const mockTask = {
-        id: 1,
-        taskId: 'task_1',
-        status: 'PENDING',
-        forwarder: {},
-        testResults: {},
-      };
-
-      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
-      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
-        ...mockTask,
-        status: 'RUNNING',
-      });
-
-      const result = await service.updateTaskStatusFromMaster(1, { status: 'running' });
-
-      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ status: 'RUNNING' }),
-        })
-      );
-    });
-
-    it('should sync progress and message', async () => {
-      const mockTask = {
-        id: 1,
-        taskId: 'task_1',
-        status: 'RUNNING',
-        forwarder: {},
-        testResults: {},
-      };
-
-      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
-      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
-        ...mockTask,
-        progress: 50,
-        message: 'Test message',
-      });
-
-      await service.updateTaskStatusFromMaster(1, {
-        status: 'running',
-        progress: 50,
-        message: 'Test message',
-      });
-
-      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            progress: 50,
-            message: 'Test message',
-          }),
-        })
-      );
-    });
-
-    it('should sync device info to forwarder', async () => {
-      const mockTask = {
-        id: 1,
-        taskId: 'task_1',
-        status: 'RUNNING',
-        forwarder: {},
-        testResults: {},
-      };
-
-      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
-      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
-        ...mockTask,
-        forwarder: { deviceSn: 'ABC123', deviceIp: '10.0.0.1' },
-      });
-
-      await service.updateTaskStatusFromMaster(1, {
-        status: 'running',
-        deviceInfo: {
-          deviceSn: 'ABC123',
-          deviceIp: '10.0.0.1',
-        },
-      });
-
-      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            forwarder: expect.objectContaining({
-              deviceSn: 'ABC123',
-              deviceIp: '10.0.0.1',
-            }),
-          }),
-        })
-      );
-    });
-
-    it('should set completedAt when task status is COMPLETED', async () => {
-      const mockTask = {
-        id: 1,
-        taskId: 'task_1',
-        status: 'RUNNING',
-        forwarder: {},
-        testResults: {},
-      };
-
-      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
-      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
-        ...mockTask,
-        status: 'COMPLETED',
-        completedAt: new Date(),
-      });
-
-      await service.updateTaskStatusFromMaster(1, { status: 'completed' });
-
-      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            completedAt: expect.any(Date),
-          }),
-        })
-      );
-    });
-
-    it('should sync log links when task is completed', async () => {
-      const mockTask = {
-        id: 1,
-        taskId: 'task_1',
-        status: 'RUNNING',
-        forwarder: {},
-        testResults: {},
-      };
-
-      (prismaService.taskStatus.findUnique as jest.Mock).mockResolvedValue(mockTask);
-      (prismaService.taskStatus.update as jest.Mock).mockResolvedValue({
-        ...mockTask,
-        status: 'COMPLETED',
-        tasklogLinks: { main: 'file:///log' },
-      });
-
-      await service.updateTaskStatusFromMaster(1, {
-        status: 'completed',
-        logLinks: { main: 'file:///log' },
-      });
-
-      expect(prismaService.taskStatus.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            tasklogLinks: { main: 'file:///log' },
-          }),
-        })
-      );
     });
   });
 

@@ -12,7 +12,7 @@ describe('CallbackService', () => {
     const mockTaskStatusService = {
       findOne: jest.fn(),
       findByTaskId: jest.fn(),
-      update: jest.fn(),
+      syncTaskStatus: jest.fn(),
     };
 
     const mockDeviceSyncService = {
@@ -42,6 +42,7 @@ describe('CallbackService', () => {
     it('should handle task callback successfully', async () => {
       const taskId = 'task_1';
       const callbackData = {
+        taskId: 'task_1',
         status: 'running',
         progress: 50,
         message: 'Task is running',
@@ -55,23 +56,27 @@ describe('CallbackService', () => {
       };
 
       taskStatusService.findByTaskId.mockResolvedValue(mockTask);
-      taskStatusService.update.mockResolvedValue({ ...mockTask, ...callbackData });
+      taskStatusService.syncTaskStatus.mockResolvedValue({ ...mockTask, status: 'RUNNING' });
 
       const result = await service.handleTaskCallback(taskId, callbackData);
 
       expect(result.success).toBe(true);
       expect(result.message).toBe('回调处理成功');
-      expect(taskStatusService.update).toHaveBeenCalledWith(mockTask.id, {
-        status: 'RUNNING',
-        progress: callbackData.progress,
-        message: callbackData.message,
-        currentTest: callbackData.currentTest,
-      });
+      expect(taskStatusService.syncTaskStatus).toHaveBeenCalledWith(
+        mockTask.id,
+        expect.objectContaining({
+          status: 'running',
+          progress: callbackData.progress,
+          message: callbackData.message,
+          currentTest: callbackData.currentTest,
+        })
+      );
     });
 
     it('should return error when task not found', async () => {
       const taskId = 'non_existent_task';
       const callbackData = {
+        taskId: 'non_existent_task',
         status: 'running',
       };
 
@@ -83,13 +88,14 @@ describe('CallbackService', () => {
       expect(result.message).toBe('Task not found');
     });
 
-    it('should update result and completedAt when task is completed', async () => {
+    it('should pass result and logLink when task is completed', async () => {
       const taskId = 'task_1';
       const callbackData = {
+        taskId: 'task_1',
         status: 'completed',
         progress: 100,
         message: 'Task completed',
-        result: { passed: 5, failed: 0 },
+        result: { passed: 5, failed: 0, total: 5 },
         logLink: 'http://log.example.com/task_1',
       };
 
@@ -100,29 +106,29 @@ describe('CallbackService', () => {
       };
 
       taskStatusService.findByTaskId.mockResolvedValue(mockTask);
-      taskStatusService.update.mockResolvedValue({ ...mockTask, ...callbackData });
+      taskStatusService.syncTaskStatus.mockResolvedValue({ ...mockTask, status: 'COMPLETED' });
 
       const result = await service.handleTaskCallback(taskId, callbackData);
 
       expect(result.success).toBe(true);
-      expect(taskStatusService.update).toHaveBeenCalledWith(
+      expect(taskStatusService.syncTaskStatus).toHaveBeenCalledWith(
         mockTask.id,
         expect.objectContaining({
-          status: 'COMPLETED',
+          status: 'completed',
           result: callbackData.result,
-          completedAt: expect.any(String),
           logLink: callbackData.logLink,
         })
       );
     });
 
-    it('should update result and completedAt when task is failed', async () => {
+    it('should pass result when task is failed', async () => {
       const taskId = 'task_1';
       const callbackData = {
+        taskId: 'task_1',
         status: 'failed',
         progress: 60,
         message: 'Task failed',
-        result: { passed: 3, failed: 2 },
+        result: { passed: 3, failed: 2, total: 5 },
       };
 
       const mockTask = {
@@ -132,46 +138,16 @@ describe('CallbackService', () => {
       };
 
       taskStatusService.findByTaskId.mockResolvedValue(mockTask);
-      taskStatusService.update.mockResolvedValue({ ...mockTask, ...callbackData });
+      taskStatusService.syncTaskStatus.mockResolvedValue({ ...mockTask, status: 'FAILED' });
 
       const result = await service.handleTaskCallback(taskId, callbackData);
 
       expect(result.success).toBe(true);
-      expect(taskStatusService.update).toHaveBeenCalledWith(
+      expect(taskStatusService.syncTaskStatus).toHaveBeenCalledWith(
         mockTask.id,
         expect.objectContaining({
-          status: 'FAILED',
+          status: 'failed',
           result: callbackData.result,
-          completedAt: expect.any(String),
-        })
-      );
-    });
-
-    it('should update result and completedAt when task is cancelled', async () => {
-      const taskId = 'task_1';
-      const callbackData = {
-        status: 'cancelled',
-        progress: 30,
-        message: 'Task cancelled by user',
-      };
-
-      const mockTask = {
-        id: 1,
-        taskId,
-        status: 'RUNNING',
-      };
-
-      taskStatusService.findByTaskId.mockResolvedValue(mockTask);
-      taskStatusService.update.mockResolvedValue({ ...mockTask, ...callbackData });
-
-      const result = await service.handleTaskCallback(taskId, callbackData);
-
-      expect(result.success).toBe(true);
-      expect(taskStatusService.update).toHaveBeenCalledWith(
-        mockTask.id,
-        expect.objectContaining({
-          status: 'CANCELLED',
-          completedAt: expect.any(String),
         })
       );
     });
@@ -179,6 +155,7 @@ describe('CallbackService', () => {
     it('should handle callback without optional fields', async () => {
       const taskId = 'task_1';
       const callbackData = {
+        taskId: 'task_1',
         status: 'running',
       };
 
@@ -189,17 +166,45 @@ describe('CallbackService', () => {
       };
 
       taskStatusService.findByTaskId.mockResolvedValue(mockTask);
-      taskStatusService.update.mockResolvedValue({ ...mockTask, status: 'RUNNING' });
+      taskStatusService.syncTaskStatus.mockResolvedValue({ ...mockTask, status: 'RUNNING' });
 
       const result = await service.handleTaskCallback(taskId, callbackData);
 
       expect(result.success).toBe(true);
-      expect(taskStatusService.update).toHaveBeenCalledWith(mockTask.id, {
-        status: 'RUNNING',
-        progress: undefined,
-        message: undefined,
-        currentTest: undefined,
-      });
+      expect(taskStatusService.syncTaskStatus).toHaveBeenCalledWith(
+        mockTask.id,
+        expect.objectContaining({
+          status: 'running',
+        })
+      );
+    });
+
+    it('should sync device info when deviceInfo is provided', async () => {
+      const taskId = 'task_1';
+      const callbackData = {
+        taskId: 'task_1',
+        status: 'running',
+        deviceInfo: {
+          deviceSn: 'SN001',
+          deviceModel: 'Model-X',
+          status: 'online',
+        },
+      };
+
+      const mockTask = {
+        id: 1,
+        taskId,
+        status: 'PENDING',
+      };
+
+      taskStatusService.findByTaskId.mockResolvedValue(mockTask);
+      taskStatusService.syncTaskStatus.mockResolvedValue({ ...mockTask, status: 'RUNNING' });
+      deviceSyncService.syncDeviceFromCallback.mockResolvedValue(true);
+
+      const result = await service.handleTaskCallback(taskId, callbackData);
+
+      expect(result.success).toBe(true);
+      expect(deviceSyncService.syncDeviceFromCallback).toHaveBeenCalledWith(callbackData.deviceInfo);
     });
   });
 

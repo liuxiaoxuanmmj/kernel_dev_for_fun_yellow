@@ -8,6 +8,7 @@ import {
 } from '../../generated/prisma';
 import { ExternalServiceClient } from '../dispatcher/external-service.client';
 import { DataSyncService } from '../dispatcher/data-sync.service';
+import { TaskStatusService } from '../dispatcher/task-status.service';
 
 export enum TestServiceStatus {
   NOT_EXECUTED = 'NOT_EXECUTED',
@@ -25,6 +26,7 @@ export class PersonalTaskService {
     private readonly prisma: PrismaService,
     private readonly externalServiceClient: ExternalServiceClient,
     private readonly dataSyncService: DataSyncService,
+    private readonly taskStatusService: TaskStatusService,
   ) {}
 
   // 获取个人任务列表
@@ -106,7 +108,8 @@ export class PersonalTaskService {
   async create(data: {
     taskName: string;
     creatorId: string;
-    testServices: Record<string, TestServiceStatus[]>;
+    creatorName?: string;
+    testServices: Record<string, any>;
   }): Promise<TaskStatus> {
     const taskId = `PERSONAL-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
@@ -114,6 +117,8 @@ export class PersonalTaskService {
       data: {
         taskId,
         taskName: data.taskName,
+        creatorId: data.creatorId,
+        creatorName: data.creatorName || null,
         createdBy: data.creatorId,
         taskSource: TaskSource.PERSONAL,
         testServices: data.testServices,
@@ -127,28 +132,43 @@ export class PersonalTaskService {
     taskId: string,
     status: TaskStatusEnum,
   ): Promise<TaskStatus> {
-    const updateData: any = { status };
+    const task = await this.prisma.taskStatus.findUnique({
+      where: { taskId },
+      select: { id: true },
+    });
 
-    if (status === TaskStatusEnum.COMPLETED) {
-      updateData.completedAt = new Date();
-    } else if (status === TaskStatusEnum.CANCELLED) {
-      updateData.cancelledAt = new Date();
+    if (!task) {
+      throw new Error(`Task not found: ${taskId}`);
     }
 
-    return this.prisma.taskStatus.update({
-      where: { taskId },
-      data: updateData,
-    });
+    const syncData: any = { status };
+    if (status === TaskStatusEnum.COMPLETED) {
+      syncData.completedAt = new Date();
+    } else if (status === TaskStatusEnum.CANCELLED) {
+      syncData.cancelledAt = new Date();
+    }
+
+    const result = await this.taskStatusService.syncTaskStatus(Number(task.id), syncData);
+    return result as TaskStatus;
   }
 
   // 更新测试服务项状态
   async updateTestServices(
     taskId: string,
-    testServices: Record<string, TestServiceStatus[]>,
+    testServices: Record<string, any>,
   ): Promise<TaskStatus> {
+    const existingTask = await this.prisma.taskStatus.findUnique({
+      where: { taskId },
+      select: { testServices: true },
+    });
+    const existingTestServices = (existingTask?.testServices as any) || {};
+    const mergedTestServices = {
+      ...existingTestServices,
+      ...testServices,
+    };
     return this.prisma.taskStatus.update({
       where: { taskId },
-      data: { testServices },
+      data: { testServices: mergedTestServices },
     });
   }
 
