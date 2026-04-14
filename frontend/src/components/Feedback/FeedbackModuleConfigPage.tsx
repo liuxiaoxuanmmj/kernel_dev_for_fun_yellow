@@ -302,8 +302,19 @@ const FeedbackModuleConfigPage: React.FC = () => {
         if (!owners || owners.length === 0) return '-';
         return owners.map(owner => (
           <div key={owner.userEmail}>
-            {owner.isPrimary && <Badge status="processing" text="主" />}
-            {owner.User.displayName || owner.User.username}
+            {owner.isPrimary ? (
+              <span style={{
+                backgroundColor: '#1890ff',
+                color: '#fff',
+                padding: '2px 8px',
+                borderRadius: '4px',
+                marginRight: '4px'
+              }}>
+                {owner.User.displayName || owner.User.username}
+              </span>
+            ) : (
+              owner.User.displayName || owner.User.username
+            )}
           </div>
         ));
       },
