@@ -198,7 +198,6 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({ value = '', onCh
         height={height}
         preview={previewMode}
         hideToolbar={false}
-        toolbarHeight={40}
         textareaProps={{
           placeholder: placeholder || '请输入内容，支持 Markdown 格式，可拖拽或点击上传文件',
         }}
