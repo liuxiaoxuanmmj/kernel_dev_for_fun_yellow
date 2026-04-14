@@ -586,16 +586,81 @@ export class ReviewsService {
         },
       });
 
-      // 同步更新MR的reviewStatus状态
+      // 构建 MR 更新数据
+      const mrUpdateData: any = {
+        reviewStatus: data.status as any,
+      };
+
+      // 【新增】主干评审被拒绝时，重置规划日期为 1970-01-01，并将 MR 状态改回 PENDING
+      if (data.status === 'MOUSE_REVIEW_REJECTED') {
+        mrUpdateData.reviewStatus = 'PENDING';
+        mrUpdateData.plannedMainReviewDate = new Date('1970-01-01');
+        mrUpdateData.plannedCommercialReviewDate = new Date('1970-01-01');
+      }
+
+      // 同步更新MR状态
       await tx.mRRecord.update({
         where: { id: review.mrRecordId },
-        data: {
-          reviewStatus: data.status as any,
-        },
+        data: mrUpdateData,
       });
+
+      // 【新增】主干评审结论从 MOUSE_REVIEW_APPROVED 改为 MOUSE_REVIEW_REJECTED 或 REVIEW_WITH_MOUSE_ONLY 时，
+      // 自动关闭同一 MR 下所有处于 COMMERCIAL_PENDING 的商分评审记录
+      if (
+        review.branchType === 'HIONE_MAIN' &&
+        (data.status === 'MOUSE_REVIEW_REJECTED' || data.status === 'REVIEW_WITH_MOUSE_ONLY')
+      ) {
+        const systemComment =
+          data.status === 'MOUSE_REVIEW_REJECTED'
+            ? '主干评审结论从通过改成拒绝，系统自动关闭商分评审流程'
+            : '主干评审结论从通过改成仅带小白鼠，系统自动关闭商分评审流程';
+
+        // 查询该 MR 下所有待评审的商分评审记录
+        const pendingCommercialReviews = await tx.reviewRecord.findMany({
+          where: {
+            mrRecordId: review.mrRecordId,
+            branchType: 'COMMERCIAL',
+            status: 'COMMERCIAL_PENDING',
+          },
+        });
+
+        // 批量更新为已拒绝，并回填系统评审意见
+        for (const commercialReview of pendingCommercialReviews) {
+          await tx.reviewRecord.update({
+            where: { id: commercialReview.id },
+            data: {
+              status: 'COMMERCIAL_REVIEW_REJECTED' as any,
+              content: systemComment,
+              reviewTime: new Date(),
+            },
+          });
+        }
+      }
 
       return updatedReview;
     });
+  }
+
+  /**
+   * 从所有商分评审记录中，按 branchId 分组并取每个分支最新的一条
+   * 因为同一分支可能经过多次评审（重新发起评审会创建新记录），
+   * 计算 MR 状态时只能以每个分支最新评审记录为准。
+   */
+  private getLatestCommercialReviewPerBranch(
+    reviews: Array<{ branchId: bigint; status: string; createdAt: Date }>,
+  ): Array<{ status: string }> {
+    const map = new Map<string, (typeof reviews)[0]>();
+    for (const review of reviews) {
+      const key = review.branchId.toString();
+      const existing = map.get(key);
+      if (
+        !existing ||
+        new Date(review.createdAt).getTime() > new Date(existing.createdAt).getTime()
+      ) {
+        map.set(key, review);
+      }
+    }
+    return Array.from(map.values()).map((r) => ({ status: r.status }));
   }
 
   /**
@@ -638,6 +703,9 @@ export class ReviewsService {
    * 处理商分评审通过
    * [2026-04-13] 修复：改为统一状态计算逻辑，不再"任一通过即整体通过"
    * 现在需要根据所有分支的评审结果综合计算MR状态
+   * 
+   * [2026-04-14] 补充：每次提交商分评审后，若所有商分都已终态且存在拒绝，
+   * 则将 MR 的 plannedCommercialReviewDate 重置为 1970-01-01
    */
   private async handleCommercialReviewApproved(
     reviewId: bigint,
@@ -663,17 +731,35 @@ export class ReviewsService {
         },
       });
 
-      // 3. 根据所有评审状态计算MR应处于的状态
-      const newMRStatus = this.calculateMRStatusFromCommercialReviews(
+      // 3. 按分支取最新评审记录，再计算MR应处于的状态
+      // [2026-04-14] 修复：同一分支可能存在多条评审记录（重新发起评审），
+      // 必须以每个分支最新的记录为准，不能混入历史记录
+      const latestReviews = this.getLatestCommercialReviewPerBranch(
         allCommercialReviews,
       );
+      const newMRStatus = this.calculateMRStatusFromCommercialReviews(
+        latestReviews,
+      );
 
-      // 4. 更新MR状态
+      // 4. 判断是否需要重置规划商评日期
+      // 规则：没有 PENDING 且存在 REJECTED 时，重置为 1970-01-01
+      const hasPending = latestReviews.some(
+        (r) => r.status === 'COMMERCIAL_PENDING',
+      );
+      const hasRejected = latestReviews.some(
+        (r) => r.status === 'COMMERCIAL_REVIEW_REJECTED',
+      );
+      const mrUpdateData: any = {
+        reviewStatus: newMRStatus as any,
+      };
+      if (!hasPending && hasRejected) {
+        mrUpdateData.plannedCommercialReviewDate = new Date('1970-01-01');
+      }
+
+      // 5. 更新MR状态及日期
       await tx.mRRecord.update({
         where: { id: mrRecordId },
-        data: {
-          reviewStatus: newMRStatus as any,
-        },
+        data: mrUpdateData,
       });
 
       return updatedReview;
@@ -684,6 +770,9 @@ export class ReviewsService {
    * 处理商分评审拒绝
    * [2026-04-13] 修复：改为统一状态计算逻辑，不再"全部拒绝才更新"
    * 现在需要根据所有分支的评审结果综合计算MR状态
+   * 
+   * [2026-04-14] 补充：每次提交商分评审后，若所有商分都已终态且存在拒绝，
+   * 则将 MR 的 plannedCommercialReviewDate 重置为 1970-01-01
    */
   private async handleCommercialReviewRejected(
     reviewId: bigint,
@@ -709,17 +798,35 @@ export class ReviewsService {
         },
       });
 
-      // 3. 根据所有评审状态计算MR应处于的状态
-      const newMRStatus = this.calculateMRStatusFromCommercialReviews(
+      // 3. 按分支取最新评审记录，再计算MR应处于的状态
+      // [2026-04-14] 修复：同一分支可能存在多条评审记录（重新发起评审），
+      // 必须以每个分支最新的记录为准，不能混入历史记录
+      const latestReviews = this.getLatestCommercialReviewPerBranch(
         allCommercialReviews,
       );
+      const newMRStatus = this.calculateMRStatusFromCommercialReviews(
+        latestReviews,
+      );
 
-      // 4. 更新MR状态
+      // 4. 判断是否需要重置规划商评日期
+      // 规则：没有 PENDING 且存在 REJECTED 时，重置为 1970-01-01
+      const hasPending = latestReviews.some(
+        (r) => r.status === 'COMMERCIAL_PENDING',
+      );
+      const hasRejected = latestReviews.some(
+        (r) => r.status === 'COMMERCIAL_REVIEW_REJECTED',
+      );
+      const mrUpdateData: any = {
+        reviewStatus: newMRStatus as any,
+      };
+      if (!hasPending && hasRejected) {
+        mrUpdateData.plannedCommercialReviewDate = new Date('1970-01-01');
+      }
+
+      // 5. 更新MR状态及日期
       await tx.mRRecord.update({
         where: { id: mrRecordId },
-        data: {
-          reviewStatus: newMRStatus as any,
-        },
+        data: mrUpdateData,
       });
 
       return updatedReview;
