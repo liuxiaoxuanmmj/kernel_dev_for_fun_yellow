@@ -144,6 +144,8 @@ function MainLayout() {
     return user?.role && allowedRoles.includes(user.role)
   }
 
+  const hiddenMenuKeys = ['task-dispatch', 'tasks', 'builds']
+
   const menuItems = [
     {
       key: 'dashboard',
@@ -547,13 +549,14 @@ function MainLayout() {
         >
           <nav style={{ padding: '8px 0', minHeight: '100%' }}>
             {menuItems.filter(item => {
-              // 组织管理菜单需要权限检查
               if (item.key === 'organization') {
                 return canAccessOrganization()
               }
-              // 项目管理菜单需要权限检查
               if (item.key === 'project-management') {
                 return canAccessProjectManagement()
+              }
+              if (hiddenMenuKeys.includes(item.key)) {
+                return false
               }
               return true
             }).map(item => (
@@ -562,7 +565,6 @@ function MainLayout() {
                   className={`menu-item ${getCurrentKey() === item.key || isChildActive(item) ? 'active' : ''}`}
                   onClick={() => {
                     if (item.children) {
-                      // 如果侧边栏收起,点击有子菜单的项时跳转到第一个子菜单
                       if (collapsed) {
                         navigate(`/${item.children[0].key}`)
                       } else {
@@ -615,9 +617,9 @@ function MainLayout() {
       </div>
 
       {/* 用户详情弹窗 */}
-      <UserProfile 
-        visible={showUserProfile} 
-        onClose={() => setShowUserProfile(false)} 
+      <UserProfile
+        visible={showUserProfile}
+        onClose={() => setShowUserProfile(false)}
       />
     </div>
   )
