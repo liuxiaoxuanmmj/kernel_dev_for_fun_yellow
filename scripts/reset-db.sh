@@ -148,6 +148,7 @@ show_help() {
     -r, --restore <文件>  从备份文件恢复数据库
     -c, --clean-backup    清理旧备份文件
     -l, --list-logs       列出最近的操作日志
+    -y, --yes             跳过确认提示,自动确认
     -h, --help            显示此帮助信息
 
 环境说明:
@@ -175,6 +176,9 @@ show_help() {
 
     # 生产环境 - 更新结构 (需要二次确认)
     $0 --env production
+
+    # 生产环境 - 跳过确认
+    $0 --env production --yes
 
     # 仅备份
     $0 --backup-only
@@ -497,6 +501,7 @@ BACKUP_ONLY=false
 RESTORE_FILE=""
 CLEAN_BACKUP=false
 LIST_LOGS=false
+AUTO_CONFIRM=false
 
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -522,6 +527,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         -l|--list-logs)
             LIST_LOGS=true
+            shift
+            ;;
+        -y|--yes)
+            AUTO_CONFIRM=true
             shift
             ;;
         -h|--help)
@@ -599,7 +608,9 @@ if [ "$ENVIRONMENT" = "production" ]; then
         exit 1
     fi
     
-    if ! confirm_action "确认要在生产环境执行操作吗?"; then
+    if [ "$AUTO_CONFIRM" = true ]; then
+        log "INFO" "自动确认生产环境操作 (--yes 参数)"
+    elif ! confirm_action "确认要在生产环境执行操作吗?"; then
         print_msg "$CYAN" "操作已取消"
         finalize_log "取消 - 用户拒绝"
         exit 0
