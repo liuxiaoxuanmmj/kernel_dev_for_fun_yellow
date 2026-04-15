@@ -34,21 +34,20 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({ value = '', onCh
       const isImage = uploadService.isImageByMimetype(result.mimetype);
       
       // 构建完整的文件 URL
-      // 开发环境使用完整 URL，生产环境使用相对路径
+      // 开发环境和生产环境都需要访问后端 3000 端口
       let fullUrl: string;
       if (result.url.startsWith('http')) {
         // 如果后端已经返回完整 URL，直接使用
         fullUrl = result.url;
-      } else if (import.meta.env.DEV) {
-        // 开发环境：根据当前访问地址动态确定后端地址
+      } else {
+        // 根据当前访问地址动态确定后端地址
         const currentHost = window.location.hostname;
         const host = (currentHost === 'localhost' || currentHost === '127.0.0.1') 
           ? 'localhost' 
           : currentHost;
-        fullUrl = `http://${host}:3000${result.url}`;
-      } else {
-        // 生产环境：使用相对路径（前后端部署在同一服务器）
-        fullUrl = result.url;
+        // 使用当前页面的协议（http/https）
+        const protocol = window.location.protocol;
+        fullUrl = `${protocol}//${host}:3000${result.url}`;
       }
       
       // 对文件名进行转义，避免破坏 Markdown 语法
@@ -256,17 +255,14 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ source = '' })
       return url;
     }
     
-    // 开发环境：转换为完整 URL
-    if (import.meta.env.DEV) {
-      const currentHost = window.location.hostname;
-      const host = (currentHost === 'localhost' || currentHost === '127.0.0.1') 
-        ? 'localhost' 
-        : currentHost;
-      return `http://${host}:3000${url.startsWith('/') ? url : '/' + url}`;
-    }
-    
-    // 生产环境：保持相对路径
-    return url;
+    // 开发环境和生产环境都需要访问后端 3000 端口
+    const currentHost = window.location.hostname;
+    const host = (currentHost === 'localhost' || currentHost === '127.0.0.1') 
+      ? 'localhost' 
+      : currentHost;
+    // 使用当前页面的协议（http/https）
+    const protocol = window.location.protocol;
+    return `${protocol}//${host}:3000${url.startsWith('/') ? url : '/' + url}`;
   };
   
   return (
