@@ -208,7 +208,7 @@ function LoginPage() {
           />
 
           <div className="login-footer">
-            <span className="footer-text">© 2024 OS内核质量服务平台</span>
+            <span className="footer-text">© 2026 OS内核质量服务平台</span>
           </div>
         </div>
       </div>
