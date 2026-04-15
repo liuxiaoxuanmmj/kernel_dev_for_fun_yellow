@@ -25,6 +25,8 @@ import {
   PlusOutlined,
   LinkOutlined,
   CheckCircleOutlined,
+  RightOutlined,
+  DownOutlined,
 } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import type { TablePaginationConfig } from 'antd'
@@ -38,7 +40,10 @@ import {
   getExportStatusLabel,
   getExportStatusColor,
   type ExportVersion,
+  type ExportVersionMRRecord,
 } from '../services/export-version.service'
+import { formatReviewStatus } from '../utils/formatters'
+import './VersionRelease.css'
 
 const { TextArea } = Input
 
@@ -59,6 +64,97 @@ interface VersionRecord {
     email: string
     username: string
   }
+  /** 关联的 MR 记录 */
+  mrRecords: ExportVersionMRRecord[]
+}
+
+/**
+ * 表格行展开内容组件：展示允许准出和拒绝的 MR 列表
+ */
+interface ExpandedRowProps {
+  record: VersionRecord
+}
+
+function ExpandedRow({ record }: ExpandedRowProps) {
+  // 按 allowExport 分为允许和拒绝两组
+  const allowedMRs = record.mrRecords?.filter((r) => r.allowExport) || []
+  const rejectedMRs = record.mrRecords?.filter((r) => !r.allowExport) || []
+
+  // 渲染单个 MR 卡片
+  const renderMRItem = (mr: ExportVersionMRRecord) => (
+    <div key={mr.id} className="expanded-mr-item">
+      <div className="expanded-mr-link">
+        <LinkOutlined />
+        <a
+          href={mr.mrRecord.mrUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={mr.mrRecord.mrUrl}
+        >
+          {mr.mrRecord.mrUrl}
+        </a>
+      </div>
+      <div className="expanded-mr-meta">
+        {mr.mrRecord.description ? (
+          <span className="expanded-mr-meta-item">
+            描述：{mr.mrRecord.description}
+          </span>
+        ) : null}
+        {mr.mrRecord.Project?.name ? (
+          <span className="expanded-mr-meta-item">
+            项目：{mr.mrRecord.Project.name}
+          </span>
+        ) : null}
+        {mr.mrRecord.User?.username ? (
+          <span className="expanded-mr-meta-item">
+            提交人：{mr.mrRecord.User.username}
+          </span>
+        ) : null}
+        <span className="expanded-mr-meta-item">
+          状态：
+          <Tag className="expanded-mr-status">{formatReviewStatus(mr.mrRecord.reviewStatus)}</Tag>
+        </span>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="expanded-row-wrapper">
+      <div className="expanded-row-content">
+        {/* 允许准出的 MR */}
+        <div className="expanded-mr-section allowed">
+          <div className="expanded-mr-header">
+            <span className="expanded-mr-dot green" />
+            <span className="expanded-mr-title">允许准出的 MR</span>
+            <span className="expanded-mr-count">({allowedMRs.length})</span>
+          </div>
+          <div className="expanded-mr-list">
+            {allowedMRs.length === 0 ? (
+              <div className="expanded-mr-empty">— 无 —</div>
+            ) : (
+              allowedMRs.map(renderMRItem)
+            )}
+          </div>
+        </div>
+
+        {/* 准出拒绝的 MR */}
+        <div className="expanded-mr-section rejected">
+          <div className="expanded-mr-header">
+            <span className="expanded-mr-dot red" />
+            <span className="expanded-mr-title">准出拒绝的 MR</span>
+            <span className="expanded-mr-count">({rejectedMRs.length})</span>
+          </div>
+          <div className="expanded-mr-list">
+            {rejectedMRs.length === 0 ? (
+              <div className="expanded-mr-empty">— 无 —</div>
+            ) : (
+              rejectedMRs.map(renderMRItem)
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -97,6 +193,9 @@ function VersionReleasePage() {
   const [submitting, setSubmitting] = useState(false)
   const [currentExportStatus, setCurrentExportStatus] = useState<string>('')
 
+  // 当前展开的行 key 列表
+  const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
+
   // 请求锁，防止重复请求
   const isRequesting = useRef(false)
 
@@ -127,6 +226,7 @@ function VersionReleasePage() {
         reviewedAt: item.reviewedAt,
         reviewComments: item.reviewComments,
         reviewer: item.reviewer,
+        mrRecords: item.mrRecords || [],
       }))
 
       setData(records)
@@ -185,14 +285,26 @@ function VersionReleasePage() {
       const values = await addExportForm.validateFields()
       setSubmitting(true)
 
-      const allowedMrUrls =
+      const rawAllowedMrUrls =
         values.exportStatus !== 'ALL_REJECTED'
           ? parseMrUrls(values.allowedMrUrls || '')
           : []
-      const rejectedMrUrls =
+      const rawRejectedMrUrls =
         values.exportStatus !== 'ALL_ALLOWED'
           ? parseMrUrls(values.rejectedMrUrls || '')
           : []
+
+      // 【新增】对 MR 链接去重，避免提交重复链接导致后端唯一约束冲突
+      const allowedMrUrls = [...new Set(rawAllowedMrUrls)]
+      const rejectedMrUrls = [...new Set(rawRejectedMrUrls)]
+
+      // 提示用户已自动去重
+      if (allowedMrUrls.length !== rawAllowedMrUrls.length) {
+        message.warning('准出MR列表中存在重复链接，已自动去重')
+      }
+      if (rejectedMrUrls.length !== rawRejectedMrUrls.length) {
+        message.warning('拒绝MR列表中存在重复链接，已自动去重')
+      }
 
       if (allowedMrUrls.length === 0 && rejectedMrUrls.length === 0) {
         message.error('请至少输入一个MR的链接')
@@ -261,6 +373,17 @@ function VersionReleasePage() {
   }
 
   /**
+   * 处理表格行展开/收起
+   */
+  const handleExpand = (expanded: boolean, record: VersionRecord) => {
+    if (expanded) {
+      setExpandedRowKeys([...expandedRowKeys, record.id])
+    } else {
+      setExpandedRowKeys(expandedRowKeys.filter((k) => k !== record.id))
+    }
+  }
+
+  /**
    * 表格列定义
    */
   const columns: ColumnsType<VersionRecord> = [
@@ -315,9 +438,32 @@ function VersionReleasePage() {
         <FilterOutlined style={{ color: filtered ? '#2563eb' : undefined }} />
       ),
       filteredValue: filters.branchTypes,
-      render: (branchType: string) => (
-        <Tag color={getBranchTypeColor(branchType)}>{getBranchTypeLabel(branchType)}</Tag>
-      ),
+      render: (branchType: string, record: VersionRecord) => {
+        const hasMR = !!record.mrRecords?.length
+        const isExpanded = expandedRowKeys.includes(record.id)
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Tag color={getBranchTypeColor(branchType)}>{getBranchTypeLabel(branchType)}</Tag>
+            {hasMR && (
+              <span
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleExpand(!isExpanded, record)
+                }}
+                style={{
+                  cursor: 'pointer',
+                  color: '#64748b',
+                  fontSize: 12,
+                  transition: 'color 0.2s',
+                }}
+                title={isExpanded ? '收起' : '展开'}
+              >
+                {isExpanded ? <DownOutlined /> : <RightOutlined />}
+              </span>
+            )}
+          </div>
+        )
+      },
     },
     {
       title: '版本日期',
@@ -477,6 +623,15 @@ function VersionReleasePage() {
             showSizeChanger: true,
             showTotal: (t) => `共 ${t} 条`,
             pageSizeOptions: ['10', '20', '50', '100'],
+          }}
+          // 行展开配置：显示允许/拒绝的 MR 列表
+          expandable={{
+            expandedRowKeys,
+            onExpand: handleExpand,
+            rowExpandable: (record) => !!record.mrRecords?.length,
+            // 隐藏默认展开图标列，改用"版本分支"列的自定义箭头
+            showExpandColumn: false,
+            expandedRowRender: (record) => <ExpandedRow record={record} />,
           }}
         />
       </Card>

@@ -800,3 +800,168 @@
     padding: 12px 16px;
   }
 }
+/* ==================== 表格展开行样式（MR 列表） ==================== */
+
+/* 展开行外层容器 */
+.expanded-row-wrapper {
+  padding: 16px 24px;
+}
+
+/* 展开行两栏布局 */
+.expanded-row-content {
+  display: flex;
+  gap: 24px;
+  flex-wrap: nowrap;
+}
+
+/* 单个 MR 区块 */
+.expanded-mr-section {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 8px;
+  border: 1px solid;
+  padding: 16px;
+}
+
+.light .expanded-mr-section {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.dark .expanded-mr-section {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+/* 区块标题 */
+.expanded-mr-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.light .expanded-mr-header {
+  color: #0f172a;
+}
+
+.dark .expanded-mr-header {
+  color: #f1f5f9;
+}
+
+/* 标题前的小圆点 */
+.expanded-mr-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.expanded-mr-dot.green {
+  background: #22c55e;
+}
+
+.expanded-mr-dot.red {
+  background: #ef4444;
+}
+
+/* MR 数量 */
+.expanded-mr-count {
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+/* MR 列表 */
+.expanded-mr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 单个 MR 项 */
+.expanded-mr-item {
+  border-radius: 6px;
+  padding: 12px;
+  border: 1px solid;
+}
+
+.light .expanded-mr-item {
+  background: #ffffff;
+  border-color: #e2e8f0;
+}
+
+.dark .expanded-mr-item {
+  background: #0f172a;
+  border-color: #334155;
+}
+
+/* MR 链接 */
+.expanded-mr-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  margin-bottom: 8px;
+  word-break: break-all;
+}
+
+.light .expanded-mr-link a {
+  color: #2563eb;
+}
+
+.dark .expanded-mr-link a {
+  color: #60a5fa;
+}
+
+/* MR 元信息 */
+.expanded-mr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+}
+
+.light .expanded-mr-meta {
+  color: #475569;
+}
+
+.dark .expanded-mr-meta {
+  color: #94a3b8;
+}
+
+.expanded-mr-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* MR 评审状态标签 */
+.expanded-mr-status {
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0 6px;
+  margin: 0;
+}
+
+/* 空状态 */
+.expanded-mr-empty {
+  text-align: center;
+  padding: 24px 0;
+  font-size: 13px;
+  opacity: 0.6;
+}
+
+/* 响应式：小屏幕下两栏改为上下堆叠 */
+@media (max-width: 768px) {
+  .expanded-row-content {
+    flex-wrap: wrap;
+  }
+
+  .expanded-mr-section {
+    flex: 1 1 100%;
+    min-width: 100%;
+  }
+}

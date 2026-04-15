@@ -953,6 +953,9 @@ export class ReviewsService {
           return sortOrder === 'ASC' ? timeA - timeB : timeB - timeA;
         });
       }
+    } else {
+      // 【默认排序】用户未指定排序字段时，按主键 id 降序排列（后创建的放前面）
+      rawResults.sort((a, b) => (b.id > a.id ? 1 : b.id < a.id ? -1 : 0));
     }
 
     const total = rawResults.length;
@@ -1177,6 +1180,9 @@ export class ReviewsService {
           return sortOrder === 'ASC' ? timeA - timeB : timeB - timeA;
         });
       }
+    } else {
+      // 【默认排序】用户未指定排序字段时，按主键 id 降序排列（后创建的放前面）
+      rawResults.sort((a, b) => (b.id > a.id ? 1 : b.id < a.id ? -1 : 0));
     }
 
     const total = rawResults.length;

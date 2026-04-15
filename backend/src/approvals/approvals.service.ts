@@ -209,9 +209,11 @@ export class ApprovalsService {
     // 构建排序条件
     const orderBy: any = {}
     if (sortParams?.sortField) {
+      // 用户通过表头指定了排序字段，优先按用户选择排序
       orderBy[sortParams.sortField] = sortParams.sortOrder === 'asc' ? 'asc' : 'desc'
     } else {
-      orderBy.createdAt = 'desc'
+      // 【默认排序】用户未指定排序字段时，按主键 id 降序排列（后创建的放前面）
+      orderBy.id = 'desc'
     }
 
     const [list, total] = await Promise.all([

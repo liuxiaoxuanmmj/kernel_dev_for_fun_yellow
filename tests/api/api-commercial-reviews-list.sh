@@ -276,10 +276,49 @@ else
 fi
 
 # ----------------------------
-# 步骤12: 组合筛选测试
+# 【新增】步骤12: 默认排序验证（id DESC）
+# 对应 Commit d0aae201 - reviews 默认排序修复
 # ----------------------------
 echo ""
-print_step 12 "验证组合筛选..."
+print_step 12 "验证默认排序（id DESC）..."
+DEFAULT_SORT_RESPONSE=$(api_request_with_status "GET" "/reviews/commercial-reviews?pageSize=5" "$TOKEN")
+DEFAULT_SORT_HTTP_CODE=$(extract_http_code "$DEFAULT_SORT_RESPONSE")
+DEFAULT_SORT_BODY=$(extract_response_body "$DEFAULT_SORT_RESPONSE")
+
+if [ "$DEFAULT_SORT_HTTP_CODE" = "200" ]; then
+  # 使用 Python 提取 data 中的 id 列表，验证是否为降序
+  if command -v python3 &> /dev/null; then
+    SORT_IDS=$(echo "$DEFAULT_SORT_BODY" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+ids = [str(r.get('id','')) for r in data.get('data', []) if r.get('id')]
+print(' '.join(ids))
+" 2>/dev/null)
+
+    ID_COUNT=$(echo "$SORT_IDS" | wc -w)
+    if [ "$ID_COUNT" -ge 2 ]; then
+      FIRST_ID=$(echo "$SORT_IDS" | awk '{print $1}')
+      SECOND_ID=$(echo "$SORT_IDS" | awk '{print $2}')
+      if [ "$FIRST_ID" -ge "$SECOND_ID" ] 2>/dev/null; then
+        print_success "默认排序验证通过: 按 id 降序排列 ($FIRST_ID >= $SECOND_ID)"
+      else
+        print_failure "默认排序验证失败: 期望 id 降序，实际 $FIRST_ID < $SECOND_ID"
+      fi
+    else
+      print_success "记录数不足2条，跳过降序验证，但默认排序请求正常"
+    fi
+  else
+    print_success "默认排序请求成功（无Python，跳过顺序验证）"
+  fi
+else
+  print_failure "默认排序请求失败，HTTP=${DEFAULT_SORT_HTTP_CODE}"
+fi
+
+# ----------------------------
+# 步骤13: 组合筛选测试
+# ----------------------------
+echo ""
+print_step 13 "验证组合筛选..."
 COMBINED_RESPONSE=$(api_request_with_status "GET" "/reviews/commercial-reviews?status=COMMERCIAL_PENDING&pageSize=2&sortField=plannedCommercialReviewDate&sortOrder=asc" "$TOKEN")
 COMBINED_HTTP_CODE=$(extract_http_code "$COMBINED_RESPONSE")
 if [ "$COMBINED_HTTP_CODE" = "200" ]; then
