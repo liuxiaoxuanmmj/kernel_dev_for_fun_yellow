@@ -28,6 +28,7 @@ import { DTSModule } from './dts/dts.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
 import { FeedbackModuleConfigModule } from './feedback-module-config/feedback-module-config.module.js';
 import { ExportVersionModule } from './export-version/export-version.module.js';
+import { IssuesModule } from './issues/issues.module.js';
 
 @Module({
   imports: [
@@ -60,6 +61,7 @@ import { ExportVersionModule } from './export-version/export-version.module.js';
     FeedbackModule,
     FeedbackModuleConfigModule,
     ExportVersionModule,
+    IssuesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

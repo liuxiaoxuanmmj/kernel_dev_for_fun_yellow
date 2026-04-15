@@ -2736,6 +2736,145 @@ async function main() {
 
   console.log(`✓ 已生成 ${exportVersions.length} 条准出版本数据`);
 
+  // ==================== 生成问题单数据 ====================
+  console.log('\n开始生成问题单数据...');
+
+  // 问题单配置
+  const issueDomains = ['性能', '稳定性', '三方', '网络', '升级', '自提单', 'DFX', '安全', '一致性', 'PC', 'sync', 'PC-花粉', '应用快照', '红蓝对抗', '功耗', '东湖', '功能'];
+  const issueSeverities = ['严重', '一般', '提示'];
+  const issueStatuses = ['开发人员实施修改', '测试中', '已解决', '待验证'];
+  const issueVersions = ['版本demo1.0', '版本demo2.0', '版本demo3.0'];
+  const issueTagOptions = ['内存', '泄漏', '数据库', '连接池', '编译', '版本冲突', '网络', '超时', '升级', '数据丢失', '自提单', '功能', 'DFX', '覆盖率', '安全', '漏洞', '一致性', '校验', 'PC', '界面', '同步', '冲突', '花粉', '反馈', '快照', '红蓝', '对抗', '功耗', '发热', '东湖', '需求', '测试', '三方', '兼容性'];
+  const issueDescriptions = [
+    '系统在高并发场景下出现性能问题',
+    '数据库连接异常导致服务不稳定',
+    '第三方库版本冲突导致编译失败',
+    '网络连接超时导致请求失败',
+    '升级过程中出现数据问题',
+    '功能模块存在缺陷',
+    '测试覆盖率不足',
+    '安全漏洞导致数据风险',
+    '数据一致性问题',
+    '界面显示异常',
+    '同步功能异常',
+    '功耗异常',
+    '兼容性问题',
+    '稳定性测试失败',
+    '性能优化未达预期',
+  ];
+  const issueImpactScopes = [
+    '影响所有用户',
+    '影响核心服务',
+    '影响部分用户',
+    '影响特定功能',
+    '影响测试质量',
+    '影响系统稳定性',
+    '影响用户体验',
+    '影响数据安全',
+    '影响构建流程',
+    '影响同步功能',
+  ];
+  const issueRootCauses = [
+    '代码逻辑错误',
+    '配置不合理',
+    '依赖版本不兼容',
+    '资源管理不当',
+    '测试用例不完整',
+    '安全机制存在缺陷',
+    '并发控制不当',
+    '缓存策略不合理',
+    '接口设计问题',
+    '性能优化不足',
+  ];
+
+  // 生成100条数据,时间截至到今天
+  const issueStartDate = new Date('2026-01-01');
+  const issueEndDate = new Date(); // 今天
+  const issueTotalDays = Math.floor((issueEndDate.getTime() - issueStartDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+
+  let issueIndex = 1;
+  const issues: any[] = [];
+  const totalIssues = 100; // 总共100条数据
+
+  for (let i = 0; i < totalIssues; i++) {
+    // 随机选择一个日期
+    const randomDay = Math.floor(Math.random() * issueTotalDays);
+    const currentDate = new Date(issueStartDate.getTime() + randomDay * 1000 * 60 * 60 * 24);
+    const plannedResolutionTime = new Date(currentDate.toISOString().split('T')[0] + 'T00:00:00.000Z');
+
+    // 随机选择2-3个标签
+    const tagCount = Math.floor(Math.random() * 2) + 2;
+    const selectedTags: string[] = [];
+    for (let j = 0; j < tagCount; j++) {
+      const randomTag = issueTagOptions[Math.floor(Math.random() * issueTagOptions.length)];
+      if (!selectedTags.includes(randomTag)) {
+        selectedTags.push(randomTag);
+      }
+    }
+
+    // 随机选择严重程度枚举值
+    const severityValues = ['HINT', 'GENERAL', 'SEVERE'] as const;
+    const severity = severityValues[Math.floor(Math.random() * severityValues.length)];
+
+    issues.push({
+      issueNumber: `TS${String(issueIndex).padStart(4, '0')}`,
+      description: `测试问题${issueIndex}：${issueDescriptions[Math.floor(Math.random() * issueDescriptions.length)]}`,
+      domain: issueDomains[Math.floor(Math.random() * issueDomains.length)],
+      severity: severity,
+      tags: selectedTags,
+      status: issueStatuses[Math.floor(Math.random() * issueStatuses.length)],
+      version: issueVersions[Math.floor(Math.random() * issueVersions.length)],
+      assignee: {
+        connect: { email: users[Math.floor(Math.random() * users.length)].email }
+      },
+      pl: {
+        connect: { email: users[Math.floor(Math.random() * users.length)].email }
+      },
+      xm: {
+        connect: { email: users[Math.floor(Math.random() * users.length)].email }
+      },
+      plannedResolutionTime,
+      criticalType: Math.random() < 0.2 ? 'PERFORMANCE_POWER' : Math.random() < 0.5 ? 'TWO_D' : 'STABILITY',
+      impactScope: issueImpactScopes[Math.floor(Math.random() * issueImpactScopes.length)],
+      rootCause: issueRootCauses[Math.floor(Math.random() * issueRootCauses.length)],
+    });
+
+    issueIndex++;
+  }
+
+  // 插入问题单数据
+  for (let i = 0; i < issues.length; i++) {
+    await prisma.issue.create({
+      data: issues[i],
+    });
+
+    if ((i + 1) % 100 === 0) {
+      console.log(`  - 已插入 ${i + 1}/${issues.length} 条问题单数据`);
+    }
+  }
+
+  console.log(`✓ 已生成 ${issues.length} 条问题单数据`);
+
+  // 按版本统计问题单
+  const issueVersionStats = await prisma.issue.groupBy({
+    by: ['version'],
+    _count: true,
+  });
+  console.log('\n按版本统计:');
+  issueVersionStats.forEach((stat) => {
+    console.log(`  - ${stat.version}: ${stat._count} 条`);
+  });
+
+  // 按严重程度统计问题单
+  const issueSeverityStats = await prisma.issue.groupBy({
+    by: ['severity'],
+    _count: true,
+  });
+  console.log('\n按严重程度统计:');
+  issueSeverityStats.forEach((stat) => {
+    console.log(`  - ${stat.severity}: ${stat._count} 条`);
+  });
+
   // 按准出状态统计
   const exportStatusStats = await prisma.exportVersion.groupBy({
     by: ['exportStatus'],
@@ -2763,10 +2902,11 @@ async function main() {
   console.log(`  - 设备: ${totalDevices} 条`);
   console.log(`  - 个人任务: ${personalTasks.length} 条`);
   console.log(`  - 版本任务: ${versionTasks.length} 条`);
+  console.log(`  - 问题单: ${issues.length} 条`);
   console.log('');
   console.log('总计数据:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length +
               problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length +
-              buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length + totalDevices + personalTasks.length + versionTasks.length + exportVersions.length, '条');
+              buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length + totalDevices + personalTasks.length + versionTasks.length + exportVersions.length + issues.length, '条');
   console.log('');
   console.log('📝 注意: AIAgentTask 表数据不再由 seed 生成，运行 reset-db.sh 时会保留原有数据');
 }

@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
+import axios, { AxiosError, AxiosRequestConfig } from 'axios';
+import * as https from 'node:https';
 
 interface DTSQueryParams {
   pageIndex: number;
@@ -135,23 +137,27 @@ export class DTSService {
     }
 
     try {
-      const response = await fetch(this.dtsApiUrl, {
+      // 创建 HTTPS agent 以跳过 SSL 验证
+      const httpsAgent = new https.Agent({
+        rejectUnauthorized: false,
+      });
+
+      const config: AxiosRequestConfig = {
         method: 'POST',
+        url: this.dtsApiUrl,
         headers: {
           'Content-Type': 'application/json',
           ...this.dtsApiHeaders,
         },
-        body: JSON.stringify(params),
-      });
+        data: params,
+        httpsAgent,
+        timeout: 30000, // 30秒超时
+      };
 
-      if (!response.ok) {
-        throw new Error(`DTS API request failed: ${response.status} ${response.statusText}`);
-      }
+      const response = await axios(config);
 
-      const data = await response.json();
-      this.logger.log(`Fetched ${data?.result?.dataList?.length || 0} issues from DTS API`);
-      
-      return data;
+      this.logger.log(`Fetched ${response.data?.result?.dataList?.length || 0} issue from DTS API`);
+      return response.data;
     } catch (error) {
       this.logger.error(`Failed to fetch issues from DTS API: ${error.message}`);
       throw error;
@@ -173,7 +179,7 @@ export class DTSService {
     // 构建查询参数
     const params: DTSQueryParams = {
       pageIndex: 1,
-      pageSize: 1000,
+      pageSize: 500,
       productId,
       startTime,
       endTime,

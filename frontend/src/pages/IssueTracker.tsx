@@ -1,16 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
-import { Button, message, Tag, Space, Upload, Select, DatePicker, Flex } from 'antd';
-import { SyncOutlined, FileExcelOutlined, ExportOutlined, UnorderedListOutlined } from '@ant-design/icons';
+import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker } from 'antd';
+import { SyncOutlined, FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns, ActionType } from '@ant-design/pro-components';
-import type { RangePickerProps } from 'antd/es/date-picker';
 import dayjs, { Dayjs } from 'dayjs';
-import dtsService from '../services/dts.service';
-
-const { RangePicker } = DatePicker;
+import issueService from '../services/issue.service';
 
 interface Issue {
-  id: string;
+  id: number;
   issueNumber: string;
   description: string;
   domain: string;
@@ -18,420 +15,243 @@ interface Issue {
   tags: string[];
   status: string;
   version: string;
-  assignee: string;
-  pl: string;
-  xm: string;
+  assignee: {
+    email: string;
+    username: string;
+    displayName?: string;
+  };
+  pl: {
+    email: string;
+    username: string;
+    displayName?: string;
+  };
+  xm: {
+    email: string;
+    username: string;
+    displayName?: string;
+  };
   plannedResolutionTime: string;
-  isCriticalIssue: boolean;
+  criticalType?: string;
   impactScope: string;
   rootCause: string;
+  progress?: string;
+  parentNo?: string;
 }
 
 interface Version {
-  id: string;
+  id: number;
   name: string;
 }
 
 const IssueTracker: React.FC = () => {
   const actionRef = useRef<ActionType>(null);
+  const isFirstRender = useRef(true);
+  const isFirstXMRender = useRef(true);
+  const isFirstSeverityRender = useRef(true);
+  const isFirstCriticalTypeRender = useRef(true);
+  const isFirstPlRender = useRef(true);
+  const isFirstDomainRender = useRef(true);
+
+  // 使用ref存储最新的filter值,避免闭包陷阱
+  const domainFilterRef = useRef<string[]>([]);
 
   // 从环境变量获取配置
-  const enableDts = import.meta.env.VITE_ENABLE_DTS === '1';
-  const versions: Version[] = JSON.parse(import.meta.env.VITE_DTS_PROJECT_ID_MAP || '[]');
+  const dtsUrlPrefix = import.meta.env.VITE_DTS_URL_PREFIX || '';
+  const parsedVersions = JSON.parse(import.meta.env.VITE_DTS_PROJECT_ID_MAP || '[]');
+  const versions: Version[] = Array.isArray(parsedVersions) ? parsedVersions.map((v: any) => ({
+    id: Number(v.id),
+    name: String(v.name)
+  })) : [];
 
   // 设置默认值
-  const today = dayjs();
-  const [selectedVersion, setSelectedVersion] = useState<Version | undefined>(
-    versions.length > 0 ? versions[0] : undefined
+  const [selectedVersion, setSelectedVersion] = useState<number | undefined>(
+    versions.length > 0 ? versions[0].id : undefined
   );
-  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>([today, today]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   // 筛选状态
   const [issueNumberFilter, setIssueNumberFilter] = useState<string[]>([]);
   const [domainFilter, setDomainFilter] = useState<string[]>([]);
   const [tagsFilter, setTagsFilter] = useState<string[]>([]);
-  const [severityFilter, setSeverityFilter] = useState<string[]>([]);
+  const [severityFilter, setSeverityFilter] = useState<string | undefined>(undefined);
   const [versionFilter, setVersionFilter] = useState<string[]>([]);
   const [assigneeFilter, setAssigneeFilter] = useState<string[]>([]);
+  const [statusFilter, setStatusFilter] = useState<string[]>([]);
+  const [xmFilter, setXMFilter] = useState<string | undefined>(undefined);
+  const [criticalTypeFilter, setCriticalTypeFilter] = useState<string | undefined>(undefined);
+  const [plFilter, setPlFilter] = useState<string[]>([]);
 
-  const mockIssues: Issue[] = [
-    {
-      id: '1',
-      issueNumber: 'TS0001',
-      description: '测试问题1：系统在高并发场景下出现内存泄漏',
-      domain: '性能',
-      severity: '严重',
-      tags: ['内存', '泄漏'],
-      status: '开发人员实施修改',
-      version: '版本demo1.0',
-      assignee: '张三',
-      pl: '李四',
-      xm: '王五',
-      plannedResolutionTime: '2026-03-20',
-      isCriticalIssue: true,
-      impactScope: '影响所有用户',
-      rootCause: '缓存管理模块存在内存泄漏',
-    },
-    {
-      id: '2',
-      issueNumber: 'TS0002',
-      description: '测试问题2：数据库连接池耗尽导致服务不可用',
-      domain: '稳定性',
-      severity: '一般',
-      tags: ['数据库', '连接池'],
-      status: '开发人员实施修改',
-      version: '版本demo1.0',
-      assignee: '赵六',
-      pl: '钱七',
-      xm: '孙八',
-      plannedResolutionTime: '2026-03-21',
-      isCriticalIssue: false,
-      impactScope: '影响核心服务',
-      rootCause: '连接池配置不合理',
-    },
-    {
-      id: '3',
-      issueNumber: 'TS0003',
-      description: '测试问题3：第三方库版本冲突导致编译失败',
-      domain: '三方',
-      severity: '提示',
-      tags: ['编译', '版本冲突'],
-      status: '开发人员实施修改',
-      version: '版本demo2.0',
-      assignee: '周九',
-      pl: '吴十',
-      xm: '郑十一',
-      plannedResolutionTime: '2026-03-22',
-      isCriticalIssue: false,
-      impactScope: '影响构建流程',
-      rootCause: '依赖版本不兼容',
-    },
-    {
-      id: '4',
-      issueNumber: 'TS0004',
-      description: '测试问题4：网络连接超时导致请求失败',
-      domain: '网络',
-      severity: '一般',
-      tags: ['网络', '超时'],
-      status: '开发人员实施修改',
-      version: '版本demo1.0',
-      assignee: '陈十二',
-      pl: '韩十三',
-      xm: '杨十四',
-      plannedResolutionTime: '2026-03-23',
-      isCriticalIssue: false,
-      impactScope: '影响部分用户',
-      rootCause: '网络配置不合理',
-    },
-    {
-      id: '5',
-      issueNumber: 'TS0005',
-      description: '测试问题5：升级过程中数据丢失',
-      domain: '升级',
-      severity: '严重',
-      tags: ['升级', '数据丢失'],
-      status: '开发人员实施修改',
-      version: '版本demo2.0',
-      assignee: '朱十五',
-      pl: '秦十六',
-      xm: '尤十七',
-      plannedResolutionTime: '2026-03-24',
-      isCriticalIssue: true,
-      impactScope: '影响所有数据',
-      rootCause: '升级脚本存在bug',
-    },
-    {
-      id: '6',
-      issueNumber: 'TS0006',
-      description: '测试问题6：自提单功能无法正常使用',
-      domain: '自提单',
-      severity: '一般',
-      tags: ['自提单', '功能'],
-      status: '开发人员实施修改',
-      version: '版本demo1.0',
-      assignee: '许十八',
-      pl: '何十九',
-      xm: '吕二十',
-      plannedResolutionTime: '2026-03-25',
-      isCriticalIssue: false,
-      impactScope: '影响自提单用户',
-      rootCause: '权限配置错误',
-    },
-    {
-      id: '7',
-      issueNumber: 'TS0007',
-      description: '测试问题7：DFX测试覆盖率不足',
-      domain: 'DFX',
-      severity: '提示',
-      tags: ['DFX', '覆盖率'],
-      status: '开发人员实施修改',
-      version: '版本demo3.0',
-      assignee: '施二十一',
-      pl: '张二十二',
-      xm: '孔二十三',
-      plannedResolutionTime: '2026-03-26',
-      isCriticalIssue: false,
-      impactScope: '影响测试质量',
-      rootCause: '测试用例不完整',
-    },
-    {
-      id: '8',
-      issueNumber: 'TS0008',
-      description: '测试问题8：安全漏洞导致数据泄露',
-      domain: '安全',
-      severity: '严重',
-      tags: ['安全', '漏洞'],
-      status: '开发人员实施修改',
-      version: '版本demo2.0',
-      assignee: '曹二十四',
-      pl: '严二十五',
-      xm: '华二十六',
-      plannedResolutionTime: '2026-03-27',
-      isCriticalIssue: true,
-      impactScope: '影响所有用户数据',
-      rootCause: '加密算法存在缺陷',
-    },
-    {
-      id: '9',
-      issueNumber: 'TS0009',
-      description: '测试问题9：一致性校验失败',
-      domain: '一致性',
-      severity: '一般',
-      tags: ['一致性', '校验'],
-      status: '开发人员实施修改',
-      version: '版本demo1.0',
-      assignee: '金二十七',
-      pl: '魏二十八',
-      xm: '陶二十九',
-      plannedResolutionTime: '2026-03-28',
-      isCriticalIssue: false,
-      impactScope: '影响数据一致性',
-      rootCause: '校验逻辑错误',
-    },
-    {
-      id: '10',
-      issueNumber: 'TS0010',
-      description: '测试问题10：PC端界面显示异常',
-      domain: 'PC',
-      severity: '提示',
-      tags: ['PC', '界面'],
-      status: '开发人员实施修改',
-      version: '版本demo3.0',
-      assignee: '戚三十',
-      pl: '邹三十一',
-      xm: '喻三十二',
-      plannedResolutionTime: '2026-03-29',
-      isCriticalIssue: false,
-      impactScope: '影响PC用户',
-      rootCause: 'CSS样式冲突',
-    },
-    {
-      id: '11',
-      issueNumber: 'TS0011',
-      description: '测试问题11：同步功能导致数据冲突',
-      domain: 'sync',
-      severity: '一般',
-      tags: ['同步', '冲突'],
-      status: '开发人员实施修改',
-      version: '版本demo2.0',
-      assignee: '柏三十三',
-      pl: '窦三十四',
-      xm: '章三十五',
-      plannedResolutionTime: '2026-03-30',
-      isCriticalIssue: false,
-      impactScope: '影响同步用户',
-      rootCause: '同步机制不完善',
-    },
-    {
-      id: '12',
-      issueNumber: 'TS0012',
-      description: '测试问题12：花粉用户反馈问题',
-      domain: 'PC-花粉',
-      severity: '提示',
-      tags: ['花粉', '反馈'],
-      status: '开发人员实施修改',
-      version: '版本demo1.0',
-      assignee: '云三十六',
-      pl: '苏三十七',
-      xm: '潘三十八',
-      plannedResolutionTime: '2026-03-31',
-      isCriticalIssue: false,
-      impactScope: '影响花粉用户',
-      rootCause: '用户反馈处理不及时',
-    },
-    {
-      id: '13',
-      issueNumber: 'TS0013',
-      description: '测试问题13：应用快照功能异常',
-      domain: '应用快照',
-      severity: '一般',
-      tags: ['快照', '功能'],
-      status: '开发人员实施修改',
-      version: '版本demo3.0',
-      assignee: '葛三十九',
-      pl: '范四十',
-      xm: '彭四十一',
-      plannedResolutionTime: '2026-04-01',
-      isCriticalIssue: false,
-      impactScope: '影响快照功能',
-      rootCause: '快照存储机制有问题',
-    },
-    {
-      id: '14',
-      issueNumber: 'TS0014',
-      description: '测试问题14：红蓝对抗测试失败',
-      domain: '红蓝对抗',
-      severity: '严重',
-      tags: ['红蓝', '对抗'],
-      status: '开发人员实施修改',
-      version: '版本demo2.0',
-      assignee: '郎四十二',
-      pl: '鲁四十三',
-      xm: '韦四十四',
-      plannedResolutionTime: '2026-04-02',
-      isCriticalIssue: true,
-      impactScope: '影响安全测试',
-      rootCause: '对抗测试用例不足',
-    },
-    {
-      id: '15',
-      issueNumber: 'TS0015',
-      description: '测试问题15：功耗异常导致设备发热',
-      domain: '功耗',
-      severity: '一般',
-      tags: ['功耗', '发热'],
-      status: '开发人员实施修改',
-      version: '版本demo1.0',
-      assignee: '昌四十五',
-      pl: '马四十六',
-      xm: '苗四十七',
-      plannedResolutionTime: '2026-04-03',
-      isCriticalIssue: false,
-      impactScope: '影响设备性能',
-      rootCause: '功耗管理策略不当',
-    },
-    {
-      id: '16',
-      issueNumber: 'TS0016',
-      description: '测试问题16：东湖模块功能异常',
-      domain: '东湖',
-      severity: '提示',
-      tags: ['东湖', '功能'],
-      status: '开发人员实施修改',
-      version: '版本demo3.0',
-      assignee: '凤四十八',
-      pl: '花四十九',
-      xm: '方五十',
-      plannedResolutionTime: '2026-04-04',
-      isCriticalIssue: false,
-      impactScope: '影响东湖功能',
-      rootCause: '模块接口变更',
-    },
-    {
-      id: '17',
-      issueNumber: 'TS0017',
-      description: '测试问题17：功能需求未实现',
-      domain: '功能',
-      severity: '一般',
-      tags: ['功能', '需求'],
-      status: '开发人员实施修改',
-      version: '版本demo2.0',
-      assignee: '俞五十一',
-      pl: '任五十二',
-      xm: '姚五十三',
-      plannedResolutionTime: '2026-04-05',
-      isCriticalIssue: false,
-      impactScope: '影响功能完整性',
-      rootCause: '需求理解偏差',
-    },
-    {
-      id: '18',
-      issueNumber: 'TS0018',
-      description: '测试问题18：性能优化未达到预期',
-      domain: '性能',
-      severity: '提示',
-      tags: ['性能', '优化'],
-      status: '开发人员实施修改',
-      version: '版本demo1.0',
-      assignee: '邵五十四',
-      pl: '湛五十五',
-      xm: '汪五十六',
-      plannedResolutionTime: '2026-04-06',
-      isCriticalIssue: false,
-      impactScope: '影响用户体验',
-      rootCause: '优化策略不合理',
-    },
-    {
-      id: '19',
-      issueNumber: 'TS0019',
-      description: '测试问题19：稳定性测试失败',
-      domain: '稳定性',
-      severity: '一般',
-      tags: ['稳定性', '测试'],
-      status: '开发人员实施修改',
-      version: '版本demo3.0',
-      assignee: '祁五十七',
-      pl: '毛五十八',
-      xm: '禹五十九',
-      plannedResolutionTime: '2026-04-07',
-      isCriticalIssue: false,
-      impactScope: '影响系统稳定性',
-      rootCause: '稳定性测试用例不完整',
-    },
-    {
-      id: '20',
-      issueNumber: 'TS0020',
-      description: '测试问题20：三方库兼容性问题',
-      domain: '三方',
-      severity: '提示',
-      tags: ['三方', '兼容性'],
-      status: '开发人员实施修改',
-      version: '版本demo2.0',
-      assignee: '米六十',
-      pl: '贝六十一',
-      xm: '明六十二',
-      plannedResolutionTime: '2026-04-08',
-      isCriticalIssue: false,
-      impactScope: '影响三方库使用',
-      rootCause: '版本兼容性检查不足',
-    },
-  ];
+  // 筛选选项数据（从数据库获取）
+  const [issueNumberOptions, setIssueNumberOptions] = useState<{ value: string; label: string }[]>([]);
+  const [domainOptions, setDomainOptions] = useState<{ value: string; label: string }[]>([]);
+  const [tagsOptions, setTagsOptions] = useState<{ value: string; label: string }[]>([]);
+  const [severityOptions, setSeverityOptions] = useState<{ value: string; label: string }[]>([]);
+  const [versionOptions, setVersionOptions] = useState<{ value: string; label: string }[]>([]);
+  const [assigneeOptions, setAssigneeOptions] = useState<{ value: string; label: string }[]>([]);
+  const [statusOptions, setStatusOptions] = useState<{ value: string; label: string }[]>([]);
+  const [xmOptions, setXMOptions] = useState<{ value: string; label: string }[]>([]);
+  const [criticalTypeOptions, setCriticalTypeOptions] = useState<{ value: string; label: string }[]>([]);
+  const [plOptions, setPlOptions] = useState<{ value: string; label: string }[]>([]);
 
-  // 筛选选项数据
-  const issueNumberOptions = Array.from(new Set(mockIssues.map(issue => issue.issueNumber))).map(num => ({
-    value: num,
-    label: num,
-  }));
+  // 编辑弹框状态
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
+  const [form] = Form.useForm();
 
-  const domainOptions = Array.from(new Set(mockIssues.map(issue => issue.domain))).map(domain => ({
-    value: domain,
-    label: domain,
-  }));
+  // 获取筛选选项数据
+  useEffect(() => {
+    const fetchFilterOptions = async () => {
+      if (!selectedVersion) return;
 
-  const tagsOptions = Array.from(new Set(mockIssues.flatMap(issue => issue.tags))).map(tag => ({
-    value: tag,
-    label: tag,
-  }));
+      try {
+        // 获取问题单数据
+        const result = await issueService.queryIssues({
+          versionId: selectedVersion,
+          pageSize: 10000,
+        });
 
-  const severityOptions = Array.from(new Set(mockIssues.map(issue => issue.severity))).map(severity => ({
-    value: severity,
-    label: severity,
-  }));
+        const issues = result.data;
 
-  const versionOptions = Array.from(new Set(mockIssues.map(issue => issue.version))).map(version => ({
-    value: version,
-    label: version,
-  }));
+        // 生成筛选选项
+        setIssueNumberOptions(
+          Array.from(new Set(issues.map(issue => issue.issueNumber))).map(num => ({
+            value: num,
+            label: num,
+          }))
+        );
 
-  const assigneeOptions = Array.from(new Set(mockIssues.map(issue => issue.assignee))).map(assignee => ({
-    value: assignee,
-    label: assignee,
-  }));
+        setDomainOptions(
+          Array.from(new Set(issues.map(issue => issue.domain))).map(domain => ({
+            value: domain,
+            label: domain,
+          }))
+        );
+
+        setSeverityOptions(
+          Array.from(new Set(issues.map(issue => issue.severity))).map(severity => ({
+            value: severity,
+            label: severity,
+          }))
+        );
+
+        setVersionOptions(
+          Array.from(new Set(issues.map(issue => issue.version))).map(version => ({
+            value: version,
+            label: version,
+          }))
+        );
+
+        setAssigneeOptions(
+          Array.from(new Set(issues.map(issue => issue.assignee.email))).map(email => {
+            const user = issues.find(i => i.assignee.email === email)?.assignee;
+            return {
+              value: email,
+              label: user?.displayName || user?.username || email,
+            };
+          })
+        );
+
+        setStatusOptions(
+          Array.from(new Set(issues.map(issue => issue.status))).map(status => ({
+            value: status,
+            label: status,
+          }))
+        );
+
+        // 设置XM选项（从Issue数据中获取去重集合）
+        setXMOptions(
+          Array.from(new Set(issues.map(issue => issue.xm.email))).map(email => {
+            const user = issues.find(i => i.xm.email === email)?.xm;
+            return {
+              value: email,
+              label: user?.displayName || user?.username || email,
+            };
+          })
+        );
+
+        // 设置PL选项（从Issue数据中获取去重集合）
+        setPlOptions(
+          Array.from(new Set(issues.map(issue => issue.pl.email))).map(email => {
+            const user = issues.find(i => i.pl.email === email)?.pl;
+            return {
+              value: email,
+              label: user?.displayName || user?.username || email,
+            };
+          })
+        );
+
+        // 设置关键问题标记选项（固定值）
+        setCriticalTypeOptions([
+          { value: 'PERFORMANCE_POWER', label: '性能功耗专项' },
+          { value: 'TWO_D', label: '2D专项' },
+          { value: 'STABILITY', label: '稳定性专项' },
+        ]);
+
+        // 从API获取标签列表
+        const tags = await issueService.getTags();
+        setTagsOptions(
+          tags.map(tag => ({
+            value: tag.name,
+            label: tag.name,
+          }))
+        );
+      } catch (error) {
+        console.error('获取筛选选项失败:', error);
+      }
+    };
+
+    fetchFilterOptions();
+  }, [selectedVersion]);
+
+  // 监听selectedVersion变化，自动刷新表格
+  useEffect(() => {
+    if (selectedVersion) {
+      actionRef.current?.reload();
+    }
+  }, [selectedVersion]);
+
+  // 监听XM筛选变化
+  useEffect(() => {
+    if (isFirstXMRender.current) {
+      isFirstXMRender.current = false;
+      return;
+    }
+    actionRef.current?.reload();
+  }, [xmFilter]);
+
+  // 监听严重程度筛选变化
+  useEffect(() => {
+    if (isFirstSeverityRender.current) {
+      isFirstSeverityRender.current = false;
+      return;
+    }
+    actionRef.current?.reload();
+  }, [severityFilter]);
+
+  // 监听关键问题标记筛选变化
+  useEffect(() => {
+    if (isFirstCriticalTypeRender.current) {
+      isFirstCriticalTypeRender.current = false;
+      return;
+    }
+    actionRef.current?.reload();
+  }, [criticalTypeFilter]);
+
+  // 监听领域筛选变化
+  useEffect(() => {
+    if (isFirstDomainRender.current) {
+      isFirstDomainRender.current = false;
+      return;
+    }
+    actionRef.current?.reload();
+  }, [domainFilter]);
+
 
   const columns: ProColumns<Issue>[] = [
     {
       title: '问题单号',
+      hideInTable: false,
+      fixed: 'left',
       dataIndex: 'issueNumber',
       key: 'issueNumber',
       width: '8%',
@@ -470,7 +290,9 @@ const IssueTracker: React.FC = () => {
               onClick={() => {
                 setIssueNumberFilter(selectedKeys as string[]);
                 confirm();
-                actionRef.current?.reload();
+                setTimeout(() => {
+                  actionRef.current?.reload();
+                }, 0);
               }}
               size="small"
               style={{ width: 90 }}
@@ -480,16 +302,30 @@ const IssueTracker: React.FC = () => {
           </div>
         </div>
       ),
+      render: (text: string) => {
+        if (dtsUrlPrefix && text) {
+          return (
+            <a href={`${dtsUrlPrefix}/${text}`} target="_blank" rel="noopener noreferrer">
+              {text}
+            </a>
+          );
+        }
+        return text;
+      },
     },
     {
       title: '问题描述',
+      hideInTable: false,
+
       dataIndex: 'description',
       key: 'description',
       ellipsis: true,
-      width: '16%',
+      width: '12%',
     },
     {
       title: '领域',
+      hideInTable: false,
+
       dataIndex: 'domain',
       key: 'domain',
       width: '6%',
@@ -514,7 +350,7 @@ const IssueTracker: React.FC = () => {
             <Button
               onClick={() => {
                 setDomainFilter([]);
-                clearFilters();
+                clearFilters?.();
                 confirm();
                 actionRef.current?.reload();
               }}
@@ -526,9 +362,11 @@ const IssueTracker: React.FC = () => {
             <Button
               type="primary"
               onClick={() => {
-                setDomainFilter(selectedKeys as string[]);
+                const values = selectedKeys as string[];
+                // 同时更新state和ref
+                domainFilterRef.current = values;
+                setDomainFilter(values);
                 confirm();
-                actionRef.current?.reload();
               }}
               size="small"
               style={{ width: 90 }}
@@ -541,10 +379,12 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '严重程度',
+      hideInTable: true,
+
       dataIndex: 'severity',
       key: 'severity',
       width: '8%',
-      filteredValue: severityFilter.length > 0 ? severityFilter : null,
+      filteredValue: severityFilter ? [severityFilter] : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
           <Select
@@ -564,7 +404,7 @@ const IssueTracker: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <Button
               onClick={() => {
-                setSeverityFilter([]);
+                setSeverityFilter(undefined);
                 clearFilters();
                 confirm();
                 actionRef.current?.reload();
@@ -577,9 +417,11 @@ const IssueTracker: React.FC = () => {
             <Button
               type="primary"
               onClick={() => {
-                setSeverityFilter(selectedKeys as string[]);
+                setSeverityFilter((selectedKeys as string[])[0]);
                 confirm();
-                actionRef.current?.reload();
+                setTimeout(() => {
+                  actionRef.current?.reload();
+                }, 0);
               }}
               size="small"
               style={{ width: 90 }}
@@ -601,6 +443,8 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '标签属性',
+      hideInTable: false,
+
       dataIndex: 'tags',
       key: 'tags',
       width: '8%',
@@ -639,7 +483,9 @@ const IssueTracker: React.FC = () => {
               onClick={() => {
                 setTagsFilter(selectedKeys as string[]);
                 confirm();
-                actionRef.current?.reload();
+                setTimeout(() => {
+                  actionRef.current?.reload();
+                }, 0);
               }}
               size="small"
               style={{ width: 90 }}
@@ -659,9 +505,58 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '状态',
+      hideInTable: false,
+
       dataIndex: 'status',
       key: 'status',
-      width: '11%',
+      width: '8%',
+      filteredValue: statusFilter.length > 0 ? statusFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="请选择状态"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 250, marginBottom: 8 }}
+            options={statusOptions}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setStatusFilter([]);
+                clearFilters();
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setStatusFilter(selectedKeys as string[]);
+                confirm();
+                setTimeout(() => {
+                  actionRef.current?.reload();
+                }, 0);
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
       render: (status: string) => (
         <Tag color="green" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>
           {status}
@@ -670,9 +565,11 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '版本',
+      hideInTable: false,
+
       dataIndex: 'version',
       key: 'version',
-      width: '10%',
+      width: '8%',
       filteredValue: versionFilter.length > 0 ? versionFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -708,7 +605,9 @@ const IssueTracker: React.FC = () => {
               onClick={() => {
                 setVersionFilter(selectedKeys as string[]);
                 confirm();
-                actionRef.current?.reload();
+                setTimeout(() => {
+                  actionRef.current?.reload();
+                }, 0);
               }}
               size="small"
               style={{ width: 90 }}
@@ -721,9 +620,11 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '责任人',
+      hideInTable: false,
+
       dataIndex: 'assignee',
       key: 'assignee',
-      width: '7%',
+      width: '6%',
       filteredValue: assigneeFilter.length > 0 ? assigneeFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -759,7 +660,9 @@ const IssueTracker: React.FC = () => {
               onClick={() => {
                 setAssigneeFilter(selectedKeys as string[]);
                 confirm();
-                actionRef.current?.reload();
+                setTimeout(() => {
+                  actionRef.current?.reload();
+                }, 0);
               }}
               size="small"
               style={{ width: 90 }}
@@ -769,111 +672,260 @@ const IssueTracker: React.FC = () => {
           </div>
         </div>
       ),
+      render: (assignee: any) => assignee?.displayName || assignee?.username || assignee?.email || '-',
     },
     {
       title: 'PL',
+      hideInTable: false,
+
       dataIndex: 'pl',
       key: 'pl',
       width: '6%',
+      filteredValue: plFilter.length > 0 ? plFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8 }}>
+          <Select
+            placeholder="请选择PL"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: 250, marginBottom: 8 }}
+            options={plOptions}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setPlFilter([]);
+                clearFilters();
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setPlFilter(selectedKeys as string[]);
+                confirm();
+                setTimeout(() => {
+                  actionRef.current?.reload();
+                }, 0);
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
+      render: (pl: any) => pl?.displayName || pl?.username || pl?.email || '-',
     },
     {
       title: 'XM',
+      hideInTable: false,
+
       dataIndex: 'xm',
       key: 'xm',
       width: '6%',
+      render: (xm: any) => xm?.displayName || xm?.username || xm?.email || '-',
     },
     {
       title: '计划解决时间',
+      hideInTable: false,
+
       dataIndex: 'plannedResolutionTime',
       key: 'plannedResolutionTime',
       sorter: true,
-      width: '10%',
+      width: '9%',
+      render: (time: string) => {
+        if (!time) return '-';
+        return dayjs(time).format('YYYY-MM-DD');
+      },
     },
     {
       title: '关键问题标记',
-      dataIndex: 'isCriticalIssue',
-      key: 'isCriticalIssue',
+      hideInTable: true,
+
+      dataIndex: 'criticalType',
+      key: 'criticalType',
       width: '8%',
-      render: (isCritical: boolean) => (
-        isCritical ? <Tag color="#FA7F6F" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>
-          关键问题
-        </Tag> : <Tag style={{ whiteSpace: 'normal', wordBreak: 'break-word' }} color="#82B0D2">一般问题</Tag>
-      ),
+      render: (criticalType?: string) => {
+        if (!criticalType) return null;
+        const colorMap: Record<string, string> = {
+          'PERFORMANCE_POWER': '#FA7F6F',
+          'TWO_D': '#FFB347',
+          'STABILITY': '#87CEEB',
+        };
+        const labelMap: Record<string, string> = {
+          'PERFORMANCE_POWER': '性能功耗专项',
+          'TWO_D': '2D专项',
+          'STABILITY': '稳定性专项',
+        };
+        return (
+          <Tag color={colorMap[criticalType] || '#82B0D2'} style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>
+            {labelMap[criticalType] || criticalType}
+          </Tag>
+        );
+      },
     },
     {
       title: '自提单影响和原因',
+      hideInTable: true,
+
       dataIndex: 'impactScope',
       key: 'impactScope',
       ellipsis: true,
       width: '13%',
     },
+    {
+      title: '问题进展',
+      hideInTable: false,
+
+      dataIndex: 'progress',
+      key: 'progress',
+      width: '9%',
+      ellipsis: true,
+    },
+    {
+      title: '根本原因',
+      hideInTable: true,
+
+      dataIndex: 'rootCause',
+      key: 'rootCause',
+      width: '13%',
+      ellipsis: true,
+    },
+    {
+      title: '父问题单号',
+      hideInTable: true,
+
+      dataIndex: 'parentNo',
+      key: 'parentNo',
+      width: '10%',
+      ellipsis: true,
+    },
+    {
+      title: '创建时间',
+      hideInTable: true,
+
+      dataIndex: 'createdAt',
+      key: 'createdAt',
+      width: '10%',
+      render: (time: string) => {
+        if (!time) return '-';
+        return dayjs(time).format('YYYY-MM-DD HH:mm:ss');
+      },
+    },
+    {
+      title: '更新时间',
+      hideInTable: true,
+
+      dataIndex: 'updatedAt',
+      key: 'updatedAt',
+      width: '10%',
+      render: (time: string) => {
+        if (!time) return '-';
+        return dayjs(time).format('YYYY-MM-DD HH:mm:ss');
+      },
+    },
+    {
+      title: '操作',
+      hideInTable: false,
+
+      dataIndex: 'action',
+      key: 'action',
+      width: '6%',
+      fixed: 'right',
+      render: (_, record) => (
+        <Button
+          type="link"
+          icon={<EditOutlined />}
+          onClick={() => handleEdit(record)}
+        >
+          编辑
+        </Button>
+      ),
+    },
   ];
 
-  // useEffect: 根据 ENABLE_DTS 配置决定数据源
-  useEffect(() => {
-    if (enableDts && selectedVersion && dateRange) {
-      // 如果启用DTS，则通过DTS API获取数据
-      const fetchData = async () => {
-        try {
-          const [startTime, endTime] = dateRange;
-          const response = await dtsService.queryIssues({
-            productId: parseInt(selectedVersion.id, 10),
-            startTime: startTime.valueOf(),
-            endTime: endTime.valueOf(),
-          });
-          message.success(`成功从DTS获取 ${response.total} 条数据`);
-          actionRef.current?.reload();
-        } catch (error: unknown) {
-          console.error('获取DTS数据失败:', error);
-          const errorMessage = error instanceof Error ? error.message : '获取DTS数据失败';
-          message.error(errorMessage);
-        }
-      };
-      fetchData();
-    }
-  }, [enableDts, selectedVersion, dateRange]);
-
-  // 时间范围变化处理
-  const handleDateRangeChange: RangePickerProps['onChange'] = (dates) => {
-    if (dates && dates[0] && dates[1]) {
-      // 验证时间范围不超过3天
-      const diffDays = dates[1].diff(dates[0], 'day');
-      if (diffDays > 3) {
-        message.warning('时间范围不能超过3天,请重新选择');
-        setDateRange(null);
-        return;
-      }
-      setDateRange([dates[0], dates[1]]);
-    } else {
-      setDateRange(null);
-    }
+  // 编辑处理
+  const handleEdit = (issue: Issue) => {
+    setEditingIssue(issue);
+    form.setFieldsValue({
+      description: issue.description,
+      domain: issue.domain,
+      severity: issue.severity,
+      tags: issue.tags,
+      status: issue.status,
+      version: issue.version,
+      plannedResolutionTime: dayjs(issue.plannedResolutionTime),
+      criticalType: issue.criticalType,
+      impactScope: issue.impactScope,
+      rootCause: issue.rootCause,
+      progress: issue.progress,
+    });
+    setEditModalVisible(true);
   };
 
-  // 禁用未来日期
-  const disabledDate: RangePickerProps['disabledDate'] = (current) => {
-    return current && current > dayjs().endOf('day');
+  // 保存编辑
+  const handleSaveEdit = async () => {
+    try {
+      const values = await form.validateFields();
+      if (!editingIssue) return;
+
+      await issueService.updateIssue(editingIssue.id, {
+        ...values,
+        plannedResolutionTime: values.plannedResolutionTime?.toISOString(),
+      });
+
+      message.success('保存成功');
+      setEditModalVisible(false);
+      actionRef.current?.reload();
+    } catch (error) {
+      message.error('保存失败');
+    }
   };
 
   // 同步更新
   const handleSync = async () => {
-    if (!selectedVersion || !dateRange) {
-      message.warning('请选择项目群和时间范围');
+    if (!selectedVersion) {
+      message.warning('请选择项目群');
       return;
     }
 
     try {
-      const [startTime, endTime] = dateRange;
+      message.loading({ content: '正在从DTS同步数据...', key: 'sync' });
+
+      // 计算半年时间范围
+      const now = dayjs();
+      const halfYearAgo = now.subtract(6, 'month');
+      const startTime = halfYearAgo.valueOf();
+      const endTime = now.valueOf();
+
+      // 调用DTS API获取数据
+      const dtsService = (await import('../services/dts.service')).default;
       const response = await dtsService.queryIssues({
-        productId: parseInt(selectedVersion.id, 10),
-        startTime: startTime.valueOf(),
-        endTime: endTime.valueOf(),
+        productId: selectedVersion,
+        startTime,
+        endTime,
       });
-      message.success(`成功获取 ${response.total} 条数据`);
+
+      message.success({ content: `同步成功，共获取 ${response.total} 条数据`, key: 'sync' });
       actionRef.current?.reload();
     } catch (error: unknown) {
-      console.error('获取DTS数据失败:', error);
-      const errorMessage = error instanceof Error ? error.message : '获取数据失败,请稍后重试';
-      message.error(errorMessage);
+      console.error('同步失败:', error);
+      const errorMessage = error instanceof Error ? error.message : '同步失败';
+      message.error({ content: errorMessage, key: 'sync' });
     }
   };
 
@@ -901,86 +953,36 @@ const IssueTracker: React.FC = () => {
         request={async (params) => {
           const { current, pageSize } = params;
 
-          // 应用筛选逻辑
-          let filteredData = [...mockIssues];
-
-          // 问题单号筛选
-          if (issueNumberFilter.length > 0) {
-            filteredData = filteredData.filter(issue =>
-              issueNumberFilter.includes(issue.issueNumber)
-            );
+          if (!selectedVersion) {
+            return { data: [], total: 0, success: true };
           }
 
-          // 领域筛选
-          if (domainFilter.length > 0) {
-            filteredData = filteredData.filter(issue =>
-              domainFilter.includes(issue.domain)
-            );
+          try {
+            const result = await issueService.queryIssues({
+              versionId: selectedVersion,
+              page: current,
+              pageSize: pageSize,
+              issueNumbers: issueNumberFilter.length > 0 ? issueNumberFilter : undefined,
+              domains: domainFilterRef.current.length > 0 ? domainFilterRef.current : undefined,
+              tags: tagsFilter.length > 0 ? tagsFilter : undefined,
+              severities: severityFilter ? [severityFilter] : undefined,
+              versions: versionFilter.length > 0 ? versionFilter : undefined,
+              assignees: assigneeFilter.length > 0 ? assigneeFilter : undefined,
+              statuses: statusFilter.length > 0 ? statusFilter : undefined,
+              xms: xmFilter ? [xmFilter] : undefined,
+              pls: plFilter.length > 0 ? plFilter : undefined,
+              criticalType: criticalTypeFilter,
+            });
+
+            return {
+              data: result.data,
+              total: result.total,
+              success: true,
+            };
+          } catch (error) {
+            message.error('查询失败');
+            return { data: [], total: 0, success: false };
           }
-
-          // 标签属性筛选（支持多选）
-          if (tagsFilter.length > 0) {
-            filteredData = filteredData.filter(issue =>
-              issue.tags.some(tag => tagsFilter.includes(tag))
-            );
-          }
-
-          // 严重程度筛选
-          if (severityFilter.length > 0) {
-            filteredData = filteredData.filter(issue =>
-              severityFilter.includes(issue.severity)
-            );
-          }
-
-          // 版本筛选
-          if (versionFilter.length > 0) {
-            filteredData = filteredData.filter(issue =>
-              versionFilter.includes(issue.version)
-            );
-          }
-
-          // 责任人筛选
-          if (assigneeFilter.length > 0) {
-            filteredData = filteredData.filter(issue =>
-              assigneeFilter.includes(issue.assignee)
-            );
-          }
-
-          // 根据 ENABLE_DTS 配置决定数据源
-          if (enableDts && selectedVersion && dateRange) {
-            // 启用DTS，从DTS API获取数据
-            try {
-              const [startTime, endTime] = dateRange;
-              const response = await dtsService.queryIssues({
-                productId: parseInt(selectedVersion.id, 10),
-                startTime: startTime.valueOf(),
-                endTime: endTime.valueOf(),
-              });
-
-              return {
-                data: response.data || [],
-                total: response.total || 0,
-                success: true,
-              };
-            } catch (error: unknown) {
-              console.error('获取DTS数据失败:', error);
-              const errorMessage = error instanceof Error ? error.message : '获取数据失败,使用Mock数据';
-              message.error(errorMessage);
-              // 失败时使用筛选后的mock数据
-              return {
-                data: filteredData,
-                total: filteredData.length,
-                success: true,
-              };
-            }
-          }
-
-          // 未启用DTS或未选择版本和时间范围，使用筛选后的mock数据
-          return {
-            data: filteredData,
-            total: filteredData.length,
-            success: true,
-          };
         }}
         rowSelection={{
           selectedRowKeys,
@@ -992,25 +994,52 @@ const IssueTracker: React.FC = () => {
             <Select
               placeholder="请选择项目群..."
               style={{ minWidth: 150 }}
-              value={selectedVersion?.id}
+              value={selectedVersion}
               onChange={(value) => {
-                const version = versions.find(v => v.id === value);
-                setSelectedVersion(version);
+                setSelectedVersion(value);
               }}
               options={versions.map(version => ({ label: version.name, value: version.id }))}
             />
-            <RangePicker
-              placeholder={['起始时间', '截至时间']}
-              value={dateRange}
-              onChange={handleDateRangeChange}
-              disabledDate={disabledDate}
-              style={{ minWidth: 220 }}
-              format="YYYY-MM-DD"
+            <Select
+              placeholder="请选择XM..."
+              style={{ minWidth: 150 }}
+              allowClear
+              showSearch
+              filterOption={(input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }
+              value={xmFilter}
+              onChange={(value) => setXMFilter(value)}
+              options={xmOptions}
+            />
+            <Select
+              placeholder="请选择严重程度..."
+              style={{ minWidth: 150 }}
+              allowClear
+              value={severityFilter}
+              onChange={(value) => setSeverityFilter(value)}
+              options={[
+                { label: '提示', value: 'HINT' },
+                { label: '一般', value: 'GENERAL' },
+                { label: '严重', value: 'SEVERE' },
+              ]}
+            />
+            <Select
+              placeholder="请选择关键问题标记..."
+              style={{ minWidth: 150 }}
+              allowClear
+              showSearch
+              filterOption={(input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }
+              value={criticalTypeFilter}
+              onChange={(value) => setCriticalTypeFilter(value)}
+              options={criticalTypeOptions}
             />
             <Button
               icon={<SyncOutlined />}
               onClick={handleSync}
-              disabled={!selectedVersion || !dateRange}
+              disabled={!selectedVersion}
               style={{ borderRadius: 6 }}
             >
               同步更新
@@ -1043,8 +1072,112 @@ const IssueTracker: React.FC = () => {
           pageSizeOptions: ['10', '20', '50', '100'],
         }}
         search={false}
-        options={false}
+        options={{
+          reload: true,
+          density: true,
+          setting: {
+            draggable: true,
+            checkable: true,
+            checkedReset: true,
+            listsHeight: 400,
+          },
+        }}
+        scroll={{ x: 'max-content' }}
       />
+
+      {/* 编辑弹框 */}
+      <Modal
+        title="编辑问题单"
+        open={editModalVisible}
+        onCancel={() => setEditModalVisible(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setEditModalVisible(false)}>
+            取消
+          </Button>,
+          <Button key="save" type="primary" onClick={handleSaveEdit}>
+            保存
+          </Button>,
+        ]}
+        width={800}
+        bodyStyle={{ maxHeight: '60vh', overflowY: 'auto' }}
+      >
+        <Form form={form} layout="vertical">
+          <Form.Item label="问题单号">
+            <Input value={editingIssue?.issueNumber} disabled />
+          </Form.Item>
+          <Form.Item label="责任人">
+            <Input value={editingIssue?.assignee?.displayName || editingIssue?.assignee?.username} disabled />
+          </Form.Item>
+          <Form.Item label="PL">
+            <Input value={editingIssue?.pl?.displayName || editingIssue?.pl?.username} disabled />
+          </Form.Item>
+          <Form.Item label="XM">
+            <Input value={editingIssue?.xm?.displayName || editingIssue?.xm?.username} disabled />
+          </Form.Item>
+          <Form.Item label="版本">
+            <Input value={editingIssue?.version} disabled />
+          </Form.Item>
+          <Form.Item name="description" label="问题描述" rules={[{ required: true }]}>
+            <Input.TextArea rows={3} />
+          </Form.Item>
+          <Form.Item name="domain" label="领域" rules={[{ required: true }]}>
+            <Select
+              showSearch
+              allowClear
+              filterOption={(input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }
+              options={domainOptions}
+            />
+          </Form.Item>
+          <Form.Item name="severity" label="严重程度" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { label: '提示', value: 'HINT' },
+                { label: '一般', value: 'GENERAL' },
+                { label: '严重', value: 'SEVERE' },
+              ]}
+              allowClear
+            />
+          </Form.Item>
+          <Form.Item name="tags" label="标签属性">
+            <Select
+              mode="multiple"
+              allowClear
+              showSearch
+              filterOption={(input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }
+              options={tagsOptions}
+            />
+          </Form.Item>
+          <Form.Item name="status" label="状态" rules={[{ required: true }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="plannedResolutionTime" label="计划解决时间" rules={[{ required: true }]}>
+            <DatePicker style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="criticalType" label="关键问题标记">
+            <Select
+              options={[
+                { value: 'PERFORMANCE_POWER', label: '性能功耗专项' },
+                { value: 'TWO_D', label: '2D专项' },
+                { value: 'STABILITY', label: '稳定性专项' },
+              ]}
+              allowClear
+            />
+          </Form.Item>
+          <Form.Item name="impactScope" label="自提单影响和原因">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+          <Form.Item name="rootCause" label="根本原因">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+          <Form.Item name="progress" label="问题进展">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 };
