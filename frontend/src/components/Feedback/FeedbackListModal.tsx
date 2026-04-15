@@ -52,7 +52,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
       fetchFeedbacks();
       fetchModuleConfigs();
     }
-  }, [visible, pagination.current, pagination.pageSize, activeTab]);
+  }, [visible, pagination.current, pagination.pageSize, activeTab, filters]);
 
   const fetchModuleConfigs = async () => {
     try {
@@ -421,7 +421,9 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <Button
               onClick={() => {
-                setFilters((prev: any) => ({ ...prev, module: undefined }));
+                const newFilters = { ...filtersRef.current, module: undefined };
+                setFilters(newFilters);
+                fetchFeedbacks(newFilters);
                 clearFilters();
                 confirm();
               }}
@@ -433,6 +435,9 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
             <Button
               type="primary"
               onClick={() => {
+                const newFilters = { ...filtersRef.current, module: selectedKeys };
+                setFilters(newFilters);
+                fetchFeedbacks(newFilters);
                 confirm();
               }}
               size="small"
@@ -472,7 +477,9 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <Button
               onClick={() => {
-                setFilters((prev: any) => ({ ...prev, priority: undefined }));
+                const newFilters = { ...filtersRef.current, priority: undefined };
+                setFilters(newFilters);
+                fetchFeedbacks(newFilters);
                 clearFilters();
                 confirm();
               }}
@@ -484,6 +491,9 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
             <Button
               type="primary"
               onClick={() => {
+                const newFilters = { ...filtersRef.current, priority: selectedKeys };
+                setFilters(newFilters);
+                fetchFeedbacks(newFilters);
                 confirm();
               }}
               size="small"
@@ -526,7 +536,9 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <Button
               onClick={() => {
-                setFilters((prev: any) => ({ ...prev, status: undefined }));
+                const newFilters = { ...filtersRef.current, status: undefined };
+                setFilters(newFilters);
+                fetchFeedbacks(newFilters);
                 clearFilters();
                 confirm();
               }}
@@ -538,6 +550,9 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
             <Button
               type="primary"
               onClick={() => {
+                const newFilters = { ...filtersRef.current, status: selectedKeys };
+                setFilters(newFilters);
+                fetchFeedbacks(newFilters);
                 confirm();
               }}
               size="small"
@@ -558,7 +573,7 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
     {
       title: '创建人',
       dataIndex: 'User',
-      key: 'User',
+      key: 'createdBy',
       width: '10%',
       filteredValue: filters.createdBy || null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => {
@@ -588,7 +603,9 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <Button
                 onClick={() => {
-                  setFilters((prev: any) => ({ ...prev, createdBy: undefined }));
+                  const newFilters = { ...filtersRef.current, createdBy: undefined };
+                  setFilters(newFilters);
+                  fetchFeedbacks(newFilters);
                   clearFilters();
                   confirm();
                 }}
@@ -600,6 +617,9 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
               <Button
                 type="primary"
                 onClick={() => {
+                  const newFilters = { ...filtersRef.current, createdBy: selectedKeys };
+                  setFilters(newFilters);
+                  fetchFeedbacks(newFilters);
                   confirm();
                 }}
                 size="small"
@@ -647,7 +667,9 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <Button
                 onClick={() => {
-                  setFilters((prev: any) => ({ ...prev, primaryOwner: undefined }));
+                  const newFilters = { ...filtersRef.current, primaryOwner: undefined };
+                  setFilters(newFilters);
+                  fetchFeedbacks(newFilters);
                   clearFilters();
                   confirm();
                 }}
@@ -659,6 +681,9 @@ export const FeedbackListModal: React.FC<FeedbackListModalProps> = ({
               <Button
                 type="primary"
                 onClick={() => {
+                  const newFilters = { ...filtersRef.current, primaryOwner: selectedKeys };
+                  setFilters(newFilters);
+                  fetchFeedbacks(newFilters);
                   confirm();
                 }}
                 size="small"

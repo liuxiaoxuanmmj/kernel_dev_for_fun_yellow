@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Table, Button, Space, Modal, Form, Input, Switch, message, Popconfirm, Badge, Tabs, Spin, Select, Tag } from 'antd';
+import { Card, Table, Button, Space, Modal, Form, Input, Switch, App, Popconfirm, Badge, Tabs, Spin, Select, Tag } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, TeamOutlined, BarChartOutlined } from '@ant-design/icons';
 import { Column } from '@ant-design/plots';
 import { feedbackService } from '../../services/feedback.service';
@@ -27,6 +27,7 @@ interface ModuleConfig {
 }
 
 const FeedbackModuleConfigPage: React.FC = () => {
+  const { message } = App.useApp();
   const [configs, setConfigs] = useState<ModuleConfig[]>([]);
   const [loading, setLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
