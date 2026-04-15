@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio, DatePicker, type TableColumnsType } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
-import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined } from '@ant-design/icons'
+import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined, DownloadOutlined } from '@ant-design/icons'
+import * as XLSX from 'xlsx'
 import dayjs from 'dayjs'
 import { reviewsService } from '../services/reviews.service'
 // [2026-04-08] 移除项目筛选功能，不再需要导入 projectsService
@@ -103,6 +104,8 @@ function MainBranchReviewsPage() {
   const [tableKey, setTableKey] = useState(0)
   // 表格内部纵向滚动高度，根据容器剩余空间动态计算，避免页面整体出现滚动条
   const [scrollY, setScrollY] = useState<number | string>('calc(100vh - 380px)')
+  // Excel 导出按钮的 loading 状态
+  const [exporting, setExporting] = useState(false)
 
   /**
    * 根据表格包装器的实际高度动态计算 Table 的 scroll.y。
@@ -349,6 +352,77 @@ function MainBranchReviewsPage() {
     setReviewModalVisible(false)
     setReviewingRecord(null)
     form.resetFields()
+  }
+
+  /**
+   * 导出主干评审列表为 Excel
+   * 携带当前页面所有表头过滤条件，后端不分页返回完整数据，前端用 xlsx 组装并触发下载
+   *
+   * [2026-04-15] 新增导出功能
+   */
+  const handleExportExcel = async () => {
+    setExporting(true)
+    try {
+      // 调用导出接口，携带与列表查询完全一致的过滤条件
+      const data = await reviewsService.exportMainBranchReviews({
+        mrRecordIds: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : undefined,
+        mrTypes: filters.mrTypes.length > 0 ? filters.mrTypes : undefined,
+        reviewStatuses: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : undefined,
+        createdByIds: filters.createdByIds.length > 0 ? filters.createdByIds : undefined,
+        startDate: filters.plannedMainReviewDateRange?.[0]?.toISOString(),
+        endDate: filters.plannedMainReviewDateRange?.[1]?.toISOString(),
+        branchIds: filters.branchIds.length > 0 ? filters.branchIds : undefined,
+        status: filters.reviewStatuses2.length > 0 ? filters.reviewStatuses2.join(',') : undefined,
+        reviewerIds: filters.reviewerIds.length > 0 ? filters.reviewerIds : undefined,
+        reviewTimeStart: filters.reviewTimeRange?.[0] ? formatDateToString(filters.reviewTimeRange[0]) : undefined,
+        reviewTimeEnd: filters.reviewTimeRange?.[1] ? formatDateToString(filters.reviewTimeRange[1]) : undefined,
+        sortField: sortField || undefined,
+        sortOrder: sortOrder ? (sortOrder === 'ascend' ? 'asc' : 'desc') : undefined,
+      })
+
+      if (!data || data.length === 0) {
+        message.warning('暂无数据可导出')
+        return
+      }
+
+      // 组装 Excel 数据（AOA 格式：Array of Arrays）
+      const headers = ['IDx', '问题单', '修改描述', 'MR链接', '责任人', '模块', '评审记录']
+      const rows = data.map((item, index) => {
+        const mr = item.MRRecord
+        // 问题单：多个用 \n 换行；没有则显示“待提”
+        const problemNumbers = mr?.arOrDtsNumbers?.length
+          ? mr.arOrDtsNumbers.join('\n')
+          : '待提'
+        // 责任人：优先 User.username + 空格 + id，否则回退 createdBy
+        const responsiblePerson = mr?.User
+          ? `${mr.User.username} ${mr.User.id}`
+          : (mr?.createdBy || '')
+        // 评审记录：reviewTime 格式化为 YYYYMMDD + 中文冒号 + content
+        const reviewRecordText = item.reviewTime
+          ? `${dayjs(item.reviewTime).format('YYYYMMDD')}：${item.content || ''}`
+          : ''
+        return [
+          index + 1,
+          problemNumbers,
+          mr?.description || '',
+          mr?.mrUrl || '',
+          responsiblePerson,
+          '', // 模块：先空着
+          reviewRecordText,
+        ]
+      })
+
+      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows])
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, '主干评审')
+      const fileName = `主干评审_${dayjs().format('YYYYMMDD')}.xlsx`
+      XLSX.writeFile(workbook, fileName)
+      message.success('导出成功')
+    } catch (error) {
+      message.error('导出失败')
+    } finally {
+      setExporting(false)
+    }
   }
 
   /**
@@ -1019,6 +1093,16 @@ function MainBranchReviewsPage() {
             <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
           </svg>
           <h1 className="reviews-title">主干评审</h1>
+        </div>
+        <div className="reviews-header-actions">
+          <Button
+            type="primary"
+            icon={<DownloadOutlined />}
+            loading={exporting}
+            onClick={handleExportExcel}
+          >
+            导出 Excel
+          </Button>
         </div>
       </div>
 

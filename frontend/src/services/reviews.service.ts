@@ -123,6 +123,57 @@ export const reviewsService = {
   },
 
   /**
+   * 导出主干评审列表（mainbranch-reviews 页面专用）
+   * 按 MR 维度聚合，返回每个 MR 在 HIONE_MAIN 分支下最新的评审记录
+   * 携带当前页面所有过滤条件，后端不分页返回完整数组
+   *
+   * [2026-04-15] 新增导出接口
+   */
+  async exportMainBranchReviews(filters?: {
+    mrRecordId?: string
+    mrRecordIds?: string[]
+    status?: string
+    mrType?: string
+    impactFactor?: string
+    startDate?: string
+    endDate?: string
+    mrTypes?: string[]
+    reviewStatuses?: string[]
+    createdByIds?: string[]
+    branchIds?: string[]
+    reviewerIds?: string[]
+    reviewTimeStart?: string
+    reviewTimeEnd?: string
+    sortField?: string
+    sortOrder?: string
+  }) {
+    const params: Record<string, any> = { ...filters }
+    if (params.mrRecordIds && Array.isArray(params.mrRecordIds)) {
+      params.mrRecordIds = params.mrRecordIds.join(',')
+    }
+    if (params.mrTypes && Array.isArray(params.mrTypes)) {
+      params.mrTypes = params.mrTypes.join(',')
+    }
+    if (params.reviewStatuses && Array.isArray(params.reviewStatuses)) {
+      params.reviewStatuses = params.reviewStatuses.join(',')
+    }
+    if (params.createdByIds && Array.isArray(params.createdByIds)) {
+      params.createdByIds = params.createdByIds.join(',')
+    }
+    if (params.branchIds && Array.isArray(params.branchIds)) {
+      params.branchIds = params.branchIds.join(',')
+    }
+    if (params.reviewerIds && Array.isArray(params.reviewerIds)) {
+      params.reviewerIds = params.reviewerIds.join(',')
+    }
+    const response = await api.get<(Review & { historyCount?: number })[]>(
+      '/reviews/main-branch/export',
+      { params },
+    )
+    return response.data
+  },
+
+  /**
    * 获取指定 MR 在 HIONE_MAIN 分支下的历史评审记录
    */
   async getMainBranchReviewHistory(mrRecordId: string) {

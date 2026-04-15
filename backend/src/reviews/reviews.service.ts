@@ -1022,6 +1022,40 @@ export class ReviewsService {
   }
 
   /**
+   * 导出主干评审列表（mainbranch-reviews 页面专用）
+   * 复用 findMainBranchReviews 的查询逻辑，但去掉分页限制，返回全部过滤后的数据
+   * 后端只返回 JSON 数组，不生成文件，避免阻塞 Node.js 事件循环
+   *
+   * [2026-04-15] 新增导出方法
+   */
+  async exportMainBranchReviews(filters?: {
+    mrRecordId?: bigint;
+    mrRecordIds?: bigint[];
+    status?: string[];
+    mrType?: string;
+    impactFactor?: string;
+    startDate?: Date;
+    endDate?: Date;
+    mrTypes?: string[];
+    reviewStatuses?: string[];
+    createdByIds?: string[];
+    branchIds?: number[];
+    reviewerIds?: string[];
+    reviewTimeStart?: Date;
+    reviewTimeEnd?: Date;
+    sortField?: string;
+    sortOrder?: string;
+  }) {
+    // 通过设置超大 pageSize 来取消分页，直接获取全部数据
+    const result = await this.findMainBranchReviews({
+      ...filters,
+      page: 1,
+      pageSize: 100000,
+    });
+    return result.data;
+  }
+
+  /**
    * 查询指定 MR 在 HIONE_MAIN 分支下的历史评审记录
    * 返回除最新记录外的所有历史记录，按创建时间倒序排列
    */
