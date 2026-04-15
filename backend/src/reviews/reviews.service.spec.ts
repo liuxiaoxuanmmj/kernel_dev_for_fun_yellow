@@ -1334,4 +1334,81 @@ describe('ReviewsService', () => {
       );
     });
   });
+
+  // ============================================================
+  // 主干评审导出测试（exportMainBranchReviews）
+  // 对应Commit: 436b0c32 - 增加主干评审导出功能
+  // ============================================================
+  describe('exportMainBranchReviews', () => {
+    beforeEach(() => {
+      jest.spyOn(service, 'findMainBranchReviews').mockResolvedValue({
+        data: [],
+        total: 0,
+        page: 1,
+        pageSize: 100000,
+      });
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('应返回纯数组而不是分页对象', async () => {
+      const mockData = [
+        { id: BigInt(1), mrRecordId: BigInt(1), content: 'test' },
+      ] as any;
+      (service.findMainBranchReviews as jest.Mock).mockResolvedValue({
+        data: mockData,
+        total: 1,
+        page: 1,
+        pageSize: 100000,
+      });
+
+      const result = await service.exportMainBranchReviews();
+
+      expect(Array.isArray(result)).toBe(true);
+      expect(result).toEqual(mockData);
+      expect((result as any).total).toBeUndefined();
+    });
+
+    it('应使用 page=1, pageSize=100000 取消分页', async () => {
+      await service.exportMainBranchReviews();
+
+      expect(service.findMainBranchReviews).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, pageSize: 100000 }),
+      );
+    });
+
+    it('应将过滤条件透传给 findMainBranchReviews', async () => {
+      const filters = {
+        mrRecordIds: [BigInt(1), BigInt(2)],
+        status: ['PENDING', 'APPROVED'],
+        sortField: 'reviewTime',
+        sortOrder: 'desc',
+      };
+
+      await service.exportMainBranchReviews(filters);
+
+      expect(service.findMainBranchReviews).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ...filters,
+          page: 1,
+          pageSize: 100000,
+        }),
+      );
+    });
+
+    it('无数据时应返回空数组', async () => {
+      (service.findMainBranchReviews as jest.Mock).mockResolvedValue({
+        data: [],
+        total: 0,
+        page: 1,
+        pageSize: 100000,
+      });
+
+      const result = await service.exportMainBranchReviews();
+
+      expect(result).toEqual([]);
+    });
+  });
 });

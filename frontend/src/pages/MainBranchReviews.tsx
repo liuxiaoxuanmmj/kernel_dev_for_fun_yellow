@@ -16,6 +16,7 @@ import { REVIEW_STATUS_OPTIONS, MR_TYPE_OPTIONS } from '../utils/constants'
 import { formatDate, getStatusColor, formatReviewStatus, formatMRTypes, formatDateOnly } from '../utils/formatters'
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
 import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdown'
+import { buildMainBranchReviewExportRows } from './mainBranchReviews.utils'
 
 /**
  * 将 dayjs 日期对象格式化为 YYYY-MM-DD 字符串
@@ -385,34 +386,8 @@ function MainBranchReviewsPage() {
         return
       }
 
-      // 组装 Excel 数据（AOA 格式：Array of Arrays）
-      const headers = ['IDx', '问题单', '修改描述', 'MR链接', '责任人', '模块', '评审记录']
-      const rows = data.map((item, index) => {
-        const mr = item.MRRecord
-        // 问题单：多个用 \n 换行；没有则显示“待提”
-        const problemNumbers = mr?.arOrDtsNumbers?.length
-          ? mr.arOrDtsNumbers.join('\n')
-          : '待提'
-        // 责任人：优先 User.username + 空格 + id，否则回退 createdBy
-        const responsiblePerson = mr?.User
-          ? `${mr.User.username} ${mr.User.id}`
-          : (mr?.createdBy || '')
-        // 评审记录：reviewTime 格式化为 YYYYMMDD + 中文冒号 + content
-        const reviewRecordText = item.reviewTime
-          ? `${dayjs(item.reviewTime).format('YYYYMMDD')}：${item.content || ''}`
-          : ''
-        return [
-          index + 1,
-          problemNumbers,
-          mr?.description || '',
-          mr?.mrUrl || '',
-          responsiblePerson,
-          '', // 模块：先空着
-          reviewRecordText,
-        ]
-      })
-
-      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows])
+      const aoa = buildMainBranchReviewExportRows(data)
+      const worksheet = XLSX.utils.aoa_to_sheet(aoa)
       const workbook = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(workbook, worksheet, '主干评审')
       const fileName = `主干评审_${dayjs().format('YYYYMMDD')}.xlsx`
