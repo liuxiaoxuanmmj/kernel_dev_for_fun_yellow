@@ -33,9 +33,23 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({ value = '', onCh
       // 判断是否为图片
       const isImage = uploadService.isImageByMimetype(result.mimetype);
       
-      // 构建完整的文件 URL（使用后端地址）
-      const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
-      const fullUrl = result.url.startsWith('http') ? result.url : `${baseUrl}${result.url}`;
+      // 构建完整的文件 URL
+      // 开发环境使用完整 URL，生产环境使用相对路径
+      let fullUrl: string;
+      if (result.url.startsWith('http')) {
+        // 如果后端已经返回完整 URL，直接使用
+        fullUrl = result.url;
+      } else if (import.meta.env.DEV) {
+        // 开发环境：根据当前访问地址动态确定后端地址
+        const currentHost = window.location.hostname;
+        const host = (currentHost === 'localhost' || currentHost === '127.0.0.1') 
+          ? 'localhost' 
+          : currentHost;
+        fullUrl = `http://${host}:3000${result.url}`;
+      } else {
+        // 生产环境：使用相对路径（前后端部署在同一服务器）
+        fullUrl = result.url;
+      }
       
       // 对文件名进行转义，避免破坏 Markdown 语法
       const escapeMarkdown = (text: string): string => {
