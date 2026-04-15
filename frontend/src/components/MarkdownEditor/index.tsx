@@ -247,8 +247,8 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ source = '' })
   const urlTransform = (url: string, key: string, node: any): string => {
     if (!url) return url;
     
-    // 只处理图片 src
-    if (key !== 'src') return url;
+    // 处理图片 src 和链接 href
+    if (key !== 'src' && key !== 'href') return url;
     
     // 如果已经是完整 URL，直接返回
     if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
