@@ -1,7 +1,7 @@
 import api from './api';
 
 export interface Issue {
-  id: number;
+  id: string; // BigInt序列化为字符串
   issueNumber: string;
   description: string;
   domain: string;
@@ -59,6 +59,18 @@ export interface IssueQueryResult {
   pageSize: number;
 }
 
+export interface IssueProgress {
+  id: number;
+  issueId: number;
+  content: string;
+  updatedBy: {
+    email: string;
+    username: string;
+    displayName?: string;
+  };
+  createdAt: string;
+}
+
 class IssueService {
   async queryIssues(params: IssueQueryParams): Promise<IssueQueryResult> {
     const response = await api.get<IssueQueryResult>('/issues', {
@@ -92,6 +104,40 @@ class IssueService {
 
   async updateIssue(id: number, data: any): Promise<Issue> {
     const response = await api.put<Issue>(`/issues/${id}`, data);
+    return response.data;
+  }
+
+  async createProgress(issueId: number, content: string): Promise<IssueProgress> {
+    const response = await api.post<IssueProgress>(`/issues/${issueId}/progress`, {
+      content,
+    });
+    return response.data;
+  }
+
+  async getProgress(issueId: number): Promise<IssueProgress[]> {
+    const response = await api.get<IssueProgress[]>(`/issues/${issueId}/progress`);
+    return response.data;
+  }
+
+  async deleteIssue(id: number): Promise<{ success: boolean; message: string }> {
+    const response = await api.delete<{ success: boolean; message: string }>(`/issues/${id}`);
+    return response.data;
+  }
+
+  async getLastSyncTime(): Promise<{ syncTime: string; message: string } | null> {
+    const response = await api.get<{ syncTime: string; message: string } | null>('/issues/sync-time');
+    return response.data;
+  }
+
+  async createIssue(data: {
+    issueNumber: string;
+    description: string;
+    domain: string;
+    version: string;
+    assigneeId: string;
+    plannedResolutionTime: string;
+  }): Promise<Issue> {
+    const response = await api.post<Issue>('/issues', data);
     return response.data;
   }
 }

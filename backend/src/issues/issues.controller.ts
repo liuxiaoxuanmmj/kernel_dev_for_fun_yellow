@@ -1,8 +1,12 @@
-import { Controller, Get, Query, Param, UseGuards, Put, Body } from '@nestjs/common';
+import { Controller, Get, Query, Param, UseGuards, Put, Body, Post, ParseIntPipe, Req, Delete } from '@nestjs/common';
 import { IssuesService } from './issues.service.js';
 import { QueryIssuesDto } from './dto/query-issues.dto';
 import { UpdateIssueDto } from './dto/update-issue.dto';
+import { CreateProgressDto } from './dto/create-progress.dto';
+import { CreateIssueDto } from './dto/create-issue.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { IssuePermissionGuard } from './guards/issue-permission.guard.js';
+import type { Request } from 'express';
 
 @Controller('issues')
 @UseGuards(JwtAuthGuard)
@@ -47,6 +51,56 @@ export class IssuesController {
   }
 
   /**
+   * 获取最新数据同步时间
+   * @returns 同步时间信息
+   */
+  @Get('sync-time')
+  async getLastSyncTime() {
+    return await this.issuesService.getLastSyncTime();
+  }
+
+  /**
+   * 新增问题单
+   * @param createIssueDto 新增数据
+   * @returns 创建的问题单
+   */
+  @Post()
+  async createIssue(@Body() createIssueDto: CreateIssueDto) {
+    return await this.issuesService.createIssue(createIssueDto);
+  }
+
+  /**
+   * 创建问题进展记录
+   * @param id 问题单ID
+   * @param createProgressDto 进展内容
+   * @param req 请求对象
+   * @returns 创建的进展记录
+   */
+  @Post(':id/progress')
+  async createProgress(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() createProgressDto: CreateProgressDto,
+    @Req() req: Request,
+  ) {
+    const userEmail = (req as any).user?.email; // 从JWT获取用户邮箱
+    return await this.issuesService.createProgress(
+      id,
+      createProgressDto.content,
+      userEmail,
+    );
+  }
+
+  /**
+   * 获取问题单的进展记录列表
+   * @param id 问题单ID
+   * @returns 进展记录列表
+   */
+  @Get(':id/progress')
+  async getProgress(@Param('id', ParseIntPipe) id: number) {
+    return await this.issuesService.getProgressByIssueId(id);
+  }
+
+  /**
    * 根据ID获取问题单详情
    * @param id 问题单ID
    * @returns 问题单详情
@@ -65,5 +119,16 @@ export class IssuesController {
   @Put(':id')
   async updateIssue(@Param('id') id: string, @Body() updateIssueDto: UpdateIssueDto) {
     return await this.issuesService.updateIssue(Number(id), updateIssueDto);
+  }
+
+  /**
+   * 删除问题单
+   * @param id 问题单ID
+   * @returns 删除结果
+   */
+  @Delete(':id')
+  @UseGuards(IssuePermissionGuard)
+  async deleteIssue(@Param('id') id: string) {
+    return await this.issuesService.deleteIssue(Number(id));
   }
 }

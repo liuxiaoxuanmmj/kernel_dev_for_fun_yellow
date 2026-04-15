@@ -398,6 +398,7 @@ model User {
   assignedIssues    Issue[] @relation("IssueAssignee") // 作为责任人的问题单列表
   plIssues          Issue[] @relation("IssuePL") // 作为PL的问题单列表
   xmIssues          Issue[] @relation("IssueXM") // 作为XM的问题单列表
+  issueProgressRecords IssueProgress[] // 关联的问题进展记录列表
   ClaimedFeedbacks  Feedback[] @relation("FeedbackClaimer") // 认领的意见反馈列表
   FeedbackModuleOwners FeedbackModuleOwner[] // 关联的模块责任人列表
   FeedbackOperationLogs FeedbackOperationLog[] // 关联的操作日志列表
@@ -1241,6 +1242,7 @@ model Issue {
   pl                      User               @relation("IssuePL", fields: [plId], references: [email], onDelete: Cascade)
   xm                      User               @relation("IssueXM", fields: [xmId], references: [email], onDelete: Cascade)
   problemTags             ProblemTag[]       @relation("IssueProblemTags")
+  progressRecords         IssueProgress[]    // 关联的问题进展记录列表
 
   @@index([issueNumber])
   @@index([domain])
@@ -1253,4 +1255,38 @@ model Issue {
   @@index([version, plannedResolutionTime])
   @@index([criticalType])
   @@map("issues")
+}
+
+// 问题进展表 - 记录问题单的进展历史
+model IssueProgress {
+  id        BigInt   @id @default(autoincrement()) // 进展记录ID，自增主键
+  issueId   BigInt   @map("issue_id")              // 关联的问题单ID
+  content   String   @db.Text                      // 进展内容
+  updatedBy String   @map("updated_by")            // 更新人邮箱
+  createdAt DateTime @default(now()) @map("created_at") // 更新时间
+
+  // 关联关系
+  issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade) // 关联问题单
+  user      User     @relation(fields: [updatedBy], references: [email], onDelete: Cascade) // 关联更新人
+
+  // 索引定义
+  @@index([issueId])    // 按问题单ID索引，用于快速查询特定问题的进展记录
+  @@index([createdAt])  // 按创建时间索引，用于按时间排序查询
+  @@index([updatedBy])  // 按更新人索引，用于快速查询特定用户的更新记录
+  @@map("issue_progress")
+}
+
+// 问题单数据同步日志表 - 记录DTS数据同步历史
+model IssueSyncLog {
+  id         BigInt   @id @default(autoincrement()) // 同步记录ID，自增主键
+  syncTime   DateTime @default(now()) @map("sync_time") // 同步时间
+  totalCount Int      @map("total_count") // 同步的问题单总数
+  status     String                        // 同步状态: SUCCESS/FAILED
+  errorMsg   String?  @map("error_msg") @db.Text // 错误信息(失败时记录)
+  createdAt  DateTime @default(now()) @map("created_at") // 记录创建时间
+
+  // 索引定义
+  @@index([syncTime]) // 按同步时间索引，用于查询最新同步记录
+  @@index([status])   // 按状态索引，用于筛选成功/失败的记录
+  @@map("issue_sync_log")
 }
