@@ -98,6 +98,52 @@ export class ReviewsController {
   }
 
   /**
+   * 导出主干评审列表（mainbranch-reviews 页面专用）
+   * 按 MR 维度聚合，返回每个 MR 在 HIONE_MAIN 分支下最新的评审记录
+   * 后端只负责查询并返回完整 JSON 数组，由前端组装 Excel，避免阻塞服务
+   *
+   * [2026-04-15] 新增导出接口
+   */
+  @Get('main-branch/export')
+  exportMainBranchReviews(
+    @Query('mrRecordId') mrRecordId?: string,
+    @Query('mrRecordIds') mrRecordIds?: string,
+    @Query('status') status?: string,
+    @Query('mrType') mrType?: string,
+    @Query('impactFactor') impactFactor?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('mrTypes') mrTypes?: string,
+    @Query('reviewStatuses') reviewStatuses?: string,
+    @Query('createdByIds') createdByIds?: string,
+    @Query('branchIds') branchIds?: string,
+    @Query('reviewerIds') reviewerIds?: string,
+    @Query('reviewTimeStart') reviewTimeStart?: string,
+    @Query('reviewTimeEnd') reviewTimeEnd?: string,
+    @Query('sortField') sortField?: string,
+    @Query('sortOrder') sortOrder?: string,
+  ) {
+    return this.reviewsService.exportMainBranchReviews({
+      mrRecordId: mrRecordId ? BigInt(mrRecordId) : undefined,
+      mrRecordIds: mrRecordIds ? mrRecordIds.split(',').map((id) => BigInt(id.trim())) : undefined,
+      status: status ? status.split(',') : undefined,
+      mrType,
+      impactFactor,
+      startDate: startDate ? new Date(startDate) : undefined,
+      endDate: endDate ? new Date(endDate) : undefined,
+      mrTypes: mrTypes ? mrTypes.split(',') : undefined,
+      reviewStatuses: reviewStatuses ? reviewStatuses.split(',') : undefined,
+      createdByIds: createdByIds ? createdByIds.split(',') : undefined,
+      branchIds: branchIds ? branchIds.split(',').map((id) => Number(id.trim())) : undefined,
+      reviewerIds: reviewerIds ? reviewerIds.split(',') : undefined,
+      reviewTimeStart: reviewTimeStart ? new Date(reviewTimeStart) : undefined,
+      reviewTimeEnd: reviewTimeEnd ? new Date(reviewTimeEnd) : undefined,
+      sortField,
+      sortOrder,
+    });
+  }
+
+  /**
    * 获取指定 MR 在 HIONE_MAIN 分支下的历史评审记录
    * 返回除最新记录外的所有历史记录
    */

@@ -1,0 +1,116 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ReviewsController } from './reviews.controller.js';
+import { ReviewsService } from './reviews.service.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+
+describe('ReviewsController', () => {
+  let controller: ReviewsController;
+  let reviewsService: jest.Mocked<ReviewsService>;
+
+  const mockReviewsService = {
+    exportMainBranchReviews: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [ReviewsController],
+      providers: [
+        {
+          provide: ReviewsService,
+          useValue: mockReviewsService,
+        },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    controller = module.get<ReviewsController>(ReviewsController);
+    reviewsService = module.get(ReviewsService);
+
+    jest.clearAllMocks();
+  });
+
+  describe('exportMainBranchReviews', () => {
+    it('GET /reviews/main-branch/export 应正确解析参数并返回数组', async () => {
+      const mockData = [{ id: BigInt(1), content: 'test' }] as any;
+      mockReviewsService.exportMainBranchReviews.mockResolvedValue(mockData);
+
+      const result = await controller.exportMainBranchReviews(
+        '1',
+        '1,2',
+        'PENDING,APPROVED',
+        'BUGFIX',
+        'HIGH',
+        '2024-01-01',
+        '2024-12-31',
+        'BUGFIX,FEATURE',
+        'PENDING',
+        'user1@example.com,user2@example.com',
+        '1,2',
+        'user1@example.com',
+        '2024-06-01',
+        '2024-06-30',
+        'reviewTime',
+        'desc',
+      );
+
+      expect(result).toEqual(mockData);
+      expect(mockReviewsService.exportMainBranchReviews).toHaveBeenCalledWith({
+        mrRecordId: BigInt(1),
+        mrRecordIds: [BigInt(1), BigInt(2)],
+        status: ['PENDING', 'APPROVED'],
+        mrType: 'BUGFIX',
+        impactFactor: 'HIGH',
+        startDate: new Date('2024-01-01'),
+        endDate: new Date('2024-12-31'),
+        mrTypes: ['BUGFIX', 'FEATURE'],
+        reviewStatuses: ['PENDING'],
+        createdByIds: ['user1@example.com', 'user2@example.com'],
+        branchIds: [1, 2],
+        reviewerIds: ['user1@example.com'],
+        reviewTimeStart: new Date('2024-06-01'),
+        reviewTimeEnd: new Date('2024-06-30'),
+        sortField: 'reviewTime',
+        sortOrder: 'desc',
+      });
+    });
+
+    it('无查询参数时应全部传 undefined', async () => {
+      mockReviewsService.exportMainBranchReviews.mockResolvedValue([]);
+
+      await controller.exportMainBranchReviews();
+
+      expect(mockReviewsService.exportMainBranchReviews).toHaveBeenCalledWith({
+        mrRecordId: undefined,
+        mrRecordIds: undefined,
+        status: undefined,
+        mrType: undefined,
+        impactFactor: undefined,
+        startDate: undefined,
+        endDate: undefined,
+        mrTypes: undefined,
+        reviewStatuses: undefined,
+        createdByIds: undefined,
+        branchIds: undefined,
+        reviewerIds: undefined,
+        reviewTimeStart: undefined,
+        reviewTimeEnd: undefined,
+        sortField: undefined,
+        sortOrder: undefined,
+      });
+    });
+
+    it('branchIds 应正确解析为 number 数组', async () => {
+      mockReviewsService.exportMainBranchReviews.mockResolvedValue([]);
+
+      await controller.exportMainBranchReviews(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, '10,20,30');
+
+      expect(mockReviewsService.exportMainBranchReviews).toHaveBeenCalledWith(
+        expect.objectContaining({
+          branchIds: [10, 20, 30],
+        }),
+      );
+    });
+  });
+});
