@@ -97,10 +97,21 @@ MR_STATUS=$(echo "$MR_DETAIL" | grep -o '"reviewStatus":"[^"]*"' | head -1 | cut
 
 print_info "当前MR状态: $MR_STATUS"
 
-# 获取该MR的所有商分评审状态
-ALL_REVIEWS=$(api_request "GET" "/reviews/commercial/mr/$TARGET_MR_ID" "$TOKEN")
-ALL_REVIEW_COUNT=$(echo "$ALL_REVIEWS" | grep -o '"status":"[^"]*"' | wc -l)
-REJECTED_COUNT=$(echo "$ALL_REVIEWS" | grep -o '"status":"COMMERCIAL_REVIEW_REJECTED"' | wc -l)
+# 【修复】使用步骤1中获取的评审ID数量作为总评审数，
+# 因为 /reviews/commercial/mr/:id 接口在MR状态非COMMERCIAL_PENDING时会返回空数组
+ALL_REVIEW_COUNT=$(echo "$TARGET_REVIEW_IDS" | wc -w)
+
+# 获取该MR的已拒绝评审数量（通过逐个查询评审详情）
+REJECTED_COUNT=0
+if [ "$ALL_REVIEW_COUNT" -gt 0 ]; then
+  for RID in $TARGET_REVIEW_IDS; do
+    REVIEW_DETAIL=$(api_request "GET" "/reviews/$RID" "$TOKEN")
+    CURRENT_STATUS=$(echo "$REVIEW_DETAIL" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)
+    if [ "$CURRENT_STATUS" = "COMMERCIAL_REVIEW_REJECTED" ]; then
+      ((REJECTED_COUNT++))
+    fi
+  done
+fi
 
 print_info "总评审数: $ALL_REVIEW_COUNT，已拒绝数: $REJECTED_COUNT"
 
@@ -133,9 +144,8 @@ fi
 if [ "$ALL_REVIEW_COUNT" -gt 1 ] && [ "$REJECTED_COUNT" -lt "$ALL_REVIEW_COUNT" ]; then
   print_step "4" "将剩余商业分支全部拒绝..."
   
-  REMAINING_IDS=$(echo "$ALL_REVIEWS" | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
-  
-  for REVIEW_ID in $REMAINING_IDS; do
+  # 【修复】使用步骤1获取的 TARGET_REVIEW_IDS，避免依赖会过滤的接口
+  for REVIEW_ID in $TARGET_REVIEW_IDS; do
     # 检查当前状态
     REVIEW_DETAIL=$(api_request "GET" "/reviews/$REVIEW_ID" "$TOKEN")
     CURRENT_STATUS=$(echo "$REVIEW_DETAIL" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)

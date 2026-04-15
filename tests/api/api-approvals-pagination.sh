@@ -90,17 +90,59 @@ print_success "步骤3通过: 默认分页查询成功！"
 echo ""
 
 # ============================================
-# 【修复】步骤4: 测试自定义分页 page=1, pageSize=5
+# 【新增】步骤4: 默认排序稳定性验证（id DESC）
+# 对应 Commit d0aae201 - approvals 默认排序修复
+# ============================================
+print_step 4 "测试默认排序（id DESC）..."
+
+SORT_DEFAULT_RESPONSE=$(api_request_with_status "GET" "/approvals?page=1&pageSize=10" "$TOKEN")
+SORT_DEFAULT_HTTP_CODE=$(extract_http_code "$SORT_DEFAULT_RESPONSE")
+SORT_DEFAULT_BODY=$(extract_response_body "$SORT_DEFAULT_RESPONSE")
+
+if [ "$SORT_DEFAULT_HTTP_CODE" = "200" ]; then
+  # 使用 Python 提取 list 中的 id 列表，验证是否为降序
+  if command -v python3 &> /dev/null; then
+    SORT_IDS=$(echo "$SORT_DEFAULT_BODY" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+ids = [str(r.get('id','')) for r in data.get('list', []) if r.get('id')]
+print(' '.join(ids))
+" 2>/dev/null)
+
+    ID_COUNT=$(echo "$SORT_IDS" | wc -w)
+    if [ "$ID_COUNT" -ge 2 ]; then
+      # 验证降序
+      FIRST_ID=$(echo "$SORT_IDS" | awk '{print $1}')
+      SECOND_ID=$(echo "$SORT_IDS" | awk '{print $2}')
+      if [ "$FIRST_ID" -ge "$SECOND_ID" ] 2>/dev/null; then
+        print_success "默认排序验证通过: 按 id 降序排列 ($FIRST_ID >= $SECOND_ID)"
+      else
+        print_failure "默认排序验证失败: 期望 id 降序，实际 $FIRST_ID < $SECOND_ID"
+      fi
+    else
+      print_success "记录数不足2条，跳过降序验证，但默认排序请求正常"
+    fi
+  else
+    print_success "默认排序请求成功（无Python，跳过顺序验证）"
+  fi
+else
+  print_failure "步骤4失败: 默认排序查询失败，HTTP=$SORT_DEFAULT_HTTP_CODE"
+fi
+
+echo ""
+
+# ============================================
+# 【修复】步骤5: 测试自定义分页 page=1, pageSize=5
 # 使用更精确的记录计数方式
 # ============================================
-print_step 4 "测试自定义分页 (page=1, pageSize=5)..."
+print_step 5 "测试自定义分页 (page=1, pageSize=5)..."
 
 PAGE1_RESPONSE=$(api_request_with_status "GET" "/approvals?page=1&pageSize=5" "$TOKEN")
 PAGE1_HTTP_CODE=$(extract_http_code "$PAGE1_RESPONSE")
 PAGE1_BODY=$(extract_response_body "$PAGE1_RESPONSE")
 
 if [ "$PAGE1_HTTP_CODE" != "200" ]; then
-  print_failure "步骤4失败: 分页查询失败！"
+  print_failure "步骤5失败: 分页查询失败！"
   print_test_failed "分页查询功能测试"
   exit 1
 fi
@@ -138,12 +180,12 @@ echo "  - pageSize: ${PAGE1_SIZE:-5}"
 
 # 验证pageSize限制
 if [ "$PAGE1_COUNT" -le 5 ] && [ "$PAGE1_COUNT" -gt 0 ]; then
-  print_success "步骤4通过: 分页限制正确（返回$PAGE1_COUNT条，不超过5条）！"
+  print_success "步骤5通过: 分页限制正确（返回$PAGE1_COUNT条，不超过5条）！"
 elif [ "$PAGE1_COUNT" -eq 0 ] && [ "$TOTAL_RECORDS" -gt 0 ]; then
-  print_failure "步骤4警告: 计数可能不准确，但分页API响应正常"
+  print_failure "步骤5警告: 计数可能不准确，但分页API响应正常"
   # 不退出，继续测试
 else
-  print_failure "步骤4警告: 分页计数异常（返回$PAGE1_COUNT条）"
+  print_failure "步骤5警告: 分页计数异常（返回$PAGE1_COUNT条）"
 fi
 
 echo ""
@@ -151,14 +193,14 @@ echo ""
 # ============================================
 # 【修复】步骤5: 测试第二页 page=2, pageSize=5
 # ============================================
-print_step 5 "测试第二页 (page=2, pageSize=5)..."
+print_step 6 "测试第二页 (page=2, pageSize=5)..."
 
 PAGE2_RESPONSE=$(api_request_with_status "GET" "/approvals?page=2&pageSize=5" "$TOKEN")
 PAGE2_HTTP_CODE=$(extract_http_code "$PAGE2_RESPONSE")
 PAGE2_BODY=$(extract_response_body "$PAGE2_RESPONSE")
 
 if [ "$PAGE2_HTTP_CODE" != "200" ]; then
-  print_failure "步骤5失败: 第二页查询失败！"
+  print_failure "步骤6失败: 第二页查询失败！"
   print_test_failed "分页查询功能测试"
   exit 1
 fi
@@ -188,12 +230,12 @@ if command -v python3 &> /dev/null; then
   # 检查是否有重复ID
   DUPLICATES=$(echo -e "$PAGE1_IDS\n$PAGE2_IDS" | sort | uniq -d | grep -v '^$')
   if [ -z "$DUPLICATES" ]; then
-    print_success "步骤5通过: 第二页查询成功，无重复数据！"
+    print_success "步骤6通过: 第二页查询成功，无重复数据！"
   else
-    print_failure "步骤5警告: 发现重复数据: $DUPLICATES"
+    print_failure "步骤6警告: 发现重复数据: $DUPLICATES"
   fi
 else
-  print_success "步骤5通过: 第二页查询成功（无Python，跳过重复检查）！"
+  print_success "步骤6通过: 第二页查询成功（无Python，跳过重复检查）！"
 fi
 
 echo ""
@@ -201,14 +243,14 @@ echo ""
 # ============================================
 # 步骤6: 测试大pageSize
 # ============================================
-print_step 6 "测试大pageSize (page=1, pageSize=50)..."
+print_step 7 "测试大pageSize (page=1, pageSize=50)..."
 
 LARGE_RESPONSE=$(api_request_with_status "GET" "/approvals?page=1&pageSize=50" "$TOKEN")
 LARGE_HTTP_CODE=$(extract_http_code "$LARGE_RESPONSE")
 LARGE_BODY=$(extract_response_body "$LARGE_RESPONSE")
 
 if [ "$LARGE_HTTP_CODE" != "200" ]; then
-  print_failure "步骤6失败: 大pageSize查询失败！"
+  print_failure "步骤7失败: 大pageSize查询失败！"
   print_test_failed "分页查询功能测试"
   exit 1
 fi
@@ -230,9 +272,9 @@ echo "  - 实际返回: $LARGE_COUNT"
 echo "  - 响应中的pageSize: ${LARGE_SIZE:-50}"
 
 if [ "$LARGE_COUNT" -le 50 ]; then
-  print_success "步骤6通过: 大pageSize查询成功！"
+  print_success "步骤7通过: 大pageSize查询成功！"
 else
-  print_failure "步骤6警告: 返回数据超过设置的pageSize"
+  print_failure "步骤7警告: 返回数据超过设置的pageSize"
 fi
 
 echo ""
@@ -240,7 +282,7 @@ echo ""
 # ============================================
 # 步骤7: 测试超大页码（空页情况）
 # ============================================
-print_step 7 "测试超大页码（空页）..."
+print_step 8 "测试超大页码（空页）..."
 
 # 计算一个不存在的超大页码
 HUGE_PAGE=9999
@@ -249,7 +291,7 @@ EMPTY_HTTP_CODE=$(extract_http_code "$EMPTY_RESPONSE")
 EMPTY_BODY=$(extract_response_body "$EMPTY_RESPONSE")
 
 if [ "$EMPTY_HTTP_CODE" != "200" ]; then
-  print_failure "步骤7失败: 超大页码查询失败！"
+  print_failure "步骤8失败: 超大页码查询失败！"
   print_test_failed "分页查询功能测试"
   exit 1
 fi
@@ -271,9 +313,9 @@ echo "  - list数组长度: $EMPTY_COUNT"
 echo "  - 空列表标识: ${EMPTY_LIST:-无}"
 
 if [ "$EMPTY_COUNT" -eq 0 ] || [ -n "$EMPTY_LIST" ]; then
-  print_success "步骤7通过: 超大页码返回空列表，符合预期！"
+  print_success "步骤8通过: 超大页码返回空列表，符合预期！"
 else
-  print_failure "步骤7警告: 超大页码仍有数据返回"
+  print_failure "步骤8警告: 超大页码仍有数据返回"
 fi
 
 echo ""
@@ -281,14 +323,14 @@ echo ""
 # ============================================
 # 步骤8: 测试pageSize=1边界情况
 # ============================================
-print_step 8 "测试最小pageSize (pageSize=1)..."
+print_step 9 "测试最小pageSize (pageSize=1)..."
 
 SINGLE_RESPONSE=$(api_request_with_status "GET" "/approvals?page=1&pageSize=1" "$TOKEN")
 SINGLE_HTTP_CODE=$(extract_http_code "$SINGLE_RESPONSE")
 SINGLE_BODY=$(extract_response_body "$SINGLE_RESPONSE")
 
 if [ "$SINGLE_HTTP_CODE" != "200" ]; then
-  print_failure "步骤8失败: pageSize=1查询失败！"
+  print_failure "步骤9失败: pageSize=1查询失败！"
   print_test_failed "分页查询功能测试"
   exit 1
 fi
@@ -310,9 +352,9 @@ echo "  - 实际返回记录数: $SINGLE_COUNT"
 echo "  - 响应中的pageSize: ${SINGLE_SIZE:-1}"
 
 if [ "$SINGLE_COUNT" -eq 1 ]; then
-  print_success "步骤8通过: pageSize=1只返回1条数据！"
+  print_success "步骤9通过: pageSize=1只返回1条数据！"
 else
-  print_failure "步骤8警告: pageSize=1返回数据数量不符"
+  print_failure "步骤9警告: pageSize=1返回数据数量不符"
 fi
 
 echo ""
@@ -320,7 +362,7 @@ echo ""
 # ============================================
 # 步骤9: 验证total一致性
 # ============================================
-print_step 9 "验证各分页请求的total一致性..."
+print_step 10 "验证各分页请求的total一致性..."
 
 # 比较不同分页请求返回的total值
 TOTAL_FROM_ALL=${TOTAL_RECORDS}
@@ -333,9 +375,9 @@ echo "  - 第一页请求: ${TOTAL_FROM_PAGE1:-0}"
 echo "  - 大pageSize请求: ${TOTAL_FROM_LARGE:-0}"
 
 if [ "$TOTAL_FROM_ALL" = "$TOTAL_FROM_PAGE1" ] && [ "$TOTAL_FROM_PAGE1" = "$TOTAL_FROM_LARGE" ]; then
-  print_success "步骤9通过: total值一致！"
+  print_success "步骤10通过: total值一致！"
 else
-  print_failure "步骤9警告: total值不一致"
+  print_failure "步骤10警告: total值不一致"
 fi
 
 echo ""

@@ -155,6 +155,42 @@ else
   print_failure "步骤6失败: /reviews/main-branch 接口响应异常，HTTP=${MAIN_HTTP_CODE}"
 fi
 
+echo ""
+print_step 7 "验证默认排序（id DESC）..."
+# 对应 Commit d0aae201 - reviews 默认排序修复
+DEFAULT_SORT_RESPONSE=$(api_request_with_status "GET" "/reviews/main-branch?pageSize=5" "$TOKEN")
+DEFAULT_SORT_HTTP_CODE=$(extract_http_code "$DEFAULT_SORT_RESPONSE")
+DEFAULT_SORT_BODY=$(extract_response_body "$DEFAULT_SORT_RESPONSE")
+
+if [ "$DEFAULT_SORT_HTTP_CODE" = "200" ]; then
+  # 使用 Python 提取 data 中的 id 列表，验证是否为降序
+  if command -v python3 &> /dev/null; then
+    SORT_IDS=$(echo "$DEFAULT_SORT_BODY" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+ids = [str(r.get('id','')) for r in data.get('data', []) if r.get('id')]
+print(' '.join(ids))
+" 2>/dev/null)
+
+    ID_COUNT=$(echo "$SORT_IDS" | wc -w)
+    if [ "$ID_COUNT" -ge 2 ]; then
+      FIRST_ID=$(echo "$SORT_IDS" | awk '{print $1}')
+      SECOND_ID=$(echo "$SORT_IDS" | awk '{print $2}')
+      if [ "$FIRST_ID" -ge "$SECOND_ID" ] 2>/dev/null; then
+        print_success "步骤7通过: 默认排序为 id 降序 ($FIRST_ID >= $SECOND_ID)"
+      else
+        print_failure "步骤7失败: 期望 id 降序，实际 $FIRST_ID < $SECOND_ID"
+      fi
+    else
+      print_success "步骤7通过: 记录数不足2条，但默认排序请求正常"
+    fi
+  else
+    print_success "步骤7通过: 默认排序请求成功（无Python，跳过顺序验证）"
+  fi
+else
+  print_failure "步骤7失败: 默认排序查询失败，HTTP=${DEFAULT_SORT_HTTP_CODE}"
+fi
+
 print_test_passed "评审管理页面数据验证"
 echo ""
 echo "测试总结："

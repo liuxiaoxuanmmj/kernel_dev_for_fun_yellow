@@ -366,22 +366,22 @@ describe('ReviewsService', () => {
         ] as { id: bigint }[])
         .mockResolvedValueOnce([
           { mrRecordId: BigInt(3), historyCount: BigInt(0) },
-          { mrRecordId: BigInt(4), historyCount: BigInt(0) },
+          { mrRecordId: BigInt(2), historyCount: BigInt(0) },
         ] as { mrRecordId: bigint; historyCount: bigint }[]);
 
       mockPrismaService.reviewRecord.findMany.mockResolvedValue([
         makeReview(BigInt(3), BigInt(3)),
-        makeReview(BigInt(4), BigInt(4)),
+        makeReview(BigInt(2), BigInt(2)),
       ]);
 
       const result = await service.findMainBranchReviews({ page: 2, pageSize: 2 });
 
       expect(result.total).toBe(5);
       expect(result.data).toHaveLength(2);
-      // 验证 findMany 被传入的 ID 是第 3、4 条
+      // 验证 findMany 被传入的 ID：默认按 id DESC 排序后，第二页应为 [3, 2]
       expect(mockPrismaService.reviewRecord.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: { in: [BigInt(3), BigInt(4)] } },
+          where: { id: { in: [BigInt(3), BigInt(2)] } },
         }),
       );
     });
@@ -717,13 +717,13 @@ describe('ReviewsService', () => {
         ] as { id: bigint }[])
         .mockResolvedValueOnce([
           { mrRecordId: BigInt(3), branchId: BigInt(300), historyCount: BigInt(0) },
-          { mrRecordId: BigInt(4), branchId: BigInt(400), historyCount: BigInt(0) },
+          { mrRecordId: BigInt(2), branchId: BigInt(200), historyCount: BigInt(0) },
         ] as { mrRecordId: bigint; branchId: bigint; historyCount: bigint }[]);
 
       mockPrismaService.reviewRecord.findMany
         .mockResolvedValueOnce([
           makeCommercialReview(BigInt(3), BigInt(3), BigInt(300)),
-          makeCommercialReview(BigInt(4), BigInt(4), BigInt(400)),
+          makeCommercialReview(BigInt(2), BigInt(2), BigInt(200)),
         ])
         .mockResolvedValueOnce([]); // mainBranchReviews 返回空
 
@@ -731,10 +731,10 @@ describe('ReviewsService', () => {
 
       expect(result.total).toBe(5);
       expect(result.data).toHaveLength(2);
-      // 验证 findMany 被传入的 ID 是第 3、4 条
+      // 验证 findMany 被传入的 ID：默认按 id DESC 排序后，第二页应为 [3, 2]
       expect(mockPrismaService.reviewRecord.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: { in: [BigInt(3), BigInt(4)] } },
+          where: { id: { in: [BigInt(3), BigInt(2)] } },
         }),
       );
     });
