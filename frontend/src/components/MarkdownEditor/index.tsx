@@ -244,9 +244,37 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ source = '' })
     return <span style={{ color: '#999' }}>-</span>;
   }
   
+  // 处理图片 URL：将相对路径转换为完整 URL
+  const urlTransform = (url: string, key: string, node: any): string => {
+    if (!url) return url;
+    
+    // 只处理图片 src
+    if (key !== 'src') return url;
+    
+    // 如果已经是完整 URL，直接返回
+    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+      return url;
+    }
+    
+    // 开发环境：转换为完整 URL
+    if (import.meta.env.DEV) {
+      const currentHost = window.location.hostname;
+      const host = (currentHost === 'localhost' || currentHost === '127.0.0.1') 
+        ? 'localhost' 
+        : currentHost;
+      return `http://${host}:3000${url.startsWith('/') ? url : '/' + url}`;
+    }
+    
+    // 生产环境：保持相对路径
+    return url;
+  };
+  
   return (
     <div data-color-mode="light" className="markdown-preview-wrapper">
-      <MDEditor.Markdown source={source} />
+      <MDEditor.Markdown 
+        source={source} 
+        urlTransform={urlTransform as any}
+      />
     </div>
   );
 };
