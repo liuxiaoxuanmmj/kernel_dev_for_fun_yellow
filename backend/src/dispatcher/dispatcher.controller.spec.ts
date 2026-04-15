@@ -18,6 +18,10 @@ import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
 import type { Request } from 'express';
 
+jest.mock('child_process', () => ({
+  exec: jest.fn(),
+}));
+
 class MockDispatcherService {}
 
 class MockTestcaseService {
@@ -702,9 +706,13 @@ describe('DispatcherController', () => {
         },
       } as unknown as Request;
 
-      jest.spyOn(require('child_process'), 'execSync').mockImplementation(() => {
-        throw new Error('HDC connection failed');
-      });
+      const { exec } = require('child_process');
+      jest.mocked(exec).mockImplementation(((_cmd: string, _opts: any, callback: any) => {
+        if (typeof _opts === 'function') {
+          callback = _opts;
+        }
+        callback(new Error('HDC connection failed'), { stdout: '', stderr: '' });
+      }) as any);
 
       const result = await controller.detectLocalHdcDevices(mockReq);
 

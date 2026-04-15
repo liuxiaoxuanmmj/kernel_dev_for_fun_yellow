@@ -12,7 +12,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { execSync } from 'child_process';
+import { exec } from 'child_process';
+import { promisify } from 'util';
+
+const execAsync = promisify(exec);
 import { DispatcherService } from './dispatcher.service';
 import { TestcaseService } from './testcase.service';
 import { TaskStatusService } from './task-status.service';
@@ -595,7 +598,7 @@ export class DispatcherController {
 
     try {
       this.logger.log(`执行hdc命令获取设备列表: hdc -s ${clientIP}:8710 list targets`);
-      const output = execSync(`hdc -s ${clientIP}:8710 list targets`, {
+      const { stdout: output } = await execAsync(`hdc -s ${clientIP}:8710 list targets`, {
         encoding: 'utf8',
       });
       this.logger.debug(`hdc命令输出: ${output}`);
@@ -611,39 +614,46 @@ export class DispatcherController {
       const lines = output.split('\n');
       this.logger.log(`解析到 ${lines.length} 行输出`);
 
-      for (const line of lines) {
+      const validLines = lines.filter(line => {
         const trimmedLine = line.trim();
-        if (trimmedLine && !trimmedLine.toLowerCase().includes('[empty]')) {
-          const sn = trimmedLine;
+        return trimmedLine && !trimmedLine.toLowerCase().includes('[empty]');
+      });
+
+      const deviceResults = await Promise.all(
+        validLines.map(async (line) => {
+          const sn = line.trim();
           this.logger.log(`发现设备SN: ${sn}`);
-          
+
           const deviceId = `device_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
           this.logger.log(`生成设备ID: ${deviceId}`);
-          
+
           const deviceName = sn;
           let deviceModel = 'Unknown';
 
           try {
             this.logger.debug(`获取设备 ${sn} 型号...`);
-            const modelOutput = execSync(`hdc -s ${clientIP}:8710 -t ${sn} shell param get const.product.model`, {
-              encoding: 'utf8',
-            });
+            const { stdout: modelOutput } = await execAsync(
+              `hdc -s ${clientIP}:8710 -t ${sn} shell param get const.product.model`,
+              { encoding: 'utf8' },
+            );
             deviceModel = modelOutput.trim();
             this.logger.log(`设备 ${sn} 型号: ${deviceModel}`);
           } catch (error) {
             this.logger.warn(`获取设备 ${sn} 型号失败:`, error.message);
           }
 
-          devices.push({
+          return {
             device_id: deviceId,
             device_name: deviceName,
             device_sn: sn,
             ip_address: clientIP,
             status: 'online',
             device_model: deviceModel,
-          });
-        }
-      }
+          };
+        }),
+      );
+
+      devices.push(...deviceResults);
 
       this.logger.log(`本地HDC设备检测完成，共发现 ${devices.length} 个设备`);
       return {
