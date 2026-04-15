@@ -65,7 +65,9 @@ export const CompatTestReportImport: React.FC<CompatTestReportImportProps> = ({
   onSuccess,
 }) => {
   const [fileList, setFileList] = useState<any[]>([]);
-  const [importData, setImportData] = useState<ImportRow[]>([]);
+  const [importData, setImportData] = useState<ImportRow[]>([]); // 完整数据（用于导入）
+  const [previewData, setPreviewData] = useState<ImportRow[]>([]); // 预览数据（只显示前10条）
+  const [totalCount, setTotalCount] = useState<number>(0); // 总数据量
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState(0);
 
@@ -108,11 +110,21 @@ export const CompatTestReportImport: React.FC<CompatTestReportImportProps> = ({
           }
         }
         
+        // 保存完整数据用于导入
         setImportData(parsedData);
+        // 只保存前10条用于预览
+        setPreviewData(parsedData.slice(0, 10));
+        // 保存总数据量
+        setTotalCount(parsedData.length);
+        
         if (parsedData.length > 0) {
           console.log('解析的第一条数据:', parsedData[0]);
           console.log('taskId:', parsedData[0].taskId, 'version:', parsedData[0].version);
-          message.success(`成功解析 ${parsedData.length} 条数据`);
+          if (parsedData.length > 10) {
+            message.success(`成功解析 ${parsedData.length} 条数据（预览显示前10条）`);
+          } else {
+            message.success(`成功解析 ${parsedData.length} 条数据`);
+          }
         } else {
           message.warning('未解析到有效数据，请检查文件格式');
         }
@@ -166,6 +178,8 @@ export const CompatTestReportImport: React.FC<CompatTestReportImportProps> = ({
   const handleClose = () => {
     setFileList([]);
     setImportData([]);
+    setPreviewData([]);
+    setTotalCount(0);
     setImportProgress(0);
     onClose();
   };
@@ -295,9 +309,17 @@ export const CompatTestReportImport: React.FC<CompatTestReportImportProps> = ({
               style={{ marginTop: 16, marginBottom: 16 }}
             />
           )}
+          {totalCount > 10 && (
+            <Alert
+              message={`共解析 ${totalCount} 条数据，以下仅显示前10条预览`}
+              type="info"
+              showIcon
+              style={{ marginTop: 16, marginBottom: 16 }}
+            />
+          )}
           <Table
             columns={columns}
-            dataSource={importData}
+            dataSource={previewData}
             pagination={false}
             scroll={{ y: 300 }}
             style={{ marginTop: 16 }}
