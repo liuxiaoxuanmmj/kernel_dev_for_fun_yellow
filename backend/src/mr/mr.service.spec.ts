@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { MRService } from './mr.service';
+import { ReviewsService } from '../reviews/reviews.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   NotFoundException,
@@ -1755,6 +1756,298 @@ Unicode: 中文 🎉 émojis
             }),
           }),
         );
+      });
+
+      /**
+       * [commit 1f5a79be] 白名单模式下 MOUSE_RELEASE_APPROVED 状态编辑测试
+       */
+      it('MOUSE_RELEASE_APPROVED 状态下仅允许编辑白名单字段', async () => {
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
+          ...existingMR,
+          reviewStatus: 'MOUSE_RELEASE_APPROVED',
+        } as any);
+        // 主干评审状态不是 MOUSE_REVIEW_APPROVED，但 reviewStatus 在白名单范围内
+        jest.spyOn(prisma.reviewRecord, 'findFirst').mockResolvedValue({
+          status: 'PENDING',
+          createdAt: new Date(),
+        } as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+          // 非白名单字段应被忽略
+          expect(args.data.description).toBeUndefined();
+          expect(args.data.mrUrl).toBeUndefined();
+          // 白名单字段应被保留
+          expect(args.data.otherMrUrls).toBeDefined();
+          expect(args.data.branchIds).toBeDefined();
+          expect(args.data.plannedCommercialReviewDate).toBeDefined();
+          return Promise.resolve({ ...existingMR, ...args.data });
+        });
+
+        await service.update(
+          BigInt(1),
+          {
+            description: 'should be ignored',
+            otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
+            plannedCommercialReviewDate: new Date('2026-04-20'),
+          },
+          'TEST001',
+          'ADMINISTRATOR',
+        );
+      });
+
+      /**
+       * [commit 1f5a79be] 白名单模式下商分分支增删处理测试
+       */
+      describe('whitelist commercial branch changes', () => {
+        it('新增商分分支且存在评审排班时应创建新的 COMMERCIAL_PENDING 评审记录（不带 reviewTime）', async () => {
+          // 模拟 MR 处于白名单状态，旧 otherMrUrls 只有 branch 2
+          jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
+            ...existingMR,
+            reviewStatus: 'MOUSE_RELEASE_APPROVED',
+            otherMrUrls: { '2': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=old456abc78901234567890123456789010000000' },
+            plannedCommercialReviewDate: new Date('2026-04-20'),
+          } as any);
+          jest.spyOn(prisma.reviewRecord, 'findFirst').mockResolvedValue({
+            status: 'MOUSE_REVIEW_APPROVED',
+            createdAt: new Date(),
+          } as any);
+          // branch 2 和 3 均为 COMMERCIAL 类型
+          jest.spyOn(prisma.reviewBranch, 'findUnique')
+            .mockResolvedValue({ type: 'COMMERCIAL' } as any);
+
+          const mockTx = {
+            mRRecord: { update: jest.fn().mockResolvedValue({}) },
+            reviewSchedule: {
+              findFirst: jest.fn().mockResolvedValue({
+                id: BigInt(1),
+                participants: [{ userEmail: 'reviewer1@example.com' }, { userEmail: 'reviewer2@example.com' }],
+              }),
+            },
+            reviewRecord: {
+              create: jest.fn().mockResolvedValue({}),
+              findFirst: jest.fn().mockResolvedValue(null),
+              findMany: jest.fn().mockResolvedValue([]),
+              update: jest.fn().mockResolvedValue({}),
+            },
+          };
+          jest.spyOn(prisma, '$transaction').mockImplementation(async (cb: any) => cb(mockTx));
+          jest.spyOn(service as any, 'getHioneMainBranch').mockResolvedValue({ id: BigInt(2), name: 'hione_main' });
+          jest.spyOn(service as any, 'getCreatorLocalChiefSEs').mockResolvedValue(['se1@example.com']);
+
+          await service.update(
+            BigInt(1),
+            {
+              otherMrUrls: {
+                '2': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=old456abc78901234567890123456789010000000',
+                '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678901',
+              },
+              plannedCommercialReviewDate: new Date('2026-04-20'),
+            },
+            'TEST001',
+            'ADMINISTRATOR',
+          );
+
+          // 应为新增的 branch 3 创建评审记录，且不带 reviewTime
+          expect(mockTx.reviewRecord.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+              data: expect.objectContaining({
+                branchId: BigInt(3),
+                branchType: 'COMMERCIAL',
+                status: 'COMMERCIAL_PENDING',
+              }),
+            }),
+          );
+          expect(mockTx.reviewRecord.create).toHaveBeenCalledWith(
+            expect.not.objectContaining({
+              data: expect.objectContaining({
+                reviewTime: expect.anything(),
+              }),
+            }),
+          );
+          // 应为两位排班参与者创建 reviewers
+          expect(mockTx.reviewRecord.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+              data: expect.objectContaining({
+                reviewers: {
+                  create: [
+                    { reviewerId: 'reviewer1@example.com' },
+                    { reviewerId: 'reviewer2@example.com' },
+                  ],
+                },
+              }),
+            }),
+          );
+        });
+
+        it('新增商分分支但无评审排班时应抛 BadRequestException', async () => {
+          jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
+            ...existingMR,
+            reviewStatus: 'COMMERCIAL_PENDING',
+            otherMrUrls: { '2': 'https://example.com/old' },
+            plannedCommercialReviewDate: new Date('2026-04-20'),
+          } as any);
+          jest.spyOn(prisma.reviewRecord, 'findFirst').mockResolvedValue({
+            status: 'MOUSE_REVIEW_APPROVED',
+            createdAt: new Date(),
+          } as any);
+          jest.spyOn(prisma.reviewBranch, 'findUnique')
+            .mockResolvedValue({ type: 'COMMERCIAL' } as any);
+
+          const mockTx = {
+            mRRecord: { update: jest.fn().mockResolvedValue({}) },
+            reviewSchedule: { findFirst: jest.fn().mockResolvedValue(null) },
+            reviewRecord: {
+              create: jest.fn().mockResolvedValue({}),
+              findFirst: jest.fn().mockResolvedValue(null),
+              findMany: jest.fn().mockResolvedValue([]),
+              update: jest.fn().mockResolvedValue({}),
+            },
+          };
+          jest.spyOn(prisma, '$transaction').mockImplementation(async (cb: any) => cb(mockTx));
+          jest.spyOn(service as any, 'getHioneMainBranch').mockResolvedValue({ id: BigInt(2), name: 'hione_main' });
+          jest.spyOn(service as any, 'getCreatorLocalChiefSEs').mockResolvedValue(['se1@example.com']);
+
+          await expect(
+            service.update(
+              BigInt(1),
+              {
+                otherMrUrls: { '2': 'https://example.com/old', '3': 'https://example.com/new' },
+                plannedCommercialReviewDate: new Date('2026-04-20'),
+              },
+              'TEST001',
+              'ADMINISTRATOR',
+            ),
+          ).rejects.toThrow(BadRequestException);
+        });
+
+        it('删除商分分支时应自动拒绝最新 Pending 评审并重新计算 MR 状态', async () => {
+          jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
+            ...existingMR,
+            reviewStatus: 'MOUSE_RELEASE_APPROVED',
+            otherMrUrls: {
+              '2': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=old456abc78901234567890123456789010000000',
+              '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=del789abc01234567890123456789012345678901',
+            },
+            plannedCommercialReviewDate: new Date('2026-04-20'),
+          } as any);
+          jest.spyOn(prisma.reviewRecord, 'findFirst').mockResolvedValue({
+            status: 'MOUSE_REVIEW_APPROVED',
+            createdAt: new Date(),
+          } as any);
+          jest.spyOn(prisma.reviewBranch, 'findUnique')
+            .mockResolvedValue({ type: 'COMMERCIAL' } as any);
+
+          const mockTx = {
+            mRRecord: { update: jest.fn().mockResolvedValue({}) },
+            reviewSchedule: { findFirst: jest.fn().mockResolvedValue(null) },
+            reviewRecord: {
+              create: jest.fn().mockResolvedValue({}),
+              // 被删除的 branch 3 最新评审为 COMMERCIAL_PENDING
+              findFirst: jest.fn().mockResolvedValue({ id: BigInt(30), status: 'COMMERCIAL_PENDING' }),
+              findMany: jest.fn().mockResolvedValue([
+                { branchId: BigInt(2), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2026-04-01') },
+                { branchId: BigInt(3), status: 'COMMERCIAL_PENDING', createdAt: new Date('2026-04-02') },
+              ]),
+              update: jest.fn().mockResolvedValue({}),
+            },
+          };
+          jest.spyOn(prisma, '$transaction').mockImplementation(async (cb: any) => cb(mockTx));
+          jest.spyOn(service as any, 'getHioneMainBranch').mockResolvedValue({ id: BigInt(2), name: 'hione_main' });
+          jest.spyOn(service as any, 'getCreatorLocalChiefSEs').mockResolvedValue(['se1@example.com']);
+
+          //  spy on static methods to verify recalculation
+          const getLatestSpy = jest
+            .spyOn(ReviewsService, 'getLatestCommercialReviewPerBranch')
+            .mockReturnValue([{ status: 'COMMERCIAL_REVIEW_APPROVED' }] as any);
+          const calcStatusSpy = jest
+            .spyOn(ReviewsService, 'calculateMRStatusFromCommercialReviews')
+            .mockReturnValue('COMMERCIAL_REVIEW_APPROVED');
+
+          await service.update(
+            BigInt(1),
+            {
+              otherMrUrls: { '2': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=old456abc78901234567890123456789010000000' },
+              plannedCommercialReviewDate: new Date('2026-04-20'),
+            },
+            'TEST001',
+            'ADMINISTRATOR',
+          );
+
+          // 应自动拒绝 branch 3 的 Pending 评审
+          expect(mockTx.reviewRecord.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+              where: { id: BigInt(30) },
+              data: expect.objectContaining({
+                status: 'COMMERCIAL_REVIEW_REJECTED',
+                content: '用户编辑MR信息，删除了该分支，评审自动拒绝',
+                reviewTime: expect.any(Date),
+              }),
+            }),
+          );
+          // 应调用状态重算工具方法
+          expect(getLatestSpy).toHaveBeenCalled();
+          expect(calcStatusSpy).toHaveBeenCalled();
+          // 应更新 MR 的 reviewStatus
+          expect(mockTx.mRRecord.update).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+              where: { id: BigInt(1) },
+              data: { reviewStatus: 'COMMERCIAL_REVIEW_APPROVED' },
+            }),
+          );
+
+          getLatestSpy.mockRestore();
+          calcStatusSpy.mockRestore();
+        });
+
+        it('删除商分分支时若最新评审已为最终状态则不应自动拒绝', async () => {
+          jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
+            ...existingMR,
+            reviewStatus: 'COMMERCIAL_PENDING',
+            otherMrUrls: {
+              '2': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=old456abc78901234567890123456789010000000',
+              '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=fin789abc01234567890123456789012345678901',
+            },
+            plannedCommercialReviewDate: new Date('2026-04-20'),
+          } as any);
+          jest.spyOn(prisma.reviewRecord, 'findFirst').mockResolvedValue({
+            status: 'MOUSE_REVIEW_APPROVED',
+            createdAt: new Date(),
+          } as any);
+          jest.spyOn(prisma.reviewBranch, 'findUnique')
+            .mockResolvedValue({ type: 'COMMERCIAL' } as any);
+
+          const mockTx = {
+            mRRecord: { update: jest.fn().mockResolvedValue({}) },
+            reviewSchedule: { findFirst: jest.fn().mockResolvedValue(null) },
+            reviewRecord: {
+              create: jest.fn().mockResolvedValue({}),
+              // 被删除的 branch 3 最新评审已为 COMMERCIAL_REVIEW_APPROVED
+              findFirst: jest.fn().mockResolvedValue({ id: BigInt(30), status: 'COMMERCIAL_REVIEW_APPROVED' }),
+              findMany: jest.fn().mockResolvedValue([
+                { branchId: BigInt(2), status: 'COMMERCIAL_PENDING', createdAt: new Date('2026-04-01') },
+                { branchId: BigInt(3), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2026-04-02') },
+              ]),
+              update: jest.fn().mockResolvedValue({}),
+            },
+          };
+          jest.spyOn(prisma, '$transaction').mockImplementation(async (cb: any) => cb(mockTx));
+          jest.spyOn(service as any, 'getHioneMainBranch').mockResolvedValue({ id: BigInt(2), name: 'hione_main' });
+          jest.spyOn(service as any, 'getCreatorLocalChiefSEs').mockResolvedValue(['se1@example.com']);
+
+          await service.update(
+            BigInt(1),
+            {
+              otherMrUrls: { '2': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=old456abc78901234567890123456789010000000' },
+              plannedCommercialReviewDate: new Date('2026-04-20'),
+            },
+            'TEST001',
+            'ADMINISTRATOR',
+          );
+
+          // 不应调用 reviewRecord.update 进行自动拒绝
+          expect(mockTx.reviewRecord.update).not.toHaveBeenCalled();
+          // 但仍应重新计算 MR 状态
+          expect(mockTx.mRRecord.update).toHaveBeenCalled();
+        });
       });
 
       /**
