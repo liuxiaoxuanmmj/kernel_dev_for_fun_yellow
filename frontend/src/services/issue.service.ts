@@ -92,6 +92,11 @@ class IssueService {
     return response.data;
   }
 
+  async getDomains(): Promise<string[]> {
+    const response = await api.get('/issues/domains');
+    return response.data;
+  }
+
   async getUsers(): Promise<{ email: string; username: string; displayName?: string }[]> {
     const response = await api.get('/issues/users');
     return response.data;

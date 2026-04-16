@@ -232,6 +232,20 @@ export class IssuesService {
   }
 
   /**
+   * 获取所有领域列表
+   * @returns 领域列表
+   */
+  async getDomains() {
+    const issues = await this.prisma.issue.findMany({
+      select: {
+        domain: true,
+      },
+      distinct: ['domain'],
+    });
+    return issues.map(issue => issue.domain).filter(domain => domain);
+  }
+
+  /**
    * 获取所有用户列表
    * @returns 用户列表
    */

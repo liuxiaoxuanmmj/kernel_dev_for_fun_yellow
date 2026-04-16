@@ -33,6 +33,15 @@ export class IssuesController {
   }
 
   /**
+   * 获取所有领域列表
+   * @returns 领域列表
+   */
+  @Get('domains')
+  async getDomains() {
+    return await this.issuesService.getDomains();
+  }
+
+  /**
    * 获取所有用户列表
    * @returns 用户列表
    */
