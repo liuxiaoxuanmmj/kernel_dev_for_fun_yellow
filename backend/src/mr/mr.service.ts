@@ -6,6 +6,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ReviewsService } from '../reviews/reviews.service.js';
 
 @Injectable()
 export class MRService {
@@ -507,13 +508,13 @@ export class MRService {
       }
 
       // 创建主干评审记录
+      // [2026-04-15] 修复：创建时不再自动赋值 reviewTime，评审时间应在实际评审时设置
       await tx.reviewRecord.create({
         data: {
           mrRecordId: mr.id,
           branchId: hioneMainBranch.id,
           branchType: 'HIONE_MAIN',
           status: 'PENDING',
-          reviewTime: data.plannedMainReviewDate,
           reviewers: {
             create: localChiefSeEmails.map((email) => ({ reviewerId: email })),
           },
@@ -876,14 +877,13 @@ export class MRService {
       );
     }
 
-    // [2026-04-14] 商分评审锁定状态：已通过或评审中禁止编辑
+    // [2026-04-15] 商分评审锁定状态：仅已通过状态禁止编辑
     const commercialLockedStatuses = [
       'COMMERCIAL_REVIEW_APPROVED',
-      'COMMERCIAL_PENDING',
     ];
     if (commercialLockedStatuses.includes(mr.reviewStatus)) {
       throw new ForbiddenException(
-        '当前MR处于商分评审中或已通过，禁止编辑',
+        '当前MR处于商分评审已通过状态，禁止编辑',
       );
     }
 
@@ -903,8 +903,13 @@ export class MRService {
       throw new ForbiddenException('该MR当前禁止编辑');
     }
 
-    // 若主干评审结论为 MOUSE_REVIEW_APPROVED，进入字段白名单模式
+    // [2026-04-15] 字段白名单模式：以下状态仅允许编辑 plannedCommercialReviewDate 和 otherMrUrls
+    const limitedEditStatuses = [
+      'MOUSE_RELEASE_APPROVED',
+      'COMMERCIAL_PENDING',
+    ];
     const isMouseReviewApproved = mainBranchReview && mainBranchReview.status === 'MOUSE_REVIEW_APPROVED';
+    const isLimitedEdit = isMouseReviewApproved || limitedEditStatuses.includes(mr.reviewStatus);
 
     // 获取 hione_dev 分支（必须存在）
     const hioneDevBranch = await this.getHioneDevBranch();
@@ -1003,8 +1008,49 @@ export class MRService {
     // 更新MR记录
     let updateData: any;
 
-    if (isMouseReviewApproved) {
-      // 【字段白名单模式】MOUSE_REVIEW_APPROVED 状态下仅允许编辑商分评审时间和其他分支信息
+    // [2026-04-15] 计算商分分支的增删（用于白名单模式下的分支增删处理）
+    let addedCommercialBranches: bigint[] = [];
+    let removedCommercialBranches: bigint[] = [];
+    if (isLimitedEdit && data.otherMrUrls !== undefined) {
+      const oldOtherMrUrls = (mr.otherMrUrls as Record<string, string>) || {};
+      const newOtherMrUrls = normalizedOtherMrUrls || {};
+
+      const oldCommercial = new Set<string>();
+      const newCommercial = new Set<string>();
+
+      for (const branchIdStr of Object.keys(oldOtherMrUrls)) {
+        const branch = await this.prisma.reviewBranch.findUnique({
+          where: { id: BigInt(branchIdStr) },
+        });
+        if (branch?.type === 'COMMERCIAL') {
+          oldCommercial.add(branchIdStr);
+        }
+      }
+
+      for (const branchIdStr of Object.keys(newOtherMrUrls)) {
+        const branch = await this.prisma.reviewBranch.findUnique({
+          where: { id: BigInt(branchIdStr) },
+        });
+        if (branch?.type === 'COMMERCIAL') {
+          newCommercial.add(branchIdStr);
+        }
+      }
+
+      for (const branchIdStr of newCommercial) {
+        if (!oldCommercial.has(branchIdStr)) {
+          addedCommercialBranches.push(BigInt(branchIdStr));
+        }
+      }
+
+      for (const branchIdStr of oldCommercial) {
+        if (!newCommercial.has(branchIdStr)) {
+          removedCommercialBranches.push(BigInt(branchIdStr));
+        }
+      }
+    }
+
+    if (isLimitedEdit) {
+      // 【字段白名单模式】仅允许编辑商分评审时间和其他分支信息
       updateData = {
         otherMrUrls: normalizedOtherMrUrls,
         branchIds: branchIds,
@@ -1050,16 +1096,21 @@ export class MRService {
 
     // 判断是否需要同步处理 HIONE_MAIN 评审记录
     const shouldSyncMainReview =
-      !isMouseReviewApproved &&
+      !isLimitedEdit &&
       data.plannedMainReviewDate !== undefined &&
       data.plannedMainReviewDate !== null &&
       new Date(data.plannedMainReviewDate).getTime() !==
         new Date(mr.plannedMainReviewDate || 0).getTime();
 
+    // [2026-04-15] 判断是否需要处理商分分支增删
+    const shouldHandleCommercialChanges =
+      isLimitedEdit &&
+      (addedCommercialBranches.length > 0 || removedCommercialBranches.length > 0);
+
     let updatedMr: any;
 
-    if (shouldSyncMainReview) {
-      // 获取 hione_main 分支
+    if (shouldSyncMainReview || shouldHandleCommercialChanges) {
+      // 获取 hione_main 分支（用于创建主干评审记录）
       const hioneMainBranch = await this.getHioneMainBranch();
       // 获取创建人责任组的属地SE列表
       const localChiefSeEmails = await this.getCreatorLocalChiefSEs(userId);
@@ -1071,39 +1122,138 @@ export class MRService {
           data: updateData,
         });
 
-        // 查询该 MR 最新的 HIONE_MAIN 评审记录
-        const latestMainReview = await tx.reviewRecord.findFirst({
-          where: {
-            mrRecordId: id,
-            branchType: 'HIONE_MAIN',
-          },
-          orderBy: {
-            createdAt: 'desc',
-          },
-        });
-
-        if (latestMainReview && latestMainReview.status === 'PENDING') {
-          // 若最新记录仍为待评审，仅同步更新评审时间
-          await tx.reviewRecord.update({
-            where: { id: latestMainReview.id },
-            data: {
-              reviewTime: data.plannedMainReviewDate,
+        if (shouldSyncMainReview) {
+          // 查询该 MR 最新的 HIONE_MAIN 评审记录
+          const latestMainReview = await tx.reviewRecord.findFirst({
+            where: {
+              mrRecordId: id,
+              branchType: 'HIONE_MAIN',
+            },
+            orderBy: {
+              createdAt: 'desc',
             },
           });
-        } else if (!latestMainReview || latestMainReview.status === 'MOUSE_REVIEW_REJECTED') {
-          // 若最新记录为拒绝状态（已通过的情况外层已拦截不会走到这里），创建新的主干评审记录重新发起评审
-          await tx.reviewRecord.create({
-            data: {
-              mrRecordId: id,
-              branchId: hioneMainBranch.id,
-              branchType: 'HIONE_MAIN',
-              status: 'PENDING',
-              reviewTime: data.plannedMainReviewDate as Date,
-              reviewers: {
-                create: localChiefSeEmails.map((email) => ({
-                  reviewerId: email,
-                })),
+
+          if (latestMainReview && latestMainReview.status === 'PENDING') {
+            // [2026-04-15] 修复：pending 状态的 reviewTime 不应在编辑时自动赋值，
+            // 评审时间应在实际评审提交时设置
+            // 此处不再同步更新 reviewTime
+          } else if (!latestMainReview || latestMainReview.status === 'MOUSE_REVIEW_REJECTED') {
+            // 若最新记录为拒绝状态（已通过的情况外层已拦截不会走到这里），创建新的主干评审记录重新发起评审
+            // [2026-04-15] 修复：创建新的主干评审记录时不再自动赋值 reviewTime
+            await tx.reviewRecord.create({
+              data: {
+                mrRecordId: id,
+                branchId: hioneMainBranch.id,
+                branchType: 'HIONE_MAIN',
+                status: 'PENDING',
+                reviewers: {
+                  create: localChiefSeEmails.map((email) => ({
+                    reviewerId: email,
+                  })),
+                },
               },
+            });
+          }
+        }
+
+        if (shouldHandleCommercialChanges) {
+          // [2026-04-15] 新增：处理商分分支增删及排班校验
+          let reviewerIds: string[] = [];
+          if (addedCommercialBranches.length > 0) {
+            const plannedDate = data.plannedCommercialReviewDate as Date;
+            const startOfDay = new Date(plannedDate);
+            startOfDay.setHours(0, 0, 0, 0);
+            const endOfDay = new Date(plannedDate);
+            endOfDay.setHours(23, 59, 59, 999);
+
+            const schedule = await tx.reviewSchedule.findFirst({
+              where: {
+                scheduleDate: {
+                  gte: startOfDay,
+                  lte: endOfDay,
+                },
+              },
+              include: {
+                participants: true,
+              },
+            });
+
+            if (!schedule) {
+              const dateStr = plannedDate.toISOString().split('T')[0];
+              throw new BadRequestException(
+                `该日期 ${dateStr} 暂无评审排班，请联系相关人员添加评审排班`,
+              );
+            }
+
+            reviewerIds = schedule.participants.map((p: any) => p.userEmail);
+
+            // 为新增分支创建新的商分评审记录（即使有历史记录也重新创建）
+            for (const branchId of addedCommercialBranches) {
+              await tx.reviewRecord.create({
+                data: {
+                  mrRecordId: id,
+                  branchId,
+                  branchType: 'COMMERCIAL',
+                  status: 'COMMERCIAL_PENDING',
+                  reviewers: {
+                    create: reviewerIds.map((reviewerId) => ({ reviewerId })),
+                  },
+                },
+              });
+            }
+          }
+
+          // 处理删除分支：自动拒绝该分支最新的 Pending 商分评审记录
+          for (const branchId of removedCommercialBranches) {
+            const latestReview = await tx.reviewRecord.findFirst({
+              where: {
+                mrRecordId: id,
+                branchId,
+                branchType: 'COMMERCIAL',
+              },
+              orderBy: {
+                createdAt: 'desc',
+              },
+            });
+
+            if (latestReview && latestReview.status === 'COMMERCIAL_PENDING') {
+              await tx.reviewRecord.update({
+                where: { id: latestReview.id },
+                data: {
+                  status: 'COMMERCIAL_REVIEW_REJECTED',
+                  content: '用户编辑MR信息，删除了该分支，评审自动拒绝',
+                  reviewTime: new Date(),
+                },
+              });
+            }
+          }
+
+          // 重新计算 MR 的商分评审状态
+          const allCommercialReviews = await tx.reviewRecord.findMany({
+            where: {
+              mrRecordId: id,
+              branchType: 'COMMERCIAL',
+            },
+          });
+
+          const latestReviews = ReviewsService.getLatestCommercialReviewPerBranch(
+            allCommercialReviews,
+          );
+
+          // [2026-04-15] 修正：删除 latestReviews.length === 0 的保护分支
+          // 原因：
+          // 1. 场景一（MOUSE_RELEASE_APPROVED）：若 MR 原本有 COMMERCIAL 分支，系统已自动创建商分评审记录；
+          //    编辑时删除所有商分分支，也会将最新 Pending 记录自动拒绝，latestReviews 仍非空。
+          // 2. 场景二（COMMERCIAL_PENDING）：同理，删除分支仅会触发自动拒绝，不会删除 ReviewRecord，latestReviews 仍非空。
+          // 因此 latestReviews.length === 0 在当前业务逻辑下是不可能触发的死代码，直接计算状态即可。
+          const newMRStatus = ReviewsService.calculateMRStatusFromCommercialReviews(
+            latestReviews,
+          );
+          await tx.mRRecord.update({
+            where: { id },
+            data: {
+              reviewStatus: newMRStatus as any,
             },
           });
         }

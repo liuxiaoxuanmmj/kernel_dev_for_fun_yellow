@@ -646,7 +646,11 @@ export class ReviewsService {
    * 因为同一分支可能经过多次评审（重新发起评审会创建新记录），
    * 计算 MR 状态时只能以每个分支最新评审记录为准。
    */
-  private getLatestCommercialReviewPerBranch(
+  /**
+   * 按分支获取最新的商分评审记录
+   * [2026-04-15] 改为 public static，供外部模块复用
+   */
+  public static getLatestCommercialReviewPerBranch(
     reviews: Array<{ branchId: bigint; status: string; createdAt: Date }>,
   ): Array<{ status: string }> {
     const map = new Map<string, (typeof reviews)[0]>();
@@ -671,7 +675,17 @@ export class ReviewsService {
    * - 全部拒绝 → COMMERCIAL_REVIEW_REJECTED
    * - 既有通过又有拒绝 → COMMERCIAL_REVIEW_PARTIAL_APPROVED
    */
-  private calculateMRStatusFromCommercialReviews(
+  /**
+   * 根据所有商分评审记录计算MR状态
+   * 规则：
+   * - 任一评审仍处于 COMMERCIAL_PENDING → MR 保持 COMMERCIAL_PENDING
+   * - 全部通过 → COMMERCIAL_REVIEW_APPROVED
+   * - 全部拒绝 → COMMERCIAL_REVIEW_REJECTED
+   * - 既有通过又有拒绝 → COMMERCIAL_REVIEW_PARTIAL_APPROVED
+   * 
+   * [2026-04-15] 改为 public static，供外部模块复用
+   */
+  public static calculateMRStatusFromCommercialReviews(
     reviews: Array<{ status: string }>,
   ): string {
     const statuses = new Set(reviews.map((r) => r.status));
@@ -734,10 +748,10 @@ export class ReviewsService {
       // 3. 按分支取最新评审记录，再计算MR应处于的状态
       // [2026-04-14] 修复：同一分支可能存在多条评审记录（重新发起评审），
       // 必须以每个分支最新的记录为准，不能混入历史记录
-      const latestReviews = this.getLatestCommercialReviewPerBranch(
+      const latestReviews = ReviewsService.getLatestCommercialReviewPerBranch(
         allCommercialReviews,
       );
-      const newMRStatus = this.calculateMRStatusFromCommercialReviews(
+      const newMRStatus = ReviewsService.calculateMRStatusFromCommercialReviews(
         latestReviews,
       );
 
@@ -801,10 +815,10 @@ export class ReviewsService {
       // 3. 按分支取最新评审记录，再计算MR应处于的状态
       // [2026-04-14] 修复：同一分支可能存在多条评审记录（重新发起评审），
       // 必须以每个分支最新的记录为准，不能混入历史记录
-      const latestReviews = this.getLatestCommercialReviewPerBranch(
+      const latestReviews = ReviewsService.getLatestCommercialReviewPerBranch(
         allCommercialReviews,
       );
-      const newMRStatus = this.calculateMRStatusFromCommercialReviews(
+      const newMRStatus = ReviewsService.calculateMRStatusFromCommercialReviews(
         latestReviews,
       );
 

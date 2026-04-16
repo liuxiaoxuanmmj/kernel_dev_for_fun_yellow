@@ -584,13 +584,15 @@ function MRPage() {
   // 当前编辑 MR 的主线评审状态
   const editingMainBranchStatus = editingMR ? getMainBranchReviewStatus(editingMR) : undefined
   // 是否为受限编辑模式（仅允许编辑商分评审时间和其他分支信息）
-  const isLimitedEdit = editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED'
+  // [2026-04-15] 扩展受限编辑场景：主干评审通过后、小白鼠准出通过后、商分待评审时均可编辑
+  const isLimitedEdit = editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED' ||
+    editingMR?.reviewStatus === 'MOUSE_RELEASE_APPROVED' ||
+    editingMR?.reviewStatus === 'COMMERCIAL_PENDING'
   // 是否为只读模式（REVIEW_WITH_MOUSE_ONLY 状态下所有字段禁止编辑）
   const isReadOnlyEdit = editingMainBranchStatus === 'REVIEW_WITH_MOUSE_ONLY'
-  // [2026-04-14] 商分评审锁定：已通过或评审中禁止编辑
+  // [2026-04-15] 商分评审锁定：仅已通过状态禁止编辑（商分拒绝/部分通过待后续处理）
   const isCommercialLockedEdit = editingMR && (
-    editingMR.reviewStatus === 'COMMERCIAL_REVIEW_APPROVED' ||
-    editingMR.reviewStatus === 'COMMERCIAL_PENDING'
+    editingMR.reviewStatus === 'COMMERCIAL_REVIEW_APPROVED'
   )
 
   // 获取问题标签名称

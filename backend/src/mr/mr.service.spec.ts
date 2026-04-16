@@ -1613,15 +1613,34 @@ Unicode: 中文 🎉 émojis
         ).rejects.toThrow(ForbiddenException);
       });
 
-      it('商分评审进行中时编辑应抛 ForbiddenException', async () => {
+      it('商分评审进行中时进入白名单编辑模式', async () => {
         jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
           ...existingMR,
           reviewStatus: 'COMMERCIAL_PENDING',
         } as any);
+        jest.spyOn(prisma.reviewRecord, 'findFirst').mockResolvedValue({
+          status: 'MOUSE_REVIEW_APPROVED',
+          createdAt: new Date(),
+        } as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
+          // 非白名单字段应被忽略
+          expect(args.data.description).toBeUndefined();
+          // 白名单字段应被保留
+          expect(args.data.otherMrUrls).toBeDefined();
+          expect(args.data.branchIds).toBeDefined();
+          return Promise.resolve({ ...existingMR, ...args.data });
+        });
 
-        await expect(
-          service.update(BigInt(1), { description: 'test' }, 'TEST001', 'ADMINISTRATOR'),
-        ).rejects.toThrow(ForbiddenException);
+        await service.update(
+          BigInt(1),
+          {
+            description: 'should be ignored',
+            otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
+            plannedCommercialReviewDate: new Date('2026-04-20'),
+          },
+          'TEST001',
+          'ADMINISTRATOR',
+        );
       });
 
       it('主线评审结论为 REVIEW_WITH_MOUSE_ONLY 时编辑应抛 ForbiddenException', async () => {
@@ -1670,7 +1689,7 @@ Unicode: 中文 🎉 émojis
        * 验证修改 plannedMainReviewDate 时是否正确同步 HIONE_MAIN 评审记录
        */
 
-      it('最新主干评审为 PENDING 时，修改日期应同步更新 reviewTime', async () => {
+      it('最新主干评审为 PENDING 时，修改日期不应同步更新 reviewTime', async () => {
         const mockTx = {
           mRRecord: { update: jest.fn().mockResolvedValue({}) },
           reviewRecord: {
@@ -1693,12 +1712,8 @@ Unicode: 中文 🎉 émojis
           'ADMINISTRATOR',
         );
 
-        expect(mockTx.reviewRecord.update).toHaveBeenCalledWith(
-          expect.objectContaining({
-            where: { id: BigInt(10) },
-            data: { reviewTime: new Date('2026-04-20') },
-          }),
-        );
+        // [2026-04-15] 修复：pending 状态不再自动赋值 reviewTime
+        expect(mockTx.reviewRecord.update).not.toHaveBeenCalled();
       });
 
       it('最新主干评审为 MOUSE_REVIEW_REJECTED 时，修改日期应重新发起评审', async () => {
@@ -1724,12 +1739,19 @@ Unicode: 中文 🎉 émojis
           'ADMINISTRATOR',
         );
 
+        // [2026-04-15] 修复：创建新的主干评审记录时不再自动赋值 reviewTime
         expect(mockTx.reviewRecord.create).toHaveBeenCalledWith(
           expect.objectContaining({
             data: expect.objectContaining({
               branchType: 'HIONE_MAIN',
               status: 'PENDING',
-              reviewTime: new Date('2026-04-20'),
+            }),
+          }),
+        );
+        expect(mockTx.reviewRecord.create).toHaveBeenCalledWith(
+          expect.not.objectContaining({
+            data: expect.objectContaining({
+              reviewTime: expect.anything(),
             }),
           }),
         );

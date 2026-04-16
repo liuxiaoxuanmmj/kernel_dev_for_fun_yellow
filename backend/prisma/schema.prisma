@@ -234,7 +234,7 @@ model ReviewRecord {
   branchId    BigInt       // 关联的分支ID
   branchType  BranchType   // 分支类型（HIONE_DEV, HIONE_MAIN, COMMERCIAL, INTERNAL）
   status      ReviewStatus @default(PENDING) // 评审状态
-  reviewTime  DateTime?    // 评审时间
+  reviewTime  DateTime?    // 实际评审时间
   content     String?      // 评审意见内容（可选）
   createdAt   DateTime     @default(now()) // 创建时间
   MRRecord    MRRecord     @relation(fields: [mrRecordId], references: [id], onDelete: Cascade) // 关联MR记录

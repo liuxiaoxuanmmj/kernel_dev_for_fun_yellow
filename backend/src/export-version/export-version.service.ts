@@ -488,13 +488,13 @@ export class ExportVersionService {
 
       if (shouldCreate) {
         // 创建新的商分评审记录
+        // [2026-04-15] 修复：创建时不再自动赋值 reviewTime，评审时间应在实际评审时设置
         const reviewRecord = await this.prisma.reviewRecord.create({
           data: {
             mrRecordId: mr.id,
             branchId: branch.id,
             branchType: BranchType.COMMERCIAL,
             status: ReviewStatus.COMMERCIAL_PENDING,
-            reviewTime: mr.plannedCommercialReviewDate,
           },
         });
 
@@ -662,6 +662,7 @@ export class ExportVersionService {
     const reviewerEmails = schedule.participants.map((p) => p.userEmail);
 
     // 为每个商分分支创建评审记录
+    // [2026-04-15] 修复：创建时不再自动赋值 reviewTime，评审时间应在实际评审时设置
     for (const branchId of commercialBranches) {
       const reviewRecord = await this.prisma.reviewRecord.create({
         data: {
@@ -669,7 +670,6 @@ export class ExportVersionService {
           branchId: branchId,
           branchType: BranchType.COMMERCIAL,
           status: ReviewStatus.COMMERCIAL_PENDING,
-          reviewTime: mr.plannedCommercialReviewDate,
         },
       });
 
