@@ -12,6 +12,9 @@ import type { Approval, Branch, Project } from '../types'
 import { formatDate, formatDateOnly, formatApprovalStatus } from '../utils/formatters'
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
 import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdown'
+import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
+import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
+import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
 import './Approvals.css'
 import { PlusOutlined } from '@ant-design/icons'
 
@@ -647,6 +650,111 @@ function ApprovalsPage() {
     )
   }
 
+  /**
+   * 以下各列使用受控筛选框架，屏蔽点击外部自动关闭的行为。
+   * 筛选面板仅允许通过点击【确定】、【重置】或表头筛选图标来关闭。
+   */
+
+  // MR列：使用 MRFilterDropdown 的远程搜索多选筛选
+  const mrColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : null,
+    filterIcon: getMRFilterIcon(filters.mrRecordIds.length > 0),
+    renderContent: (props) => (
+      <MRFilterDropdown
+        {...props}
+        value={filters.mrRecordIds}
+        onChange={(values) => {
+          setFilters(prev => ({ ...prev, mrRecordIds: values }))
+        }}
+        placeholder="搜索MR描述关键词"
+      />
+    ),
+  })
+
+  // 创建人列：使用 UserFilterDropdown 的远程搜索多选筛选
+  const creatorColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.createdByIds.length > 0 ? filters.createdByIds : null,
+    filterIcon: getUserFilterIcon(filters.createdByIds.length > 0),
+    renderContent: (props) => (
+      <UserFilterDropdown
+        {...props}
+        value={filters.createdByIds}
+        onChange={(values) => {
+          setFilters(prev => ({ ...prev, createdByIds: values }))
+        }}
+        placeholder="搜索姓名或工号"
+      />
+    ),
+  })
+
+  // 分支列：多选下拉型受控筛选（动态选项）
+  const branchColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.branchIds.length > 0 ? filters.branchIds : null,
+    filterIcon: <FilterOutlined style={{ color: filters.branchIds.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择分支"
+        width={200}
+        options={branches.map((branch) => ({ label: branch.name, value: branch.id }))}
+        onConfirm={(values) => {
+          setFilters(prev => ({ ...prev, branchIds: values }))
+        }}
+        onReset={() => {
+          setFilters(prev => ({ ...prev, branchIds: [] }))
+        }}
+      />
+    ),
+  })
+
+  // 审批状态列：多选下拉型受控筛选（固定选项）
+  const statusColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.status.length > 0 ? filters.status : null,
+    filterIcon: <FilterOutlined style={{ color: filters.status.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择状态"
+        width={180}
+        options={APPROVAL_STATUS_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+        onConfirm={(values) => {
+          setFilters(prev => ({ ...prev, status: values }))
+        }}
+        onReset={() => {
+          setFilters(prev => ({ ...prev, status: [] }))
+        }}
+      />
+    ),
+  })
+
+  // 创建时间列：日期范围型受控筛选
+  const createdAtColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.dateRange
+      ? [filters.dateRange[0].toISOString(), filters.dateRange[1].toISOString()]
+      : null,
+    filterIcon: <FilterOutlined style={{ color: filters.dateRange ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <DateRangeFilterDropdown
+        {...props}
+        placeholder={['开始日期(含)', '结束日期(含)']}
+        width={260}
+        onConfirm={(dates) => {
+          setFilters(prev => ({
+            ...prev,
+            dateRange: dates
+              ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs])
+              : undefined,
+          }))
+          setCurrentPage(1)
+        }}
+        onReset={() => {
+          setFilters(prev => ({ ...prev, dateRange: undefined }))
+          setCurrentPage(1)
+        }}
+      />
+    ),
+  })
+
   // 表格列配置
   const columns: TableColumnsType<Approval> = [
     {
@@ -654,19 +762,8 @@ function ApprovalsPage() {
       key: 'mrRecord',
       width: 320,
       ellipsis: true,
-      // 【新增】添加MR筛选下拉框
-      filteredValue: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : null,
-      filterDropdown: (props: any) => (
-        <MRFilterDropdown
-          {...props}
-          value={filters.mrRecordIds}
-          onChange={(values) => {
-            setFilters(prev => ({ ...prev, mrRecordIds: values }))
-          }}
-          placeholder="搜索MR描述关键词"
-        />
-      ),
-      filterIcon: () => getMRFilterIcon(filters.mrRecordIds.length > 0),
+      // 展开受控筛选项
+      ...mrColumnFilter,
       render: (_, record) => renderMRDescription(record.MRRecord, record),
     },
     {
@@ -674,20 +771,8 @@ function ApprovalsPage() {
       key: 'creator',
       width: 150,
       ellipsis: true,
-      // 【修改】使用 User.id 显示创建人ID，而不是 createdBy（邮箱）
-      // 【新增】添加用户筛选下拉框
-      filteredValue: filters.createdByIds.length > 0 ? filters.createdByIds : null,
-      filterDropdown: (props: any) => (
-        <UserFilterDropdown
-          {...props}
-          value={filters.createdByIds}
-          onChange={(values) => {
-            setFilters(prev => ({ ...prev, createdByIds: values }))
-          }}
-          placeholder="搜索姓名或工号"
-        />
-      ),
-      filterIcon: () => getUserFilterIcon(filters.createdByIds.length > 0),
+      // 展开受控筛选项
+      ...creatorColumnFilter,
       render: (_, record) => renderPerson(
         record.MRRecord?.User?.username,
         record.MRRecord?.User?.id
@@ -700,43 +785,8 @@ function ApprovalsPage() {
       key: 'branch',
       width: 120,
       ellipsis: true,
-      // 【新增】添加分支筛选下拉框
-      filteredValue: filters.branchIds.length > 0 ? filters.branchIds : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            mode="multiple"
-            allowClear
-            maxTagCount={1}
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 200, marginBottom: 8 }}
-            placeholder="选择分支"
-          >
-            {branches.map(branch => (
-              <Select.Option key={branch.id} value={branch.id}>{branch.name}</Select.Option>
-            ))}
-          </Select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button 
-              onClick={() => { clearFilters(); confirm(); setFilters(prev => ({ ...prev, branchIds: [] })); }} 
-              size="small" 
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button 
-              type="primary" 
-              onClick={() => { confirm(); setFilters(prev => ({ ...prev, branchIds: selectedKeys || [] })); }} 
-              size="small" 
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => <FilterOutlined style={{ color: filters.branchIds.length > 0 ? '#2563eb' : undefined }} />,
+      // 展开受控筛选项
+      ...branchColumnFilter,
       render: (_, record) => record.ReviewRecord?.ReviewBranch?.name || '-',
     },
     // 【修改】将审批状态列移到分支列右侧
@@ -748,42 +798,8 @@ function ApprovalsPage() {
       width: 120,
       align: 'center',
       ellipsis: true,
-      filteredValue: filters.status.length > 0 ? filters.status : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            mode="multiple"
-            allowClear
-            maxTagCount={1}
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 180, marginBottom: 8 }}
-            placeholder="选择状态"
-          >
-            {APPROVAL_STATUS_OPTIONS.map(opt => (
-              <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-            ))}
-          </Select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button 
-              onClick={() => { clearFilters(); confirm(); setFilters(prev => ({ ...prev, status: [] })); }} 
-              size="small" 
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button 
-              type="primary" 
-              onClick={() => { confirm(); setFilters(prev => ({ ...prev, status: selectedKeys || [] })); }} 
-              size="small" 
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => <FilterOutlined style={{ color: filters.status.length > 0 ? '#2563eb' : undefined }} />,
+      // 展开受控筛选项
+      ...statusColumnFilter,
       render: (_, record) => (
         <Tag color={getStatusColor(record.status)}>
           {formatApprovalStatus(record.status)}
@@ -917,62 +933,8 @@ function ApprovalsPage() {
       dataIndex: 'createdAt',
       width: 150,
       ellipsis: true,
-      /**
-       * 【修改】创建时间筛选与排序功能
-       * 
-       * 参考 commercial-reviews 页面实现：
-       * 1. 使用 dayjs 对象存储日期范围
-       * 2. 结束日期使用 endOf('day') 确保包含当天
-       * 3. 后端过滤使用闭区间 [startDate, endDate]
-       */
-      filteredValue: filters.dateRange ? [filters.dateRange[0].toISOString(), filters.dateRange[1].toISOString()] : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <DatePicker.RangePicker
-            style={{ width: 260, marginBottom: 8 }}
-            value={selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] : filters.dateRange}
-            onChange={(dates) => {
-              if (!dates) {
-                setSelectedKeys([])
-                return
-              }
-              // 结束日期使用 endOf('day') 确保包含当天
-              setSelectedKeys([dates[0].toISOString(), dates[1].endOf('day').toISOString()])
-            }}
-            placeholder={['开始日期(含)', '结束日期(含)']}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button 
-              onClick={() => { 
-                clearFilters(); 
-                confirm(); 
-                setFilters(prev => ({ ...prev, dateRange: undefined })); 
-                setCurrentPage(1)
-              }} 
-              size="small" 
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button 
-              type="primary" 
-              onClick={() => { 
-                confirm(); 
-                setFilters(prev => ({ 
-                  ...prev, 
-                  dateRange: selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] as [dayjs.Dayjs, dayjs.Dayjs] : undefined
-                })); 
-                setCurrentPage(1)
-              }} 
-              size="small" 
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => <FilterOutlined style={{ color: filters.dateRange ? '#2563eb' : undefined }} />,
+      // 展开受控筛选项
+      ...createdAtColumnFilter,
       // 【新增】启用排序功能
       sorter: true,
       sortOrder: sortField === 'createdAt' ? sortOrder : null,

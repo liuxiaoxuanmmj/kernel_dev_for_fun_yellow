@@ -8,11 +8,16 @@ export interface MRFilterDropdownProps {
   setSelectedKeys: (selectedKeys: React.Key[]) => void
   selectedKeys: React.Key[]
   confirm: () => void
-  clearFilters: () => void
+  clearFilters?: () => void
   value: string[]
   onChange: (value: string[]) => void
   placeholder?: string
   width?: number
+  /**
+   * 关闭下拉框的方法。
+   * 由 useControlledFilterColumn 注入，在确定/重置后调用以关闭面板。
+   */
+  close?: () => void
 }
 
 export function MRFilterDropdown({
@@ -24,6 +29,7 @@ export function MRFilterDropdown({
   onChange,
   placeholder = '搜索MR描述',
   width = 280,
+  close,
 }: MRFilterDropdownProps) {
   const [filteredMRs, setFilteredMRs] = useState<MR[]>([])
   const [selectedMRs, setSelectedMRs] = useState<MR[]>([])
@@ -92,7 +98,8 @@ export function MRFilterDropdown({
   const handleConfirm = useCallback(() => {
     confirm()
     onChange(selectedKeys as string[])
-  }, [confirm, onChange, selectedKeys])
+    close?.()
+  }, [confirm, onChange, selectedKeys, close])
 
   const handleReset = useCallback(() => {
     clearFilters()
@@ -100,7 +107,8 @@ export function MRFilterDropdown({
     onChange([])
     setFilteredMRs([])
     setSelectedMRs([])
-  }, [clearFilters, confirm, onChange])
+    close?.()
+  }, [clearFilters, confirm, onChange, close])
 
   useEffect(() => {
     return () => {

@@ -28,7 +28,7 @@ export interface UserFilterDropdownProps {
   /** AntD Table filterDropdown 参数：确认筛选 */
   confirm: () => void
   /** AntD Table filterDropdown 参数：清除筛选 */
-  clearFilters: () => void
+  clearFilters?: () => void
   /** 当前筛选值（邮箱数组） */
   value: string[]
   /** 筛选值变化回调 */
@@ -37,6 +37,11 @@ export interface UserFilterDropdownProps {
   placeholder?: string
   /** 下拉框宽度 */
   width?: number
+  /**
+   * 关闭下拉框的方法。
+   * 由 useControlledFilterColumn 注入，在确定/重置后调用以关闭面板。
+   */
+  close?: () => void
 }
 
 /**
@@ -58,6 +63,7 @@ export function UserFilterDropdown({
   onChange,
   placeholder = '搜索姓名或工号',
   width = 260,
+  close,
 }: UserFilterDropdownProps) {
   // 搜索结果列表（从后端获取的用户列表）
   const [filteredUsers, setFilteredUsers] = useState<User[]>([])
@@ -178,14 +184,19 @@ export function UserFilterDropdown({
    * 处理确定按钮点击
    * 确认筛选并触发onChange回调
    */
+  /**
+   * 处理确定按钮点击
+   * 确认筛选并触发onChange回调，同时关闭面板
+   */
   const handleConfirm = useCallback(() => {
     confirm()
     onChange(selectedKeys as string[])
-  }, [confirm, onChange, selectedKeys])
+    close?.()
+  }, [confirm, onChange, selectedKeys, close])
 
   /**
    * 处理重置按钮点击
-   * 清空筛选并触发onChange回调
+   * 清空筛选并触发onChange回调，同时关闭面板
    */
   const handleReset = useCallback(() => {
     clearFilters()
@@ -193,7 +204,8 @@ export function UserFilterDropdown({
     onChange([])
     setFilteredUsers([])
     setSelectedUsers([])
-  }, [clearFilters, confirm, onChange])
+    close?.()
+  }, [clearFilters, confirm, onChange, close])
 
   /**
    * 组件挂载时清理定时器

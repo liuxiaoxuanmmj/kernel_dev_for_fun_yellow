@@ -9,6 +9,10 @@ import { usersService } from '../services/users.service'
 import type { Group, XMTeam, User, GroupImportResult } from '../types'
 import { useAuth } from '../contexts/AuthContext'
 import { SearchUserSelect } from '../components/SearchUserSelect'
+import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
+import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
+import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
+import { FilterOutlined } from '@ant-design/icons'
 
 function GroupPage() {
   const { user } = useAuth()
@@ -257,6 +261,67 @@ function GroupPage() {
     setImportModalVisible(true)
   }
 
+  /**
+   * 以下三列使用受控筛选框架，屏蔽点击外部自动关闭的行为。
+   * 筛选面板仅允许通过点击【确定】、【重置】或表头筛选图标来关闭。
+   */
+
+  // 所属XM团队列：多选下拉型受控筛选（动态选项）
+  const xmteamColumnFilter = useControlledFilterColumn({
+    filteredValue: xmteamFilter.length > 0 ? xmteamFilter : null,
+    filterIcon: <FilterOutlined style={{ color: xmteamFilter.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择XM团队"
+        width={250}
+        options={xmTeams.map((team) => ({ label: team.name, value: String(team.id) }))}
+        onConfirm={(values) => {
+          setXmteamFilter(values)
+          actionRef.current?.reload()
+        }}
+        onReset={() => {
+          setXmteamFilter([])
+          actionRef.current?.reload()
+        }}
+      />
+    ),
+  })
+
+  // PL列：使用 UserFilterDropdown 的远程搜索多选筛选
+  const plColumnFilter = useControlledFilterColumn({
+    filteredValue: plFilter.length > 0 ? plFilter : null,
+    filterIcon: getUserFilterIcon(plFilter.length > 0),
+    renderContent: (props) => (
+      <UserFilterDropdown
+        {...props}
+        value={plFilter}
+        onChange={(values) => {
+          setPlFilter(values)
+          actionRef.current?.reload()
+        }}
+        placeholder="搜索姓名或工号"
+      />
+    ),
+  })
+
+  // 属地SE列：使用 UserFilterDropdown 的远程搜索多选筛选
+  const localChiefSeColumnFilter = useControlledFilterColumn({
+    filteredValue: localChiefSeFilter.length > 0 ? localChiefSeFilter : null,
+    filterIcon: getUserFilterIcon(localChiefSeFilter.length > 0),
+    renderContent: (props) => (
+      <UserFilterDropdown
+        {...props}
+        value={localChiefSeFilter}
+        onChange={(values) => {
+          setLocalChiefSeFilter(values)
+          actionRef.current?.reload()
+        }}
+        placeholder="搜索姓名或工号"
+      />
+    ),
+  })
+
   const columns: ProColumns<Group>[] = [
     {
       title: '名称',
@@ -269,54 +334,8 @@ function GroupPage() {
       dataIndex: 'xmteamId',
       key: 'xmteamId',
       ellipsis: true,
-      filteredValue: xmteamFilter.length > 0 ? xmteamFilter : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="选择XM团队"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 250, marginBottom: 8 }}
-          >
-            {xmTeams.map(team => (
-              <Select.Option key={team.id} value={team.id}>{team.name}</Select.Option>
-            ))}
-          </Select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                setXmteamFilter([])
-                clearFilters()
-                confirm()
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                setXmteamFilter(selectedKeys || [])
-                confirm()
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
+      // 展开受控筛选项
+      ...xmteamColumnFilter,
       render: (_, record) => record.xmteam?.name || '-'
     },
     {
@@ -324,54 +343,8 @@ function GroupPage() {
       dataIndex: 'plId',
       key: 'plId',
       ellipsis: true,
-      filteredValue: plFilter.length > 0 ? plFilter : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="选择PL"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 250, marginBottom: 8 }}
-          >
-            {plUsers.map(user => (
-              <Select.Option key={user.email} value={user.email}>{user.username}</Select.Option>
-            ))}
-          </Select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                setPlFilter([])
-                clearFilters()
-                confirm()
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                setPlFilter(selectedKeys || [])
-                confirm()
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
+      // 展开受控筛选项
+      ...plColumnFilter,
       render: (_, record) => record.pl ? `${record.pl.username} ${record.pl.id}` : '-'
     },
     {
@@ -388,54 +361,8 @@ function GroupPage() {
       dataIndex: 'localChiefSeId',
       key: 'localChiefSeId',
       ellipsis: true,
-      filteredValue: localChiefSeFilter.length > 0 ? localChiefSeFilter : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="选择属地SE"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.children as unknown as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 250, marginBottom: 8 }}
-          >
-            {localChiefSeUsers.map(user => (
-              <Select.Option key={user.email} value={user.email}>{user.username}</Select.Option>
-            ))}
-          </Select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                setLocalChiefSeFilter([])
-                clearFilters()
-                confirm()
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                setLocalChiefSeFilter(selectedKeys || [])
-                confirm()
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
+      // 展开受控筛选项
+      ...localChiefSeColumnFilter,
       render: (_, record) => record.localChiefSe ? `${record.localChiefSe.username} ${record.localChiefSe.id}` : '-'
     },
     {
