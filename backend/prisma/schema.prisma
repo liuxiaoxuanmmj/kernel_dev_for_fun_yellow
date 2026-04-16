@@ -1213,6 +1213,7 @@ enum IssueSeverityType {
   HINT                  // 提示
   GENERAL               // 一般
   SEVERE                // 严重
+  FATAL                 // 致命
 }
 
 // 问题单表 - 记录问题单详细信息

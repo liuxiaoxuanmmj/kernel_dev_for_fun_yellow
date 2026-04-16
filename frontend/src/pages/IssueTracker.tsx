@@ -286,7 +286,7 @@ const IssueTracker: React.FC = () => {
       fixed: 'left',
       dataIndex: 'issueNumber',
       key: 'issueNumber',
-      width: '4%',
+      width: '10%',
       filteredValue: issueNumberFilter.length > 0 ? issueNumberFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -351,7 +351,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'description',
       key: 'description',
-      width: '8%',
+      width: '12%',
       render: (text: string) => (
         <div style={{ 
           whiteSpace: 'normal', 
@@ -368,7 +368,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'domain',
       key: 'domain',
-      width: '4%',
+      width: '6%',
       filteredValue: domainFilter.length > 0 ? domainFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -423,7 +423,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'severity',
       key: 'severity',
-      width: '4%',
+      width: '6%',
       filteredValue: severityFilter ? [severityFilter] : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -473,6 +473,7 @@ const IssueTracker: React.FC = () => {
       ),
       render: (_: unknown, record: Issue) => {
         const colorMap: Record<string, string> = {
+          '致命': '#8B0000',
           '严重': '#D8383A',
           '一般': '#F3D266',
           '提示': '#2F7FC1',
@@ -487,7 +488,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'tags',
       key: 'tags',
-      width: '6%',
+      width: '8%',
       filteredValue: tagsFilter.length > 0 ? tagsFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -549,7 +550,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'status',
       key: 'status',
-      width: '5%',
+      width: '10%',
       filteredValue: statusFilter.length > 0 ? statusFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -609,7 +610,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'version',
       key: 'version',
-      width: '4%',
+      width: '8%',
       filteredValue: versionFilter.length > 0 ? versionFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -664,7 +665,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'assignee',
       key: 'assignee',
-      width: '4%',
+      width: '6%',
       filteredValue: assigneeFilter.length > 0 ? assigneeFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -720,7 +721,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'pl',
       key: 'pl',
-      width: '3%',
+      width: '6%',
       filteredValue: plFilter.length > 0 ? plFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -776,7 +777,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'xm',
       key: 'xm',
-      width: '3%',
+      width: '6%',
       render: (xm: any) => xm?.displayName || xm?.username || xm?.email || '-',
     },
     {
@@ -786,7 +787,7 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'plannedResolutionTime',
       key: 'plannedResolutionTime',
       sorter: true,
-      width: '6%',
+      width: '8%',
       render: (time: string) => {
         if (!time) return '-';
         return dayjs(time).format('YYYY-MM-DD');
@@ -833,7 +834,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'progress',
       key: 'progress',
-      width: '8%',
+      width: '12%',
       render: (text: string, record: Issue) => (
         <ProgressTooltip issueId={record.id} refreshKey={progressRefreshKey}>
           <ProgressEditor
@@ -894,7 +895,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'action',
       key: 'action',
-      width: '4%',
+      width: '6%',
       fixed: 'right',
       render: (_, record) => (
         <Space>
@@ -1193,7 +1194,8 @@ const IssueTracker: React.FC = () => {
         rowSelection={{
           selectedRowKeys,
           onChange: (newSelectedRowKeys) => setSelectedRowKeys(newSelectedRowKeys),
-          columnWidth: '2%',
+          columnWidth: '3%',
+          fixed: true,
         }}
         tableAlertRender={false}
         toolBarRender={() => [
@@ -1229,6 +1231,7 @@ const IssueTracker: React.FC = () => {
                 { label: '提示', value: 'HINT' },
                 { label: '一般', value: 'GENERAL' },
                 { label: '严重', value: 'SEVERE' },
+                { label: '致命', value: 'FATAL' },
               ]}
             />
             <Select
@@ -1276,7 +1279,7 @@ const IssueTracker: React.FC = () => {
             listsHeight: 400,
           },
         }}
-        scroll={{ x: 1800, y: 'calc(100vh - 280px)' }}
+        scroll={{ x: '100%', y: 'calc(100vh - 280px)' }}
       />
 
       {/* 编辑弹框 */}
@@ -1330,6 +1333,7 @@ const IssueTracker: React.FC = () => {
                 { label: '提示', value: 'HINT' },
                 { label: '一般', value: 'GENERAL' },
                 { label: '严重', value: 'SEVERE' },
+                { label: '致命', value: 'FATAL' },
               ]}
               allowClear
             />
