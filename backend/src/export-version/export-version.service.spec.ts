@@ -375,4 +375,69 @@ describe('ExportVersionService', () => {
       ).rejects.toThrow(BadRequestException);
     });
   });
+
+  // ============================================================
+  // [commit 1f5a79be] reviewTime 自动赋值修复测试
+  // ============================================================
+  describe('createCommercialReviewRecordsWithCheck - reviewTime fix', () => {
+    const mockMR = {
+      id: BigInt(1),
+      branchIds: [BigInt(100)],
+      plannedCommercialReviewDate: new Date('2026-04-20'),
+    };
+
+    beforeEach(() => {
+      mockPrismaService.reviewBranch.findMany.mockResolvedValue([
+        { id: BigInt(100), type: BranchType.COMMERCIAL },
+      ]);
+      mockPrismaService.reviewSchedule.findFirst.mockResolvedValue({
+        id: BigInt(1),
+        participants: [
+          { userEmail: 'reviewer1@example.com' },
+          { userEmail: 'reviewer2@example.com' },
+        ],
+      });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue(null);
+      mockPrismaService.reviewRecord.create.mockResolvedValue({ id: BigInt(500) });
+      mockPrismaService.reviewRecordReviewer.create.mockResolvedValue({});
+    });
+
+    it('创建商分评审记录时不应自动赋值 reviewTime', async () => {
+      await (service as any).createCommercialReviewRecordsWithCheck(mockMR);
+
+      expect(mockPrismaService.reviewRecord.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            mrRecordId: BigInt(1),
+            branchId: BigInt(100),
+            branchType: BranchType.COMMERCIAL,
+            status: ReviewStatus.COMMERCIAL_PENDING,
+          }),
+        }),
+      );
+      // [2026-04-15] 修复：创建时不再自动赋值 reviewTime
+      expect(mockPrismaService.reviewRecord.create).toHaveBeenCalledWith(
+        expect.not.objectContaining({
+          data: expect.objectContaining({
+            reviewTime: expect.anything(),
+          }),
+        }),
+      );
+    });
+
+    it('应为排班参与者创建评审人关联', async () => {
+      await (service as any).createCommercialReviewRecordsWithCheck(mockMR);
+
+      expect(mockPrismaService.reviewRecordReviewer.create).toHaveBeenCalledTimes(2);
+      expect(mockPrismaService.reviewRecordReviewer.create).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            reviewRecordId: BigInt(500),
+            reviewerId: 'reviewer1@example.com',
+          }),
+        }),
+      );
+    });
+  });
 });

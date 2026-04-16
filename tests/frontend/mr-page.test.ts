@@ -726,30 +726,96 @@ async function runTests() {
   expect(isLimitedEdit11).toBe(false);
   expect(isReadOnly11).toBe(false);
   
-  // 测试12: 商分评审已通过或待评审时应进入商分锁定模式
-  console.log('\n测试12: 商分评审已通过或待评审时应进入商分锁定模式');
-  const commercialLockedMRs = [
-    { reviewStatus: 'COMMERCIAL_REVIEW_APPROVED' },
-    { reviewStatus: 'COMMERCIAL_PENDING' }
-  ];
-  
-  commercialLockedMRs.forEach((mr: any) => {
-    const isCommercialLocked = mr.reviewStatus === 'COMMERCIAL_REVIEW_APPROVED' || mr.reviewStatus === 'COMMERCIAL_PENDING';
-    expect(isCommercialLocked).toBe(true);
-  });
-  
-  // 商分锁定模式下，除其他分支信息外的常规字段应禁用
-  const commercialLockedDisabledFields = {
+  // 测试12: 商分评审已通过时应进入商分锁定模式；商分评审进行中时应进入白名单编辑模式（commit 1f5a79be）
+  console.log('\n测试12: 商分评审已通过时锁定，商分评审进行中时进入白名单编辑模式');
+  const commercialReviewApprovedMR = { reviewStatus: 'COMMERCIAL_REVIEW_APPROVED' };
+  const commercialPendingMR = { reviewStatus: 'COMMERCIAL_PENDING' };
+
+  // COMMERCIAL_REVIEW_APPROVED：仅锁定编辑
+  const isCommercialLockedApproved = commercialReviewApprovedMR.reviewStatus === 'COMMERCIAL_REVIEW_APPROVED';
+  expect(isCommercialLockedApproved).toBe(true);
+
+  // COMMERCIAL_PENDING：不再锁定，进入白名单编辑模式（commit 1f5a79be 调整）
+  const isCommercialLockedPending = commercialPendingMR.reviewStatus === 'COMMERCIAL_REVIEW_APPROVED';
+  expect(isCommercialLockedPending).toBe(false);
+
+  // 白名单模式下，plannedCommercialReviewDate 和 otherMrUrls 可编辑
+  const commercialPendingDisabledFields = {
     projectId: true,
     description: true,
     plannedMainReviewDate: true,
-    plannedCommercialReviewDate: true,
+    plannedCommercialReviewDate: false, // commit 1f5a79be 后开放编辑
     otherMrUrls: false,
   };
-  expect(commercialLockedDisabledFields.projectId).toBe(true);
-  expect(commercialLockedDisabledFields.plannedCommercialReviewDate).toBe(true);
-  expect(commercialLockedDisabledFields.otherMrUrls).toBe(false);
-  
+  expect(commercialPendingDisabledFields.projectId).toBe(true);
+  expect(commercialPendingDisabledFields.plannedCommercialReviewDate).toBe(false);
+  expect(commercialPendingDisabledFields.otherMrUrls).toBe(false);
+
+  // 测试13: 小白鼠版本准出后 MOUSE_RELEASE_APPROVED 时应进入白名单编辑模式（commit 1f5a79be）
+  console.log('\n测试13: 小白鼠版本准出后 MOUSE_RELEASE_APPROVED 时应进入白名单编辑模式');
+  const mouseReleaseApprovedMR = {
+    id: '13',
+    reviewStatus: 'MOUSE_RELEASE_APPROVED',
+    ReviewRecord: [
+      { branchType: 'HIONE_MAIN', status: 'MOUSE_REVIEW_APPROVED', createdAt: '2026-04-10T00:00:00Z' }
+    ]
+  };
+
+  const mainStatus13 = mouseReleaseApprovedMR.ReviewRecord.find((r: any) => r.branchType === 'HIONE_MAIN')?.status;
+  const isLimitedEdit13 = mainStatus13 === 'MOUSE_REVIEW_APPROVED' ||
+    mouseReleaseApprovedMR.reviewStatus === 'MOUSE_RELEASE_APPROVED' ||
+    mouseReleaseApprovedMR.reviewStatus === 'COMMERCIAL_PENDING';
+  expect(isLimitedEdit13).toBe(true);
+
+  // MOUSE_RELEASE_APPROVED 白名单模式下，项目/描述等禁用，商分日期和其他分支信息可编辑
+  const mouseReleaseDisabledFields = {
+    projectId: true,
+    description: true,
+    plannedMainReviewDate: true,
+    plannedCommercialReviewDate: false,
+    otherMrUrls: false,
+    selfTestResult: true,
+  };
+  expect(mouseReleaseDisabledFields.projectId).toBe(true);
+  expect(mouseReleaseDisabledFields.plannedCommercialReviewDate).toBe(false);
+  expect(mouseReleaseDisabledFields.otherMrUrls).toBe(false);
+  expect(mouseReleaseDisabledFields.selfTestResult).toBe(true);
+
+  // 测试14: COMMERCIAL_PENDING 状态下字段禁用精确验证（commit 1f5a79be）
+  console.log('\n测试14: COMMERCIAL_PENDING 状态下字段禁用精确验证');
+  const commercialPendingMR14 = {
+    id: '14',
+    reviewStatus: 'COMMERCIAL_PENDING',
+    ReviewRecord: [
+      { branchType: 'HIONE_MAIN', status: 'MOUSE_REVIEW_APPROVED', createdAt: '2026-04-10T00:00:00Z' }
+    ]
+  };
+
+  const editingMainBranchStatus14 = commercialPendingMR14.ReviewRecord.find((r: any) => r.branchType === 'HIONE_MAIN')?.status;
+  const isLimitedEdit14 = editingMainBranchStatus14 === 'MOUSE_REVIEW_APPROVED' ||
+    commercialPendingMR14.reviewStatus === 'MOUSE_RELEASE_APPROVED' ||
+    commercialPendingMR14.reviewStatus === 'COMMERCIAL_PENDING';
+  const isCommercialLockedEdit14 = commercialPendingMR14.reviewStatus === 'COMMERCIAL_REVIEW_APPROVED';
+
+  // 字段禁用逻辑与 MR.tsx 页面保持一致
+  // isReadOnlyEdit 在当前场景下为 false（主线状态不是 REVIEW_WITH_MOUSE_ONLY）
+  const fieldDisabled14 = {
+    projectId: isLimitedEdit14 || isCommercialLockedEdit14,
+    description: isLimitedEdit14 || isCommercialLockedEdit14,
+    plannedMainReviewDate: isLimitedEdit14 || isCommercialLockedEdit14,
+    // plannedCommercialReviewDate 的禁用条件为 isReadOnlyEdit || isCommercialLockedEdit，
+    // COMMERCIAL_PENDING 时 isCommercialLockedEdit 为 false，因此可编辑
+    plannedCommercialReviewDate: isCommercialLockedEdit14,
+    otherMrUrls: isCommercialLockedEdit14,
+  };
+
+  expect(isCommercialLockedEdit14).toBe(false);
+  expect(isLimitedEdit14).toBe(true);
+  expect(fieldDisabled14.projectId).toBe(true);
+  expect(fieldDisabled14.plannedMainReviewDate).toBe(true);
+  expect(fieldDisabled14.plannedCommercialReviewDate).toBe(false);
+  expect(fieldDisabled14.otherMrUrls).toBe(false);
+
   console.log('\n所有测试通过！');
 }
 

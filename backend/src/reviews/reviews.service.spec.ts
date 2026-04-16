@@ -875,7 +875,7 @@ describe('ReviewsService', () => {
   // ============================================================
   describe('calculateMRStatusFromCommercialReviews', () => {
     it('全部待评审时应返回 COMMERCIAL_PENDING', () => {
-      const result = (service as any).calculateMRStatusFromCommercialReviews([
+      const result = ReviewsService.calculateMRStatusFromCommercialReviews([
         { status: 'COMMERCIAL_PENDING' },
         { status: 'COMMERCIAL_PENDING' },
       ]);
@@ -883,7 +883,7 @@ describe('ReviewsService', () => {
     });
 
     it('全部通过时应返回 COMMERCIAL_REVIEW_APPROVED', () => {
-      const result = (service as any).calculateMRStatusFromCommercialReviews([
+      const result = ReviewsService.calculateMRStatusFromCommercialReviews([
         { status: 'COMMERCIAL_REVIEW_APPROVED' },
         { status: 'COMMERCIAL_REVIEW_APPROVED' },
       ]);
@@ -891,7 +891,7 @@ describe('ReviewsService', () => {
     });
 
     it('全部拒绝时应返回 COMMERCIAL_REVIEW_REJECTED', () => {
-      const result = (service as any).calculateMRStatusFromCommercialReviews([
+      const result = ReviewsService.calculateMRStatusFromCommercialReviews([
         { status: 'COMMERCIAL_REVIEW_REJECTED' },
         { status: 'COMMERCIAL_REVIEW_REJECTED' },
       ]);
@@ -899,7 +899,7 @@ describe('ReviewsService', () => {
     });
 
     it('通过+拒绝混合时应返回 COMMERCIAL_REVIEW_PARTIAL_APPROVED', () => {
-      const result = (service as any).calculateMRStatusFromCommercialReviews([
+      const result = ReviewsService.calculateMRStatusFromCommercialReviews([
         { status: 'COMMERCIAL_REVIEW_APPROVED' },
         { status: 'COMMERCIAL_REVIEW_REJECTED' },
       ]);
@@ -907,7 +907,7 @@ describe('ReviewsService', () => {
     });
 
     it('通过+拒绝+待评审混合时，待评审优先级最高', () => {
-      const result = (service as any).calculateMRStatusFromCommercialReviews([
+      const result = ReviewsService.calculateMRStatusFromCommercialReviews([
         { status: 'COMMERCIAL_REVIEW_APPROVED' },
         { status: 'COMMERCIAL_REVIEW_REJECTED' },
         { status: 'COMMERCIAL_PENDING' },
@@ -1271,7 +1271,7 @@ describe('ReviewsService', () => {
         { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2024-02-01') },
         { branchId: BigInt(101), status: 'COMMERCIAL_PENDING', createdAt: new Date('2024-01-15') },
       ];
-      const result = (service as any).getLatestCommercialReviewPerBranch(reviews);
+      const result = ReviewsService.getLatestCommercialReviewPerBranch(reviews);
       expect(result).toHaveLength(2);
       expect(result.find((r: any) => r.status === 'COMMERCIAL_REVIEW_APPROVED')).toBeDefined();
       expect(result.find((r: any) => r.status === 'COMMERCIAL_PENDING')).toBeDefined();
