@@ -147,11 +147,12 @@ export class IssuesScheduler {
    */
   private mapSeverity(severity: string): IssueSeverityType {
     const severityMap: Record<string, IssueSeverityType> = {
-      '致命': IssueSeverityType.SEVERE,
+      '致命': IssueSeverityType.FATAL,
       '严重': IssueSeverityType.SEVERE,
       '一般': IssueSeverityType.GENERAL,
       '提示': IssueSeverityType.HINT,
-      'CRITICAL': IssueSeverityType.SEVERE,
+      'CRITICAL': IssueSeverityType.FATAL,
+      'FATAL': IssueSeverityType.FATAL,
       'MAJOR': IssueSeverityType.SEVERE,
       'GENERAL': IssueSeverityType.GENERAL,
       'MINOR': IssueSeverityType.HINT,
