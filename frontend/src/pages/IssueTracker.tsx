@@ -1,13 +1,16 @@
 import { useState, useRef, useEffect } from 'react';
 import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker } from 'antd';
-import { SyncOutlined, FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined } from '@ant-design/icons';
+import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns, ActionType } from '@ant-design/pro-components';
 import dayjs, { Dayjs } from 'dayjs';
+import * as XLSX from 'xlsx';
 import issueService from '../services/issue.service';
+import ProgressTooltip from '../components/ProgressTooltip';
+import ProgressEditor from '../components/ProgressEditor';
 
 interface Issue {
-  id: number;
+  id: string; // BigInt序列化为字符串
   issueNumber: string;
   description: string;
   domain: string;
@@ -35,6 +38,8 @@ interface Issue {
   impactScope: string;
   rootCause: string;
   progress?: string;
+  createdAt?: string;
+  updatedAt?: string;
   parentNo?: string;
 }
 
@@ -95,8 +100,20 @@ const IssueTracker: React.FC = () => {
 
   // 编辑弹框状态
   const [editModalVisible, setEditModalVisible] = useState(false);
+  const [addModalVisible, setAddModalVisible] = useState(false);
   const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
   const [form] = Form.useForm();
+  const [addForm] = Form.useForm();
+
+  // 删除弹框状态
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [deletingIssue, setDeletingIssue] = useState<Issue | null>(null);
+
+  // 同步时间状态
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+
+  // 进展刷新key,用于触发ProgressTooltip重新加载
+  const [progressRefreshKey, setProgressRefreshKey] = useState(0);
 
   // 获取筛选选项数据
   useEffect(() => {
@@ -210,6 +227,21 @@ const IssueTracker: React.FC = () => {
     }
   }, [selectedVersion]);
 
+  // 获取同步时间
+  useEffect(() => {
+    const fetchSyncTime = async () => {
+      try {
+        const result = await issueService.getLastSyncTime();
+        if (result && result.message) {
+          setSyncMessage(result.message);
+        }
+      } catch (error) {
+        console.error('获取同步时间失败:', error);
+      }
+    };
+    fetchSyncTime();
+  }, []);
+
   // 监听XM筛选变化
   useEffect(() => {
     if (isFirstXMRender.current) {
@@ -254,7 +286,7 @@ const IssueTracker: React.FC = () => {
       fixed: 'left',
       dataIndex: 'issueNumber',
       key: 'issueNumber',
-      width: '8%',
+      width: '4%',
       filteredValue: issueNumberFilter.length > 0 ? issueNumberFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -319,8 +351,16 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'description',
       key: 'description',
-      ellipsis: true,
-      width: '12%',
+      width: '8%',
+      render: (text: string) => (
+        <div style={{ 
+          whiteSpace: 'normal', 
+          wordBreak: 'break-word',
+          lineHeight: 1.5 
+        }}>
+          {text}
+        </div>
+      ),
     },
     {
       title: '领域',
@@ -328,7 +368,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'domain',
       key: 'domain',
-      width: '6%',
+      width: '4%',
       filteredValue: domainFilter.length > 0 ? domainFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -383,7 +423,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'severity',
       key: 'severity',
-      width: '8%',
+      width: '4%',
       filteredValue: severityFilter ? [severityFilter] : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -447,7 +487,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'tags',
       key: 'tags',
-      width: '8%',
+      width: '6%',
       filteredValue: tagsFilter.length > 0 ? tagsFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -509,7 +549,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'status',
       key: 'status',
-      width: '8%',
+      width: '5%',
       filteredValue: statusFilter.length > 0 ? statusFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -569,7 +609,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'version',
       key: 'version',
-      width: '8%',
+      width: '4%',
       filteredValue: versionFilter.length > 0 ? versionFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -624,7 +664,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'assignee',
       key: 'assignee',
-      width: '6%',
+      width: '4%',
       filteredValue: assigneeFilter.length > 0 ? assigneeFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -680,7 +720,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'pl',
       key: 'pl',
-      width: '6%',
+      width: '3%',
       filteredValue: plFilter.length > 0 ? plFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -736,7 +776,7 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'xm',
       key: 'xm',
-      width: '6%',
+      width: '3%',
       render: (xm: any) => xm?.displayName || xm?.username || xm?.email || '-',
     },
     {
@@ -746,7 +786,7 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'plannedResolutionTime',
       key: 'plannedResolutionTime',
       sorter: true,
-      width: '9%',
+      width: '6%',
       render: (time: string) => {
         if (!time) return '-';
         return dayjs(time).format('YYYY-MM-DD');
@@ -793,8 +833,18 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'progress',
       key: 'progress',
-      width: '9%',
-      ellipsis: true,
+      width: '8%',
+      render: (text: string, record: Issue) => (
+        <ProgressTooltip issueId={record.id} refreshKey={progressRefreshKey}>
+          <ProgressEditor
+            issueId={record.id}
+            onSave={() => {
+              setProgressRefreshKey(prev => prev + 1);
+              actionRef.current?.reload();
+            }}
+          />
+        </ProgressTooltip>
+      ),
     },
     {
       title: '根本原因',
@@ -844,16 +894,22 @@ const IssueTracker: React.FC = () => {
 
       dataIndex: 'action',
       key: 'action',
-      width: '6%',
+      width: '4%',
       fixed: 'right',
       render: (_, record) => (
-        <Button
-          type="link"
-          icon={<EditOutlined />}
-          onClick={() => handleEdit(record)}
-        >
-          编辑
-        </Button>
+        <Space>
+          <Button
+            type="link"
+            icon={<EditOutlined />}
+            onClick={() => handleEdit(record)}
+          />
+          <Button
+            type="link"
+            icon={<DeleteOutlined />}
+            onClick={() => handleDelete(record)}
+            danger
+          />
+        </Space>
       ),
     },
   ];
@@ -883,62 +939,212 @@ const IssueTracker: React.FC = () => {
       const values = await form.validateFields();
       if (!editingIssue) return;
 
-      await issueService.updateIssue(editingIssue.id, {
-        ...values,
-        plannedResolutionTime: values.plannedResolutionTime?.toISOString(),
+      // 提取progress字段，不更新到Issue表
+      const { progress, ...otherValues } = values;
+
+      // 更新问题单其他字段
+      await issueService.updateIssue(Number(editingIssue.id), {
+        ...otherValues,
+        plannedResolutionTime: otherValues.plannedResolutionTime?.toISOString(),
       });
+
+      // 如果进展字段有值，创建进展记录
+      if (progress && progress.trim()) {
+        await issueService.createProgress(Number(editingIssue.id), progress);
+      }
 
       message.success('保存成功');
       setEditModalVisible(false);
+      setEditingIssue(null);
+      
+      // 更新进展刷新key,触发ProgressTooltip重新加载
+      setProgressRefreshKey(prev => prev + 1);
+      
+      // 确保状态更新后再刷新表格
+      await new Promise(resolve => setTimeout(resolve, 50));
       actionRef.current?.reload();
     } catch (error) {
       message.error('保存失败');
     }
   };
 
-  // 同步更新
-  const handleSync = async () => {
-    if (!selectedVersion) {
-      message.warning('请选择项目群');
-      return;
-    }
+  // 删除处理
+  const handleDelete = (issue: Issue) => {
+    setDeletingIssue(issue);
+    setDeleteModalVisible(true);
+  };
 
+  // 确认删除
+  const confirmDelete = async () => {
+    if (!deletingIssue) return;
     try {
-      message.loading({ content: '正在从DTS同步数据...', key: 'sync' });
-
-      // 计算半年时间范围
-      const now = dayjs();
-      const halfYearAgo = now.subtract(6, 'month');
-      const startTime = halfYearAgo.valueOf();
-      const endTime = now.valueOf();
-
-      // 调用DTS API获取数据
-      const dtsService = (await import('../services/dts.service')).default;
-      const response = await dtsService.queryIssues({
-        productId: selectedVersion,
-        startTime,
-        endTime,
-      });
-
-      message.success({ content: `同步成功，共获取 ${response.total} 条数据`, key: 'sync' });
+      await issueService.deleteIssue(Number(deletingIssue.id));
+      message.success('删除成功');
+      setDeleteModalVisible(false);
+      setDeletingIssue(null);
       actionRef.current?.reload();
-    } catch (error: unknown) {
-      console.error('同步失败:', error);
-      const errorMessage = error instanceof Error ? error.message : '同步失败';
-      message.error({ content: errorMessage, key: 'sync' });
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '删除失败');
+    }
+  };
+
+  // 新增处理
+  const handleAdd = () => {
+    addForm.resetFields();
+    setAddModalVisible(true);
+  };
+
+  // 保存新增
+  const handleSaveAdd = async () => {
+    try {
+      const values = await addForm.validateFields();
+      await issueService.createIssue({
+        ...values,
+        plannedResolutionTime: values.plannedResolutionTime.toISOString(),
+      });
+      message.success('新增成功');
+      setAddModalVisible(false);
+      actionRef.current?.reload();
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '新增失败');
     }
   };
 
   // 导出
-  const handleExport = () => {
-    message.loading('正在导出...');
-    setTimeout(() => {
-      message.success('导出成功！');
-    }, 1000);
+  const handleExport = async () => {
+    try {
+      // 如果有选中数据,直接导出选中数据
+      if (selectedRowKeys.length > 0) {
+        message.loading({ content: '正在导出选中数据...', key: 'export' });
+        
+        // 获取选中行的完整数据
+        const selectedIssues = await Promise.all(
+          selectedRowKeys.map(key => issueService.getIssueById(String(key)))
+        );
+        
+        exportToExcel(selectedIssues, '问题单-选中数据');
+        message.success({ content: `成功导出 ${selectedIssues.length} 条数据`, key: 'export' });
+      } else {
+        // 没有选中数据,弹框询问是否导出全部
+        Modal.confirm({
+          title: '导出确认',
+          content: '是否导出此次查询全部结果?',
+          okText: '确定',
+          cancelText: '取消',
+          onOk: async () => {
+            message.loading({ content: '正在导出全部数据...', key: 'export' });
+            
+            // 查询所有数据(设置pageSize为10000)
+            const result = await issueService.queryIssues({
+              versionId: selectedVersion,
+              pageSize: 10000,
+              issueNumbers: issueNumberFilter.length > 0 ? issueNumberFilter : undefined,
+              domains: domainFilterRef.current.length > 0 ? domainFilterRef.current : undefined,
+              tags: tagsFilter.length > 0 ? tagsFilter : undefined,
+              severities: severityFilter ? [severityFilter] : undefined,
+              versions: versionFilter.length > 0 ? versionFilter : undefined,
+              assignees: assigneeFilter.length > 0 ? assigneeFilter : undefined,
+              statuses: statusFilter.length > 0 ? statusFilter : undefined,
+              xms: xmFilter ? [xmFilter] : undefined,
+              pls: plFilter.length > 0 ? plFilter : undefined,
+              criticalType: criticalTypeFilter,
+            });
+            
+            exportToExcel(result.data, '问题单-全部数据');
+            message.success({ content: `成功导出 ${result.total} 条数据`, key: 'export' });
+          },
+        });
+      }
+    } catch (error) {
+      message.error({ content: '导出失败', key: 'export' });
+      console.error('导出失败:', error);
+    }
+  };
+
+  // 导出Excel函数
+  const exportToExcel = (data: Issue[], filename: string) => {
+    // 准备导出数据
+    const exportData = data.map((item, index) => ({
+      '序号': index + 1,
+      '问题单号': item.issueNumber,
+      '问题描述': item.description,
+      '领域': item.domain,
+      '严重程度': item.severity,
+      '标签属性': item.tags?.join(', ') || '',
+      '状态': item.status,
+      '版本': item.version,
+      '责任人': item.assignee?.displayName || item.assignee?.username || item.assignee?.email || '',
+      'PL': item.pl?.displayName || item.pl?.username || item.pl?.email || '',
+      'XM': item.xm?.displayName || item.xm?.username || item.xm?.email || '',
+      '计划解决时间': item.plannedResolutionTime ? dayjs(item.plannedResolutionTime).format('YYYY-MM-DD') : '',
+      '关键问题标记': item.criticalType || '',
+      '创建时间': item.createdAt ? dayjs(item.createdAt).format('YYYY-MM-DD HH:mm:ss') : '',
+      '更新时间': item.updatedAt ? dayjs(item.updatedAt).format('YYYY-MM-DD HH:mm:ss') : '',
+    }));
+
+    // 创建工作表
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+    
+    // 设置列宽
+    worksheet['!cols'] = [
+      { wch: 6 },   // 序号
+      { wch: 15 },  // 问题单号
+      { wch: 40 },  // 问题描述
+      { wch: 15 },  // 领域
+      { wch: 10 },  // 严重程度
+      { wch: 20 },  // 标签属性
+      { wch: 15 },  // 状态
+      { wch: 15 },  // 版本
+      { wch: 15 },  // 责任人
+      { wch: 15 },  // PL
+      { wch: 15 },  // XM
+      { wch: 15 },  // 计划解决时间
+      { wch: 15 },  // 关键问题标记
+      { wch: 20 },  // 创建时间
+      { wch: 20 },  // 更新时间
+    ];
+
+    // 创建工作簿
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, '问题单');
+
+    // 导出文件
+    const timestamp = dayjs().format('YYYY-MM-DD_HH-mm-ss');
+    XLSX.writeFile(workbook, `${filename}_${timestamp}.xlsx`);
   };
 
   return (
-    <div style={{ padding: '16px 24px' }}>
+    <div>
+      {/* 同步时间滚动显示 */}
+      {syncMessage && (
+        <div style={{
+          overflow: 'hidden',
+          whiteSpace: 'nowrap',
+          marginBottom: 16,
+          padding: '8px 16px',
+          background: '#f0f0f0',
+          borderRadius: 4,
+          position: 'relative',
+        }}>
+          <div style={{
+            display: 'inline-block',
+            animation: 'marquee 20s linear infinite',
+            color: '#006400',
+            fontWeight: 500,
+            fontSize: 14,
+            paddingRight: '100%',
+          }}>
+            {syncMessage}
+          </div>
+          <style>{`
+            @keyframes marquee {
+              0% { transform: translateX(0); }
+              100% { transform: translateX(-100%); }
+            }
+          `}</style>
+        </div>
+      )}
+
       <ProTable<Issue>
         columns={columns}
         actionRef={actionRef}
@@ -987,6 +1193,7 @@ const IssueTracker: React.FC = () => {
         rowSelection={{
           selectedRowKeys,
           onChange: (newSelectedRowKeys) => setSelectedRowKeys(newSelectedRowKeys),
+          columnWidth: '2%',
         }}
         tableAlertRender={false}
         toolBarRender={() => [
@@ -1037,26 +1244,13 @@ const IssueTracker: React.FC = () => {
               options={criticalTypeOptions}
             />
             <Button
-              icon={<SyncOutlined />}
-              onClick={handleSync}
-              disabled={!selectedVersion}
-              style={{ borderRadius: 6 }}
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={handleAdd}
+              style={{ borderRadius: 6, backgroundColor: '#1890ff' }}
             >
-              同步更新
+              新增
             </Button>
-            <Upload
-              accept=".xlsx,.xls"
-              showUploadList={false}
-              beforeUpload={(file) => {
-                message.loading('正在导入...');
-                setTimeout(() => {
-                  message.success('导入成功！');
-                }, 1500);
-                return false;
-              }}
-            >
-              <Button icon={<FileExcelOutlined />} style={{ borderRadius: 6 }}>导入</Button>
-            </Upload>
             <Button
               icon={<ExportOutlined />}
               onClick={handleExport}
@@ -1082,7 +1276,7 @@ const IssueTracker: React.FC = () => {
             listsHeight: 400,
           },
         }}
-        scroll={{ x: 'max-content' }}
+        scroll={{ x: 1800, y: 'calc(100vh - 280px)' }}
       />
 
       {/* 编辑弹框 */}
@@ -1175,6 +1369,79 @@ const IssueTracker: React.FC = () => {
           </Form.Item>
           <Form.Item name="progress" label="问题进展">
             <Input.TextArea rows={2} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 删除确认对话框 */}
+      <Modal
+        title="确认删除"
+        open={deleteModalVisible}
+        onOk={confirmDelete}
+        onCancel={() => {
+          setDeleteModalVisible(false);
+          setDeletingIssue(null);
+        }}
+        okText="确认"
+        cancelText="取消"
+        okButtonProps={{ danger: true }}
+      >
+        <p>确定要删除问题单 <strong>{deletingIssue?.issueNumber}</strong> 吗？</p>
+        <p style={{ color: '#ff4d4f' }}>此操作不可恢复，请谨慎操作。</p>
+      </Modal>
+
+      {/* 新增问题单弹框 */}
+      <Modal
+        title="新增问题单"
+        open={addModalVisible}
+        onCancel={() => setAddModalVisible(false)}
+        onOk={handleSaveAdd}
+        okText="保存"
+        cancelText="取消"
+        width={600}
+      >
+        <Form form={addForm} layout="vertical">
+          <Form.Item name="issueNumber" label="问题单号" rules={[{ required: true, message: '请输入问题单号' }]}>
+            <Input placeholder="请输入问题单号" />
+          </Form.Item>
+          <Form.Item name="description" label="问题描述" rules={[{ required: true, message: '请输入问题描述' }]}>
+            <Input.TextArea rows={3} placeholder="请输入问题描述" />
+          </Form.Item>
+          <Form.Item name="domain" label="领域" rules={[{ required: true, message: '请选择领域' }]}>
+            <Select
+              showSearch
+              allowClear
+              placeholder="请选择领域"
+              filterOption={(input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }
+              options={domainOptions}
+            />
+          </Form.Item>
+          <Form.Item name="version" label="版本" rules={[{ required: true, message: '请选择版本' }]}>
+            <Select
+              showSearch
+              allowClear
+              placeholder="请选择版本"
+              filterOption={(input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }
+              options={versionOptions}
+            />
+          </Form.Item>
+          <Form.Item name="assigneeId" label="责任人" rules={[{ required: true, message: '请选择责任人' }]}>
+            <Select
+              showSearch
+              allowClear
+              placeholder="请选择责任人"
+              filterOption={(input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }
+              options={assigneeOptions}
+            />
+          </Form.Item>
+          <Form.Item name="plannedResolutionTime" label="计划解决时间" rules={[{ required: true, message: '请选择计划解决时间' }]}>
+            <DatePicker style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>

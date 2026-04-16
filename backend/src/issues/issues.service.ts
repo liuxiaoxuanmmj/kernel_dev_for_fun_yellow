@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { QueryIssuesDto } from './dto/query-issues.dto';
 import { UpdateIssueDto } from './dto/update-issue.dto';
+import dayjs from 'dayjs';
 
 @Injectable()
 export class IssuesService {
@@ -337,6 +338,156 @@ export class IssuesService {
             displayName: true,
           },
         },
+      },
+    });
+  }
+
+  /**
+   * 创建问题进展记录
+   * @param issueId 问题单ID
+   * @param content 进展内容
+   * @param userEmail 更新人邮箱
+   * @returns 创建的进展记录
+   */
+  async createProgress(issueId: number, content: string, userEmail: string) {
+    // 验证问题单是否存在
+    const issue = await this.prisma.issue.findUnique({
+      where: { id: issueId },
+    });
+
+    if (!issue) {
+      throw new NotFoundException(`Issue with id ${issueId} not found`);
+    }
+
+    // 创建进展记录
+    return await this.prisma.issueProgress.create({
+      data: {
+        issueId,
+        content,
+        updatedBy: userEmail,
+      },
+      include: {
+        user: {
+          select: {
+            email: true,
+            username: true,
+            displayName: true,
+          },
+        },
+      },
+    });
+  }
+
+  /**
+   * 获取问题单的进展记录列表
+   * @param issueId 问题单ID
+   * @returns 进展记录列表（按时间倒序）
+   */
+  async getProgressByIssueId(issueId: number) {
+    return await this.prisma.issueProgress.findMany({
+      where: { issueId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: {
+          select: {
+            email: true,
+            username: true,
+            displayName: true,
+          },
+        },
+      },
+    });
+  }
+
+  /**
+   * 获取最新数据同步时间
+   * @returns 同步时间信息
+   */
+  async getLastSyncTime() {
+    const log = await this.prisma.issueSyncLog.findFirst({
+      where: { status: 'SUCCESS' },
+      orderBy: { syncTime: 'desc' },
+    });
+
+    if (!log) {
+      return null;
+    }
+
+    const formattedTime = dayjs(log.syncTime).format('YYYY-MM-DD HH:mm:ss');
+    return {
+      syncTime: log.syncTime,
+      message: `【数据更新仅涉及近半年的问题单】最新同步时间：${formattedTime}`,
+    };
+  }
+
+  /**
+   * 删除问题单
+   * @param id 问题单ID
+   * @returns 删除结果
+   */
+  async deleteIssue(id: number) {
+    await this.prisma.issue.delete({
+      where: { id: BigInt(id) },
+    });
+    return { success: true, message: '删除成功' };
+  }
+
+  /**
+   * 新增问题单
+   * @param dto 新增数据
+   * @returns 创建的问题单
+   */
+  async createIssue(dto: any) {
+    // 查询责任人信息
+    const assignee = await this.prisma.user.findUnique({
+      where: { email: dto.assigneeId },
+      include: {
+        groupsAsMember: {
+          include: {
+            xmteam: true,
+          },
+        },
+      },
+    });
+
+    if (!assignee) {
+      throw new Error('责任人不存在');
+    }
+
+    // 提取PL和XM
+    let plId = dto.assigneeId; // 默认责任人自己
+    let xmId = dto.assigneeId;
+
+    // 如果责任人是某个组的成员，取该组的PL和XM
+    if (assignee.groupsAsMember && assignee.groupsAsMember.length > 0) {
+      const group = assignee.groupsAsMember[0];
+      if (group.plId) plId = group.plId;
+      if (group.xmteam && group.xmteam.xmId) {
+        xmId = group.xmteam.xmId;
+      }
+    }
+
+    // 创建Issue
+    return this.prisma.issue.create({
+      data: {
+        issueNumber: dto.issueNumber,
+        description: dto.description,
+        domain: dto.domain,
+        version: dto.version,
+        assigneeId: dto.assigneeId,
+        plId: plId,
+        xmId: xmId,
+        plannedResolutionTime: new Date(dto.plannedResolutionTime),
+        status: '开发人员实施修改',
+        severity: 'GENERAL',
+        tags: [],
+        impactScope: '',
+        rootCause: '',
+      },
+      include: {
+        assignee: true,
+        pl: true,
+        xm: true,
       },
     });
   }
