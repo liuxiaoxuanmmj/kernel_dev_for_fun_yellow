@@ -6,10 +6,19 @@ import { ConfigService } from '@nestjs/config';
 import dayjs from 'dayjs';
 import { IssueSeverityType, IssueCriticalType } from '../../generated/prisma';
 
+/**
+ * 时间范围接口
+ */
+interface TimeRange {
+  startTime: number;  // 开始时间戳(毫秒)
+  endTime: number;    // 结束时间戳(毫秒)
+}
+
 @Injectable()
 export class IssuesScheduler {
   private readonly logger = new Logger(IssuesScheduler.name);
   private readonly isSchedulerEnabled: boolean;
+  private readonly syncIntervalDays: number;
 
   constructor(
     private prisma: PrismaService,
@@ -18,7 +27,10 @@ export class IssuesScheduler {
   ) {
     // 从环境变量读取是否启用定时任务,默认启用
     this.isSchedulerEnabled = this.configService.get<string>('ENABLE_ISSUE_SYNC') !== 'false';
+    // 从环境变量读取时间分片大小,默认3天
+    this.syncIntervalDays = parseInt(this.configService.get<string>('SYNC_INTERVAL_DAYS') || '3');
     this.logger.log(`Issue sync scheduler enabled: ${this.isSchedulerEnabled}`);
+    this.logger.log(`Sync interval days: ${this.syncIntervalDays}`);
   }
 
   /**
@@ -55,6 +67,12 @@ export class IssuesScheduler {
         return;
       }
 
+      // 获取已存在的用户ID集合
+      const existingUserIds = await this.getExistingUserIds();
+      this.logger.log(`Loaded ${existingUserIds.size} existing user IDs`);
+
+      let totalQueried = 0;
+      let totalFiltered = 0;
       let totalSynced = 0;
       const errors: string[] = [];
 
@@ -63,23 +81,52 @@ export class IssuesScheduler {
         try {
           this.logger.log(`Syncing project: ${project.name} (ID: ${project.id})`);
           
-          // 从DTS查询问题单数据
-          const { total, data } = await this.dtsService.queryIssues(
-            project.id,
-            startTimestamp,
-            endTimestamp,
+          // 将时间范围分割为多个3天片段
+          const timeIntervals = this.splitTimeRange(
+            { startTime: startTimestamp, endTime: endTimestamp },
+            this.syncIntervalDays
           );
-
-          this.logger.log(`Fetched ${data.length} issues from project ${project.name}`);
-
-          // 批量更新/插入问题单数据
-          for (const issueData of data) {
+          
+          this.logger.log(`Split into ${timeIntervals.length} time intervals for project ${project.name}`);
+          
+          // 收集所有时间片段的数据
+          const allIssues: any[] = [];
+          for (const interval of timeIntervals) {
             try {
-              await this.upsertIssue(issueData, project.name);
-              totalSynced++;
+              const { data } = await this.dtsService.queryIssues(
+                project.id,
+                interval.startTime,
+                interval.endTime,
+              );
+              allIssues.push(...data);
+              this.logger.debug(`Fetched ${data.length} issues from interval ${dayjs(interval.startTime).format('YYYY-MM-DD')} to ${dayjs(interval.endTime).format('YYYY-MM-DD')}`);
             } catch (error) {
-              this.logger.error(`Failed to upsert issue: ${error.message}`, error.stack);
-              errors.push(`Issue upsert failed: ${error.message}`);
+              this.logger.error(`Failed to query interval: ${error.message}`);
+              errors.push(`Interval query failed: ${error.message}`);
+            }
+          }
+          
+          totalQueried += allIssues.length;
+          this.logger.log(`Total fetched ${allIssues.length} issues from project ${project.name}`);
+          
+          // 去重数据
+          const uniqueIssues = this.deduplicateIssues(allIssues);
+          this.logger.log(`After deduplication: ${uniqueIssues.length} unique issues`);
+          
+          // 筛选并插入数据
+          for (const issueData of uniqueIssues) {
+            const filterResult = this.filterIssueData(issueData, existingUserIds);
+            
+            if (filterResult.isValid) {
+              try {
+                await this.upsertIssue(issueData, project.name);
+                totalSynced++;
+              } catch (error) {
+                this.logger.error(`Failed to upsert issue: ${error.message}`, error.stack);
+                errors.push(`Issue upsert failed: ${error.message}`);
+              }
+            } else {
+              totalFiltered++;
             }
           }
         } catch (error) {
@@ -89,7 +136,7 @@ export class IssuesScheduler {
       }
 
       const duration = Date.now() - startTime;
-      this.logger.log(`Issue sync completed. Total synced: ${totalSynced}, Duration: ${duration}ms`);
+      this.logger.log(`Issue sync completed. Queried: ${totalQueried}, Filtered: ${totalFiltered}, Synced: ${totalSynced}, Duration: ${duration}ms`);
 
       // 记录同步日志
       if (errors.length > 0) {
@@ -194,5 +241,121 @@ export class IssuesScheduler {
     } catch (error) {
       this.logger.error(`Failed to record sync log: ${error.message}`, error.stack);
     }
+  }
+
+  /**
+   * 将时间范围分割为多个时间片段
+   * @param totalRange 总时间范围
+   * @param intervalDays 每个片段的天数，默认3天
+   * @returns 时间片段数组
+   */
+  private splitTimeRange(totalRange: TimeRange, intervalDays: number = 3): TimeRange[] {
+    const intervals: TimeRange[] = [];
+    const intervalMs = intervalDays * 24 * 60 * 60 * 1000; // 转换为毫秒
+    
+    let currentStart = totalRange.startTime;
+    
+    // 处理边界情况：空范围或负范围
+    if (totalRange.endTime <= totalRange.startTime) {
+      this.logger.warn('Invalid time range: endTime must be greater than startTime');
+      return [];
+    }
+    
+    while (currentStart < totalRange.endTime) {
+      let currentEnd = currentStart + intervalMs;
+      
+      // 确保最后一个片段不超过结束时间
+      if (currentEnd > totalRange.endTime) {
+        currentEnd = totalRange.endTime;
+      }
+      
+      intervals.push({
+        startTime: currentStart,
+        endTime: currentEnd,
+      });
+      
+      currentStart = currentEnd;
+    }
+    
+    this.logger.debug(`Split time range into ${intervals.length} intervals of ${intervalDays} days`);
+    return intervals;
+  }
+
+  /**
+   * 从taskLog中提取匹配ID
+   * @param taskLog 任务日志内容
+   * @returns 匹配ID或null
+   */
+  private extractMatchId(taskLog: string): string | null {
+    // 正则匹配: "MO人员实施修改,处理人:XXX YYY,"
+    // 提取YYY部分作为匹配ID
+    const pattern = /MO人员实施修改,处理人:[^,]+\s([^,]+),/;
+    const match = taskLog.match(pattern);
+    return match ? match[1].trim() : null;
+  }
+
+  /**
+   * 获取User表中所有已存在的用户ID
+   * @returns 用户ID集合
+   */
+  private async getExistingUserIds(): Promise<Set<string>> {
+    const users = await this.prisma.user.findMany({
+      select: { id: true }
+    });
+    return new Set(users.map(u => u.id));
+  }
+
+  /**
+   * 筛选问题单数据
+   * @param issueData 问题单数据
+   * @param existingUserIds 已存在的用户ID集合
+   * @returns 筛选结果
+   */
+  private filterIssueData(
+    issueData: any,
+    existingUserIds: Set<string>
+  ): { isValid: boolean; matchedUserId?: string; reason?: string } {
+    // 1. 检查flowLog字段是否存在
+    if (!issueData.flowLog || !Array.isArray(issueData.flowLog)) {
+      return { isValid: false, reason: 'Missing flowLog field' };
+    }
+    
+    // 2. 遍历flowLog查找匹配
+    for (const flowItem of issueData.flowLog) {
+      const taskLog = flowItem.taskLog;
+      if (!taskLog) continue;
+      
+      // 3. 匹配并提取ID
+      const matchId = this.extractMatchId(taskLog);
+      if (matchId) {
+        // 4. 验证用户ID是否存在
+        if (existingUserIds.has(matchId)) {
+          this.logger.debug(`Issue ${issueData.issueNumber} matched user: ${matchId}`);
+          return { isValid: true, matchedUserId: matchId };
+        }
+      }
+    }
+    
+    const reason = 'No valid MO modification record found';
+    this.logger.debug(`Issue ${issueData.issueNumber} filtered: ${reason}`);
+    return { isValid: false, reason };
+  }
+
+  /**
+   * 去重问题单数据
+   * @param issues 问题单数组
+   * @returns 去重后的问题单数组
+   */
+  private deduplicateIssues(issues: any[]): any[] {
+    const seen = new Set<string>();
+    return issues.filter(issue => {
+      const key = issue.issueNumber as string;
+      if (seen.has(key)) {
+        this.logger.debug(`Duplicate issue found: ${key}`);
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
   }
 }

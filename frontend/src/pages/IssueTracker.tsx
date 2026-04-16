@@ -118,83 +118,31 @@ const IssueTracker: React.FC = () => {
   // 获取筛选选项数据
   useEffect(() => {
     const fetchFilterOptions = async () => {
-      if (!selectedVersion) return;
-
       try {
-        // 获取问题单数据
-        const result = await issueService.queryIssues({
-          versionId: selectedVersion,
-          pageSize: 10000,
-        });
-
-        const issues = result.data;
-
-        // 生成筛选选项
-        setIssueNumberOptions(
-          Array.from(new Set(issues.map(issue => issue.issueNumber))).map(num => ({
-            value: num,
-            label: num,
-          }))
-        );
-
+        // 从API获取领域列表
+        const domains = await issueService.getDomains();
         setDomainOptions(
-          Array.from(new Set(issues.map(issue => issue.domain))).map(domain => ({
+          domains.map(domain => ({
             value: domain,
             label: domain,
           }))
         );
 
-        setSeverityOptions(
-          Array.from(new Set(issues.map(issue => issue.severity))).map(severity => ({
-            value: severity,
-            label: severity,
-          }))
-        );
-
+        // 从环境变量获取版本列表
         setVersionOptions(
-          Array.from(new Set(issues.map(issue => issue.version))).map(version => ({
-            value: version,
-            label: version,
+          versions.map(version => ({
+            value: version.name,
+            label: version.name,
           }))
         );
 
+        // 从API获取用户列表
+        const users = await issueService.getUsers();
         setAssigneeOptions(
-          Array.from(new Set(issues.map(issue => issue.assignee.email))).map(email => {
-            const user = issues.find(i => i.assignee.email === email)?.assignee;
-            return {
-              value: email,
-              label: user?.displayName || user?.username || email,
-            };
-          })
-        );
-
-        setStatusOptions(
-          Array.from(new Set(issues.map(issue => issue.status))).map(status => ({
-            value: status,
-            label: status,
+          users.map(user => ({
+            value: user.email,
+            label: user.displayName || user.username || user.email,
           }))
-        );
-
-        // 设置XM选项（从Issue数据中获取去重集合）
-        setXMOptions(
-          Array.from(new Set(issues.map(issue => issue.xm.email))).map(email => {
-            const user = issues.find(i => i.xm.email === email)?.xm;
-            return {
-              value: email,
-              label: user?.displayName || user?.username || email,
-            };
-          })
-        );
-
-        // 设置PL选项（从Issue数据中获取去重集合）
-        setPlOptions(
-          Array.from(new Set(issues.map(issue => issue.pl.email))).map(email => {
-            const user = issues.find(i => i.pl.email === email)?.pl;
-            return {
-              value: email,
-              label: user?.displayName || user?.username || email,
-            };
-          })
         );
 
         // 设置关键问题标记选项（固定值）
@@ -218,7 +166,7 @@ const IssueTracker: React.FC = () => {
     };
 
     fetchFilterOptions();
-  }, [selectedVersion]);
+  }, []); // 移除selectedVersion依赖，因为这些选项不依赖于版本
 
   // 监听selectedVersion变化，自动刷新表格
   useEffect(() => {
