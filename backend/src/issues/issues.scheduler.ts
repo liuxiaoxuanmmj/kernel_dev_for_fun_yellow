@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { DTSService } from '../dts/dts.service.js';
 import { ConfigService } from '@nestjs/config';
 import dayjs from 'dayjs';
-import { IssueSeverityType, IssueCriticalType } from '../../generated/prisma';
+import { IssueSeverityType, IssueCriticalType, IssueDomainType } from '../../generated/prisma';
 
 /**
  * 时间范围接口
@@ -163,11 +163,12 @@ export class IssuesScheduler {
     const issue = {
       issueNumber: issueData.issueNumber,
       description: issueData.description || '',
-      domain: issueData.domain || projectName,
+      domain: this.mapDomain(issueData.domain || projectName),
       severity: this.mapSeverity(issueData.severity),
       tags: issueData.tags || [],
       status: issueData.status || '待处理',
-      version: issueData.version || '',
+      rVersion: issueData.rVersion || issueData.version || '',
+      bVersion: issueData.bVersion || '',
       assigneeId: issueData.assigneeId || issueData.assignee || 'unknown',
       plId: issueData.plId || issueData.pl || issueData.assigneeId || issueData.assignee || 'unknown',
       xmId: issueData.xmId || issueData.xm || issueData.plId || issueData.pl || issueData.assigneeId || issueData.assignee || 'unknown',
@@ -279,6 +280,33 @@ export class IssuesScheduler {
     
     this.logger.debug(`Split time range into ${intervals.length} intervals of ${intervalDays} days`);
     return intervals;
+  }
+
+  /**
+   * 将领域字符串映射为枚举值
+   * @param domain 领域字符串
+   * @returns 领域枚举值
+   */
+  private mapDomain(domain: string): IssueDomainType {
+    const domainMap: Record<string, IssueDomainType> = {
+      '存储': IssueDomainType.STORAGE,
+      '性能': IssueDomainType.PERFORMANCE,
+      '稳定性': IssueDomainType.STABILITY,
+      '功能': IssueDomainType.FUNCTION,
+      '兼容性': IssueDomainType.COMPATIBILITY,
+      '可靠性': IssueDomainType.RELIABILITY,
+      '安全': IssueDomainType.SECURITY,
+      '其他': IssueDomainType.OTHER,
+      'STORAGE': IssueDomainType.STORAGE,
+      'PERFORMANCE': IssueDomainType.PERFORMANCE,
+      'STABILITY': IssueDomainType.STABILITY,
+      'FUNCTION': IssueDomainType.FUNCTION,
+      'COMPATIBILITY': IssueDomainType.COMPATIBILITY,
+      'RELIABILITY': IssueDomainType.RELIABILITY,
+      'SECURITY': IssueDomainType.SECURITY,
+      'OTHER': IssueDomainType.OTHER,
+    };
+    return domainMap[domain] || IssueDomainType.OTHER;
   }
 
   /**

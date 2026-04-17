@@ -8,7 +8,8 @@ export interface Issue {
   severity: string;
   tags: string[];
   status: string;
-  version: string;
+  rVersion: string;
+  bVersion: string;
   assignee: {
     email: string;
     username: string;
@@ -138,7 +139,8 @@ class IssueService {
     issueNumber: string;
     description: string;
     domain: string;
-    version: string;
+    rVersion: string;
+    bVersion: string;
     assigneeId: string;
     plannedResolutionTime: string;
   }): Promise<Issue> {

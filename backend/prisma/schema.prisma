@@ -1216,16 +1216,29 @@ enum IssueSeverityType {
   FATAL                 // 致命
 }
 
+// 问题领域枚举
+enum IssueDomainType {
+  STORAGE              // 存储
+  PERFORMANCE          // 性能
+  STABILITY            // 稳定性
+  FUNCTION             // 功能
+  COMPATIBILITY        // 兼容性
+  RELIABILITY          // 可靠性
+  SECURITY             // 安全
+  OTHER                // 其他
+}
+
 // 问题单表 - 记录问题单详细信息
 model Issue {
   id                      BigInt             @id @default(autoincrement())
   issueNumber             String             @unique                                           // 问题单号
   description             String             @db.Text                                          // 问题描述
-  domain                  String                                                               // 领域
+  domain                  IssueDomainType                                                    // 领域
   severity                IssueSeverityType                                                    // 严重程度
   tags                    String[]                                                             // 标签属性
   status                  String                                                               // 状态
-  version                 String                                                               // 版本
+  rVersion                String             @map("r_version")                                 // R版本
+  bVersion                String             @map("b_version")                                 // B版本
   assigneeId              String             @map("assignee_id")                               // 责任人ID
   plId                    String             @map("pl_id")                                     // PL ID
   xmId                    String             @map("xm_id")                                     // XM ID
@@ -1248,12 +1261,13 @@ model Issue {
   @@index([issueNumber])
   @@index([domain])
   @@index([severity])
-  @@index([version])
+  @@index([rVersion])
+  @@index([bVersion])
   @@index([assigneeId])
   @@index([plId])
   @@index([xmId])
   @@index([plannedResolutionTime])
-  @@index([version, plannedResolutionTime])
+  @@index([rVersion, plannedResolutionTime])
   @@index([criticalType])
   @@map("issues")
 }

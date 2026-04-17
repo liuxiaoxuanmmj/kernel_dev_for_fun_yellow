@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { QueryIssuesDto } from './dto/query-issues.dto';
 import { UpdateIssueDto } from './dto/update-issue.dto';
+import { IssueDomainType } from '../../generated/prisma';
 import dayjs from 'dayjs';
 
 @Injectable()
@@ -64,11 +65,11 @@ export class IssuesService {
     // 构建where条件
     const where: any = {};
 
-    // 版本筛选（根据versionId转换为version名称）
+    // 版本筛选（根据versionId转换为rVersion名称）
     if (versionId) {
       const versionName = this.getVersionName(versionId);
       if (versionName) {
-        where.version = versionName;
+        where.rVersion = versionName;
       }
     }
 
@@ -103,9 +104,9 @@ export class IssuesService {
       where.severity = { in: severities };
     }
 
-    // 版本列表筛选
+    // 版本列表筛选（筛选rVersion）
     if (versions && versions.length > 0) {
-      where.version = { in: versions };
+      where.rVersion = { in: versions };
     }
 
     // 责任人筛选
@@ -236,13 +237,7 @@ export class IssuesService {
    * @returns 领域列表
    */
   async getDomains() {
-    const issues = await this.prisma.issue.findMany({
-      select: {
-        domain: true,
-      },
-      distinct: ['domain'],
-    });
-    return issues.map(issue => issue.domain).filter(domain => domain);
+    return Object.values(IssueDomainType);
   }
 
   /**
@@ -308,8 +303,11 @@ export class IssuesService {
     if (updateIssueDto.status) {
       updateData.status = updateIssueDto.status;
     }
-    if (updateIssueDto.version) {
-      updateData.version = updateIssueDto.version;
+    if (updateIssueDto.rVersion) {
+      updateData.rVersion = updateIssueDto.rVersion;
+    }
+    if (updateIssueDto.bVersion) {
+      updateData.bVersion = updateIssueDto.bVersion;
     }
     if (updateIssueDto.plannedResolutionTime) {
       updateData.plannedResolutionTime = new Date(updateIssueDto.plannedResolutionTime);
@@ -487,7 +485,8 @@ export class IssuesService {
         issueNumber: dto.issueNumber,
         description: dto.description,
         domain: dto.domain,
-        version: dto.version,
+        rVersion: dto.rVersion,
+        bVersion: dto.bVersion,
         assigneeId: dto.assigneeId,
         plId: plId,
         xmId: xmId,

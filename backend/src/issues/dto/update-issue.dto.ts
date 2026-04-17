@@ -1,10 +1,5 @@
 import { IsString, IsOptional, IsDateString, IsArray, IsEnum, IsNumber } from 'class-validator';
-
-enum IssueCriticalType {
-  PERFORMANCE_POWER = 'PERFORMANCE_POWER',
-  TWO_D = 'TWO_D',
-  STABILITY = 'STABILITY',
-}
+import { IssueCriticalType as PrismaIssueCriticalType, IssueDomainType } from '../../../generated/prisma';
 
 export class UpdateIssueDto {
   @IsOptional()
@@ -12,8 +7,8 @@ export class UpdateIssueDto {
   description?: string;
 
   @IsOptional()
-  @IsString()
-  domain?: string;
+  @IsEnum(IssueDomainType)
+  domain?: IssueDomainType;
 
   @IsOptional()
   @IsString()
@@ -30,15 +25,19 @@ export class UpdateIssueDto {
 
   @IsOptional()
   @IsString()
-  version?: string;
+  rVersion?: string;
+
+  @IsOptional()
+  @IsString()
+  bVersion?: string;
 
   @IsOptional()
   @IsDateString()
   plannedResolutionTime?: string;
 
   @IsOptional()
-  @IsEnum(IssueCriticalType)
-  criticalType?: IssueCriticalType;
+  @IsEnum(PrismaIssueCriticalType)
+  criticalType?: PrismaIssueCriticalType;
 
   @IsOptional()
   @IsString()
