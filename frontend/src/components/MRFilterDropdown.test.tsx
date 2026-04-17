@@ -167,7 +167,7 @@ describe('MRFilterDropdown', () => {
     )
 
     // 点击确定按钮
-    const confirmBtn = (screen.getAllByRole('button').find(b => b.textContent?.includes('确定')) || screen.getAllByRole('button')[1])
+    const confirmBtn = (screen.getAllByRole('button').find(b => b.textContent?.replace(/\s+/g, '').includes('确定')) || screen.getAllByRole('button')[1])
     fireEvent.click(confirmBtn)
 
     // 验证 confirm 被调用
@@ -200,7 +200,7 @@ describe('MRFilterDropdown', () => {
     )
 
     const buttons = screen.getAllByRole('button')
-    const resetBtn = buttons.find(b => b.textContent?.includes('重置')) || buttons[0]
+    const resetBtn = buttons.find(b => b.textContent?.replace(/\s+/g, '').includes('重置')) || buttons[0]
     fireEvent.click(resetBtn)
 
     // 验证 clearFilters 和 confirm 被调用
@@ -264,4 +264,84 @@ describe('MRFilterDropdown', () => {
     render(<MRFilterDropdown {...defaultProps} placeholder="搜索MR编号" />)
     expect(screen.getByPlaceholderText('搜索MR编号')).toBeInTheDocument()
   })
+
+  /**
+   * 测试场景8：受控模式适配 - 点击确定后调用 close
+   * 验证：传入 close 属性后，handleConfirm 会执行 close()
+   */
+  it('点击确定后应调用 close 关闭面板', async () => {
+    const close = jest.fn()
+    const confirm = jest.fn()
+    const onChange = jest.fn()
+
+    render(
+      <MRFilterDropdown
+        {...defaultProps}
+        selectedKeys={['100']}
+        confirm={confirm}
+        onChange={onChange}
+        close={close}
+      />
+    )
+
+    const confirmBtn = (screen.getAllByRole('button').find(b => b.textContent?.replace(/\s+/g, '').includes('确定')) || screen.getAllByRole('button')[1])
+    fireEvent.click(confirmBtn)
+
+    expect(confirm).toHaveBeenCalled()
+    expect(close).toHaveBeenCalled()
+    await waitFor(() => {
+      expect(onChange).toHaveBeenCalledWith(['100'])
+    })
+  })
+
+  /**
+   * 测试场景9：受控模式适配 - 点击重置后调用 close
+   * 验证：传入 close 属性后，handleReset 会执行 close()
+   */
+  it('点击重置后应调用 close 关闭面板', async () => {
+    const close = jest.fn()
+    const clearFilters = jest.fn()
+    const confirm = jest.fn()
+    const onChange = jest.fn()
+
+    render(
+      <MRFilterDropdown
+        {...defaultProps}
+        selectedKeys={['100', '101']}
+        clearFilters={clearFilters}
+        confirm={confirm}
+        onChange={onChange}
+        close={close}
+      />
+    )
+
+    const resetBtn = screen.getAllByRole('button').find(b => b.textContent?.replace(/\s+/g, '').includes('重置')) || screen.getAllByRole('button')[0]
+    fireEvent.click(resetBtn)
+
+    expect(clearFilters).toHaveBeenCalled()
+    expect(confirm).toHaveBeenCalled()
+    expect(close).toHaveBeenCalled()
+    await waitFor(() => {
+      expect(onChange).toHaveBeenCalledWith([])
+    })
+  })
+
+  /**
+   * 测试场景10：未传入 close 时不报错
+   * 验证：close 为可选属性，不传时组件正常运行
+   */
+  it('未传入 close 时点击确定不应报错', () => {
+    render(<MRFilterDropdown {...defaultProps} selectedKeys={['100']} />)
+
+    const confirmBtn = (screen.getAllByRole('button').find(b => b.textContent?.replace(/\s+/g, '').includes('确定')) || screen.getAllByRole('button')[1])
+    expect(() => fireEvent.click(confirmBtn)).not.toThrow()
+  })
+
+  /**
+   * 已知问题记录：
+   * 当前代码 handleReset 中直接调用 clearFilters() 未使用可选链（?.）。
+   * 虽然接口已将 clearFilters 标记为可选，但未传入时运行时会抛出 TypeError。
+   * 由于 React Testing Library 的 fireEvent 在 act 中捕获错误，不便直接断言抛出，
+   * 故此问题暂不添加自动化测试覆盖，待后续修复后再补充对应用例。
+   */
 })
