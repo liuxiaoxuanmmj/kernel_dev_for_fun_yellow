@@ -17,7 +17,8 @@ interface Issue {
   severity: string;
   tags: string[];
   status: string;
-  version: string;
+  rVersion: string;
+  bVersion: string;
   assignee: {
     email: string;
     username: string;
@@ -121,10 +122,20 @@ const IssueTracker: React.FC = () => {
       try {
         // 从API获取领域列表
         const domains = await issueService.getDomains();
+        const domainLabelMap: Record<string, string> = {
+          'STORAGE': '存储',
+          'PERFORMANCE': '性能',
+          'STABILITY': '稳定性',
+          'FUNCTION': '功能',
+          'COMPATIBILITY': '兼容性',
+          'RELIABILITY': '可靠性',
+          'SECURITY': '安全',
+          'OTHER': '其他',
+        };
         setDomainOptions(
           domains.map(domain => ({
             value: domain,
-            label: domain,
+            label: domainLabelMap[domain] || domain,
           }))
         );
 
@@ -317,6 +328,19 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'domain',
       key: 'domain',
       width: '6%',
+      render: (text: string) => {
+        const domainLabelMap: Record<string, string> = {
+          'STORAGE': '存储',
+          'PERFORMANCE': '性能',
+          'STABILITY': '稳定性',
+          'FUNCTION': '功能',
+          'COMPATIBILITY': '兼容性',
+          'RELIABILITY': '可靠性',
+          'SECURITY': '安全',
+          'OTHER': '其他',
+        };
+        return domainLabelMap[text] || text;
+      },
       filteredValue: domainFilter.length > 0 ? domainFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -553,17 +577,17 @@ const IssueTracker: React.FC = () => {
       ),
     },
     {
-      title: '版本',
+      title: 'B版本',
       hideInTable: false,
 
-      dataIndex: 'version',
-      key: 'version',
+      dataIndex: 'bVersion',
+      key: 'bVersion',
       width: '8%',
       filteredValue: versionFilter.length > 0 ? versionFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
           <Select
-            placeholder="请选择版本"
+            placeholder="请选择R版本"
             mode="multiple"
             allowClear
             showSearch
@@ -872,7 +896,8 @@ const IssueTracker: React.FC = () => {
       severity: issue.severity,
       tags: issue.tags,
       status: issue.status,
-      version: issue.version,
+      rVersion: issue.rVersion,
+      bVersion: issue.bVersion,
       plannedResolutionTime: dayjs(issue.plannedResolutionTime),
       criticalType: issue.criticalType,
       impactScope: issue.impactScope,
@@ -1021,7 +1046,8 @@ const IssueTracker: React.FC = () => {
       '严重程度': item.severity,
       '标签属性': item.tags?.join(', ') || '',
       '状态': item.status,
-      '版本': item.version,
+      'R版本': item.rVersion,
+      'B版本': item.bVersion,
       '责任人': item.assignee?.displayName || item.assignee?.username || item.assignee?.email || '',
       'PL': item.pl?.displayName || item.pl?.username || item.pl?.email || '',
       'XM': item.xm?.displayName || item.xm?.username || item.xm?.email || '',
@@ -1259,8 +1285,11 @@ const IssueTracker: React.FC = () => {
           <Form.Item label="XM">
             <Input value={editingIssue?.xm?.displayName || editingIssue?.xm?.username} disabled />
           </Form.Item>
-          <Form.Item label="版本">
-            <Input value={editingIssue?.version} disabled />
+          <Form.Item label="R版本">
+            <Input value={editingIssue?.rVersion} disabled />
+          </Form.Item>
+          <Form.Item label="B版本">
+            <Input value={editingIssue?.bVersion} disabled />
           </Form.Item>
           <Form.Item name="description" label="问题描述" rules={[{ required: true }]}>
             <Input.TextArea rows={3} />
@@ -1370,16 +1399,19 @@ const IssueTracker: React.FC = () => {
               options={domainOptions}
             />
           </Form.Item>
-          <Form.Item name="version" label="版本" rules={[{ required: true, message: '请选择版本' }]}>
+          <Form.Item name="rVersion" label="R版本" rules={[{ required: true, message: '请选择R版本' }]}>
             <Select
               showSearch
               allowClear
-              placeholder="请选择版本"
+              placeholder="请选择R版本"
               filterOption={(input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
               }
               options={versionOptions}
             />
+          </Form.Item>
+          <Form.Item name="bVersion" label="B版本" rules={[{ required: true, message: '请输入B版本' }]}>
+            <Input placeholder="请输入B版本" />
           </Form.Item>
           <Form.Item name="assigneeId" label="责任人" rules={[{ required: true, message: '请选择责任人' }]}>
             <Select
