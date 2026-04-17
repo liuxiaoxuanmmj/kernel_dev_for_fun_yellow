@@ -7,6 +7,9 @@ import { usersService } from '../services/users.service'
 import type { User, Role } from '../types'
 import { ROLE_OPTIONS, getRoleLabel, getRoleColor } from '../utils/roleMapping'
 import { useAuth } from '../contexts/AuthContext'
+import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn.tsx'
+import { TextFilterDropdown } from '../components/TextFilterDropdown'
+import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 
 function UsersPage() {
   const { user: currentUser } = useAuth()
@@ -180,108 +183,88 @@ function UsersPage() {
     setImportModalVisible(true)
   }
 
+  /**
+   * 以下三列使用受控筛选框架，屏蔽点击外部自动关闭的行为。
+   * 筛选面板仅允许通过点击【确定】、【重置】或表头筛选图标来关闭。
+   */
+
+  // 工号列：文本输入型受控筛选
+  const idColumnFilter = useControlledFilterColumn({
+    filteredValue: idFilter ? [idFilter] : null,
+    filterIcon: <FilterOutlined style={{ color: idFilter ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown
+        {...props}
+        placeholder="搜索工号"
+        onConfirm={(val) => {
+          setIdFilter(val)
+          actionRef.current?.reload()
+        }}
+        onReset={() => {
+          setIdFilter('')
+          actionRef.current?.reload()
+        }}
+      />
+    ),
+  })
+
+  // 用户名列：文本输入型受控筛选
+  const usernameColumnFilter = useControlledFilterColumn({
+    filteredValue: usernameFilter ? [usernameFilter] : null,
+    filterIcon: <FilterOutlined style={{ color: usernameFilter ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown
+        {...props}
+        placeholder="搜索用户名"
+        onConfirm={(val) => {
+          setUsernameFilter(val)
+          actionRef.current?.reload()
+        }}
+        onReset={() => {
+          setUsernameFilter('')
+          actionRef.current?.reload()
+        }}
+      />
+    ),
+  })
+
+  // 角色列：多选下拉型受控筛选
+  const roleColumnFilter = useControlledFilterColumn({
+    filteredValue: roleFilter.length > 0 ? roleFilter : null,
+    filterIcon: <FilterOutlined style={{ color: roleFilter.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择角色"
+        options={ROLE_OPTIONS.map((role) => ({ label: role.label, value: role.value }))}
+        onConfirm={(values) => {
+          setRoleFilter(values)
+          actionRef.current?.reload()
+        }}
+        onReset={() => {
+          setRoleFilter([])
+          actionRef.current?.reload()
+        }}
+      />
+    ),
+  })
+
   const columns: ProColumns<User>[] = [
     {
       title: '工号',
       dataIndex: 'id',
       key: 'id',
       ellipsis: true,
-      filteredValue: idFilter ? [idFilter] : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Input
-            placeholder="搜索工号"
-            value={selectedKeys[0]}
-            onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
-            onPressEnter={() => {
-              confirm()
-              setIdFilter(selectedKeys[0] || '')
-              actionRef.current?.reload()
-            }}
-            style={{ marginBottom: 8, display: 'block' }}
-          />
-          <Space>
-            <Button
-              onClick={() => {
-                clearFilters()
-                confirm()
-                setIdFilter('')
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                setIdFilter(selectedKeys[0] || '')
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </Space>
-        </div>
-      ),
-      filterIcon: () => (
-        <FilterOutlined style={{ color: idFilter ? '#2563eb' : undefined }} />
-      ),
+      // 展开受控筛选项（包含 filterDropdownOpen / onFilterDropdownOpenChange / filterDropdown / filterIcon）
+      ...idColumnFilter,
     },
     {
       title: '用户名',
       dataIndex: 'username',
       key: 'username',
       ellipsis: true,
-      filteredValue: usernameFilter ? [usernameFilter] : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Input
-            placeholder="搜索用户名"
-            value={selectedKeys[0]}
-            onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
-            onPressEnter={() => {
-              confirm()
-              setUsernameFilter(selectedKeys[0] || '')
-              actionRef.current?.reload()
-            }}
-            style={{ marginBottom: 8, display: 'block' }}
-          />
-          <Space>
-            <Button
-              onClick={() => {
-                clearFilters()
-                confirm()
-                setUsernameFilter('')
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                setUsernameFilter(selectedKeys[0] || '')
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </Space>
-        </div>
-      ),
-      filterIcon: () => (
-        <FilterOutlined style={{ color: usernameFilter ? '#2563eb' : undefined }} />
-      ),
+      // 展开受控筛选项
+      ...usernameColumnFilter,
     },
     {
       title: '邮箱',
@@ -294,54 +277,8 @@ function UsersPage() {
       dataIndex: 'role',
       key: 'role',
       ellipsis: true,
-      filteredValue: roleFilter.length > 0 ? roleFilter : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="选择角色"
-            mode="multiple"
-            allowClear
-            maxTagCount={1}
-            maxTagPlaceholder={(omittedValues) => `+${omittedValues.length}`}
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 200, marginBottom: 8 }}
-          >
-            {ROLE_OPTIONS.map(role => (
-              <Select.Option key={role.value} value={role.value}>{role.label}</Select.Option>
-            ))}
-          </Select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                clearFilters()
-                confirm()
-                setRoleFilter([])
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                setRoleFilter(selectedKeys || [])
-                actionRef.current?.reload()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => (
-        <FilterOutlined style={{ color: roleFilter.length > 0 ? '#2563eb' : undefined }} />
-      ),
+      // 展开受控筛选项
+      ...roleColumnFilter,
       render: (text: any, record: User) => {
         // 重要: ProTable 的 text 参数可能是 React 元素,需要从 record.role 获取原始值
         const roleValue: string = record.role as string

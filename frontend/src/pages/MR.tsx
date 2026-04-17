@@ -3,6 +3,9 @@ import { useAuth } from '../contexts/AuthContext'
 import { Table, Button, Modal, Form, Input, Select, message, notification, Space, Tag, Popconfirm, DatePicker, Row, Col, Upload, Grid, Alert } from 'antd'
 import { PlusOutlined, DeleteOutlined, EyeOutlined, EditOutlined, SearchOutlined, UploadOutlined, FilterOutlined } from '@ant-design/icons'
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
+import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
+import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
+import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
 import dayjs from 'dayjs'
 import { mrService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
@@ -604,67 +607,240 @@ function MRPage() {
     })
   }
 
+  /**
+   * 以下各列使用受控筛选框架，屏蔽点击外部自动关闭的行为。
+   * 筛选面板仅允许通过点击【确定】、【重置】或表头筛选图标来关闭。
+   */
+
+  // 项目列：多选下拉型受控筛选（动态选项）
+  const projectColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.projectIds.length > 0 ? filters.projectIds : null,
+    filterIcon: <FilterOutlined style={{ color: filters.projectIds.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择项目"
+        width={260}
+        options={allProjects.map((p) => ({ label: p.name, value: p.id }))}
+        onConfirm={(values) => {
+          const newFilters = { ...filters, projectIds: values }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+        onReset={() => {
+          const newFilters = { ...filters, projectIds: [] }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+      />
+    ),
+  })
+
+  // 分支列：多选下拉型受控筛选（动态选项，仅 ACTIVE）
+  const branchColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.branchIds.length > 0 ? filters.branchIds : null,
+    filterIcon: <FilterOutlined style={{ color: filters.branchIds.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择分支"
+        width={260}
+        options={branches.filter((b) => b.status === 'ACTIVE').map((b) => ({ label: b.name, value: b.id }))}
+        onConfirm={(values) => {
+          const newFilters = { ...filters, branchIds: values }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+        onReset={() => {
+          const newFilters = { ...filters, branchIds: [] }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+      />
+    ),
+  })
+
+  // MR类型列：多选下拉型受控筛选（固定选项）
+  const mrTypeColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.mrTypes.length > 0 ? filters.mrTypes : null,
+    filterIcon: <FilterOutlined style={{ color: filters.mrTypes.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择MR类型"
+        width={260}
+        options={MR_TYPE_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+        onConfirm={(values) => {
+          const newFilters = { ...filters, mrTypes: values }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+        onReset={() => {
+          const newFilters = { ...filters, mrTypes: [] }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+      />
+    ),
+  })
+
+  // 状态列：多选下拉型受控筛选（固定选项）
+  const statusColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : null,
+    filterIcon: <FilterOutlined style={{ color: filters.reviewStatuses.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择状态"
+        width={260}
+        options={REVIEW_STATUS_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+        onConfirm={(values) => {
+          const newFilters = { ...filters, reviewStatuses: values }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+        onReset={() => {
+          const newFilters = { ...filters, reviewStatuses: [] }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+      />
+    ),
+  })
+
+  // 创建人列：使用 UserFilterDropdown 的远程搜索多选筛选
+  const creatorColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.createdByIds.length > 0 ? filters.createdByIds : null,
+    filterIcon: getUserFilterIcon(filters.createdByIds.length > 0),
+    renderContent: (props) => (
+      <UserFilterDropdown
+        {...props}
+        value={filters.createdByIds}
+        onChange={(values) => {
+          const newFilters = { ...filters, createdByIds: values }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+        placeholder="搜索姓名或工号"
+      />
+    ),
+  })
+
+  // 规划主干评审日期列：日期范围型受控筛选
+  const mainDateColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.plannedMainReviewDateRange
+      ? [filters.plannedMainReviewDateRange[0].toISOString(), filters.plannedMainReviewDateRange[1].toISOString()]
+      : null,
+    filterIcon: <FilterOutlined style={{ color: filters.plannedMainReviewDateRange ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <DateRangeFilterDropdown
+        {...props}
+        placeholder={['开始日期(含)', '结束日期(含)']}
+        width={260}
+        onConfirm={(dates) => {
+          const newFilters = {
+            ...filters,
+            plannedMainReviewDateRange: dates
+              ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs])
+              : null,
+          }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+        onReset={() => {
+          const newFilters = { ...filters, plannedMainReviewDateRange: null }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+      />
+    ),
+  })
+
+  // 规划商评日期列：日期范围型受控筛选
+  const commercialDateColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.plannedCommercialReviewDateRange
+      ? [filters.plannedCommercialReviewDateRange[0].toISOString(), filters.plannedCommercialReviewDateRange[1].toISOString()]
+      : null,
+    filterIcon: <FilterOutlined style={{ color: filters.plannedCommercialReviewDateRange ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <DateRangeFilterDropdown
+        {...props}
+        placeholder={['开始日期(含)', '结束日期(含)']}
+        width={260}
+        onConfirm={(dates) => {
+          const newFilters = {
+            ...filters,
+            plannedCommercialReviewDateRange: dates
+              ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs])
+              : null,
+          }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+        onReset={() => {
+          const newFilters = { ...filters, plannedCommercialReviewDateRange: null }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+      />
+    ),
+  })
+
+  // 创建时间列：日期时间范围型受控筛选
+  const createdAtColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.createdAtRange
+      ? [filters.createdAtRange[0].toISOString(), filters.createdAtRange[1].toISOString()]
+      : null,
+    filterIcon: <FilterOutlined style={{ color: filters.createdAtRange ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <DateRangeFilterDropdown
+        {...props}
+        placeholder={['开始时间(含)', '结束时间(含)']}
+        width={320}
+        showTime
+        format="YYYY-MM-DD HH:mm"
+        onConfirm={(dates) => {
+          const newFilters = {
+            ...filters,
+            createdAtRange: dates
+              ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs])
+              : null,
+          }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+        onReset={() => {
+          const newFilters = { ...filters, createdAtRange: null }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+      />
+    ),
+  })
+
   const columns = [
     {
       title: '项目',
       dataIndex: 'projectId',
       key: 'projectId',
       width: 140,
-      filteredValue: filters.projectIds.length > 0 ? filters.projectIds : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => {
-        return (
-          <div style={{ padding: 8 }}>
-            <Select
-              placeholder="选择项目"
-              mode="multiple"
-              allowClear
-              showSearch
-              optionFilterProp="children"
-              maxTagCount="responsive"
-              value={selectedKeys}
-              onChange={(values) => setSelectedKeys(values)}
-              style={{ width: 260, marginBottom: 8 }}
-            >
-              {allProjects.map(p => (
-                <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>
-              ))}
-            </Select>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-              <Button
-                onClick={() => {
-                  clearFilters()
-                  confirm()
-                  const newFilters = { ...filters, projectIds: [] }
-                  setFilters(newFilters)
-                  setCurrentPage(1)
-                  fetchMRs(1, pageSize, newFilters)
-                }}
-                size="small"
-                style={{ width: 90 }}
-              >
-                重置
-              </Button>
-              <Button
-                type="primary"
-                onClick={() => {
-                  confirm()
-                  const newFilters = { ...filters, projectIds: selectedKeys || [] }
-                  setFilters(newFilters)
-                  setCurrentPage(1)
-                  fetchMRs(1, pageSize, newFilters)
-                }}
-                size="small"
-                style={{ width: 90 }}
-              >
-                确定
-              </Button>
-            </div>
-          </div>
-        )
-      },
-      filterIcon: () => (
-        <FilterOutlined style={{ color: filters.projectIds.length > 0 ? '#2563eb' : undefined }} />
-      ),
+      // 展开受控筛选项
+      ...projectColumnFilter,
       render: (projectId: string) => {
         const project = allProjects.find(p => p.id === projectId)
         return project?.name || '-'
@@ -687,59 +863,8 @@ function MRPage() {
       dataIndex: 'branchIds',
       key: 'branchIds',
       width: 150,
-      filteredValue: filters.branchIds.length > 0 ? filters.branchIds : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="选择分支"
-            mode="multiple"
-            allowClear
-            showSearch
-            optionFilterProp="children"
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 260, marginBottom: 8 }}
-          >
-            {branches.filter(b => b.status === 'ACTIVE').map(b => (
-              <Select.Option key={b.id} value={b.id}>{b.name}</Select.Option>
-            ))}
-          </Select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                clearFilters()
-                confirm()
-                const newFilters = { ...filters, branchIds: [] }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                const newFilters = { ...filters, branchIds: selectedKeys || [] }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => (
-        <FilterOutlined style={{ color: filters.branchIds.length > 0 ? '#2563eb' : undefined }} />
-      ),
+      // 展开受控筛选项
+      ...branchColumnFilter,
       render: (branchIds: string[]) => {
         if (!branchIds || branchIds.length === 0) return '-'
         return branchIds.map(id => {
@@ -753,58 +878,8 @@ function MRPage() {
       dataIndex: 'mrTypes',
       key: 'mrTypes',
       width: 150,
-      filteredValue: filters.mrTypes.length > 0 ? filters.mrTypes : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="选择MR类型"
-            mode="multiple"
-            allowClear
-            maxTagCount={1}
-            maxTagPlaceholder={(omittedValues) => `+${omittedValues.length}`}
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 260, marginBottom: 8 }}
-          >
-            {MR_TYPE_OPTIONS.map(opt => (
-              <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-            ))}
-          </Select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                clearFilters()
-                confirm()
-                const newFilters = { ...filters, mrTypes: [] }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                const newFilters = { ...filters, mrTypes: selectedKeys || [] }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => (
-        <FilterOutlined style={{ color: filters.mrTypes.length > 0 ? '#2563eb' : undefined }} />
-      ),
+      // 展开受控筛选项
+      ...mrTypeColumnFilter,
       render: (types: string[]) => {
         if (!types || types.length === 0) return '-';
         return types.map(type => {
@@ -819,58 +894,8 @@ function MRPage() {
       dataIndex: 'reviewStatus',
       key: 'reviewStatus',
       width: 160,
-      filteredValue: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="选择状态"
-            mode="multiple"
-            allowClear
-            maxTagCount={1}
-            maxTagPlaceholder={(omittedValues) => `+${omittedValues.length}`}
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 260, marginBottom: 8 }}
-          >
-            {REVIEW_STATUS_OPTIONS.map(opt => (
-              <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
-            ))}
-          </Select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                clearFilters()
-                confirm()
-                const newFilters = { ...filters, reviewStatuses: [] }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                const newFilters = { ...filters, reviewStatuses: selectedKeys || [] }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => (
-        <FilterOutlined style={{ color: filters.reviewStatuses.length > 0 ? '#2563eb' : undefined }} />
-      ),
+      // 展开受控筛选项
+      ...statusColumnFilter,
       render: (status: string) => {
         const option = REVIEW_STATUS_OPTIONS.find(opt => opt.value === status);
         return <Tag color={getStatusColor(status)}>{option?.label || status}</Tag>;
@@ -881,21 +906,8 @@ function MRPage() {
       dataIndex: 'createdBy',
       key: 'createdBy',
       width: 150,
-      filteredValue: filters.createdByIds.length > 0 ? filters.createdByIds : null,
-      filterDropdown: (props: any) => (
-        <UserFilterDropdown
-          {...props}
-          value={filters.createdByIds}
-          onChange={(values) => {
-            const newFilters = { ...filters, createdByIds: values }
-            setFilters(newFilters)
-            setCurrentPage(1)
-            fetchMRs(1, pageSize, newFilters)
-          }}
-          placeholder="搜索姓名或工号"
-        />
-      ),
-      filterIcon: () => getUserFilterIcon(filters.createdByIds.length > 0),
+      // 展开受控筛选项
+      ...creatorColumnFilter,
       render: (createdBy: string, record: MR) => {
         const creator = (record as any).User;
         if (creator) {
@@ -909,58 +921,8 @@ function MRPage() {
       dataIndex: 'plannedMainReviewDate',
       key: 'plannedMainReviewDate',
       width: 170,
-      filteredValue: filters.plannedMainReviewDateRange ? [filters.plannedMainReviewDateRange[0].toISOString(), filters.plannedMainReviewDateRange[1].toISOString()] : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <DatePicker.RangePicker
-            value={selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] : filters.plannedMainReviewDateRange}
-            onChange={(dates) => {
-              if (!dates) {
-                setSelectedKeys([])
-                return
-              }
-              // 结束日期设置为当天最后一毫秒，确保包含整天
-              const endDate = dates[1].endOf('day')
-              setSelectedKeys([dates[0].toISOString(), endDate.toISOString()])
-            }}
-            style={{ width: 260, marginBottom: 8 }}
-            placeholder={['开始日期(含)', '结束日期(含)']}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                clearFilters()
-                confirm()
-                const newFilters = { ...filters, plannedMainReviewDateRange: null }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                const newFilters = { ...filters, plannedMainReviewDateRange: selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] as [dayjs.Dayjs, dayjs.Dayjs] : null }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => (
-        <FilterOutlined style={{ color: filters.plannedMainReviewDateRange ? '#2563eb' : undefined }} />
-      ),
+      // 展开受控筛选项
+      ...mainDateColumnFilter,
       render: (date: string) => formatDateOnly(date),
     },
     {
@@ -968,58 +930,8 @@ function MRPage() {
       dataIndex: 'plannedCommercialReviewDate',
       key: 'plannedCommercialReviewDate',
       width: 130,
-      filteredValue: filters.plannedCommercialReviewDateRange ? [filters.plannedCommercialReviewDateRange[0].toISOString(), filters.plannedCommercialReviewDateRange[1].toISOString()] : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <DatePicker.RangePicker
-            value={selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] : filters.plannedCommercialReviewDateRange}
-            onChange={(dates) => {
-              if (!dates) {
-                setSelectedKeys([])
-                return
-              }
-              // 结束日期设置为当天最后一毫秒，确保包含整天
-              const endDate = dates[1].endOf('day')
-              setSelectedKeys([dates[0].toISOString(), endDate.toISOString()])
-            }}
-            style={{ width: 260, marginBottom: 8 }}
-            placeholder={['开始日期(含)', '结束日期(含)']}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                clearFilters()
-                confirm()
-                const newFilters = { ...filters, plannedCommercialReviewDateRange: null }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                const newFilters = { ...filters, plannedCommercialReviewDateRange: selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] as [dayjs.Dayjs, dayjs.Dayjs] : null }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => (
-        <FilterOutlined style={{ color: filters.plannedCommercialReviewDateRange ? '#2563eb' : undefined }} />
-      ),
+      // 展开受控筛选项
+      ...commercialDateColumnFilter,
       render: (date: string) => formatDateOnly(date),
     },
     {
@@ -1027,60 +939,8 @@ function MRPage() {
       dataIndex: 'createdAt',
       key: 'createdAt',
       width: 160,
-      filteredValue: filters.createdAtRange ? [filters.createdAtRange[0].toISOString(), filters.createdAtRange[1].toISOString()] : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <DatePicker.RangePicker
-            value={selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] : filters.createdAtRange}
-            onChange={(dates) => {
-              if (!dates) {
-                setSelectedKeys([])
-                return
-              }
-              // 结束日期设置为当天最后一毫秒，确保包含整天
-              const endDate = dates[1].endOf('day')
-              setSelectedKeys([dates[0].toISOString(), endDate.toISOString()])
-            }}
-            style={{ width: 320, marginBottom: 8 }}
-            placeholder={['开始时间(含)', '结束时间(含)']}
-            showTime
-            format="YYYY-MM-DD HH:mm"
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                clearFilters()
-                confirm()
-                const newFilters = { ...filters, createdAtRange: null }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                const newFilters = { ...filters, createdAtRange: selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] as [dayjs.Dayjs, dayjs.Dayjs] : null }
-                setFilters(newFilters)
-                setCurrentPage(1)
-                fetchMRs(1, pageSize, newFilters)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => (
-        <FilterOutlined style={{ color: filters.createdAtRange ? '#2563eb' : undefined }} />
-      ),
+      // 展开受控筛选项
+      ...createdAtColumnFilter,
       render: (date: string) => formatDate(date),
     },
     {

@@ -43,6 +43,8 @@ import {
   type ExportVersionMRRecord,
 } from '../services/export-version.service'
 import { formatReviewStatus } from '../utils/formatters'
+import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
+import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 import './VersionRelease.css'
 
 const { TextArea } = Input
@@ -384,6 +386,55 @@ function VersionReleasePage() {
   }
 
   /**
+   * 以下两列使用受控筛选框架，屏蔽点击外部自动关闭的行为。
+   * 筛选面板仅允许通过点击【确定】、【重置】或表头筛选图标来关闭。
+   */
+
+  // 版本分支列：多选下拉型受控筛选（固定选项）
+  const branchTypeColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.branchTypes.length > 0 ? filters.branchTypes : null,
+    filterIcon: <FilterOutlined style={{ color: filters.branchTypes.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择分支类型"
+        width={200}
+        options={branchTypeOptions.map((opt) => ({ label: opt.label, value: opt.value }))}
+        onConfirm={(values) => {
+          setFilters({ ...filters, branchTypes: values })
+          setPagination((prev) => ({ ...prev, current: 1 }))
+        }}
+        onReset={() => {
+          setFilters({ ...filters, branchTypes: [] })
+          setPagination((prev) => ({ ...prev, current: 1 }))
+        }}
+      />
+    ),
+  })
+
+  // 准出状态列：多选下拉型受控筛选（固定选项）
+  const exportStatusColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.exportStatuses.length > 0 ? filters.exportStatuses : null,
+    filterIcon: <FilterOutlined style={{ color: filters.exportStatuses.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择准出状态"
+        width={180}
+        options={exportStatusOptions.map((opt) => ({ label: opt.label, value: opt.value }))}
+        onConfirm={(values) => {
+          setFilters({ ...filters, exportStatuses: values })
+          setPagination((prev) => ({ ...prev, current: 1 }))
+        }}
+        onReset={() => {
+          setFilters({ ...filters, exportStatuses: [] })
+          setPagination((prev) => ({ ...prev, current: 1 }))
+        }}
+      />
+    ),
+  })
+
+  /**
    * 表格列定义
    */
   const columns: ColumnsType<VersionRecord> = [
@@ -392,52 +443,8 @@ function VersionReleasePage() {
       dataIndex: 'branchType',
       key: 'branchType',
       width: 150,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            mode="multiple"
-            placeholder="选择分支类型"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ marginBottom: 8, width: 200 }}
-            maxTagCount="responsive"
-            allowClear
-            options={branchTypeOptions.map((opt) => ({
-              label: opt.label,
-              value: opt.value,
-            }))}
-          />
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                setFilters({ ...filters, branchTypes: selectedKeys || [] })
-                setPagination((prev) => ({ ...prev, current: 1 }))
-              }}
-              size="small"
-              style={{ flex: 1 }}
-            >
-              搜索
-            </Button>
-            <Button
-              onClick={() => {
-                clearFilters()
-                setFilters({ ...filters, branchTypes: [] })
-                setPagination((prev) => ({ ...prev, current: 1 }))
-              }}
-              size="small"
-              style={{ flex: 1 }}
-            >
-              重置
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: (filtered: boolean) => (
-        <FilterOutlined style={{ color: filtered ? '#2563eb' : undefined }} />
-      ),
-      filteredValue: filters.branchTypes,
+      // 展开受控筛选项
+      ...branchTypeColumnFilter,
       render: (branchType: string, record: VersionRecord) => {
         const hasMR = !!record.mrRecords?.length
         const isExpanded = expandedRowKeys.includes(record.id)
@@ -536,52 +543,8 @@ function VersionReleasePage() {
       dataIndex: 'exportStatus',
       key: 'exportStatus',
       width: 120,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            mode="multiple"
-            placeholder="选择准出状态"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ marginBottom: 8, width: 180 }}
-            maxTagCount="responsive"
-            allowClear
-            options={exportStatusOptions.map((opt) => ({
-              label: opt.label,
-              value: opt.value,
-            }))}
-          />
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                setFilters({ ...filters, exportStatuses: selectedKeys || [] })
-                setPagination((prev) => ({ ...prev, current: 1 }))
-              }}
-              size="small"
-              style={{ flex: 1 }}
-            >
-              搜索
-            </Button>
-            <Button
-              onClick={() => {
-                clearFilters()
-                setFilters({ ...filters, exportStatuses: [] })
-                setPagination((prev) => ({ ...prev, current: 1 }))
-              }}
-              size="small"
-              style={{ flex: 1 }}
-            >
-              重置
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: (filtered: boolean) => (
-        <FilterOutlined style={{ color: filtered ? '#2563eb' : undefined }} />
-      ),
-      filteredValue: filters.exportStatuses,
+      // 展开受控筛选项
+      ...exportStatusColumnFilter,
       render: (exportStatus: string) => (
         <Tag color={getExportStatusColor(exportStatus)}>
           {getExportStatusLabel(exportStatus)}
