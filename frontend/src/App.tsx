@@ -28,6 +28,7 @@ import ReviewSchedulePage from './pages/ReviewSchedule'
 import DevicesPage from './pages/Devices'
 import { CompatTestOverviewPage } from './pages/CompatTest/CompatTestOverview'
 import AITestPage from './pages/AITest/AITestPage'
+import XFMEAPage from './pages/AITest/XFMEAPage'
 import TestDetailPage from './pages/TestDetail'
 import TestReportPage from './pages/TestReport'
 import { FeedbackModuleConfigPage } from './components/Feedback'
@@ -79,6 +80,7 @@ function App() {
                   <Route path="review-schedule" element={<ReviewSchedulePage />} />
                   <Route path="compat-overview" element={<CompatTestOverviewPage />} />
                   <Route path="ai-test" element={<AITestPage />} />
+                  <Route path="xfmea" element={<XFMEAPage />} />
                   <Route path="feedback-module-config" element={<FeedbackModuleConfigPage />} />
                 </Route>
               </Routes>
