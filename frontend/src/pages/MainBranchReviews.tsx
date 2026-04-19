@@ -33,6 +33,13 @@ import './MainBranchReviews.css'
 const { TextArea } = Input
 const { RangePicker } = DatePicker
 
+// 允许撤回评审的 MR 状态列表：仅当 MR 处于这三种主干评审终态时才显示撤回按钮
+const ALLOWED_WITHDRAW_MR_STATUSES = [
+  'MOUSE_REVIEW_APPROVED',
+  'MOUSE_REVIEW_REJECTED',
+  'REVIEW_WITH_MOUSE_ONLY',
+]
+
 // 评审结论选项（主干评审可用）
 const REVIEW_CONCLUSION_OPTIONS = [
   { label: '小白鼠评审通过', value: 'MOUSE_REVIEW_APPROVED' },
@@ -66,6 +73,8 @@ function MainBranchReviewsPage() {
   const [reviewingRecord, setReviewingRecord] = useState<Review | null>(null)
   const [form] = Form.useForm()
   const [submitLoading, setSubmitLoading] = useState(false)
+  // 撤回评审按钮的 loading 状态
+  const [withdrawLoading, setWithdrawLoading] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
@@ -336,11 +345,16 @@ function MainBranchReviewsPage() {
 
     try {
       setSubmitLoading(true)
-      await reviewsService.submitReview(reviewingRecord.id, {
+      // [2026-04-17] 根据当前记录状态调用不同接口：
+      // 待评审 → review（首次评审），已评审 → modifyConclusion（修改结论）
+      const apiMethod = isReviewed(reviewingRecord)
+        ? reviewsService.modifyConclusion
+        : reviewsService.review
+      await apiMethod(reviewingRecord.id, {
         status: values.conclusion,
         content: values.comment,
       })
-      message.success('评审提交成功')
+      message.success(isReviewed(reviewingRecord) ? '修改结论成功' : '评审提交成功')
       setReviewModalVisible(false)
       setReviewingRecord(null)
       form.resetFields()
@@ -356,6 +370,37 @@ function MainBranchReviewsPage() {
     setReviewModalVisible(false)
     setReviewingRecord(null)
     form.resetFields()
+  }
+
+  /**
+   * 处理撤回评审
+   * 不校验表单，直接弹出二次确认框，确认后调用后端接口
+   * 将 ReviewRecord 和 MRRecord 的 status 重置为 PENDING，清空 reviewTime 和 content
+   */
+  const handleWithdrawReview = () => {
+    if (!reviewingRecord) return
+
+    Modal.confirm({
+      title: '提示',
+      content: '撤回评审后将流转回主干待评审状态，清空结论和评审意见，是否继续',
+      okText: '确定',
+      cancelText: '取消',
+      onOk: async () => {
+        try {
+          setWithdrawLoading(true)
+          await reviewsService.withdrawReview(reviewingRecord.id)
+          message.success('撤回评审成功')
+          setReviewModalVisible(false)
+          setReviewingRecord(null)
+          form.resetFields()
+          fetchReviews()
+        } catch (error: any) {
+          message.error(error.response?.data?.message || '撤回评审失败')
+        } finally {
+          setWithdrawLoading(false)
+        }
+      },
+    })
   }
 
   /**
@@ -1136,13 +1181,36 @@ function MainBranchReviewsPage() {
         title={null}
         open={reviewModalVisible}
         onCancel={handleReviewModalCancel}
-        onOk={() => form.submit()}
-        confirmLoading={submitLoading}
         width={560}
-        okText="提交"
-        cancelText="取消"
         closable={true}
         mask={{ closable: false }}
+        footer={[
+          // 取消按钮
+          <Button key="cancel" onClick={handleReviewModalCancel}>
+            取消
+          </Button>,
+          // 已评审过且 MR 处于允许撤回的终态时才显示撤回评审按钮（红色，不校验表单）
+          reviewingRecord?.status !== 'PENDING' &&
+            ALLOWED_WITHDRAW_MR_STATUSES.includes(reviewingRecord?.MRRecord?.reviewStatus || '') && (
+              <Button
+                key="withdraw"
+                danger
+                loading={withdrawLoading}
+                onClick={handleWithdrawReview}
+              >
+                撤回评审
+              </Button>
+            ),
+          // 提交按钮，触发表单校验和提交
+          <Button
+            key="submit"
+            type="primary"
+            loading={submitLoading}
+            onClick={() => form.submit()}
+          >
+            提交
+          </Button>,
+        ]}
       >
         <Form
           form={form}

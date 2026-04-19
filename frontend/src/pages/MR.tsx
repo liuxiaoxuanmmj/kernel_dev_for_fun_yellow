@@ -98,6 +98,14 @@ function MRPage() {
   const [darkMode, setDarkMode] = useState(false)
   const darkModeRef = useRef(false)
   const isFirstRender = useRef(true)
+
+  /**
+   * [2026-04-17] 日期选择器禁用规则：禁止选择今天之前的日期
+   * 应用于规划主干评审日期和规划商评日期，防止用户选择过去日期
+   */
+  const disabledPastDate = useCallback((current: dayjs.Dayjs) => {
+    return current && current < dayjs().startOf('day')
+  }, [])
   const pendingPageReset = useRef(false)
   const tableRef = useRef<HTMLDivElement>(null)
   const [tableKey, setTableKey] = useState(0)
@@ -1083,7 +1091,7 @@ function MRPage() {
                 name="plannedMainReviewDate"
                 rules={[{ required: true, message: '请选择规划主干评审日期' }]}
               >
-                <DatePicker style={{ width: '100%' }} />
+                <DatePicker style={{ width: '100%' }} disabledDate={disabledPastDate} />
               </Form.Item>
             </Col>
             <Col span={6}>
@@ -1092,7 +1100,7 @@ function MRPage() {
                 name="plannedCommercialReviewDate"
                 rules={[{ required: true, message: '请选择规划商评日期' }]}
               >
-                <DatePicker style={{ width: '100%' }} />
+                <DatePicker style={{ width: '100%' }} disabledDate={disabledPastDate} />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -1143,15 +1151,14 @@ function MRPage() {
                 <Input placeholder="请输入带change_id的MR链接" allowClear />
               </Form.Item>
             </Col>
-            {/* hmcc MR URL - 独立必填输入框 */}
+            {/* hmcc MR URL - 非必填，但填写时需符合格式 */}
             {getHmccBranch() && (
               <Col span={12}>
                 <Form.Item 
                   label="hmcc MR URL" 
                   name="hmccMrUrl"
                   rules={[
-                    { required: true, message: '请输入hmcc分支的MR链接' },
-                    // hmcc使用内部分支的URL前缀规则
+                    // hmcc使用内部分支的URL前缀规则（非必填，填了则校验格式）
                     { 
                       pattern: INTERNAL_BRANCH_URL_PATTERN, 
                       message: `hmcc MR URL必须以 ${INTERNAL_BRANCH_URL_PREFIX} 开头` 
@@ -1363,7 +1370,7 @@ function MRPage() {
                 name="plannedMainReviewDate"
                 rules={[{ required: true, message: '请选择规划主干评审日期' }]}
               >
-                <DatePicker style={{ width: '100%' }} disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
+                <DatePicker style={{ width: '100%' }} disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} disabledDate={disabledPastDate} />
               </Form.Item>
             </Col>
             <Col span={6}>
@@ -1372,7 +1379,7 @@ function MRPage() {
                 name="plannedCommercialReviewDate"
                 rules={[{ required: true, message: '请选择规划商评日期' }]}
               >
-                <DatePicker style={{ width: '100%' }} disabled={isReadOnlyEdit || isCommercialLockedEdit} />
+                <DatePicker style={{ width: '100%' }} disabled={isReadOnlyEdit || isCommercialLockedEdit} disabledDate={disabledPastDate} />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -1427,15 +1434,14 @@ function MRPage() {
                 <Input placeholder="请输入带change_id的hione dev&hione主干MR链接" allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
               </Form.Item>
             </Col>
-            {/* hmcc MR URL - 独立必填输入框 */}
+            {/* hmcc MR URL - 非必填，但填写时需符合格式 */}
             {getHmccBranch() && (
               <Col span={12}>
                 <Form.Item 
                   label="hmcc MR URL" 
                   name="hmccMrUrl"
                   rules={[
-                    { required: true, message: '请输入hmcc分支的MR链接' },
-                    // hmcc使用内部分支的URL前缀规则
+                    // hmcc使用内部分支的URL前缀规则（非必填，填了则校验格式）
                     { 
                       pattern: INTERNAL_BRANCH_URL_PATTERN, 
                       message: `hmcc MR URL必须以 ${INTERNAL_BRANCH_URL_PREFIX} 开头` 
