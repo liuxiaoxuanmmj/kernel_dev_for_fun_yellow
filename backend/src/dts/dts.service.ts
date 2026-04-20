@@ -47,13 +47,21 @@ export class DTSService {
     this.dtsProjectIdMap = new Map();
     const projectIdMapStr = this.configService.get<string>('DTS_PROJECT_ID_MAP') || '';
     if (projectIdMapStr) {
-      const mappings = projectIdMapStr.split(',');
-      mappings.forEach(mapping => {
-        const [name, id] = mapping.trim().split(':');
-        if (name && id) {
-          this.dtsProjectIdMap.set(name.trim(), parseInt(id.trim(), 10));
+      try {
+        const projectIdMapArray = JSON.parse(projectIdMapStr);
+        if (Array.isArray(projectIdMapArray)) {
+          // JSON数组格式: [{"id": "10001", "name": "版本demo1.0"}, ...]
+          projectIdMapArray.forEach((item: any) => {
+            if (item && item.name && item.id) {
+              this.dtsProjectIdMap.set(item.name, parseInt(item.id, 10));
+            }
+          });
+        } else {
+          this.logger.warn('DTS_PROJECT_ID_MAP must be a JSON array format, e.g., [{"id": "10001", "name": "版本demo1.0"}]');
         }
-      });
+      } catch (error) {
+        this.logger.warn('Failed to parse DTS_PROJECT_ID_MAP as JSON array. Expected format: [{"id": "10001", "name": "版本demo1.0"}]');
+      }
     }
 
     // 解析列映射

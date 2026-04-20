@@ -58,6 +58,34 @@ const IssueTracker: React.FC = () => {
   const isFirstPlRender = useRef(true);
   const isFirstDomainRender = useRef(true);
 
+  // 列显示状态管理
+  const [columnsStateMap, setColumnsStateMap] = useState<Record<string, { show: boolean; fixed?: 'left' | 'right' }>>({
+    issueNumber: { show: true, fixed: 'left' },
+    description: { show: true },
+    domain: { show: true },
+    severity: { show: false },
+    tags: { show: true },
+    status: { show: true },
+    bVersion: { show: true },
+    rVersion: { show: false },
+    assignee: { show: true },
+    pl: { show: true },
+    xm: { show: true },
+    plannedResolutionTime: { show: true },
+    criticalType: { show: false },
+    impactScope: { show: false },
+    progress: { show: true },
+    rootCause: { show: false },
+    parentNo: { show: false },
+    createdAt: { show: false },
+    updatedAt: { show: false },
+    action: { show: true, fixed: 'right' },
+  });
+
+  const handleColumnsStateChange = (map: Record<string, { show: boolean; fixed?: 'left' | 'right' }>) => {
+    setColumnsStateMap(map);
+  };
+
   // 使用ref存储最新的filter值,避免闭包陷阱
   const domainFilterRef = useRef<string[]>([]);
 
@@ -391,7 +419,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '严重程度',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'severity',
       key: 'severity',
@@ -632,6 +660,14 @@ const IssueTracker: React.FC = () => {
       ),
     },
     {
+      title: 'R版本',
+      hideInTable: false,
+
+      dataIndex: 'rVersion',
+      key: 'rVersion',
+      width: '8%',
+    },
+    {
       title: '责任人',
       hideInTable: false,
 
@@ -767,7 +803,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '关键问题标记',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'criticalType',
       key: 'criticalType',
@@ -793,7 +829,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '自提单影响和原因',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'impactScope',
       key: 'impactScope',
@@ -821,7 +857,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '根本原因',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'rootCause',
       key: 'rootCause',
@@ -830,7 +866,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '父问题单号',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'parentNo',
       key: 'parentNo',
@@ -839,7 +875,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '创建时间',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'createdAt',
       key: 'createdAt',
@@ -851,7 +887,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '更新时间',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'updatedAt',
       key: 'updatedAt',
@@ -1125,6 +1161,10 @@ const IssueTracker: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         size="small"
+        columnsState={{
+          value: columnsStateMap,
+          onChange: handleColumnsStateChange,
+        }}
         headerTitle={
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <UnorderedListOutlined style={{ fontSize: 32, color: '#2563eb' }} />
@@ -1380,6 +1420,12 @@ const IssueTracker: React.FC = () => {
         okText="保存"
         cancelText="取消"
         width={600}
+        style={{ top: 20 }}
+        bodyStyle={{ 
+          maxHeight: 'calc(100vh - 200px)', 
+          overflowY: 'auto',
+          paddingRight: '10px'
+        }}
       >
         <Form form={addForm} layout="vertical">
           <Form.Item name="issueNumber" label="问题单号" rules={[{ required: true, message: '请输入问题单号' }]}>
@@ -1425,7 +1471,7 @@ const IssueTracker: React.FC = () => {
             />
           </Form.Item>
           <Form.Item name="plannedResolutionTime" label="计划解决时间" rules={[{ required: true, message: '请选择计划解决时间' }]}>
-            <DatePicker style={{ width: '100%' }} />
+            <DatePicker placement='topRight' style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>

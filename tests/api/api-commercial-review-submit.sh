@@ -106,9 +106,10 @@ print_success "步骤3通过: 商分评审提交成功，状态更新为通过"
 # ========== 测试4: 验证MR状态同步更新 ==========
 print_step "4" "验证MR状态同步更新为通过..."
 
-# 先查询该MR的所有商分评审，如果有多分支且未全部通过，需全部通过后再验证
-ALL_MR_REVIEWS=$(api_request "GET" "/reviews/commercial/mr/$MR_ID" "$TOKEN")
-ALL_REVIEW_IDS=$(echo "$ALL_MR_REVIEWS" | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
+# 先查询该MR的所有评审，过滤出商分评审
+ALL_MR_REVIEWS=$(api_request "GET" "/reviews/mr/$MR_ID" "$TOKEN")
+# 过滤出branchType为COMMERCIAL的评审ID
+ALL_REVIEW_IDS=$(echo "$ALL_MR_REVIEWS" | grep -o '"id":"[^"]*"[^}]*"branchType":"COMMERCIAL"' | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
 REVIEW_TOTAL=$(echo "$ALL_REVIEW_IDS" | wc -w)
 
 if [ "$REVIEW_TOTAL" -gt 1 ]; then
