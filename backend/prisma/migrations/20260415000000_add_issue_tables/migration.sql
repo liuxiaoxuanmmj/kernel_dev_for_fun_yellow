@@ -1,3 +1,10 @@
+-- CreateEnum for IssueDomainType
+DO $$ BEGIN
+    CREATE TYPE "IssueDomainType" AS ENUM ('STORAGE', 'PERFORMANCE', 'STABILITY', 'FUNCTION', 'COMPATIBILITY', 'RELIABILITY', 'SECURITY', 'OTHER');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
 -- CreateEnum (with IF NOT EXISTS logic)
 DO $$ BEGIN
     CREATE TYPE "IssueCriticalType" AS ENUM ('PERFORMANCE_POWER', 'TWO_D', 'STABILITY');
@@ -5,23 +12,25 @@ EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
 
--- CreateEnum for IssueSeverityType
+-- CreateEnum for IssueSeverityType (包含所有枚举值：HINT, GENERAL, SEVERE, FATAL)
 DO $$ BEGIN
-    CREATE TYPE "IssueSeverityType" AS ENUM ('HINT', 'GENERAL', 'SEVERE');
+    CREATE TYPE "IssueSeverityType" AS ENUM ('HINT', 'GENERAL', 'SEVERE', 'FATAL');
 EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
 
 -- CreateTable (with IF NOT EXISTS logic)
+-- 直接使用 r_version 和 b_version 字段，不使用 version
 CREATE TABLE IF NOT EXISTS "issues" (
     "id" BIGSERIAL NOT NULL,
     "issueNumber" TEXT NOT NULL,
     "description" TEXT NOT NULL,
-    "domain" TEXT NOT NULL,
+    "domain" "IssueDomainType" NOT NULL,
     "severity" "IssueSeverityType" NOT NULL,
     "tags" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "status" TEXT NOT NULL,
-    "version" TEXT NOT NULL,
+    "r_version" TEXT NOT NULL DEFAULT '',
+    "b_version" TEXT NOT NULL DEFAULT '',
     "assignee_id" TEXT NOT NULL,
     "pl_id" TEXT NOT NULL,
     "xm_id" TEXT NOT NULL,
@@ -94,10 +103,17 @@ DO $$ BEGIN
     END IF;
 END $$;
 
+-- CreateIndex (使用 r_version 和 b_version 索引)
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'issues_r_version_idx') THEN
+        CREATE INDEX "issues_r_version_idx" ON "issues"("r_version");
+    END IF;
+END $$;
+
 -- CreateIndex
 DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'issues_version_idx') THEN
-        CREATE INDEX "issues_version_idx" ON "issues"("version");
+    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'issues_b_version_idx') THEN
+        CREATE INDEX "issues_b_version_idx" ON "issues"("b_version");
     END IF;
 END $$;
 
@@ -129,10 +145,10 @@ DO $$ BEGIN
     END IF;
 END $$;
 
--- CreateIndex
+-- CreateIndex (使用 r_version 和 planned_resolution_time 复合索引)
 DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'issues_version_planned_resolution_time_idx') THEN
-        CREATE INDEX "issues_version_planned_resolution_time_idx" ON "issues"("version", "planned_resolution_time");
+    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'issues_r_version_planned_resolution_time_idx') THEN
+        CREATE INDEX "issues_r_version_planned_resolution_time_idx" ON "issues"("r_version", "planned_resolution_time");
     END IF;
 END $$;
 
