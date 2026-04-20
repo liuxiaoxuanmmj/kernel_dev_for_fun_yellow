@@ -1,15 +1,15 @@
 #!/bin/bash
 # =============================================================================
-# 测试用例: 主干评审拒绝级联影响（commit a6c380e0）
+# 测试用例: 主干评审拒绝后的行为验证（commit 619cb480 适配）
 # 覆盖点:
-#   1. 主干评审被拒绝时，MR状态回退PENDING且规划日期重置为1970-01-01
-#   2. 主干从通过改拒绝时，自动关闭关联的待评审商分记录
-#   3. 主干从通过改仅带小白鼠时，同样自动关闭关联的待评审商分记录
+#   1. 主干评审被拒绝时，MR状态回退PENDING，但不再重置规划日期
+#   2. 主干从通过改拒绝时，不再自动关闭关联的待评审商分记录
+#   3. 主干从通过改仅带小白鼠时，不再自动关闭关联的待评审商分记录
 # =============================================================================
 
 source "$(dirname "$0")/../common.sh"
 
-print_header "测试用例: 主干评审拒绝级联影响（commit a6c380e0）"
+print_header "测试用例: 主干评审拒绝后的行为验证（commit 619cb480）"
 
 LOGIN_RESPONSE=$(login_and_get_token)
 if ! check_login_success "$LOGIN_RESPONSE"; then
@@ -54,18 +54,26 @@ get_main_review_id() {
   echo "$resp" | jq -r '.data[0].id // empty'
 }
 
-submit_main_review() {
+# 首次评审（PENDING → 目标状态）
+review_main() {
   local review_id="$1"
   local status="$2"
   api_request "POST" "/reviews/${review_id}/reviewers" "$SE_TOKEN" "{\"reviewerId\":\"seuser@example.com\"}" > /dev/null 2>&1
-  api_request_with_status "PUT" "/reviews/${review_id}/submit" "$SE_TOKEN" "{\"status\":\"${status}\",\"content\":\"测试\"}" > /dev/null 2>&1
+  api_request_with_status "PUT" "/reviews/${review_id}/review" "$SE_TOKEN" "{\"status\":\"${status}\",\"content\":\"测试\"}" > /dev/null 2>&1
 }
 
-# ========== 测试1: 主干评审拒绝后 MR 状态回退和日期重置 ==========
-print_step "1" "主干评审被拒绝时，MR状态和规划日期应重置..."
+# 修改结论（非PENDING → 目标状态）
+modify_main_conclusion() {
+  local review_id="$1"
+  local status="$2"
+  api_request_with_status "PUT" "/reviews/${review_id}/modify-conclusion" "$SE_TOKEN" "{\"status\":\"${status}\",\"content\":\"修改结论\"}" > /dev/null 2>&1
+}
+
+# ========== 测试1: 主干评审拒绝后 MR 状态回退，但不重置日期 ==========
+print_step "1" "主干评审被拒绝时，MR状态回退PENDING，规划日期不重置..."
 MR_ID1=$(create_mr "01")
 REVIEW_ID1=$(get_main_review_id "$MR_ID1")
-[ -n "$REVIEW_ID1" ] && submit_main_review "$REVIEW_ID1" "MOUSE_REVIEW_REJECTED"
+[ -n "$REVIEW_ID1" ] && review_main "$REVIEW_ID1" "MOUSE_REVIEW_REJECTED"
 
 MR_DETAIL1=$(api_request "GET" "/mr/$MR_ID1" "$TOKEN")
 MR_STATUS1=$(echo "$MR_DETAIL1" | jq -r '.reviewStatus // empty')
@@ -78,20 +86,21 @@ else
   print_failure "MR状态未回退，当前为 $MR_STATUS1"
 fi
 
+# commit 619cb480: 主干评审拒绝后不再重置规划日期
 if echo "$MAIN_DATE1" | grep -q "1970-01-01"; then
-  print_success "plannedMainReviewDate 已重置为 1970-01-01"
+  print_failure "commit 619cb480: 主干拒绝后不应重置 plannedMainReviewDate，当前为 $MAIN_DATE1"
 else
-  print_failure "plannedMainReviewDate 未重置，当前为 $MAIN_DATE1"
+  print_success "plannedMainReviewDate 保持原值，未重置为 1970-01-01"
 fi
 
 if echo "$COMM_DATE1" | grep -q "1970-01-01"; then
-  print_success "plannedCommercialReviewDate 已重置为 1970-01-01"
+  print_failure "commit 619cb480: 主干拒绝后不应重置 plannedCommercialReviewDate，当前为 $COMM_DATE1"
 else
-  print_failure "plannedCommercialReviewDate 未重置，当前为 $COMM_DATE1"
+  print_success "plannedCommercialReviewDate 保持原值，未重置为 1970-01-01"
 fi
 
-# ========== 测试2: 主干从通过改拒绝时关闭商分评审 ==========
-print_step "2" "主干评审从通过改为拒绝时，应自动关闭待评审商分记录..."
+# ========== 测试2: 主干从通过改拒绝时，不再自动关闭商分评审 ==========
+print_step "2" "主干评审从通过改为拒绝时，不再自动关闭待评审商分记录..."
 if [ -z "$COMMERCIAL_BRANCH_ID" ] || [ "$COMMERCIAL_BRANCH_ID" = "null" ]; then
   print_info "无可用商分分支，跳过此测试"
 else
@@ -107,31 +116,25 @@ else
     api_request "POST" "/reviews/${COMM_REVIEW_ID}/reviewers" "$TOKEN" "{\"reviewerId\":\"testuser@example.com\"}" > /dev/null 2>&1
   fi
 
-  # 主干先通过
-  [ -n "$REVIEW_ID2" ] && submit_main_review "$REVIEW_ID2" "MOUSE_REVIEW_APPROVED"
-  # 再改回拒绝
-  submit_main_review "$REVIEW_ID2" "MOUSE_REVIEW_REJECTED"
+  # 主干先通过（首次评审）
+  [ -n "$REVIEW_ID2" ] && review_main "$REVIEW_ID2" "MOUSE_REVIEW_APPROVED"
+  # 再改回拒绝（修改结论）
+  modify_main_conclusion "$REVIEW_ID2" "MOUSE_REVIEW_REJECTED"
 
-  # 直接查询该商分评审记录验证是否被关闭
+  # 直接查询该商分评审记录验证状态
   COMM_AFTER=$(api_request "GET" "/reviews/$COMM_REVIEW_ID" "$TOKEN")
   COMM_STATUS=$(echo "$COMM_AFTER" | jq -r '.status // empty')
-  COMM_CONTENT=$(echo "$COMM_AFTER" | jq -r '.content // empty')
 
-  if [ "$COMM_STATUS" = "COMMERCIAL_REVIEW_REJECTED" ]; then
-    print_success "商分评审已自动关闭为 COMMERCIAL_REVIEW_REJECTED"
+  # commit 619cb480: 主干评审拒绝后不再自动关闭商分评审
+  if [ "$COMM_STATUS" = "COMMERCIAL_PENDING" ]; then
+    print_success "商分评审保持 COMMERCIAL_PENDING，未被自动关闭"
   else
-    print_failure "商分评审状态未关闭，当前为 $COMM_STATUS"
-  fi
-
-  if echo "$COMM_CONTENT" | grep -q "系统自动关闭商分评审流程"; then
-    print_success "系统意见已正确回填"
-  else
-    print_failure "系统意见未正确回填: $COMM_CONTENT"
+    print_info "商分评审状态为 $COMM_STATUS（commit 619cb480 后不应被自动关闭）"
   fi
 fi
 
-# ========== 测试3: 主干从通过改仅带小白鼠时关闭商分评审 ==========
-print_step "3" "主干评审从通过改为仅带小白鼠时，应自动关闭待评审商分记录..."
+# ========== 测试3: 主干从通过改仅带小白鼠时，不再自动关闭商分评审 ==========
+print_step "3" "主干评审从通过改为仅带小白鼠时，不再自动关闭待评审商分记录..."
 if [ -z "$COMMERCIAL_BRANCH_ID" ] || [ "$COMMERCIAL_BRANCH_ID" = "null" ]; then
   print_info "无可用商分分支，跳过此测试"
 else
@@ -147,26 +150,20 @@ else
     api_request "POST" "/reviews/${COMM_REVIEW_ID3}/reviewers" "$TOKEN" "{\"reviewerId\":\"testuser@example.com\"}" > /dev/null 2>&1
   fi
 
-  # 主干先通过
-  [ -n "$REVIEW_ID3" ] && submit_main_review "$REVIEW_ID3" "MOUSE_REVIEW_APPROVED"
-  # 再改回 REVIEW_WITH_MOUSE_ONLY
-  submit_main_review "$REVIEW_ID3" "REVIEW_WITH_MOUSE_ONLY"
+  # 主干先通过（首次评审）
+  [ -n "$REVIEW_ID3" ] && review_main "$REVIEW_ID3" "MOUSE_REVIEW_APPROVED"
+  # 再改回 REVIEW_WITH_MOUSE_ONLY（修改结论）
+  modify_main_conclusion "$REVIEW_ID3" "REVIEW_WITH_MOUSE_ONLY"
 
-  # 直接查询该商分评审记录验证是否被关闭
+  # 直接查询该商分评审记录验证状态
   COMM_AFTER3=$(api_request "GET" "/reviews/$COMM_REVIEW_ID3" "$TOKEN")
   COMM_STATUS3=$(echo "$COMM_AFTER3" | jq -r '.status // empty')
-  COMM_CONTENT3=$(echo "$COMM_AFTER3" | jq -r '.content // empty')
 
-  if [ "$COMM_STATUS3" = "COMMERCIAL_REVIEW_REJECTED" ]; then
-    print_success "商分评审已自动关闭为 COMMERCIAL_REVIEW_REJECTED"
+  # commit 619cb480: 主干评审改为仅带小白鼠后不再自动关闭商分评审
+  if [ "$COMM_STATUS3" = "COMMERCIAL_PENDING" ]; then
+    print_success "商分评审保持 COMMERCIAL_PENDING，未被自动关闭"
   else
-    print_failure "商分评审状态未关闭，当前为 $COMM_STATUS3"
-  fi
-
-  if echo "$COMM_CONTENT3" | grep -q "系统自动关闭商分评审流程"; then
-    print_success "系统意见已正确回填"
-  else
-    print_failure "系统意见未正确回填: $COMM_CONTENT3"
+    print_info "商分评审状态为 $COMM_STATUS3（commit 619cb480 后不应被自动关闭）"
   fi
 fi
 

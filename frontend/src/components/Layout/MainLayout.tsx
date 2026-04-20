@@ -251,6 +251,16 @@ function MainLayout() {
       ],
     },
     {
+      key: 'version-release',
+      path: '/version-release',
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
+          <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+      ),
+      label: '版本准出',
+    },
+    {
       key: 'approvals',
       icon: (
         <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -325,16 +335,6 @@ function MainLayout() {
       ],
     },
     {
-      key: 'version-release',
-      path: '/version-release',
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
-          <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-        </svg>
-      ),
-      label: '版本准出',
-    },
-    {
       key: 'compatibility',
       icon: (
         <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -347,9 +347,25 @@ function MainLayout() {
           key: 'compat-overview',
           label: '总览',
         },
+      ],
+    },
+    {
+      key: 'intelligent-test',
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2M7.5 13A2.5 2.5 0 0 0 5 15.5A2.5 2.5 0 0 0 7.5 18a2.5 2.5 0 0 0 2.5-2.5A2.5 2.5 0 0 0 7.5 13m9 0a2.5 2.5 0 0 0-2.5 2.5a2.5 2.5 0 0 0 2.5 2.5a2.5 2.5 0 0 0 2.5-2.5a2.5 2.5 0 0 0-2.5-2.5z"/>
+          <circle cx="12" cy="12" r="3" fill="currentColor"/>
+        </svg>
+      ),
+      label: '智能化测试',
+      children: [
         {
           key: 'ai-test',
           label: 'AI自主测试',
+        },
+        {
+          key: 'xfmea',
+          label: 'xFMEA评估',
         },
       ],
     },

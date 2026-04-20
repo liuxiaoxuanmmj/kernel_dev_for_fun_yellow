@@ -270,6 +270,7 @@ describe('MRService', () => {
           }
           return Promise.resolve(mockHioneDevBranch as any);
         });
+      jest.spyOn(service as any, 'validateFutureDate').mockImplementation(() => {});
     });
 
     it('should create MR successfully with valid data', async () => {
@@ -868,6 +869,7 @@ with multiple lines
       jest
         .spyOn(prisma.reviewBranch, 'findFirst')
         .mockResolvedValue(mockHioneDevBranch as any);
+      jest.spyOn(service as any, 'validateFutureDate').mockImplementation(() => {});
     });
 
     it('should update MR successfully with valid data', async () => {
@@ -1614,7 +1616,7 @@ Unicode: 中文 🎉 émojis
         ).rejects.toThrow(ForbiddenException);
       });
 
-      it('商分评审进行中时进入白名单编辑模式', async () => {
+      it('商分评审进行中时传入非白名单字段应抛 ForbiddenException', async () => {
         jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
           ...existingMR,
           reviewStatus: 'COMMERCIAL_PENDING',
@@ -1623,25 +1625,19 @@ Unicode: 中文 🎉 émojis
           status: 'MOUSE_REVIEW_APPROVED',
           createdAt: new Date(),
         } as any);
-        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
-          // 非白名单字段应被忽略
-          expect(args.data.description).toBeUndefined();
-          // 白名单字段应被保留
-          expect(args.data.otherMrUrls).toBeDefined();
-          expect(args.data.branchIds).toBeDefined();
-          return Promise.resolve({ ...existingMR, ...args.data });
-        });
 
-        await service.update(
-          BigInt(1),
-          {
-            description: 'should be ignored',
-            otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
-            plannedCommercialReviewDate: new Date('2026-04-20'),
-          },
-          'TEST001',
-          'ADMINISTRATOR',
-        );
+        await expect(
+          service.update(
+            BigInt(1),
+            {
+              description: 'should be rejected',
+              otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
+              plannedCommercialReviewDate: new Date('2026-04-20'),
+            },
+            'TEST001',
+            'ADMINISTRATOR',
+          ),
+        ).rejects.toThrow(ForbiddenException);
       });
 
       it('主线评审结论为 REVIEW_WITH_MOUSE_ONLY 时编辑应抛 ForbiddenException', async () => {
@@ -1656,33 +1652,25 @@ Unicode: 中文 🎉 émojis
         ).rejects.toThrow(ForbiddenException);
       });
 
-      it('主线评审结论为 MOUSE_REVIEW_APPROVED 时仅允许编辑白名单字段', async () => {
+      it('主线评审结论为 MOUSE_REVIEW_APPROVED 时传入非白名单字段应抛 ForbiddenException', async () => {
         jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
         jest.spyOn(prisma.reviewRecord, 'findFirst').mockResolvedValue({
           status: 'MOUSE_REVIEW_APPROVED',
           createdAt: new Date(),
         } as any);
-        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
-          // 非白名单字段应被忽略
-          expect(args.data.description).toBeUndefined();
-          expect(args.data.mrUrl).toBeUndefined();
-          // 白名单字段应被保留
-          expect(args.data.otherMrUrls).toBeDefined();
-          expect(args.data.branchIds).toBeDefined();
-          expect(args.data.plannedCommercialReviewDate).toBeDefined();
-          return Promise.resolve({ ...existingMR, ...args.data });
-        });
 
-        await service.update(
-          BigInt(1),
-          {
-            description: 'should be ignored',
-            otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
-            plannedCommercialReviewDate: new Date('2026-04-20'),
-          },
-          'TEST001',
-          'ADMINISTRATOR',
-        );
+        await expect(
+          service.update(
+            BigInt(1),
+            {
+              description: 'should be rejected',
+              otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
+              plannedCommercialReviewDate: new Date('2026-04-20'),
+            },
+            'TEST001',
+            'ADMINISTRATOR',
+          ),
+        ).rejects.toThrow(ForbiddenException);
       });
 
       /**
@@ -1761,7 +1749,7 @@ Unicode: 中文 🎉 émojis
       /**
        * [commit 1f5a79be] 白名单模式下 MOUSE_RELEASE_APPROVED 状态编辑测试
        */
-      it('MOUSE_RELEASE_APPROVED 状态下仅允许编辑白名单字段', async () => {
+      it('MOUSE_RELEASE_APPROVED 状态下传入非白名单字段应抛 ForbiddenException', async () => {
         jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue({
           ...existingMR,
           reviewStatus: 'MOUSE_RELEASE_APPROVED',
@@ -1771,27 +1759,19 @@ Unicode: 中文 🎉 émojis
           status: 'PENDING',
           createdAt: new Date(),
         } as any);
-        jest.spyOn(prisma.mRRecord, 'update').mockImplementation((args: any) => {
-          // 非白名单字段应被忽略
-          expect(args.data.description).toBeUndefined();
-          expect(args.data.mrUrl).toBeUndefined();
-          // 白名单字段应被保留
-          expect(args.data.otherMrUrls).toBeDefined();
-          expect(args.data.branchIds).toBeDefined();
-          expect(args.data.plannedCommercialReviewDate).toBeDefined();
-          return Promise.resolve({ ...existingMR, ...args.data });
-        });
 
-        await service.update(
-          BigInt(1),
-          {
-            description: 'should be ignored',
-            otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
-            plannedCommercialReviewDate: new Date('2026-04-20'),
-          },
-          'TEST001',
-          'ADMINISTRATOR',
-        );
+        await expect(
+          service.update(
+            BigInt(1),
+            {
+              description: 'should be rejected',
+              otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
+              plannedCommercialReviewDate: new Date('2026-04-20'),
+            },
+            'TEST001',
+            'ADMINISTRATOR',
+          ),
+        ).rejects.toThrow(ForbiddenException);
       });
 
       /**
@@ -2021,7 +2001,7 @@ Unicode: 中文 🎉 émojis
             reviewRecord: {
               create: jest.fn().mockResolvedValue({}),
               // 被删除的 branch 3 最新评审已为 COMMERCIAL_REVIEW_APPROVED
-              findFirst: jest.fn().mockResolvedValue({ id: BigInt(30), status: 'COMMERCIAL_REVIEW_APPROVED' }),
+              findFirst: jest.fn().mockResolvedValue({ id: BigInt(30), status: 'COMMERCIAL_REVIEW_APPROVED', reviewers: [{ reviewerId: 'reviewer@example.com' }] }),
               findMany: jest.fn().mockResolvedValue([
                 { branchId: BigInt(2), status: 'COMMERCIAL_PENDING', createdAt: new Date('2026-04-01') },
                 { branchId: BigInt(3), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2026-04-02') },

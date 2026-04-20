@@ -63,3 +63,4 @@ package-lock.json
 results/
 test-results/
 .playwright-mcp/
+.auth

@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Card, Button, Table, Tag, Space, Row, Col, Badge, message, Modal, Descriptions, Statistic, Empty, Input, DatePicker } from 'antd';
 import type { ModalProps } from 'antd';
 import type { InputRef } from 'antd';
-import { RobotOutlined, CodeOutlined, AuditOutlined, BugOutlined, SyncOutlined, StopOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined, SearchOutlined } from '@ant-design/icons';
+import { RobotOutlined, CodeOutlined, AuditOutlined, BugOutlined, SyncOutlined, StopOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined, SearchOutlined, DownloadOutlined } from '@ant-design/icons';
+import * as XLSX from 'xlsx';
+import { saveAs } from 'file-saver';
 import type { FilterDropdownProps } from 'antd/es/table/interface';
 import ReactECharts from 'echarts-for-react';
 import { aiAgentService, AIAgentType, AITaskSource, AITaskStatus, AITaskReviewResult, AIAgentTask, AgentStatus, AIStatistics } from '../../services/ai-agent.service';
@@ -385,6 +387,82 @@ export const AITestPage: React.FC = () => {
     }
   };
 
+  const handleExportTasks = async () => {
+    try {
+      setLoading(true);
+      const currentFilters = filtersRef.current;
+      const params: any = { page: 1, limit: 10000 };
+
+      if (currentFilters.taskId) params.taskId = currentFilters.taskId;
+      if (currentFilters.source) params.source = currentFilters.source;
+      if (currentFilters.agentType) params.agentType = currentFilters.agentType;
+      if (currentFilters.result) params.result = currentFilters.result;
+      if (currentFilters.reviewResult) {
+        params.reviewResult = currentFilters.reviewResult.map((value: string) => {
+          if (value === 'pending') return AITaskReviewResult.PENDING;
+          if (value === 'adopted') return AITaskReviewResult.ADOPTED;
+          if (value === 'rejected') return AITaskReviewResult.REJECTED;
+          return value;
+        });
+      }
+      if (currentFilters.createdAt && currentFilters.createdAt.length === 2) {
+        params.startDate = currentFilters.createdAt[0];
+        params.endDate = currentFilters.createdAt[1];
+      }
+
+      const taskData = await aiAgentService.getTaskList(params);
+      const exportTasks = taskData.items;
+
+      if (exportTasks.length === 0) {
+        message.warning('没有可导出的数据');
+        return;
+      }
+
+      const exportData = exportTasks.map((task, index) => ({
+        '序号': index + 1,
+        '任务ID': task.taskId,
+        '任务时间': new Date(task.createdAt).toLocaleString(),
+        '任务来源': task.source === AITaskSource.AUTO ? '自主运行' : '人工创建',
+        '所属智能体': AGENT_CONFIG[task.agentType]?.name || task.agentType,
+        '运行状态': task.status,
+        '审核状态': task.reviewResult === AITaskReviewResult.ADOPTED 
+          ? '已采纳' 
+          : task.reviewResult === AITaskReviewResult.REJECTED 
+            ? '不采纳' 
+            : '待审核',
+        '运行结果': task.result || '',
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(exportData);
+      const colWidths = [
+        { wch: 6 },
+        { wch: 10 },
+        { wch: 20 },
+        { wch: 10 },
+        { wch: 16 },
+        { wch: 10 },
+        { wch: 10 },
+        { wch: 80 },
+      ];
+      worksheet['!cols'] = colWidths;
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, '任务列表');
+
+      const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+      const data = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      
+      const fileName = `AI任务列表_${dayjs().format('YYYY-MM-DD_HH-mm-ss')}.xlsx`;
+      saveAs(data, fileName);
+      message.success(`成功导出 ${exportTasks.length} 条任务记录`);
+    } catch (error: any) {
+      console.error('Export failed:', error);
+      message.error(error.message || '导出失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const getAgentStatus = (agentType: AIAgentType) => {
     const status = agentStatuses.find(s => s.agentType === agentType);
     return status?.status || 'stopped';
@@ -726,16 +804,26 @@ export const AITestPage: React.FC = () => {
       <div className="section-container">
         <div className="section-header">
           <h2 className="section-title">任务列表</h2>
-          {selectedRowKeys.length > 0 && (
-            <Space>
-              <Button type="primary" onClick={handleBatchReview}>
-                批量审核 ({selectedRowKeys.length})
-              </Button>
-              <Button danger onClick={handleBatchDelete}>
-                批量删除 ({selectedRowKeys.length})
-              </Button>
-            </Space>
-          )}
+          <Space>
+            <Button 
+              type="default" 
+              icon={<DownloadOutlined />} 
+              onClick={handleExportTasks}
+              loading={loading}
+            >
+              导出任务
+            </Button>
+            {selectedRowKeys.length > 0 && (
+              <>
+                <Button type="primary" onClick={handleBatchReview}>
+                  批量审核 ({selectedRowKeys.length})
+                </Button>
+                <Button danger onClick={handleBatchDelete}>
+                  批量删除 ({selectedRowKeys.length})
+                </Button>
+              </>
+            )}
+          </Space>
         </div>
         <Table
           columns={columns}

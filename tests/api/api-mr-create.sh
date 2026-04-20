@@ -424,7 +424,7 @@ else
   print_info "步骤17跳过: 未找到hmcc分支"
 fi
 
-print_step 18 "边界场景-hmcc分支MR链接为空..."
+print_step 18 "边界场景-hmcc分支MR链接为空（commit 619cb480: hmcc改为非必填）..."
 if [ -n "$HMCC_BRANCH_ID" ]; then
   MR_DATA_HMCC_EMPTY=$(cat <<EOF
 {
@@ -448,10 +448,11 @@ EOF
   CREATE_MR_HMCC_EMPTY_RESPONSE=$(api_request_with_status "POST" "/mr" "$TOKEN" "$MR_DATA_HMCC_EMPTY")
   HTTP_CODE_HMCC_EMPTY=$(extract_http_code "$CREATE_MR_HMCC_EMPTY_RESPONSE")
   
-  if [ "$HTTP_CODE_HMCC_EMPTY" = "400" ]; then
-    print_success "步骤18通过: hmcc空链接正确返回400错误！"
+  # commit 619cb480: hmcc MR URL 由必填调整为非必填，空链接应允许通过
+  if [ "$HTTP_CODE_HMCC_EMPTY" = "200" ] || [ "$HTTP_CODE_HMCC_EMPTY" = "201" ]; then
+    print_success "步骤18通过: hmcc空链接允许创建（非必填）"
   else
-    print_info "步骤18: 后端返回$HTTP_CODE_HMCC_EMPTY（前端会做强校验）"
+    print_info "步骤18: 后端返回$HTTP_CODE_HMCC_EMPTY"
   fi
 else
   print_info "步骤18跳过: 未找到hmcc分支"

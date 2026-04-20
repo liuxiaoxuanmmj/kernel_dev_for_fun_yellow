@@ -17,7 +17,8 @@ interface Issue {
   severity: string;
   tags: string[];
   status: string;
-  version: string;
+  rVersion: string;
+  bVersion: string;
   assignee: {
     email: string;
     username: string;
@@ -56,6 +57,34 @@ const IssueTracker: React.FC = () => {
   const isFirstCriticalTypeRender = useRef(true);
   const isFirstPlRender = useRef(true);
   const isFirstDomainRender = useRef(true);
+
+  // 列显示状态管理
+  const [columnsStateMap, setColumnsStateMap] = useState<Record<string, { show: boolean; fixed?: 'left' | 'right' }>>({
+    issueNumber: { show: true, fixed: 'left' },
+    description: { show: true },
+    domain: { show: true },
+    severity: { show: false },
+    tags: { show: true },
+    status: { show: true },
+    bVersion: { show: true },
+    rVersion: { show: false },
+    assignee: { show: true },
+    pl: { show: true },
+    xm: { show: true },
+    plannedResolutionTime: { show: true },
+    criticalType: { show: false },
+    impactScope: { show: false },
+    progress: { show: true },
+    rootCause: { show: false },
+    parentNo: { show: false },
+    createdAt: { show: false },
+    updatedAt: { show: false },
+    action: { show: true, fixed: 'right' },
+  });
+
+  const handleColumnsStateChange = (map: Record<string, { show: boolean; fixed?: 'left' | 'right' }>) => {
+    setColumnsStateMap(map);
+  };
 
   // 使用ref存储最新的filter值,避免闭包陷阱
   const domainFilterRef = useRef<string[]>([]);
@@ -121,10 +150,20 @@ const IssueTracker: React.FC = () => {
       try {
         // 从API获取领域列表
         const domains = await issueService.getDomains();
+        const domainLabelMap: Record<string, string> = {
+          'STORAGE': '存储',
+          'PERFORMANCE': '性能',
+          'STABILITY': '稳定性',
+          'FUNCTION': '功能',
+          'COMPATIBILITY': '兼容性',
+          'RELIABILITY': '可靠性',
+          'SECURITY': '安全',
+          'OTHER': '其他',
+        };
         setDomainOptions(
           domains.map(domain => ({
             value: domain,
-            label: domain,
+            label: domainLabelMap[domain] || domain,
           }))
         );
 
@@ -317,6 +356,19 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'domain',
       key: 'domain',
       width: '6%',
+      render: (text: string) => {
+        const domainLabelMap: Record<string, string> = {
+          'STORAGE': '存储',
+          'PERFORMANCE': '性能',
+          'STABILITY': '稳定性',
+          'FUNCTION': '功能',
+          'COMPATIBILITY': '兼容性',
+          'RELIABILITY': '可靠性',
+          'SECURITY': '安全',
+          'OTHER': '其他',
+        };
+        return domainLabelMap[text] || text;
+      },
       filteredValue: domainFilter.length > 0 ? domainFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -367,7 +419,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '严重程度',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'severity',
       key: 'severity',
@@ -553,17 +605,17 @@ const IssueTracker: React.FC = () => {
       ),
     },
     {
-      title: '版本',
+      title: 'B版本',
       hideInTable: false,
 
-      dataIndex: 'version',
-      key: 'version',
+      dataIndex: 'bVersion',
+      key: 'bVersion',
       width: '8%',
       filteredValue: versionFilter.length > 0 ? versionFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
           <Select
-            placeholder="请选择版本"
+            placeholder="请选择R版本"
             mode="multiple"
             allowClear
             showSearch
@@ -606,6 +658,14 @@ const IssueTracker: React.FC = () => {
           </div>
         </div>
       ),
+    },
+    {
+      title: 'R版本',
+      hideInTable: false,
+
+      dataIndex: 'rVersion',
+      key: 'rVersion',
+      width: '8%',
     },
     {
       title: '责任人',
@@ -743,7 +803,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '关键问题标记',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'criticalType',
       key: 'criticalType',
@@ -769,7 +829,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '自提单影响和原因',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'impactScope',
       key: 'impactScope',
@@ -797,7 +857,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '根本原因',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'rootCause',
       key: 'rootCause',
@@ -806,7 +866,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '父问题单号',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'parentNo',
       key: 'parentNo',
@@ -815,7 +875,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '创建时间',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'createdAt',
       key: 'createdAt',
@@ -827,7 +887,7 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '更新时间',
-      hideInTable: true,
+      hideInTable: false,
 
       dataIndex: 'updatedAt',
       key: 'updatedAt',
@@ -872,7 +932,8 @@ const IssueTracker: React.FC = () => {
       severity: issue.severity,
       tags: issue.tags,
       status: issue.status,
-      version: issue.version,
+      rVersion: issue.rVersion,
+      bVersion: issue.bVersion,
       plannedResolutionTime: dayjs(issue.plannedResolutionTime),
       criticalType: issue.criticalType,
       impactScope: issue.impactScope,
@@ -1021,7 +1082,8 @@ const IssueTracker: React.FC = () => {
       '严重程度': item.severity,
       '标签属性': item.tags?.join(', ') || '',
       '状态': item.status,
-      '版本': item.version,
+      'R版本': item.rVersion,
+      'B版本': item.bVersion,
       '责任人': item.assignee?.displayName || item.assignee?.username || item.assignee?.email || '',
       'PL': item.pl?.displayName || item.pl?.username || item.pl?.email || '',
       'XM': item.xm?.displayName || item.xm?.username || item.xm?.email || '',
@@ -1099,6 +1161,10 @@ const IssueTracker: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         size="small"
+        columnsState={{
+          value: columnsStateMap,
+          onChange: handleColumnsStateChange,
+        }}
         headerTitle={
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <UnorderedListOutlined style={{ fontSize: 32, color: '#2563eb' }} />
@@ -1259,8 +1325,11 @@ const IssueTracker: React.FC = () => {
           <Form.Item label="XM">
             <Input value={editingIssue?.xm?.displayName || editingIssue?.xm?.username} disabled />
           </Form.Item>
-          <Form.Item label="版本">
-            <Input value={editingIssue?.version} disabled />
+          <Form.Item label="R版本">
+            <Input value={editingIssue?.rVersion} disabled />
+          </Form.Item>
+          <Form.Item label="B版本">
+            <Input value={editingIssue?.bVersion} disabled />
           </Form.Item>
           <Form.Item name="description" label="问题描述" rules={[{ required: true }]}>
             <Input.TextArea rows={3} />
@@ -1351,6 +1420,12 @@ const IssueTracker: React.FC = () => {
         okText="保存"
         cancelText="取消"
         width={600}
+        style={{ top: 20 }}
+        bodyStyle={{ 
+          maxHeight: 'calc(100vh - 200px)', 
+          overflowY: 'auto',
+          paddingRight: '10px'
+        }}
       >
         <Form form={addForm} layout="vertical">
           <Form.Item name="issueNumber" label="问题单号" rules={[{ required: true, message: '请输入问题单号' }]}>
@@ -1370,16 +1445,19 @@ const IssueTracker: React.FC = () => {
               options={domainOptions}
             />
           </Form.Item>
-          <Form.Item name="version" label="版本" rules={[{ required: true, message: '请选择版本' }]}>
+          <Form.Item name="rVersion" label="R版本" rules={[{ required: true, message: '请选择R版本' }]}>
             <Select
               showSearch
               allowClear
-              placeholder="请选择版本"
+              placeholder="请选择R版本"
               filterOption={(input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
               }
               options={versionOptions}
             />
+          </Form.Item>
+          <Form.Item name="bVersion" label="B版本" rules={[{ required: true, message: '请输入B版本' }]}>
+            <Input placeholder="请输入B版本" />
           </Form.Item>
           <Form.Item name="assigneeId" label="责任人" rules={[{ required: true, message: '请选择责任人' }]}>
             <Select
@@ -1393,7 +1471,7 @@ const IssueTracker: React.FC = () => {
             />
           </Form.Item>
           <Form.Item name="plannedResolutionTime" label="计划解决时间" rules={[{ required: true, message: '请选择计划解决时间' }]}>
-            <DatePicker style={{ width: '100%' }} />
+            <DatePicker placement='topRight' style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>

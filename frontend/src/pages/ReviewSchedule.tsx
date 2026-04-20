@@ -45,6 +45,9 @@ import './ReviewSchedule.css'
 import SearchUserMultiSelect from '../components/SearchUserMultiSelect'
 // 【2026-04-09】引入用户筛选下拉框组件，用于表头人员筛选，保持与commercial-reviews页面一致
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
+import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
+import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
+import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
 
 const { RangePicker } = DatePicker
 
@@ -499,6 +502,144 @@ function ReviewSchedulePage() {
     [branches]
   )
 
+  /**
+   * 以下各列使用受控筛选框架，屏蔽点击外部自动关闭的行为。
+   * 筛选面板仅允许通过点击【确定】、【重置】或表头筛选图标来关闭。
+   */
+
+  // 日期列：日期范围型受控筛选
+  const dateColumnFilter = useControlledFilterColumn({
+    filteredValue: dateRange ? [dateRange[0]?.toISOString(), dateRange[1]?.toISOString()] : null,
+    filterIcon: <FilterOutlined style={{ color: dateRange ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <DateRangeFilterDropdown
+        {...props}
+        placeholder={['开始日期(含)', '结束日期(含)']}
+        width={260}
+        onConfirm={(dates) => {
+          setDateRange(dates ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs]) : null)
+          setCurrentPage(1)
+        }}
+        onReset={() => {
+          setDateRange(null)
+          setCurrentPage(1)
+        }}
+      />
+    ),
+  })
+
+  // 评审分支列：多选下拉型受控筛选（动态选项）
+  const branchColumnFilter = useControlledFilterColumn({
+    filteredValue: filterBranchIds.length > 0 ? filterBranchIds : null,
+    filterIcon: <FilterOutlined style={{ color: filterBranchIds.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择分支"
+        width={200}
+        options={branchFilterOptions}
+        onConfirm={(values) => {
+          setFilterBranchIds(values)
+          setCurrentPage(1)
+        }}
+        onReset={() => {
+          setFilterBranchIds([])
+          setCurrentPage(1)
+        }}
+      />
+    ),
+  })
+
+  // 项目经理列：使用 UserFilterDropdown 的远程搜索多选筛选
+  const projectManagerColumnFilter = useControlledFilterColumn({
+    filteredValue: filterProjectManager.length > 0 ? filterProjectManager : null,
+    filterIcon: getUserFilterIcon(filterProjectManager.length > 0),
+    renderContent: (props) => (
+      <UserFilterDropdown
+        {...props}
+        value={filterProjectManager}
+        onChange={(values) => {
+          setFilterProjectManager(values)
+          setCurrentPage(1)
+        }}
+        placeholder="搜索姓名或工号"
+        width={200}
+      />
+    ),
+  })
+
+  // 基础平台列：使用 UserFilterDropdown 的远程搜索多选筛选
+  const platformPmColumnFilter = useControlledFilterColumn({
+    filteredValue: filterPlatformPm.length > 0 ? filterPlatformPm : null,
+    filterIcon: getUserFilterIcon(filterPlatformPm.length > 0),
+    renderContent: (props) => (
+      <UserFilterDropdown
+        {...props}
+        value={filterPlatformPm}
+        onChange={(values) => {
+          setFilterPlatformPm(values)
+          setCurrentPage(1)
+        }}
+        placeholder="搜索姓名或工号"
+        width={200}
+      />
+    ),
+  })
+
+  // SE列：使用 UserFilterDropdown 的远程搜索多选筛选
+  const seColumnFilter = useControlledFilterColumn({
+    filteredValue: filterSe.length > 0 ? filterSe : null,
+    filterIcon: getUserFilterIcon(filterSe.length > 0),
+    renderContent: (props) => (
+      <UserFilterDropdown
+        {...props}
+        value={filterSe}
+        onChange={(values) => {
+          setFilterSe(values)
+          setCurrentPage(1)
+        }}
+        placeholder="搜索姓名或工号"
+        width={200}
+      />
+    ),
+  })
+
+  // 安全SE列：使用 UserFilterDropdown 的远程搜索多选筛选
+  const securitySeColumnFilter = useControlledFilterColumn({
+    filteredValue: filterSecuritySe.length > 0 ? filterSecuritySe : null,
+    filterIcon: getUserFilterIcon(filterSecuritySe.length > 0),
+    renderContent: (props) => (
+      <UserFilterDropdown
+        {...props}
+        value={filterSecuritySe}
+        onChange={(values) => {
+          setFilterSecuritySe(values)
+          setCurrentPage(1)
+        }}
+        placeholder="搜索姓名或工号"
+        width={200}
+      />
+    ),
+  })
+
+  // TSE列：使用 UserFilterDropdown 的远程搜索多选筛选
+  const tesColumnFilter = useControlledFilterColumn({
+    filteredValue: filterTes.length > 0 ? filterTes : null,
+    filterIcon: getUserFilterIcon(filterTes.length > 0),
+    renderContent: (props) => (
+      <UserFilterDropdown
+        {...props}
+        value={filterTes}
+        onChange={(values) => {
+          setFilterTes(values)
+          setCurrentPage(1)
+        }}
+        placeholder="搜索姓名或工号"
+        width={200}
+      />
+    ),
+  })
+
   const columns: any[] = [
     {
       title: '日期',
@@ -508,52 +649,8 @@ function ReviewSchedulePage() {
       fixed: 'left' as const,
       sorter: true,
       sortOrder: sortField === 'scheduleDate' ? sortOrder : null,
-      filteredValue: dateRange ? [dateRange[0]?.toISOString(), dateRange[1]?.toISOString()] : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <RangePicker
-            value={selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] : dateRange}
-            onChange={(dates) => {
-              if (!dates) {
-                setSelectedKeys([])
-                return
-              }
-              setSelectedKeys([dates[0].toISOString(), dates[1].toISOString()])
-            }}
-            style={{ width: 260, marginBottom: 8 }}
-            placeholder={['开始日期(含)', '结束日期(含)']}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                clearFilters?.()
-                confirm()
-                setDateRange(null)
-                // 【2026-04-09】重置分页
-    setCurrentPage(1)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                confirm()
-                setDateRange(selectedKeys?.length === 2 ? [dayjs(selectedKeys[0]), dayjs(selectedKeys[1])] : null)
-                // 【2026-04-09】重置分页
-    setCurrentPage(1)
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filterIcon: () => <FilterOutlined style={{ color: dateRange ? '#2563eb' : undefined }} />,
+      // 展开受控筛选项
+      ...dateColumnFilter,
       render: (date: string) => (
         <Space>
           <CalendarOutlined style={{ color: '#2563eb' }} />
@@ -572,42 +669,8 @@ function ReviewSchedulePage() {
       dataIndex: 'branches',
       key: 'branches',
       width: 200,
-      // 【2026-04-09】修复分支筛选下拉框太宽的问题，使用固定宽度200px
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            mode="multiple"
-            placeholder="选择分支"
-            options={branchFilterOptions}
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            showSearch
-            optionFilterProp="label"
-            allowClear
-            // 【2026-04-09】限制下拉框宽度，避免超出屏幕
-            style={{ width: 200, marginBottom: 8 }}
-            // 【2026-04-09】限制下拉面板宽度，避免选项过长导致显示异常
-            dropdownStyle={{ maxWidth: 200 }}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                clearFilters?.()
-                confirm()
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button type="primary" onClick={() => confirm()} size="small" style={{ width: 90 }}>
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      filteredValue: filterBranchIds.length > 0 ? filterBranchIds : null,
-      filterIcon: () => <FilterOutlined style={{ color: filterBranchIds.length > 0 ? '#2563eb' : undefined }} />,
+      // 展开受控筛选项
+      ...branchColumnFilter,
       render: (branches: Branch[]) => renderMultipleTags(branches),
     },
     {
@@ -615,22 +678,8 @@ function ReviewSchedulePage() {
       dataIndex: 'projectManager',
       key: 'projectManager',
       width: 180,
-      // 【2026-04-09】使用UserFilterDropdown组件替代自定义筛选，保持与commercial-reviews页面一致
-      filterDropdown: (props: any) => (
-        <UserFilterDropdown
-          {...props}
-          value={filterProjectManager}
-          onChange={(values) => {
-            setFilterProjectManager(values)
-            // 【2026-04-09】重置分页
-    setCurrentPage(1)
-          }}
-          placeholder="搜索姓名或工号"
-          width={200}
-        />
-      ),
-      filteredValue: filterProjectManager.length > 0 ? filterProjectManager : null,
-      filterIcon: () => getUserFilterIcon(filterProjectManager.length > 0),
+      // 展开受控筛选项
+      ...projectManagerColumnFilter,
       render: (users: ReviewScheduleUser[]) => renderUserTags(users),
     },
     {
@@ -638,22 +687,8 @@ function ReviewSchedulePage() {
       dataIndex: 'platformPm',
       key: 'platformPm',
       width: 180,
-      // 【2026-04-09】使用UserFilterDropdown组件替代自定义筛选
-      filterDropdown: (props: any) => (
-        <UserFilterDropdown
-          {...props}
-          value={filterPlatformPm}
-          onChange={(values) => {
-            setFilterPlatformPm(values)
-            // 【2026-04-09】重置分页
-    setCurrentPage(1)
-          }}
-          placeholder="搜索姓名或工号"
-          width={200}
-        />
-      ),
-      filteredValue: filterPlatformPm.length > 0 ? filterPlatformPm : null,
-      filterIcon: () => getUserFilterIcon(filterPlatformPm.length > 0),
+      // 展开受控筛选项
+      ...platformPmColumnFilter,
       render: (users: ReviewScheduleUser[]) => renderUserTags(users),
     },
     {
@@ -661,22 +696,8 @@ function ReviewSchedulePage() {
       dataIndex: 'se',
       key: 'se',
       width: 180,
-      // 【2026-04-09】使用UserFilterDropdown组件替代自定义筛选
-      filterDropdown: (props: any) => (
-        <UserFilterDropdown
-          {...props}
-          value={filterSe}
-          onChange={(values) => {
-            setFilterSe(values)
-            // 【2026-04-09】重置分页
-    setCurrentPage(1)
-          }}
-          placeholder="搜索姓名或工号"
-          width={200}
-        />
-      ),
-      filteredValue: filterSe.length > 0 ? filterSe : null,
-      filterIcon: () => getUserFilterIcon(filterSe.length > 0),
+      // 展开受控筛选项
+      ...seColumnFilter,
       render: (users: ReviewScheduleUser[]) => renderUserTags(users),
     },
     {
@@ -684,22 +705,8 @@ function ReviewSchedulePage() {
       dataIndex: 'securitySe',
       key: 'securitySe',
       width: 180,
-      // 【2026-04-09】使用UserFilterDropdown组件替代自定义筛选
-      filterDropdown: (props: any) => (
-        <UserFilterDropdown
-          {...props}
-          value={filterSecuritySe}
-          onChange={(values) => {
-            setFilterSecuritySe(values)
-            // 【2026-04-09】重置分页
-    setCurrentPage(1)
-          }}
-          placeholder="搜索姓名或工号"
-          width={200}
-        />
-      ),
-      filteredValue: filterSecuritySe.length > 0 ? filterSecuritySe : null,
-      filterIcon: () => getUserFilterIcon(filterSecuritySe.length > 0),
+      // 展开受控筛选项
+      ...securitySeColumnFilter,
       render: (users: ReviewScheduleUser[]) => renderUserTags(users),
     },
     {
@@ -707,22 +714,8 @@ function ReviewSchedulePage() {
       dataIndex: 'tes',
       key: 'tes',
       width: 180,
-      // 【2026-04-09】使用UserFilterDropdown组件替代自定义筛选
-      filterDropdown: (props: any) => (
-        <UserFilterDropdown
-          {...props}
-          value={filterTes}
-          onChange={(values) => {
-            setFilterTes(values)
-            // 【2026-04-09】重置分页
-    setCurrentPage(1)
-          }}
-          placeholder="搜索姓名或工号"
-          width={200}
-        />
-      ),
-      filteredValue: filterTes.length > 0 ? filterTes : null,
-      filterIcon: () => getUserFilterIcon(filterTes.length > 0),
+      // 展开受控筛选项
+      ...tesColumnFilter,
       render: (users: ReviewScheduleUser[]) => renderUserTags(users),
     },
     {
