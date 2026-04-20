@@ -324,13 +324,13 @@ export class ReviewsService {
    * 只返回MR.reviewStatus = 'COMMERCIAL_PENDING'的评审
    */
   async getCommercialReviewsByMR(mrRecordId: bigint) {
-    // 1. 检查MR状态
+    // 1. 检查MR是否存在
     const mr = await this.prisma.mRRecord.findUnique({
       where: { id: mrRecordId },
     });
 
-    if (!mr || mr.reviewStatus !== 'COMMERCIAL_PENDING') {
-      return []; // MR不在商分评审阶段，返回空
+    if (!mr) {
+      return []; // MR不存在，返回空
     }
 
     // 2. 查询该MR的所有商分评审
