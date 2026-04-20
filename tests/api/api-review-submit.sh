@@ -4,6 +4,7 @@
 # 测试用例: 评审提交/修改结论/撤回评审功能
 # 更新说明:
 #   - 2026-04-19: 适配 commit 619cb480，/submit 拆分为 /review、/modify-conclusion、/withdraw
+#   - 2026-04-20: 适配 commit f9b02315，/review 增加 validateIsLatestReview 校验，新增 /transfer
 # =============================================================================
 
 source "$(dirname "$0")/../common.sh"
@@ -318,6 +319,35 @@ else
 fi
 
 echo ""
+
+# ========== 测试8: 非最新记录调用 /review 应返回 409 ==========
+print_step "8" "测试非最新记录调用 /review 返回 409（并发/转他人场景）..."
+
+MR_ID8=$(create_test_mr "08")
+REVIEW_ID8=$(get_main_review_id "$MR_ID8")
+add_reviewer "$REVIEW_ID8"
+
+# seuser 将评审转移给 developer@example.com
+RESPONSE=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID8/transfer" "$SE_TOKEN" "{\"newReviewerId\":\"developer@example.com\"}")
+HTTP_CODE=$(extract_http_code "$RESPONSE")
+if [ "$HTTP_CODE" != "200" ]; then
+  print_failure "步骤8失败: 转移评审失败 HTTP=$HTTP_CODE"
+  exit 1
+fi
+print_success "步骤8: 转移评审成功"
+
+# 使用旧的 review ID 调用 /review，应返回 409
+RESPONSE=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID8/review" "$SE_TOKEN" "{\"status\":\"MOUSE_REVIEW_APPROVED\",\"content\":\"基于旧记录提交\"}")
+HTTP_CODE=$(extract_http_code "$RESPONSE")
+
+if [ "$HTTP_CODE" == "409" ]; then
+  print_success "步骤8通过: 非最新记录调用 /review 正确返回 409 Conflict"
+else
+  print_failure "步骤8失败: 预期返回409，实际返回 $HTTP_CODE"
+  exit 1
+fi
+
+echo ""
 print_test_passed "评审提交/修改结论/撤回评审功能测试"
 echo ""
 echo "测试总结："
@@ -328,5 +358,6 @@ echo "- PENDING 记录调用 /modify-conclusion 返回 409 ✓"
 echo "- 撤回评审 /withdraw ✓"
 echo "- 不存在记录返回 404 ✓"
 echo "- 非评审人返回 403 ✓"
+echo "- 非最新记录调用 /review 返回 409（转他人后旧ID）✓"
 
 exit 0

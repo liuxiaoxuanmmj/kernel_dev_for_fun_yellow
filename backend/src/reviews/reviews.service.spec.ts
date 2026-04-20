@@ -27,6 +27,9 @@ describe('ReviewsService', () => {
     reviewSchedule: {
       findFirst: jest.fn(),
     },
+    user: {
+      findUnique: jest.fn(),
+    },
     $transaction: jest.fn((callback) => callback(mockPrismaService)),
     // mock $queryRaw，支持按顺序返回不同结果
     $queryRaw: jest.fn(),
@@ -1292,6 +1295,7 @@ describe('ReviewsService', () => {
         branchId: BigInt(200),
         reviewers: [{ reviewerId: 'reviewer@example.com' }],
       });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
       mockPrismaService.reviewRecord.update.mockResolvedValue({ id: BigInt(1), status: 'MOUSE_REVIEW_APPROVED' });
       mockPrismaService.mRRecord.update.mockResolvedValue({});
 
@@ -1340,6 +1344,7 @@ describe('ReviewsService', () => {
         branchId: BigInt(100),
         reviewers: [{ reviewerId: 'reviewer@example.com' }],
       });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
       mockPrismaService.reviewRecord.findMany.mockResolvedValue([
         { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_APPROVED', createdAt: new Date('2024-01-01') },
       ]);
@@ -1363,6 +1368,7 @@ describe('ReviewsService', () => {
         branchId: BigInt(100),
         reviewers: [{ reviewerId: 'reviewer@example.com' }],
       });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
       mockPrismaService.reviewRecord.findMany.mockResolvedValue([
         { branchId: BigInt(100), status: 'COMMERCIAL_REVIEW_REJECTED', createdAt: new Date('2024-01-01') },
       ]);
@@ -1375,6 +1381,22 @@ describe('ReviewsService', () => {
           data: expect.objectContaining({ reviewStatus: 'COMMERCIAL_REVIEW_REJECTED' }),
         }),
       );
+    });
+
+    it('非最新记录首次评审应抛出 ConflictException', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'PENDING',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(2) });
+
+      await expect(
+        service.review(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED', content: '通过' }, 'reviewer@example.com'),
+      ).rejects.toThrow(ConflictException);
     });
   });
 
@@ -1577,6 +1599,148 @@ describe('ReviewsService', () => {
       mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
 
       await expect(service.withdrawReview(BigInt(1), 'reviewer@example.com')).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  // ============================================================
+  // 转他人评审测试（transferReview）
+  // 对应Commit: f9b02315 - 支持转他人评审
+  // ============================================================
+  describe('transferReview', () => {
+    const makeReviewWithReviewers = (status: string, reviewers: Array<{ reviewerId: string; reviewer?: any }>) => ({
+      id: BigInt(1),
+      mrRecordId: BigInt(2),
+      branchType: status === 'COMMERCIAL_PENDING' ? 'COMMERCIAL' : 'HIONE_MAIN',
+      status,
+      branchId: status === 'COMMERCIAL_PENDING' ? BigInt(100) : BigInt(200),
+      reviewers,
+      content: null,
+      reviewTime: null,
+    });
+
+    it('主干评审转移成功：旧记录更新转移说明，新记录替换评审人', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue(
+        makeReviewWithReviewers('PENDING', [
+          { reviewerId: 'old@example.com', reviewer: { id: 'old-id', username: 'OldUser', email: 'old@example.com' } },
+          { reviewerId: 'other@example.com', reviewer: { id: 'other-id', username: 'OtherUser', email: 'other@example.com' } },
+        ]),
+      );
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.user.findUnique.mockResolvedValue({ id: 'new-id', username: 'NewUser', email: 'new@example.com' });
+      mockPrismaService.reviewRecord.update.mockResolvedValue({});
+      mockPrismaService.reviewRecord.create.mockResolvedValue({
+        id: BigInt(99),
+        status: 'PENDING',
+        reviewers: [{ reviewerId: 'new@example.com' }, { reviewerId: 'other@example.com' }],
+      });
+
+      const result = await service.transferReview(BigInt(1), 'new@example.com', 'old@example.com');
+
+      expect(mockPrismaService.reviewRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(1) },
+          data: expect.objectContaining({
+            content: 'OldUser old-id 转移评审至 NewUser new-id',
+            reviewTime: expect.any(Date),
+          }),
+        }),
+      );
+      expect(mockPrismaService.reviewRecord.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            mrRecordId: BigInt(2),
+            branchId: BigInt(200),
+            branchType: 'HIONE_MAIN',
+            status: 'PENDING',
+            content: null,
+            reviewTime: null,
+            reviewers: {
+              create: [{ reviewerId: 'new@example.com' }, { reviewerId: 'other@example.com' }],
+            },
+          }),
+        }),
+      );
+      expect(result.status).toBe('PENDING');
+    });
+
+    it('商分评审转移成功', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue(
+        makeReviewWithReviewers('COMMERCIAL_PENDING', [
+          { reviewerId: 'old@example.com', reviewer: { id: 'old-id', username: 'OldUser', email: 'old@example.com' } },
+        ]),
+      );
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.user.findUnique.mockResolvedValue({ id: 'new-id', username: 'NewUser', email: 'new@example.com' });
+      mockPrismaService.reviewRecord.update.mockResolvedValue({});
+      mockPrismaService.reviewRecord.create.mockResolvedValue({
+        id: BigInt(99),
+        status: 'COMMERCIAL_PENDING',
+        reviewers: [{ reviewerId: 'new@example.com' }],
+      });
+
+      const result = await service.transferReview(BigInt(1), 'new@example.com', 'old@example.com');
+
+      expect(result.status).toBe('COMMERCIAL_PENDING');
+    });
+
+    it('非评审人转移应抛出 ForbiddenException', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue(
+        makeReviewWithReviewers('PENDING', [{ reviewerId: 'other@example.com' }]),
+      );
+
+      await expect(service.transferReview(BigInt(1), 'new@example.com', 'old@example.com')).rejects.toThrow(ForbiddenException);
+    });
+
+    it('已评审状态转移应抛出 BadRequestException', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue(
+        makeReviewWithReviewers('MOUSE_REVIEW_APPROVED', [{ reviewerId: 'old@example.com' }]),
+      );
+
+      await expect(service.transferReview(BigInt(1), 'new@example.com', 'old@example.com')).rejects.toThrow(BadRequestException);
+    });
+
+    it('新评审人已是评审人应抛出 BadRequestException', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue(
+        makeReviewWithReviewers('PENDING', [
+          { reviewerId: 'old@example.com' },
+          { reviewerId: 'new@example.com' },
+        ]),
+      );
+
+      await expect(service.transferReview(BigInt(1), 'new@example.com', 'old@example.com')).rejects.toThrow(BadRequestException);
+    });
+
+    it('非最新记录转移应抛出 ConflictException', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue(
+        makeReviewWithReviewers('PENDING', [{ reviewerId: 'old@example.com' }]),
+      );
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(2) });
+
+      await expect(service.transferReview(BigInt(1), 'new@example.com', 'old@example.com')).rejects.toThrow(ConflictException);
+    });
+
+    it('新评审人不存在应抛出 NotFoundException', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue(
+        makeReviewWithReviewers('PENDING', [{ reviewerId: 'old@example.com', reviewer: { id: 'old-id', username: 'OldUser', email: 'old@example.com' } }]),
+      );
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.transferReview(BigInt(1), 'new@example.com', 'old@example.com')).rejects.toThrow(NotFoundException);
+    });
+
+    it('应使用事务确保 UPDATE 和 CREATE 原子性', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue(
+        makeReviewWithReviewers('PENDING', [
+          { reviewerId: 'old@example.com', reviewer: { id: 'old-id', username: 'OldUser', email: 'old@example.com' } },
+        ]),
+      );
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.user.findUnique.mockResolvedValue({ id: 'new-id', username: 'NewUser', email: 'new@example.com' });
+
+      await service.transferReview(BigInt(1), 'new@example.com', 'old@example.com');
+
+      expect(mockPrismaService.$transaction).toHaveBeenCalled();
     });
   });
 
