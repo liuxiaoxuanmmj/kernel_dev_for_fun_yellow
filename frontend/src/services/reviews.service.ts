@@ -69,6 +69,16 @@ export const reviewsService = {
     return response.data
   },
 
+  /**
+   * [2026-04-20] 转他人评审
+   * 将当前评审人的评审权转移给另一个用户
+   * 旧记录更新为转移标记，新建一条待评审记录给新评审人
+   */
+  async transferReview(id: string, data: { newReviewerId: string }) {
+    const response = await api.put<Review>(`/reviews/${id}/transfer`, data)
+    return response.data
+  },
+
   // ========== 商分评审相关接口 ==========
 
   /**

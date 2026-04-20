@@ -677,6 +677,144 @@ export class ReviewsService {
   }
 
   /**
+   * [2026-04-20] 转他人评审
+   * 将当前评审人的评审权转移给另一个用户
+   * 处理逻辑：
+   * 1. 校验当前用户是原记录评审人之一
+   * 2. 校验原记录状态为 PENDING 或 COMMERCIAL_PENDING（只有待评审才能转）
+   * 3. 校验新评审人不是已有评审人
+   * 4. 校验原记录是该分支下最新记录（防止并发操作旧记录）
+   * 5. UPDATE 旧记录：content 写为转移说明，reviewTime 设为操作时间
+   * 6. CREATE 新记录：status 同旧记录，content 为空，reviewTime 为空，
+   *    reviewers 中仅把当前用户的 reviewerId 替换为新用户 reviewerId
+   * 7. 不更新 MR 状态（因为评审结论未变）
+   */
+  async transferReview(
+    id: bigint,
+    newReviewerId: string,
+    userId: string,
+  ) {
+    // 1. 查询评审记录，包含评审人及其关联用户信息
+    const review = await this.prisma.reviewRecord.findUnique({
+      where: { id },
+      include: {
+        reviewers: {
+          include: {
+            reviewer: true,
+          },
+        },
+      },
+    });
+
+    if (!review) {
+      throw new NotFoundException('Review record not found');
+    }
+
+    // 2. 权限校验：检查当前用户是否是评审人之一
+    const isReviewer = review.reviewers.some(
+      (r) => r.reviewerId === userId,
+    );
+
+    if (!isReviewer) {
+      throw new ForbiddenException('只有评审人才能转移评审');
+    }
+
+    // 3. 状态校验：只有待评审的记录才能转移评审
+    if (
+      review.status !== 'PENDING' &&
+      review.status !== 'COMMERCIAL_PENDING'
+    ) {
+      throw new BadRequestException('只有待评审的记录才能转移评审');
+    }
+
+    // 4. 校验新评审人不是当前已有评审人之一
+    const isAlreadyReviewer = review.reviewers.some(
+      (r) => r.reviewerId === newReviewerId,
+    );
+
+    if (isAlreadyReviewer) {
+      throw new BadRequestException('该用户已是评审人');
+    }
+
+    // 5. 校验：被转移的评审记录必须是该分支下最新的记录
+    // 覆盖场景：其他评审人在另一标签页已执行转移/评审/修改结论/撤回等操作，
+    // 创建了新的 ReviewRecord，此时当前标签页操作的是旧记录，必须拦截
+    await this.validateIsLatestReview(
+      id,
+      review.mrRecordId,
+      review.branchType,
+      review.branchId,
+    );
+
+    // 6. 获取旧评审人（当前操作人）和新评审人的用户信息，用于组装 content
+    const oldReviewer = review.reviewers.find(
+      (r) => r.reviewerId === userId,
+    )?.reviewer;
+
+    // 如果 reviewers 关联未加载到 reviewer 对象，单独查询用户信息
+    let oldReviewerUser: typeof oldReviewer | null = oldReviewer;
+    if (!oldReviewerUser) {
+      oldReviewerUser = await this.prisma.user.findUnique({
+        where: { email: userId },
+      });
+    }
+
+    const newReviewerUser = await this.prisma.user.findUnique({
+      where: { email: newReviewerId },
+    });
+
+    if (!newReviewerUser) {
+      throw new NotFoundException('新评审人不存在');
+    }
+
+    // 组装转移说明：旧评审人 username + 空格 + id 转移评审至 新评审人 username + 空格 + id
+    const oldReviewerText = oldReviewerUser
+      ? `${oldReviewerUser.username} ${oldReviewerUser.id}`
+      : userId;
+    const newReviewerText = `${newReviewerUser.username} ${newReviewerUser.id}`;
+    const transferContent = `${oldReviewerText} 转移评审至 ${newReviewerText}`;
+
+    // 7. 在事务中处理：UPDATE 旧记录 + CREATE 新记录
+    return this.prisma.$transaction(async (tx) => {
+      // 7.1 UPDATE 旧记录：写入转移说明和操作时间，状态保持不变
+      await tx.reviewRecord.update({
+        where: { id },
+        data: {
+          content: transferContent,
+          reviewTime: new Date(),
+        },
+      });
+
+      // 7.2 CREATE 新记录：复制旧记录关键字段，content 为空，reviewTime 为空，
+      // reviewers 列表中仅将当前用户的 reviewerId 替换为新用户的 reviewerId
+      const newReview = await tx.reviewRecord.create({
+        data: {
+          mrRecordId: review.mrRecordId,
+          branchId: review.branchId,
+          branchType: review.branchType,
+          status: review.status,
+          content: null,
+          reviewTime: null,
+          reviewers: {
+            create: review.reviewers.map((r) => ({
+              reviewerId: r.reviewerId === userId ? newReviewerId : r.reviewerId,
+            })),
+          },
+        },
+        include: {
+          reviewers: {
+            include: {
+              reviewer: true,
+            },
+          },
+        },
+      });
+
+      return newReview;
+    });
+  }
+
+  /**
    * [2026-04-17] 首次评审：针对待评审（PENDING）记录提交评审结论
    * 后端刚性校验：记录状态必须是 PENDING，否则拒绝
    * 适用于主干评审和商分评审的首次提交
@@ -713,6 +851,16 @@ export class ReviewsService {
     if (review.status !== 'PENDING' && review.status !== 'COMMERCIAL_PENDING') {
       throw new ConflictException('当前评审记录不是待评审状态，无法提交首次评审，请刷新页面后重试');
     }
+
+    // [2026-04-20] 校验：被首次评审的记录必须是该分支下最新的记录
+    // 覆盖场景：其他评审人在另一标签页执行了"转他人"操作（旧记录 status 仍为 PENDING，
+    // 仅通过上面的 PENDING 校验无法拦截），通过 validateIsLatestReview 确保操作的是最新记录
+    await this.validateIsLatestReview(
+      id,
+      review.mrRecordId,
+      review.branchType,
+      review.branchId,
+    );
 
     // 4. 商分评审特殊处理
     if (data.status === 'COMMERCIAL_REVIEW_APPROVED') {
