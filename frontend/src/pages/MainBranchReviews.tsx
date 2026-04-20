@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio, DatePicker, type TableColumnsType } from 'antd'
+import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio, DatePicker, Spin, type TableColumnsType } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
-import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined, DownloadOutlined } from '@ant-design/icons'
+import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined, DownloadOutlined, UserSwitchOutlined } from '@ant-design/icons'
 import * as XLSX from 'xlsx'
 import dayjs from 'dayjs'
 import { reviewsService } from '../services/reviews.service'
+// [2026-04-20] 导入用户服务，用于转他人功能搜索用户
+import { usersService } from '../services/users.service'
 // [2026-04-08] 移除项目筛选功能，不再需要导入 projectsService
 // import { projectsService } from '../services/projects.service'
 // 注意：用户筛选使用 UserFilterDropdown 组件，该组件内部已实现远程搜索
@@ -119,6 +121,15 @@ function MainBranchReviewsPage() {
   const [scrollY, setScrollY] = useState<number | string>('calc(100vh - 380px)')
   // Excel 导出按钮的 loading 状态
   const [exporting, setExporting] = useState(false)
+
+  // [2026-04-20] 转他人评审相关状态
+  const [transferModalVisible, setTransferModalVisible] = useState(false)
+  const [transferringRecord, setTransferringRecord] = useState<Review | null>(null)
+  const [transferLoading, setTransferLoading] = useState(false)
+  const [transferCandidateUsers, setTransferCandidateUsers] = useState<User[]>([])
+  const [transferSearchLoading, setTransferSearchLoading] = useState(false)
+  const [transferForm] = Form.useForm()
+  const transferSearchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   /**
    * 根据表格包装器的实际高度动态计算 Table 的 scroll.y。
@@ -401,6 +412,83 @@ function MainBranchReviewsPage() {
         }
       },
     })
+  }
+
+  // [2026-04-20] 判断当前用户是否可以转移评审（当前用户是评审人且记录处于待评审状态）
+  const canTransfer = (review: Review): boolean => {
+    if (!isCurrentUserReviewer(review)) {
+      return false
+    }
+    // 只有待评审状态（主干为 PENDING）才能转移评审
+    return review.status === 'PENDING'
+  }
+
+  // [2026-04-20] 打开转他人模态框
+  const handleTransfer = (review: Review) => {
+    setTransferringRecord(review)
+    setTransferCandidateUsers([])
+    transferForm.resetFields()
+    setTransferModalVisible(true)
+  }
+
+  // [2026-04-20] 关闭转他人模态框
+  const handleTransferCancel = () => {
+    setTransferModalVisible(false)
+    setTransferringRecord(null)
+    transferForm.resetFields()
+    setTransferCandidateUsers([])
+    if (transferSearchTimeoutRef.current) {
+      clearTimeout(transferSearchTimeoutRef.current)
+    }
+  }
+
+  // [2026-04-20] 搜索可转移的用户（远程搜索，300ms 防抖）
+  const searchTransferUsers = useCallback(async (keyword: string) => {
+    if (!keyword || keyword.length < 1) {
+      setTransferCandidateUsers([])
+      return
+    }
+    try {
+      setTransferSearchLoading(true)
+      const result = await usersService.getAll({ keyword, pageSize: 100 })
+      setTransferCandidateUsers(result.data)
+    } catch (error) {
+      console.error('搜索用户失败:', error)
+      setTransferCandidateUsers([])
+    } finally {
+      setTransferSearchLoading(false)
+    }
+  }, [])
+
+  // [2026-04-20] 处理搜索输入变化
+  const handleTransferSearch = useCallback((keyword: string) => {
+    if (transferSearchTimeoutRef.current) {
+      clearTimeout(transferSearchTimeoutRef.current)
+    }
+    transferSearchTimeoutRef.current = setTimeout(() => {
+      searchTransferUsers(keyword)
+    }, 300)
+  }, [searchTransferUsers])
+
+  // [2026-04-20] 提交转他人评审
+  const handleTransferSubmit = async (values: { newReviewerId: string }) => {
+    if (!transferringRecord) return
+    try {
+      setTransferLoading(true)
+      await reviewsService.transferReview(transferringRecord.id, {
+        newReviewerId: values.newReviewerId,
+      })
+      message.success('转移评审成功')
+      setTransferModalVisible(false)
+      setTransferringRecord(null)
+      transferForm.resetFields()
+      setTransferCandidateUsers([])
+      fetchReviews()
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '转移评审失败')
+    } finally {
+      setTransferLoading(false)
+    }
   }
 
   /**
@@ -891,7 +979,7 @@ function MainBranchReviewsPage() {
     {
       title: '操作',
       key: 'action',
-      width: 220,
+      width: 280,
       // 将操作列固定在右侧，横向滚动时始终可见
       fixed: 'right' as const,
       render: (_: any, record: Review) => (
@@ -906,6 +994,16 @@ function MainBranchReviewsPage() {
               onClick={() => handleReview(record)}
             >
               {isReviewed(record) ? '修改结论' : '评审'}
+            </Button>
+          )}
+          {/* [2026-04-20] 转他人按钮：当前用户是评审人且记录处于待评审状态时显示 */}
+          {canTransfer(record) && (
+            <Button
+              type="link"
+              icon={<UserSwitchOutlined />}
+              onClick={() => handleTransfer(record)}
+            >
+              转他人
             </Button>
           )}
         </Space>
@@ -1085,7 +1183,7 @@ function MainBranchReviewsPage() {
             scroll={{
               // x 必须设置为固定数值（而非 max-content），
               // 否则 AntD 固定列无法正确计算偏移量，会导致表头与内容错位
-              x: 1840,
+              x: 1900,
               // y 根据容器剩余高度动态计算，保证页面本身不出现滚动条
               y: scrollY,
             }}
@@ -1246,6 +1344,60 @@ function MainBranchReviewsPage() {
               showCount
               maxLength={2000}
             />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* [2026-04-20] 转他人评审模态框 */}
+      <Modal
+        title="转他人评审"
+        open={transferModalVisible}
+        onCancel={handleTransferCancel}
+        onOk={() => transferForm.submit()}
+        confirmLoading={transferLoading}
+        destroyOnClose
+        okText="确定"
+        cancelText="取消"
+        maskClosable={false}
+        keyboard={false}
+      >
+        <Form
+          form={transferForm}
+          layout="vertical"
+          onFinish={handleTransferSubmit}
+          autoComplete="off"
+        >
+          <Form.Item
+            name="newReviewerId"
+            label="请选择替代你的评审人"
+            rules={[{ required: true, message: '请选择新评审人' }]}
+          >
+            <Select
+              showSearch
+              placeholder="输入姓名、工号或邮箱搜索"
+              filterOption={false}
+              onSearch={handleTransferSearch}
+              notFoundContent={transferSearchLoading ? <Spin size="small" /> : '无匹配结果'}
+              optionLabelProp="label"
+            >
+              {/* 禁用已有评审人（包括当前用户自己），避免重复 */}
+              {transferCandidateUsers.map((u) => {
+                const isExisting = transferringRecord?.reviewers?.some(
+                  (r) => r.reviewerId === u.email
+                )
+                const label = `${u.username} ${u.id}`
+                return (
+                  <Select.Option
+                    key={u.email}
+                    value={u.email}
+                    label={label}
+                    disabled={isExisting}
+                  >
+                    {label} {isExisting ? '（已是评审人）' : ''}
+                  </Select.Option>
+                )
+              })}
+            </Select>
           </Form.Item>
         </Form>
       </Modal>
