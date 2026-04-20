@@ -2740,7 +2740,7 @@ async function main() {
   console.log('\n开始生成问题单数据...');
 
   // 问题单配置
-  const issueDomains = ['性能', '稳定性', '三方', '网络', '升级', '自提单', 'DFX', '安全', '一致性', 'PC', 'sync', 'PC-花粉', '应用快照', '红蓝对抗', '功耗', '东湖', '功能'];
+  const issueDomains = ['STORAGE', 'PERFORMANCE', 'STABILITY', 'FUNCTION', 'COMPATIBILITY', 'RELIABILITY', 'SECURITY', 'OTHER'] as const;
   const issueSeverities = ['严重', '一般', '提示'];
   const issueStatuses = ['开发人员实施修改', '测试中', '已解决', '待验证'];
   const issueVersions = ['版本demo1.0', '版本demo2.0', '版本demo3.0'];
@@ -2813,7 +2813,7 @@ async function main() {
     }
 
     // 随机选择严重程度枚举值
-    const severityValues = ['HINT', 'GENERAL', 'SEVERE'] as const;
+    const severityValues = ['HINT', 'GENERAL', 'SEVERE', 'FATAL'] as const;
     const severity = severityValues[Math.floor(Math.random() * severityValues.length)];
 
     issues.push({
@@ -2823,7 +2823,8 @@ async function main() {
       severity: severity,
       tags: selectedTags,
       status: issueStatuses[Math.floor(Math.random() * issueStatuses.length)],
-      version: issueVersions[Math.floor(Math.random() * issueVersions.length)],
+      rVersion: issueVersions[Math.floor(Math.random() * issueVersions.length)],
+      bVersion: '',
       assignee: {
         connect: { email: users[Math.floor(Math.random() * users.length)].email }
       },
@@ -2857,12 +2858,12 @@ async function main() {
 
   // 按版本统计问题单
   const issueVersionStats = await prisma.issue.groupBy({
-    by: ['version'],
+    by: ['rVersion'],
     _count: true,
   });
   console.log('\n按版本统计:');
   issueVersionStats.forEach((stat) => {
-    console.log(`  - ${stat.version}: ${stat._count} 条`);
+    console.log(`  - ${stat.rVersion}: ${stat._count} 条`);
   });
 
   // 按严重程度统计问题单
