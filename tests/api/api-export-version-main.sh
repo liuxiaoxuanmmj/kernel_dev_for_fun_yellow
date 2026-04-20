@@ -165,7 +165,7 @@ submit_main_review() {
 {"status":"$status","content":"主干评审$status"}
 EOF
 )
-  local submit_response=$(api_request_with_status "PUT" "/reviews/$review_id/submit" "$SE_TOKEN" "$submit_data")
+  local submit_response=$(api_request_with_status "PUT" "/reviews/$review_id/review" "$SE_TOKEN" "$submit_data")
   local http_code=$(extract_http_code "$submit_response")
   
   if [ "$http_code" = "200" ]; then

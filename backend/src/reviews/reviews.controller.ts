@@ -300,13 +300,40 @@ export class ReviewsController {
     return this.reviewsService.removeReviewer(BigInt(id), reviewerId);
   }
 
-  @Put(':id/submit')
-  submitReview(
+  /**
+   * [2026-04-17] 首次评审：针对待评审（PENDING）记录提交评审结论
+   * 前端根据按钮类型调用，后端刚性校验记录状态必须是 PENDING
+   */
+  @Put(':id/review')
+  review(
     @Param('id') id: string,
     @Body() body: { status: string; content?: string },
     @Request() req,
   ) {
-    return this.reviewsService.submitReview(BigInt(id), body, req.user.userId);
+    return this.reviewsService.review(BigInt(id), body, req.user.userId);
+  }
+
+  /**
+   * [2026-04-17] 修改结论：针对已评审（非 PENDING）记录修改评审结论
+   * 前端根据按钮类型调用，后端刚性校验记录状态必须不是 PENDING
+   */
+  @Put(':id/modify-conclusion')
+  modifyConclusion(
+    @Param('id') id: string,
+    @Body() body: { status: string; content?: string },
+    @Request() req,
+  ) {
+    return this.reviewsService.modifyConclusion(BigInt(id), body, req.user.userId);
+  }
+
+  /**
+   * 撤回评审
+   * 将评审记录状态重置为 PENDING，并清空评审时间和评审意见
+   * 同时同步更新关联 MR 记录的 reviewStatus 为 PENDING
+   */
+  @Put(':id/withdraw')
+  withdrawReview(@Param('id') id: string, @Request() req) {
+    return this.reviewsService.withdrawReview(BigInt(id), req.user.userId);
   }
 
   @Delete(':id')

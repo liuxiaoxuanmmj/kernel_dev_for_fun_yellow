@@ -9,6 +9,9 @@ describe('ReviewsController', () => {
 
   const mockReviewsService = {
     exportMainBranchReviews: jest.fn(),
+    review: jest.fn(),
+    modifyConclusion: jest.fn(),
+    withdrawReview: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -111,6 +114,45 @@ describe('ReviewsController', () => {
           branchIds: [10, 20, 30],
         }),
       );
+    });
+  });
+
+  describe('review', () => {
+    it('PUT /reviews/:id/review 应调用 service.review 并返回结果', async () => {
+      const mockResult = { id: BigInt(1), status: 'MOUSE_REVIEW_APPROVED' };
+      mockReviewsService.review.mockResolvedValue(mockResult);
+
+      const req = { user: { userId: 'reviewer@example.com' } };
+      const result = await controller.review('1', { status: 'MOUSE_REVIEW_APPROVED', content: '通过' }, req);
+
+      expect(result).toEqual(mockResult);
+      expect(mockReviewsService.review).toHaveBeenCalledWith(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED', content: '通过' }, 'reviewer@example.com');
+    });
+  });
+
+  describe('modifyConclusion', () => {
+    it('PUT /reviews/:id/modify-conclusion 应调用 service.modifyConclusion 并返回结果', async () => {
+      const mockResult = { id: BigInt(1), status: 'REVIEW_WITH_MOUSE_ONLY' };
+      mockReviewsService.modifyConclusion.mockResolvedValue(mockResult);
+
+      const req = { user: { userId: 'reviewer@example.com' } };
+      const result = await controller.modifyConclusion('1', { status: 'REVIEW_WITH_MOUSE_ONLY', content: '仅带小鼠' }, req);
+
+      expect(result).toEqual(mockResult);
+      expect(mockReviewsService.modifyConclusion).toHaveBeenCalledWith(BigInt(1), { status: 'REVIEW_WITH_MOUSE_ONLY', content: '仅带小鼠' }, 'reviewer@example.com');
+    });
+  });
+
+  describe('withdrawReview', () => {
+    it('PUT /reviews/:id/withdraw 应调用 service.withdrawReview 并返回结果', async () => {
+      const mockResult = { id: BigInt(99), status: 'PENDING' };
+      mockReviewsService.withdrawReview.mockResolvedValue(mockResult);
+
+      const req = { user: { userId: 'reviewer@example.com' } };
+      const result = await controller.withdrawReview('1', req);
+
+      expect(result).toEqual(mockResult);
+      expect(mockReviewsService.withdrawReview).toHaveBeenCalledWith(BigInt(1), 'reviewer@example.com');
     });
   });
 });

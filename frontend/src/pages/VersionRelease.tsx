@@ -263,9 +263,15 @@ function VersionReleasePage() {
 
   /**
    * 准出结果变化回调
+   * [2026-04-17] 切换准出结果时清空评审意见、准出MR和拒绝MR输入框，避免残留数据
    */
   const handleExportStatusChange = (value: string) => {
     setCurrentExportStatus(value)
+    addExportForm.setFieldsValue({
+      reviewComments: undefined,
+      allowedMrUrls: undefined,
+      rejectedMrUrls: undefined,
+    })
   }
 
   /**
