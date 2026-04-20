@@ -12,6 +12,7 @@ describe('ReviewsController', () => {
     review: jest.fn(),
     modifyConclusion: jest.fn(),
     withdrawReview: jest.fn(),
+    transferReview: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -153,6 +154,19 @@ describe('ReviewsController', () => {
 
       expect(result).toEqual(mockResult);
       expect(mockReviewsService.withdrawReview).toHaveBeenCalledWith(BigInt(1), 'reviewer@example.com');
+    });
+  });
+
+  describe('transferReview', () => {
+    it('PUT /reviews/:id/transfer 应调用 service.transferReview 并返回结果', async () => {
+      const mockResult = { id: BigInt(99), status: 'PENDING', reviewers: [{ reviewerId: 'new@example.com' }] };
+      mockReviewsService.transferReview.mockResolvedValue(mockResult);
+
+      const req = { user: { userId: 'reviewer@example.com' } };
+      const result = await controller.transferReview('1', { newReviewerId: 'new@example.com' }, req);
+
+      expect(result).toEqual(mockResult);
+      expect(mockReviewsService.transferReview).toHaveBeenCalledWith(BigInt(1), 'new@example.com', 'reviewer@example.com');
     });
   });
 });

@@ -336,6 +336,24 @@ export class ReviewsController {
     return this.reviewsService.withdrawReview(BigInt(id), req.user.userId);
   }
 
+  /**
+   * [2026-04-20] 转他人评审
+   * 将当前评审人的评审权转移给另一个用户
+   * 旧记录更新为转移标记，新建一条待评审记录给新评审人
+   */
+  @Put(':id/transfer')
+  transferReview(
+    @Param('id') id: string,
+    @Body() body: { newReviewerId: string },
+    @Request() req,
+  ) {
+    return this.reviewsService.transferReview(
+      BigInt(id),
+      body.newReviewerId,
+      req.user.userId,
+    );
+  }
+
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.reviewsService.remove(BigInt(id));
