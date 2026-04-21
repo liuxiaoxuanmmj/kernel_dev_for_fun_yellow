@@ -18,13 +18,10 @@
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-.reviews-container.light {
+.reviews-container {
   color: #0f172a;
 }
 
-.reviews-container.dark {
-  color: #f1f5f9;
-}
 
 /* ========== 页面头部样式 ========== */
 .reviews-header {
@@ -67,13 +64,10 @@
   transition: color 0.3s ease-out;
 }
 
-.light .reviews-header-icon {
+.reviews-header-icon {
   color: #2563eb;
 }
 
-.dark .reviews-header-icon {
-  color: #3b82f6;
-}
 
 .reviews-title {
   font-size: 28px;
@@ -83,13 +77,10 @@
   transition: color 0.3s ease-out;
 }
 
-.light .reviews-title {
+.reviews-title {
   color: #0f172a;
 }
 
-.dark .reviews-title {
-  color: #f1f5f9;
-}
 
 .reviews-header-actions {
   display: flex;
@@ -110,29 +101,21 @@
   cursor: pointer;
 }
 
-.light .add-review-btn {
+.add-review-btn {
   background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
   color: #ffffff;
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
 }
 
-.dark .add-review-btn {
-  background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
-}
 
 .add-review-btn:hover {
   transform: translateY(-2px);
 }
 
-.light .add-review-btn:hover {
+.add-review-btn:hover {
   box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
 }
 
-.dark .add-review-btn:hover {
-  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5);
-}
 
 .add-review-btn:disabled {
   opacity: 0.5;
@@ -199,45 +182,29 @@
 }
 
 /* 固定列背景色 - 不透明，避免横向滚动时底层内容透出来 */
-.light .reviews-table .ant-table-cell-fix-right,
-.light .reviews-table .ant-table-cell-fix-end,
-.light .reviews-table .ant-table-thead .ant-table-cell-fix-right,
-.light .reviews-table .ant-table-thead .ant-table-cell-fix-end,
-.light .reviews-table .ant-table-tbody .ant-table-cell-fix-right,
-.light .reviews-table .ant-table-tbody .ant-table-cell-fix-end {
+.reviews-table .ant-table-cell-fix-right,
+.reviews-table .ant-table-cell-fix-end,
+.reviews-table .ant-table-thead .ant-table-cell-fix-right,
+.reviews-table .ant-table-thead .ant-table-cell-fix-end,
+.reviews-table .ant-table-tbody .ant-table-cell-fix-right,
+.reviews-table .ant-table-tbody .ant-table-cell-fix-end {
   background: #ffffff !important;
 }
 
-.dark .reviews-table .ant-table-cell-fix-right,
-.dark .reviews-table .ant-table-cell-fix-end,
-.dark .reviews-table .ant-table-thead .ant-table-cell-fix-right,
-.dark .reviews-table .ant-table-thead .ant-table-cell-fix-end,
-.dark .reviews-table .ant-table-tbody .ant-table-cell-fix-right,
-.dark .reviews-table .ant-table-tbody .ant-table-cell-fix-end {
-  background: #1e293b !important;
-}
 
 /* 修复固定列在悬停时的背景问题 - 保持不透明 */
-.light .reviews-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
-.light .reviews-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
+.reviews-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+.reviews-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
   background: #ffffff !important;
 }
 
-.dark .reviews-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
-.dark .reviews-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
-  background: #1e293b !important;
-}
 
 /* 修复固定列在选中时的背景问题 - 保持不透明 */
-.light .reviews-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right,
-.light .reviews-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-end {
+.reviews-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right,
+.reviews-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-end {
   background: #ffffff !important;
 }
 
-.dark .reviews-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right,
-.dark .reviews-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-end {
-  background: #1e293b !important;
-}
 
 /* 修复滚动时的固定列阴影 */
 .reviews-table .ant-table-cell-fix-right-last::after {
@@ -255,17 +222,12 @@
   scrollbar-color: #eaeaea transparent;
 }
 
-.light .reviews-table-wrapper {
+.reviews-table-wrapper {
   background: rgba(255, 255, 255, 0.85);
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
-.dark .reviews-table-wrapper {
-  background: rgba(30, 41, 59, 0.85);
-  border-color: rgba(148, 163, 184, 0.1);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-}
 
 .reviews-table-wrapper::before {
   content: '';
@@ -286,13 +248,10 @@
   opacity: 1;
 }
 
-.light .reviews-table-wrapper:hover {
+.reviews-table-wrapper:hover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
 }
 
-.dark .reviews-table-wrapper:hover {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-}
 
 /* ========== 模态框样式 ========== */
 .main-branch-modal .ant-modal-content {
@@ -302,15 +261,11 @@
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
 }
 
-.light .main-branch-modal .ant-modal-content {
+.main-branch-modal .ant-modal-content {
   background: rgba(255, 255, 255, 0.95);
   border-color: rgba(255, 255, 255, 0.5);
 }
 
-.dark .main-branch-modal .ant-modal-content {
-  background: rgba(30, 41, 59, 0.95);
-  border-color: rgba(148, 163, 184, 0.1);
-}
 
 .main-branch-modal .ant-modal-header {
   background: transparent;
@@ -322,13 +277,10 @@
   font-size: 18px;
 }
 
-.light .main-branch-modal .ant-modal-title {
+.main-branch-modal .ant-modal-title {
   color: #0f172a;
 }
 
-.dark .main-branch-modal .ant-modal-title {
-  color: #f1f5f9;
-}
 
 .main-branch-modal .ant-modal-body {
   padding: 24px;
@@ -339,13 +291,10 @@
   transition: color 0.3s ease-out;
 }
 
-.light .main-branch-modal .ant-form-item-label > label {
+.main-branch-modal .ant-form-item-label > label {
   color: #0f172a;
 }
 
-.dark .main-branch-modal .ant-form-item-label > label {
-  color: #f1f5f9;
-}
 
 .main-branch-modal .ant-input,
 .main-branch-modal .ant-input-number,
@@ -355,22 +304,14 @@
   transition: all 0.3s ease-out;
 }
 
-.light .main-branch-modal .ant-input,
-.light .main-branch-modal .ant-input-number,
-.light .main-branch-modal .ant-select-selector,
-.light .main-branch-modal .ant-picker {
+.main-branch-modal .ant-input,
+.main-branch-modal .ant-input-number,
+.main-branch-modal .ant-select-selector,
+.main-branch-modal .ant-picker {
   background: rgba(255, 255, 255, 0.8);
   border-color: rgba(0, 0, 0, 0.1);
 }
 
-.dark .main-branch-modal .ant-input,
-.dark .main-branch-modal .ant-input-number,
-.dark .main-branch-modal .ant-select-selector,
-.dark .main-branch-modal .ant-picker {
-  background: rgba(30, 41, 59, 0.8);
-  border-color: rgba(148, 163, 184, 0.2);
-  color: #f1f5f9;
-}
 
 .main-branch-modal .ant-input:focus,
 .main-branch-modal .ant-input-focused,
@@ -420,13 +361,10 @@
   animation: skeletonFadeIn 0.5s ease-out;
 }
 
-.light .skeleton-row {
+.skeleton-row {
   border-bottom-color: rgba(0, 0, 0, 0.04);
 }
 
-.dark .skeleton-row {
-  border-bottom-color: rgba(148, 163, 184, 0.05);
-}
 
 @keyframes skeletonFadeIn {
   from {
@@ -445,15 +383,11 @@
   animation: skeletonShimmer 2s infinite;
 }
 
-.light .skeleton-cell {
+.skeleton-cell {
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.04) 0%, rgba(0, 0, 0, 0.08) 50%, rgba(0, 0, 0, 0.04) 100%);
   background-size: 200% 100%;
 }
 
-.dark .skeleton-cell {
-  background: linear-gradient(90deg, rgba(148, 163, 184, 0.05) 0%, rgba(148, 163, 184, 0.1) 50%, rgba(148, 163, 184, 0.05) 100%);
-  background-size: 200% 100%;
-}
 
 @keyframes skeletonShimmer {
   0% {
@@ -493,13 +427,10 @@
   animation: float 3s ease-in-out infinite;
 }
 
-.light .empty-state-icon {
+.empty-state-icon {
   color: #94a3b8;
 }
 
-.dark .empty-state-icon {
-  color: #64748b;
-}
 
 @keyframes float {
   0%, 100% {
@@ -516,13 +447,10 @@
   margin: 0 0 8px 0;
 }
 
-.light .empty-state-title {
+.empty-state-title {
   color: #0f172a;
 }
 
-.dark .empty-state-title {
-  color: #f1f5f9;
-}
 
 .empty-state-description {
   font-size: 14px;
@@ -531,13 +459,10 @@
   max-width: 400px;
 }
 
-.light .empty-state-description {
+.empty-state-description {
   color: #64748b;
 }
 
-.dark .empty-state-description {
-  color: #94a3b8;
-}
 
 .empty-state-btn {
   display: flex;
@@ -552,29 +477,21 @@
   cursor: pointer;
 }
 
-.light .empty-state-btn {
+.empty-state-btn {
   background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
   color: #ffffff;
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
 }
 
-.dark .empty-state-btn {
-  background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
-}
 
 .empty-state-btn:hover {
   transform: translateY(-2px);
 }
 
-.light .empty-state-btn:hover {
+.empty-state-btn:hover {
   box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
 }
 
-.dark .empty-state-btn:hover {
-  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5);
-}
 
 /* ========== 详情展示样式 ========== */
 .review-detail {
@@ -594,26 +511,20 @@
   letter-spacing: 0.5px;
 }
 
-.light .review-detail-label {
+.review-detail-label {
   color: #64748b;
 }
 
-.dark .review-detail-label {
-  color: #94a3b8;
-}
 
 .review-detail-value {
   font-size: 15px;
   line-height: 1.6;
 }
 
-.light .review-detail-value {
+.review-detail-value {
   color: #0f172a;
 }
 
-.dark .review-detail-value {
-  color: #f1f5f9;
-}
 
 .review-detail-link {
   color: #2563eb;

@@ -71,8 +71,6 @@ function ApprovalsPage() {
   const [pageSize, setPageSize] = useState(10)
   
   // 主题
-  const [darkMode, setDarkMode] = useState(false)
-  const darkModeRef = useRef(false)
   
   // 表格滚动高度 - 动态计算
   const tableRef = useRef<HTMLDivElement>(null)
@@ -155,30 +153,6 @@ function ApprovalsPage() {
   // 【新增】排序状态
   const [sortField, setSortField] = useState<string>('')
   const [sortOrder, setSortOrder] = useState<SortOrder>(null)
-
-  // 监听主题变化
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
-    }
-    
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
-      }
-    }
-    
-    window.addEventListener('storage', handleStorageChange)
-    return () => window.removeEventListener('storage', handleStorageChange)
-  }, [])
 
   /**
    * 【新增】控制父级 layout-content 的滚动行为
@@ -1119,7 +1093,7 @@ function ApprovalsPage() {
   }
 
   return (
-    <div className={`approvals-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="approvals-container">
       {/* 页面标题 */}
       <div className="approvals-header">
         <div className="approvals-header-left">

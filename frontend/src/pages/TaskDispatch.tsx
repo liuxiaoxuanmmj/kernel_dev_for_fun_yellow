@@ -48,8 +48,6 @@ const TaskDispatchPage = () => {
   const [runDuration, setRunDuration] = useState<number>(3600) // 默认1小时
   const [customCaseModalVisible, setCustomCaseModalVisible] = useState<boolean>(false)
   const [customCaseForm] = useForm()
-
-  const [darkMode, setDarkMode] = useState(false)
   const [syncingCIDA, setSyncingCIDA] = useState<boolean>(false)
   const [refreshing, setRefreshing] = useState<boolean>(false)
   const refreshAbortControllerRef = useRef<AbortController | null>(null)
@@ -82,34 +80,6 @@ const TaskDispatchPage = () => {
     { device_id: 'Qemu64lehyp', device_name: 'Qemu64lehyp', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
     { device_id: 'Qemu32levirt', device_name: 'Qemu32levirt', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
   ]
-
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      setDarkMode(savedMode === 'true')
-    }
-
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        setDarkMode(mode === 'true')
-      }
-    }
-
-    window.addEventListener('storage', handleStorageChange)
-    
-    const interval = setInterval(() => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode && (mode === 'true') !== darkMode) {
-        setDarkMode(mode === 'true')
-      }
-    }, 500)
-
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-      clearInterval(interval)
-    }
-  }, [darkMode])
 
   const fetchDevices = async () => {
     if (refreshing) {
@@ -621,7 +591,7 @@ const TaskDispatchPage = () => {
   }
 
   return (
-    <div className={`task-dispatch-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="task-dispatch-container">
       <div className="dispatch-header">
         <div className="dispatch-header-left">
           <svg className="dispatch-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

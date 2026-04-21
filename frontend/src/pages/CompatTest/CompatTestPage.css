@@ -261,76 +261,29 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
-  }
+}
 
   .page-title {
     font-size: 24px;
-  }
+}
 
   .section-title {
     font-size: 18px;
-  }
+}
 
   .agent-card-header {
     flex-direction: column;
     align-items: center;
     text-align: center;
-  }
+}
 
   .agent-card-title h3 {
     font-size: 15px;
-  }
+}
 
   .goals-list li {
     font-size: 12px;
-  }
+}
 }
 
-/* 暗色模式支持 */
-@media (prefers-color-scheme: dark) {
-  .compat-test-page {
-    color: #f1f5f9;
-  }
 
-  .page-title {
-    color: #f1f5f9;
-  }
-
-  .section-title {
-    color: #f1f5f9;
-  }
-
-  .agent-card-title h3 {
-    color: #f1f5f9;
-  }
-
-  .agent-card-description {
-    color: #94a3b8;
-  }
-
-  .goals-title {
-    color: #e2e8f0;
-  }
-
-  .goals-list li {
-    color: #cbd5e1;
-  }
-
-  .form-label {
-    color: #e2e8f0;
-  }
-
-  .progress-label {
-    color: #e2e8f0;
-  }
-
-  .progress-message {
-    background: #1e293b;
-    color: #cbd5e1;
-    border-left-color: #667eea;
-  }
-
-  .card-title {
-    color: #f1f5f9;
-  }
-}

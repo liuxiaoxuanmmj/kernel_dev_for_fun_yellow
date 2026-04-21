@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { ConfigProvider as AntConfigProvider, App as AntApp } from 'antd'
+import { useEffect } from 'react'
 import { ConfigProvider } from './contexts/ConfigContext'
 import { AuthProvider } from './contexts/AuthContext'
 import MainLayout from './components/Layout/MainLayout'
@@ -34,6 +35,10 @@ import TestReportPage from './pages/TestReport'
 import { FeedbackModuleConfigPage } from './components/Feedback'
 
 function App() {
+  // 清理已移除的深色模式localStorage残留
+  useEffect(() => {
+    localStorage.removeItem('loginDarkMode')
+  }, [])
   return (
     <AntConfigProvider
       getPopupContainer={() => document.body}

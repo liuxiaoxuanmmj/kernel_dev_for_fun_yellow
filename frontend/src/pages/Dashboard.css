@@ -8,13 +8,10 @@
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-.dashboard-container.light {
+.dashboard-container {
   color: #0f172a;
 }
 
-.dashboard-container.dark {
-  color: #f1f5f9;
-}
 
 .dashboard-header {
   display: flex;
@@ -41,13 +38,10 @@
   transition: color 0.3s ease-out;
 }
 
-.light .dashboard-header-icon {
+.dashboard-header-icon {
   color: #2563eb;
 }
 
-.dark .dashboard-header-icon {
-  color: #3b82f6;
-}
 
 .dashboard-title {
   font-size: 28px;
@@ -57,13 +51,10 @@
   transition: color 0.3s ease-out;
 }
 
-.light .dashboard-title {
+.dashboard-title {
   color: #0f172a;
 }
 
-.dark .dashboard-title {
-  color: #f1f5f9;
-}
 
 .stats-grid {
   display: grid;
@@ -114,17 +105,12 @@
   }
 }
 
-.light .stat-card {
+.stat-card {
   background: rgba(255, 255, 255, 0.85);
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
-.dark .stat-card {
-  background: rgba(30, 41, 59, 0.85);
-  border-color: rgba(148, 163, 184, 0.1);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-}
 
 .stat-card::before {
   content: '';
@@ -146,13 +132,10 @@
   transform: translateY(-4px);
 }
 
-.light .stat-card:hover {
+.stat-card:hover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
 }
 
-.dark .stat-card:hover {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-}
 
 .stat-card-icon {
   width: 40px;
@@ -168,15 +151,11 @@
   flex-shrink: 0;
 }
 
-.light .stat-card-icon {
+.stat-card-icon {
   background: linear-gradient(135deg, rgba(102, 126, 234, 0.2) 0%, rgba(118, 75, 162, 0.2) 100%);
   color: #667eea;
 }
 
-.dark .stat-card-icon {
-  background: linear-gradient(135deg, rgba(167, 139, 250, 0.2) 0%, rgba(139, 92, 246, 0.2) 100%);
-  color: #a78bfa;
-}
 
 .stat-card:hover .stat-card-icon {
   transform: scale(1.1);
@@ -200,26 +179,20 @@
   margin-bottom: 6px;
 }
 
-.light .stat-card-value {
+.stat-card-value {
   color: #1e293b;
 }
 
-.dark .stat-card-value {
-  color: #f1f5f9;
-}
 
 .stat-card-title {
   font-size: 14px;
   font-weight: 500;
 }
 
-.light .stat-card-title {
+.stat-card-title {
   color: #64748b;
 }
 
-.dark .stat-card-title {
-  color: #94a3b8;
-}
 
 .divider {
   height: 1px;
@@ -228,13 +201,10 @@
   transition: background-color 0.3s ease-out;
 }
 
-.light .divider {
+.divider {
   background: linear-gradient(90deg, transparent, rgba(100, 116, 139, 0.2), transparent);
 }
 
-.dark .divider {
-  background: linear-gradient(90deg, transparent, rgba(148, 163, 184, 0.2), transparent);
-}
 
 .status-card {
   position: relative;
@@ -246,17 +216,12 @@
   animation: fadeInUp 0.6s ease-out 0.5s both;
 }
 
-.light .status-card {
+.status-card {
   background: rgba(255, 255, 255, 0.85);
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
-.dark .status-card {
-  background: rgba(30, 41, 59, 0.85);
-  border-color: rgba(148, 163, 184, 0.1);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-}
 
 .status-card-header {
   display: flex;
@@ -271,13 +236,10 @@
   transition: color 0.3s ease-out;
 }
 
-.light .status-card-icon {
+.status-card-icon {
   color: #2563eb;
 }
 
-.dark .status-card-icon {
-  color: #3b82f6;
-}
 
 .status-card-title {
   font-size: 18px;
@@ -286,13 +248,10 @@
   transition: color 0.3s ease-out;
 }
 
-.light .status-card-title {
+.status-card-title {
   color: #0f172a;
 }
 
-.dark .status-card-title {
-  color: #f1f5f9;
-}
 
 .status-grid {
   display: grid;
@@ -307,25 +266,19 @@
   transition: all 0.3s ease-out;
 }
 
-.light .status-item {
+.status-item {
   background: rgba(100, 116, 139, 0.05);
 }
 
-.dark .status-item {
-  background: rgba(148, 163, 184, 0.05);
-}
 
 .status-item:hover {
   transform: translateX(4px);
 }
 
-.light .status-item:hover {
+.status-item:hover {
   background: rgba(100, 116, 139, 0.08);
 }
 
-.dark .status-item:hover {
-  background: rgba(148, 163, 184, 0.08);
-}
 
 .status-item-header {
   display: flex;
@@ -340,13 +293,10 @@
   transition: color 0.3s ease-out;
 }
 
-.light .status-item-name {
+.status-item-name {
   color: #64748b;
 }
 
-.dark .status-item-name {
-  color: #94a3b8;
-}
 
 .status-item-status {
   font-size: 14px;
@@ -361,13 +311,10 @@
   transition: background-color 0.3s ease-out;
 }
 
-.light .status-progress {
+.status-progress {
   background: rgba(100, 116, 139, 0.1);
 }
 
-.dark .status-progress {
-  background: rgba(148, 163, 184, 0.1);
-}
 
 .status-progress-bar {
   height: 100%;
@@ -386,13 +333,10 @@
   flex-shrink: 0;
 }
 
-.light .info-section {
+.info-section {
   border-color: rgba(100, 116, 139, 0.1);
 }
 
-.dark .info-section {
-  border-color: rgba(148, 163, 184, 0.1);
-}
 
 .info-item {
   font-size: 14px;
@@ -400,26 +344,20 @@
   transition: color 0.3s ease-out;
 }
 
-.light .info-item {
+.info-item {
   color: #64748b;
 }
 
-.dark .info-item {
-  color: #94a3b8;
-}
 
 .info-label {
   font-weight: 600;
   transition: color 0.3s ease-out;
 }
 
-.light .info-label {
+.info-label {
   color: #0f172a;
 }
 
-.dark .info-label {
-  color: #f1f5f9;
-}
 
 @media (max-width: 768px) {
   .dashboard-title {

@@ -16,25 +16,6 @@ export const FeedbackButton: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
   const dragStartPos = useRef({ x: 0, y: 0 });
   const buttonRef = useRef<HTMLDivElement>(null);
-  const [darkMode, setDarkMode] = useState(false);
-
-  // 检测主题
-  useEffect(() => {
-    const checkDarkMode = () => {
-      const isDark = document.documentElement.classList.contains('dark') ||
-                     document.body.classList.contains('dark') ||
-                     window.matchMedia('(prefers-color-scheme: dark)').matches;
-      setDarkMode(isDark);
-    };
-
-    checkDarkMode();
-
-    const observer = new MutationObserver(checkDarkMode);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-
-    return () => observer.disconnect();
-  }, []);
 
   // 注入动画样式
   useEffect(() => {
@@ -167,20 +148,20 @@ export const FeedbackButton: React.FC = () => {
         }}
         onMouseDown={handleMouseDown}
       >
-        {/* 主按钮 */}
+        {/* 主按钮 - 始终使用浅色模式样式 */}
         <div
           onClick={() => !isDragging && setExpanded(!expanded)}
           style={{
             width: 50,
             height: 50,
             borderRadius: '50%',
-            backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.85)' : 'rgba(255, 255, 255, 0.85)',
-            border: darkMode ? '1px solid rgba(148, 163, 184, 0.1)' : '1px solid rgba(255, 255, 255, 0.5)',
+            backgroundColor: 'rgba(255, 255, 255, 0.85)',
+            border: '1px solid rgba(255, 255, 255, 0.5)',
             backdropFilter: 'blur(20px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            boxShadow: darkMode ? '0 4px 16px rgba(0, 0, 0, 0.2)' : '0 4px 16px rgba(0, 0, 0, 0.06)',
+            boxShadow: '0 4px 16px rgba(0, 0, 0, 0.06)',
             cursor: 'pointer',
             transition: 'all 0.3s',
             transform: expanded ? 'rotate(45deg)' : 'rotate(0deg)',
@@ -197,7 +178,7 @@ export const FeedbackButton: React.FC = () => {
               lineHeight: '16px',
             }}
           >
-            <MessageOutlined style={{ fontSize: 20, color: darkMode ? '#a78bfa' : '#667eea' }} />
+            <MessageOutlined style={{ fontSize: 20, color: '#667eea' }} />
           </Badge>
         </div>
 
@@ -224,18 +205,18 @@ export const FeedbackButton: React.FC = () => {
                   width: 50,
                   height: 50,
                   borderRadius: '50%',
-                  backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.85)' : 'rgba(255, 255, 255, 0.85)',
-                  border: darkMode ? '1px solid rgba(148, 163, 184, 0.1)' : '1px solid rgba(255, 255, 255, 0.5)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.85)',
+                  border: '1px solid rgba(255, 255, 255, 0.5)',
                   backdropFilter: 'blur(20px)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  boxShadow: darkMode ? '0 4px 16px rgba(0, 0, 0, 0.2)' : '0 4px 16px rgba(0, 0, 0, 0.06)',
+                  boxShadow: '0 4px 16px rgba(0, 0, 0, 0.06)',
                   cursor: 'pointer',
                   transition: 'all 0.3s',
                 }}
               >
-                <PlusOutlined style={{ fontSize: 20, color: darkMode ? '#a78bfa' : '#667eea' }} />
+                <PlusOutlined style={{ fontSize: 20, color: '#667eea' }} />
               </div>
             </Tooltip>
 
@@ -250,18 +231,18 @@ export const FeedbackButton: React.FC = () => {
                   width: 50,
                   height: 50,
                   borderRadius: '50%',
-                  backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.85)' : 'rgba(255, 255, 255, 0.85)',
-                  border: darkMode ? '1px solid rgba(148, 163, 184, 0.1)' : '1px solid rgba(255, 255, 255, 0.5)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.85)',
+                  border: '1px solid rgba(255, 255, 255, 0.5)',
                   backdropFilter: 'blur(20px)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  boxShadow: darkMode ? '0 4px 16px rgba(0, 0, 0, 0.2)' : '0 4px 16px rgba(0, 0, 0, 0.06)',
+                  boxShadow: '0 4px 16px rgba(0, 0, 0, 0.06)',
                   cursor: 'pointer',
                   transition: 'all 0.3s',
                 }}
               >
-                <FileTextOutlined style={{ fontSize: 20, color: darkMode ? '#a78bfa' : '#667eea' }} />
+                <FileTextOutlined style={{ fontSize: 20, color: '#667eea' }} />
               </div>
             </Tooltip>
           </div>
