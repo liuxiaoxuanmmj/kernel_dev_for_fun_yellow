@@ -160,6 +160,8 @@ export class DTSService {
         data: params,
         httpsAgent,
         timeout: 30000, // 30秒超时
+        // 明确禁用代理，直接连接目标服务器
+        proxy: false,
       };
 
       const response = await axios(config);
