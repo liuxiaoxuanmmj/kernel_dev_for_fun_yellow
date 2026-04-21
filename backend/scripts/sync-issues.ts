@@ -153,24 +153,20 @@ class IssueSyncScript {
           
           // 筛选并插入数据
           for (const issueData of uniqueIssues) {
-            const filterResult = this.filterIssueData(issueData, existingUserIds);
-
-            if (filterResult.isValid) {
-              try {
-                await this.upsertIssue(issueData, project.name);
+            try {
+              const success = await this.upsertIssue(issueData, project.name);
+              if (success) {
                 totalSynced++;
-              } catch (error: any) {
-                // 增强数据库操作错误处理
-                logger.error(`[DB_ERROR] Failed to upsert issue`);
-                logger.error(`  IssueNumber: ${issueData.issueNumber}`);
-                logger.error(`  Error: ${error.message}`);
-                logger.error(`  Stack: ${error.stack}`);
-                errors.push(`Issue upsert failed: ${error.message}`);
+              } else {
+                totalFiltered++;
               }
-            } else {
-              totalFiltered++;
-              // 添加数据过滤日志
-              logger.debug(`[FILTER] Issue ${issueData.issueNumber} filtered: ${filterResult.reason}`);
+            } catch (error: any) {
+              // 增强数据库操作错误处理
+              logger.error(`[DB_ERROR] Failed to upsert issue`);
+              logger.error(`  IssueNumber: ${issueData.issueNumber}`);
+              logger.error(`  Error: ${error.message}`);
+              logger.error(`  Stack: ${error.stack}`);
+              errors.push(`Issue upsert failed: ${error.message}`);
             }
           }
 
@@ -204,32 +200,28 @@ class IssueSyncScript {
 
   /**
    * 更新或插入问题单数据
+   * @returns true表示成功插入，false表示跳过
    */
-  private async upsertIssue(issueData: any, projectName: string) {
+  private async upsertIssue(issueData: any, projectName: string): Promise<boolean> {
     try {
       // 验证必要字段
       if (!issueData.issueNumber) {
-        throw new Error('Missing required field: issueNumber');
+        logger.warn(`[SKIP] Missing required field: issueNumber`);
+        return false;
       }
 
-      // 获取用户邮箱（assigneeId、plId、xmId 必须是 User 表的 email）
-      // 如果值不是 email 格式，则使用默认的测试用户 email
-      const defaultEmail = 'test-user-001@example.com';
-      const assigneeEmail = (issueData.assigneeId && issueData.assigneeId.includes('@'))
-        ? issueData.assigneeId
-        : (issueData.assignee && issueData.assignee.includes('@'))
-          ? issueData.assignee
-          : defaultEmail;
-      const plEmail = (issueData.plId && issueData.plId.includes('@'))
-        ? issueData.plId
-        : (issueData.pl && issueData.pl.includes('@'))
-          ? issueData.pl
-          : assigneeEmail;
-      const xmEmail = (issueData.xmId && issueData.xmId.includes('@'))
-        ? issueData.xmId
-        : (issueData.xm && issueData.xm.includes('@'))
-          ? issueData.xm
-          : plEmail;
+      // 提取用户邮箱
+      const assigneeEmail = this.extractEmail(issueData.assigneeId || issueData.assignee);
+      const plEmail = this.extractEmail(issueData.plId || issueData.pl);
+      const xmEmail = this.extractEmail(issueData.xmId || issueData.xm);
+
+      // 验证所有用户是否存在于User表中
+      const userValidation = await this.validateUsers(assigneeEmail, plEmail, xmEmail);
+      
+      if (!userValidation.isValid) {
+        logger.warn(`[SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
+        return false;
+      }
 
       // 构建Issue数据
       const issue = {
@@ -241,9 +233,9 @@ class IssueSyncScript {
         status: issueData.status || '待处理',
         rVersion: issueData.rVersion || issueData.version || 'v1.0.0',
         bVersion: issueData.bVersion || issueData.version || 'v1.0.0',
-        assigneeId: assigneeEmail,
-        plId: plEmail,
-        xmId: xmEmail,
+        assigneeId: userValidation.assigneeEmail!,
+        plId: userValidation.plEmail!,
+        xmId: userValidation.xmEmail!,
         plannedResolutionTime: issueData.plannedResolutionTime
           ? new Date(issueData.plannedResolutionTime)
           : new Date(),
@@ -265,6 +257,7 @@ class IssueSyncScript {
       });
 
       logger.debug(`[UPSERT] Successfully upserted issue: ${issue.issueNumber}`);
+      return true;
     } catch (error: any) {
       logger.error(`[UPSERT_ERROR] Failed to process issue data`);
       logger.error(`  IssueNumber: ${issueData.issueNumber || 'UNKNOWN'}`);
@@ -272,6 +265,92 @@ class IssueSyncScript {
       logger.error(`  Error: ${error.message}`);
       throw error;
     }
+  }
+
+  /**
+   * 提取邮箱地址
+   */
+  private extractEmail(userEmail: string | { email?: string } | undefined): string | null {
+    if (!userEmail) return null;
+    
+    if (typeof userEmail === 'string') {
+      return userEmail.includes('@') ? userEmail : null;
+    } else if (typeof userEmail === 'object' && userEmail.email) {
+      return userEmail.email.includes('@') ? userEmail.email : null;
+    }
+    
+    return null;
+  }
+
+  /**
+   * 验证用户是否存在于User表中
+   */
+  private async validateUsers(
+    assigneeEmail: string | null,
+    plEmail: string | null,
+    xmEmail: string | null
+  ): Promise<{
+    isValid: boolean;
+    assigneeEmail?: string;
+    plEmail?: string;
+    xmEmail?: string;
+    reason?: string;
+  }> {
+    // 检查assignee
+    if (!assigneeEmail) {
+      return { isValid: false, reason: 'Missing assignee email' };
+    }
+    
+    const assignee = await this.prisma.user.findUnique({
+      where: { email: assigneeEmail }
+    });
+    
+    if (!assignee) {
+      return { isValid: false, reason: `Assignee not found in User table: ${assigneeEmail}` };
+    }
+
+    // 检查pl（如果提供了pl邮箱）
+    let finalPlEmail: string;
+    if (plEmail) {
+      const pl = await this.prisma.user.findUnique({
+        where: { email: plEmail }
+      });
+      if (!pl) {
+        // PL不存在，使用assignee作为PL
+        logger.debug(`[USER] PL not found: ${plEmail}, using assignee: ${assigneeEmail}`);
+        finalPlEmail = assigneeEmail;
+      } else {
+        finalPlEmail = plEmail;
+      }
+    } else {
+      // 没有提供PL，使用assignee
+      finalPlEmail = assigneeEmail;
+    }
+
+    // 检查xm（如果提供了xm邮箱）
+    let finalXmEmail: string;
+    if (xmEmail) {
+      const xm = await this.prisma.user.findUnique({
+        where: { email: xmEmail }
+      });
+      if (!xm) {
+        // XM不存在，使用PL作为XM
+        logger.debug(`[USER] XM not found: ${xmEmail}, using PL: ${finalPlEmail}`);
+        finalXmEmail = finalPlEmail;
+      } else {
+        finalXmEmail = xmEmail;
+      }
+    } else {
+      // 没有提供XM，使用PL
+      finalXmEmail = finalPlEmail;
+    }
+
+    return {
+      isValid: true,
+      assigneeEmail,
+      plEmail: finalPlEmail,
+      xmEmail: finalXmEmail
+    };
   }
 
   /**
@@ -411,45 +490,6 @@ class IssueSyncScript {
       select: { id: true }
     });
     return new Set(users.map(u => u.id));
-  }
-
-  /**
-   * 筛选问题单数据
-   * @param issueData 问题单数据
-   * @param existingUserIds 已存在的用户ID集合
-   * @returns 筛选结果
-   */
-  private filterIssueData(
-    issueData: any,
-    existingUserIds: Set<string>
-  ): { isValid: boolean; matchedUserId?: string; reason?: string } {
-    // 1. 检查flowLog字段是否存在
-    if (!issueData.flowLog || !Array.isArray(issueData.flowLog)) {
-      logger.debug(`[FILTER] Issue ${issueData.issueNumber}: Missing flowLog field`);
-      return { isValid: false, reason: 'Missing flowLog field' };
-    }
-
-    // 2. 遍历flowLog查找匹配
-    for (const flowItem of issueData.flowLog) {
-      const taskLog = flowItem.taskLog;
-      if (!taskLog) continue;
-
-      // 3. 匹配并提取ID
-      const matchId = this.extractMatchId(taskLog);
-      if (matchId) {
-        // 4. 验证用户ID是否存在
-        if (existingUserIds.has(matchId)) {
-          logger.debug(`[FILTER] Issue ${issueData.issueNumber} matched user: ${matchId}`);
-          return { isValid: true, matchedUserId: matchId };
-        } else {
-          logger.debug(`[FILTER] Issue ${issueData.issueNumber}: User ${matchId} not found in database`);
-        }
-      }
-    }
-
-    const reason = 'No valid MO modification record found';
-    logger.debug(`[FILTER] Issue ${issueData.issueNumber} filtered: ${reason}`);
-    return { isValid: false, reason };
   }
 
   /**

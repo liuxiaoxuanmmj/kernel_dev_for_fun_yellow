@@ -198,13 +198,87 @@ export class DTSService {
     // 调用DTS API
     const response = await this.fetchIssues(params);
 
-    // 提取数据并应用字段映射
+    // 提取数据
     const total = response?.result?.total || 0;
     const rawData = response?.result?.dataList?.map(item => item.data) || [];
 
+    // 通过flowLog过滤数据
+    const filteredData = await this.filterByFlowLog(rawData);
+
     // 应用字段映射
-    const data = rawData.map(item => this.applyColumnMapping(item));
+    const data = filteredData.map(item => this.applyColumnMapping(item));
 
     return { total, data };
+  }
+
+  /**
+   * 通过flowLog过滤数据
+   * @param rawData 原始数据数组
+   * @returns 过滤后的数据数组
+   */
+  private async filterByFlowLog(rawData: any[]): Promise<any[]> {
+    // 获取User表中所有已存在的用户ID
+    const existingUserIds = await this.getExistingUserIds();
+    
+    const filteredData: any[] = [];
+    
+    for (const item of rawData) {
+      // 检查flowLog字段是否存在
+      if (!item.flowLog || !Array.isArray(item.flowLog)) {
+        this.logger.debug(`[FILTER] Item missing flowLog field, skipping`);
+        continue;
+      }
+      
+      // 遍历flowLog查找匹配
+      let matched = false;
+      for (const flowItem of item.flowLog) {
+        const taskLog = flowItem.taskLog;
+        if (!taskLog) continue;
+        
+        // 提取匹配ID
+        const matchId = this.extractMatchId(taskLog);
+        if (matchId) {
+          // 验证用户ID是否存在
+          if (existingUserIds.has(matchId)) {
+            this.logger.debug(`[FILTER] Item matched user: ${matchId}`);
+            matched = true;
+            break;
+          } else {
+            this.logger.debug(`[FILTER] Match ID ${matchId} not found in User table`);
+          }
+        }
+      }
+      
+      if (matched) {
+        filteredData.push(item);
+      }
+    }
+    
+    this.logger.log(`[FILTER] Filtered ${rawData.length} items to ${filteredData.length} items`);
+    return filteredData;
+  }
+
+  /**
+   * 从taskLog中提取匹配ID
+   * @param taskLog 任务日志内容
+   * @returns 匹配ID或null
+   */
+  private extractMatchId(taskLog: string): string | null {
+    // 正则匹配: "MO人员实施修改,处理人:XXX YYY,"
+    // 提取YYY部分作为匹配ID
+    const pattern = /MO人员实施修改,处理人:[^,]+\s([^,]+),/;
+    const match = taskLog.match(pattern);
+    return match ? match[1].trim() : null;
+  }
+
+  /**
+   * 获取User表中所有已存在的用户ID
+   * @returns 用户ID集合
+   */
+  private async getExistingUserIds(): Promise<Set<string>> {
+    const users = await this.prisma.user.findMany({
+      select: { id: true }
+    });
+    return new Set(users.map(u => u.id));
   }
 }
