@@ -30,6 +30,7 @@ export interface Issue {
   impactScope: string;
   rootCause: string;
   progress?: string;
+  fourElements?: string;
   parentNo?: string;
   createdAt: string;
   updatedAt: string;

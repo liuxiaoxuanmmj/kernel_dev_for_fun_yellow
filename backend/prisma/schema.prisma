@@ -1247,6 +1247,7 @@ model Issue {
   impactScope             String             @map("impact_scope")                              // 自提单影响和原因
   rootCause               String             @map("root_cause")                                // 根本原因
   progress                String?            @default("") @map("progress")                     // 问题进展
+  fourElements            String?            @default("") @map("four_elements")                // 四要素
   parentNo                String?            @default("") @map("parent_no")                    // 父问题单号
   createdAt               DateTime           @default(now()) @map("created_at")                // 创建时间
   updatedAt               DateTime           @updatedAt @map("updated_at")                     // 更新时间

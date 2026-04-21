@@ -324,6 +324,9 @@ export class IssuesService {
     if (updateIssueDto.progress !== undefined) {
       updateData.progress = updateIssueDto.progress;
     }
+    if (updateIssueDto.fourElements !== undefined) {
+      updateData.fourElements = updateIssueDto.fourElements;
+    }
 
     return await this.prisma.issue.update({
       where: { id },

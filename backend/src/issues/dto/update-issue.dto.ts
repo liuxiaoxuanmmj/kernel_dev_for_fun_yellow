@@ -50,4 +50,8 @@ export class UpdateIssueDto {
   @IsOptional()
   @IsString()
   progress?: string;
+
+  @IsOptional()
+  @IsString()
+  fourElements?: string;
 }

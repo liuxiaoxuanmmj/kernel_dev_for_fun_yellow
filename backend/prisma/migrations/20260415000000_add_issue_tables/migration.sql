@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS "issues" (
     "impact_scope" TEXT NOT NULL,
     "root_cause" TEXT NOT NULL,
     "progress" TEXT DEFAULT '',
+    "four_elements" TEXT DEFAULT '',
     "parent_no" TEXT DEFAULT '',
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
