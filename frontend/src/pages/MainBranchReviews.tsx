@@ -80,8 +80,6 @@ function MainBranchReviewsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
-  const [darkMode, setDarkMode] = useState(false)
-  const darkModeRef = useRef(false)
   // 当前展开的行 key 列表
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
   // 历史记录缓存 Map：key 为 review.id，value 为该 MR 的历史评审记录列表
@@ -203,32 +201,6 @@ function MainBranchReviewsPage() {
     dataFetchedRef.current = true
     // 注意：用户数据由 UserFilterDropdown 组件内部按需搜索加载
     fetchBranches()
-  }, [])
-
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
-    }
-
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
-      }
-    }
-
-    window.addEventListener('storage', handleStorageChange)
-    
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-    }
   }, [])
 
   /**
@@ -1090,7 +1062,7 @@ function MainBranchReviewsPage() {
   )
 
   return (
-    <div className={`reviews-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="reviews-container">
       <div className="reviews-header">
         <div className="reviews-header-left">
           <svg className="reviews-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

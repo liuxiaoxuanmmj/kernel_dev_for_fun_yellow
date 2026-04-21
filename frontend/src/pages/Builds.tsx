@@ -32,8 +32,6 @@ function BuildsPage() {
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
   const [form] = Form.useForm()
-  const [darkMode, setDarkMode] = useState(false)
-  const darkModeRef = useRef(false)
   const { user } = useAuth()
   
   const [mrOptions, setMrOptions] = useState<MR[]>([])
@@ -44,32 +42,6 @@ function BuildsPage() {
   useEffect(() => {
     fetchBuilds()
   }, [currentPage, pageSize, filterMR, filterStatus, filterBuildType])
-
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
-    }
-
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
-      }
-    }
-
-    window.addEventListener('storage', handleStorageChange)
-    
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-    }
-  }, [])
 
   const fetchBuilds = async () => {
     try {
@@ -401,7 +373,7 @@ function BuildsPage() {
   const hasFilters = filterMR || filterStatus || filterBuildType
 
   return (
-    <div className={`builds-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="builds-container">
       <div className="builds-header">
         <div className="builds-header-left">
           <svg className="builds-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

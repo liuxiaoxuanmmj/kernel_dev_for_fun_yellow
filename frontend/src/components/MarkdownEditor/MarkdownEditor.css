@@ -22,31 +22,17 @@
 .markdown-editor-wrapper .w-md-editor {
   border-radius: 10px;
   box-shadow: none !important;
-  background: transparent;
-}
-
-.light .markdown-editor-wrapper .w-md-editor {
   background: rgba(255, 255, 255, 0.7);
 }
 
-.dark .markdown-editor-wrapper .w-md-editor {
-  background: rgba(30, 41, 59, 0.6);
-}
 
 /* MDEditor 工具栏 */
 .markdown-editor-wrapper .w-md-editor-toolbar {
   border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-  background: transparent;
+  background: rgba(248, 250, 252, 0.5);
   padding: 8px;
 }
 
-.light .markdown-editor-wrapper .w-md-editor-toolbar {
-  background: rgba(248, 250, 252, 0.5);
-}
-
-.dark .markdown-editor-wrapper .w-md-editor-toolbar {
-  background: rgba(15, 23, 42, 0.3);
-}
 
 /* MDEditor 工具栏按钮 */
 .markdown-editor-wrapper .w-md-editor-toolbar-btn {
@@ -82,17 +68,12 @@
   line-height: 1.6;
 }
 
-.light .markdown-editor-wrapper .w-md-editor-text-pre,
-.light .markdown-editor-wrapper .w-md-editor-text-input {
+.markdown-editor-wrapper .w-md-editor-text-pre,
+.markdown-editor-wrapper .w-md-editor-text-input {
   color: #0f172a;
   background: transparent;
 }
 
-.dark .markdown-editor-wrapper .w-md-editor-text-pre,
-.dark .markdown-editor-wrapper .w-md-editor-text-input {
-  color: #f1f5f9;
-  background: transparent;
-}
 
 /* 预览区域 */
 .markdown-editor-wrapper .w-md-editor-preview {
@@ -105,19 +86,12 @@
   padding: 12px 16px;
   border-radius: 10px;
   border: 1px solid rgba(148, 163, 184, 0.2);
-  background: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.7);
   min-height: 44px;
   max-height: 400px;
   overflow-y: auto;
 }
 
-.light .markdown-preview-wrapper {
-  background: rgba(255, 255, 255, 0.7);
-}
-
-.dark .markdown-preview-wrapper {
-  background: rgba(30, 41, 59, 0.6);
-}
 
 /* Markdown 内容样式 */
 .markdown-preview-wrapper .wmde-markdown {
@@ -166,9 +140,6 @@
   overflow-x: auto;
 }
 
-.dark .markdown-preview-wrapper .wmde-markdown pre {
-  background: rgba(0, 0, 0, 0.2);
-}
 
 .markdown-preview-wrapper .wmde-markdown pre code {
   background: transparent;

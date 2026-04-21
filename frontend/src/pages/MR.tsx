@@ -95,8 +95,6 @@ function MRPage() {
   const [form] = Form.useForm()
   const [impactFactors, setImpactFactors] = useState<string[]>([])
   const [otherMrUrls, setOtherMrUrls] = useState<OtherMrUrlItem[]>([])
-  const [darkMode, setDarkMode] = useState(false)
-  const darkModeRef = useRef(false)
   const isFirstRender = useRef(true)
 
   /**
@@ -170,32 +168,6 @@ function MRPage() {
     fetchUsers()
     fetchBranches()
     fetchProblemTags()
-  }, [])
-
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
-    }
-
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
-      }
-    }
-
-    window.addEventListener('storage', handleStorageChange)
-    
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-    }
   }, [])
 
   const fetchMRs = async (page = currentPage, size = pageSize, customFilters?: typeof filters) => {
@@ -1004,7 +976,7 @@ function MRPage() {
   )
 
   return (
-    <div className={`mr-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="mr-container">
       <div className="mr-header">
         <div className="mr-header-left">
           <svg className="mr-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

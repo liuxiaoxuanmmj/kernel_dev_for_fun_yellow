@@ -8,15 +8,9 @@
   max-width: 100vw;
   overflow-x: hidden;
   box-sizing: border-box;
-}
-
-.review-schedule-container.light {
   color: #0f172a;
 }
 
-.review-schedule-container.dark {
-  color: #f1f5f9;
-}
 
 .review-schedule-header {
   display: flex;
@@ -46,15 +40,9 @@
 .review-schedule-header-icon {
   font-size: 32px;
   transition: color 0.3s ease-out;
-}
-
-.light .review-schedule-header-icon {
   color: #2563eb;
 }
 
-.dark .review-schedule-header-icon {
-  color: #3b82f6;
-}
 
 .review-schedule-title {
   font-size: 28px;
@@ -62,15 +50,9 @@
   margin: 0;
   letter-spacing: -0.5px;
   transition: color 0.3s ease-out;
-}
-
-.light .review-schedule-title {
   color: #0f172a;
 }
 
-.dark .review-schedule-title {
-  color: #f1f5f9;
-}
 
 .review-schedule-header-actions {
   display: flex;
@@ -86,21 +68,12 @@
   font-weight: 600;
   font-size: 14px;
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  border: none;
+  border: 1px solid rgba(0, 0, 0, 0.1);
   cursor: pointer;
-}
-
-.light .action-btn {
   background: rgba(255, 255, 255, 0.8);
   color: #0f172a;
-  border: 1px solid rgba(0, 0, 0, 0.1);
 }
 
-.dark .action-btn {
-  background: rgba(30, 41, 59, 0.8);
-  color: #f1f5f9;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-}
 
 .action-btn.primary {
   background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
@@ -111,15 +84,9 @@
 
 .action-btn:hover {
   transform: translateY(-2px);
-}
-
-.light .action-btn:hover {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
 }
 
-.dark .action-btn:hover {
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-}
 
 .action-btn.primary:hover {
   box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
@@ -132,31 +99,17 @@
   border: 1px solid;
   transition: all 0.3s ease-out;
   animation: fadeInUp 0.6s ease-out 0.1s both;
-}
-
-.light .stats-card {
   background: rgba(255, 255, 255, 0.85);
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
-.dark .stats-card {
-  background: rgba(30, 41, 59, 0.85);
-  border-color: rgba(148, 163, 184, 0.1);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-}
 
 .stats-card:hover {
   transform: translateY(-4px);
-}
-
-.light .stats-card:hover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
 }
 
-.dark .stats-card:hover {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-}
 
 .stats-content {
   display: flex;
@@ -202,53 +155,30 @@
   font-size: 28px;
   font-weight: 700;
   line-height: 1.2;
-}
-
-.light .stats-value {
   color: #0f172a;
 }
 
-.dark .stats-value {
-  color: #f1f5f9;
-}
 
 .stats-label {
   font-size: 14px;
   margin-top: 4px;
-}
-
-.light .stats-label {
   color: #64748b;
 }
 
-.dark .stats-label {
-  color: #94a3b8;
-}
 
 /* 筛选区域 */
-.light .filter-wrapper {
+.filter-wrapper {
   background: rgba(255, 255, 255, 0.85);
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
-.dark .filter-wrapper {
-  background: rgba(30, 41, 59, 0.85);
-  border-color: rgba(148, 163, 184, 0.1);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-}
 
 .filter-wrapper:hover {
   transform: translateY(-2px);
-}
-
-.light .filter-wrapper:hover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
 }
 
-.dark .filter-wrapper:hover {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-}
 
 .filter-title {
   font-size: 14px;
@@ -257,15 +187,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.light .filter-title {
   color: #475569;
 }
 
-.dark .filter-title {
-  color: #cbd5e1;
-}
 
 .filter-icon {
   width: 16px;
@@ -285,44 +209,25 @@
   padding: 24px;
   border-radius: 16px;
   border: 1px solid;
-  /* 【2026-04-09】高度由内容决定，antd Table 内部会处理滚动 */
   height: auto;
-  /* 【2026-04-09】使用overflow: hidden确保表格布局稳定，防止过滤后错位 */
   overflow: hidden;
-}
-
-.light .review-schedule-table-wrapper {
   background: rgba(255, 255, 255, 0.85);
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
-.dark .review-schedule-table-wrapper {
-  background: rgba(30, 41, 59, 0.85);
-  border-color: rgba(148, 163, 184, 0.1);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-}
 
 .review-schedule-table-wrapper:hover {
   transform: translateY(-2px);
-}
-
-.light .review-schedule-table-wrapper:hover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
 }
 
-.dark .review-schedule-table-wrapper:hover {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-}
 
 /* 修复：表格背景改为不透明，避免内容重叠 */
 .review-schedule-table .ant-table {
   background: #ffffff;
 }
 
-.dark .review-schedule-table .ant-table {
-  background: #1e293b;
-}
 
 /* 修复：表头背景改为不透明 */
 .review-schedule-table .ant-table-thead > tr > th {
@@ -331,21 +236,10 @@
   font-size: 14px;
   border-bottom: 2px solid;
   transition: all 0.3s ease-out;
-}
-
-.dark .review-schedule-table .ant-table-thead > tr > th {
-  background: #0f172a !important;
-}
-
-.light .review-schedule-table .ant-table-thead > tr > th {
   color: #1e293b;
   border-bottom-color: rgba(37, 99, 235, 0.2);
 }
 
-.dark .review-schedule-table .ant-table-thead > tr > th {
-  color: #f1f5f9;
-  border-bottom-color: rgba(59, 130, 246, 0.3);
-}
 
 /* 
  * 【2026-04-09】修复：强制滚动条始终显示，防止表头与内容错位
@@ -363,30 +257,16 @@
   background: #ffffff !important;
   border-bottom: 1px solid;
   transition: all 0.3s ease-out;
-}
-
-.dark .review-schedule-table .ant-table-tbody > tr > td {
-  background: #1e293b !important;
-}
-
-.light .review-schedule-table .ant-table-tbody > tr > td {
   color: #0f172a;
   border-bottom-color: rgba(148, 163, 184, 0.1);
 }
 
-.dark .review-schedule-table .ant-table-tbody > tr > td {
-  color: #e2e8f0;
-  border-bottom-color: rgba(148, 163, 184, 0.1);
-}
 
 /* 修复：hover 状态使用不透明背景，避免内容重叠 */
-.light .review-schedule-table .ant-table-tbody > tr:hover > td {
+.review-schedule-table .ant-table-tbody > tr:hover > td {
   background: #e6f7ff !important;
 }
 
-.dark .review-schedule-table .ant-table-tbody > tr:hover > td {
-  background: #1e3a5f !important;
-}
 
 .review-schedule-table .ant-table-tbody > tr {
   transition: all 0.3s ease-out;
@@ -394,53 +274,28 @@
 
 .review-schedule-table .ant-pagination {
   margin: 16px 0 0 0 !important;
-}
-
-.light .review-schedule-table .ant-pagination {
   color: #1e293b;
 }
 
-.dark .review-schedule-table .ant-pagination {
-  color: #f1f5f9;
-}
 
 .review-schedule-table .ant-pagination-item {
   border-radius: 8px;
   transition: all 0.3s ease-out;
-}
-
-.light .review-schedule-table .ant-pagination-item {
   border-color: rgba(37, 99, 235, 0.2);
 }
 
-.dark .review-schedule-table .ant-pagination-item {
-  border-color: rgba(59, 130, 246, 0.3);
-  background: transparent;
-}
 
 .review-schedule-table .ant-pagination-item-active {
   border-color: #2563eb !important;
-}
-
-.light .review-schedule-table .ant-pagination-item-active {
   background: #2563eb !important;
 }
 
-.dark .review-schedule-table .ant-pagination-item-active {
-  background: #3b82f6 !important;
-}
 
 .review-schedule-table .ant-pagination-item a {
   transition: color 0.3s ease-out;
-}
-
-.light .review-schedule-table .ant-pagination-item a {
   color: #1e293b;
 }
 
-.dark .review-schedule-table .ant-pagination-item a {
-  color: #e2e8f0;
-}
 
 .review-schedule-table .ant-pagination-item-active a {
   color: #ffffff !important;
@@ -449,17 +304,10 @@
 .review-schedule-table .ant-select-selector {
   border-radius: 8px !important;
   transition: all 0.3s ease-out;
-}
-
-.light .review-schedule-table .ant-select-selector {
   background: rgba(255, 255, 255, 0.7) !important;
   border-color: rgba(148, 163, 184, 0.2) !important;
 }
 
-.dark .review-schedule-table .ant-select-selector {
-  background: rgba(30, 41, 59, 0.6) !important;
-  border-color: rgba(148, 163, 184, 0.2) !important;
-}
 
 /* 弹窗样式 */
 .review-schedule-modal .ant-modal-content {
@@ -467,17 +315,10 @@
   backdrop-filter: blur(20px);
   border: 1px solid;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
-}
-
-.light .review-schedule-modal .ant-modal-content {
   background: rgba(255, 255, 255, 0.95);
   border-color: rgba(255, 255, 255, 0.5);
 }
 
-.dark .review-schedule-modal .ant-modal-content {
-  background: rgba(30, 41, 59, 0.95);
-  border-color: rgba(148, 163, 184, 0.1);
-}
 
 .review-schedule-modal .ant-modal-header {
   background: transparent;
@@ -488,15 +329,9 @@
 .review-schedule-modal .ant-modal-title {
   font-weight: 600;
   font-size: 18px;
-}
-
-.light .review-schedule-modal .ant-modal-title {
   color: #0f172a;
 }
 
-.dark .review-schedule-modal .ant-modal-title {
-  color: #f1f5f9;
-}
 
 .review-schedule-modal .ant-modal-close {
   position: absolute;
@@ -519,15 +354,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.light .review-schedule-modal .ant-modal-close-x {
   color: #64748b;
 }
 
-.dark .review-schedule-modal .ant-modal-close-x {
-  color: #94a3b8;
-}
 
 .review-schedule-modal .ant-modal-close:hover .ant-modal-close-x {
   color: #2563eb;
@@ -540,15 +369,9 @@
 .review-schedule-modal .ant-form-item-label > label {
   font-weight: 500;
   transition: color 0.3s ease-out;
-}
-
-.light .review-schedule-modal .ant-form-item-label > label {
   color: #0f172a;
 }
 
-.dark .review-schedule-modal .ant-form-item-label > label {
-  color: #f1f5f9;
-}
 
 .review-schedule-modal .ant-input,
 .review-schedule-modal .ant-input-number,
@@ -558,22 +381,14 @@
   transition: all 0.3s ease-out;
 }
 
-.light .review-schedule-modal .ant-input,
-.light .review-schedule-modal .ant-input-number,
-.light .review-schedule-modal .ant-select-selector,
-.light .review-schedule-modal .ant-picker {
+.review-schedule-modal .ant-input,
+.review-schedule-modal .ant-input-number,
+.review-schedule-modal .ant-select-selector,
+.review-schedule-modal .ant-picker {
   background: rgba(255, 255, 255, 0.8);
   border-color: rgba(0, 0, 0, 0.1);
 }
 
-.dark .review-schedule-modal .ant-input,
-.dark .review-schedule-modal .ant-input-number,
-.dark .review-schedule-modal .ant-select-selector,
-.dark .review-schedule-modal .ant-picker {
-  background: rgba(30, 41, 59, 0.8);
-  border-color: rgba(148, 163, 184, 0.2);
-  color: #f1f5f9;
-}
 
 .review-schedule-modal .ant-input:focus,
 .review-schedule-modal .ant-input-focused,
@@ -644,15 +459,9 @@
   margin-bottom: 24px;
   opacity: 0.4;
   animation: float 3s ease-in-out infinite;
-}
-
-.light .empty-state-icon {
   color: #94a3b8;
 }
 
-.dark .empty-state-icon {
-  color: #64748b;
-}
 
 @keyframes float {
   0%, 100% {
@@ -667,30 +476,18 @@
   font-size: 20px;
   font-weight: 600;
   margin: 0 0 8px 0;
-}
-
-.light .empty-state-title {
   color: #0f172a;
 }
 
-.dark .empty-state-title {
-  color: #f1f5f9;
-}
 
 .empty-state-description {
   font-size: 14px;
   margin: 0 0 24px 0;
   text-align: center;
   max-width: 400px;
-}
-
-.light .empty-state-description {
   color: #64748b;
 }
 
-.dark .empty-state-description {
-  color: #94a3b8;
-}
 
 .empty-state-btn {
   display: flex;
@@ -703,31 +500,17 @@
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   border: none;
   cursor: pointer;
-}
-
-.light .empty-state-btn {
   background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
   color: #ffffff;
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
 }
 
-.dark .empty-state-btn {
-  background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
-}
 
 .empty-state-btn:hover {
   transform: translateY(-2px);
-}
-
-.light .empty-state-btn:hover {
   box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
 }
 
-.dark .empty-state-btn:hover {
-  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5);
-}
 
 @keyframes fadeInUp {
   from {
@@ -744,7 +527,7 @@
 @media (max-width: 1200px) {
   .filter-row {
     flex-wrap: wrap;
-  }
+}
 }
 
 @media (max-width: 768px) {
@@ -752,38 +535,38 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 16px;
-  }
+}
 
   .review-schedule-header-actions {
     width: 100%;
     flex-wrap: wrap;
-  }
+}
 
   .action-btn {
     flex: 1;
     justify-content: center;
     min-width: 120px;
-  }
+}
 
   .filter-row {
     flex-direction: column;
-  }
+}
 
   .filter-row > * {
     width: 100% !important;
-  }
+}
 
   .review-schedule-table-wrapper {
     padding: 16px;
-  }
+}
 
   .review-schedule-title {
     font-size: 24px;
-  }
+}
 
   .stats-card {
     margin-bottom: 12px;
-  }
+}
 }
 
 @media (max-width: 480px) {
@@ -791,19 +574,19 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-  }
+}
 
   .review-schedule-title {
     font-size: 20px;
-  }
+}
 
   .review-schedule-table-wrapper {
     padding: 12px;
-  }
+}
 
   .review-schedule-modal .ant-modal-body {
     padding: 16px;
-  }
+}
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -815,5 +598,5 @@
     animation: none;
     opacity: 1;
     transform: none;
-  }
+}
 }

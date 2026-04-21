@@ -3,7 +3,8 @@
   line-height: 1.5;
   font-weight: 400;
 
-  color-scheme: light dark;
+  /* 仅支持浅色模式，已移除深色模式切换功能 */
+  color-scheme: light;
   color: rgba(55, 65, 81, 0.9);
   background-color: #f0f2f5;
 
