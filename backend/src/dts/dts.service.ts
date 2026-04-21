@@ -242,6 +242,7 @@ export class DTSService {
           if (existingUserIds.has(matchId)) {
             this.logger.debug(`[FILTER] Item matched user: ${matchId}`);
             matched = true;
+            item.matchedUserId = matchId; // 保存匹配的用户ID
             break;
           } else {
             this.logger.debug(`[FILTER] Match ID ${matchId} not found in User table`);

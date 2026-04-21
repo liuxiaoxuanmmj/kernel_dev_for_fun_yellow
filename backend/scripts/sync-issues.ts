@@ -210,13 +210,11 @@ class IssueSyncScript {
         return false;
       }
 
-      // 提取用户邮箱
-      const assigneeEmail = this.extractEmail(issueData.assigneeId || issueData.assignee);
-      const plEmail = this.extractEmail(issueData.plId || issueData.pl);
-      const xmEmail = this.extractEmail(issueData.xmId || issueData.xm);
+      // 提取用户ID（从flowLog匹配得到的ID）
+      const assigneeId = issueData.matchedUserId || null;
 
-      // 验证所有用户是否存在于User表中
-      const userValidation = await this.validateUsers(assigneeEmail, plEmail, xmEmail);
+      // 验证用户并获取PL/XM
+      const userValidation = await this.validateUsers(assigneeId);
       
       if (!userValidation.isValid) {
         logger.warn(`[SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
@@ -233,9 +231,9 @@ class IssueSyncScript {
         status: issueData.status || '待处理',
         rVersion: issueData.rVersion || issueData.version || 'v1.0.0',
         bVersion: issueData.bVersion || issueData.version || 'v1.0.0',
-        assigneeId: userValidation.assigneeEmail!,
-        plId: userValidation.plEmail!,
-        xmId: userValidation.xmEmail!,
+        assigneeId: userValidation.assigneeId!,
+        plId: userValidation.plId!,
+        xmId: userValidation.xmId!,
         plannedResolutionTime: issueData.plannedResolutionTime
           ? new Date(issueData.plannedResolutionTime)
           : new Date(),
@@ -268,88 +266,61 @@ class IssueSyncScript {
   }
 
   /**
-   * 提取邮箱地址
-   */
-  private extractEmail(userEmail: string | { email?: string } | undefined): string | null {
-    if (!userEmail) return null;
-    
-    if (typeof userEmail === 'string') {
-      return userEmail.includes('@') ? userEmail : null;
-    } else if (typeof userEmail === 'object' && userEmail.email) {
-      return userEmail.email.includes('@') ? userEmail.email : null;
-    }
-    
-    return null;
-  }
-
-  /**
-   * 验证用户是否存在于User表中
+   * 验证用户并获取用户ID
+   * @param assigneeId 责任人ID（User表的id字段）
+   * @returns 验证结果，包含assigneeId、plId、xmId
    */
   private async validateUsers(
-    assigneeEmail: string | null,
-    plEmail: string | null,
-    xmEmail: string | null
+    assigneeId: string | null
   ): Promise<{
     isValid: boolean;
-    assigneeEmail?: string;
-    plEmail?: string;
-    xmEmail?: string;
+    assigneeId?: string;
+    plId?: string;
+    xmId?: string;
     reason?: string;
   }> {
-    // 检查assignee
-    if (!assigneeEmail) {
-      return { isValid: false, reason: 'Missing assignee email' };
+    // 检查assigneeId
+    if (!assigneeId) {
+      return { isValid: false, reason: 'Missing assignee ID' };
     }
     
     const assignee = await this.prisma.user.findUnique({
-      where: { email: assigneeEmail }
+      where: { id: assigneeId }
     });
     
     if (!assignee) {
-      return { isValid: false, reason: `Assignee not found in User table: ${assigneeEmail}` };
+      return { isValid: false, reason: `Assignee not found in User table: ${assigneeId}` };
     }
 
-    // 检查pl（如果提供了pl邮箱）
-    let finalPlEmail: string;
-    if (plEmail) {
-      const pl = await this.prisma.user.findUnique({
-        where: { email: plEmail }
-      });
-      if (!pl) {
-        // PL不存在，使用assignee作为PL
-        logger.debug(`[USER] PL not found: ${plEmail}, using assignee: ${assigneeEmail}`);
-        finalPlEmail = assigneeEmail;
-      } else {
-        finalPlEmail = plEmail;
-      }
-    } else {
-      // 没有提供PL，使用assignee
-      finalPlEmail = assigneeEmail;
-    }
+    // 获取PL和XM（通过assignee的组关系）
+    let plId = assigneeId; // 默认责任人自己
+    let xmId = assigneeId;
 
-    // 检查xm（如果提供了xm邮箱）
-    let finalXmEmail: string;
-    if (xmEmail) {
-      const xm = await this.prisma.user.findUnique({
-        where: { email: xmEmail }
-      });
-      if (!xm) {
-        // XM不存在，使用PL作为XM
-        logger.debug(`[USER] XM not found: ${xmEmail}, using PL: ${finalPlEmail}`);
-        finalXmEmail = finalPlEmail;
-      } else {
-        finalXmEmail = xmEmail;
+    // 如果责任人是某个组的成员，取该组的PL和XM
+    const assigneeWithGroups = await this.prisma.user.findUnique({
+      where: { id: assigneeId },
+      include: {
+        groupsAsMember: {
+          include: {
+            xmteam: true,
+          },
+        },
+      },
+    });
+
+    if (assigneeWithGroups && assigneeWithGroups.groupsAsMember && assigneeWithGroups.groupsAsMember.length > 0) {
+      const group = assigneeWithGroups.groupsAsMember[0];
+      if (group.plId) plId = group.plId;
+      if (group.xmteam && group.xmteam.xmId) {
+        xmId = group.xmteam.xmId;
       }
-    } else {
-      // 没有提供XM，使用PL
-      finalXmEmail = finalPlEmail;
     }
 
     return {
       isValid: true,
-      assigneeEmail,
-      plEmail: finalPlEmail,
-      xmEmail: finalXmEmail
+      assigneeId,
+      plId,
+      xmId
     };
   }
 
