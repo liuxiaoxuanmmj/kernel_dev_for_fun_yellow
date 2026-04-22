@@ -229,8 +229,8 @@ class IssueSyncScript {
         severity: this.mapSeverity(issueData.severity),
         tags: issueData.tags || [],
         status: issueData.status || '待处理',
-        rVersion: issueData.rVersion || issueData.version || 'v1.0.0',
-        bVersion: issueData.bVersion || issueData.version || 'v1.0.0',
+        rVersion: issueData.rVersion,
+        bVersion: issueData.bVersion,
         assigneeId: userValidation.assigneeId!,
         plId: userValidation.plId!,
         xmId: userValidation.xmId!,
@@ -266,9 +266,9 @@ class IssueSyncScript {
   }
 
   /**
-   * 验证用户并获取用户ID
+   * 验证用户并获取用户email
    * @param assigneeId 责任人ID（User表的id字段）
-   * @returns 验证结果，包含assigneeId、plId、xmId
+   * @returns 验证结果，包含assigneeId、plId、xmId（都是email）
    */
   private async validateUsers(
     assigneeId: string | null
@@ -284,21 +284,23 @@ class IssueSyncScript {
       return { isValid: false, reason: 'Missing assignee ID' };
     }
     
-    const assignee = await this.prisma.user.findUnique({
-      where: { id: assigneeId }
+    // 查询assignee的email
+    const assigneeUser = await this.prisma.user.findUnique({
+      where: { id: assigneeId },
+      select: { email: true }
     });
     
-    if (!assignee) {
+    if (!assigneeUser) {
       return { isValid: false, reason: `Assignee not found in User table: ${assigneeId}` };
     }
 
     // 获取PL和XM（通过assignee的组关系）
-    let plId = assigneeId; // 默认责任人自己
-    let xmId = assigneeId;
+    let plId = '';
+    let xmId = '';
 
     // 如果责任人是某个组的成员，取该组的PL和XM
     const assigneeWithGroups = await this.prisma.user.findUnique({
-      where: { id: assigneeId },
+      where: { email: assigneeUser.email },
       include: {
         groupsAsMember: {
           include: {
@@ -318,7 +320,7 @@ class IssueSyncScript {
 
     return {
       isValid: true,
-      assigneeId,
+      assigneeId: assigneeUser.email,
       plId,
       xmId
     };

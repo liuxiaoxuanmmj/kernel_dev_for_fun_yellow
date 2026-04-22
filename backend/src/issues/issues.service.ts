@@ -131,7 +131,7 @@ export class IssuesService {
 
     // 关键问题标记筛选
     if (criticalType) {
-      where.criticalType = criticalType;
+      where.criticalType = { in: criticalType };
     }
 
     // 查询总数
