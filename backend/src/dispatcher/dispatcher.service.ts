@@ -88,754 +88,83 @@ export class DispatcherService {
   ];
 
   private testcasePrefixes = [
-    { name: 'CIDA' },
-    { name: 'hulk' },
-    { name: 'long-run' },
-    { name: 'micro-perf' },
+    { name: 'kernel-func' },
     { name: 'system-func' },
-    { name: 'system-stability' },
+    { name: 'micro-perf' },
     { name: 'system-perf' },
+    { name: 'kernel-stability' },
+    { name: 'system-stability' },
     { name: 'compatibility' },
-    { name: 'fuzzing' },
-    { name: 'module' },
+    { name: 'reliability' },
+    { name: 'security' },
   ];
 
   private testcaseSuites = {
-    'CIDA': [
+    'kernel-func': [
       {
-        name: 'system',
+        name: 'kernel',
         cases: [
-          {
-            test_case_id: 'hm_system_1',
-            name: '系统启动测试',
-            suite_name: 'system',
-          },
-          {
-            test_case_id: 'hm_system_2',
-            name: '系统关机测试',
-            suite_name: 'system',
-          },
-          {
-            test_case_id: 'hm_system_3',
-            name: '系统重启测试',
-            suite_name: 'system',
-          },
-          {
-            test_case_id: 'hm_system_4',
-            name: '系统休眠测试',
-            suite_name: 'system',
-          },
-          {
-            test_case_id: 'hm_system_5',
-            name: '系统唤醒测试',
-            suite_name: 'system',
-          },
-          {
-            test_case_id: 'hm_system_6',
-            name: '系统时钟测试',
-            suite_name: 'system',
-          },
-          {
-            test_case_id: 'hm_system_7',
-            name: '系统日历测试',
-            suite_name: 'system',
-          },
-          {
-            test_case_id: 'hm_system_8',
-            name: '系统定时器测试',
-            suite_name: 'system',
-          },
-          {
-            test_case_id: 'hm_system_9',
-            name: '系统看门狗测试',
-            suite_name: 'system',
-          },
-          {
-            test_case_id: 'hm_system_10',
-            name: '系统省电模式测试',
-            suite_name: 'system',
-          },
-        ],
-      },
-      {
-        name: 'network',
-        cases: [
-          {
-            test_case_id: 'hm_network_1',
-            name: '网络连接测试',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'hm_network_2',
-            name: '网络配置测试',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'hm_network_3',
-            name: '网络断开测试',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'hm_network_4',
-            name: '网络重连测试',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'hm_network_5',
-            name: '网络速度测试',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'hm_network_6',
-            name: '网络延迟测试',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'hm_network_7',
-            name: '网络丢包测试',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'hm_network_8',
-            name: '网络流量测试',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'hm_network_9',
-            name: '网络DNS测试',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'hm_network_10',
-            name: '网络DHCP测试',
-            suite_name: 'network',
-          },
-        ],
-      },
-      {
-        name: 'storage',
-        cases: [
-          {
-            test_case_id: 'hm_storage_1',
-            name: '存储读写测试',
-            suite_name: 'storage',
-          },
-          {
-            test_case_id: 'hm_storage_2',
-            name: '存储格式化测试',
-            suite_name: 'storage',
-          },
-          {
-            test_case_id: 'hm_storage_3',
-            name: '存储分区测试',
-            suite_name: 'storage',
-          },
-          {
-            test_case_id: 'hm_storage_4',
-            name: '存储挂载测试',
-            suite_name: 'storage',
-          },
-          {
-            test_case_id: 'hm_storage_5',
-            name: '存储卸载测试',
-            suite_name: 'storage',
-          },
-          {
-            test_case_id: 'hm_storage_6',
-            name: '存储空间测试',
-            suite_name: 'storage',
-          },
-          {
-            test_case_id: 'hm_storage_7',
-            name: '存储健康测试',
-            suite_name: 'storage',
-          },
-          {
-            test_case_id: 'hm_storage_8',
-            name: '存储加密测试',
-            suite_name: 'storage',
-          },
-          {
-            test_case_id: 'hm_storage_9',
-            name: '存储备份测试',
-            suite_name: 'storage',
-          },
-          {
-            test_case_id: 'hm_storage_10',
-            name: '存储恢复测试',
-            suite_name: 'storage',
-          },
-        ],
-      },
-      {
-        name: 'memory',
-        cases: [
-          {
-            test_case_id: 'hm_memory_1',
-            name: '内存分配测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'hm_memory_2',
-            name: '内存释放测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'hm_memory_3',
-            name: '内存泄漏测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'hm_memory_4',
-            name: '内存压力测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'hm_memory_5',
-            name: '内存拷贝测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'hm_memory_6',
-            name: '内存访问测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'hm_memory_7',
-            name: '内存对齐测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'hm_memory_8',
-            name: '内存交换测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'hm_memory_9',
-            name: '内存缓存测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'hm_memory_10',
-            name: '内存虚拟化测试',
-            suite_name: 'memory',
-          },
-        ],
-      },
-      {
-        name: 'cpu',
-        cases: [
-          { test_case_id: 'hm_cpu_1', name: 'CPU频率测试', suite_name: 'cpu' },
-          { test_case_id: 'hm_cpu_2', name: 'CPU温度测试', suite_name: 'cpu' },
-          { test_case_id: 'hm_cpu_3', name: 'CPU功耗测试', suite_name: 'cpu' },
-          { test_case_id: 'hm_cpu_4', name: 'CPU调度测试', suite_name: 'cpu' },
-          { test_case_id: 'hm_cpu_5', name: 'CPU负载测试', suite_name: 'cpu' },
-          { test_case_id: 'hm_cpu_6', name: 'CPU中断测试', suite_name: 'cpu' },
-          {
-            test_case_id: 'hm_cpu_7',
-            name: 'CPU亲和性测试',
-            suite_name: 'cpu',
-          },
-          { test_case_id: 'hm_cpu_8', name: 'CPU缓存测试', suite_name: 'cpu' },
-          { test_case_id: 'hm_cpu_9', name: 'CPU核数测试', suite_name: 'cpu' },
-          {
-            test_case_id: 'hm_cpu_10',
-            name: 'CPU指令集测试',
-            suite_name: 'cpu',
-          },
-        ],
-      },
-      {
-        name: 'display',
-        cases: [
-          {
-            test_case_id: 'hm_display_1',
-            name: '显示屏驱动测试',
-            suite_name: 'display',
-          },
-          {
-            test_case_id: 'hm_display_2',
-            name: '屏幕亮度测试',
-            suite_name: 'display',
-          },
-          {
-            test_case_id: 'hm_display_3',
-            name: '屏幕对比度测试',
-            suite_name: 'display',
-          },
-          {
-            test_case_id: 'hm_display_4',
-            name: '屏幕分辨率测试',
-            suite_name: 'display',
-          },
-          {
-            test_case_id: 'hm_display_5',
-            name: '屏幕刷新率测试',
-            suite_name: 'display',
-          },
-          {
-            test_case_id: 'hm_display_6',
-            name: '屏幕色彩测试',
-            suite_name: 'display',
-          },
-          {
-            test_case_id: 'hm_display_7',
-            name: '屏幕触摸测试',
-            suite_name: 'display',
-          },
-          {
-            test_case_id: 'hm_display_8',
-            name: '屏幕休眠测试',
-            suite_name: 'display',
-          },
-          {
-            test_case_id: 'hm_display_9',
-            name: '屏幕唤醒测试',
-            suite_name: 'display',
-          },
-          {
-            test_case_id: 'hm_display_10',
-            name: '屏幕旋转测试',
-            suite_name: 'display',
-          },
-        ],
-      },
-      {
-        name: 'audio',
-        cases: [
-          {
-            test_case_id: 'hm_audio_1',
-            name: '音频播放测试',
-            suite_name: 'audio',
-          },
-          {
-            test_case_id: 'hm_audio_2',
-            name: '音频录制测试',
-            suite_name: 'audio',
-          },
-          {
-            test_case_id: 'hm_audio_3',
-            name: '音频编码测试',
-            suite_name: 'audio',
-          },
-          {
-            test_case_id: 'hm_audio_4',
-            name: '音频解码测试',
-            suite_name: 'audio',
-          },
-          {
-            test_case_id: 'hm_audio_5',
-            name: '音频增益测试',
-            suite_name: 'audio',
-          },
-          {
-            test_case_id: 'hm_audio_6',
-            name: '音频降噪测试',
-            suite_name: 'audio',
-          },
-          {
-            test_case_id: 'hm_audio_7',
-            name: '音频回声测试',
-            suite_name: 'audio',
-          },
-          {
-            test_case_id: 'hm_audio_8',
-            name: '音频延迟测试',
-            suite_name: 'audio',
-          },
-          {
-            test_case_id: 'hm_audio_9',
-            name: '音频采样率测试',
-            suite_name: 'audio',
-          },
-          {
-            test_case_id: 'hm_audio_10',
-            name: '音频通道测试',
-            suite_name: 'audio',
-          },
-        ],
-      },
-      {
-        name: 'gpu',
-        cases: [
-          { test_case_id: 'hm_gpu_1', name: 'GPU渲染测试', suite_name: 'gpu' },
-          { test_case_id: 'hm_gpu_2', name: 'GPU加速测试', suite_name: 'gpu' },
-          { test_case_id: 'hm_gpu_3', name: 'GPU功耗测试', suite_name: 'gpu' },
-          { test_case_id: 'hm_gpu_4', name: 'GPU温度测试', suite_name: 'gpu' },
-          { test_case_id: 'hm_gpu_5', name: 'GPU内存测试', suite_name: 'gpu' },
-          { test_case_id: 'hm_gpu_6', name: 'GPU频率测试', suite_name: 'gpu' },
-          { test_case_id: 'hm_gpu_7', name: 'GPU驱动测试', suite_name: 'gpu' },
-          {
-            test_case_id: 'hm_gpu_8',
-            name: 'GPU缓冲区测试',
-            suite_name: 'gpu',
-          },
-          { test_case_id: 'hm_gpu_9', name: 'GPU纹理测试', suite_name: 'gpu' },
-          {
-            test_case_id: 'hm_gpu_10',
-            name: 'GPU着色器测试',
-            suite_name: 'gpu',
-          },
-        ],
-      },
-      {
-        name: 'bluetooth',
-        cases: [
-          {
-            test_case_id: 'hm_bluetooth_1',
-            name: '蓝牙扫描测试',
-            suite_name: 'bluetooth',
-          },
-          {
-            test_case_id: 'hm_bluetooth_2',
-            name: '蓝牙配对测试',
-            suite_name: 'bluetooth',
-          },
-          {
-            test_case_id: 'hm_bluetooth_3',
-            name: '蓝牙连接测试',
-            suite_name: 'bluetooth',
-          },
-          {
-            test_case_id: 'hm_bluetooth_4',
-            name: '蓝牙断开测试',
-            suite_name: 'bluetooth',
-          },
-          {
-            test_case_id: 'hm_bluetooth_5',
-            name: '蓝牙数据传输测试',
-            suite_name: 'bluetooth',
-          },
-          {
-            test_case_id: 'hm_bluetooth_6',
-            name: '蓝牙音频测试',
-            suite_name: 'bluetooth',
-          },
-          {
-            test_case_id: 'hm_bluetooth_7',
-            name: '蓝牙BLE测试',
-            suite_name: 'bluetooth',
-          },
-          {
-            test_case_id: 'hm_bluetooth_8',
-            name: '蓝牙功耗测试',
-            suite_name: 'bluetooth',
-          },
-          {
-            test_case_id: 'hm_bluetooth_9',
-            name: '蓝牙距离测试',
-            suite_name: 'bluetooth',
-          },
-          {
-            test_case_id: 'hm_bluetooth_10',
-            name: '蓝牙兼容性测试',
-            suite_name: 'bluetooth',
-          },
-        ],
-      },
-      {
-        name: 'wifi',
-        cases: [
-          {
-            test_case_id: 'hm_wifi_1',
-            name: 'WiFi扫描测试',
-            suite_name: 'wifi',
-          },
-          {
-            test_case_id: 'hm_wifi_2',
-            name: 'WiFi连接测试',
-            suite_name: 'wifi',
-          },
-          {
-            test_case_id: 'hm_wifi_3',
-            name: 'WiFi断开测试',
-            suite_name: 'wifi',
-          },
-          {
-            test_case_id: 'hm_wifi_4',
-            name: 'WiFi信号测试',
-            suite_name: 'wifi',
-          },
-          {
-            test_case_id: 'hm_wifi_5',
-            name: 'WiFi速率测试',
-            suite_name: 'wifi',
-          },
-          {
-            test_case_id: 'hm_wifi_6',
-            name: 'WiFi漫游测试',
-            suite_name: 'wifi',
-          },
-          {
-            test_case_id: 'hm_wifi_7',
-            name: 'WiFi功耗测试',
-            suite_name: 'wifi',
-          },
-          {
-            test_case_id: 'hm_wifi_8',
-            name: 'WiFi加密测试',
-            suite_name: 'wifi',
-          },
-          {
-            test_case_id: 'hm_wifi_9',
-            name: 'WiFi热点测试',
-            suite_name: 'wifi',
-          },
-          {
-            test_case_id: 'hm_wifi_10',
-            name: 'WiFi频段测试',
-            suite_name: 'wifi',
-          },
-        ],
-      },
-      {
-        name: 'usb',
-        cases: [
-          { test_case_id: 'hm_usb_1', name: 'USB插入测试', suite_name: 'usb' },
-          { test_case_id: 'hm_usb_2', name: 'USB拔出测试', suite_name: 'usb' },
-          { test_case_id: 'hm_usb_3', name: 'USB识别测试', suite_name: 'usb' },
-          { test_case_id: 'hm_usb_4', name: 'USB传输测试', suite_name: 'usb' },
-          { test_case_id: 'hm_usb_5', name: 'USB充电测试', suite_name: 'usb' },
-          { test_case_id: 'hm_usb_6', name: 'USB调试测试', suite_name: 'usb' },
-          {
-            test_case_id: 'hm_usb_7',
-            name: 'USB兼容性测试',
-            suite_name: 'usb',
-          },
-          { test_case_id: 'hm_usb_8', name: 'USB枚举测试', suite_name: 'usb' },
-          { test_case_id: 'hm_usb_9', name: 'USB带宽测试', suite_name: 'usb' },
-          {
-            test_case_id: 'hm_usb_10',
-            name: 'USB设备驱动测试',
-            suite_name: 'usb',
-          },
-        ],
-      },
-    ],
-    hulk: [
-      {
-        name: 'cpu',
-        cases: [
-          {
-            test_case_id: 'hulk_cpu_1',
-            name: 'CPU压测',
-            suite_name: 'cpu',
-          },
-          {
-            test_case_id: 'hulk_cpu_2',
-            name: 'CPU多线程压测',
-            suite_name: 'cpu',
-          },
-        ],
-      },
-      {
-        name: 'memory',
-        cases: [
-          {
-            test_case_id: 'hulk_memory_1',
-            name: '内存压测',
-            suite_name: 'memory',
-          },
-        ],
-      },
-      {
-        name: 'network',
-        cases: [
-          {
-            test_case_id: 'hulk_network_1',
-            name: '网络带宽压测',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'hulk_network_2',
-            name: '网络并发压测',
-            suite_name: 'network',
-          },
-        ],
-      },
-    ],
-    'long-run': [
-      {
-        name: 'system',
-        cases: [
-          {
-            test_case_id: 'longrun_system_1',
-            name: '系统长时运行测试',
-            suite_name: 'system',
-          },
-          {
-            test_case_id: 'longrun_system_2',
-            name: '系统稳定性长时测试',
-            suite_name: 'system',
-          },
-        ],
-      },
-      {
-        name: 'memory',
-        cases: [
-          {
-            test_case_id: 'longrun_memory_1',
-            name: '内存泄漏长时测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'longrun_memory_2',
-            name: '内存使用长时监控',
-            suite_name: 'memory',
-          },
-        ],
-      },
-    ],
-    'micro-perf': [
-      {
-        name: 'api',
-        cases: [
-          {
-            test_case_id: 'micro_api_1',
-            name: '系统调用性能测试',
-            suite_name: 'api',
-          },
-          {
-            test_case_id: 'micro_api_2',
-            name: '文件操作性能测试',
-            suite_name: 'api',
-          },
-          {
-            test_case_id: 'micro_api_3',
-            name: '网络接口性能测试',
-            suite_name: 'api',
-          },
-        ],
-      },
-      {
-        name: 'memory',
-        cases: [
-          {
-            test_case_id: 'micro_memory_1',
-            name: '内存分配性能测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'micro_memory_2',
-            name: '内存拷贝性能测试',
-            suite_name: 'memory',
-          },
+          { test_case_id: 'kernel_func_1', name: '内核功能测试-系统调用', suite_name: 'kernel' },
+          { test_case_id: 'kernel_func_2', name: '内核功能测试-进程管理', suite_name: 'kernel' },
+          { test_case_id: 'kernel_func_3', name: '内核功能测试-内存管理', suite_name: 'kernel' },
+          { test_case_id: 'kernel_func_4', name: '内核功能测试-文件系统', suite_name: 'kernel' },
+          { test_case_id: 'kernel_func_5', name: '内核功能测试-设备驱动', suite_name: 'kernel' },
         ],
       },
     ],
     'system-func': [
       {
-        name: 'basic',
+        name: 'system',
         cases: [
-          {
-            test_case_id: 'system_basic_1',
-            name: '系统启动功能测试',
-            suite_name: 'basic',
-          },
-          {
-            test_case_id: 'system_basic_2',
-            name: '系统关机功能测试',
-            suite_name: 'basic',
-          },
-          {
-            test_case_id: 'system_basic_3',
-            name: '系统重启功能测试',
-            suite_name: 'basic',
-          },
-        ],
-      },
-      {
-        name: 'network',
-        cases: [
-          {
-            test_case_id: 'system_network_1',
-            name: '网络连接功能测试',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'system_network_2',
-            name: '网络配置功能测试',
-            suite_name: 'network',
-          },
+          { test_case_id: 'system_func_1', name: '整机功能测试-系统启动', suite_name: 'system' },
+          { test_case_id: 'system_func_2', name: '整机功能测试-系统关机', suite_name: 'system' },
+          { test_case_id: 'system_func_3', name: '整机功能测试-系统重启', suite_name: 'system' },
+          { test_case_id: 'system_func_4', name: '整机功能测试-网络功能', suite_name: 'system' },
+          { test_case_id: 'system_func_5', name: '整机功能测试-存储功能', suite_name: 'system' },
         ],
       },
     ],
-    'system-stability': [
+    'micro-perf': [
       {
-        name: 'stress',
+        name: 'micro',
         cases: [
-          {
-            test_case_id: 'stability_stress_1',
-            name: '系统压力测试',
-            suite_name: 'stress',
-          },
-          {
-            test_case_id: 'stability_stress_2',
-            name: '系统负载测试',
-            suite_name: 'stress',
-          },
-        ],
-      },
-      {
-        name: 'reboot',
-        cases: [
-          {
-            test_case_id: 'stability_reboot_1',
-            name: '系统重启稳定性测试',
-            suite_name: 'reboot',
-          },
-          {
-            test_case_id: 'stability_reboot_2',
-            name: '系统长时间运行稳定性测试',
-            suite_name: 'reboot',
-          },
+          { test_case_id: 'micro_perf_1', name: '微观性能测试-系统调用性能', suite_name: 'micro' },
+          { test_case_id: 'micro_perf_2', name: '微观性能测试-内存操作性能', suite_name: 'micro' },
+          { test_case_id: 'micro_perf_3', name: '微观性能测试-文件IO性能', suite_name: 'micro' },
+          { test_case_id: 'micro_perf_4', name: '微观性能测试-网络接口性能', suite_name: 'micro' },
         ],
       },
     ],
     'system-perf': [
       {
-        name: 'cpu',
+        name: 'system',
         cases: [
-          {
-            test_case_id: 'perf_cpu_1',
-            name: 'CPU性能测试',
-            suite_name: 'cpu',
-          },
-          {
-            test_case_id: 'perf_cpu_2',
-            name: 'CPU多线程性能测试',
-            suite_name: 'cpu',
-          },
+          { test_case_id: 'system_perf_1', name: '整机性能测试-CPU性能', suite_name: 'system' },
+          { test_case_id: 'system_perf_2', name: '整机性能测试-内存性能', suite_name: 'system' },
+          { test_case_id: 'system_perf_3', name: '整机性能测试-存储性能', suite_name: 'system' },
+          { test_case_id: 'system_perf_4', name: '整机性能测试-网络性能', suite_name: 'system' },
         ],
       },
+    ],
+    'kernel-stability': [
       {
-        name: 'memory',
+        name: 'kernel',
         cases: [
-          {
-            test_case_id: 'perf_memory_1',
-            name: '内存性能测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'perf_memory_2',
-            name: '内存带宽测试',
-            suite_name: 'memory',
-          },
+          { test_case_id: 'kernel_stab_1', name: '内核压测-系统调用压测', suite_name: 'kernel' },
+          { test_case_id: 'kernel_stab_2', name: '内核压测-内存压测', suite_name: 'kernel' },
+          { test_case_id: 'kernel_stab_3', name: '内核压测-并发压测', suite_name: 'kernel' },
+          { test_case_id: 'kernel_stab_4', name: '内核压测-长时运行压测', suite_name: 'kernel' },
         ],
       },
+    ],
+    'system-stability': [
       {
-        name: 'storage',
+        name: 'system',
         cases: [
-          {
-            test_case_id: 'perf_storage_1',
-            name: '存储性能测试',
-            suite_name: 'storage',
-          },
-          {
-            test_case_id: 'perf_storage_2',
-            name: '存储IO测试',
-            suite_name: 'storage',
-          },
+          { test_case_id: 'system_stab_1', name: '整机压测-系统负载压测', suite_name: 'system' },
+          { test_case_id: 'system_stab_2', name: '整机压测-系统重启压测', suite_name: 'system' },
+          { test_case_id: 'system_stab_3', name: '整机压测-长时运行压测', suite_name: 'system' },
+          { test_case_id: 'system_stab_4', name: '整机压测-混合场景压测', suite_name: 'system' },
         ],
       },
     ],
@@ -843,111 +172,75 @@ export class DispatcherService {
       {
         name: 'xts',
         cases: [
-          {
-            test_case_id: 'compat_xts_1',
-            name: 'XTS兼容性测试',
-            suite_name: 'xts',
-          },
-          {
-            test_case_id: 'compat_xts_2',
-            name: 'XTS安全测试',
-            suite_name: 'xts',
-          },
+          { test_case_id: 'compat_xts_1', name: 'XTS兼容性测试', suite_name: 'xts' },
+          { test_case_id: 'compat_xts_2', name: 'XTS安全测试', suite_name: 'xts' },
+        ],
+      },
+      {
+        name: 'libc-test',
+        cases: [
+          { test_case_id: 'compat_libc_1', name: 'libc-test标准库测试', suite_name: 'libc-test' },
+          { test_case_id: 'compat_libc_2', name: 'libc-test接口兼容性', suite_name: 'libc-test' },
+        ],
+      },
+      {
+        name: 'VTS-ltp',
+        cases: [
+          { test_case_id: 'compat_vts_1', name: 'VTS-ltp内核测试', suite_name: 'VTS-ltp' },
+          { test_case_id: 'compat_vts_2', name: 'VTS-ltp系统测试', suite_name: 'VTS-ltp' },
+        ],
+      },
+      {
+        name: 'HM-KCTS',
+        cases: [
+          { test_case_id: 'compat_kcts_1', name: 'HM-KCTS内核兼容性测试', suite_name: 'HM-KCTS' },
+          { test_case_id: 'compat_kcts_2', name: 'HM-KCTS系统兼容性测试', suite_name: 'HM-KCTS' },
         ],
       },
       {
         name: 'app',
         cases: [
-          {
-            test_case_id: 'compat_app_1',
-            name: '应用兼容性测试',
-            suite_name: 'app',
-          },
-          {
-            test_case_id: 'compat_app_2',
-            name: '应用稳定性测试',
-            suite_name: 'app',
-          },
+          { test_case_id: 'compat_app_1', name: '应用兼容性测试', suite_name: 'app' },
+          { test_case_id: 'compat_app_2', name: '应用稳定性测试', suite_name: 'app' },
         ],
       },
     ],
-    fuzzing: [
+    reliability: [
+      {
+        name: 'rhongmeng',
+        cases: [
+          { test_case_id: 'reliability_1', name: 'rHongmeng可靠性测试', suite_name: 'rhongmeng' },
+          { test_case_id: 'reliability_2', name: 'rHongmeng稳定性测试', suite_name: 'rhongmeng' },
+        ],
+      },
+    ],
+    security: [
       {
         name: 'syzkaller',
         cases: [
-          {
-            test_case_id: 'fuzz_syzkaller_1',
-            name: 'Syzkaller内核模糊测试',
-            suite_name: 'syzkaller',
-          },
-          {
-            test_case_id: 'fuzz_syzkaller_2',
-            name: 'Syzkaller系统调用测试',
-            suite_name: 'syzkaller',
-          },
+          { test_case_id: 'security_syzkaller_1', name: 'syzkaller内核模糊测试', suite_name: 'syzkaller' },
+          { test_case_id: 'security_syzkaller_2', name: 'syzkaller系统调用测试', suite_name: 'syzkaller' },
         ],
       },
       {
-        name: 'ai',
+        name: 'dt-fuzz',
         cases: [
-          {
-            test_case_id: 'fuzz_ai_1',
-            name: 'AI生成测试用例',
-            suite_name: 'ai',
-          },
-          { test_case_id: 'fuzz_ai_2', name: 'AI模糊测试', suite_name: 'ai' },
-        ],
-      },
-    ],
-    module: [
-      {
-        name: 'memory',
-        cases: [
-          {
-            test_case_id: 'module_memory_1',
-            name: '内存模块专项测试',
-            suite_name: 'memory',
-          },
-          {
-            test_case_id: 'module_memory_2',
-            name: '内存管理测试',
-            suite_name: 'memory',
-          },
+          { test_case_id: 'security_dtfuzz_1', name: 'dt-fuzz设备树模糊测试', suite_name: 'dt-fuzz' },
+          { test_case_id: 'security_dtfuzz_2', name: 'dt-fuzz驱动模糊测试', suite_name: 'dt-fuzz' },
         ],
       },
       {
-        name: 'filesystem',
+        name: 'trinity',
         cases: [
-          {
-            test_case_id: 'module_fs_1',
-            name: '文件系统专项测试',
-            suite_name: 'filesystem',
-          },
-          {
-            test_case_id: 'module_fs_2',
-            name: '文件系统性能测试',
-            suite_name: 'filesystem',
-          },
-          {
-            test_case_id: 'module_fs_3',
-            name: '文件系统稳定性测试',
-            suite_name: 'filesystem',
-          },
+          { test_case_id: 'security_trinity_1', name: 'trinity系统调用模糊测试', suite_name: 'trinity' },
+          { test_case_id: 'security_trinity_2', name: 'trinity内核模糊测试', suite_name: 'trinity' },
         ],
       },
       {
-        name: 'network',
+        name: 'coccinelle',
         cases: [
-          {
-            test_case_id: 'module_network_1',
-            name: '网络模块专项测试',
-            suite_name: 'network',
-          },
-          {
-            test_case_id: 'module_network_2',
-            name: '网络协议测试',
-            suite_name: 'network',
-          },
+          { test_case_id: 'security_coccinelle_1', name: 'coccinelle静态代码分析', suite_name: 'coccinelle' },
+          { test_case_id: 'security_coccinelle_2', name: 'coccinelle模式匹配检测', suite_name: 'coccinelle' },
         ],
       },
     ],
@@ -957,8 +250,8 @@ export class DispatcherService {
     {
       task_id: 'task_1',
       device_id: 'device_1',
-      test_cases: ['suite_1+Test Case 1', 'suite_1+Test Case 2'],
-      test_type: 'CIDA',
+      test_cases: ['kernel+内核功能测试-系统调用', 'kernel+内核功能测试-进程管理'],
+      test_type: 'kernel-func',
       status: 'completed',
       created_at: '2024-01-01T00:00:00Z',
       started_at: '2024-01-01T00:01:00Z',
@@ -968,8 +261,8 @@ export class DispatcherService {
     {
       task_id: 'task_2',
       device_id: 'device_2',
-      test_cases: ['suite_3+Test Case 4'],
-      test_type: 'hulk',
+      test_cases: ['kernel+内核压测-系统调用压测'],
+      test_type: 'kernel-stability',
       status: 'running',
       created_at: '2024-01-01T00:03:00Z',
       started_at: '2024-01-01T00:04:00Z',
@@ -977,8 +270,8 @@ export class DispatcherService {
     {
       task_id: 'task_3',
       device_id: 'local_device_1',
-      test_cases: ['suite_4+Test Case 5', 'suite_4+Test Case 6'],
-      test_type: 'long-run',
+      test_cases: ['system+整机功能测试-系统启动', 'system+整机功能测试-网络功能'],
+      test_type: 'system-func',
       status: 'pending',
       created_at: '2024-01-01T00:05:00Z',
     },

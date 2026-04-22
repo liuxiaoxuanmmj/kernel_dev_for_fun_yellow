@@ -65,7 +65,7 @@ const TaskListPage = () => {
   })
 
   // 测试服务显示选项
-  const [visibleTestCategories, setVisibleTestCategories] = useState<string[]>(['功能', '性能', '稳定性', '兼容性'])
+  const [visibleTestCategories, setVisibleTestCategories] = useState<string[]>(['功能', '性能', '稳定性', '兼容性', '可靠性', '安全'])
 
   // 个人任务列宽状态
   const [personalColumnWidths, setPersonalColumnWidths] = useState<Record<string, number>>({
@@ -436,9 +436,12 @@ const TaskListPage = () => {
         pageSize: pageSize,
         total: response.total || 0,
       })
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error fetching personal tasks:', err)
-      message.error('获取个人任务列表失败')
+      if (err?.response?.status !== 401) {
+        const errMsg = err?.response?.data?.message || err?.message || '未知错误'
+        message.error(`获取个人任务列表失败: ${errMsg}`)
+      }
     } finally {
       setPersonalLoading(false)
     }
@@ -490,9 +493,12 @@ const TaskListPage = () => {
         pageSize: pageSize,
         total: response.total || 0,
       })
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error fetching version tasks:', err)
-      message.error('获取版本任务列表失败')
+      if (err?.response?.status !== 401) {
+        const errMsg = err?.response?.data?.message || err?.message || '未知错误'
+        message.error(`获取版本任务列表失败: ${errMsg}`)
+      }
     } finally {
       setVersionLoading(false)
     }
@@ -716,9 +722,10 @@ const TaskListPage = () => {
   }
 
   // 格式化时长
-  const formatDuration = (duration?: bigint): string => {
-    if (!duration) return '-'
+  const formatDuration = (duration?: bigint | null): string => {
+    if (!duration || duration === null) return '-'
     const seconds = Number(duration)
+    if (isNaN(seconds) || seconds < 0) return '-'
     const hours = Math.floor(seconds / 3600)
     const minutes = Math.floor((seconds % 3600) / 60)
     const secs = seconds % 60
@@ -794,6 +801,80 @@ const TaskListPage = () => {
     )
   }
 
+  // 测试项到一级分类的映射
+  const SERVICE_TO_CATEGORY: Record<string, string> = {
+    // 功能测试 - 内核功能子分类
+    '内存': '功能测试', '存储': '功能测试', '网络': '功能测试', '驱动&驱动框架': '功能测试',
+    '调度': '功能测试', '功耗': '功能测试', 'DFX': '功能测试', '安全': '功能测试', '微核': '功能测试',
+    // 功能测试 - 整机功能
+    '整机功能': '功能测试',
+    'hmbenchmark': '性能测试', 'musl-benchmark': '性能测试', 'muslbenchmark': '性能测试',
+    'lmbench': '性能测试', 'netperf': '性能测试', 'fio': '性能测试', 'fs-mark': '性能测试',
+    'iozone': '性能测试', 'iperf': '性能测试', 'libmicro': '性能测试', 'sysbench': '性能测试',
+    'rt-tests': '性能测试', 'mimalloc-bench-master': '性能测试', 'libc-bench': '性能测试',
+    '虚拟化微观性能': '性能测试',
+    '存储老化模型': '性能测试', '长时重载模型': '性能测试', '动态性能模型': '性能测试',
+    '静态性能模型': '性能测试', '内存底噪模型': '性能测试', '降负载模型': '性能测试',
+    '动态功耗模型': '性能测试',
+    '存储一致性压测': '稳定性测试', '全量白盒压测': '稳定性测试', '底层白盒长稳': '稳定性测试',
+    '内存专项压测': '稳定性测试', '内存模块压测': '稳定性测试', '网络专项压测': '稳定性测试',
+    '驱动&驱动框架压测': '稳定性测试', '调度专项压测': '稳定性测试', '文件系统压测': '稳定性测试',
+    '快照模块压测': '稳定性测试', '7*24h长稳压测': '稳定性测试',
+    'kingkong': '稳定性测试', 'MTBF': '稳定性测试', '开关机': '稳定性测试', '休眠唤醒': '稳定性测试',
+    '整机稳定性压测': '稳定性测试',
+    'XTS': '兼容性测试', 'libc-test': '兼容性测试', 'VTS-ltp': '兼容性测试',
+    'HM-KCTS-内存': '兼容性测试', 'HM-KCTS-存储': '兼容性测试', 'HM-KCTS-网络': '兼容性测试',
+    'HM-KCTS-驱动&驱动框架': '兼容性测试', 'HM-KCTS-调度': '兼容性测试', 'HM-KCTS-功耗': '兼容性测试',
+    'HM-KCTS-DFX': '兼容性测试', 'HM-KCTS-安全': '兼容性测试', 'HM-KCTS-微核': '兼容性测试',
+    'hm-kcts': '兼容性测试', '应用兼容性': '兼容性测试', '东湖黑花闪测试': '兼容性测试',
+    'rHongmeng': '可靠性测试',
+    'hm-fuzz': '安全测试', 'hm-fuzz-test': '安全测试', 'hm-syzkaller': '安全测试', 'syzkaller': '安全测试',
+    'hm-dt-fuzz': '安全测试', 'dt-fuzz': '安全测试', 'hm-trinity': '安全测试', 'trinity': '安全测试',
+    'coccinelle': '安全测试', 'hm-test白盒功能': '安全测试', 'device_test一致性': '安全测试',
+  }
+
+  const CATEGORY_PRIORITY = ['功能测试', '性能测试', '稳定性测试', '兼容性测试', '可靠性测试', '安全测试']
+
+  const CATEGORY_STATUS_PRIORITY: Record<string, number> = {
+    [TestServiceStatus.ERROR]: 5,
+    [TestServiceStatus.EXECUTING]: 4,
+    [TestServiceStatus.TERMINATED]: 3,
+    [TestServiceStatus.WAITING]: 2,
+    [TestServiceStatus.FINISHED]: 1,
+    [TestServiceStatus.NOT_EXECUTED]: 0,
+  }
+
+  const getCategoryStatus = (testServices: Record<string, TestServiceStatus[]>): Record<string, { status: TestServiceStatus; total: number; completed: number }> => {
+    const result: Record<string, { status: TestServiceStatus; total: number; completed: number }> = {}
+    for (const cat of CATEGORY_PRIORITY) {
+      result[cat] = { status: TestServiceStatus.NOT_EXECUTED, total: 0, completed: 0 }
+    }
+    Object.entries(testServices).forEach(([serviceName, statuses]) => {
+      const serviceObj = statuses as any
+      const status: TestServiceStatus = Array.isArray(serviceObj) ? serviceObj[0] : serviceObj.status
+      
+      // 优先使用level1字段确定分类，如果没有则使用SERVICE_TO_CATEGORY映射
+      let category = '功能测试'
+      if (serviceObj.level1) {
+        category = serviceObj.level1
+      } else {
+        category = SERVICE_TO_CATEGORY[serviceName] || '功能测试'
+      }
+      
+      if (!result[category]) {
+        result[category] = { status: TestServiceStatus.NOT_EXECUTED, total: 0, completed: 0 }
+      }
+      result[category].total++
+      if (status === TestServiceStatus.FINISHED) {
+        result[category].completed++
+      }
+      if ((CATEGORY_STATUS_PRIORITY[status] || 0) > (CATEGORY_STATUS_PRIORITY[result[category].status] || 0)) {
+        result[category].status = status
+      }
+    })
+    return result
+  }
+
   // 个人任务列定义
   const personalColumns: ProColumns<PersonalTask>[] = [
     {
@@ -827,7 +908,16 @@ const TaskListPage = () => {
       key: 'taskId',
       width: personalColumnWidths.taskId,
       fixed: 'left',
-      render: (text: string) => <span className="task-id-cell">{text}</span>,
+      render: (text: string) => (
+        <span className="task-id-cell" style={{ 
+          wordBreak: 'break-all', 
+          whiteSpace: 'normal',
+          display: 'inline-block',
+          maxWidth: '100%'
+        }}>
+          {text}
+        </span>
+      ),
     },
     {
       title: (
@@ -918,39 +1008,32 @@ const TaskListPage = () => {
       dataIndex: 'testServices',
       key: 'testServices',
       width: personalColumnWidths.testServices,
-      render: (_: any, record: PersonalTask) => (
-        <div className="test-results-container">
-          {Object.entries(record.testServices).map(([serviceName, statuses]) => {
-            const serviceObj = statuses as any
-            const status = Array.isArray(serviceObj) ? serviceObj[0] : serviceObj.status
-            return (
-              <div
-                key={serviceName}
-                className="test-result-item"
-                style={{
-                  backgroundColor: getTestServiceColor(status),
-                  cursor: 'pointer',
-                }}
-                title={`${serviceName}: ${status}`}
-                onClick={() => {
-                  if (status === TestServiceStatus.FINISHED) {
-                    navigate(`/test-detail/${record.taskId}/${serviceName}`)
-                  } else {
-                    setTestExecutionDrawer({
-                      visible: true,
-                      taskId: record.taskId,
-                      serviceName,
-                      status,
-                    })
-                  }
-                }}
-              >
-                {serviceName}
-              </div>
-            )
-          })}
-        </div>
-      ),
+      render: (_: any, record: PersonalTask) => {
+        const categoryStatus = getCategoryStatus(record.testServices)
+        return (
+          <div className="test-results-container">
+            {CATEGORY_PRIORITY.map((catName) => {
+              const catInfo = categoryStatus[catName]
+              if (!catInfo || catInfo.total === 0) return null
+              return (
+                <div
+                  key={catName}
+                  className="test-result-item"
+                  style={{
+                    backgroundColor: getTestServiceColor(catInfo.status),
+                    cursor: 'pointer',
+                    minWidth: 60,
+                  }}
+                  title={`${catName}: ${catInfo.status} (${catInfo.completed}/${catInfo.total})`}
+                  onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+                >
+                  {catName}
+                </div>
+              )
+            })}
+          </div>
+        )
+      },
     },
     {
       title: (
@@ -1125,6 +1208,11 @@ const TaskListPage = () => {
             size="small"
             icon={<DownloadOutlined />}
             onClick={() => {
+              console.log('[TaskList] 点击报告按钮, taskId:', record.taskId, 'record:', record);
+              if (!record.taskId) {
+                message.error('任务ID不存在');
+                return;
+              }
               navigate(`/test-report/${record.taskId}`)
             }}
             disabled={!record.taskId}
@@ -1170,7 +1258,16 @@ const TaskListPage = () => {
       key: 'taskId',
       width: versionColumnWidths.taskId,
       fixed: 'left',
-      render: (text: string) => <span className="task-id-cell">{text}</span>,
+      render: (text: string) => (
+        <span className="task-id-cell" style={{ 
+          wordBreak: 'break-all', 
+          whiteSpace: 'normal',
+          display: 'inline-block',
+          maxWidth: '100%'
+        }}>
+          {text}
+        </span>
+      ),
     },
     {
       title: (
@@ -1469,25 +1566,55 @@ const TaskListPage = () => {
       dataIndex: 'testResults',
       key: 'testResults',
       width: versionColumnWidths.testResults,
-      render: (_: any, record: VersionTask) => (
-        <div className="test-results-container">
-          {record.testResults &&
-            Object.entries(record.testResults).map(([serviceName, result]) => (
-              <div
-                key={serviceName}
-                className="test-result-item"
-                style={{
-                  backgroundColor: getVersionTestResultColor(result),
-                  cursor: 'pointer',
-                }}
-                title={`${serviceName}: ${result}`}
-                onClick={() => navigate(`/test-detail/${record.taskId}/${serviceName}`)}
-              >
-                {serviceName}
-              </div>
-            ))}
-        </div>
-      ),
+      render: (_: any, record: VersionTask) => {
+        if (!record.testResults) return null
+        const categoryResult: Record<string, { result: VersionTestResult; total: number; success: number }> = {}
+        for (const cat of CATEGORY_PRIORITY) {
+          categoryResult[cat] = { result: VersionTestResult.NOT_EXECUTED, total: 0, success: 0 }
+        }
+        const VERSION_RESULT_PRIORITY: Record<string, number> = {
+          [VersionTestResult.FAILED]: 3,
+          [VersionTestResult.RUNNING]: 2,
+          [VersionTestResult.SUCCESS]: 1,
+          [VersionTestResult.NOT_EXECUTED]: 0,
+        }
+        Object.entries(record.testResults).forEach(([serviceName, result]) => {
+          const category = SERVICE_TO_CATEGORY[serviceName] || '功能测试'
+          if (!categoryResult[category]) {
+            categoryResult[category] = { result: VersionTestResult.NOT_EXECUTED, total: 0, success: 0 }
+          }
+          categoryResult[category].total++
+          if (result === VersionTestResult.SUCCESS) {
+            categoryResult[category].success++
+          }
+          if ((VERSION_RESULT_PRIORITY[result] || 0) > (VERSION_RESULT_PRIORITY[categoryResult[category].result] || 0)) {
+            categoryResult[category].result = result
+          }
+        })
+        return (
+          <div className="test-results-container">
+            {CATEGORY_PRIORITY.map((catName) => {
+              const catInfo = categoryResult[catName]
+              if (!catInfo || catInfo.total === 0) return null
+              return (
+                <div
+                  key={catName}
+                  className="test-result-item"
+                  style={{
+                    backgroundColor: getVersionTestResultColor(catInfo.result),
+                    cursor: 'pointer',
+                    minWidth: 60,
+                  }}
+                  title={`${catName}: ${catInfo.result} (${catInfo.success}/${catInfo.total})`}
+                  onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+                >
+                  {catName}
+                </div>
+              )
+            })}
+          </div>
+        )
+      },
     },
     {
       title: '操作',
@@ -1514,6 +1641,11 @@ const TaskListPage = () => {
             size="small"
             icon={<DownloadOutlined />}
             onClick={() => {
+              console.log('[TaskList] 点击报告按钮, taskId:', record.taskId, 'record:', record);
+              if (!record.taskId) {
+                message.error('任务ID不存在');
+                return;
+              }
               navigate(`/test-report/${record.taskId}`)
             }}
             disabled={!record.taskId}

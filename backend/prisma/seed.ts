@@ -77,6 +77,8 @@ const generate64HexDigits = (): string => {
  * 16. 设备数据
  * 17. 个人任务数据
  * 18. 版本任务数据
+ * 19. 基础测试结果数据 (BaseTestResult)
+ * 20. 性能测试结果数据 (PerformanceTestResult)
  *
  * 注意：AIAgentTask 表数据不再由 seed 生成，运行 reset-db.sh 时会保留原有数据
  */
@@ -1855,7 +1857,7 @@ async function main() {
   console.log('📝 生成测试结果数据...');
   const testResults: TestResult[] = [];
   const testStatuses = Object.values(TestStatus);
-  const testTypes = ['CIDA', 'CONSIST', 'LONG_RUN', 'MICRO_PERF', 'SYSTEM_FUNC', 'SYSTEM_STABILITY', 'SYSTEM_PERF', 'COMPATIBILITY', 'FUZZING', 'MODULE'];
+  const testTypes = ['KERNEL_FUNC', 'KERNEL_STABILITY', 'KERNEL_STABILITY', 'MICRO_PERF', 'SYSTEM_FUNC', 'SYSTEM_STABILITY', 'SYSTEM_PERF', 'COMPATIBILITY', 'SECURITY', 'COMPATIBILITY'];
   const deviceTypes = ['Phone', 'Tablet', 'PC', 'Other'];
   let testIdCounter = 1;
 
@@ -2370,25 +2372,67 @@ async function main() {
     // 生成测试服务数据，确保每个任务包含所有状态
     const testServices: Record<string, any> = {};
     const serviceTypes = [
-      'hm-test白盒功能',
+      '内存',
+      '存储',
+      '网络',
+      '驱动&驱动框架',
+      '调度',
+      '功耗',
+      'DFX',
+      '安全',
+      '微核',
       '整机功能',
       'hmbenchmark',
-      'muslbenchmark',
-      '底层白盒长稳',
-      'device_test一致性',
-      '整机稳定性压测',
-      '存储模块压测',
-      '内存模块压测',
-      '快照模块压测',
-      '7*24h长稳压测',
+      'musl-benchmark',
+      'lmbench',
+      'netperf',
+      'fio',
+      'fs-mark',
+      'iozone',
+      'iperf',
+      'libmicro',
+      'sysbench',
+      'rt-tests',
+      'mimalloc-bench-master',
+      'libc-bench',
+      '虚拟化微观性能',
+      '存储老化模型',
+      '长时重载模型',
+      '动态性能模型',
+      '静态性能模型',
+      '内存底噪模型',
+      '降负载模型',
+      '动态功耗模型',
+      '存储一致性压测',
+      '全量白盒压测',
+      '内存专项压测',
+      '网络专项压测',
+      '驱动&驱动框架压测',
+      '调度专项压测',
+      '文件系统压测',
+      'kingkong',
+      'MTBF',
+      '开关机',
+      '休眠唤醒',
       'XTS',
-      '应用兼容性',
-      'hm-kcts',
+      'libc-test',
+      'VTS-ltp',
+      'HM-KCTS-内存',
+      'HM-KCTS-存储',
+      'HM-KCTS-网络',
+      'HM-KCTS-驱动&驱动框架',
+      'HM-KCTS-调度',
+      'HM-KCTS-功耗',
+      'HM-KCTS-DFX',
+      'HM-KCTS-安全',
+      'HM-KCTS-微核',
+      '东湖黑花闪测试',
       'rHongmeng',
-      'hm-fuzz',
+      'hm-fuzz-test',
       'hm-syzkaller',
-      'hm-dt-fuzz',
-      'hm-trinity',
+      'dt-fuzz',
+      'trinity',
+      'coccinelle',
     ];
 
     // 为每个服务类型分配状态
@@ -2434,7 +2478,7 @@ async function main() {
   const versionTasks: any[] = [];
   const versionStatuses = ['SCHEDULED', 'RUNNING', 'COMPLETED', 'FAILED'];
   const versionTypes = ['HMDEV', 'HMCC', 'TRUNKXBS', 'XBS0830', 'XBS0212', 'COMMERCIAL_6_0', 'COMMERCIAL_6_1'];
-  const testItems = ['白盒功能', '整机功能', '内核功能', '系统功能', '性能测试', '压力测试', '稳定性测试', '兼容性测试', 'hmbenchmark', 'sysbench', 'iozone', 'fio'];
+  const testItems = ['内存', '存储', '网络', '驱动&驱动框架', '调度', '功耗', 'DFX', '安全', '微核', '整机功能', 'hmbenchmark', 'musl-benchmark', 'lmbench', 'netperf', 'fio', 'fs-mark', 'iozone', 'iperf', 'libmicro', 'sysbench', 'rt-tests', 'mimalloc-bench-master', 'libc-bench', '虚拟化微观性能', '存储老化模型', '长时重载模型', '动态性能模型', '静态性能模型', '内存底噪模型', '降负载模型', '动态功耗模型', '存储一致性压测', '全量白盒压测', '内存专项压测', '网络专项压测', '驱动&驱动框架压测', '调度专项压测', '文件系统压测', 'kingkong', 'MTBF', '开关机', '休眠唤醒', 'XTS', 'libc-test', 'VTS-ltp', 'HM-KCTS-内存', 'HM-KCTS-存储', 'HM-KCTS-网络', 'HM-KCTS-驱动&驱动框架', 'HM-KCTS-调度', 'HM-KCTS-功耗', 'HM-KCTS-DFX', 'HM-KCTS-安全', 'HM-KCTS-微核', '东湖黑花闪测试', 'rHongmeng', 'hm-fuzz-test', 'hm-syzkaller', 'dt-fuzz', 'trinity', 'coccinelle'];
 
   for (let i = 0; i < versionTaskCount; i++) {
     const user = users[Math.floor(Math.random() * users.length)];
@@ -2479,7 +2523,183 @@ async function main() {
   }
   console.log(`✓ 已生成 ${versionTasks.length} 条版本任务数据`);
 
-  // 17. 生成准出版本数据
+  // 17. 生成基础测试结果数据 (BaseTestResult)
+  console.log('📝 生成基础测试结果数据...');
+  
+  // 获取现有的 TestCase ID 列表（两个生成步骤共用）
+  const existingTestCases = await prisma.testCase.findMany({
+    select: { id: true },
+    take: 1000,
+  });
+  let testCaseIds = existingTestCases.map(tc => tc.id);
+  
+  // 如果没有 TestCase，创建一些
+  if (testCaseIds.length === 0) {
+    console.log('  创建测试用例数据...');
+    for (let i = 0; i < 100; i++) {
+      const tc = await prisma.testCase.create({
+        data: {
+          name: `测试用例-${i + 1}`,
+          suiteName: `测试套-${Math.floor(i / 10) + 1}`,
+          testType: 'KERNEL_FUNC_MEMORY' as any,
+          level: 'P0',
+          owner: 'team_kernel',
+        },
+      });
+      testCaseIds.push(tc.id);
+    }
+    console.log(`  已创建 ${testCaseIds.length} 个测试用例`);
+  }
+  
+  // 检查是否已有数据
+  const existingBaseTestResults = await prisma.baseTestResult.count();
+  if (existingBaseTestResults > 0) {
+    console.log(`✓ 已存在 ${existingBaseTestResults} 条基础测试结果数据，跳过生成`);
+  } else {
+    const baseTestResultCount = 500;
+    const baseTestResults: any[] = [];
+    const baseTestResultStatuses = ['PASS', 'FAIL', 'TIMEOUT', 'UNEXECUTED'];
+    const issueTypes = ['TESTCASE', 'VERSION', 'ENVIRONMENT', 'PANIC', 'FSCK', 'CONSISTENCY'];
+    const testCases = [
+      '存储一致性压测-元数据一致性',
+      '存储一致性压测-数据完整性',
+      '存储一致性压测-文件系统fsck',
+      '存储一致性压测-压力测试',
+      '存储一致性压测-并发写入',
+      '存储一致性压测-异常掉电',
+      '存储一致性压测-长时间运行',
+      '存储一致性压测-多设备测试',
+      '存储一致性压测-恢复测试',
+      '存储一致性压测-边界条件',
+      '内核功能测试-基础功能',
+      '内核功能测试-高级功能',
+      '内核性能测试-静态性能模型',
+      '内核性能测试-动态性能模型',
+    ];
+
+    for (let i = 0; i < baseTestResultCount; i++) {
+    const task = [...personalTasks, ...versionTasks][Math.floor(Math.random() * (personalTasks.length + versionTasks.length))];
+    const device = devices[Math.floor(Math.random() * devices.length)];
+    const result = baseTestResultStatuses[Math.floor(Math.random() * baseTestResultStatuses.length)];
+    const testcase = testCases[Math.floor(Math.random() * testCases.length)];
+    const createdAt = generateRandomDate(new Date(2024, 0, 1), new Date());
+    
+    // 确保 deviceSn 存在
+    const deviceSn = device.deviceSn || device.sn || `SN${Math.random().toString(36).substring(2, 18).toUpperCase()}`;
+    
+    // 根据测试结果决定 issueType
+    let issueType: string | null = null;
+    if (result === 'FAIL') {
+      // 稳定性测试：随机分配 PANIC/FSCK/CONSISTENCY
+      if (testcase.includes('存储一致性压测')) {
+        const stabilityIssues = ['PANIC', 'FSCK', 'CONSISTENCY'];
+        issueType = stabilityIssues[Math.floor(Math.random() * stabilityIssues.length)];
+      } else {
+        // 其他测试：随机分配 TESTCASE/VERSION/ENVIRONMENT
+        const otherIssues = ['TESTCASE', 'VERSION', 'ENVIRONMENT'];
+        issueType = otherIssues[Math.floor(Math.random() * otherIssues.length)];
+      }
+    }
+    
+    // 根据测试用例名称映射到 ModuleType
+    let moduleType: string = 'FUNCTION';
+    if (testcase.includes('性能')) {
+      moduleType = 'BENCHMARK';
+    } else if (testcase.includes('压测') || testcase.includes('稳定性')) {
+      moduleType = 'LONGSTRESS';
+    } else if (testcase.includes('整机')) {
+      moduleType = 'SYSTEM';
+    } else if (testcase.includes('XTS') || testcase.includes('兼容')) {
+      moduleType = 'XTS';
+    }
+
+    const baseTestResult = await prisma.baseTestResult.create({
+      data: {
+        id: BigInt(1776687919260000 + i),
+        task: task.id,
+        version: task.versionAlias || 'v1.0.0',
+        deviceType: device.deviceModel || 'Unknown',
+        sn: deviceSn,
+        testcaseId: testCaseIds[Math.floor(Math.random() * testCaseIds.length)],
+        testsuite: testcase.split('-')[0],
+        testcase: testcase,
+        log: `http://logs.example.com/${task.taskId}/${testcase}.log`,
+        startTime: createdAt,
+        testTime: Math.floor(Math.random() * 300) + 10,
+        poweroffTimes: testcase.includes('异常掉电') ? Math.floor(Math.random() * 5) : 0,
+        result: result as any,
+        conclusion: result === 'PASS' ? '测试通过' : (result === 'FAIL' ? `测试失败: ${issueType || '未知问题'}` : result),
+        issueType: issueType as any,
+        dts: `DTS_${Math.floor(Math.random() * 10000)}`,
+        module: moduleType as any,
+      },
+    });
+    baseTestResults.push(baseTestResult);
+  }
+  console.log(`✓ 已生成 ${baseTestResults.length} 条基础测试结果数据`);
+  }
+
+  // 18. 生成性能测试结果数据 (PerformanceTestResult)
+  console.log('📝 生成性能测试结果数据...');
+  
+  // 检查是否已有数据
+  const existingPerfTestResults = await prisma.performanceTestResult.count();
+  if (existingPerfTestResults > 0) {
+    console.log(`✓ 已存在 ${existingPerfTestResults} 条性能测试结果数据，跳过生成`);
+  } else {
+    const perfTestResultCount = 200;
+    const perfTestResults: any[] = [];
+    const perfTestCases = [
+    '整机性能-静态性能模型',
+    '整机性能-动态性能模型',
+    '内核性能-内存带宽',
+    '内核性能-IO吞吐',
+    '存储性能-顺序读写',
+    '存储性能-随机读写',
+    '网络性能-带宽测试',
+    '网络性能-延迟测试',
+  ];
+  const units = ['MB/s', 'ops/s', 'ms', 'GB/s', 'IOPS', 'Mbps'];
+
+  for (let i = 0; i < perfTestResultCount; i++) {
+    const task = [...personalTasks, ...versionTasks][Math.floor(Math.random() * (personalTasks.length + versionTasks.length))];
+    const device = devices[Math.floor(Math.random() * devices.length)];
+    const testcase = perfTestCases[Math.floor(Math.random() * perfTestCases.length)];
+    const unit = units[Math.floor(Math.random() * units.length)];
+    
+    // 确保 deviceSn 存在
+    const deviceSn = device.deviceSn || device.sn || `SN${Math.random().toString(36).substring(2, 18).toUpperCase()}`;
+    
+    // 生成基线值和实测值
+    const baselineValue = Math.floor(Math.random() * 1000) + 100;
+    const value = baselineValue * (0.8 + Math.random() * 0.4); // 实测值在基线值的 80%-120% 之间
+    const result = value >= baselineValue * 0.9 ? 'PASS' : 'FAIL'; // 实测值 >= 90% 基线值则通过
+    
+    // 性能测试统一使用 BENCHMARK 模块类型
+    const moduleType = 'BENCHMARK';
+
+    const perfTestResult = await prisma.performanceTestResult.create({
+      data: {
+        id: BigInt(1776687919270000 + i),
+        task: task.id,
+        version: task.versionAlias || 'v1.0.0',
+        deviceType: device.deviceModel || 'Unknown',
+        sn: deviceSn,
+        testcaseId: testCaseIds[Math.floor(Math.random() * testCaseIds.length)],
+        testcase: testcase,
+        result: result as any,
+        baselineValue: baselineValue,
+        value: Math.round(value * 100) / 100,
+        unit: unit,
+        module: moduleType as any,
+      },
+    });
+    perfTestResults.push(perfTestResult);
+  }
+  console.log(`✓ 已生成 ${perfTestResults.length} 条性能测试结果数据`);
+  }
+
+  // 19. 生成准出版本数据
   console.log('📝 生成准出版本数据...');
   const exportVersionCount = 150;
   const exportVersions: any[] = [];
@@ -2819,8 +3039,8 @@ async function main() {
     issues.push({
       issueNumber: `TS${String(issueIndex).padStart(4, '0')}`,
       description: `测试问题${issueIndex}：${issueDescriptions[Math.floor(Math.random() * issueDescriptions.length)]}`,
-      domain: issueDomains[Math.floor(Math.random() * issueDomains.length)],
-      severity: severity,
+      domain: issueDomains[Math.floor(Math.random() * issueDomains.length)] as any,
+      severity: severity as any,
       tags: selectedTags,
       status: issueStatuses[Math.floor(Math.random() * issueStatuses.length)],
       rVersion: issueVersions[Math.floor(Math.random() * issueVersions.length)],
@@ -2904,6 +3124,63 @@ async function main() {
   console.log(`  - 个人任务: ${personalTasks.length} 条`);
   console.log(`  - 版本任务: ${versionTasks.length} 条`);
   console.log(`  - 问题单: ${issues.length} 条`);
+
+  // 18. 生成测试类型层级结构数据
+  console.log('📝 生成测试类型层级结构数据...');
+
+  const testCategoryData = [
+    { code: 'FUNCTION', name: '功能测试', sortOrder: 1 },
+    { code: 'PERFORMANCE', name: '性能测试', sortOrder: 2 },
+    { code: 'STABILITY', name: '稳定性测试', sortOrder: 3 },
+    { code: 'COMPATIBILITY', name: '兼容性测试', sortOrder: 4 },
+    { code: 'RELIABILITY', name: '可靠性测试', sortOrder: 5 },
+    { code: 'SECURITY', name: '安全测试', sortOrder: 6 },
+  ];
+
+  const testSubCategoryData = [
+    { categoryCode: 'FUNCTION', testType: 'KERNEL_FUNC_MEMORY', code: 'KERNEL_FUNC', name: '内核功能', items: ['内存', '存储', '网络', '驱动&驱动框架', '调度', '功耗', 'DFX', '安全', '微核'], sortOrder: 1 },
+    { categoryCode: 'FUNCTION', testType: 'SYSTEM_FUNC_GENERAL', code: 'SYSTEM_FUNC', name: '整机功能', items: [], sortOrder: 2 },
+    { categoryCode: 'PERFORMANCE', testType: 'MICRO_PERF_HMBENCHMARK', code: 'MICRO_PERF', name: '微观性能', items: ['hmbenchmark', 'musl-benchmark', 'lmbench', 'netperf', 'fio', 'fs-mark', 'iozone', 'iperf', 'libmicro', 'sysbench', 'rt-tests', 'mimalloc-bench-master', 'libc-bench', '虚拟化微观性能'], sortOrder: 1 },
+    { categoryCode: 'PERFORMANCE', testType: 'SYSTEM_PERF_STORAGE_AGING', code: 'SYSTEM_PERF', name: '整机性能', items: ['存储老化模型', '长时重载模型', '动态性能模型', '静态性能模型', '内存底噪模型', '降负载模型', '动态功耗模型'], sortOrder: 2 },
+    { categoryCode: 'STABILITY', testType: 'KERNEL_STABILITY_STORAGE', code: 'KERNEL_STABILITY', name: '内核压测', items: ['存储一致性压测', '全量白盒压测', '内存专项压测', '网络专项压测', '驱动&驱动框架压测', '调度专项压测', '文件系统压测'], sortOrder: 1 },
+    { categoryCode: 'STABILITY', testType: 'SYSTEM_STABILITY_KINGKONG', code: 'SYSTEM_STABILITY', name: '整机压测', items: ['kingkong', 'MTBF', '开关机', '休眠唤醒'], sortOrder: 2 },
+    { categoryCode: 'COMPATIBILITY', testType: 'COMPAT_OPEN_SOURCE_XTS', code: 'COMPAT_OPEN_SOURCE', name: '开源兼容测试', items: ['XTS', 'libc-test', 'VTS-ltp'], sortOrder: 1 },
+    { categoryCode: 'COMPATIBILITY', testType: 'HMKCTS_MEMORY', code: 'HMKCTS', name: 'HM-KCTS', items: ['内存', '存储', '网络', '驱动&驱动框架', '调度', '功耗', 'DFX', '安全', '微核'], sortOrder: 2 },
+    { categoryCode: 'COMPATIBILITY', testType: 'APP_COMPAT_DONGHU', code: 'APP_COMPAT', name: '应用兼容性', items: ['东湖黑花闪测试'], sortOrder: 3 },
+    { categoryCode: 'RELIABILITY', testType: 'RHONGMENG_GENERAL', code: 'RHONGMENG', name: 'rHongmeng', items: [], sortOrder: 1 },
+    { categoryCode: 'SECURITY', testType: 'SYZKALLER_HM_FUZZ_TEST', code: 'SYZKALLER', name: 'syzkaller', items: ['hm-fuzz-test', 'hm-syzkaller'], sortOrder: 1 },
+    { categoryCode: 'SECURITY', testType: 'DT_FUZZ_GENERAL', code: 'DT_FUZZ', name: 'dt-fuzz', items: [], sortOrder: 2 },
+    { categoryCode: 'SECURITY', testType: 'TRINITY_GENERAL', code: 'TRINITY', name: 'trinity', items: [], sortOrder: 3 },
+    { categoryCode: 'SECURITY', testType: 'COCCINELLE_GENERAL', code: 'COCCINELLE', name: 'coccinelle', items: [], sortOrder: 4 },
+  ];
+
+  // 创建一级分类
+  const categoryMap = new Map<string, bigint>();
+  for (const cat of testCategoryData) {
+    const record = await prisma.testCategory.upsert({
+      where: { code: cat.code },
+      update: { name: cat.name, sortOrder: cat.sortOrder },
+      create: { code: cat.code, name: cat.name, sortOrder: cat.sortOrder },
+    });
+    categoryMap.set(cat.code, record.id);
+  }
+  console.log(`  ✓ 已生成 ${testCategoryData.length} 条测试类型一级分类`);
+
+  // 创建二级分类（含 items JSON 字段）
+  for (const sub of testSubCategoryData) {
+    const categoryId = categoryMap.get(sub.categoryCode);
+    if (!categoryId) {
+      console.error(`  ⚠ 未找到一级分类: ${sub.categoryCode}`);
+      continue;
+    }
+    await prisma.testSubCategory.upsert({
+      where: { code: sub.code },
+      update: { categoryId, testType: sub.testType as any, name: sub.name, items: sub.items as any, sortOrder: sub.sortOrder },
+      create: { categoryId, testType: sub.testType as any, code: sub.code, name: sub.name, items: sub.items as any, sortOrder: sub.sortOrder },
+    });
+  }
+  console.log(`  ✓ 已生成 ${testSubCategoryData.length} 条测试类型二级分类`);
+  console.log(`✓ 测试类型层级结构数据生成完成`);
   console.log('');
   console.log('总计数据:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length +
               problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length +

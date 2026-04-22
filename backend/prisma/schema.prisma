@@ -323,17 +323,19 @@ model BaseTestResult {
 
 // 性能测试结果表 - 记录性能测试相关测试结果
 model PerformanceTestResult {
-  id          BigInt          @id @unique // 结果序号，主键，唯一且不会变更
-  task        BigInt          // 关联测试任务id
-  version     String          // 版本信息
-  deviceType  String          @map("device_type")// 设备型号
-  sn          String          // SN（16位数字和大写英文组合）
-  testcaseId  BigInt          @map("testcase_id")// 测试用例编号
-  testcase    String          // 测试用例
-  result      TestResultType? // 测试结果
-  unit        String          // 数值单位
-  dts         String?         // 关联dts单号
-  module      ModuleType      // 测试模块类型
+  id            BigInt          @id @unique // 结果序号，主键，唯一且不会变更
+  task          BigInt          // 关联测试任务id
+  version       String          // 版本信息
+  deviceType    String          @map("device_type")// 设备型号
+  sn            String          // SN（16位数字和大写英文组合）
+  testcaseId    BigInt          @map("testcase_id")// 测试用例编号
+  testcase      String          // 测试用例
+  result        TestResultType? // 测试结果
+  baselineValue Float?          @map("baseline_value") // 基线值
+  value         Float?          // 性能测试数值
+  unit          String          // 数值单位
+  dts           String?         // 关联dts单号
+  module        ModuleType      // 测试模块类型
 
   // 关联关系
   job         TaskStatus   @relation(fields: [task], references: [id])
@@ -518,6 +520,9 @@ enum IssueType {
   TESTCASE     // 用例问题
   VERSION      // 版本问题
   ENVIRONMENT  // 环境问题
+  PANIC        // 内核panic
+  FSCK         // 文件系统fsck失败
+  CONSISTENCY  // 数据一致性问题
 }
 
 // 设备状态枚举
@@ -660,18 +665,149 @@ model ProblemTag {
   @@index([name]) // 按标签名称索引，用于快速查询
 }
 
-// 测试类型枚举
+// 测试类型一级分类枚举
+enum TestTypeLevel1 {
+  FUNCTIONAL      // 功能测试
+  PERFORMANCE     // 性能测试
+  STABILITY       // 稳定性测试
+  COMPATIBILITY   // 兼容性测试
+  RELIABILITY     // 可靠性测试
+  SECURITY        // 安全测试
+}
+
+// 测试类型二级分类枚举
+enum TestTypeLevel2 {
+  // 功能测试二级分类
+  KERNEL_FUNC           // 内核功能
+  SYSTEM_FUNC           // 整机功能
+  // 性能测试二级分类
+  MICRO_PERF            // 微观性能
+  SYSTEM_PERF           // 整机性能
+  // 稳定性测试二级分类
+  KERNEL_STABILITY      // 内核压测
+  SYSTEM_STABILITY      // 整机压测
+  // 兼容性测试二级分类
+  COMPAT_OPEN_SOURCE    // 开源兼容测试
+  HMKCTS                // HM-KCTS
+  APP_COMPAT            // 应用兼容性
+  // 可靠性测试二级分类
+  RHONGMENG             // rHongmeng
+  // 安全测试二级分类
+  SYZKALLER             // syzkaller
+  DT_FUZZ               // dt-fuzz
+  TRINITY               // trinity
+  COCCINELLE            // coccinelle
+}
+
+// 测试类型三级分类枚举（最细粒度）
 enum TestType {
-  CIDA               // cida测试
-  CONSIST            // 数据一致性测试
-  LONG_RUN           // 长时运行测试
-  MICRO_PERF         // 微性能测试
-  SYSTEM_FUNC        // 系统功能测试
-  SYSTEM_STABILITY   // 系统稳定性测试
-  SYSTEM_PERF        // 系统性能测试
-  COMPATIBILITY      // 兼容性测试
-  FUZZING            // 模糊测试
-  MODULE             // 模块测试
+  // 功能测试 - 内核功能子分类
+  KERNEL_FUNC_MEMORY         // 内核功能-内存
+  KERNEL_FUNC_STORAGE        // 内核功能-存储
+  KERNEL_FUNC_NETWORK        // 内核功能-网络
+  KERNEL_FUNC_DRIVER         // 内核功能-驱动&驱动框架
+  KERNEL_FUNC_SCHEDULE       // 内核功能-调度
+  KERNEL_FUNC_POWER          // 内核功能-功耗
+  KERNEL_FUNC_DFX            // 内核功能-DFX
+  KERNEL_FUNC_SECURITY       // 内核功能-安全
+  KERNEL_FUNC_MICROKERNEL    // 内核功能-微核
+  // 功能测试 - 整机功能
+  SYSTEM_FUNC_GENERAL        // 整机功能-通用
+  // 性能测试 - 微观性能子分类
+  MICRO_PERF_HMBENCHMARK              // 微观性能-hmbenchmark
+  MICRO_PERF_MUSL_BENCHMARK           // 微观性能-musl-benchmark
+  MICRO_PERF_LMBENCH                  // 微观性能-lmbench
+  MICRO_PERF_NETPERF                  // 微观性能-netperf
+  MICRO_PERF_FIO                      // 微观性能-fio
+  MICRO_PERF_FS_MARK                  // 微观性能-fs-mark
+  MICRO_PERF_IOZONE                   // 微观性能-iozone
+  MICRO_PERF_IPERF                    // 微观性能-iperf
+  MICRO_PERF_LIBMICRO                 // 微观性能-libmicro
+  MICRO_PERF_SYSBENCH                 // 微观性能-sysbench
+  MICRO_PERF_RT_TESTS                 // 微观性能-rt-tests
+  MICRO_PERF_MIMALLOC_BENCH           // 微观性能-mimalloc-bench-master
+  MICRO_PERF_LIBC_BENCH               // 微观性能-libc-bench
+  MICRO_PERF_VIRTUALIZATION           // 微观性能-虚拟化微观性能
+  // 性能测试 - 整机性能子分类
+  SYSTEM_PERF_STORAGE_AGING           // 整机性能-存储老化模型
+  SYSTEM_PERF_LONG_RELOAD             // 整机性能-长时重载模型
+  SYSTEM_PERF_DYNAMIC                 // 整机性能-动态性能模型
+  SYSTEM_PERF_STATIC                  // 整机性能-静态性能模型
+  SYSTEM_PERF_MEMORY_NOISE            // 整机性能-内存底噪模型
+  SYSTEM_PERF_LOAD_REDUCTION          // 整机性能-降负载模型
+  SYSTEM_PERF_POWER_DYNAMIC           // 整机性能-动态功耗模型
+  // 稳定性测试 - 内核压测子分类
+  KERNEL_STABILITY_STORAGE            // 内核压测-存储一致性压测
+  KERNEL_STABILITY_WHITEBOX           // 内核压测-全量白盒压测
+  KERNEL_STABILITY_MEMORY             // 内核压测-内存专项压测
+  KERNEL_STABILITY_NETWORK            // 内核压测-网络专项压测
+  KERNEL_STABILITY_DRIVER             // 内核压测-驱动&驱动框架压测
+  KERNEL_STABILITY_SCHEDULE           // 内核压测-调度专项压测
+  KERNEL_STABILITY_FILESYSTEM         // 内核压测-文件系统压测
+  // 稳定性测试 - 整机压测子分类
+  SYSTEM_STABILITY_KINGKONG           // 整机压测-kingkong
+  SYSTEM_STABILITY_MTBF               // 整机压测-MTBF
+  SYSTEM_STABILITY_REBOOT             // 整机压测-开关机
+  SYSTEM_STABILITY_SLEEP_WAKE         // 整机压测-休眠唤醒
+  // 兼容性测试 - 开源兼容测试子分类
+  COMPAT_OPEN_SOURCE_XTS              // 开源兼容-XTS
+  COMPAT_OPEN_SOURCE_LIBC_TEST        // 开源兼容-libc-test
+  COMPAT_OPEN_SOURCE_VTS_LTP          // 开源兼容-VTS-ltp
+  // 兼容性测试 - HM-KCTS子分类
+  HMKCTS_MEMORY                       // HM-KCTS-内存
+  HMKCTS_STORAGE                      // HM-KCTS-存储
+  HMKCTS_NETWORK                      // HM-KCTS-网络
+  HMKCTS_DRIVER                       // HM-KCTS-驱动&驱动框架
+  HMKCTS_SCHEDULE                     // HM-KCTS-调度
+  HMKCTS_POWER                        // HM-KCTS-功耗
+  HMKCTS_DFX                          // HM-KCTS-DFX
+  HMKCTS_SECURITY                     // HM-KCTS-安全
+  HMKCTS_MICROKERNEL                  // HM-KCTS-微核
+  // 兼容性测试 - 应用兼容性子分类
+  APP_COMPAT_DONGHU                   // 应用兼容性-东湖黑花闪测试
+  // 可靠性测试 - rHongmeng
+  RHONGMENG_GENERAL                   // rHongmeng-通用
+  // 安全测试 - syzkaller子分类
+  SYZKALLER_HM_FUZZ_TEST              // syzkaller-hm-fuzz-test
+  SYZKALLER_HM_SYZKALLER              // syzkaller-hm-syzkaller
+  // 安全测试 - dt-fuzz
+  DT_FUZZ_GENERAL                     // dt-fuzz-通用
+  // 安全测试 - trinity
+  TRINITY_GENERAL                     // trinity-通用
+  // 安全测试 - coccinelle
+  COCCINELLE_GENERAL                  // coccinelle-通用
+}
+
+// 测试类型一级分类表
+model TestCategory {
+  id          BigInt    @id @default(autoincrement())
+  code        String    @unique
+  name        String
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  subCategories TestSubCategory[]
+
+  @@map("test_category")
+}
+
+// 测试类型二级分类表
+model TestSubCategory {
+  id          BigInt    @id @default(autoincrement())
+  categoryId  BigInt    @map("category_id")
+  testType    TestType  @unique @map("test_type")
+  code        String    @unique
+  name        String
+  items       Json      @default("[]")
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  category    TestCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([categoryId])
+  @@map("test_sub_category")
 }
 
 // 任务状态枚举
@@ -709,7 +845,7 @@ model TestCase {
   owner        String?   // 测试用例所有者
   auto         Boolean   @default(false) @map("auto") // 是否自动测试
   syncAt       DateTime? @map("sync_at") // 同步时间
-  testType     TestType  @default(CIDA) @map("test_type") // 测试类型
+  testType     TestType  @default(KERNEL_FUNC_MEMORY) @map("test_type") // 测试类型
   command      String?   // 测试命令
   commandArgs  String?   @map("command_args") // 命令参数
   createdAt    DateTime  @default(now()) @map("created_at") // 创建时间

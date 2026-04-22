@@ -60,7 +60,7 @@ describe('TestcaseService', () => {
         name: 'Test Case 1',
         suiteName: 'suite_1',
         description: 'Test description',
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         level: 'P0',
         owner: 'test_owner',
       };
@@ -83,7 +83,7 @@ describe('TestcaseService', () => {
       const testcaseData = {
         name: 'Test Case 1',
         suite_name: 'suite_1',
-        test_type: 'CIDA',
+        test_type: 'KERNEL_FUNC',
         command_args: '--verbose',
       };
 
@@ -91,7 +91,7 @@ describe('TestcaseService', () => {
         id: 1,
         name: 'Test Case 1',
         suiteName: 'suite_1',
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         commandArgs: '--verbose',
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -104,7 +104,7 @@ describe('TestcaseService', () => {
       expect(prismaService.testCase.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           suiteName: 'suite_1',
-          testType: 'CIDA',
+          testType: 'KERNEL_FUNC',
           commandArgs: '--verbose',
         }),
       });
@@ -116,7 +116,7 @@ describe('TestcaseService', () => {
       const params = {
         skip: 0,
         take: 10,
-        where: { testType: 'CIDA' },
+        where: { testType: 'KERNEL_FUNC' },
       };
 
       const mockTestcases = [
@@ -124,7 +124,7 @@ describe('TestcaseService', () => {
           id: 1,
           name: 'Test Case 1',
           suiteName: 'suite_1',
-          testType: 'CIDA',
+          testType: 'KERNEL_FUNC',
           createdAt: new Date(),
           updatedAt: new Date(),
         },
@@ -162,7 +162,7 @@ describe('TestcaseService', () => {
         id,
         name: 'Test Case 1',
         suiteName: 'suite_1',
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -226,7 +226,7 @@ describe('TestcaseService', () => {
   describe('getPrefixes', () => {
     it('should return prefixes with suite and case counts', async () => {
       const mockPrefixStats = [
-        { prefix: 'CIDA', _count: { id: 3 } },
+        { prefix: 'KERNEL_FUNC', _count: { id: 3 } },
         { prefix: 'hulk', _count: { id: 1 } },
       ];
 
@@ -240,15 +240,15 @@ describe('TestcaseService', () => {
       expect(result.prefixes).toBeDefined();
       expect(result.total).toBeGreaterThan(0);
       expect(result.prefixes).toEqual([
-        { name: 'CIDA', suite_count: 2, case_count: 3 },
+        { name: 'KERNEL_FUNC', suite_count: 2, case_count: 3 },
         { name: 'hulk', suite_count: 1, case_count: 1 },
       ]);
     });
 
     it('should filter by test type', async () => {
-      const filter = 'CIDA';
+      const filter = 'KERNEL_FUNC_MEMORY';
       const mockPrefixStats = [
-        { prefix: 'CIDA', _count: { id: 2 } },
+        { prefix: 'KERNEL_FUNC', _count: { id: 2 } },
       ];
 
       (prismaService.testCase.groupBy as jest.Mock)
@@ -283,7 +283,7 @@ describe('TestcaseService', () => {
 
   describe('getSuitesByPrefix', () => {
     it('should return suites for a valid prefix', async () => {
-      const prefix = 'CIDA';
+      const prefix = 'KERNEL_FUNC';
       const mockSuiteStats = [
         { suiteName: 'CIDA/system', _count: { id: 2 } },
         { suiteName: 'CIDA/network', _count: { id: 1 } },
@@ -391,7 +391,7 @@ describe('TestcaseService', () => {
 
   describe('getTestcasesBySuite', () => {
     it('should return testcases by suite', async () => {
-      const prefix = 'CIDA';
+      const prefix = 'KERNEL_FUNC';
       const suite = 'CIDA/system';
       const mockTestcases = [
         { id: 1, name: 'Test 1', suiteName: suite },

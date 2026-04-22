@@ -301,7 +301,7 @@ const tasksService = {
   },
 
   /**
-   * 获取数据一致性测试统计信息
+   * 获取内核压测测试统计信息
    * 
    * @param taskId - 任务ID
    * 
@@ -313,7 +313,7 @@ const tasksService = {
    *     panicCount: number,        // panic错误次数
    *     anomalyCount: number,      // anomaly异常次数
    *     fsckCount: number,         // fsck执行次数
-   *     dataConsistencyStatus: string, // 数据一致性状态
+   *     kernelStabilityStatus: string, // 内核压测状态
    *     fsckMaxTime: number,       // fsck最长执行时间（秒）
    *     runningTime: number,       // 运行时长（秒）
    *     lastUpdated: string        // 最后更新时间
@@ -321,13 +321,13 @@ const tasksService = {
    *   message?: string
    * }
    */
-  getConsistStatistics: async (taskId: string): Promise<{ success: boolean, data?: ConsistStatistics, message?: string }> => {
+  getKernelStabilityStatistics: async (taskId: string): Promise<{ success: boolean, data?: ConsistStatistics, message?: string }> => {
     const response = await api.get(`/dispatcher/tasks/${taskId}/statistics/`)
     return response.data
   },
 
   /**
-   * 清除数据一致性统计缓存
+   * 清除内核压测统计缓存
    * 
    * @param taskId - 任务ID
    * 

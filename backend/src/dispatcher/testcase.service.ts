@@ -332,7 +332,7 @@ export class TestcaseService {
           } else {
             casesToCreate.push({
               ...commonData,
-              testType: 'CIDA'
+              testType: 'KERNEL_FUNC_MEMORY'
             });
           }
         });

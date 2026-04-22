@@ -45,7 +45,7 @@ describe('TaskStatusService', () => {
       const taskData = {
         task_id: 'task_1',
         status: 'PENDING',
-        test_type: 'CIDA',
+        test_type: 'KERNEL_FUNC',
         is_local: true,
         test_cases: ['test1', 'test2'],
         device_sn: 'SN123',
@@ -69,10 +69,11 @@ describe('TaskStatusService', () => {
         data: expect.objectContaining({
           taskId: 'task_1',
           status: 'PENDING',
-          testType: 'CIDA',
+          testType: 'KERNEL_FUNC',
           isLocal: true,
           createdBy: 'system@example.com',
           creatorId: 'system@example.com',
+          creatorName: null,
           taskSource: 'PERSONAL',
         }),
       });
@@ -82,7 +83,7 @@ describe('TaskStatusService', () => {
       const taskData = {
         task_id: 'task_custom',
         status: 'PENDING',
-        test_type: 'CONSIST',
+        test_type: 'KERNEL_STABILITY',
         is_local: false,
         created_by: 'custom@example.com',
       };
@@ -116,7 +117,7 @@ describe('TaskStatusService', () => {
       const taskData = {
         task_id: 'task_camel',
         status: 'PENDING',
-        test_type: 'CIDA',
+        test_type: 'KERNEL_FUNC',
         createdBy: 'camelcase@example.com',
       };
 
@@ -213,7 +214,7 @@ describe('TaskStatusService', () => {
         id: 1,
         taskId: 'task_1',
         status: 'RUNNING',
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         isLocal: true,
         testCases: ['test1'],
         forwarder: {
@@ -243,7 +244,7 @@ describe('TaskStatusService', () => {
       expect(result?.task_id).toBe(1);
       expect(result?.deviceSn).toBe('SN123');
       expect(result?.deviceIp).toBe('192.168.1.1');
-      expect(result?.test_type).toBe('CIDA');
+      expect(result?.test_type).toBe('KERNEL_FUNC');
       expect(result?.log_link).toBe('http://log.example.com');
       expect(result?.supertest_task_id).toBe('super_1');
       expect(result?.testCaseCount).toBe(10);
@@ -647,7 +648,7 @@ describe('TaskStatusService', () => {
           id: 1,
           taskId: 'task_1',
           status: 'PENDING',
-          testType: 'CIDA',
+          testType: 'KERNEL_FUNC',
           isLocal: true,
           testCases: ['test1'],
           deviceSn: 'SN123',
@@ -708,7 +709,7 @@ describe('TaskStatusService', () => {
       const mockTask = {
         id: 1,
         taskId: 'task_1',
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         isLocal: true,
         deviceIp: null,
         deviceIdArray: [],
@@ -737,7 +738,7 @@ describe('TaskStatusService', () => {
       const mockTask = {
         id: 1,
         taskId: 'task_1',
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC_MEMORY',
         isLocal: false,
         deviceIp: '192.168.1.100',
         deviceIdArray: ['device_1'],
@@ -812,7 +813,7 @@ describe('TaskStatusService', () => {
           id: 1,
           taskId: 'task_1',
           status: 'RUNNING',
-          testType: 'CIDA',
+          testType: 'KERNEL_FUNC',
           isLocal: true,
           testCases: ['test1'],
           deviceSn: 'SN123',
@@ -840,7 +841,7 @@ describe('TaskStatusService', () => {
         id: 1,
         taskId: 'task_1',
         status: 'RUNNING',
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         forwarder: { deviceSn: 'SN123' },
         testResults: { total: 10 },
         createdAt: new Date(),

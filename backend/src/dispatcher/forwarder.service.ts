@@ -949,15 +949,26 @@ export class ForwarderService {
     this.logger.log('Forwarder ID:', forwarderId);
     this.logger.log('Task details:', JSON.stringify(task, null, 2));
     
-    // 处理CIDA测试类型的任务
-    if (task.test_type === 'CIDA') {
-      return this.processCidaTask(forwarderId, task);
-    } else if (task.test_type === 'CONSIST') {
-      // 处理数据一致性测试任务
+    // 处理kernel-func测试类型的任务
+    const kernelFuncTypes = [
+      'KERNEL_FUNC_MEMORY',
+      'KERNEL_FUNC_STORAGE',
+      'KERNEL_FUNC_NETWORK',
+      'KERNEL_FUNC_DRIVER',
+      'KERNEL_FUNC_SCHEDULE',
+      'KERNEL_FUNC_POWER',
+      'KERNEL_FUNC_DFX',
+      'KERNEL_FUNC_SECURITY',
+      'KERNEL_FUNC_MICROKERNEL'
+    ];
+    if (kernelFuncTypes.includes(task.test_type)) {
+      return this.processKernelFuncTask(forwarderId, task);
+    } else if (task.test_type === 'KERNEL_STABILITY') {
+      // 处理内核压测测试任务
       return this.processConsistTask(forwarderId, task);
     }
     
-    // 非CIDA测试类型的任务处理
+    // 非kernel-func测试类型的任务处理
     this.logger.log('Processing non-CIDA test task');
     const result = {
       success: true,
@@ -965,14 +976,14 @@ export class ForwarderService {
       taskId: task.taskId,
     };
     
-    this.logger.log('Non-CIDA task submission completed');
+    this.logger.log('Non-kernel-func task submission completed');
     this.logger.log('Result:', JSON.stringify(result, null, 2));
     this.logger.log('=== Task submission finished ===');
     
     return result;
   }
 
-  // 处理数据一致性测试任务
+  // 处理内核压测测试任务
   private async processConsistTask(forwarderId: string, task: any) {
     this.logger.log('Processing data consistency test task');
     
@@ -1079,8 +1090,8 @@ export class ForwarderService {
     }
   }
 
-  // 处理CIDA测试任务
-  private async processCidaTask(forwarderId: string, task: any) {
+  // 处理kernel-func测试任务
+  private async processKernelFuncTask(forwarderId: string, task: any) {
     this.logger.log('Processing CIDA test task');
     
     // 1. 检查任务参数
@@ -1097,7 +1108,7 @@ export class ForwarderService {
     }
     
     // 2. 读取yaml配置文件，转换成json
-    this.logger.log('Reading CIDA config file');
+    this.logger.log('Reading kernel-func config file');
     let cidaConfig = await this.readCidaConfig(is_remote);
     
     // 3. 根据device_ip查找对应的forwarder接口，获取supertest_port
@@ -1149,10 +1160,21 @@ export class ForwarderService {
           const taskStatus = await this.prismaService.taskStatus.findUnique({ where: { id: task.id } });
           const device = await this.prismaService.device.findUnique({ where: { id: task.deviceIdArray[0] } });
           if (taskStatus) {
-            // 构建日志链接（如果是 CIDA 测试类型）
+            // 构建日志链接（如果是 kernel-func 测试类型）
             let logLink: string | undefined;
-            if (taskStatus.testType === 'CIDA') {
-              // 构建 CIDA 测试类型的日志访问 URL
+            const kernelFuncTypes = [
+              'KERNEL_FUNC_MEMORY',
+              'KERNEL_FUNC_STORAGE',
+              'KERNEL_FUNC_NETWORK',
+              'KERNEL_FUNC_DRIVER',
+              'KERNEL_FUNC_SCHEDULE',
+              'KERNEL_FUNC_POWER',
+              'KERNEL_FUNC_DFX',
+              'KERNEL_FUNC_SECURITY',
+              'KERNEL_FUNC_MICROKERNEL'
+            ];
+            if (kernelFuncTypes.includes(taskStatus.testType as string)) {
+              // 构建 kernel-func 测试类型的日志访问 URL
               let logHost: string;
               if (!taskStatus.isLocal && device?.executor.split('/')[0]) {
                 // 对于远程任务，使用远程设备的 IP
@@ -1162,7 +1184,7 @@ export class ForwarderService {
                 logHost = process.env.SUPERTEST_LOG_HOST || '10.30.221.182';
               }
               logLink = `http://${logHost}/robot/${supertestTaskId}/0/log`;
-              this.logger.log('Built CIDA log URL:', logLink);
+              this.logger.log('Built kernel-func log URL:', logLink);
             }
             
             // 更新任务信息
@@ -1221,7 +1243,7 @@ export class ForwarderService {
         this.logger.log('Config file not found, using empty config');
       }
     } catch (error) {
-      this.logger.error('Failed to read CIDA config:', error);
+      this.logger.error('Failed to read kernel-func config:', error);
     }
     return cidaConfig;
   }

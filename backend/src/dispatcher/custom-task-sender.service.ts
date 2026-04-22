@@ -27,6 +27,80 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
   ) {}
 
+  // 根据testType获取一级分类
+  private getLevel1FromTestType(testType: string): string {
+    const typeToLevel1: Record<string, string> = {
+      // 功能测试
+      'KERNEL_FUNC_MEMORY': '功能测试',
+      'KERNEL_FUNC_STORAGE': '功能测试',
+      'KERNEL_FUNC_NETWORK': '功能测试',
+      'KERNEL_FUNC_DRIVER': '功能测试',
+      'KERNEL_FUNC_SCHEDULE': '功能测试',
+      'KERNEL_FUNC_POWER': '功能测试',
+      'KERNEL_FUNC_DFX': '功能测试',
+      'KERNEL_FUNC_SECURITY': '功能测试',
+      'KERNEL_FUNC_MICROKERNEL': '功能测试',
+      'SYSTEM_FUNC_GENERAL': '功能测试',
+      // 性能测试
+      'MICRO_PERF_HMBENCHMARK': '性能测试',
+      'MICRO_PERF_MUSL_BENCHMARK': '性能测试',
+      'MICRO_PERF_LMBENCH': '性能测试',
+      'MICRO_PERF_NETPERF': '性能测试',
+      'MICRO_PERF_FIO': '性能测试',
+      'MICRO_PERF_FS_MARK': '性能测试',
+      'MICRO_PERF_IOZONE': '性能测试',
+      'MICRO_PERF_IPERF': '性能测试',
+      'MICRO_PERF_LIBMICRO': '性能测试',
+      'MICRO_PERF_SYSBENCH': '性能测试',
+      'MICRO_PERF_RT_TESTS': '性能测试',
+      'MICRO_PERF_MIMALLOC_BENCH': '性能测试',
+      'MICRO_PERF_LIBC_BENCH': '性能测试',
+      'MICRO_PERF_VIRTUALIZATION': '性能测试',
+      'SYSTEM_PERF_STORAGE_AGING': '性能测试',
+      'SYSTEM_PERF_LONG_RELOAD': '性能测试',
+      'SYSTEM_PERF_DYNAMIC': '性能测试',
+      'SYSTEM_PERF_STATIC': '性能测试',
+      'SYSTEM_PERF_MEMORY_NOISE': '性能测试',
+      'SYSTEM_PERF_LOAD_REDUCTION': '性能测试',
+      'SYSTEM_PERF_POWER_DYNAMIC': '性能测试',
+      // 稳定性测试
+      'KERNEL_STABILITY_STORAGE': '稳定性测试',
+      'KERNEL_STABILITY_WHITEBOX': '稳定性测试',
+      'KERNEL_STABILITY_MEMORY': '稳定性测试',
+      'KERNEL_STABILITY_NETWORK': '稳定性测试',
+      'KERNEL_STABILITY_DRIVER': '稳定性测试',
+      'KERNEL_STABILITY_SCHEDULE': '稳定性测试',
+      'KERNEL_STABILITY_FILESYSTEM': '稳定性测试',
+      'SYSTEM_STABILITY_KINGKONG': '稳定性测试',
+      'SYSTEM_STABILITY_MTBF': '稳定性测试',
+      'SYSTEM_STABILITY_REBOOT': '稳定性测试',
+      'SYSTEM_STABILITY_SLEEP_WAKE': '稳定性测试',
+      // 兼容性测试
+      'COMPAT_OPEN_SOURCE_XTS': '兼容性测试',
+      'COMPAT_OPEN_SOURCE_LIBC_TEST': '兼容性测试',
+      'COMPAT_OPEN_SOURCE_VTS_LTP': '兼容性测试',
+      'HMKCTS_MEMORY': '兼容性测试',
+      'HMKCTS_STORAGE': '兼容性测试',
+      'HMKCTS_NETWORK': '兼容性测试',
+      'HMKCTS_DRIVER': '兼容性测试',
+      'HMKCTS_SCHEDULE': '兼容性测试',
+      'HMKCTS_POWER': '兼容性测试',
+      'HMKCTS_DFX': '兼容性测试',
+      'HMKCTS_SECURITY': '兼容性测试',
+      'HMKCTS_MICROKERNEL': '兼容性测试',
+      'APP_COMPAT_DONGHU': '兼容性测试',
+      // 可靠性测试
+      'RHONGMENG_GENERAL': '可靠性测试',
+      // 安全测试
+      'SYZKALLER_HM_FUZZ_TEST': '安全测试',
+      'SYZKALLER_HM_SYZKALLER': '安全测试',
+      'DT_FUZZ_GENERAL': '安全测试',
+      'TRINITY_GENERAL': '安全测试',
+      'COCCINELLE_GENERAL': '安全测试',
+    };
+    return typeToLevel1[testType] || '功能测试';
+  }
+
   onModuleInit() {
     this.logger.log('CustomTaskSenderService initialized');
   }
@@ -74,7 +148,18 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
           return;
         }
 
-        if (task.test_type === 'CIDA' && task.supertest_task_id) {
+        const kernelFuncTypes = [
+          'KERNEL_FUNC_MEMORY',
+          'KERNEL_FUNC_STORAGE',
+          'KERNEL_FUNC_NETWORK',
+          'KERNEL_FUNC_DRIVER',
+          'KERNEL_FUNC_SCHEDULE',
+          'KERNEL_FUNC_POWER',
+          'KERNEL_FUNC_DFX',
+          'KERNEL_FUNC_SECURITY',
+          'KERNEL_FUNC_MICROKERNEL'
+        ];
+        if (kernelFuncTypes.includes(task.test_type) && task.supertest_task_id) {
           this.logger.log(`[polling] 处理CIDA日志, taskId: ${taskId}, supertest_task_id: ${task.supertest_task_id}`);
           await this.processCidaLog(taskId);
         }
@@ -158,6 +243,18 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       
       const tempTaskId = `temp_${Date.now()}_${process.pid}_${Math.floor(Math.random() * 1000000)}`;
       
+      // 初始化testServices，确保每个测试类型都有初始状态
+      const initialTestServices = testServices || {
+        [testType]: {
+          status: 'PENDING',
+          passed: 0,
+          failed: 0,
+          total: testCases?.length || 0,
+          level1: this.getLevel1FromTestType(testType),
+          level2: testType
+        }
+      };
+      
       const createResult = await this.taskStatusService.create({
         taskId: tempTaskId,
         status: 'PENDING',
@@ -169,7 +266,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         ...(creatorId && { creatorId }),
         ...(creatorName && { creatorName }),
         ...(taskSource && { taskSource }),
-        ...(testServices && { testServices }),
+        testServices: initialTestServices,
         ...(taskName && { taskName }),
       });
       
