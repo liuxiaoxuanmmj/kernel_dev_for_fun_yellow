@@ -213,9 +213,9 @@ export class GroupService {
               xmId: true,
             },
           },
-          _count: {
+          members: {
             select: {
-              members: true,
+              email: true,
             },
           },
         },
@@ -229,13 +229,29 @@ export class GroupService {
     ]);
 
     return {
-      data: groups.map((group) => ({
-        ...this.formatGroup(group),
-        memberCount:
+      data: groups.map((group) => {
+        // 计算去重后的成员数量
+        const excludeEmails = [
+          group.plId,
+          group.seId,
+          group.localChiefSeId,
+        ].filter(Boolean);
+
+        const uniqueMemberCount = (group.members || []).filter(
+          (m) => !excludeEmails.includes(m.email)
+        ).length;
+
+        const memberCount =
           (group.pl ? 1 : 0) +
           (group.se ? 1 : 0) +
-          (group._count?.members || 0),
-      })),
+          (group.localChiefSe ? 1 : 0) +
+          uniqueMemberCount;
+
+        return {
+          ...this.formatGroup(group),
+          memberCount,
+        };
+      }),
       total,
       page,
       pageSize,
@@ -716,7 +732,19 @@ export class GroupService {
     if (group.localChiefSe) {
       members.push({ ...group.localChiefSe, isLocalChiefSE: true });
     }
-    members.push(...group.members.map((m) => ({ ...m, isMember: true })));
+
+    // 过滤掉已在PL、SE、属地SE位置的用户，避免重复
+    const excludeEmails = [
+      group.plId,
+      group.seId,
+      group.localChiefSeId,
+    ].filter(Boolean);
+
+    members.push(
+      ...group.members
+        .filter((m) => !excludeEmails.includes(m.email))
+        .map((m) => ({ ...m, isMember: true }))
+    );
 
     return members;
   }
