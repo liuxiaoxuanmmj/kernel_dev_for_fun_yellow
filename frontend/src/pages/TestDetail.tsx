@@ -101,7 +101,7 @@ const TEST_TYPE_CONFIGS: Record<string, TestTypeConfig> = {
     domains: [
       {
         name: '功能',
-        responsibilities: ['白盒功能', '整机功能', '模块功能'],
+        responsibilities: ['内核功能', '整机功能', '模块功能'],
         owners: ['韩十二', '冯十三'],
       },
       {
@@ -145,7 +145,7 @@ const TEST_TYPE_CONFIGS: Record<string, TestTypeConfig> = {
     domains: [
       {
         name: '兼容性',
-        responsibilities: ['XTS测试', '应用兼容', '兼容性测试'],
+        responsibilities: ['XTS测试', '应用兼容性', '兼容性测试'],
         owners: ['秦二十', '尤二十一'],
       },
       {

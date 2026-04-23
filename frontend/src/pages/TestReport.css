@@ -753,3 +753,17 @@ h3 {
   font-size: 14px;
   margin-top: 16px;
 }
+
+/* 标签页置灰样式 */
+.tab-inactive {
+  color: #bfbfbf !important;
+  opacity: 0.6;
+}
+
+.custom-tabs .ant-tabs-tab:has(.tab-inactive) {
+  opacity: 0.5;
+}
+
+.custom-tabs .ant-tabs-tab:has(.tab-inactive):hover {
+  opacity: 0.7;
+}

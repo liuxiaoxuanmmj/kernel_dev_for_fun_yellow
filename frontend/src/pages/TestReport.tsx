@@ -17,6 +17,11 @@ import {
   message,
   Divider,
   Tooltip,
+  Descriptions,
+  Collapse,
+  Select,
+  Input,
+  Modal,
 } from 'antd'
 import {
   ArrowLeftOutlined,
@@ -37,93 +42,123 @@ import {
   AppstoreOutlined,
   CalendarOutlined,
   QuestionCircleOutlined,
+  DashboardOutlined,
+  ExperimentOutlined,
+  ShakeOutlined,
+  SecurityScanOutlined,
+  HeartOutlined,
+  RightOutlined,
 } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
+import testReportService from '../services/test-report.service'
+import type {
+  TestReport as TestReportData,
+  TestQuality,
+  QualityScore,
+  TestDataOverview,
+  TestCaseItem,
+  Issue,
+  TestServiceItem,
+} from '../services/test-report.service'
 import './TestReport.css'
 
 const { TabPane } = Tabs
 
-interface TestQuality {
-  functionalPassRate: number | null
-  performancePassRate: number | null
-  stabilityIssues: number
-  compatibilityPassRate: number | null
-  securityPassRate: number | null
-  reliabilityPassRate: number | null
+const CATEGORY_CONFIG: Record<string, {
+  label: string
+  icon: React.ReactNode
+  color: string
+  qualityLabel: string
+  qualityUnit: string
+  radarDimension: string
+}> = {
+  FUNCTION: {
+    label: '功能测试',
+    icon: <CheckCircleOutlined />,
+    color: '#1890ff',
+    qualityLabel: '功能通过率',
+    qualityUnit: '%',
+    radarDimension: '功能性',
+  },
+  PERFORMANCE: {
+    label: '性能测试',
+    icon: <ThunderboltOutlined />,
+    color: '#722ed1',
+    qualityLabel: '性能通过率',
+    qualityUnit: '%',
+    radarDimension: '性能',
+  },
+  STABILITY: {
+    label: '稳定性测试',
+    icon: <ShakeOutlined />,
+    color: '#fa8c16',
+    qualityLabel: '稳定性问题',
+    qualityUnit: '个',
+    radarDimension: '稳定性',
+  },
+  COMPATIBILITY: {
+    label: '兼容性测试',
+    icon: <GlobalOutlined />,
+    color: '#13c2c2',
+    qualityLabel: '兼容性通过率',
+    qualityUnit: '%',
+    radarDimension: '兼容性',
+  },
+  RELIABILITY: {
+    label: '可靠性测试',
+    icon: <HeartOutlined />,
+    color: '#eb2f96',
+    qualityLabel: '可靠性通过率',
+    qualityUnit: '%',
+    radarDimension: '可靠性',
+  },
+  SECURITY: {
+    label: '安全测试',
+    icon: <SafetyOutlined />,
+    color: '#f5222d',
+    qualityLabel: '安全性通过率',
+    qualityUnit: '%',
+    radarDimension: '安全性',
+  },
 }
 
-interface QualityScore {
-  overall: number
-  dimensions: {
-    functional: number
-    performance: number
-    stability: number
-    compatibility: number
-    security: number
-    reliability: number
-  }
+const DIMENSION_KEY_MAP: Record<string, keyof TestQuality> = {
+  functional: 'functionalPassRate',
+  performance: 'performancePassRate',
+  stability: 'stabilityIssues',
+  compatibility: 'compatibilityPassRate',
+  security: 'securityPassRate',
+  reliability: 'reliabilityPassRate',
 }
 
-interface TestDataOverview {
-  executionDuration: number
-  totalFailures: number
-  functionalFailures: number
-  panicCount: number
-  fsckFailures: number
-  consistencyCount: number
-  powerOffCount: number
-}
-
-interface TestCase {
-  id: string
-  name: string
-  status: 'PASS' | 'FAIL' | 'SKIP' | 'TIMEOUT'
-  duration: number
-  module: string
-  timestamp: string
-}
-
-interface Issue {
-  id: string
-  deviceSN: string
-  issueType: string
-  description: string
-  logLink: string
-  module: string
-  dts: string
-  confirmed: boolean
-  responsibleDomain: string
-  owner: string
-  remark: string
-}
-
-interface TestReport {
-  taskId: string
-  taskName: string
-  testType: string
-  createdAt: string
-  creatorName?: string
-  taskSource?: string
-  deviceSN?: string
-  deviceName?: string
-  deviceVersion?: string
-  completedAt?: string
-  currentDuration?: number
-  testQuality: TestQuality
-  qualityScore: QualityScore
-  testDataOverview: TestDataOverview
-  testCases: TestCase[]
-  issues: Issue[]
+const DIMENSION_LABEL_MAP: Record<string, string> = {
+  functional: '功能性',
+  performance: '性能',
+  stability: '稳定性',
+  compatibility: '兼容性',
+  security: '安全性',
+  reliability: '可靠性',
 }
 
 const TestReport: React.FC = () => {
   const { taskId } = useParams<{ taskId: string }>()
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
-  const [report, setReport] = useState<TestReport | null>(null)
+  const [report, setReport] = useState<TestReportData | null>(null)
   const [activeTab, setActiveTab] = useState('overview')
   const [testCasesPageSize, setTestCasesPageSize] = useState(10)
   const [issuesPageSize, setIssuesPageSize] = useState(10)
+  const [collapseActiveKeys, setCollapseActiveKeys] = useState<string[]>([])
+  const [testCaseModalVisible, setTestCaseModalVisible] = useState(false)
+  const [selectedItemName, setSelectedItemName] = useState<string>('')
+  const [selectedStatus, setSelectedStatus] = useState<'all' | 'PASS' | 'FAIL'>('all')
+  const [historyModalVisible, setHistoryModalVisible] = useState(false)
+  const [selectedTestCase, setSelectedTestCase] = useState<any>(null)
+  const [historyData, setHistoryData] = useState<any[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [remarkModalVisible, setRemarkModalVisible] = useState(false)
+  const [selectedIssue, setSelectedIssue] = useState<any>(null)
+  const [editRemark, setEditRemark] = useState('')
 
   const formatDuration = (duration?: number) => {
     if (!duration) return '--'
@@ -146,138 +181,125 @@ const TestReport: React.FC = () => {
   const fetchTestReport = async () => {
     try {
       setLoading(true)
-      // TODO: 替换为实际的 API 调用
-      // const response = await testReportService.getReport(taskId)
-      // setReport(response)
-
-      // 模拟数据
-      setTimeout(() => {
-        setReport({
-          taskId: taskId || '',
-          taskName: '内核版本 5.10.0 测试报告',
-          testType: 'CIDA',
-          createdAt: '2024-01-15 10:30:00',
-          testQuality: {
-            functionalPassRate: 95.5,
-            performancePassRate: 88.2,
-            stabilityIssues: 3,
-            compatibilityPassRate: 92.0,
-            securityPassRate: null,
-            reliabilityPassRate: 90.5,
-          },
-          qualityScore: {
-            overall: 91,
-            dimensions: {
-              functional: 95,
-              performance: 88,
-              stability: 85,
-              compatibility: 92,
-              security: 0,
-              reliability: 91,
-            },
-          },
-          testDataOverview: {
-            executionDuration: 12.5,
-            totalFailures: 15,
-            functionalFailures: 8,
-            panicCount: 2,
-            fsckFailures: 1,
-            consistencyCount: 3,
-            powerOffCount: 1,
-          },
-          testCases: Array.from({ length: 50 }, (_, i) => ({
-            id: `TC-${String(i + 1).padStart(3, '0')}`,
-            name: `测试用例 ${i + 1}`,
-            status: Math.random() > 0.1 ? 'PASS' : Math.random() > 0.5 ? 'FAIL' : 'SKIP',
-            duration: Math.random() * 10,
-            module: ['内核', '驱动', '文件系统', '网络'][Math.floor(Math.random() * 4)],
-            timestamp: '2024-01-15 10:30:00',
-          })),
-          issues: [
-            {
-              id: 'ISSUE-001',
-              deviceSN: '0123456789ABCDEF',
-              issueType: 'PANIC',
-              description: '内核崩溃，堆栈信息...',
-              logLink: 'http://example.com/log1',
-              module: '内核',
-              dts: 'DTS-001',
-              confirmed: true,
-              responsibleDomain: '内核组',
-              owner: '张三',
-              remark: '已定位到代码行',
-            },
-            {
-              id: 'ISSUE-002',
-              deviceSN: '0123456789ABCDEF',
-              issueType: 'FSCK',
-              description: '文件系统检查失败',
-              logLink: 'http://example.com/log2',
-              module: '文件系统',
-              dts: 'DTS-002',
-              confirmed: false,
-              responsibleDomain: '存储组',
-              owner: '李四',
-              remark: '待排查',
-            },
-          ],
-        })
-        setLoading(false)
-      }, 1000)
+      console.log('[TestReport] 开始获取测试报告, taskId:', taskId);
+      const response = await testReportService.getReport(taskId || '')
+      console.log('[TestReport] 获取测试报告响应:', response);
+      if ((response as any).error) {
+        message.error((response as any).message || '任务不存在')
+        setReport(null)
+      } else {
+        setReport(response)
+      }
     } catch (error) {
-      console.error('获取测试报告失败:', error)
+      console.error('[TestReport] 获取测试报告失败:', error)
       message.error('获取测试报告失败')
+      setReport(null)
+    } finally {
       setLoading(false)
     }
+  }
+
+  // 当 report 加载后，默认展开有失败用例的测试项
+  useEffect(() => {
+    if (!report) return
+    const servicesByItem = report.testServicesByItem || {}
+    const failedItems = Object.entries(servicesByItem)
+      .filter(([_, service]) => {
+        const serviceData = service as TestServiceItem
+        return serviceData.failed > 0
+      })
+      .map(([name, _]) => name)
+    setCollapseActiveKeys(failedItems)
+  }, [report])
+
+  const fetchHistoryData = async (testCaseName: string) => {
+    try {
+      setHistoryLoading(true)
+      const response = await testReportService.getTestCaseHistory(testCaseName)
+      setHistoryData(response || [])
+    } catch (error) {
+      console.error('获取历史数据失败:', error)
+      message.error('获取历史数据失败')
+      setHistoryData([])
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
+  const handleTestCaseClick = (record: any) => {
+    setSelectedTestCase(record)
+    setHistoryModalVisible(true)
+    fetchHistoryData(record.name)
+  }
+
+  const getCategoryConfig = () => {
+    const category = report?.category || 'FUNCTION'
+    return CATEGORY_CONFIG[category] || CATEGORY_CONFIG.FUNCTION
   }
 
   const renderQualityOverview = () => {
     if (!report) return null
 
-    const items = [
-      {
-        title: '功能通过率',
-        value: report.testQuality.functionalPassRate ?? '未参与',
-        suffix: report.testQuality.functionalPassRate ? '%' : '',
-        color: report.testQuality.functionalPassRate && report.testQuality.functionalPassRate >= 90 ? '#52c41a' : '#faad14',
-        icon: <CheckCircleOutlined />,
-      },
-      {
-        title: '性能通过率',
-        value: report.testQuality.performancePassRate ?? '未参与',
-        suffix: report.testQuality.performancePassRate ? '%' : '',
-        color: report.testQuality.performancePassRate && report.testQuality.performancePassRate >= 90 ? '#52c41a' : '#faad14',
-        icon: <ThunderboltOutlined />,
-      },
-      {
-        title: '稳定性问题',
-        value: report.testQuality.stabilityIssues,
-        suffix: '个',
-        color: report.testQuality.stabilityIssues > 0 ? '#ff4d4f' : '#52c41a',
-        icon: <ExclamationCircleOutlined />,
-      },
-      {
-        title: '兼容性通过率',
-        value: report.testQuality.compatibilityPassRate ?? '未参与',
-        suffix: report.testQuality.compatibilityPassRate ? '%' : '',
-        color: report.testQuality.compatibilityPassRate && report.testQuality.compatibilityPassRate >= 90 ? '#52c41a' : '#faad14',
-        icon: <GlobalOutlined />,
-      },
-      {
-        title: '安全性通过率',
-        value: report.testQuality.securityPassRate ?? '未参与',
-        suffix: report.testQuality.securityPassRate ? '%' : '',
-        color: report.testQuality.securityPassRate && report.testQuality.securityPassRate >= 90 ? '#52c41a' : '#faad14',
-        icon: <SafetyOutlined />,
-      },
-      {
-        title: '可靠性通过率',
-        value: report.testQuality.reliabilityPassRate ?? '未参与',
-        suffix: report.testQuality.reliabilityPassRate ? '%' : '',
-        color: report.testQuality.reliabilityPassRate && report.testQuality.reliabilityPassRate >= 90 ? '#52c41a' : '#faad14',
-        icon: <CheckCircleOutlined />,
-      },
-    ]
+    const category = report.category || 'FUNCTION'
+    const config = CATEGORY_CONFIG[category] || CATEGORY_CONFIG.FUNCTION
+    const activeDimensions = report.activeDimensions || [category.toLowerCase()]
+
+    const items: Array<{
+      title: string
+      value: number | string | null
+      suffix: string
+      color: string
+      icon: React.ReactNode
+    }> = []
+
+    const allDimensionKeys = ['functional', 'performance', 'stability', 'compatibility', 'security', 'reliability']
+
+    for (const dimKey of allDimensionKeys) {
+      const qualityKey = DIMENSION_KEY_MAP[dimKey]
+      const dimLabel = DIMENSION_LABEL_MAP[dimKey]
+      const dimConfig = CATEGORY_CONFIG[dimKey.toUpperCase()]
+      const isActive = activeDimensions.includes(dimKey)
+      const value = report.testQuality[qualityKey]
+
+      if (isActive) {
+        if (dimKey === 'stability') {
+          items.push({
+            title: `${dimLabel}问题`,
+            value: value as number ?? 0,
+            suffix: '个',
+            color: (value as number) > 0 ? '#ff4d4f' : '#52c41a',
+            icon: dimConfig?.icon || <ExclamationCircleOutlined />,
+          })
+        } else {
+          const numVal = value as number | null
+          items.push({
+            title: `${dimLabel}通过率`,
+            value: numVal ?? '未参与',
+            suffix: numVal ? '%' : '',
+            color: numVal && numVal >= 90 ? '#52c41a' : numVal && numVal >= 70 ? '#faad14' : '#ff4d4f',
+            icon: dimConfig?.icon || <CheckCircleOutlined />,
+          })
+        }
+      } else {
+        if (dimKey === 'stability') {
+          items.push({
+            title: `${dimLabel}问题`,
+            value: '未参与',
+            suffix: '',
+            color: '#8c8c8c',
+            icon: dimConfig?.icon || <ExclamationCircleOutlined />,
+          })
+        } else {
+          items.push({
+            title: `${dimLabel}通过率`,
+            value: '未参与',
+            suffix: '',
+            color: '#8c8c8c',
+            icon: dimConfig?.icon || <CheckCircleOutlined />,
+          })
+        }
+      }
+    }
 
     return (
       <div className="quality-overview-merged">
@@ -301,16 +323,21 @@ const TestReport: React.FC = () => {
   const renderQualityScore = () => {
     if (!report) return null
 
+    const activeDimensions = report.activeDimensions || ['functional']
+    const allDimensionKeys = ['functional', 'performance', 'stability', 'compatibility', 'security', 'reliability']
+
+    const radarIndicators = allDimensionKeys.map((dimKey) => ({
+      name: DIMENSION_LABEL_MAP[dimKey],
+      max: 100,
+    }))
+
+    const radarValues = allDimensionKeys.map((dimKey) => {
+      return (report.qualityScore.dimensions as any)[dimKey] || 0
+    })
+
     const chartOption = {
       radar: {
-        indicator: [
-          { name: '功能性', max: 100 },
-          { name: '性能', max: 100 },
-          { name: '稳定性', max: 100 },
-          { name: '兼容性', max: 100 },
-          { name: '安全性', max: 100 },
-          { name: '可靠性', max: 100 },
-        ],
+        indicator: radarIndicators,
         center: ['50%', '50%'],
         radius: '70%',
       },
@@ -319,7 +346,7 @@ const TestReport: React.FC = () => {
           type: 'radar',
           data: [
             {
-              value: Object.values(report.qualityScore.dimensions),
+              value: radarValues,
               name: '质量评分',
               areaStyle: {
                 color: 'rgba(24, 144, 255, 0.2)',
@@ -336,15 +363,49 @@ const TestReport: React.FC = () => {
       ],
     }
 
-    // 根据分数设置颜色
     const getScoreColor = (score: number) => {
-      if (score === 0) return '#8c8c8c' // 灰色
-      if (score >= 1 && score <= 59) return '#ff4d4f' // 红色
-      if (score >= 60 && score <= 79) return '#95de64' // 浅绿色
-      return '#52c41a' // 深绿色
+      if (score === 0) return '#8c8c8c'
+      if (score >= 1 && score <= 59) return '#ff4d4f'
+      if (score >= 60 && score <= 79) return '#95de64'
+      return '#52c41a'
     }
 
     const scoreColor = getScoreColor(report.qualityScore.overall)
+
+    const getStarRating = (dimKey: string): { stars: number; label: string } => {
+      const score = (report!.qualityScore.dimensions as any)[dimKey] || 0
+      if (score === 0) return { stars: 0, label: '未参与' }
+      if (score >= 90) return { stars: 5, label: '五颗星' }
+      if (score >= 80) return { stars: 4, label: '四颗星' }
+      if (score >= 70) return { stars: 3, label: '三颗星' }
+      if (score >= 60) return { stars: 2, label: '两颗星' }
+      return { stars: 1, label: '一颗星' }
+    }
+
+    const getStarRule = (dimKey: string): string => {
+      const rules: Record<string, string> = {
+        functional: '功能测试通过率达到95%以上得五颗星，90%-95%得四颗星，80%-90%得三颗星，70%-80%得两颗星，60%-70%得一颗星，低于60%不得星',
+        performance: '性能测试通过率达到90%以上得五颗星，85%-90%得四颗星，75%-85%得三颗星，65%-75%得两颗星，55%-65%得一颗星，低于55%不得星',
+        stability: '稳定性问题数量为0得五颗星，1个得四颗星，2-3个得三颗星，4-6个得两颗星，7-10个得一颗星，超过10个不得星',
+        compatibility: '兼容性测试通过率达到95%以上得五颗星，90%-95%得四颗星，80%-90%得三颗星，70%-80%得两颗星，60%-70%得一颗星，低于60%不得星',
+        security: '安全性测试通过率达到95%以上得五颗星，90%-95%得四颗星，80%-90%得三颗星，70%-80%得两颗星，60%-70%得一颗星，低于60%不得星',
+        reliability: '可靠性测试通过率达到95%以上得五颗星，90%-95%得四颗星，80%-90%得三颗星，70%-80%得两颗星，60%-70%得一颗星，低于60%不得星',
+      }
+      return rules[dimKey] || '未参与评分，不纳入整体评分计算'
+    }
+
+    const starTableData = allDimensionKeys.map((dimKey, index) => {
+      const { stars, label } = getStarRating(dimKey)
+      return {
+        key: String(index + 1),
+        type: '测试质量',
+        indicator: DIMENSION_LABEL_MAP[dimKey],
+        score: label,
+        stars,
+        rule: '查看',
+        ruleContent: getStarRule(dimKey),
+      }
+    })
 
     return (
       <div className="quality-score-merged">
@@ -379,56 +440,7 @@ const TestReport: React.FC = () => {
           <Table
             size="small"
             pagination={false}
-            dataSource={[
-              {
-                key: '1',
-                type: '测试质量',
-                indicator: '功能通过率',
-                score: '四颗星',
-                rule: '查看',
-                ruleContent: '功能测试通过率达到95%以上得五颗星，90%-95%得四颗星，80%-90%得三颗星，70%-80%得两颗星，60%-70%得一颗星，低于60%不得星',
-              },
-              {
-                key: '2',
-                type: '测试质量',
-                indicator: '性能通过率',
-                score: '三颗星',
-                rule: '查看',
-                ruleContent: '性能测试通过率达到90%以上得五颗星，85%-90%得四颗星，75%-85%得三颗星，65%-75%得两颗星，55%-65%得一颗星，低于55%不得星',
-              },
-              {
-                key: '3',
-                type: '测试质量',
-                indicator: '稳定性问题',
-                score: '三颗星',
-                rule: '查看',
-                ruleContent: '稳定性问题数量为0得五颗星，1个得四颗星，2-3个得三颗星，4-6个得两颗星，7-10个得一颗星，超过10个不得星',
-              },
-              {
-                key: '4',
-                type: '测试质量',
-                indicator: '兼容性通过率',
-                score: '四颗星',
-                rule: '查看',
-                ruleContent: '兼容性测试通过率达到95%以上得五颗星，90%-95%得四颗星，80%-90%得三颗星，70%-80%得两颗星，60%-70%得一颗星，低于60%不得星',
-              },
-              {
-                key: '5',
-                type: '测试质量',
-                indicator: '安全性通过率',
-                score: '未参与',
-                rule: '查看',
-                ruleContent: '安全性测试未参与评分，不纳入整体评分计算',
-              },
-              {
-                key: '6',
-                type: '测试质量',
-                indicator: '可靠性通过率',
-                score: '四颗星',
-                rule: '查看',
-                ruleContent: '可靠性测试通过率达到95%以上得五颗星，90%-95%得四颗星，80%-90%得三颗星，70%-80%得两颗星，60%-70%得一颗星，低于60%不得星',
-              },
-            ]}
+            dataSource={starTableData}
             columns={[
               {
                 title: '类型',
@@ -437,19 +449,9 @@ const TestReport: React.FC = () => {
                 width: 80,
                 render: (text: string, record: any, index: number) => {
                   if (index === 0) {
-                    return {
-                      children: text,
-                      props: {
-                        rowSpan: 6,
-                      },
-                    }
+                    return { children: text, props: { rowSpan: 6 } }
                   }
-                  return {
-                    children: text,
-                    props: {
-                      rowSpan: 0,
-                    },
-                  }
+                  return { children: text, props: { rowSpan: 0 } }
                 },
               },
               {
@@ -463,17 +465,16 @@ const TestReport: React.FC = () => {
                 dataIndex: 'score',
                 key: 'score',
                 width: 100,
-                render: (text: string) => {
+                render: (text: string, record: any) => {
                   if (text === '未参与') {
                     return <span style={{ color: '#8c8c8c' }}>{text}</span>
                   }
-                  const starCount = text === '五颗星' ? 5 : text === '四颗星' ? 4 : text === '三颗星' ? 3 : text === '两颗星' ? 2 : 1
                   return (
                     <span>
-                      {[...Array(starCount)].map((_, i) => (
+                      {[...Array(record.stars)].map((_, i) => (
                         <span key={i} style={{ color: '#52c41a', fontSize: '14px' }}>★</span>
                       ))}
-                      {[...Array(5 - starCount)].map((_, i) => (
+                      {[...Array(5 - record.stars)].map((_, i) => (
                         <span key={i} style={{ color: '#d9d9d9', fontSize: '14px' }}>★</span>
                       ))}
                     </span>
@@ -498,8 +499,24 @@ const TestReport: React.FC = () => {
     )
   }
 
-  const renderTestDataOverview = () => {
+  const renderFunctionalDataOverview = () => {
     if (!report) return null
+    const overview = report.testDataOverview
+    
+    // 从testServicesByItem计算通过数、失败数、总计(只计算功能测试)
+    const servicesByItem = report.testServicesByItem || {}
+    let totalPassed = 0
+    let totalFailed = 0
+    
+    Object.values(servicesByItem).forEach((service: any) => {
+      if (service.level1 === '功能测试') {
+        totalPassed += service.passed || 0
+        totalFailed += service.failed || 0
+      }
+    })
+    
+    const total = totalPassed + totalFailed
+    const passRate = total > 0 ? Math.round((totalPassed / total) * 10000) / 100 : 0
 
     return (
       <div className="test-data-overview">
@@ -508,7 +525,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="执行总时长"
-                value={report.testDataOverview.executionDuration}
+                value={overview.executionDuration}
                 suffix="小时"
                 prefix={<ClockCircleOutlined />}
               />
@@ -517,19 +534,19 @@ const TestReport: React.FC = () => {
           <Col xs={12} sm={8} md={6} lg={4}>
             <Card size="small">
               <Statistic
-                title="故障总数"
-                value={report.testDataOverview.totalFailures}
+                title="通过数"
+                value={totalPassed}
                 suffix="个"
-                valueStyle={{ color: '#ff4d4f' }}
-                prefix={<BugOutlined />}
+                valueStyle={{ color: '#52c41a' }}
+                prefix={<CheckCircleOutlined />}
               />
             </Card>
           </Col>
           <Col xs={12} sm={8} md={6} lg={4}>
             <Card size="small">
               <Statistic
-                title="功能失败"
-                value={report.testDataOverview.functionalFailures}
+                title="失败数"
+                value={totalFailed}
                 suffix="个"
                 valueStyle={{ color: '#ff4d4f' }}
                 prefix={<CloseCircleOutlined />}
@@ -539,8 +556,142 @@ const TestReport: React.FC = () => {
           <Col xs={12} sm={8} md={6} lg={4}>
             <Card size="small">
               <Statistic
+                title="总计"
+                value={total}
+                suffix="个"
+                prefix={<AppstoreOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="通过率"
+                value={passRate}
+                suffix="%"
+                valueStyle={{ color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' }}
+                prefix={<CheckCircleOutlined />}
+              />
+            </Card>
+          </Col>
+        </Row>
+      </div>
+    )
+  }
+
+  const renderPerformanceDataOverview = () => {
+    if (!report) return null
+    const overview = report.testDataOverview
+    
+    // 从testServicesByItem计算通过数、失败数、总计(只计算性能测试)
+    const servicesByItem = report.testServicesByItem || {}
+    let totalPassed = 0
+    let totalFailed = 0
+    
+    Object.values(servicesByItem).forEach((service: any) => {
+      if (service.level1 === '性能测试') {
+        totalPassed += service.passed || 0
+        totalFailed += service.failed || 0
+      }
+    })
+    
+    const total = totalPassed + totalFailed
+    const passRate = total > 0 ? Math.round((totalPassed / total) * 10000) / 100 : 0
+
+    return (
+      <div className="test-data-overview">
+        <Row gutter={[16, 16]}>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="执行总时长"
+                value={overview.executionDuration}
+                suffix="小时"
+                prefix={<ClockCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="通过数"
+                value={totalPassed}
+                suffix="个"
+                valueStyle={{ color: '#52c41a' }}
+                prefix={<CheckCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="失败数"
+                value={totalFailed}
+                suffix="个"
+                valueStyle={{ color: '#ff4d4f' }}
+                prefix={<CloseCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="总计"
+                value={total}
+                suffix="个"
+                prefix={<AppstoreOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="通过率"
+                value={passRate}
+                suffix="%"
+                valueStyle={{ color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' }}
+                prefix={<CheckCircleOutlined />}
+              />
+            </Card>
+          </Col>
+        </Row>
+      </div>
+    )
+  }
+
+  const renderStabilityDataOverview = () => {
+    if (!report) return null
+    const overview = report.testDataOverview
+
+    return (
+      <div className="test-data-overview">
+        <Row gutter={[16, 16]}>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="执行总时长"
+                value={overview.executionDuration}
+                suffix="小时"
+                prefix={<ClockCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="故障总数"
+                value={overview.totalFailures}
+                suffix="个"
+                valueStyle={{ color: '#ff4d4f' }}
+                prefix={<BugOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
                 title="PANIC数"
-                value={report.testDataOverview.panicCount}
+                value={overview.panicCount}
                 suffix="个"
                 valueStyle={{ color: '#ff4d4f' }}
                 prefix={<ExclamationCircleOutlined />}
@@ -551,7 +702,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="FSCK失败数"
-                value={report.testDataOverview.fsckFailures}
+                value={overview.fsckFailures}
                 suffix="个"
                 valueStyle={{ color: '#ff4d4f' }}
                 prefix={<ExclamationCircleOutlined />}
@@ -562,7 +713,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="CONSISTENCY数"
-                value={report.testDataOverview.consistencyCount}
+                value={overview.consistencyCount}
                 suffix="个"
                 valueStyle={{ color: '#ff4d4f' }}
                 prefix={<ExclamationCircleOutlined />}
@@ -573,7 +724,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="掉电次数"
-                value={report.testDataOverview.powerOffCount}
+                value={overview.powerOffCount}
                 suffix="次"
                 valueStyle={{ color: '#faad14' }}
                 prefix={<ThunderboltOutlined />}
@@ -585,57 +736,365 @@ const TestReport: React.FC = () => {
     )
   }
 
+  const renderCompatibilityDataOverview = () => {
+    if (!report) return null
+    const overview = report.testDataOverview
+    
+    // 从testServicesByItem计算通过数、失败数、总计(只计算兼容性测试)
+    const servicesByItem = report.testServicesByItem || {}
+    let totalPassed = 0
+    let totalFailed = 0
+    
+    Object.values(servicesByItem).forEach((service: any) => {
+      if (service.level1 === '兼容性测试') {
+        totalPassed += service.passed || 0
+        totalFailed += service.failed || 0
+      }
+    })
+    
+    const total = totalPassed + totalFailed
+    const passRate = total > 0 ? Math.round((totalPassed / total) * 10000) / 100 : 0
+
+    return (
+      <div className="test-data-overview">
+        <Row gutter={[16, 16]}>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="执行总时长"
+                value={overview.executionDuration}
+                suffix="小时"
+                prefix={<ClockCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="通过数"
+                value={totalPassed}
+                suffix="个"
+                valueStyle={{ color: '#52c41a' }}
+                prefix={<CheckCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="失败数"
+                value={totalFailed}
+                suffix="个"
+                valueStyle={{ color: '#ff4d4f' }}
+                prefix={<CloseCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="总计"
+                value={total}
+                suffix="个"
+                prefix={<AppstoreOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="通过率"
+                value={passRate}
+                suffix="%"
+                valueStyle={{ color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' }}
+                prefix={<CheckCircleOutlined />}
+              />
+            </Card>
+          </Col>
+        </Row>
+      </div>
+    )
+  }
+
+  const renderSecurityDataOverview = () => {
+    if (!report) return null
+    const overview = report.testDataOverview
+    
+    // 从testServicesByItem计算通过数、失败数、总计(只计算安全测试)
+    const servicesByItem = report.testServicesByItem || {}
+    let totalPassed = 0
+    let totalFailed = 0
+    
+    Object.values(servicesByItem).forEach((service: any) => {
+      if (service.level1 === '安全测试') {
+        totalPassed += service.passed || 0
+        totalFailed += service.failed || 0
+      }
+    })
+    
+    const total = totalPassed + totalFailed
+    const passRate = total > 0 ? Math.round((totalPassed / total) * 10000) / 100 : 0
+
+    return (
+      <div className="test-data-overview">
+        <Row gutter={[16, 16]}>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="执行总时长"
+                value={overview.executionDuration}
+                suffix="小时"
+                prefix={<ClockCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="通过数"
+                value={totalPassed}
+                suffix="个"
+                valueStyle={{ color: '#52c41a' }}
+                prefix={<CheckCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="失败数"
+                value={totalFailed}
+                suffix="个"
+                valueStyle={{ color: '#ff4d4f' }}
+                prefix={<CloseCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="总计"
+                value={total}
+                suffix="个"
+                prefix={<AppstoreOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="通过率"
+                value={passRate}
+                suffix="%"
+                valueStyle={{ color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' }}
+                prefix={<CheckCircleOutlined />}
+              />
+            </Card>
+          </Col>
+        </Row>
+      </div>
+    )
+  }
+
+  const renderReliabilityDataOverview = () => {
+    if (!report) return null
+    const overview = report.testDataOverview
+    
+    // 从testServicesByItem计算通过数、失败数、总计(只计算可靠性测试)
+    const servicesByItem = report.testServicesByItem || {}
+    let totalPassed = 0
+    let totalFailed = 0
+    
+    Object.values(servicesByItem).forEach((service: any) => {
+      if (service.level1 === '可靠性测试') {
+        totalPassed += service.passed || 0
+        totalFailed += service.failed || 0
+      }
+    })
+    
+    const total = totalPassed + totalFailed
+    const passRate = total > 0 ? Math.round((totalPassed / total) * 10000) / 100 : 0
+
+    return (
+      <div className="test-data-overview">
+        <Row gutter={[16, 16]}>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="执行总时长"
+                value={overview.executionDuration}
+                suffix="小时"
+                prefix={<ClockCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="通过数"
+                value={totalPassed}
+                suffix="个"
+                valueStyle={{ color: '#52c41a' }}
+                prefix={<CheckCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="失败数"
+                value={totalFailed}
+                suffix="个"
+                valueStyle={{ color: '#ff4d4f' }}
+                prefix={<CloseCircleOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="总计"
+                value={total}
+                suffix="个"
+                prefix={<AppstoreOutlined />}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Card size="small">
+              <Statistic
+                title="通过率"
+                value={passRate}
+                suffix="%"
+                valueStyle={{ color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' }}
+                prefix={<CheckCircleOutlined />}
+              />
+            </Card>
+          </Col>
+        </Row>
+      </div>
+    )
+  }
+
+  const renderTestDataOverview = () => {
+    const category = report?.category || 'FUNCTION'
+    switch (category) {
+      case 'PERFORMANCE':
+        return renderPerformanceDataOverview()
+      case 'STABILITY':
+        return renderStabilityDataOverview()
+      case 'COMPATIBILITY':
+        return renderCompatibilityDataOverview()
+      case 'SECURITY':
+        return renderSecurityDataOverview()
+      case 'RELIABILITY':
+        return renderReliabilityDataOverview()
+      case 'FUNCTION':
+      default:
+        return renderFunctionalDataOverview()
+    }
+  }
+
   const renderTestCases = () => {
     if (!report) return null
 
-    const columns = [
-      {
-        title: '用例ID',
-        dataIndex: 'id',
-        key: 'id',
-        width: 100,
-      },
-      {
-        title: '用例名称',
-        dataIndex: 'name',
-        key: 'name',
-        width: 200,
-      },
-      {
-        title: '状态',
-        dataIndex: 'status',
-        key: 'status',
-        width: 100,
-        render: (status: string) => {
-          const colorMap = {
-            PASS: 'success',
-            FAIL: 'error',
-            SKIP: 'default',
-            TIMEOUT: 'warning',
-          }
-          return <Tag color={colorMap[status as keyof typeof colorMap]}>{status}</Tag>
-        },
-      },
-      {
-        title: '模块',
-        dataIndex: 'module',
-        key: 'module',
-        width: 100,
-      },
-      {
-        title: '执行时长',
-        dataIndex: 'duration',
-        key: 'duration',
-        width: 100,
-        render: (duration: number) => `${duration.toFixed(2)}s`,
-      },
-      {
-        title: '执行时间',
-        dataIndex: 'timestamp',
-        key: 'timestamp',
-        width: 180,
-      },
-    ]
+    const hasBaseOrPerfResults = report.testCases.length > 0
+    const hasTestServices = report.testServicesByItem && Object.keys(report.testServicesByItem).length > 0
+
+    if (!hasBaseOrPerfResults && !hasTestServices) {
+      return null
+    }
+
+    if (hasTestServices) {
+      return renderTestServicesByItem()
+    }
+
+    const isPerformance = report.category === 'PERFORMANCE'
+
+    const columns = isPerformance
+      ? [
+          { title: '用例ID', dataIndex: 'id', key: 'id', width: 100 },
+          { title: '用例名称', dataIndex: 'name', key: 'name', width: 200 },
+          {
+            title: '基线值',
+            dataIndex: 'baselineValue',
+            key: 'baselineValue',
+            width: 120,
+            render: (baselineValue: number, record: any) => {
+              if (baselineValue !== null && baselineValue !== undefined) {
+                return `${baselineValue} ${record.unit || ''}`;
+              }
+              return '--';
+            },
+          },
+          {
+            title: '实测值',
+            dataIndex: 'value',
+            key: 'value',
+            width: 120,
+            render: (value: number, record: any) => {
+              if (value !== null && value !== undefined) {
+                return `${value} ${record.unit || ''}`;
+              }
+              return '--';
+            },
+          },
+          {
+            title: '执行结果',
+            dataIndex: 'status',
+            key: 'status',
+            width: 100,
+            render: (status: string) => {
+              const colorMap: Record<string, string> = { PASS: 'success', FAIL: 'error', SKIP: 'default', TIMEOUT: 'warning' }
+              return <Tag color={colorMap[status]}>{status}</Tag>
+            },
+          },
+          { title: '模块', dataIndex: 'module', key: 'module', width: 100 },
+          {
+            title: 'DTS',
+            dataIndex: 'dts',
+            key: 'dts',
+            width: 100,
+            render: (dts: string) => dts || '--',
+          },
+        ]
+      : [
+          { title: '用例ID', dataIndex: 'id', key: 'id', width: 100 },
+          { title: '用例名称', dataIndex: 'name', key: 'name', width: 200 },
+          {
+            title: '状态',
+            dataIndex: 'status',
+            key: 'status',
+            width: 100,
+            render: (status: string) => {
+              const colorMap: Record<string, string> = { PASS: 'success', FAIL: 'error', SKIP: 'default', TIMEOUT: 'warning' }
+              return <Tag color={colorMap[status]}>{status}</Tag>
+            },
+          },
+          { title: '模块', dataIndex: 'module', key: 'module', width: 100 },
+          {
+            title: '执行时长',
+            dataIndex: 'duration',
+            key: 'duration',
+            width: 100,
+            render: (duration: number) => duration ? `${duration}s` : '--',
+          },
+          { title: '测试套', dataIndex: 'testsuite', key: 'testsuite', width: 150, render: (v: string) => v || '--' },
+          {
+            title: '问题类型',
+            dataIndex: 'issueType',
+            key: 'issueType',
+            width: 100,
+            render: (v: string) => v ? <Tag color="error">{v}</Tag> : '--',
+          },
+          {
+            title: 'DTS',
+            dataIndex: 'dts',
+            key: 'dts',
+            width: 100,
+            render: (v: string) => v || '--',
+          },
+        ]
 
     return (
       <div className="test-cases">
@@ -649,7 +1108,7 @@ const TestReport: React.FC = () => {
             showSizeChanger: true,
             showQuickJumper: true,
             showTotal: (total) => `共 ${total} 条`,
-            onChange: (page, pageSize) => {
+            onChange: (_page, pageSize) => {
               setTestCasesPageSize(pageSize)
             },
           }}
@@ -659,118 +1118,866 @@ const TestReport: React.FC = () => {
     )
   }
 
+  const getStatusTag = (status: string) => {
+    const statusMap: Record<string, { color: string; text: string }> = {
+      FINISHED: { color: 'success', text: '已完成' },
+      EXECUTING: { color: 'processing', text: '执行中' },
+      WAITING: { color: 'warning', text: '等待中' },
+      NOT_EXECUTED: { color: 'default', text: '未执行' },
+      TERMINATED: { color: 'error', text: '已终止' },
+      CANCELLED: { color: 'default', text: '已取消' },
+      ERROR: { color: 'error', text: '错误' },
+    }
+    const config = statusMap[status] || { color: 'default', text: status }
+    return <Tag color={config.color}>{config.text}</Tag>
+  }
+
+  // 稳定性测试项详情特殊渲染
+  const renderStabilityTestServicesByItem = () => {
+    if (!report) return null
+    const servicesByItem = report.testServicesByItem || {}
+    
+    // 筛选稳定性测试项
+    const filteredItems = Object.entries(servicesByItem).filter(([_, service]) => {
+      const serviceData = service as TestServiceItem
+      return serviceData.level1 === '稳定性测试'
+    })
+    
+    const itemNames = filteredItems.map(([name, _]) => name)
+    if (itemNames.length === 0) return null
+
+    // 为每个测试项统计稳定性数据
+    const stabilityData = itemNames.map(itemName => {
+      const service = servicesByItem[itemName] as TestServiceItem
+      
+      // 统计各项指标
+      let panicCount = 0
+      let fsckCount = 0
+      let consistencyCount = 0
+      let poweroffCount = 0
+      let totalTestTime = 0
+      const snSet = new Set<string>()
+      
+      // 直接从baseResults中获取数据，不过滤testsuite
+      const baseResults = report.baseResults || []
+      
+      baseResults.forEach((r: any) => {
+        if (r.issueType === 'PANIC') panicCount++
+        if (r.issueType === 'FSCK') fsckCount++
+        if (r.issueType === 'CONSISTENCY') consistencyCount++
+        poweroffCount += r.poweroffTimes || 0
+        if (r.sn) snSet.add(r.sn)
+        totalTestTime += r.testTime || 0
+      })
+
+      return {
+        itemName,
+        level2: service.level2 || '未分类',
+        sn: Array.from(snSet).join(', ') || '--',
+        testcase: itemName,
+        testTime: totalTestTime,
+        panic: panicCount,
+        fsck: fsckCount,
+        consistency: consistencyCount,
+        poweroff: poweroffCount,
+        fsckMaxTime: 0, // 需要从后端获取
+      }
+    })
+
+    // 按照level2分组
+    const groupedData = stabilityData.reduce((acc, item) => {
+      const level2 = item.level2
+      if (!acc[level2]) {
+        acc[level2] = []
+      }
+      acc[level2].push(item)
+      return acc
+    }, {} as Record<string, typeof stabilityData>)
+
+    // 渲染每个分组的表格
+    return (
+      <div>
+        {Object.entries(groupedData).map(([level2, items]) => (
+          <div key={level2} style={{ marginBottom: 24 }}>
+            <h4 style={{ marginBottom: 12, color: '#1890ff' }}>{level2}</h4>
+            <Table
+              size="small"
+              dataSource={items}
+              rowKey="itemName"
+              pagination={false}
+              columns={[
+                {
+                  title: '设备SN',
+                  dataIndex: 'sn',
+                  key: 'sn',
+                  width: 200,
+                  ellipsis: true,
+                },
+                { 
+                  title: '测试用例', 
+                  dataIndex: 'testcase', 
+                  key: 'testcase', 
+                  width: 150,
+                },
+                { 
+                  title: '当前测试时长', 
+                  dataIndex: 'testTime', 
+                  key: 'testTime', 
+                  width: 120,
+                  render: (time: number) => time ? `${Math.floor(time / 60)}分${time % 60}秒` : '--',
+                },
+                { 
+                  title: 'PANIC', 
+                  dataIndex: 'panic', 
+                  key: 'panic', 
+                  width: 80,
+                  render: (count: number) => count > 0 ? <Tag color="error">{count}</Tag> : <Tag color="success">0</Tag>,
+                },
+                { 
+                  title: 'FSCK', 
+                  dataIndex: 'fsck', 
+                  key: 'fsck', 
+                  width: 80,
+                  render: (count: number) => count > 0 ? <Tag color="error">{count}</Tag> : <Tag color="success">0</Tag>,
+                },
+                { 
+                  title: 'CONSISTENCY', 
+                  dataIndex: 'consistency', 
+                  key: 'consistency', 
+                  width: 100,
+                  render: (count: number) => count > 0 ? <Tag color="error">{count}</Tag> : <Tag color="success">0</Tag>,
+                },
+                { 
+                  title: '掉电次数', 
+                  dataIndex: 'poweroff', 
+                  key: 'poweroff', 
+                  width: 100,
+                  render: (count: number) => count > 0 ? <Tag color="warning">{count}</Tag> : <Tag color="success">0</Tag>,
+                },
+                { 
+                  title: 'FSCK最长耗时', 
+                  dataIndex: 'fsckMaxTime', 
+                  key: 'fsckMaxTime', 
+                  width: 120,
+                  render: (time: number) => time ? `${time}s` : '--',
+                },
+              ]}
+              scroll={{ x: 1000 }}
+            />
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  const renderTestServicesByItem = (filterLevel1?: string) => {
+    if (!report) return null
+    const servicesByItem = report.testServicesByItem || {}
+    
+    // 根据一级分类筛选测试项
+    let filteredItems = Object.entries(servicesByItem)
+    if (filterLevel1) {
+      filteredItems = filteredItems.filter(([_, service]) => {
+        const serviceData = service as TestServiceItem
+        return serviceData.level1 === filterLevel1
+      })
+    }
+    
+    const itemNames = filteredItems.map(([name, _]) => name)
+
+    if (itemNames.length === 0) return null
+
+    const handleExpandAll = () => {
+      setCollapseActiveKeys(itemNames)
+    }
+
+    const handleCollapseAll = () => {
+      setCollapseActiveKeys([])
+    }
+
+    // 判断是否全部展开
+    const isAllExpanded = collapseActiveKeys.length === itemNames.length && itemNames.length > 0
+    const handleToggleAll = () => {
+      if (isAllExpanded) {
+        handleCollapseAll()
+      } else {
+        handleExpandAll()
+      }
+    }
+
+    const handleNumberClick = (itemName: string, status: 'all' | 'PASS' | 'FAIL') => {
+      setSelectedItemName(itemName)
+      setSelectedStatus(status)
+      setTestCaseModalVisible(true)
+    }
+
+    const collapseItems = itemNames.map((itemName) => {
+      const service = servicesByItem[itemName] as TestServiceItem
+      const total = (service.passed || 0) + (service.failed || 0)
+      const passRate = total > 0 ? Math.round((service.passed / total) * 10000) / 100 : 0
+
+      const headerTitle = (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
+          <span style={{ fontWeight: 500, fontSize: 14, minWidth: 120 }}>{itemName}</span>
+          <span style={{ color: '#8c8c8c', fontSize: 12 }}>
+            通过{' '}
+            <span 
+              style={{ color: '#52c41a', fontWeight: 500, cursor: 'pointer', textDecoration: 'underline' }}
+              onClick={(e) => { e.stopPropagation(); handleNumberClick(itemName, 'PASS') }}
+            >
+              {service.passed || 0}
+            </span>
+            {' / '}
+            失败{' '}
+            <span 
+              style={{ color: '#ff4d4f', fontWeight: 500, cursor: 'pointer', textDecoration: 'underline' }}
+              onClick={(e) => { e.stopPropagation(); handleNumberClick(itemName, 'FAIL') }}
+            >
+              {service.failed || 0}
+            </span>
+            {' / '}
+            总计{' '}
+            <span 
+              style={{ fontWeight: 500, cursor: 'pointer', textDecoration: 'underline' }}
+              onClick={(e) => { e.stopPropagation(); handleNumberClick(itemName, 'all') }}
+            >
+              {total}
+            </span>
+          </span>
+          {total > 0 && (
+            <span style={{ marginLeft: 'auto', fontSize: 12 }}>
+              通过率:{' '}
+              <span style={{ color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f', fontWeight: 500 }}>
+                {passRate}%
+              </span>
+            </span>
+          )}
+        </div>
+      )
+
+      const detailContent = (
+        <div style={{ padding: '8px 0' }}>
+          {/* 失败用例表格 */}
+          {(() => {
+            // 从testServicesByItem获取失败数
+            const service = servicesByItem[itemName] as TestServiceItem
+            const failedCount = service?.failed || 0
+
+            // 筛选失败用例 - 使用与getFilteredTestCases相同的逻辑
+            let failedCases = report.testCases.filter(c => {
+              if (c.status !== 'FAIL') return false
+
+              // 优先使用testsuite字段匹配
+              if (c.testsuite && c.testsuite === itemName) {
+                return true
+              }
+
+              // 如果testsuite为空或不匹配，尝试用测试用例名称匹配
+              if (!c.testsuite || c.testsuite === '') {
+                const itemNameLower = itemName.toLowerCase()
+                const testcaseLower = c.name.toLowerCase()
+
+                if (testcaseLower.includes(itemNameLower) || itemNameLower.includes(testcaseLower)) {
+                  return true
+                }
+
+                // 性能测试项名称映射
+                const perfItemMapping: Record<string, string[]> = {
+                  'micro_perf_hmbenchmark': ['hmbenchmark', 'hm-benchmark'],
+                  'micro_perf_fio': ['fio'],
+                  'micro_perf_lmbench': ['lmbench'],
+                  'micro_perf_netperf': ['netperf'],
+                  'micro_perf_iozone': ['iozone'],
+                  'micro_perf_iperf': ['iperf'],
+                  'micro_perf_libmicro': ['libmicro'],
+                  'micro_perf_sysbench': ['sysbench'],
+                  'micro_perf_rt_tests': ['rt-tests', 'rt-tests'],
+                  'micro_perf_mimalloc_bench_master': ['mimalloc-bench-master', 'mimalloc'],
+                  'micro_perf_libc_bench': ['libc-bench', 'libc-bench'],
+                  'system_perf_storage_aging': ['存储老化', 'storage-aging'],
+                  'system_perf_long_load': ['长时重载', 'long-load'],
+                  'system_perf_dynamic': ['动态性能', 'dynamic-perf'],
+                  'system_perf_static': ['静态性能', 'static-perf'],
+                  'system_perf_memory_bottom': ['内存底噪', 'memory-bottom'],
+                  'system_perf_downscale': ['降负载', 'downscale'],
+                  'system_perf_dynamic_power': ['动态功耗', 'dynamic-power'],
+                }
+
+                const keywords = perfItemMapping[itemNameLower]
+                if (keywords && keywords.some(keyword => testcaseLower.includes(keyword))) {
+                  return true
+                }
+              }
+              return false
+            })
+            
+            if (failedCases.length === 0) {
+              return (
+                <div style={{ textAlign: 'center', padding: '20px 0', color: '#8c8c8c' }}>
+                  <CheckCircleOutlined style={{ fontSize: 24, color: '#52c41a', marginBottom: 8 }} />
+                  <div>无失败用例</div>
+                </div>
+              )
+            }
+            
+            return (
+              <Table
+                size="small"
+                dataSource={failedCases}
+                rowKey="id"
+                pagination={false}
+                columns={[
+                  { title: '用例ID', dataIndex: 'id', key: 'id', width: 100 },
+                  {
+                    title: '用例名称',
+                    dataIndex: 'name',
+                    key: 'name',
+                    width: 200,
+                    ellipsis: true,
+                    render: (name: string, record: any) => (
+                      <a onClick={() => handleTestCaseClick(record)} style={{ color: '#1890ff' }}>
+                        {name}
+                      </a>
+                    ),
+                  },
+                  {
+                    title: '模块',
+                    dataIndex: 'module',
+                    key: 'module',
+                    width: 100,
+                  },
+                  {
+                    title: '执行时长',
+                    dataIndex: 'duration',
+                    key: 'duration',
+                    width: 100,
+                    render: (duration: number) => duration ? `${duration}s` : '--',
+                  },
+                  { title: '测试套', dataIndex: 'testsuite', key: 'testsuite', width: 150, ellipsis: true, render: (v: string) => v || '--' },
+                  {
+                    title: '问题类型',
+                    dataIndex: 'issueType',
+                    key: 'issueType',
+                    width: 100,
+                    render: (v: string) => v ? <Tag color="error">{v}</Tag> : '--',
+                  },
+                  {
+                    title: '日志',
+                    dataIndex: 'log',
+                    key: 'log',
+                    width: 100,
+                    render: (log: string) => {
+                      if (log) {
+                        return (
+                          <Button type="link" size="small" icon={<FileTextOutlined />} onClick={() => window.open(log, '_blank')}>
+                            查看日志
+                          </Button>
+                        )
+                      }
+                      return '--'
+                    },
+                  },
+                  { title: 'DTS', dataIndex: 'dts', key: 'dts', width: 100, render: (v: string) => v || '--' },
+                ]}
+                scroll={{ x: 900 }}
+              />
+            )
+          })()}
+        </div>
+      )
+
+      return {
+        key: itemName,
+        label: headerTitle,
+        children: detailContent,
+      }
+    })
+
+    // 获取选中测试项的测试用例
+    const getFilteredTestCases = () => {
+      if (!report || !selectedItemName) return []
+
+      // 从testServicesByItem获取通过数和失败数
+      const service = servicesByItem[selectedItemName] as TestServiceItem
+      const passedCount = service?.passed || 0
+      const failedCount = service?.failed || 0
+
+      // 根据测试项名称筛选测试用例
+      let filteredCases = report.testCases.filter(c => {
+        // 优先使用testsuite字段匹配
+        if (c.testsuite && c.testsuite === selectedItemName) {
+          return true
+        }
+        // 如果testsuite为空或不匹配，尝试用测试用例名称匹配
+        // 因为性能测试结果没有testsuite字段，需要通过testcase名称来匹配
+        if (!c.testsuite || c.testsuite === '') {
+          // 检查testcase名称是否包含selectedItemName或与selectedItemName相关
+          const itemNameLower = selectedItemName.toLowerCase()
+          const testcaseLower = c.name.toLowerCase()
+
+          // 匹配规则：
+          // 1. 用例名称包含测试项名称
+          // 2. 测试项名称包含用例名称的关键部分
+          if (testcaseLower.includes(itemNameLower) || itemNameLower.includes(testcaseLower)) {
+            return true
+          }
+
+          // 特殊处理：性能测试项名称映射
+          const perfItemMapping: Record<string, string[]> = {
+            'micro_perf_hmbenchmark': ['hmbenchmark', 'hm-benchmark'],
+            'micro_perf_fio': ['fio'],
+            'micro_perf_lmbench': ['lmbench'],
+            'micro_perf_netperf': ['netperf'],
+            'micro_perf_iozone': ['iozone'],
+            'micro_perf_iperf': ['iperf'],
+            'micro_perf_libmicro': ['libmicro'],
+            'micro_perf_sysbench': ['sysbench'],
+            'micro_perf_rt_tests': ['rt-tests', 'rt-tests'],
+            'micro_perf_mimalloc_bench_master': ['mimalloc-bench-master', 'mimalloc'],
+            'micro_perf_libc_bench': ['libc-bench', 'libc-bench'],
+            'system_perf_storage_aging': ['存储老化', 'storage-aging'],
+            'system_perf_long_load': ['长时重载', 'long-load'],
+            'system_perf_dynamic': ['动态性能', 'dynamic-perf'],
+            'system_perf_static': ['静态性能', 'static-perf'],
+            'system_perf_memory_bottom': ['内存底噪', 'memory-bottom'],
+            'system_perf_downscale': ['降负载', 'downscale'],
+            'system_perf_dynamic_power': ['动态功耗', 'dynamic-power'],
+          }
+
+          const keywords = perfItemMapping[itemNameLower]
+          if (keywords && keywords.some(keyword => testcaseLower.includes(keyword))) {
+            return true
+          }
+        }
+        return false
+      })
+
+      // 根据状态筛选
+      if (selectedStatus !== 'all') {
+        filteredCases = filteredCases.filter(c => c.status === selectedStatus)
+      }
+
+      return filteredCases
+    }
+
+    return (
+      <>
+        <div style={{ marginBottom: 16, display: 'flex', gap: 8 }}>
+          <Button size="small" onClick={handleToggleAll}>
+            {isAllExpanded ? '全部折叠' : '全部展开'}
+          </Button>
+        </div>
+        <div className="test-cases-by-item">
+          <Collapse
+            items={collapseItems}
+            activeKey={collapseActiveKeys}
+            onChange={(keys) => setCollapseActiveKeys(keys as string[])}
+            style={{ background: '#fff' }}
+          />
+        </div>
+        
+        {/* 测试用例详情弹窗 */}
+        <Modal
+          title={`${selectedItemName} - ${selectedStatus === 'all' ? '全部' : selectedStatus === 'PASS' ? '通过' : '失败'}用例`}
+          open={testCaseModalVisible}
+          onCancel={() => setTestCaseModalVisible(false)}
+          width={1200}
+          footer={null}
+        >
+          <Table
+            size="small"
+            dataSource={getFilteredTestCases()}
+            rowKey="id"
+            onRow={(record) => ({
+              onClick: () => handleTestCaseClick(record),
+              style: { cursor: 'pointer' },
+            })}
+            columns={[
+              { title: '用例ID', dataIndex: 'id', key: 'id', width: 100 },
+              { title: '用例名称', dataIndex: 'name', key: 'name', width: 200 },
+              {
+                title: '状态',
+                dataIndex: 'status',
+                key: 'status',
+                width: 100,
+                render: (status: string) => {
+                  const colorMap: Record<string, string> = { PASS: 'success', FAIL: 'error', SKIP: 'default', TIMEOUT: 'warning' }
+                  return <Tag color={colorMap[status]}>{status}</Tag>
+                },
+              },
+              { title: '模块', dataIndex: 'module', key: 'module', width: 100 },
+              {
+                title: '执行时长',
+                dataIndex: 'duration',
+                key: 'duration',
+                width: 100,
+                render: (duration: number) => duration ? `${duration}s` : '--',
+              },
+              { title: '测试套', dataIndex: 'testsuite', key: 'testsuite', width: 150, render: (v: string) => v || '--' },
+              {
+                title: '问题类型',
+                dataIndex: 'issueType',
+                key: 'issueType',
+                width: 100,
+                render: (v: string) => v ? <Tag color="error">{v}</Tag> : '--',
+              },
+              {
+                title: '日志',
+                dataIndex: 'log',
+                key: 'log',
+                width: 100,
+                render: (log: string, record: any) => {
+                  if (record.status === 'FAIL' && log) {
+                    return (
+                      <Button type="link" size="small" icon={<FileTextOutlined />} onClick={() => window.open(log, '_blank')}>
+                        查看日志
+                      </Button>
+                    )
+                  }
+                  return '--'
+                },
+              },
+              { title: 'DTS', dataIndex: 'dts', key: 'dts', width: 100, render: (v: string) => v || '--' },
+            ]}
+            pagination={{
+              pageSize: 10,
+              showSizeChanger: true,
+              showTotal: (total) => `共 ${total} 条`,
+            }}
+            scroll={{ x: 1000 }}
+          />
+        </Modal>
+
+        {/* 历史趋势图Modal */}
+        <Modal
+          title={`测试用例历史趋势 - ${selectedTestCase?.name || ''}`}
+          open={historyModalVisible}
+          onCancel={() => {
+            setHistoryModalVisible(false)
+            setSelectedTestCase(null)
+            setHistoryData([])
+          }}
+          width={1200}
+          footer={null}
+        >
+          {historyLoading ? (
+            <Spin />
+          ) : (
+            <>
+              <div style={{ marginBottom: 16 }}>
+                <Descriptions size="small" column={3}>
+                  <Descriptions.Item label="用例ID">{selectedTestCase?.id}</Descriptions.Item>
+                  <Descriptions.Item label="用例名称">{selectedTestCase?.name}</Descriptions.Item>
+                  <Descriptions.Item label="当前状态">
+                    <Tag color={selectedTestCase?.status === 'PASS' ? 'success' : 'error'}>
+                      {selectedTestCase?.status}
+                    </Tag>
+                  </Descriptions.Item>
+                </Descriptions>
+              </div>
+
+              <div style={{ marginBottom: 16 }}>
+                <h4>多版本测试结果趋势</h4>
+                <ReactECharts
+                  option={{
+                    tooltip: {
+                      trigger: 'axis',
+                      formatter: (params: any) => {
+                        const dataIndex = params[0].dataIndex
+                        const data = historyData[dataIndex]
+                        const hasValue = data.value !== null && data.value !== undefined
+                        return `
+                          任务: ${data.taskName}<br/>
+                          版本: ${data.ohosVersion}<br/>
+                          结果: ${data.result}<br/>
+                          ${hasValue ? `数值: ${data.value} ${data.unit || ''}<br/>` : ''}
+                          执行时长: ${data.testTime || 0}s<br/>
+                          时间: ${new Date(data.createdAt).toLocaleString()}
+                        `
+                      },
+                    },
+                    legend: {
+                      data: historyData.some(d => d.value !== null && d.value !== undefined) 
+                        ? ['执行时长', '性能数值'] 
+                        : ['执行时长', '测试结果'],
+                      top: 10,
+                    },
+                    grid: {
+                      left: '3%',
+                      right: '4%',
+                      bottom: '15%',
+                      containLabel: true,
+                    },
+                    xAxis: {
+                      type: 'category',
+                      data: historyData.map((d, i) => `${d.ohosVersion || '未知版本'}\n${i + 1}`),
+                      axisLabel: {
+                        rotate: 45,
+                        interval: 0,
+                        fontSize: 10,
+                      },
+                    },
+                    yAxis: [
+                      {
+                        type: 'value',
+                        name: '执行时长(s)',
+                        position: 'left',
+                      },
+                      historyData.some(d => d.value !== null && d.value !== undefined)
+                        ? {
+                            type: 'value',
+                            name: historyData[0]?.unit ? `性能数值(${historyData[0].unit})` : '性能数值',
+                            position: 'right',
+                          }
+                        : {
+                            type: 'value',
+                            name: '测试结果(1=PASS/0=FAIL)',
+                            position: 'right',
+                            min: 0,
+                            max: 1,
+                            interval: 1,
+                            axisLabel: {
+                              formatter: (value: number) => {
+                                if (value === 1) return '1 (PASS)'
+                                if (value === 0) return '0 (FAIL)'
+                                return ''
+                              },
+                            },
+                          },
+                    ],
+                    series: [
+                      {
+                        name: '执行时长',
+                        type: 'line',
+                        data: historyData.map((d) => d.testTime || 0),
+                        smooth: true,
+                        itemStyle: {
+                          color: '#1890ff',
+                        },
+                        lineStyle: {
+                          width: 2,
+                        },
+                      },
+                      historyData.some(d => d.value !== null && d.value !== undefined)
+                        ? {
+                            name: '性能数值',
+                            type: 'line',
+                            yAxisIndex: 1,
+                            data: historyData.map((d) => d.value || 0),
+                            smooth: true,
+                            itemStyle: {
+                              color: '#722ed1',
+                            },
+                            lineStyle: {
+                              width: 2,
+                            },
+                          }
+                        : {
+                            name: '测试结果',
+                            type: 'scatter',
+                            yAxisIndex: 1,
+                            data: historyData.map((d) => (d.result === 'PASS' ? 1 : 0)),
+                            symbolSize: 12,
+                            itemStyle: {
+                              color: (params: any) => (params.value === 1 ? '#52c41a' : '#ff4d4f'),
+                            },
+                          },
+                    ],
+                  }}
+                  style={{ height: 400 }}
+                />
+              </div>
+
+              <div>
+                <h4>历史执行记录</h4>
+                <Table
+                  size="small"
+                  dataSource={historyData}
+                  rowKey="taskId"
+                  columns={[
+                    { title: '任务ID', dataIndex: 'taskId', key: 'taskId', width: 200 },
+                    { title: '任务名称', dataIndex: 'taskName', key: 'taskName', width: 150 },
+                    { title: '版本', dataIndex: 'ohosVersion', key: 'ohosVersion', width: 120 },
+                    {
+                      title: '基线值',
+                      dataIndex: 'baselineValue',
+                      key: 'baselineValue',
+                      width: 120,
+                      render: (baselineValue: number, record: any) => {
+                        if (baselineValue !== null && baselineValue !== undefined) {
+                          return `${baselineValue} ${record.unit || ''}`;
+                        }
+                        return '--';
+                      },
+                    },
+                    {
+                      title: '实测值',
+                      dataIndex: 'value',
+                      key: 'value',
+                      width: 120,
+                      render: (value: number, record: any) => {
+                        if (value !== null && value !== undefined) {
+                          return `${value} ${record.unit || ''}`;
+                        }
+                        return '--';
+                      },
+                    },
+                    {
+                      title: '执行结果',
+                      dataIndex: 'result',
+                      key: 'result',
+                      width: 100,
+                      render: (result: string) => (
+                        <Tag color={result === 'PASS' ? 'success' : 'error'}>{result}</Tag>
+                      ),
+                    },
+                    {
+                      title: '执行时长',
+                      dataIndex: 'duration',
+                      key: 'duration',
+                      width: 100,
+                      render: (duration: number) => `${duration}s`,
+                    },
+                    {
+                      title: '执行时间',
+                      dataIndex: 'timestamp',
+                      key: 'timestamp',
+                      width: 200,
+                      render: (timestamp: string) => new Date(timestamp).toLocaleString(),
+                    },
+                  ]}
+                  pagination={{
+                    pageSize: 5,
+                    showTotal: (total) => `共 ${total} 条`,
+                  }}
+                />
+              </div>
+            </>
+          )}
+        </Modal>
+      </>
+    )
+  }
+
   const renderIssues = () => {
     if (!report) return null
+    if (report.issues.length === 0) {
+      return <Empty description="暂无问题数据" />
+    }
 
     const columns = [
-      {
-        title: '问题特征',
-        dataIndex: 'id',
-        key: 'id',
-        width: 100,
-      },
-      {
-        title: '设备SN',
-        dataIndex: 'deviceSN',
-        key: 'deviceSN',
-        width: 150,
-      },
+      { title: '问题特征', dataIndex: 'id', key: 'id', width: 100 },
+      { title: '设备SN', dataIndex: 'deviceSN', key: 'deviceSN', width: 150, render: (sn: string) => sn || '--' },
       {
         title: '问题类型',
         dataIndex: 'issueType',
         key: 'issueType',
-        width: 100,
-        render: (type: string) => <Tag color="error">{type}</Tag>,
+        width: 150,
+        render: (type: string, record: any) => {
+          // 稳定性测试的问题类型（PANIC/FSCK/CONSISTENCY）是自动识别的，不需要手动设置
+          const isStabilityTest = report?.category === 'STABILITY';
+          const isStabilityIssue = type === 'PANIC' || type === 'FSCK' || type === 'CONSISTENCY';
+
+          // 如果是稳定性测试且是稳定性问题，直接显示标签，不允许修改
+          if (isStabilityTest && isStabilityIssue) {
+            const color = type === 'PANIC' ? 'error' : type === 'FSCK' ? 'error' : 'error';
+            return <Tag color={color}>{type}</Tag>;
+          }
+
+          // 其他情况显示下拉选择框
+          return (
+            <Select
+              value={type}
+              style={{ width: '100%' }}
+              size="small"
+              onChange={async (value) => {
+                try {
+                  await testReportService.updateIssueType(taskId || '', record.id, value);
+                  message.success('问题类型更新成功');
+                  fetchTestReport(); // 刷新报告数据
+                } catch (error: any) {
+                  console.error('[TestReport] 更新问题类型失败:', error);
+                  message.error(error.response?.data?.message || '问题类型更新失败');
+                }
+              }}
+            >
+              {isStabilityTest ? (
+                // 稳定性测试：只显示 VERSION、TESTCASE、ENVIRONMENT 选项
+                <>
+                  <Select.OptGroup label="待确认">
+                    <Select.Option value="VERSION"><Tag color="warning">VERSION</Tag></Select.Option>
+                  </Select.OptGroup>
+                  <Select.OptGroup label="已确认（非稳定性问题）">
+                    <Select.Option value="TESTCASE"><Tag color="success">TESTCASE</Tag></Select.Option>
+                    <Select.Option value="ENVIRONMENT"><Tag color="success">ENVIRONMENT</Tag></Select.Option>
+                  </Select.OptGroup>
+                </>
+              ) : (
+                // 其他测试类型：只显示 VERSION、TESTCASE、ENVIRONMENT 选项
+                <>
+                  <Select.OptGroup label="待确认">
+                    <Select.Option value="VERSION"><Tag color="warning">VERSION</Tag></Select.Option>
+                  </Select.OptGroup>
+                  <Select.OptGroup label="已确认（非稳定性问题）">
+                    <Select.Option value="TESTCASE"><Tag color="success">TESTCASE</Tag></Select.Option>
+                    <Select.Option value="ENVIRONMENT"><Tag color="success">ENVIRONMENT</Tag></Select.Option>
+                  </Select.OptGroup>
+                </>
+              )}
+            </Select>
+          );
+        },
       },
-      {
-        title: '问题描述',
-        dataIndex: 'description',
-        key: 'description',
-        width: 200,
-        ellipsis: true,
-      },
+      { title: '问题描述', dataIndex: 'description', key: 'description', width: 200, ellipsis: true },
       {
         title: '日志链接',
         dataIndex: 'logLink',
         key: 'logLink',
         width: 120,
-        render: (link: string) => (
-          <Button
-            type="link"
-            size="small"
-            icon={<FileTextOutlined />}
-            onClick={() => window.open(link, '_blank')}
-          >
-            查看日志
-          </Button>
-        ),
+        render: (link: string) =>
+          link ? (
+            <Button type="link" size="small" icon={<FileTextOutlined />} onClick={() => window.open(link, '_blank')}>
+              查看日志
+            </Button>
+          ) : (
+            '--'
+          ),
       },
-      {
-        title: '模块',
-        dataIndex: 'module',
-        key: 'module',
-        width: 100,
-      },
-      {
-        title: 'DTS',
-        dataIndex: 'dts',
-        key: 'dts',
-        width: 100,
-      },
+      { title: '模块', dataIndex: 'module', key: 'module', width: 100 },
+      { title: 'DTS', dataIndex: 'dts', key: 'dts', width: 100, render: (v: string) => v || '--' },
       {
         title: '问题确认',
         dataIndex: 'confirmed',
         key: 'confirmed',
         width: 100,
-        render: (confirmed: boolean) => (
-          <Tag color={confirmed ? 'success' : 'warning'}>
-            {confirmed ? '已确认' : '待确认'}
-          </Tag>
-        ),
+        render: (confirmed: boolean, record: any) => {
+          // 问题确认状态根据issueType自动判断，不支持手动选择
+          // TESTCASE或ENVIRONMENT为已确认，其他为待确认
+          return <Tag color={confirmed ? 'success' : 'warning'}>{confirmed ? '已确认' : '待确认'}</Tag>;
+        },
       },
-      {
-        title: '责任领域',
-        dataIndex: 'responsibleDomain',
-        key: 'responsibleDomain',
-        width: 100,
-      },
-      {
-        title: '责任人',
-        dataIndex: 'owner',
-        key: 'owner',
-        width: 100,
-      },
+      { title: '责任领域', dataIndex: 'responsibleDomain', key: 'responsibleDomain', width: 100, render: (v: string) => v || '--' },
+      { title: '责任人', dataIndex: 'owner', key: 'owner', width: 100, render: (v: string) => v || '--' },
       {
         title: '备注',
         dataIndex: 'remark',
         key: 'remark',
-        width: 150,
-        ellipsis: true,
-      },
-      {
-        title: '操作',
-        key: 'action',
-        width: 120,
-        fixed: 'right' as const,
-        render: (_: any, record: Issue) => (
-          <Space size="small">
-            <Button
-              type="link"
-              size="small"
-              onClick={() => message.info('编辑功能开发中...')}
+        width: 200,
+        render: (remark: string, record: any) => {
+          return (
+            <div
+              style={{ cursor: 'pointer', minHeight: '20px' }}
+              onClick={() => {
+                setSelectedIssue(record);
+                setEditRemark(remark || '');
+                setRemarkModalVisible(true);
+              }}
+              title="点击编辑"
             >
-              编辑
-            </Button>
-            <Button
-              type="link"
-              size="small"
-              danger
-              onClick={() => message.info('删除功能开发中...')}
-            >
-              删除
-            </Button>
-          </Space>
-        ),
+              {remark || '--'}
+            </div>
+          );
+        },
       },
     ]
 
@@ -786,12 +1993,33 @@ const TestReport: React.FC = () => {
             showSizeChanger: true,
             showQuickJumper: true,
             showTotal: (total) => `共 ${total} 条`,
-            onChange: (page, pageSize) => {
+            onChange: (_page, pageSize) => {
               setIssuesPageSize(pageSize)
             },
           }}
           scroll={{ x: 1200 }}
         />
+      </div>
+    )
+  }
+
+  const renderTestItems = () => {
+    if (!report) return null
+    if (report.testItems.length === 0) return null
+
+    return (
+      <div style={{ marginTop: 16 }}>
+        <div className="section-title-with-line">
+          <div className="title-left-line"></div>
+          <h3>测试项列表</h3>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {report.testItems.map((item, index) => (
+            <Tag key={index} color="blue" style={{ fontSize: 13, padding: '4px 12px' }}>
+              {item}
+            </Tag>
+          ))}
+        </div>
       </div>
     )
   }
@@ -812,44 +2040,35 @@ const TestReport: React.FC = () => {
     )
   }
 
+  const config = getCategoryConfig()
+
   return (
     <div className="test-report">
       <div className="report-header">
         <Space>
-          <Button
-            type="text"
-            icon={<ArrowLeftOutlined />}
-            onClick={() => navigate(-1)}
-          >
+          <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)}>
             返回
           </Button>
-          <Button
-            type="primary"
-            icon={<ReloadOutlined />}
-            onClick={fetchTestReport}
-          >
+          <Button type="primary" icon={<ReloadOutlined />} onClick={fetchTestReport}>
             刷新
           </Button>
-          <Button
-            icon={<DownloadOutlined />}
-            onClick={() => message.info('下载功能开发中...')}
-          >
+          <Button icon={<DownloadOutlined />} onClick={() => message.info('下载功能开发中...')}>
             下载报告
           </Button>
         </Space>
       </div>
 
-      <Card title={report.taskName} className="report-title">
+      <Card title={`${report.taskId}测试报告`} className="report-title">
         <Space direction="vertical" style={{ width: '100%' }} size="large">
-          {/* 任务信息头部 */}
           <div className="task-info-container">
             <div className="info-block-item">
               <div className="info-block-icon">
                 <AppstoreOutlined />
               </div>
               <div className="info-block-content">
-                <div className="info-block-label">任务来源：{report.taskSource || '个人'}</div>
-                <div className="info-block-sub">测试类型：白盒功能</div>
+                <div className="info-block-label">任务来源：{report.taskSource === 'PERSONAL' ? '个人' : report.taskSource || '--'}</div>
+                <div className="info-block-sub">测试类型：{report.testTypeName}</div>
+                <div className="info-block-sub">报告格式：{report.reportFormat}</div>
                 <div className="info-block-sub">创建人：{report.creatorName || '--'}</div>
               </div>
             </div>
@@ -859,9 +2078,9 @@ const TestReport: React.FC = () => {
                 <MobileOutlined />
               </div>
               <div className="info-block-content">
-                <div className="info-block-label">设备SN：{report.deviceSN || '0123456789ABCDEF'}</div>
-                <div className="info-block-sub">设备名称：{report.deviceName || 'XXX-ALXX'}</div>
-                <div className="info-block-sub">设备版本：{report.deviceVersion || 'XXXX'}</div>
+                <div className="info-block-label">设备SN：{report.deviceSN || '--'}</div>
+                <div className="info-block-sub">设备名称：{report.deviceName || '--'}</div>
+                <div className="info-block-sub">设备版本：{report.deviceVersion || '--'}</div>
               </div>
             </div>
             <div className="info-block-divider"></div>
@@ -871,8 +2090,8 @@ const TestReport: React.FC = () => {
               </div>
               <div className="info-block-content">
                 <div className="info-block-label">任务名称：{report.taskName}</div>
-                <div className="info-block-sub">子模块：--</div>
-                <div className="info-block-sub">测试套：--</div>
+                <div className="info-block-sub">测试项数量：{report.testItems.length || '--'}</div>
+                <div className="info-block-sub">用例总数：{report.testCases.length || '--'}</div>
               </div>
             </div>
             <div className="info-block-divider"></div>
@@ -915,34 +2134,223 @@ const TestReport: React.FC = () => {
                   </div>
                   {renderQualityScore()}
                 </div>
+
+                {report.issues.length > 0 && (
+                  <>
+                    <Divider />
+                    <div>
+                      <h3>问题详情</h3>
+                      {renderIssues()}
+                    </div>
+                  </>
+                )}
               </Space>
             </TabPane>
 
-            <TabPane tab={`${report.testType}测试`} key="test">
+            {/* 功能测试 */}
+            <TabPane 
+              tab={<span className={!report.activeDimensions?.includes('functional') ? 'tab-inactive' : ''}>功能测试</span>} 
+              key="functional"
+            >
               <Space direction="vertical" style={{ width: '100%' }} size="large">
-                <div>
-                  <h3>数据概览</h3>
-                  {renderTestDataOverview()}
-                </div>
+                {report.activeDimensions?.includes('functional') ? (
+                  <>
+                    <div>
+                      <h3>数据概览</h3>
+                      {renderFunctionalDataOverview()}
+                    </div>
+                    {Object.keys(report.testServicesByItem || {}).length > 0 && (
+                      <>
+                        <Divider />
+                        <div>
+                          <h3>测试项详情</h3>
+                          {renderTestServicesByItem('功能测试')}
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <Empty description="未参与功能测试" />
+                )}
+              </Space>
+            </TabPane>
 
-                <Divider />
+            {/* 性能测试 */}
+            <TabPane 
+              tab={<span className={!report.activeDimensions?.includes('performance') ? 'tab-inactive' : ''}>性能测试</span>} 
+              key="performance"
+            >
+              <Space direction="vertical" style={{ width: '100%' }} size="large">
+                {report.activeDimensions?.includes('performance') ? (
+                  <>
+                    <div>
+                      <h3>数据概览</h3>
+                      {renderPerformanceDataOverview()}
+                    </div>
+                    {renderTestServicesByItem('性能测试') && (
+                      <>
+                        <Divider />
+                        <div>
+                          <h3>测试项详情</h3>
+                          {renderTestServicesByItem('性能测试')}
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <Empty description="未参与性能测试" />
+                )}
+              </Space>
+            </TabPane>
 
-                <div>
-                  <h3>用例列表</h3>
-                  {renderTestCases()}
-                </div>
+            {/* 稳定性测试 */}
+            <TabPane 
+              tab={<span className={!report.activeDimensions?.includes('stability') ? 'tab-inactive' : ''}>稳定性测试</span>} 
+              key="stability"
+            >
+              <Space direction="vertical" style={{ width: '100%' }} size="large">
+                {report.activeDimensions?.includes('stability') ? (
+                  <>
+                    <div>
+                      <h3>数据概览</h3>
+                      {renderStabilityDataOverview()}
+                    </div>
+                    {renderStabilityTestServicesByItem() && (
+                      <>
+                        <Divider />
+                        <div>
+                          <h3>测试项详情</h3>
+                          {renderStabilityTestServicesByItem()}
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <Empty description="未参与稳定性测试" />
+                )}
+              </Space>
+            </TabPane>
 
-                <Divider />
+            {/* 兼容性测试 */}
+            <TabPane 
+              tab={<span className={!report.activeDimensions?.includes('compatibility') ? 'tab-inactive' : ''}>兼容性测试</span>} 
+              key="compatibility"
+            >
+              <Space direction="vertical" style={{ width: '100%' }} size="large">
+                {report.activeDimensions?.includes('compatibility') ? (
+                  <>
+                    <div>
+                      <h3>数据概览</h3>
+                      {renderCompatibilityDataOverview()}
+                    </div>
+                    {renderTestServicesByItem('兼容性测试') && (
+                      <>
+                        <Divider />
+                        <div>
+                          <h3>测试项详情</h3>
+                          {renderTestServicesByItem('兼容性测试')}
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <Empty description="未参与兼容性测试" />
+                )}
+              </Space>
+            </TabPane>
 
-                <div>
-                  <h3>问题详情</h3>
-                  {renderIssues()}
-                </div>
+            {/* 安全性测试 */}
+            <TabPane 
+              tab={<span className={!report.activeDimensions?.includes('security') ? 'tab-inactive' : ''}>安全性测试</span>} 
+              key="security"
+            >
+              <Space direction="vertical" style={{ width: '100%' }} size="large">
+                {report.activeDimensions?.includes('security') ? (
+                  <>
+                    <div>
+                      <h3>数据概览</h3>
+                      {renderSecurityDataOverview()}
+                    </div>
+                    {renderTestServicesByItem('安全测试') && (
+                      <>
+                        <Divider />
+                        <div>
+                          <h3>测试项详情</h3>
+                          {renderTestServicesByItem('安全测试')}
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <Empty description="未参与安全性测试" />
+                )}
+              </Space>
+            </TabPane>
+
+            {/* 可靠性测试 */}
+            <TabPane 
+              tab={<span className={!report.activeDimensions?.includes('reliability') ? 'tab-inactive' : ''}>可靠性测试</span>} 
+              key="reliability"
+            >
+              <Space direction="vertical" style={{ width: '100%' }} size="large">
+                {report.activeDimensions?.includes('reliability') ? (
+                  <>
+                    <div>
+                      <h3>数据概览</h3>
+                      {renderReliabilityDataOverview()}
+                    </div>
+                    {renderTestServicesByItem('可靠性测试') && (
+                      <>
+                        <Divider />
+                        <div>
+                          <h3>测试项详情</h3>
+                          {renderTestServicesByItem('可靠性测试')}
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <Empty description="未参与可靠性测试" />
+                )}
               </Space>
             </TabPane>
           </Tabs>
         </Space>
       </Card>
+
+      {/* 备注编辑Modal */}
+      <Modal
+        title="编辑备注"
+        open={remarkModalVisible}
+        onCancel={() => {
+          setRemarkModalVisible(false);
+          setSelectedIssue(null);
+          setEditRemark('');
+        }}
+        onOk={async () => {
+          if (!selectedIssue) return;
+          try {
+            await testReportService.updateIssueType(taskId || '', selectedIssue.id, selectedIssue.issueType, editRemark);
+            message.success('备注更新成功');
+            setRemarkModalVisible(false);
+            setSelectedIssue(null);
+            setEditRemark('');
+            fetchTestReport();
+          } catch (error: any) {
+            console.error('[TestReport] 更新备注失败:', error);
+            message.error(error.response?.data?.message || '备注更新失败');
+          }
+        }}
+        okText="保存"
+        cancelText="取消"
+      >
+        <Input.TextArea
+          value={editRemark}
+          onChange={(e) => setEditRemark(e.target.value)}
+          rows={4}
+          placeholder="请输入备注内容"
+        />
+      </Modal>
     </div>
   )
 }

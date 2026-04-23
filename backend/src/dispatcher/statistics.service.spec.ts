@@ -18,7 +18,7 @@ describe('StatisticsService', () => {
 
   const mockTask = {
     task_id: 'task_123',
-    test_type: 'CONSIST',
+    test_type: 'KERNEL_STABILITY',
     device_sn: 'SN123',
     device_ip: '192.168.1.1',
     created_at: new Date('2024-03-19T10:00:00Z'),
@@ -91,7 +91,7 @@ describe('StatisticsService', () => {
     it('should return null if task is not CONSIST type', async () => {
       taskStatusService.findOne.mockResolvedValue({
         ...mockTask,
-        test_type: 'CIDA',
+        test_type: 'kernel-func',
       });
 
       const result = await service.getConsistStatistics('task_123');
@@ -126,7 +126,7 @@ describe('StatisticsService', () => {
           panic次数: 3,
           anomaly次数: 7,
           fsck次数: 2,
-          数据一致性状态: '正常',
+          内核压测状态: '正常',
           fsck最长时间: 150,
         },
         运行时长: 7200,
@@ -206,7 +206,7 @@ describe('StatisticsService', () => {
         JSON.stringify({
           异常统计: {
             fsck次数: 3,
-            数据一致性状态: '异常',
+            内核压测状态: '异常',
             fsck最长时间: 200,
           },
         }),

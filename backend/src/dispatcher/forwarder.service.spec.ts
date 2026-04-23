@@ -762,7 +762,7 @@ describe('ForwarderService', () => {
       const forwarderId = 'test-forwarder-1';
       const task = {
         taskId: 'task_1',
-        test_type: 'CIDA',
+        test_type: 'KERNEL_FUNC',
         device_sn: 'SN123',
         device_ip: '192.168.1.1',
         test_cases: ['test1'],
@@ -790,7 +790,7 @@ describe('ForwarderService', () => {
       const forwarderId = 'test-forwarder-1';
       const task = {
         taskId: 'task_1',
-        test_type: 'CONSIST',
+        test_type: 'KERNEL_STABILITY',
         device_sn: 'SN123',
         device_ip: '192.168.1.1',
         test_cases: ['test1'],

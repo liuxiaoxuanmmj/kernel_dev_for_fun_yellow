@@ -42,7 +42,7 @@ test.describe('Task Dispatch Page Tests', () => {
     await expect(page.locator('.testcase-card-title').filter({ hasText: '底层长稳压测' })).toBeVisible();
     await expect(page.locator('.testcase-card-title').filter({ hasText: '微观性能测试' })).toBeVisible();
     await expect(page.locator('.testcase-card-title').filter({ hasText: '整机功能测试' })).toBeVisible();
-    await expect(page.locator('.testcase-card-title').filter({ hasText: '整机稳定性压测' })).toBeVisible();
+    await expect(page.locator('.testcase-card-title').filter({ hasText: '整机压测' })).toBeVisible();
     await expect(page.locator('.testcase-card-title').filter({ hasText: '整机性能测试' })).toBeVisible();
     await expect(page.locator('.testcase-card-title').filter({ hasText: '兼容性测试' })).toBeVisible();
     await expect(page.locator('.testcase-card-title').filter({ hasText: '模糊测试' })).toBeVisible();

@@ -91,7 +91,7 @@ describe('CustomTaskSenderService', () => {
         deviceSn: 'SN123',
         deviceIp: '192.168.1.1',
         testCases: ['test1', 'test2'],
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         isRemote: false,
         runDuration: 3600,
         createdBy: 'test@example.com',
@@ -118,7 +118,7 @@ describe('CustomTaskSenderService', () => {
         deviceSn: 'SN123',
         deviceIp: '192.168.1.1',
         testCases: ['test1', 'test2'],
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         isRemote: true,
         runDuration: 3600,
         createdBy: 'remote@example.com',
@@ -145,7 +145,7 @@ describe('CustomTaskSenderService', () => {
         deviceSn: 'SN123',
         deviceIp: '192.168.1.1',
         testCases: ['test1', 'test2'],
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         isRemote: false,
         runDuration: 3600,
       };
@@ -171,7 +171,7 @@ describe('CustomTaskSenderService', () => {
         getDeviceIp: () => '192.168.1.1',
         getDeviceModel: () => 'Model-X',
         getTestCases: () => ['test1', 'test2'],
-        getTestType: () => 'CIDA',
+        getTestType: () => 'KERNEL_FUNC',
         getIsRemote: () => false,
         getFlashOptions: () => undefined,
         getRunDuration: () => 3600,
@@ -404,7 +404,7 @@ describe('CustomTaskSenderService', () => {
     it('should call device.findFirst when submitting task', async () => {
       const taskData = {
         deviceModel: 'Model-A',
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         isRemote: true,
       };
 
@@ -430,7 +430,7 @@ describe('CustomTaskSenderService', () => {
     it('should create device when device not found', async () => {
       const taskData = {
         deviceModel: 'Model-A',
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         isRemote: true,
       };
 
@@ -461,7 +461,7 @@ describe('CustomTaskSenderService', () => {
 
     it('should extract SN from Master device ID with hdc: prefix', async () => {
       const taskData = {
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         isRemote: true,
       };
 
@@ -492,7 +492,7 @@ describe('CustomTaskSenderService', () => {
     it('should handle device creation failure gracefully', async () => {
       const taskData = {
         deviceModel: 'Model-A',
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC',
         isRemote: true,
       };
 

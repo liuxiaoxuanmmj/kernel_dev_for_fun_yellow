@@ -51,7 +51,7 @@ describe('DispatcherService', () => {
 
   describe('getTestcaseSuites', () => {
     it('should return testcase suites for a valid prefix', () => {
-      const prefix = 'CIDA';
+      const prefix = 'KERNEL_FUNC';
       const result = service.getTestcaseSuites(prefix);
       expect(result).toHaveProperty('prefix');
       expect(result).toHaveProperty('suites');
@@ -79,7 +79,7 @@ describe('DispatcherService', () => {
         device_sn: 'SN101',
         device_ip: '192.168.1.101',
         test_cases: ['suite_1+Test Case 1'],
-        test_type: 'CIDA',
+        test_type: 'KERNEL_FUNC',
         is_remote: false,
       };
 
@@ -102,7 +102,7 @@ describe('DispatcherService', () => {
         device_sn: 'SN101',
         device_ip: '192.168.1.101',
         test_cases: ['suite_1+Test Case 1'],
-        test_type: 'CIDA',
+        test_type: 'KERNEL_FUNC',
         is_remote: false,
         flash_options: {
           enable_flash: true,
