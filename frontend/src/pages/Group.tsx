@@ -469,8 +469,14 @@ function GroupPage() {
                 {
                   title: '操作',
                   key: 'action',
-                  render: (_, record: any) => (
-                    !record.isPL && !record.isSE ? (
+                  render: (_, record: any) => {
+                    // 保护组的PL负责人、SE工程师、属地SE不被移除
+                    const isGroupPL = record.email === managingGroup?.plId;
+                    const isGroupSE = record.email === managingGroup?.seId;
+                    const isGroupLocalChiefSE = record.email === managingGroup?.localChiefSeId;
+                    const canRemove = !isGroupPL && !isGroupSE && !isGroupLocalChiefSE;
+
+                    return canRemove ? (
                       <Popconfirm
                         title="确认移除该成员?"
                         onConfirm={() => handleRemoveMember(record.email)}
@@ -479,8 +485,8 @@ function GroupPage() {
                       >
                         <Button type="link" danger size="small">移除</Button>
                       </Popconfirm>
-                    ) : null
-                  )
+                    ) : null;
+                  }
                 }
               ]}
             />

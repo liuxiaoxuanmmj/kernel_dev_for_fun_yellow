@@ -612,6 +612,14 @@ async function main() {
           localChiefSeId: localChiefSeUsers[localChiefSEIndex].email,
           xmteamId: xmTeams[teamIndex].id,
           description: `${teamName}下的${teamGroupNames[groupIndex]}`,
+          // 将PL、SE、属地SE加入members关系表
+          members: {
+            connect: [
+              { email: plUsers[plIndex].email },
+              { email: seUsers[seIndex].email },
+              { email: localChiefSeUsers[localChiefSEIndex].email },
+            ],
+          },
         },
         create: {
           name: groupName,
@@ -620,6 +628,14 @@ async function main() {
           localChiefSeId: localChiefSeUsers[localChiefSEIndex].email,
           xmteamId: xmTeams[teamIndex].id,
           description: `${teamName}下的${teamGroupNames[groupIndex]}`,
+          // 将PL、SE、属地SE加入members关系表
+          members: {
+            connect: [
+              { email: plUsers[plIndex].email },
+              { email: seUsers[seIndex].email },
+              { email: localChiefSeUsers[localChiefSEIndex].email },
+            ],
+          },
         },
       });
       groups.push(group);
