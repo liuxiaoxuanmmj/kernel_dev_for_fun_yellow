@@ -394,6 +394,32 @@ export async function modifyConclusionViaAPI(
 }
 
 /**
+ * 通过 API 手动创建商分评审记录
+ *
+ * 为指定 MR 的所有商分分支创建 COMMERCIAL_PENDING 的 ReviewRecord
+ * 返回创建的评审记录数组
+ */
+export async function createCommercialReviewViaAPI(
+  mrId: string,
+  reviewerIds: string[],
+  token: string,
+): Promise<any[]> {
+  const resp = await fetchWithRetry(`${API_URL}/reviews/commercial`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ mrRecordId: mrId, reviewerIds }),
+  })
+  const data = await resp.json()
+  if (!resp.ok) {
+    throw new Error(`API 创建商分评审失败: ${JSON.stringify(data)}`)
+  }
+  return Array.isArray(data) ? data : [data]
+}
+
+/**
  * 通过 API 撤回评审
  *
  * 撤回会产生"拒绝标记+新PENDING"两条记录

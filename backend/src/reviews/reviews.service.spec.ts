@@ -23,12 +23,17 @@ describe('ReviewsService', () => {
     },
     reviewBranch: {
       findUnique: jest.fn(),
+      // [2026-04-22] 新增 findMany mock，支持主干修改结论时查询商分分支
+      findMany: jest.fn(),
     },
     reviewSchedule: {
       findFirst: jest.fn(),
     },
     user: {
       findUnique: jest.fn(),
+    },
+    reviewRecordReviewer: {
+      create: jest.fn(),
     },
     $transaction: jest.fn((callback) => callback(mockPrismaService)),
     // mock $queryRaw，支持按顺序返回不同结果
@@ -1413,6 +1418,8 @@ describe('ReviewsService', () => {
       mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
       mockPrismaService.reviewRecord.create.mockResolvedValue({ id: BigInt(99), status: 'REVIEW_WITH_MOUSE_ONLY' });
       mockPrismaService.mRRecord.update.mockResolvedValue({});
+      // [2026-04-22] 主干修改结论时需查询商分分支，mock 返回空数组（无商分分支）
+      mockPrismaService.reviewBranch.findMany.mockResolvedValue([]);
 
       const result = await service.modifyConclusion(BigInt(1), { status: 'REVIEW_WITH_MOUSE_ONLY', content: '仅带小鼠' }, 'reviewer@example.com');
 
@@ -1495,6 +1502,205 @@ describe('ReviewsService', () => {
         }),
       );
     });
+
+    // ============================================================
+    // [2026-04-22] 主干从ONLY改为APPROVED时触发商分评审创建
+    // ============================================================
+
+    it('主干改为通过，MR已准出，有商分分支，无排班应抛异常', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'REVIEW_WITH_MOUSE_ONLY',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      // MR已准出通过
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'MOUSE_RELEASE_APPROVED',
+        branchIds: [BigInt(300)],
+        plannedCommercialReviewDate: new Date('2024-06-01'),
+      });
+      // 有商分分支
+      mockPrismaService.reviewBranch.findMany.mockResolvedValue([{ id: BigInt(300) }]);
+      // 无排班
+      mockPrismaService.reviewSchedule.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED', content: '改通过' }, 'reviewer@example.com'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('主干改为通过，MR已准出，有商分分支，有排班，无已有评审应创建商分PENDING', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'REVIEW_WITH_MOUSE_ONLY',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      // findFirst 第一次：validateIsLatestReview（主干最新记录）
+      // findFirst 第二次：syncCommercialReviewsOnMainApproved（商分最新评审）
+      mockPrismaService.reviewRecord.findFirst
+        .mockResolvedValueOnce({ id: BigInt(1) })
+        .mockResolvedValueOnce(null);
+      // create 第一次：主干评审记录（返回带status）
+      // create 第二次：商分评审记录（返回id即可）
+      mockPrismaService.reviewRecord.create
+        .mockResolvedValueOnce({ id: BigInt(99), status: 'MOUSE_REVIEW_APPROVED' })
+        .mockResolvedValueOnce({ id: BigInt(100) });
+      // MR已准出通过
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'MOUSE_RELEASE_APPROVED',
+        branchIds: [BigInt(300)],
+        plannedCommercialReviewDate: new Date('2024-06-01'),
+      });
+      // 有商分分支
+      mockPrismaService.reviewBranch.findMany.mockResolvedValue([{ id: BigInt(300), type: 'COMMERCIAL' }]);
+      // 有排班
+      mockPrismaService.reviewSchedule.findFirst.mockResolvedValue({
+        scheduleDate: new Date('2024-06-01'),
+        participants: [{ userEmail: 'reviewer1@example.com' }],
+      });
+      mockPrismaService.reviewRecordReviewer.create.mockResolvedValue({});
+      mockPrismaService.mRRecord.update.mockResolvedValue({});
+
+      const result = await service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED', content: '改通过' }, 'reviewer@example.com');
+
+      expect(result.status).toBe('MOUSE_REVIEW_APPROVED');
+      // 验证创建了商分评审
+      expect(mockPrismaService.reviewRecord.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            mrRecordId: BigInt(2),
+            branchId: BigInt(300),
+            branchType: 'COMMERCIAL',
+            status: 'COMMERCIAL_PENDING',
+          }),
+        }),
+      );
+      // 验证MR状态更新为COMMERCIAL_PENDING
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(2) },
+          data: { reviewStatus: 'COMMERCIAL_PENDING' },
+        }),
+      );
+    });
+
+    it('主干改为通过，MR已准出，无商分分支应保持原准出状态', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'REVIEW_WITH_MOUSE_ONLY',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.reviewRecord.create.mockResolvedValue({ id: BigInt(99), status: 'MOUSE_REVIEW_APPROVED' });
+      // MR已准出通过
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'MOUSE_RELEASE_APPROVED',
+        branchIds: [],
+        plannedCommercialReviewDate: new Date('2024-06-01'),
+      });
+      // 无商分分支
+      mockPrismaService.reviewBranch.findMany.mockResolvedValue([]);
+
+      const result = await service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED', content: '改通过' }, 'reviewer@example.com');
+
+      expect(result.status).toBe('MOUSE_REVIEW_APPROVED');
+      // 验证MR状态未被更新（保持原准出状态）
+      expect(mockPrismaService.mRRecord.update).not.toHaveBeenCalled();
+    });
+
+    it('主干改为通过，MR已准出，商分全为APPROVED应保持COMMERCIAL_REVIEW_APPROVED', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'REVIEW_WITH_MOUSE_ONLY',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      // findFirst 第一次：validateIsLatestReview（主干最新记录）
+      // findFirst 第二次：syncCommercialReviewsOnMainApproved（商分最新评审）
+      mockPrismaService.reviewRecord.findFirst
+        .mockResolvedValueOnce({ id: BigInt(1) })
+        .mockResolvedValueOnce({
+          id: BigInt(50),
+          status: 'COMMERCIAL_REVIEW_APPROVED',
+        });
+      mockPrismaService.reviewRecord.create.mockResolvedValue({ id: BigInt(99), status: 'MOUSE_REVIEW_APPROVED' });
+      // MR已准出通过
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'MOUSE_RELEASE_APPROVED',
+        branchIds: [BigInt(300)],
+        plannedCommercialReviewDate: new Date('2024-06-01'),
+      });
+      // 有商分分支
+      mockPrismaService.reviewBranch.findMany.mockResolvedValue([{ id: BigInt(300), type: 'COMMERCIAL' }]);
+      // 有排班
+      mockPrismaService.reviewSchedule.findFirst.mockResolvedValue({
+        scheduleDate: new Date('2024-06-01'),
+        participants: [{ userEmail: 'reviewer1@example.com' }],
+      });
+      mockPrismaService.mRRecord.update.mockResolvedValue({});
+
+      const result = await service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED', content: '改通过' }, 'reviewer@example.com');
+
+      expect(result.status).toBe('MOUSE_REVIEW_APPROVED');
+      // 验证未创建新的商分评审
+      const commercialCreateCalls = (mockPrismaService.reviewRecord.create as jest.Mock).mock.calls.filter(
+        (call: any) => call[0]?.data?.branchType === 'COMMERCIAL',
+      );
+      expect(commercialCreateCalls.length).toBe(0);
+      // 验证MR状态更新为COMMERCIAL_REVIEW_APPROVED
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(2) },
+          data: { reviewStatus: 'COMMERCIAL_REVIEW_APPROVED' },
+        }),
+      );
+    });
+
+    it('主干改为通过，MR未准出应按原逻辑更新为MOUSE_REVIEW_APPROVED', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'REVIEW_WITH_MOUSE_ONLY',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.reviewRecord.create.mockResolvedValue({ id: BigInt(99), status: 'MOUSE_REVIEW_APPROVED' });
+      // MR未准出（如PENDING）
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'PENDING',
+      });
+      mockPrismaService.mRRecord.update.mockResolvedValue({});
+
+      const result = await service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED', content: '改通过' }, 'reviewer@example.com');
+
+      expect(result.status).toBe('MOUSE_REVIEW_APPROVED');
+      // 验证按原逻辑更新MR状态
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(2) },
+          data: { reviewStatus: 'MOUSE_REVIEW_APPROVED' },
+        }),
+      );
+    });
   });
 
   describe('withdrawReview', () => {
@@ -1574,6 +1780,11 @@ describe('ReviewsService', () => {
       mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
       mockPrismaService.reviewRecord.create.mockResolvedValue({ id: BigInt(99), status: 'COMMERCIAL_PENDING' });
       mockPrismaService.mRRecord.update.mockResolvedValue({});
+      // [2026-04-22] 商分撤回需校验 MR 状态在商分评审阶段，mock 返回商分状态
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'COMMERCIAL_REVIEW_REJECTED',
+      });
 
       const result = await service.withdrawReview(BigInt(1), 'reviewer@example.com');
 
@@ -1676,6 +1887,11 @@ describe('ReviewsService', () => {
         id: BigInt(99),
         status: 'COMMERCIAL_PENDING',
         reviewers: [{ reviewerId: 'new@example.com' }],
+      });
+      // [2026-04-22] 商分评审转移需校验 MR 状态在商分评审阶段，mock 返回商分状态
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'COMMERCIAL_PENDING',
       });
 
       const result = await service.transferReview(BigInt(1), 'new@example.com', 'old@example.com');

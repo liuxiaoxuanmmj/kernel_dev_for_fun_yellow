@@ -1027,6 +1027,49 @@ npx playwright test tests/task-dispatch.spec.ts tests/task-list.spec.ts tests/ta
 - **v3.4** (2026-03-22): 新增MR创建自动创建主干评审记录测试用例，验证MR创建时自动创建HIONE_MAIN分支类型的评审记录，评审人为创建人责任组的属地SE
 - **v3.5** (2026-04-01): 移除问题标签相关测试（前端已移除该功能），新增属地SE分配专项测试和hione_main分支排除验证测试
 - **v3.5** (2026-03-28): 新增AI智能体API测试用例，包含智能体状态、统计数据、任务列表、创建任务、筛选任务、分页查询等8个测试步骤
+- **v3.6** (2026-04-22): 新增主干评审拒绝级联测试用例，验证主干评审修改结论为拒绝/仅带小白鼠时自动拒绝商分评审记录，以及并发场景下的MR状态校验
+
+#### 主干评审拒绝级联测试 (api/api-main-branch-review-reject-cascade.sh)
+
+**测试内容：**
+- 主干评审被拒绝时，MR状态为MOUSE_REVIEW_REJECTED，规划日期不重置
+- 主干评审从通过改为拒绝时，自动拒绝商分评审记录，content填写原因
+- 主干评审从通过改为仅带小白鼠时，自动拒绝商分评审记录，content填写原因
+- 主干修改结论后，商分评审提交被拦截（MR状态校验）
+- 主干修改结论后，商分评审撤回被拦截（MR状态校验）
+- 主干修改结论后，商分评审转他人被拦截（MR状态校验）
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun
+./tests/api/api-main-branch-review-reject-cascade.sh
+```
+
+**预期结果：**
+- MR状态正确更新
+- 商分评审记录被自动拒绝
+- 拒绝原因文案正确填写
+- 并发场景下的操作被正确拦截
+
+#### 修改评审结论分支场景测试 (frontend/bs-modify-conclusion.spec.ts)
+
+**测试内容：**
+- BS-013: 主干评审从通过改为拒绝（商分评审被自动拒绝）
+- BS-014: 主干评审从通过改为仅带小白鼠（商分评审被自动拒绝）
+- BS-015: 主干评审从仅带小白鼠改为通过（不创建商分ReviewRecord）
+- BS-018: 主干评审修改结论后，商分评审提交被拦截
+
+**使用方法：**
+```bash
+cd /home/chen/kernel_dev_for_fun/tests/frontend
+npx playwright test bs-modify-conclusion.spec.ts
+```
+
+**预期结果：**
+- MR状态正确更新
+- 商分评审记录被自动拒绝
+- 拒绝原因文案正确填写
+- 修改结论后的商分操作被正确拦截
 
 #### MR创建自动创建主干评审记录测试 (api/api-mr-auto-create-review.sh)
 

@@ -21,6 +21,7 @@ describe('ExportVersionService', () => {
     },
     mRRecord: {
       findMany: jest.fn(),
+      findUnique: jest.fn(),
       update: jest.fn(),
     },
     reviewRecord: {
@@ -438,6 +439,86 @@ describe('ExportVersionService', () => {
           }),
         }),
       );
+    });
+  });
+
+  // ============================================================
+  // calculateMRMainExportStatus 测试
+  // [2026-04-22] 修复：MR已进入商分阶段时，主干准出不再覆盖状态
+  // ============================================================
+  describe('calculateMRMainExportStatus', () => {
+    it('MR处于COMMERCIAL_PENDING时应保持该状态', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        reviewStatus: 'COMMERCIAL_PENDING',
+      });
+
+      const result = await (service as any).calculateMRMainExportStatus(BigInt(1), true);
+
+      expect(result).toBe(ReviewStatus.COMMERCIAL_PENDING);
+    });
+
+    it('MR处于COMMERCIAL_REVIEW_APPROVED时应保持该状态', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        reviewStatus: 'COMMERCIAL_REVIEW_APPROVED',
+      });
+
+      const result = await (service as any).calculateMRMainExportStatus(BigInt(1), true);
+
+      expect(result).toBe(ReviewStatus.COMMERCIAL_REVIEW_APPROVED);
+    });
+
+    it('MR处于COMMERCIAL_REVIEW_REJECTED时应保持该状态', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        reviewStatus: 'COMMERCIAL_REVIEW_REJECTED',
+      });
+
+      const result = await (service as any).calculateMRMainExportStatus(BigInt(1), true);
+
+      expect(result).toBe(ReviewStatus.COMMERCIAL_REVIEW_REJECTED);
+    });
+
+    it('MR处于COMMERCIAL_MOUSE_RELEASE_APPROVED时应保持该状态', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        reviewStatus: 'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+      });
+
+      const result = await (service as any).calculateMRMainExportStatus(BigInt(1), true);
+
+      expect(result).toBe(ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED);
+    });
+
+    it('MR未进入商分阶段且当前准出时应按主干准出逻辑计算', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        reviewStatus: 'MOUSE_RELEASE_APPROVED',
+      });
+      // 无PENDING商分评审
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue(null);
+      // 无历史准出记录
+      mockPrismaService.exportVersionMRRecord.findMany.mockResolvedValue([]);
+
+      const result = await (service as any).calculateMRMainExportStatus(BigInt(1), true);
+
+      expect(result).toBe(ReviewStatus.MOUSE_RELEASE_APPROVED);
+    });
+
+    it('MR未进入商分阶段且当前拒绝时应按主干准出逻辑计算', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        reviewStatus: 'PENDING',
+      });
+      // 无PENDING商分评审
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue(null);
+      // 无历史准出记录
+      mockPrismaService.exportVersionMRRecord.findMany.mockResolvedValue([]);
+
+      const result = await (service as any).calculateMRMainExportStatus(BigInt(1), false);
+
+      expect(result).toBe(ReviewStatus.MOUSE_RELEASE_REJECTED);
     });
   });
 });

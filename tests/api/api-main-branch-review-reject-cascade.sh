@@ -1,15 +1,18 @@
 #!/bin/bash
 # =============================================================================
-# 测试用例: 主干评审拒绝后的行为验证（commit 619cb480 适配）
+# 测试用例: 主干评审拒绝后的行为验证
 # 覆盖点:
-#   1. 主干评审被拒绝时，MR状态回退PENDING，但不再重置规划日期
-#   2. 主干从通过改拒绝时，不再自动关闭关联的待评审商分记录
-#   3. 主干从通过改仅带小白鼠时，不再自动关闭关联的待评审商分记录
+#   1. 主干评审被拒绝时，MR状态为MOUSE_REVIEW_REJECTED，规划日期不重置
+#   2. 主干从通过改拒绝时，自动拒绝商分评审记录，content填写原因
+#   3. 主干从通过改仅带小白鼠时，自动拒绝商分评审记录，content填写原因
+#   4. 主干修改结论后，商分评审提交被拦截（MR状态校验）
+#   5. 主干修改结论后，商分评审撤回被拦截（MR状态校验）
+#   6. 主干修改结论后，商分评审转他人被拦截（MR状态校验）
 # =============================================================================
 
 source "$(dirname "$0")/../common.sh"
 
-print_header "测试用例: 主干评审拒绝后的行为验证（commit 619cb480）"
+print_header "测试用例: 主干评审拒绝后的行为验证"
 
 LOGIN_RESPONSE=$(login_and_get_token)
 if ! check_login_success "$LOGIN_RESPONSE"; then
@@ -54,6 +57,15 @@ get_main_review_id() {
   echo "$resp" | jq -r '.data[0].id // empty'
 }
 
+# 获取商分评审最新记录ID（通过 /reviews/mr/:mrId 获取所有评审记录）
+get_latest_commercial_review_id() {
+  local mr_id="$1"
+  local branch_id="$2"
+  local resp=$(api_request "GET" "/reviews/mr/${mr_id}" "$TOKEN")
+  # branchId 可能是字符串或数字，统一转为字符串比较
+  echo "$resp" | jq -r "[.[] | select(.branchType == \"COMMERCIAL\") | select((.branchId | tostring) == \"$branch_id\")] | sort_by(.createdAt) | reverse | .[0].id // empty"
+}
+
 # 首次评审（PENDING → 目标状态）
 review_main() {
   local review_id="$1"
@@ -69,8 +81,8 @@ modify_main_conclusion() {
   api_request_with_status "PUT" "/reviews/${review_id}/modify-conclusion" "$SE_TOKEN" "{\"status\":\"${status}\",\"content\":\"修改结论\"}" > /dev/null 2>&1
 }
 
-# ========== 测试1: 主干评审拒绝后 MR 状态回退，但不重置日期 ==========
-print_step "1" "主干评审被拒绝时，MR状态回退PENDING，规划日期不重置..."
+# ========== 测试1: 主干评审拒绝后 MR 状态，规划日期不重置 ==========
+print_step "1" "主干评审被拒绝时，MR状态为MOUSE_REVIEW_REJECTED，规划日期不重置..."
 MR_ID1=$(create_mr "01")
 REVIEW_ID1=$(get_main_review_id "$MR_ID1")
 [ -n "$REVIEW_ID1" ] && review_main "$REVIEW_ID1" "MOUSE_REVIEW_REJECTED"
@@ -80,27 +92,27 @@ MR_STATUS1=$(echo "$MR_DETAIL1" | jq -r '.reviewStatus // empty')
 MAIN_DATE1=$(echo "$MR_DETAIL1" | jq -r '.plannedMainReviewDate // empty')
 COMM_DATE1=$(echo "$MR_DETAIL1" | jq -r '.plannedCommercialReviewDate // empty')
 
-if [ "$MR_STATUS1" = "PENDING" ]; then
-  print_success "MR状态已回退为 PENDING"
+if [ "$MR_STATUS1" = "MOUSE_REVIEW_REJECTED" ]; then
+  print_success "MR状态为 MOUSE_REVIEW_REJECTED"
 else
-  print_failure "MR状态未回退，当前为 $MR_STATUS1"
+  print_failure "MR状态为 $MR_STATUS1，期望 MOUSE_REVIEW_REJECTED"
 fi
 
-# commit 619cb480: 主干评审拒绝后不再重置规划日期
+# 主干评审拒绝后不再重置规划日期
 if echo "$MAIN_DATE1" | grep -q "1970-01-01"; then
-  print_failure "commit 619cb480: 主干拒绝后不应重置 plannedMainReviewDate，当前为 $MAIN_DATE1"
+  print_failure "主干拒绝后不应重置 plannedMainReviewDate，当前为 $MAIN_DATE1"
 else
   print_success "plannedMainReviewDate 保持原值，未重置为 1970-01-01"
 fi
 
 if echo "$COMM_DATE1" | grep -q "1970-01-01"; then
-  print_failure "commit 619cb480: 主干拒绝后不应重置 plannedCommercialReviewDate，当前为 $COMM_DATE1"
+  print_failure "主干拒绝后不应重置 plannedCommercialReviewDate，当前为 $COMM_DATE1"
 else
   print_success "plannedCommercialReviewDate 保持原值，未重置为 1970-01-01"
 fi
 
-# ========== 测试2: 主干从通过改拒绝时，不再自动关闭商分评审 ==========
-print_step "2" "主干评审从通过改为拒绝时，不再自动关闭待评审商分记录..."
+# ========== 测试2: 主干从通过改拒绝时，自动拒绝商分评审记录 ==========
+print_step "2" "主干评审从通过改为拒绝时，自动拒绝商分评审记录，content填写原因..."
 if [ -z "$COMMERCIAL_BRANCH_ID" ] || [ "$COMMERCIAL_BRANCH_ID" = "null" ]; then
   print_info "无可用商分分支，跳过此测试"
 else
@@ -110,8 +122,9 @@ else
   # 先把 MR 状态改为 COMMERCIAL_PENDING 才能创建商分评审
   api_request_with_status "PUT" "/mr/$MR_ID2" "$TOKEN" "{\"reviewStatus\":\"COMMERCIAL_PENDING\"}" > /dev/null 2>&1
   # 创建商分评审为 PENDING，并提取评审ID
-  CREATE_COMM_RESP=$(api_request "POST" "/reviews/commercial" "$TOKEN" "{\"mrRecordId\":\"$MR_ID2\",\"reviewerIds\":[\"testuser@example.com\"]}")
-  COMM_REVIEW_ID=$(echo "$CREATE_COMM_RESP" | jq -r '.[0].id // empty')
+  CREATE_COMM_RESP=$(api_request_with_status "POST" "/reviews/commercial" "$TOKEN" "{\"mrRecordId\":\"$MR_ID2\",\"reviewerIds\":[\"testuser@example.com\"]}")
+  CREATE_COMM_BODY=$(extract_response_body "$CREATE_COMM_RESP")
+  COMM_REVIEW_ID=$(echo "$CREATE_COMM_BODY" | jq -r '.[0].id // empty')
   if [ -n "$COMM_REVIEW_ID" ] && [ "$COMM_REVIEW_ID" != "null" ]; then
     api_request "POST" "/reviews/${COMM_REVIEW_ID}/reviewers" "$TOKEN" "{\"reviewerId\":\"testuser@example.com\"}" > /dev/null 2>&1
   fi
@@ -121,20 +134,31 @@ else
   # 再改回拒绝（修改结论）
   modify_main_conclusion "$REVIEW_ID2" "MOUSE_REVIEW_REJECTED"
 
-  # 直接查询该商分评审记录验证状态
-  COMM_AFTER=$(api_request "GET" "/reviews/$COMM_REVIEW_ID" "$TOKEN")
-  COMM_STATUS=$(echo "$COMM_AFTER" | jq -r '.status // empty')
+  # 获取商分评审最新记录验证状态
+  LATEST_COMM_ID=$(get_latest_commercial_review_id "$MR_ID2" "$COMMERCIAL_BRANCH_ID")
+  if [ -n "$LATEST_COMM_ID" ] && [ "$LATEST_COMM_ID" != "null" ]; then
+    COMM_AFTER=$(api_request "GET" "/reviews/$LATEST_COMM_ID" "$TOKEN")
+    COMM_STATUS=$(echo "$COMM_AFTER" | jq -r '.status // empty')
+    COMM_CONTENT=$(echo "$COMM_AFTER" | jq -r '.content // empty')
 
-  # commit 619cb480: 主干评审拒绝后不再自动关闭商分评审
-  if [ "$COMM_STATUS" = "COMMERCIAL_PENDING" ]; then
-    print_success "商分评审保持 COMMERCIAL_PENDING，未被自动关闭"
+    if [ "$COMM_STATUS" = "COMMERCIAL_REVIEW_REJECTED" ]; then
+      print_success "商分评审已被自动拒绝，状态为 COMMERCIAL_REVIEW_REJECTED"
+    else
+      print_failure "商分评审状态为 $COMM_STATUS，期望 COMMERCIAL_REVIEW_REJECTED"
+    fi
+
+    if echo "$COMM_CONTENT" | grep -q "主干评审结论修改为拒绝"; then
+      print_success "商分评审拒绝原因正确: $COMM_CONTENT"
+    else
+      print_failure "商分评审拒绝原因不正确: $COMM_CONTENT，期望包含'主干评审结论修改为拒绝'"
+    fi
   else
-    print_info "商分评审状态为 $COMM_STATUS（commit 619cb480 后不应被自动关闭）"
+    print_failure "未找到商分评审最新记录"
   fi
 fi
 
-# ========== 测试3: 主干从通过改仅带小白鼠时，不再自动关闭商分评审 ==========
-print_step "3" "主干评审从通过改为仅带小白鼠时，不再自动关闭待评审商分记录..."
+# ========== 测试3: 主干从通过改仅带小白鼠时，自动拒绝商分评审记录 ==========
+print_step "3" "主干评审从通过改为仅带小白鼠时，自动拒绝商分评审记录，content填写原因..."
 if [ -z "$COMMERCIAL_BRANCH_ID" ] || [ "$COMMERCIAL_BRANCH_ID" = "null" ]; then
   print_info "无可用商分分支，跳过此测试"
 else
@@ -144,8 +168,9 @@ else
   # 先把 MR 状态改为 COMMERCIAL_PENDING 才能创建商分评审
   api_request_with_status "PUT" "/mr/$MR_ID3" "$TOKEN" "{\"reviewStatus\":\"COMMERCIAL_PENDING\"}" > /dev/null 2>&1
   # 创建商分评审，并提取评审ID
-  CREATE_COMM_RESP3=$(api_request "POST" "/reviews/commercial" "$TOKEN" "{\"mrRecordId\":\"$MR_ID3\",\"reviewerIds\":[\"testuser@example.com\"]}")
-  COMM_REVIEW_ID3=$(echo "$CREATE_COMM_RESP3" | jq -r '.[0].id // empty')
+  CREATE_COMM_RESP3=$(api_request_with_status "POST" "/reviews/commercial" "$TOKEN" "{\"mrRecordId\":\"$MR_ID3\",\"reviewerIds\":[\"testuser@example.com\"]}")
+  CREATE_COMM_BODY3=$(extract_response_body "$CREATE_COMM_RESP3")
+  COMM_REVIEW_ID3=$(echo "$CREATE_COMM_BODY3" | jq -r '.[0].id // empty')
   if [ -n "$COMM_REVIEW_ID3" ] && [ "$COMM_REVIEW_ID3" != "null" ]; then
     api_request "POST" "/reviews/${COMM_REVIEW_ID3}/reviewers" "$TOKEN" "{\"reviewerId\":\"testuser@example.com\"}" > /dev/null 2>&1
   fi
@@ -155,15 +180,141 @@ else
   # 再改回 REVIEW_WITH_MOUSE_ONLY（修改结论）
   modify_main_conclusion "$REVIEW_ID3" "REVIEW_WITH_MOUSE_ONLY"
 
-  # 直接查询该商分评审记录验证状态
-  COMM_AFTER3=$(api_request "GET" "/reviews/$COMM_REVIEW_ID3" "$TOKEN")
-  COMM_STATUS3=$(echo "$COMM_AFTER3" | jq -r '.status // empty')
+  # 获取商分评审最新记录验证状态
+  LATEST_COMM_ID3=$(get_latest_commercial_review_id "$MR_ID3" "$COMMERCIAL_BRANCH_ID")
+  if [ -n "$LATEST_COMM_ID3" ] && [ "$LATEST_COMM_ID3" != "null" ]; then
+    COMM_AFTER3=$(api_request "GET" "/reviews/$LATEST_COMM_ID3" "$TOKEN")
+    COMM_STATUS3=$(echo "$COMM_AFTER3" | jq -r '.status // empty')
+    COMM_CONTENT3=$(echo "$COMM_AFTER3" | jq -r '.content // empty')
 
-  # commit 619cb480: 主干评审改为仅带小白鼠后不再自动关闭商分评审
-  if [ "$COMM_STATUS3" = "COMMERCIAL_PENDING" ]; then
-    print_success "商分评审保持 COMMERCIAL_PENDING，未被自动关闭"
+    if [ "$COMM_STATUS3" = "COMMERCIAL_REVIEW_REJECTED" ]; then
+      print_success "商分评审已被自动拒绝，状态为 COMMERCIAL_REVIEW_REJECTED"
+    else
+      print_failure "商分评审状态为 $COMM_STATUS3，期望 COMMERCIAL_REVIEW_REJECTED"
+    fi
+
+    if echo "$COMM_CONTENT3" | grep -q "主干评审结论修改为仅带小白鼠"; then
+      print_success "商分评审拒绝原因正确: $COMM_CONTENT3"
+    else
+      print_failure "商分评审拒绝原因不正确: $COMM_CONTENT3，期望包含'主干评审结论修改为仅带小白鼠'"
+    fi
   else
-    print_info "商分评审状态为 $COMM_STATUS3（commit 619cb480 后不应被自动关闭）"
+    print_failure "未找到商分评审最新记录"
+  fi
+fi
+
+# ========== 测试4: 主干修改结论后，商分评审提交被拦截 ==========
+print_step "4" "主干评审修改结论为拒绝后，商分评审提交应被拦截..."
+if [ -z "$COMMERCIAL_BRANCH_ID" ] || [ "$COMMERCIAL_BRANCH_ID" = "null" ]; then
+  print_info "无可用商分分支，跳过此测试"
+else
+  MR_ID4=$(create_mr "04")
+  REVIEW_ID4=$(get_main_review_id "$MR_ID4")
+
+  # 先把 MR 状态改为 COMMERCIAL_PENDING 才能创建商分评审
+  api_request_with_status "PUT" "/mr/$MR_ID4" "$TOKEN" "{\"reviewStatus\":\"COMMERCIAL_PENDING\"}" > /dev/null 2>&1
+  # 创建商分评审为 PENDING
+  CREATE_COMM_RESP4=$(api_request_with_status "POST" "/reviews/commercial" "$TOKEN" "{\"mrRecordId\":\"$MR_ID4\",\"reviewerIds\":[\"testuser@example.com\"]}")
+  CREATE_COMM_BODY4=$(extract_response_body "$CREATE_COMM_RESP4")
+  COMM_REVIEW_ID4=$(echo "$CREATE_COMM_BODY4" | jq -r '.[0].id // empty')
+  if [ -n "$COMM_REVIEW_ID4" ] && [ "$COMM_REVIEW_ID4" != "null" ]; then
+    api_request "POST" "/reviews/${COMM_REVIEW_ID4}/reviewers" "$TOKEN" "{\"reviewerId\":\"testuser@example.com\"}" > /dev/null 2>&1
+  fi
+
+  # 主干先通过再改拒绝
+  [ -n "$REVIEW_ID4" ] && review_main "$REVIEW_ID4" "MOUSE_REVIEW_APPROVED"
+  modify_main_conclusion "$REVIEW_ID4" "MOUSE_REVIEW_REJECTED"
+
+  # 获取商分最新记录ID，尝试提交商分评审（应被拦截）
+  LATEST_COMM_ID4=$(get_latest_commercial_review_id "$MR_ID4" "$COMMERCIAL_BRANCH_ID")
+  if [ -n "$LATEST_COMM_ID4" ] && [ "$LATEST_COMM_ID4" != "null" ]; then
+    REVIEW_RESP=$(api_request_with_status "PUT" "/reviews/${LATEST_COMM_ID4}/review" "$TOKEN" "{\"status\":\"COMMERCIAL_REVIEW_APPROVED\",\"content\":\"尝试提交\"}")
+    REVIEW_HTTP_CODE=$(extract_http_code "$REVIEW_RESP")
+    if [ "$REVIEW_HTTP_CODE" = "409" ]; then
+      print_success "商分评审提交被拦截，HTTP 409"
+    else
+      print_failure "商分评审提交未被拦截，HTTP $REVIEW_HTTP_CODE，期望 409"
+    fi
+  else
+    print_info "未找到商分评审记录，跳过提交拦截测试"
+  fi
+fi
+
+# ========== 测试5: 主干修改结论后，商分评审撤回被拦截 ==========
+print_step "5" "主干评审修改结论为拒绝后，商分评审撤回应被拦截..."
+if [ -z "$COMMERCIAL_BRANCH_ID" ] || [ "$COMMERCIAL_BRANCH_ID" = "null" ]; then
+  print_info "无可用商分分支，跳过此测试"
+else
+  MR_ID5=$(create_mr "05")
+  REVIEW_ID5=$(get_main_review_id "$MR_ID5")
+
+  # 先把 MR 状态改为 COMMERCIAL_PENDING 才能创建商分评审
+  api_request_with_status "PUT" "/mr/$MR_ID5" "$TOKEN" "{\"reviewStatus\":\"COMMERCIAL_PENDING\"}" > /dev/null 2>&1
+  # 创建商分评审并先通过
+  CREATE_COMM_RESP5=$(api_request_with_status "POST" "/reviews/commercial" "$TOKEN" "{\"mrRecordId\":\"$MR_ID5\",\"reviewerIds\":[\"testuser@example.com\"]}")
+  CREATE_COMM_BODY5=$(extract_response_body "$CREATE_COMM_RESP5")
+  COMM_REVIEW_ID5=$(echo "$CREATE_COMM_BODY5" | jq -r '.[0].id // empty')
+  if [ -n "$COMM_REVIEW_ID5" ] && [ "$COMM_REVIEW_ID5" != "null" ]; then
+    api_request "POST" "/reviews/${COMM_REVIEW_ID5}/reviewers" "$TOKEN" "{\"reviewerId\":\"testuser@example.com\"}" > /dev/null 2>&1
+    # 商分评审通过
+    api_request_with_status "PUT" "/reviews/${COMM_REVIEW_ID5}/review" "$TOKEN" "{\"status\":\"COMMERCIAL_REVIEW_APPROVED\",\"content\":\"测试通过\"}" > /dev/null 2>&1
+  fi
+
+  # 主干先通过再改拒绝
+  [ -n "$REVIEW_ID5" ] && review_main "$REVIEW_ID5" "MOUSE_REVIEW_APPROVED"
+  modify_main_conclusion "$REVIEW_ID5" "MOUSE_REVIEW_REJECTED"
+
+  # 获取商分最新记录ID，尝试撤回商分评审（应被拦截）
+  LATEST_COMM_ID5=$(get_latest_commercial_review_id "$MR_ID5" "$COMMERCIAL_BRANCH_ID")
+  if [ -n "$LATEST_COMM_ID5" ] && [ "$LATEST_COMM_ID5" != "null" ]; then
+    WITHDRAW_RESP=$(api_request_with_status "PUT" "/reviews/${LATEST_COMM_ID5}/withdraw" "$TOKEN")
+    WITHDRAW_HTTP_CODE=$(extract_http_code "$WITHDRAW_RESP")
+    if [ "$WITHDRAW_HTTP_CODE" = "409" ]; then
+      print_success "商分评审撤回被拦截，HTTP 409"
+    else
+      print_failure "商分评审撤回未被拦截，HTTP $WITHDRAW_HTTP_CODE，期望 409"
+    fi
+  else
+    print_info "未找到商分评审记录，跳过撤回拦截测试"
+  fi
+fi
+
+# ========== 测试6: 主干修改结论后，商分评审转他人被拦截 ==========
+print_step "6" "主干评审修改结论为拒绝后，商分评审转他人应被拦截..."
+if [ -z "$COMMERCIAL_BRANCH_ID" ] || [ "$COMMERCIAL_BRANCH_ID" = "null" ]; then
+  print_info "无可用商分分支，跳过此测试"
+else
+  MR_ID6=$(create_mr "06")
+  REVIEW_ID6=$(get_main_review_id "$MR_ID6")
+
+  # 先把 MR 状态改为 COMMERCIAL_PENDING 才能创建商分评审
+  api_request_with_status "PUT" "/mr/$MR_ID6" "$TOKEN" "{\"reviewStatus\":\"COMMERCIAL_PENDING\"}" > /dev/null 2>&1
+  # 创建商分评审为 PENDING
+  CREATE_COMM_RESP6=$(api_request_with_status "POST" "/reviews/commercial" "$TOKEN" "{\"mrRecordId\":\"$MR_ID6\",\"reviewerIds\":[\"testuser@example.com\"]}")
+  CREATE_COMM_BODY6=$(extract_response_body "$CREATE_COMM_RESP6")
+  COMM_REVIEW_ID6=$(echo "$CREATE_COMM_BODY6" | jq -r '.[0].id // empty')
+  if [ -n "$COMM_REVIEW_ID6" ] && [ "$COMM_REVIEW_ID6" != "null" ]; then
+    api_request "POST" "/reviews/${COMM_REVIEW_ID6}/reviewers" "$TOKEN" "{\"reviewerId\":\"testuser@example.com\"}" > /dev/null 2>&1
+  fi
+
+  # 主干先通过再改拒绝
+  [ -n "$REVIEW_ID6" ] && review_main "$REVIEW_ID6" "MOUSE_REVIEW_APPROVED"
+  modify_main_conclusion "$REVIEW_ID6" "MOUSE_REVIEW_REJECTED"
+
+  # 获取商分最新记录ID，尝试转他人商分评审（应被拦截）
+  # 注意：商分评审已被自动拒绝（COMMERCIAL_REVIEW_REJECTED），不是 PENDING，
+  # 所以转他人会先触发"只有待评审的记录才能转移评审"的 400 错误
+  LATEST_COMM_ID6=$(get_latest_commercial_review_id "$MR_ID6" "$COMMERCIAL_BRANCH_ID")
+  if [ -n "$LATEST_COMM_ID6" ] && [ "$LATEST_COMM_ID6" != "null" ]; then
+    TRANSFER_RESP=$(api_request_with_status "PUT" "/reviews/${LATEST_COMM_ID6}/transfer" "$TOKEN" "{\"newReviewerId\":\"seuser@example.com\"}")
+    TRANSFER_HTTP_CODE=$(extract_http_code "$TRANSFER_RESP")
+    if [ "$TRANSFER_HTTP_CODE" = "409" ] || [ "$TRANSFER_HTTP_CODE" = "400" ]; then
+      print_success "商分评审转他人被拦截，HTTP $TRANSFER_HTTP_CODE"
+    else
+      print_failure "商分评审转他人未被拦截，HTTP $TRANSFER_HTTP_CODE，期望 400 或 409"
+    fi
+  else
+    print_info "未找到商分评审记录，跳过转他人拦截测试"
   fi
 fi
 
