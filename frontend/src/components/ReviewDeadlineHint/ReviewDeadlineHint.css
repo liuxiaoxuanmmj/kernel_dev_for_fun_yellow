@@ -1,0 +1,79 @@
+/**
+ * 评审截止时间提示标签样式
+ * 采用暖色渐变 + 胶囊圆角 + 微阴影的设计，醒目但不突兀
+ */
+
+/* 基础样式：覆盖 antd Tag 的默认外观 */
+.review-deadline-hint {
+  /* 暖色渐变背景，从左上方到右下方 */
+  background: linear-gradient(135deg, #faad14, #ff7a45) !important;
+  /* 白色文字，确保在渐变背景上的可读性 */
+  color: #fff !important;
+  /* 移除 antd Tag 默认边框 */
+  border: none !important;
+  /* 胶囊形状，圆角大于高度的一半 */
+  border-radius: 16px !important;
+  /* 调整内边距，使标签更紧凑 */
+  padding: 4px 14px !important;
+  /* 适当缩小字号，与页面标题形成层级对比 */
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  /* 轻微暖色阴影，增加层次感 */
+  box-shadow: 0 2px 8px rgba(250, 173, 20, 0.25) !important;
+  /* 入场动画：淡入 + 轻微下落；0.6s 后开始呼吸动效吸引注意力 */
+  animation: hintFadeIn 0.6s ease-out, hintPulse 2s ease-in-out 0.6s infinite !important;
+  /* 默认光标样式 */
+  cursor: default;
+  /* 保证标签在 flex 布局中垂直居中 */
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+/* 鼠标悬停效果：轻微上浮 + 阴影加深 */
+.review-deadline-hint:hover {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 4px 12px rgba(250, 173, 20, 0.35) !important;
+}
+
+/* 关闭图标：默认半透明白色 */
+.review-deadline-hint .anticon-close-circle {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 12px;
+  margin-left: 6px;
+  transition: color 0.2s ease;
+}
+
+/* 关闭图标悬停：变为纯白 */
+.review-deadline-hint .anticon-close-circle:hover {
+  color: #fff;
+}
+
+/**
+ * 入场动画
+ * 仅控制 opacity 和 translateY，不与 pulse 的 scale 冲突
+ */
+@keyframes hintFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/**
+ * 呼吸动效
+ * 极轻微的缩放，吸引视线但不干扰操作
+ * 延迟 0.6s 执行，避免与入场动画叠加
+ */
+@keyframes hintPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.02);
+  }
+}
