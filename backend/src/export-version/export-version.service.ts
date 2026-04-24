@@ -198,9 +198,14 @@ export class ExportVersionService {
     for (const mr of mrRecords) {
       if (isCommercial) {
         // 【修复】商分准出：检查MR的商分评审状态
+        // [2026-04-23] 扩展有效状态，允许已准出（APPROVED/REJECTED）的MR再次参与准出，
+        // 以便产生 COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED 状态（历史有通过+当前拒绝）
         const validCommercialStatuses = [
           ReviewStatus.COMMERCIAL_REVIEW_APPROVED,
           ReviewStatus.COMMERCIAL_REVIEW_PARTIAL_APPROVED,
+          ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED,
+          ReviewStatus.COMMERCIAL_MOUSE_RELEASE_REJECTED,
+          ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED,
         ] as string[];
 
         if (!validCommercialStatuses.includes(mr.reviewStatus)) {
