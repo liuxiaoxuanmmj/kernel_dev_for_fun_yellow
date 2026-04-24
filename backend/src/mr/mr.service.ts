@@ -402,7 +402,24 @@ export class MRService {
         createdMainReview = true;
       }
 
+      // [2026-04-23] 修复：主干评审被拒绝后编辑MR时，不应重建商分评审
+      // 核心原则：主干评审ReviewRecord和商分评审ReviewRecord不可能同时创建，
+      // 一定是先有主干ReviewRecord，经过准出流程才会有商分ReviewRecord。
+      // 因此只有当MR已进入商分阶段时，才允许重建被拒绝的商分评审。
+      const commercialPhaseStatuses = [
+        'COMMERCIAL_PENDING',
+        'COMMERCIAL_REVIEW_APPROVED',
+        'COMMERCIAL_REVIEW_REJECTED',
+        'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+        'COMMERCIAL_MOUSE_WAIT_RELEASE',
+        'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+        'COMMERCIAL_MOUSE_RELEASE_REJECTED',
+        'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
+      ];
+      const shouldRecreateCommercial = commercialPhaseStatuses.includes(mr.reviewStatus || '');
+
       // 2. 检查商分评审：遍历 COMMERCIAL 分支，最新记录为拒绝状态时新建待评审记录
+      // 仅在MR已进入商分阶段时才执行重建，避免主干评审阶段同时创建主干和商分评审
       const commercialBranchIds: bigint[] = [];
       for (const branchIdStr of Object.keys(mr.otherMrUrls || {})) {
         const branch = await this.prisma.reviewBranch.findUnique({
@@ -413,7 +430,7 @@ export class MRService {
         }
       }
 
-      if (commercialBranchIds.length > 0 && mr.plannedCommercialReviewDate) {
+      if (shouldRecreateCommercial && commercialBranchIds.length > 0 && mr.plannedCommercialReviewDate) {
         const startOfDay = new Date(mr.plannedCommercialReviewDate);
         startOfDay.setHours(0, 0, 0, 0);
         const endOfDay = new Date(mr.plannedCommercialReviewDate);
@@ -1045,14 +1062,17 @@ export class MRService {
       );
     }
 
-    // [2026-04-15] 商分评审锁定状态：仅已通过状态禁止编辑
-    const commercialLockedStatuses = [
+    // [2026-04-23] MR 编辑权限：以下状态完全禁止编辑（商分终态、商分准出、归档）
+    const lockedStatuses = [
       'COMMERCIAL_REVIEW_APPROVED',
+      'COMMERCIAL_MOUSE_WAIT_RELEASE',
+      'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+      'COMMERCIAL_MOUSE_RELEASE_REJECTED',
+      'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
+      'ARCHIVED',
     ];
-    if (commercialLockedStatuses.includes(mr.reviewStatus)) {
-      throw new ForbiddenException(
-        '当前MR处于商分评审已通过状态，禁止编辑',
-      );
+    if (lockedStatuses.includes(mr.reviewStatus)) {
+      throw new ForbiddenException('当前MR已进入后续流程，禁止编辑');
     }
 
     // 获取该 MR 最新的 HIONE_MAIN 评审记录，根据评审结论控制编辑权限

@@ -318,4 +318,91 @@ else
   fi
 fi
 
+# ========== 测试7: 主干改拒绝后编辑MR，商分评审不应被重建 ==========
+# [2026-04-23] 修复验证：主干评审从通过改为拒绝后，商分评审被连带拒绝。
+# 此时编辑MR（触发recreateRejectedReviews），应只重建主干评审为PENDING，
+# 不应重建商分评审。MR状态应回退为PENDING。
+print_step "7" "主干改拒绝后编辑MR，商分评审不应被重建..."
+if [ -z "$COMMERCIAL_BRANCH_ID" ] || [ "$COMMERCIAL_BRANCH_ID" = "null" ]; then
+  print_info "无可用商分分支，跳过此测试"
+else
+  MR_ID7=$(create_mr "07")
+  REVIEW_ID7=$(get_main_review_id "$MR_ID7")
+
+  # 先把 MR 状态改为 COMMERCIAL_PENDING 才能创建商分评审
+  api_request_with_status "PUT" "/mr/$MR_ID7" "$TOKEN" "{\"reviewStatus\":\"COMMERCIAL_PENDING\"}" > /dev/null 2>&1
+  # 创建商分评审为 PENDING
+  CREATE_COMM_RESP7=$(api_request_with_status "POST" "/reviews/commercial" "$TOKEN" "{\"mrRecordId\":\"$MR_ID7\",\"reviewerIds\":[\"testuser@example.com\"]}")
+  CREATE_COMM_BODY7=$(extract_response_body "$CREATE_COMM_RESP7")
+  COMM_REVIEW_ID7=$(echo "$CREATE_COMM_BODY7" | jq -r '.[0].id // empty')
+  if [ -n "$COMM_REVIEW_ID7" ] && [ "$COMM_REVIEW_ID7" != "null" ]; then
+    api_request "POST" "/reviews/${COMM_REVIEW_ID7}/reviewers" "$TOKEN" "{\"reviewerId\":\"testuser@example.com\"}" > /dev/null 2>&1
+  fi
+
+  # 记录编辑前的商分评审数量
+  COMM_REVIEWS_BEFORE=$(api_request "GET" "/reviews/commercial/mr/$MR_ID7" "$TOKEN")
+  COMM_COUNT_BEFORE=$(echo "$COMM_REVIEWS_BEFORE" | jq -r 'length // 0')
+
+  # 主干先通过再改拒绝
+  [ -n "$REVIEW_ID7" ] && review_main "$REVIEW_ID7" "MOUSE_REVIEW_APPROVED"
+  modify_main_conclusion "$REVIEW_ID7" "MOUSE_REVIEW_REJECTED"
+
+  # 验证主干改拒绝后MR状态
+  MR_DETAIL7_AFTER_REJECT=$(api_request "GET" "/mr/$MR_ID7" "$TOKEN")
+  MR_STATUS7_AFTER_REJECT=$(echo "$MR_DETAIL7_AFTER_REJECT" | jq -r '.reviewStatus // empty')
+  if [ "$MR_STATUS7_AFTER_REJECT" = "MOUSE_REVIEW_REJECTED" ]; then
+    print_success "主干改拒绝后MR状态为 MOUSE_REVIEW_REJECTED"
+  else
+    print_failure "主干改拒绝后MR状态为 $MR_STATUS7_AFTER_REJECT，期望 MOUSE_REVIEW_REJECTED"
+  fi
+
+  # 编辑MR（修改描述，触发recreateRejectedReviews）
+  EDIT_RESP=$(api_request_with_status "PUT" "/mr/$MR_ID7" "$TOKEN" "{\"description\":\"级联测试MR-07-edited\"}")
+  EDIT_HTTP=$(extract_http_code "$EDIT_RESP")
+  if [ "$EDIT_HTTP" = "200" ]; then
+    print_success "编辑MR成功"
+  else
+    print_failure "编辑MR失败，HTTP $EDIT_HTTP"
+  fi
+
+  # 验证编辑后MR状态=PENDING
+  MR_DETAIL7_AFTER_EDIT=$(api_request "GET" "/mr/$MR_ID7" "$TOKEN")
+  MR_STATUS7_AFTER_EDIT=$(echo "$MR_DETAIL7_AFTER_EDIT" | jq -r '.reviewStatus // empty')
+  if [ "$MR_STATUS7_AFTER_EDIT" = "PENDING" ]; then
+    print_success "编辑MR后状态回退为 PENDING"
+  else
+    print_failure "编辑MR后状态为 $MR_STATUS7_AFTER_EDIT，期望 PENDING"
+  fi
+
+  # 验证主干评审新增了一条PENDING
+  # 注意：/reviews/main-branch 接口每个MR只返回最新1条，需用 /reviews/mr/:mrId 获取全部
+  ALL_REVIEWS7=$(api_request "GET" "/reviews/mr/${MR_ID7}" "$TOKEN")
+  MAIN_REVIEWS7=$(echo "$ALL_REVIEWS7" | jq -r '[.[] | select(.branchType == "HIONE_MAIN")]')
+  MAIN_COUNT7=$(echo "$MAIN_REVIEWS7" | jq -r 'length // 0')
+  MAIN_LATEST_STATUS7=$(echo "$MAIN_REVIEWS7" | jq -r 'sort_by(.createdAt) | reverse | .[0].status // empty')
+  # 主干记录数应为3条：初始PENDING（被update为APPROVED）+ 修改结论新建的REJECTED + 编辑MR新建的PENDING
+  if [ "$MAIN_COUNT7" -eq 3 ] 2>/dev/null && [ "$MAIN_LATEST_STATUS7" = "PENDING" ]; then
+    print_success "主干评审重建为PENDING，共3条记录"
+  else
+    print_failure "主干评审记录数=$MAIN_COUNT7，最新状态=$MAIN_LATEST_STATUS7，期望3条且最新为PENDING"
+  fi
+
+  # 验证商分评审没有被重建（记录数不变，最新仍为COMMERCIAL_REVIEW_REJECTED）
+  COMM_REVIEWS_AFTER=$(api_request "GET" "/reviews/commercial/mr/$MR_ID7" "$TOKEN")
+  COMM_COUNT_AFTER=$(echo "$COMM_REVIEWS_AFTER" | jq -r 'length // 0')
+  COMM_LATEST_STATUS7=$(echo "$COMM_REVIEWS_AFTER" | jq -r 'sort_by(.createdAt) | reverse | .[0].status // empty')
+
+  if [ "$COMM_COUNT_AFTER" -eq "$COMM_COUNT_BEFORE" ] 2>/dev/null; then
+    print_success "商分评审记录数未增加（编辑前$COMM_COUNT_BEFORE，编辑后$COMM_COUNT_AFTER）"
+  else
+    print_failure "商分评审记录数变化：编辑前$COMM_COUNT_BEFORE，编辑后$COMM_COUNT_AFTER"
+  fi
+
+  if [ "$COMM_LATEST_STATUS7" = "COMMERCIAL_REVIEW_REJECTED" ]; then
+    print_success "商分评审最新状态仍为 COMMERCIAL_REVIEW_REJECTED，未被重建"
+  else
+    print_failure "商分评审最新状态为 $COMM_LATEST_STATUS7，期望 COMMERCIAL_REVIEW_REJECTED"
+  fi
+fi
+
 print_test_passed "主干评审拒绝级联测试"
