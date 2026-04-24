@@ -73,6 +73,91 @@ interface LogEntry {
   message: string
 }
 
+const TEST_TYPE_NAMES: Record<string, string> = {
+  KERNEL_FUNC_MEMORY: '内核功能-内存',
+  KERNEL_FUNC_STORAGE: '内核功能-存储',
+  KERNEL_FUNC_NETWORK: '内核功能-网络',
+  KERNEL_FUNC_DRIVER: '内核功能-驱动&驱动框架',
+  KERNEL_FUNC_SCHEDULE: '内核功能-调度',
+  KERNEL_FUNC_POWER: '内核功能-功耗',
+  KERNEL_FUNC_DFX: '内核功能-DFX',
+  KERNEL_FUNC_SECURITY: '内核功能-安全',
+  KERNEL_FUNC_MICROKERNEL: '内核功能-微核',
+  SYSTEM_FUNC: '整机功能',
+  MICRO_PERF: '微观性能',
+  SYSTEM_PERF: '整机性能',
+  KERNEL_STABILITY: '内核压测',
+  SYSTEM_STABILITY: '整机压测',
+  COMPAT_OPEN_SOURCE: '开源兼容测试',
+  HMKCTS: 'HM-KCTS',
+  APP_COMPAT: '应用兼容性',
+  RHONGMENG: 'rHongmeng',
+  SYZKALLER: 'syzkaller',
+  DT_FUZZ: 'dt-fuzz',
+  TRINITY: 'trinity',
+  COCCINELLE: 'coccinelle',
+}
+
+const testTypeToName = (testType: string): string => {
+  return TEST_TYPE_NAMES[testType] || testType
+}
+
+const SERVICE_TO_CATEGORY: Record<string, string> = {
+  '内存': '功能测试', '存储': '功能测试', '网络': '功能测试', '驱动&驱动框架': '功能测试',
+  '调度': '功能测试', '功耗': '功能测试', 'DFX': '功能测试', '安全': '功能测试', '微核': '功能测试',
+  '整机功能': '功能测试',
+  'hmbenchmark': '性能测试', 'musl-benchmark': '性能测试', 'muslbenchmark': '性能测试',
+  'lmbench': '性能测试', 'netperf': '性能测试', 'fio': '性能测试', 'fs-mark': '性能测试',
+  'iozone': '性能测试', 'iperf': '性能测试', 'libmicro': '性能测试', 'sysbench': '性能测试',
+  'rt-tests': '性能测试', 'mimalloc-bench-master': '性能测试', 'libc-bench': '性能测试',
+  '虚拟化微观性能': '性能测试',
+  '存储老化模型': '性能测试', '长时重载模型': '性能测试', '动态性能模型': '性能测试',
+  '静态性能模型': '性能测试', '内存底噪模型': '性能测试', '降负载模型': '性能测试',
+  '动态功耗模型': '性能测试',
+  '存储一致性压测': '稳定性测试', '全量白盒压测': '稳定性测试', '底层白盒长稳': '稳定性测试',
+  '内存专项压测': '稳定性测试', '内存模块压测': '稳定性测试', '网络专项压测': '稳定性测试',
+  '驱动&驱动框架压测': '稳定性测试', '调度专项压测': '稳定性测试', '文件系统压测': '稳定性测试',
+  '快照模块压测': '稳定性测试', '7*24h长稳压测': '稳定性测试',
+  'kingkong': '稳定性测试', 'MTBF': '稳定性测试', '开关机': '稳定性测试', '休眠唤醒': '稳定性测试',
+  '整机稳定性压测': '稳定性测试',
+  'XTS': '兼容性测试', 'libc-test': '兼容性测试', 'VTS-ltp': '兼容性测试',
+  'HM-KCTS-内存': '兼容性测试', 'HM-KCTS-存储': '兼容性测试', 'HM-KCTS-网络': '兼容性测试',
+  'HM-KCTS-驱动&驱动框架': '兼容性测试', 'HM-KCTS-调度': '兼容性测试', 'HM-KCTS-功耗': '兼容性测试',
+  'HM-KCTS-DFX': '兼容性测试', 'HM-KCTS-安全': '兼容性测试', 'HM-KCTS-微核': '兼容性测试',
+  'hm-kcts': '兼容性测试', '应用兼容性': '兼容性测试', '东湖黑花闪测试': '兼容性测试',
+  'rHongmeng': '可靠性测试',
+  'hm-fuzz': '安全测试', 'hm-fuzz-test': '安全测试', 'hm-syzkaller': '安全测试', 'syzkaller': '安全测试',
+  'hm-dt-fuzz': '安全测试', 'dt-fuzz': '安全测试', 'hm-trinity': '安全测试', 'trinity': '安全测试',
+  'coccinelle': '安全测试', 'hm-test白盒功能': '安全测试', 'device_test一致性': '安全测试',
+}
+
+const CATEGORY_ORDER = ['功能测试', '性能测试', '稳定性测试', '兼容性测试', '可靠性测试', '安全测试']
+
+const TEST_TYPE_REPORT_CONFIG: Record<string, { format: string; modules: string[] }> = {
+  KERNEL_FUNC_MEMORY: { format: '功能测试报告', modules: ['内存'] },
+  KERNEL_FUNC_STORAGE: { format: '功能测试报告', modules: ['存储'] },
+  KERNEL_FUNC_NETWORK: { format: '功能测试报告', modules: ['网络'] },
+  KERNEL_FUNC_DRIVER: { format: '功能测试报告', modules: ['驱动&驱动框架'] },
+  KERNEL_FUNC_SCHEDULE: { format: '功能测试报告', modules: ['调度'] },
+  KERNEL_FUNC_POWER: { format: '功能测试报告', modules: ['功耗'] },
+  KERNEL_FUNC_DFX: { format: '功能测试报告', modules: ['DFX'] },
+  KERNEL_FUNC_SECURITY: { format: '功能测试报告', modules: ['安全'] },
+  KERNEL_FUNC_MICROKERNEL: { format: '功能测试报告', modules: ['微核'] },
+  SYSTEM_FUNC: { format: '功能测试报告', modules: ['整机功能'] },
+  MICRO_PERF: { format: '性能测试报告', modules: ['hmbenchmark', 'musl-benchmark', 'lmbench', 'netperf', 'fio', 'fs-mark', 'iozone', 'iperf', 'libmicro', 'sysbench', 'rt-tests', 'mimalloc-bench-master', 'libc-bench', '虚拟化微观性能'] },
+  SYSTEM_PERF: { format: '性能测试报告', modules: ['存储老化模型', '长时重载模型', '动态性能模型', '静态性能模型', '内存底噪模型', '降负载模型', '动态功耗模型'] },
+  KERNEL_STABILITY: { format: '稳定性测试报告', modules: ['存储一致性压测', '全量白盒压测', '内存专项压测', '网络专项压测', '驱动&驱动框架压测', '调度专项压测', '文件系统压测'] },
+  SYSTEM_STABILITY: { format: '稳定性测试报告', modules: ['kingkong', 'MTBF', '开关机', '休眠唤醒'] },
+  COMPAT_OPEN_SOURCE: { format: '兼容性测试报告', modules: ['XTS', 'libc-test', 'VTS-ltp'] },
+  HMKCTS: { format: '兼容性测试报告', modules: ['HM-KCTS-内存', 'HM-KCTS-存储', 'HM-KCTS-网络', 'HM-KCTS-驱动&驱动框架', 'HM-KCTS-调度', 'HM-KCTS-功耗', 'HM-KCTS-DFX', 'HM-KCTS-安全', 'HM-KCTS-微核'] },
+  APP_COMPAT: { format: '兼容性测试报告', modules: ['东湖黑花闪测试'] },
+  RHONGMENG: { format: '可靠性测试报告', modules: ['rHongmeng'] },
+  SYZKALLER: { format: '安全测试报告', modules: ['hm-fuzz-test', 'hm-syzkaller'] },
+  DT_FUZZ: { format: '安全测试报告', modules: ['dt-fuzz'] },
+  TRINITY: { format: '安全测试报告', modules: ['trinity'] },
+  COCCINELLE: { format: '安全测试报告', modules: ['coccinelle'] },
+}
+
 const PersonalTaskDetailPage = () => {
   const { taskId } = useParams<{ taskId: string }>()
   const navigate = useNavigate()
@@ -189,39 +274,19 @@ const PersonalTaskDetailPage = () => {
   }
 
   const fetchTaskDetail = async (isAutoRefresh = false) => {
-    console.log('========== [fetchTaskDetail] 开始获取任务详情 ==========')
-    console.log('[fetchTaskDetail] taskId:', taskId)
-    console.log('[fetchTaskDetail] isAutoRefresh:', isAutoRefresh)
-    
     if (!isAutoRefresh) {
       setLoading(true)
     }
     try {
       const response = await personalTasksService.getTaskDetail(taskId || '')
-      console.log('[fetchTaskDetail] API返回完整数据:', JSON.stringify(response, null, 2))
       
       if ((response as any).error) {
-        console.error('[fetchTaskDetail] API返回错误:', (response as any).error)
         if (!isAutoRefresh) {
           message.error('任务不存在')
         }
         setTask(null)
         return
       }
-      
-      console.log('[fetchTaskDetail] 解析设备信息:')
-      console.log('  - deviceSn:', response.deviceSn)
-      console.log('  - deviceId:', response.deviceId)
-      console.log('  - deviceIp:', response.deviceIp)
-      console.log('  - deviceName:', response.deviceName)
-      console.log('  - deviceModel:', response.deviceModel)
-      console.log('  - ohosVersion:', response.ohosVersion)
-      
-      console.log('[fetchTaskDetail] 解析测试信息:')
-      console.log('  - testCaseCount:', response.testCaseCount)
-      console.log('  - submittedAt:', response.submittedAt)
-      console.log('  - testCases:', response.testCases)
-      console.log('  - result:', response.result)
       
       const rawTestServices = response.testServices || {}
       const testServices: Record<string, TestService> = {}
@@ -262,7 +327,6 @@ const PersonalTaskDetailPage = () => {
         result: response.result,
       }
       
-      console.log('[fetchTaskDetail] 构建的taskData:', JSON.stringify(taskData, null, 2))
       setTask(taskData)
 
       const mockLogs: LogEntry[] = [
@@ -296,10 +360,7 @@ const PersonalTaskDetailPage = () => {
       } else if (Object.keys(testServices).length > 0) {
         setSelectedService(Object.keys(testServices)[0])
       }
-      
-      console.log('[fetchTaskDetail] 任务详情获取完成')
     } catch (error) {
-      console.error('[fetchTaskDetail] 获取任务详情失败:', error)
       if (!isAutoRefresh) {
         message.error('获取任务详情失败')
       }
@@ -310,14 +371,51 @@ const PersonalTaskDetailPage = () => {
     }
   }
 
-  const formatDuration = (seconds?: number): string => {
+  const getTestServicesByCategory = (): { category: string; services: string[] }[] => {
+    if (!task?.testServices) return []
+    const categoryMap = new Map<string, string[]>()
+    Object.keys(task.testServices).forEach((serviceName) => {
+      const serviceData = task.testServices?.[serviceName] as any
+      // 优先使用level1字段确定分类
+      let category = '功能测试'
+      if (serviceData?.level1) {
+        category = serviceData.level1
+      } else {
+        // 如果没有level1，使用SERVICE_TO_CATEGORY映射
+        category = SERVICE_TO_CATEGORY[serviceName] || '功能测试'
+      }
+      if (!categoryMap.has(category)) {
+        categoryMap.set(category, [])
+      }
+      categoryMap.get(category)!.push(serviceName)
+    })
+    return CATEGORY_ORDER
+      .filter((cat) => categoryMap.has(cat))
+      .map((cat) => ({ category: cat, services: categoryMap.get(cat)! }))
+  }
+
+  const getAggregatedStats = (): { totalPassed: number; totalFailed: number; totalServices: number } => {
+    if (!task?.testServices) return { totalPassed: 0, totalFailed: 0, totalServices: 0 }
+    let totalPassed = 0
+    let totalFailed = 0
+    Object.values(task.testServices).forEach((service) => {
+      totalPassed += service.passed || 0
+      totalFailed += service.failed || 0
+    })
+    return { totalPassed, totalFailed, totalServices: Object.keys(task.testServices).length }
+  }
+
+  const formatDuration = (seconds?: number | bigint): string => {
     if (!seconds) return '-'
-    const hours = Math.floor(seconds / 3600)
-    const minutes = Math.floor((seconds % 3600) / 60)
-    const secs = seconds % 60
+    const totalSeconds = Number(seconds)
+    if (isNaN(totalSeconds) || totalSeconds < 0) return '-'
+    
+    const hours = Math.floor(totalSeconds / 3600)
+    const minutes = Math.floor((totalSeconds % 3600) / 60)
+    const secs = Math.floor(totalSeconds % 60)
 
     if (hours > 0) {
-      return `${hours}分${minutes}秒`
+      return `${hours}时${minutes}分${secs}秒`
     } else if (minutes > 0) {
       return `${minutes}分${secs}秒`
     } else {
@@ -328,35 +426,47 @@ const PersonalTaskDetailPage = () => {
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'FINISHED':
-        return <CheckCircleOutlined />
+      case 'COMPLETED':
+        return <CheckCircleOutlined style={{ color: '#52c41a' }} />
       case 'EXECUTING':
-        return <LoadingOutlined />
+      case 'RUNNING':
+        return <LoadingOutlined style={{ color: '#1890ff' }} />
       case 'WAITING':
-        return <ClockCircleOutlined />
+      case 'CREATED':
+      case 'PENDING':
+      case 'SCHEDULED':
+        return <ClockCircleOutlined style={{ color: '#faad14' }} />
       case 'TERMINATED':
-        return <StopOutlined />
+        return <StopOutlined style={{ color: '#ff7a45' }} />
       case 'ERROR':
-        return <ExclamationCircleOutlined />
+      case 'FAILED':
+        return <ExclamationCircleOutlined style={{ color: '#f5222d' }} />
       case 'NOT_EXECUTED':
-        return <MinusCircleOutlined />
+        return <MinusCircleOutlined style={{ color: '#8c8c8c' }} />
       case 'CANCELLED':
-        return <CloseCircleOutlined />
+        return <CloseCircleOutlined style={{ color: '#8c8c8c' }} />
       default:
-        return <MinusCircleOutlined />
+        return <MinusCircleOutlined style={{ color: '#8c8c8c' }} />
     }
   }
 
   const getStatusText = (status: string): string => {
     switch (status) {
       case 'FINISHED':
+      case 'COMPLETED':
         return '执行结束'
       case 'EXECUTING':
+      case 'RUNNING':
         return '执行中'
       case 'WAITING':
+      case 'CREATED':
+      case 'PENDING':
+      case 'SCHEDULED':
         return '等待执行'
       case 'TERMINATED':
         return '执行终止'
       case 'ERROR':
+      case 'FAILED':
         return '执行异常'
       case 'NOT_EXECUTED':
         return '未执行'
@@ -370,25 +480,46 @@ const PersonalTaskDetailPage = () => {
   const getStatusColor = (status: string): string => {
     switch (status) {
       case 'FINISHED':
-        return '#1890ff'
+      case 'COMPLETED':
+        return '#52c41a'
       case 'EXECUTING':
+      case 'RUNNING':
         return '#1890ff'
       case 'WAITING':
+      case 'CREATED':
+      case 'PENDING':
+      case 'SCHEDULED':
         return '#faad14'
       case 'TERMINATED':
         return '#ff7a45'
       case 'ERROR':
+      case 'FAILED':
         return '#f5222d'
       case 'NOT_EXECUTED':
         return '#8c8c8c'
       case 'CANCELLED':
-        return '#d9d9d9'
+        return '#8c8c8c'
       default:
         return '#8c8c8c'
     }
   }
 
-  const renderTaskInfo = () => (
+  const handleViewReport = () => {
+    if (!task?.testType) {
+      navigate(`/test-report/${taskId}`)
+      return
+    }
+    const reportConfig = TEST_TYPE_REPORT_CONFIG[task.testType]
+    if (reportConfig) {
+      navigate(`/test-report/${taskId}?testType=${task.testType}&format=${encodeURIComponent(reportConfig.format)}`)
+    } else {
+      navigate(`/test-report/${taskId}`)
+    }
+  }
+
+  const renderTaskInfo = () => {
+    const stats = getAggregatedStats()
+    return (
     <div className="task-info-container">
       <div className="info-block-item">
         <div className="info-block-icon">
@@ -396,7 +527,7 @@ const PersonalTaskDetailPage = () => {
         </div>
         <div className="info-block-content">
           <div className="info-block-label">任务来源：{task?.taskSource === 'PERSONAL' ? '个人' : task?.taskSource || '--'}</div>
-          <div className="info-block-sub">测试类型：{task?.testType || '白盒功能'}</div>
+          <div className="info-block-sub">测试类型：{task?.testType ? testTypeToName(task.testType) : '--'}</div>
           <div className="info-block-sub">创建人：{task?.creatorName || '--'}</div>
         </div>
       </div>
@@ -420,8 +551,8 @@ const PersonalTaskDetailPage = () => {
         </div>
         <div className="info-block-content">
           <div className="info-block-label">任务名称：{task?.taskName || '--'}</div>
-          <div className="info-block-sub">用例数量：{task?.testCaseCount || task?.result?.total || '--'}</div>
-          <div className="info-block-sub">通过/失败：{task?.result ? `${task.result.passed}/${task.result.failed}` : '--'}</div>
+          <div className="info-block-sub">测试项数量：{stats.totalServices || '--'}</div>
+          <div className="info-block-sub">通过/失败：{stats.totalPassed || stats.totalFailed ? `${stats.totalPassed}/${stats.totalFailed}` : '--'}</div>
         </div>
       </div>
       <div className="info-block-divider"></div>
@@ -440,61 +571,44 @@ const PersonalTaskDetailPage = () => {
         <Button
           type="primary"
           icon={<FileSearchOutlined />}
-          onClick={() => {
-            navigate(`/test-report/${taskId}`)
-          }}
+          onClick={handleViewReport}
+          disabled={!['FINISHED', 'COMPLETED', 'TERMINATED', 'ERROR', 'FAILED'].includes(task?.status || '')}
         >
           查看报告
         </Button>
       </div>
     </div>
-  )
+    )
+  }
 
-  const allTestServices = [
-    'hm-test白盒功能',
-    '整机功能',
-    'hmbenchmark',
-    'muslbenchmark',
-    '底层白盒长稳',
-    'device_test一致性',
-    '整机稳定性压测',
-    '存储模块压测',
-    '内存模块压测',
-    '快照模块压测',
-    '7*24h长稳压测',
-    'XTS',
-    '应用兼容性',
-    'hm-kcts',
-    'rHongmeng',
-    'hm-fuzz',
-    'hm-syzkaller',
-    'hm-dt-fuzz',
-    'hm-trinity',
-  ]
-
-  const renderTestTaskList = () => (
-    <Card title="测试任务列表" bordered={false} className="test-task-list-card">
-      {/* 任务状态示意 */}
-      <div className="task-status-legend">
-        <div className="task-status-legend-title">任务状态</div>
-        <div className="task-status-legend-items">
-          {[
-            { status: 'NOT_EXECUTED', icon: getStatusIcon('NOT_EXECUTED'), text: '未执行' },
-            { status: 'WAITING', icon: getStatusIcon('WAITING'), text: '等待执行' },
-            { status: 'EXECUTING', icon: getStatusIcon('EXECUTING'), text: '执行中' },
-            { status: 'FINISHED', icon: getStatusIcon('FINISHED'), text: '执行结束' },
-            { status: 'ERROR', icon: getStatusIcon('ERROR'), text: '执行异常' },
-            { status: 'TERMINATED', icon: getStatusIcon('TERMINATED'), text: '执行终止' },
-            { status: 'CANCELLED', icon: getStatusIcon('CANCELLED'), text: '取消执行' },
-          ].map((item) => (
-            <div key={item.status} className="task-status-legend-item">
-              <div className="task-status-legend-icon">{item.icon}</div>
-              <div className="task-status-legend-text">{item.text}</div>
-            </div>
-          ))}
+  const renderTestTaskList = () => {
+    const categorizedServices = getTestServicesByCategory()
+    return (
+    <Card 
+      title={
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>测试任务列表</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', fontSize: '12px', fontWeight: 'normal' }}>
+            {[
+              { status: 'NOT_EXECUTED', icon: getStatusIcon('NOT_EXECUTED'), text: '未执行' },
+              { status: 'WAITING', icon: getStatusIcon('WAITING'), text: '等待执行' },
+              { status: 'EXECUTING', icon: getStatusIcon('EXECUTING'), text: '执行中' },
+              { status: 'FINISHED', icon: getStatusIcon('FINISHED'), text: '执行结束' },
+              { status: 'ERROR', icon: getStatusIcon('ERROR'), text: '执行异常' },
+              { status: 'TERMINATED', icon: getStatusIcon('TERMINATED'), text: '执行终止' },
+              { status: 'CANCELLED', icon: getStatusIcon('CANCELLED'), text: '取消执行' },
+            ].map((item) => (
+              <div key={item.status} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                {item.icon}
+                <span>{item.text}</span>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
-
+      }
+      bordered={false} 
+      className="test-task-list-card"
+    >
       <div className="test-flow-container">
         <div className="test-flow-start">
           <div className="test-flow-start-content">
@@ -508,35 +622,42 @@ const PersonalTaskDetailPage = () => {
           <div className="test-flow-line"></div>
         </div>
         <div className="test-items-grid">
-          {allTestServices.map((serviceName) => {
-            const serviceData = task?.testServices?.[serviceName] || { status: 'NOT_EXECUTED' }
-            const statusClass = serviceData.status.toLowerCase().replace(/_/g, '-')
-            const isNotExecuted = serviceData.status === 'NOT_EXECUTED'
-            return (
-              <div
-                key={serviceName}
-                className={`test-item ${statusClass} ${selectedService === serviceName ? 'selected' : ''} ${isNotExecuted ? 'disabled' : ''}`}
-                onClick={() => {
-                  if (isNotExecuted) {
-                    message.warning(`${serviceName}未参与`)
-                  } else {
-                    setSelectedService(serviceName)
-                    const serviceLog = serviceLogs[serviceName]
-                    if (serviceLog && serviceLog.length > 0) {
-                      setLogs(serviceLog)
-                    }
-                  }
-                }}
-              >
-                <div className="test-item-name">{serviceName}</div>
-                <div className="test-item-status-icon">
-                  <div className="test-item-icon-wrapper" title={getStatusText(serviceData.status)}>
-                    {getStatusIcon(serviceData.status)}
-                  </div>
-                </div>
+          {categorizedServices.map((cat) => (
+            <div key={cat.category} className="test-category-group">
+              <div className="test-category-title">{cat.category}</div>
+              <div className="test-category-services">
+                {cat.services.map((serviceName) => {
+                  const serviceData = task?.testServices?.[serviceName] || { status: 'NOT_EXECUTED' }
+                  const statusClass = serviceData.status.toLowerCase().replace(/_/g, '-')
+                  const isNotExecuted = serviceData.status === 'NOT_EXECUTED'
+                  return (
+                    <div
+                      key={serviceName}
+                      className={`test-item ${statusClass} ${selectedService === serviceName ? 'selected' : ''} ${isNotExecuted ? 'disabled' : ''}`}
+                      onClick={() => {
+                        if (isNotExecuted) {
+                          message.warning(`${serviceName}未参与`)
+                        } else {
+                          setSelectedService(serviceName)
+                          const serviceLog = serviceLogs[serviceName]
+                          if (serviceLog && serviceLog.length > 0) {
+                            setLogs(serviceLog)
+                          }
+                        }
+                      }}
+                    >
+                      <div className="test-item-name">{serviceName}</div>
+                      <div className="test-item-status-icon">
+                        <div className="test-item-icon-wrapper" title={getStatusText(serviceData.status)}>
+                          {getStatusIcon(serviceData.status)}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
-            )
-          })}
+            </div>
+          ))}
         </div>
         <div className="test-flow-end">
           <div className="test-flow-line"></div>
@@ -551,11 +672,11 @@ const PersonalTaskDetailPage = () => {
         </div>
       </div>
     </Card>
-  )
+    )
+  }
 
   const renderExecutionSteps = () => {
     const selectedServiceData = selectedService ? task?.testServices?.[selectedService] : null
-    const isFinished = selectedServiceData?.status === 'FINISHED'
     
     return (
       <Card
@@ -578,7 +699,7 @@ const PersonalTaskDetailPage = () => {
         bordered={false}
         className="execution-steps-card"
         extra={
-          <Button type="primary" icon={<ReloadOutlined />} onClick={() => message.success('刷新成功')}>
+          <Button type="primary" icon={<ReloadOutlined />} onClick={() => fetchTaskDetail()}>
             刷新
           </Button>
         }
@@ -618,8 +739,8 @@ const PersonalTaskDetailPage = () => {
         <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/tasks?tab=personal')}>
           返回
         </Button>
-        <h1 className="page-title">个人任务详情</h1>
-        <Button type="primary" icon={<ReloadOutlined />} onClick={() => message.success('刷新成功')}>
+        <h1 className="page-title">{task?.taskId ? `${task.taskId}任务详情` : '个人任务详情'}</h1>
+        <Button type="primary" icon={<ReloadOutlined />} onClick={() => fetchTaskDetail()}>
           刷新
         </Button>
       </div>

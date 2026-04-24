@@ -19,7 +19,7 @@ export interface StatisticsLogData {
     panic次数?: number;
     anomaly次数?: number;
     fsck次数?: number;
-    数据一致性状态?: string;
+    内核压测状态?: string;
     fsck最长时间?: number;
   };
   运行时长?: number;
@@ -56,7 +56,7 @@ export class StatisticsService {
       return null;
     }
 
-    if (task.test_type !== 'CONSIST') {
+    if (task.test_type !== 'KERNEL_STABILITY') {
       this.logger.warn(`Task ${taskId} is not a CONSIST test, test_type: ${task.test_type}`);
       return null;
     }
@@ -159,8 +159,8 @@ export class StatisticsService {
             if (typeof jsonData.异常统计.fsck次数 === 'number') {
               result.fsckCount = jsonData.异常统计.fsck次数;
             }
-            if (typeof jsonData.异常统计.数据一致性状态 === 'string') {
-              result.dataConsistencyStatus = jsonData.异常统计.数据一致性状态;
+            if (typeof jsonData.异常统计.内核压测状态 === 'string') {
+              result.dataConsistencyStatus = jsonData.异常统计.内核压测状态;
             }
             if (typeof jsonData.异常统计.fsck最长时间 === 'number') {
               result.fsckMaxTime = jsonData.异常统计.fsck最长时间;

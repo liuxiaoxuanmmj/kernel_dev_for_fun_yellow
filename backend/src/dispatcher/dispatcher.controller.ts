@@ -312,7 +312,7 @@ export class DispatcherController {
       
       let commands: string[] = [];
       
-      if (testType === 'CONSIST' && testCases.length > 0) {
+      if (testType === 'KERNEL_STABILITY' && testCases.length > 0) {
         this.logger.log('Fetching commands from database for CONSIST test type');
         this.logger.log('Test cases format (suite_name/name):', testCases);
         
@@ -698,7 +698,7 @@ export class DispatcherController {
 
   @Post('run/stress')
   async runStressTask(@Body() taskData: any) {
-    taskData.testType = 'HULK';
+    taskData.testType = 'KERNEL_STABILITY';
     return this.customTaskSenderService.submitCustomTask(taskData);
   }
 
@@ -749,7 +749,7 @@ export class DispatcherController {
     if (!statistics) {
       return {
         success: false,
-        message: '无法获取统计信息，请检查任务是否存在或是否为数据一致性测试类型',
+        message: '无法获取统计信息，请检查任务是否存在或是否为内核压测测试类型',
       };
     }
     return {

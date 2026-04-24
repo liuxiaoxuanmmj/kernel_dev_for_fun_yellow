@@ -171,7 +171,7 @@ describe('DispatcherController', () => {
     it('should return testcases', async () => {
       const skip = 0;
       const take = 10;
-      const testType = 'CIDA';
+      const testType = 'kernel-func';
       const result = await controller.getTestcases(skip, take, testType);
       expect(testcaseService.findAll).toHaveBeenCalledWith({ skip, take, where: { testType } });
       expect(result).toEqual({ testcases: [] });
@@ -262,7 +262,7 @@ describe('DispatcherController', () => {
 
   describe('createTask', () => {
     it('should create a task', async () => {
-      const data = { testType: 'CIDA' };
+      const data = { testType: 'kernel-func' };
       const result = await controller.createTask(data);
       expect(taskStatusService.create).toHaveBeenCalledWith(data);
       expect(result).toEqual({ id: 1 });
@@ -435,7 +435,7 @@ describe('DispatcherController', () => {
   describe('runTask', () => {
     it('should run a task with user info from request', async () => {
       const taskData = {
-        testType: 'CIDA',
+        testType: 'kernel-func',
         testCases: ['test-case-1'],
         deviceSn: 'test-sn',
         deviceIp: '127.0.0.1',
@@ -458,7 +458,7 @@ describe('DispatcherController', () => {
 
     it('should run a task with created_by from request body', async () => {
       const taskData = {
-        testType: 'CIDA',
+        testType: 'kernel-func',
         testCases: ['test-case-1'],
         deviceSn: 'test-sn',
         deviceIp: '127.0.0.1',
@@ -486,7 +486,7 @@ describe('DispatcherController', () => {
 
     it('should run a task with CONSIST test type and fetch commands', async () => {
       const taskData = {
-        testType: 'CONSIST',
+        testType: 'KERNEL_STABILITY',
         testCases: ['suite1/test-case-1'],
         deviceSn: 'test-sn',
         deviceIp: '127.0.0.1',
@@ -507,7 +507,7 @@ describe('DispatcherController', () => {
       const result = await controller.runTask(taskData, mockReq);
       expect(testcaseService.findAll).toHaveBeenCalledWith({
         where: {
-          testType: 'CONSIST',
+          testType: 'KERNEL_STABILITY',
           OR: [{ name: 'test-case-1', suiteName: 'suite1' }],
         },
         take: 1000,
@@ -517,7 +517,7 @@ describe('DispatcherController', () => {
 
     it('should use default createdBy when no user info available', async () => {
       const taskData = {
-        testType: 'CIDA',
+        testType: 'kernel-func',
         testCases: ['test-case-1'],
         deviceSn: 'test-sn',
         deviceIp: '127.0.0.1',
@@ -759,11 +759,11 @@ describe('DispatcherController', () => {
 
   describe('runStressTask', () => {
     it('should run a stress task', async () => {
-      const taskData = { testType: 'HULK' };
+      const taskData = { testType: 'kernel-stability' };
       const result = await controller.runStressTask(taskData);
       expect(customTaskSenderService.submitCustomTask).toHaveBeenCalledWith({
         ...taskData,
-        testType: 'HULK',
+        testType: 'KERNEL_STABILITY',
       });
       expect(result).toEqual({ success: true, taskId: 'test-task-1' });
     });
@@ -844,7 +844,7 @@ describe('DispatcherController', () => {
       const result = await controller.getConsistStatistics(taskId);
       expect(result).toEqual({
         success: false,
-        message: '无法获取统计信息，请检查任务是否存在或是否为数据一致性测试类型',
+        message: '无法获取统计信息，请检查任务是否存在或是否为内核压测测试类型',
       });
     });
   });

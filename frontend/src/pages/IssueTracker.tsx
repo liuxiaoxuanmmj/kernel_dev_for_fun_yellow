@@ -39,6 +39,7 @@ interface Issue {
   impactScope: string;
   rootCause: string;
   progress?: string;
+  fourElements?: string;
   createdAt?: string;
   updatedAt?: string;
   parentNo?: string;
@@ -75,6 +76,7 @@ const IssueTracker: React.FC = () => {
     criticalType: { show: false },
     impactScope: { show: false },
     progress: { show: true },
+    fourElements: { show: false },
     rootCause: { show: false },
     parentNo: { show: false },
     createdAt: { show: false },
@@ -179,6 +181,15 @@ const IssueTracker: React.FC = () => {
         const users = await issueService.getUsers();
         setAssigneeOptions(
           users.map(user => ({
+            value: user.email,
+            label: user.displayName || user.username || user.email,
+          }))
+        );
+
+        // 从API获取XM用户列表
+        const xmUsers = await issueService.getXMUsers();
+        setXMOptions(
+          xmUsers.map(user => ({
             value: user.email,
             label: user.displayName || user.username || user.email,
           }))
@@ -856,6 +867,15 @@ const IssueTracker: React.FC = () => {
       ),
     },
     {
+      title: '四要素',
+      hideInTable: false,
+
+      dataIndex: 'fourElements',
+      key: 'fourElements',
+      width: '12%',
+      ellipsis: true,
+    },
+    {
       title: '根本原因',
       hideInTable: false,
 
@@ -939,6 +959,7 @@ const IssueTracker: React.FC = () => {
       impactScope: issue.impactScope,
       rootCause: issue.rootCause,
       progress: issue.progress,
+      fourElements: issue.fourElements,
     });
     setEditModalVisible(true);
   };
@@ -1389,6 +1410,9 @@ const IssueTracker: React.FC = () => {
             <Input.TextArea rows={2} />
           </Form.Item>
           <Form.Item name="progress" label="问题进展">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+          <Form.Item name="fourElements" label="四要素">
             <Input.TextArea rows={2} />
           </Form.Item>
         </Form>

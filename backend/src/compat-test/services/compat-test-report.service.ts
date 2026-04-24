@@ -88,7 +88,7 @@ export class CompatTestReportService {
     const taskStatus = await this.prisma.taskStatus.create({
       data: {
         taskId: batchTaskIdFromExcel || `compat_test_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
-        testType: 'CIDA',
+        testType: 'KERNEL_FUNC_MEMORY',
         status: 'COMPLETED',
         createdBy: userEmail,
       },
@@ -132,7 +132,7 @@ export class CompatTestReportService {
           data: {
             name: report.testCase || 'unknown',
             suiteName: this.testSuiteToString(report.testSuite as TestSuiteType),
-            testType: 'CIDA',
+            testType: 'KERNEL_FUNC_MEMORY',
           },
         });
       }

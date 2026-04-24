@@ -1,44 +1,45 @@
 #!/usr/bin/env node
 /**
  * 手动同步DTS问题单到数据库的脚本
- * 
+ *
  * 使用方法:
  *   npm run sync-issues
  *   或
  *   node scripts/sync-issues.ts
- * 
+ *
  * 功能说明:
- *   1. 清空Issue表中的所有数据
- *   2. 将6个月时间范围分割为3天片段
- *   3. 分片查询DTS系统问题单数据
- *   4. 解析flowLog字段，筛选包含"MO人员实施修改"的问题单
- *   5. 验证处理人ID在User表中存在
- *   6. 将通过筛选的数据插入数据库
- *   7. 记录同步日志到issue_sync_log表
- * 
+ *   1. 将6个月时间范围分割为3天片段
+ *   2. 分片查询DTS系统问题单数据
+ *   3. 解析flowLog字段，筛选包含"MO人员实施修改"的问题单
+ *   4. 验证处理人ID在User表中存在
+ *   5. 使用upsert策略增量更新数据库（issueNumber相同则更新，不同则插入）
+ *   6. 记录同步日志到issue_sync_log表
+ *
  * 新增功能:
  *   - 时间范围分片查询（解决API 3天限制）
  *   - 基于flowLog的数据筛选
  *   - 用户ID验证
- * 
+ *   - 增量更新策略（不再清空表）
+ *
  * 环境变量:
  *   DATABASE_URL - 数据库连接URL
  *   DTS_URL_PREFIX - DTS系统URL前缀
  *   DTS_PROJECT_ID_MAP - 项目ID映射配置
  *   SYNC_INTERVAL_DAYS - 时间分片大小（默认3天）
- * 
+ *
  * 注意事项:
- *   - 执行前会清空Issue表中的所有数据，请谨慎操作
+ *   - 使用upsert策略，issueNumber相同则更新，不同则插入
  *   - 同步时间范围为当前时间往前推6个月
  *   - 同步结果会记录到issue_sync_log表中
+ *   - 多次运行脚本，数据会累积增加而非覆盖
  */
 
 import { Logger } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { DTSService } from '../src/dts/dts.service';
 import { ConfigService } from '@nestjs/config';
-import * as dayjs from 'dayjs';
-import { IssueSeverityType, IssueCriticalType } from '../generated/prisma';
+import dayjs from 'dayjs';
+import { IssueSeverityType, IssueCriticalType, IssueDomainType } from '../generated/prisma';
 
 const logger = new Logger('SyncIssuesScript');
 
@@ -73,11 +74,6 @@ class IssueSyncScript {
     const startTime = Date.now();
 
     try {
-      // 清空Issue表中的所有数据
-      logger.log('Clearing existing issues from database...');
-      const deleteResult = await this.prisma.issue.deleteMany({});
-      logger.log(`Deleted ${deleteResult.count} existing issues`);
-
       // 计算时间范围: 当前时间 - 6个月
       const now = dayjs();
       const sixMonthsAgo = now.subtract(6, 'month');
@@ -121,15 +117,29 @@ class IssueSyncScript {
           const allIssues: any[] = [];
           for (const interval of timeIntervals) {
             try {
+              // 添加请求详情日志
+              logger.debug(`[API_REQUEST] Preparing to query DTS API`);
+              logger.debug(`  Project: ${project.name} (ID: ${project.id})`);
+              logger.debug(`  Time range: ${dayjs(interval.startTime).format('YYYY-MM-DD')} to ${dayjs(interval.endTime).format('YYYY-MM-DD')}`);
+              logger.debug(`  Timestamp: ${new Date().toISOString()}`);
+
               const { data } = await this.dtsService.queryIssues(
                 project.id,
                 interval.startTime,
                 interval.endTime,
               );
               allIssues.push(...data);
+
+              // 添加数据统计日志
+              logger.log(`[STATS] Interval completed: fetched ${data.length} issues, total ${allIssues.length} in project ${project.name}`);
               logger.debug(`Fetched ${data.length} issues from interval ${dayjs(interval.startTime).format('YYYY-MM-DD')} to ${dayjs(interval.endTime).format('YYYY-MM-DD')}`);
             } catch (error: any) {
-              logger.error(`Failed to query interval: ${error.message}`);
+              // 增强API调用错误处理
+              logger.error(`[API_ERROR] Failed to query interval`);
+              logger.error(`  Project: ${project.name} (ID: ${project.id})`);
+              logger.error(`  Time range: ${dayjs(interval.startTime).format('YYYY-MM-DD')} to ${dayjs(interval.endTime).format('YYYY-MM-DD')}`);
+              logger.error(`  Error: ${error.message}`);
+              logger.error(`  Stack: ${error.stack}`);
               errors.push(`Interval query failed: ${error.message}`);
             }
           }
@@ -143,20 +153,25 @@ class IssueSyncScript {
           
           // 筛选并插入数据
           for (const issueData of uniqueIssues) {
-            const filterResult = this.filterIssueData(issueData, existingUserIds);
-            
-            if (filterResult.isValid) {
-              try {
-                await this.upsertIssue(issueData, project.name);
+            try {
+              const success = await this.upsertIssue(issueData, project.name);
+              if (success) {
                 totalSynced++;
-              } catch (error: any) {
-                logger.error(`Failed to upsert issue: ${error.message}`);
-                errors.push(`Issue upsert failed: ${error.message}`);
+              } else {
+                totalFiltered++;
               }
-            } else {
-              totalFiltered++;
+            } catch (error: any) {
+              // 增强数据库操作错误处理
+              logger.error(`[DB_ERROR] Failed to upsert issue`);
+              logger.error(`  IssueNumber: ${issueData.issueNumber}`);
+              logger.error(`  Error: ${error.message}`);
+              logger.error(`  Stack: ${error.stack}`);
+              errors.push(`Issue upsert failed: ${error.message}`);
             }
           }
+
+          // 添加项目同步完成统计
+          logger.log(`[STATS] Project ${project.name} completed: queried=${allIssues.length}, unique=${uniqueIssues.length}, filtered=${totalFiltered}, synced=${totalSynced}`);
         } catch (error: any) {
           logger.error(`Failed to sync project ${project.name}: ${error.message}`);
           errors.push(`Project ${project.name} sync failed: ${error.message}`);
@@ -185,41 +200,153 @@ class IssueSyncScript {
 
   /**
    * 更新或插入问题单数据
+   * @returns true表示成功插入，false表示跳过
    */
-  private async upsertIssue(issueData: any, projectName: string) {
-    // 验证必要字段
-    if (!issueData.issueNumber) {
-      throw new Error('Missing required field: issueNumber');
+  private async upsertIssue(issueData: any, projectName: string): Promise<boolean> {
+    try {
+      // 验证必要字段
+      if (!issueData.issueNumber) {
+        logger.warn(`[SKIP] Missing required field: issueNumber`);
+        return false;
+      }
+
+      // 提取用户ID（从flowLog匹配得到的ID）
+      const assigneeId = issueData.matchedUserId || null;
+
+      // 验证用户并获取PL/XM
+      const userValidation = await this.validateUsers(assigneeId);
+      
+      if (!userValidation.isValid) {
+        logger.warn(`[SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
+        return false;
+      }
+
+      // 构建Issue数据
+      const issue = {
+        issueNumber: issueData.issueNumber,
+        description: issueData.description || '',
+        domain: this.mapDomain(issueData.domain || projectName),
+        severity: this.mapSeverity(issueData.severity),
+        tags: issueData.tags || [],
+        status: issueData.status || '待处理',
+        rVersion: issueData.rVersion,
+        bVersion: issueData.bVersion,
+        assigneeId: userValidation.assigneeId!,
+        plId: userValidation.plId!,
+        xmId: userValidation.xmId!,
+        plannedResolutionTime: issueData.plannedResolutionTime
+          ? new Date(issueData.plannedResolutionTime)
+          : new Date(),
+        criticalType: this.mapCriticalType(issueData.criticalType),
+        impactScope: issueData.impactScope || '',
+        rootCause: issueData.rootCause || '',
+        progress: issueData.progress || '',
+        parentNo: issueData.parentNo || '',
+      };
+
+      logger.debug(`[UPSERT] Processing issue: ${issue.issueNumber}`);
+      logger.debug(`  Assignee: ${issue.assigneeId}, PL: ${issue.plId}, XM: ${issue.xmId}`);
+
+      // 使用upsert更新或插入
+      await this.prisma.issue.upsert({
+        where: { issueNumber: issue.issueNumber },
+        update: issue,
+        create: issue,
+      });
+
+      logger.debug(`[UPSERT] Successfully upserted issue: ${issue.issueNumber}`);
+      return true;
+    } catch (error: any) {
+      logger.error(`[UPSERT_ERROR] Failed to process issue data`);
+      logger.error(`  IssueNumber: ${issueData.issueNumber || 'UNKNOWN'}`);
+      logger.error(`  Raw data: ${JSON.stringify(issueData).substring(0, 200)}...`);
+      logger.error(`  Error: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * 验证用户并获取用户email
+   * @param assigneeId 责任人ID（User表的id字段）
+   * @returns 验证结果，包含assigneeId、plId、xmId（都是email）
+   */
+  private async validateUsers(
+    assigneeId: string | null
+  ): Promise<{
+    isValid: boolean;
+    assigneeId?: string;
+    plId?: string;
+    xmId?: string;
+    reason?: string;
+  }> {
+    // 检查assigneeId
+    if (!assigneeId) {
+      return { isValid: false, reason: 'Missing assignee ID' };
+    }
+    
+    // 查询assignee的email
+    const assigneeUser = await this.prisma.user.findUnique({
+      where: { id: assigneeId },
+      select: { email: true }
+    });
+    
+    if (!assigneeUser) {
+      return { isValid: false, reason: `Assignee not found in User table: ${assigneeId}` };
     }
 
-    // 构建Issue数据
-    const issue = {
-      issueNumber: issueData.issueNumber,
-      description: issueData.description || '',
-      domain: issueData.domain || projectName,
-      severity: this.mapSeverity(issueData.severity),
-      tags: issueData.tags || [],
-      status: issueData.status || '待处理',
-      version: issueData.version || '',
-      assigneeId: issueData.assigneeId || issueData.assignee || 'unknown',
-      plId: issueData.plId || issueData.pl || issueData.assigneeId || issueData.assignee || 'unknown',
-      xmId: issueData.xmId || issueData.xm || issueData.plId || issueData.pl || issueData.assigneeId || issueData.assignee || 'unknown',
-      plannedResolutionTime: issueData.plannedResolutionTime 
-        ? new Date(issueData.plannedResolutionTime) 
-        : new Date(),
-      criticalType: this.mapCriticalType(issueData.criticalType),
-      impactScope: issueData.impactScope || '',
-      rootCause: issueData.rootCause || '',
-      progress: issueData.progress || '',
-      parentNo: issueData.parentNo || '',
-    };
+    // 获取PL和XM（通过assignee的组关系）
+    let plId = '';
+    let xmId = '';
 
-    // 使用upsert更新或插入
-    await this.prisma.issue.upsert({
-      where: { issueNumber: issue.issueNumber },
-      update: issue,
-      create: issue,
+    // 如果责任人是某个组的成员，取该组的PL和XM
+    const assigneeWithGroups = await this.prisma.user.findUnique({
+      where: { email: assigneeUser.email },
+      include: {
+        groupsAsMember: {
+          include: {
+            xmteam: true,
+          },
+        },
+      },
     });
+
+    if (assigneeWithGroups && assigneeWithGroups.groupsAsMember && assigneeWithGroups.groupsAsMember.length > 0) {
+      const group = assigneeWithGroups.groupsAsMember[0];
+      if (group.plId) plId = group.plId;
+      if (group.xmteam && group.xmteam.xmId) {
+        xmId = group.xmteam.xmId;
+      }
+    }
+
+    return {
+      isValid: true,
+      assigneeId: assigneeUser.email,
+      plId,
+      xmId
+    };
+  }
+
+  /**
+   * 映射领域类型
+   */
+  private mapDomain(domain: string): IssueDomainType {
+    const domainMap: Record<string, IssueDomainType> = {
+      '存储': IssueDomainType.STORAGE,
+      '性能': IssueDomainType.PERFORMANCE,
+      '稳定性': IssueDomainType.STABILITY,
+      '功能': IssueDomainType.FUNCTION,
+      '兼容性': IssueDomainType.COMPATIBILITY,
+      '可靠性': IssueDomainType.RELIABILITY,
+      '安全': IssueDomainType.SECURITY,
+      'STORAGE': IssueDomainType.STORAGE,
+      'PERFORMANCE': IssueDomainType.PERFORMANCE,
+      'STABILITY': IssueDomainType.STABILITY,
+      'FUNCTION': IssueDomainType.FUNCTION,
+      'COMPATIBILITY': IssueDomainType.COMPATIBILITY,
+      'RELIABILITY': IssueDomainType.RELIABILITY,
+      'SECURITY': IssueDomainType.SECURITY,
+    };
+    return domainMap[domain] || IssueDomainType.OTHER;
   }
 
   /**
@@ -339,42 +466,6 @@ class IssueSyncScript {
   }
 
   /**
-   * 筛选问题单数据
-   * @param issueData 问题单数据
-   * @param existingUserIds 已存在的用户ID集合
-   * @returns 筛选结果
-   */
-  private filterIssueData(
-    issueData: any,
-    existingUserIds: Set<string>
-  ): { isValid: boolean; matchedUserId?: string; reason?: string } {
-    // 1. 检查flowLog字段是否存在
-    if (!issueData.flowLog || !Array.isArray(issueData.flowLog)) {
-      return { isValid: false, reason: 'Missing flowLog field' };
-    }
-    
-    // 2. 遍历flowLog查找匹配
-    for (const flowItem of issueData.flowLog) {
-      const taskLog = flowItem.taskLog;
-      if (!taskLog) continue;
-      
-      // 3. 匹配并提取ID
-      const matchId = this.extractMatchId(taskLog);
-      if (matchId) {
-        // 4. 验证用户ID是否存在
-        if (existingUserIds.has(matchId)) {
-          logger.debug(`Issue ${issueData.issueNumber} matched user: ${matchId}`);
-          return { isValid: true, matchedUserId: matchId };
-        }
-      }
-    }
-    
-    const reason = 'No valid MO modification record found';
-    logger.debug(`Issue ${issueData.issueNumber} filtered: ${reason}`);
-    return { isValid: false, reason };
-  }
-
-  /**
    * 去重问题单数据
    * @param issues 问题单数组
    * @returns 去重后的问题单数组
@@ -382,6 +473,17 @@ class IssueSyncScript {
   private deduplicateIssues(issues: any[]): any[] {
     const seen = new Set<string>();
     return issues.filter(issue => {
+      // 检查 issue 是否有效
+      if (!issue || !issue.issueNumber) {
+        try {
+          const issueStr = issue ? JSON.stringify(issue).substring(0, 100) : 'null/undefined';
+          logger.warn(`[DEDUP] Invalid issue found: ${issueStr}`);
+        } catch (e) {
+          logger.warn(`[DEDUP] Invalid issue found (cannot stringify)`);
+        }
+        return false;
+      }
+
       const key = issue.issueNumber as string;
       if (seen.has(key)) {
         logger.debug(`Duplicate issue found: ${key}`);

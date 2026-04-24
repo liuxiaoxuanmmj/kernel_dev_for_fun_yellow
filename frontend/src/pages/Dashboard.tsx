@@ -1,5 +1,5 @@
 import React from 'react'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import './Dashboard.css'
 
 interface DashboardStats {
@@ -20,37 +20,9 @@ interface SystemInfoData {
 }
 
 function DashboardPage() {
-  const [darkMode, setDarkMode] = useState(false)
-  const darkModeRef = useRef(false)
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [loading, setLoading] = useState(true)
   const [systemInfo, setSystemInfo] = useState<SystemInfoData | null>(null)
-
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
-    }
-
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
-      }
-    }
-
-    window.addEventListener('storage', handleStorageChange)
-    
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-    }
-  }, [])
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -181,7 +153,7 @@ function DashboardPage() {
   ]
 
   return (
-    <div className={`dashboard-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="dashboard-container">
       <div className="dashboard-header">
         <svg className="dashboard-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <rect x="3" y="3" width="7" height="7"/>

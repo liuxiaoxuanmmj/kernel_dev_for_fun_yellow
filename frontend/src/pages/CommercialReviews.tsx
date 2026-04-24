@@ -97,8 +97,6 @@ function CommercialReviewsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
-  const [darkMode, setDarkMode] = useState(false)
-  const darkModeRef = useRef(false)
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
   const [historyMap, setHistoryMap] = useState<Record<string, Review[]>>({})
   const [historyLoadingMap, setHistoryLoadingMap] = useState<Record<string, boolean>>({})
@@ -178,27 +176,6 @@ function CommercialReviewsPage() {
     if (dataFetchedRef.current) return
     dataFetchedRef.current = true
     fetchBranches()
-  }, [])
-
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
-    }
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
-      }
-    }
-    window.addEventListener('storage', handleStorageChange)
-    return () => window.removeEventListener('storage', handleStorageChange)
   }, [])
 
   /**
@@ -958,7 +935,7 @@ function CommercialReviewsPage() {
   )
 
   return (
-    <div className={`reviews-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="reviews-container">
       <div className="reviews-header">
         <div className="reviews-header-left">
           <svg className="reviews-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

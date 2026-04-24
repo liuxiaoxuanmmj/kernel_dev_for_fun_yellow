@@ -80,8 +80,6 @@ function MainBranchReviewsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
-  const [darkMode, setDarkMode] = useState(false)
-  const darkModeRef = useRef(false)
   // 当前展开的行 key 列表
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
   // 历史记录缓存 Map：key 为 review.id，value 为该 MR 的历史评审记录列表
@@ -205,32 +203,6 @@ function MainBranchReviewsPage() {
     fetchBranches()
   }, [])
 
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
-    }
-
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
-      }
-    }
-
-    window.addEventListener('storage', handleStorageChange)
-    
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-    }
-  }, [])
-
   /**
    * 获取主干评审列表
    * 调用专用接口，返回按 MR 聚合后的最新评审记录
@@ -325,12 +297,28 @@ function MainBranchReviewsPage() {
   }
 
   // 判断评审是否可以进行（当前用户是评审人）
+  // [2026-04-23] 先看 MR 全流程状态，冻结状态下主干评审不允许操作；
+  // 非冻结状态下，评审人始终可以操作（PENDING 显示"评审"，已评审显示"修改结论"）
   const canReview = (review: Review): boolean => {
     if (!isCurrentUserReviewer(review)) {
       return false
     }
-    const finalStatuses = ['ARCHIVED', 'COMMERCIAL_REVIEW_APPROVED', 'COMMERCIAL_REVIEW_REJECTED', 'MOUSE_WAIT_RELEASE']
-    return !finalStatuses.includes(review.status)
+    const frozenMRStatuses = [
+      'COMMERCIAL_REVIEW_APPROVED',
+      'COMMERCIAL_REVIEW_REJECTED',
+      'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+      'COMMERCIAL_MOUSE_WAIT_RELEASE',
+      'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+      'COMMERCIAL_MOUSE_RELEASE_REJECTED',
+      'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
+      'ARCHIVED',
+    ]
+    if (frozenMRStatuses.includes(review.MRRecord?.reviewStatus || '')) {
+      return false
+    }
+    // [2026-04-23] 非冻结状态下，PENDING 和已评审状态都允许操作
+    // PENDING → 显示"评审"按钮；已评审 → 显示"修改结论"按钮
+    return true
   }
 
   // 判断评审记录是否已经评审过（status 不是 PENDING 即视为已评审）
@@ -1090,7 +1078,7 @@ function MainBranchReviewsPage() {
   )
 
   return (
-    <div className={`reviews-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="reviews-container">
       <div className="reviews-header">
         <div className="reviews-header-left">
           <svg className="reviews-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1287,8 +1275,21 @@ function MainBranchReviewsPage() {
           <Button key="cancel" onClick={handleReviewModalCancel}>
             取消
           </Button>,
-          // 已评审过且 MR 处于允许撤回的终态时才显示撤回评审按钮（红色，不校验表单）
+          // [2026-04-23] 撤回评审按钮显示条件：
+          // 1. 主干评审已评审过（非 PENDING）
+          // 2. MR 未进入冻结状态（商分终态/准出/归档）
+          // 3. MR 处于允许撤回的主干终态（通过/拒绝/仅带小白鼠）
           reviewingRecord?.status !== 'PENDING' &&
+            ![
+              'COMMERCIAL_REVIEW_APPROVED',
+              'COMMERCIAL_REVIEW_REJECTED',
+              'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+              'COMMERCIAL_MOUSE_WAIT_RELEASE',
+              'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+              'COMMERCIAL_MOUSE_RELEASE_REJECTED',
+              'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
+              'ARCHIVED',
+            ].includes(reviewingRecord?.MRRecord?.reviewStatus || '') &&
             ALLOWED_WITHDRAW_MR_STATUSES.includes(reviewingRecord?.MRRecord?.reviewStatus || '') && (
               <Button
                 key="withdraw"

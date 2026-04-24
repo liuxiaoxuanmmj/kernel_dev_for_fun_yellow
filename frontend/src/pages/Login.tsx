@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Form, Input, Button, message, Tabs } from 'antd';
-import { UserOutlined, LockOutlined, SunOutlined, MoonOutlined } from '@ant-design/icons';
+import { UserOutlined, LockOutlined } from '@ant-design/icons';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import './Login.css';
@@ -12,22 +12,11 @@ function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('enterprise');
-  const [darkMode, setDarkMode] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode');
-    if (savedMode) {
-      setDarkMode(savedMode === 'true');
-    }
     setTimeout(() => setMounted(true), 100);
   }, []);
-
-  const toggleDarkMode = () => {
-    const newMode = !darkMode;
-    setDarkMode(newMode);
-    localStorage.setItem('loginDarkMode', String(newMode));
-  };
 
   const onFinish = async (values: { username: string; password: string }) => {
     try {
@@ -136,13 +125,13 @@ function LoginPage() {
             ]}
           >
             <Input
-              prefix={<UserOutlined style={{ color: darkMode ? '#94a3b8' : '#64748b' }} />}
+              prefix={<UserOutlined style={{ color: '#64748b' }} />}
               placeholder="邮箱"
               size="large"
               className="login-input"
             />
           </Form.Item>
-          <div style={{ marginBottom: '16px', textAlign: 'center', color: darkMode ? '#94a3b8' : '#64748b', fontSize: '13px' }}>
+          <div style={{ marginBottom: '16px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
             请使用邮箱登录
           </div>
           <Form.Item
@@ -150,7 +139,7 @@ function LoginPage() {
             rules={[{ required: true, message: '请输入密码' }]}
           >
             <Input.Password 
-              prefix={<LockOutlined style={{ color: darkMode ? '#94a3b8' : '#64748b' }} />} 
+              prefix={<LockOutlined style={{ color: '#64748b' }} />} 
               placeholder="密码" 
               size="large"
               className="login-input"
@@ -174,21 +163,13 @@ function LoginPage() {
   ];
 
   return (
-    <div className={`login-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="login-container">
       <div className="animated-background">
         <div className="gradient-orb orb-1"></div>
         <div className="gradient-orb orb-2"></div>
         <div className="gradient-orb orb-3"></div>
         <div className="grid-overlay"></div>
       </div>
-
-      <button 
-        className="theme-toggle"
-        onClick={toggleDarkMode}
-        aria-label="切换主题"
-      >
-        {darkMode ? <SunOutlined /> : <MoonOutlined />}
-      </button>
 
       <div className={`login-content ${mounted ? 'mounted' : ''}`}>
         <div className="login-header">

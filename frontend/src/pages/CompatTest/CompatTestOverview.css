@@ -10,15 +10,9 @@
   overflow-y: auto;
   box-sizing: border-box;
   padding-bottom: 60px;
-}
-
-.light .compat-test-overview-page {
   color: #0f172a;
 }
 
-.dark .compat-test-overview-page {
-  color: #f1f5f9;
-}
 
 /* 页面头部 */
 .page-header {
@@ -49,30 +43,18 @@
 .page-header-icon {
   width: 32px;
   height: 32px;
-}
-
-.light .page-header-icon {
   color: #2563eb;
 }
 
-.dark .page-header-icon {
-  color: #3b82f6;
-}
 
 .page-title {
   margin: 0;
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.5px;
-}
-
-.light .page-title {
   color: #0f172a;
 }
 
-.dark .page-title {
-  color: #f1f5f9;
-}
 
 .page-header-actions {
   display: flex;
@@ -333,82 +315,29 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
-  }
+}
 
   .page-title {
     font-size: 24px;
-  }
+}
 
   .section-title {
     font-size: 18px;
-  }
+}
 
   .chart-placeholder {
     flex-direction: column;
     gap: 20px;
-  }
+}
 
   .history-item {
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-  }
+}
 }
 
-/* 暗色模式支持 */
-@media (prefers-color-scheme: dark) {
-  .compat-test-overview-page {
-    color: #f1f5f9;
-  }
 
-  .page-title {
-    color: #f1f5f9;
-  }
-
-  .section-title {
-    color: #f1f5f9;
-  }
-
-  .metric-label {
-    color: #94a3b8;
-  }
-
-  .metric-value {
-    color: #f1f5f9;
-  }
-
-  .history-item {
-    background: #1e293b;
-  }
-
-  .history-item:hover {
-    background: #334155;
-  }
-
-  .history-item-id {
-    color: #e2e8f0;
-  }
-
-  .stat-row {
-    border-bottom-color: #334155;
-  }
-
-  .stat-label {
-    color: #94a3b8;
-  }
-
-  .stat-value {
-    color: #f1f5f9;
-  }
-
-  .quality-label {
-    color: #94a3b8;
-  }
-
-  .quality-value {
-    color: #f1f5f9;
-  }
-}
 
 /* 饼图容器样式 */
 .pie-chart-container {

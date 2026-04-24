@@ -4,15 +4,9 @@
   position: relative;
   min-height: 100%;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-}
-
-.mr-container.light {
   color: #0f172a;
 }
 
-.mr-container.dark {
-  color: #f1f5f9;
-}
 
 .mr-header {
   display: flex;
@@ -43,30 +37,18 @@
   width: 32px;
   height: 32px;
   transition: color 150ms ease-out;
-}
-
-.light .mr-header-icon {
   color: #2563eb;
 }
 
-.dark .mr-header-icon {
-  color: #3b82f6;
-}
 
 .mr-title {
   font-size: 24px;
   font-weight: 700;
   margin: 0;
   letter-spacing: -0.03em;
-}
-
-.light .mr-title {
   color: #0f172a;
 }
 
-.dark .mr-title {
-  color: #f1f5f9;
-}
 
 .mr-header-actions {
   display: flex;
@@ -111,19 +93,11 @@
   overflow: visible;
   min-height: 0;
   box-sizing: border-box;
-}
-
-.light .mr-table-wrapper {
   background: rgba(255, 255, 255, 0.85);
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
-.dark .mr-table-wrapper {
-  background: rgba(30, 41, 59, 0.85);
-  border-color: rgba(148, 163, 184, 0.1);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-}
 
 .mr-table-wrapper::before {
   content: '';
@@ -178,45 +152,29 @@
 }
 
 /* 固定列背景色 - 不透明，避免重叠显示 */
-.light .mr-table .ant-table-cell-fix-right,
-.light .mr-table .ant-table-cell-fix-end,
-.light .mr-table .ant-table-thead .ant-table-cell-fix-right,
-.light .mr-table .ant-table-thead .ant-table-cell-fix-end,
-.light .mr-table .ant-table-tbody .ant-table-cell-fix-right,
-.light .mr-table .ant-table-tbody .ant-table-cell-fix-end {
+.mr-table .ant-table-cell-fix-right,
+.mr-table .ant-table-cell-fix-end,
+.mr-table .ant-table-thead .ant-table-cell-fix-right,
+.mr-table .ant-table-thead .ant-table-cell-fix-end,
+.mr-table .ant-table-tbody .ant-table-cell-fix-right,
+.mr-table .ant-table-tbody .ant-table-cell-fix-end {
   background: #ffffff !important;
 }
 
-.dark .mr-table .ant-table-cell-fix-right,
-.dark .mr-table .ant-table-cell-fix-end,
-.dark .mr-table .ant-table-thead .ant-table-cell-fix-right,
-.dark .mr-table .ant-table-thead .ant-table-cell-fix-end,
-.dark .mr-table .ant-table-tbody .ant-table-cell-fix-right,
-.dark .mr-table .ant-table-tbody .ant-table-cell-fix-end {
-  background: #1e293b !important;
-}
 
 /* 修复固定列在悬停时的背景问题 - 保持不透明 */
-.light .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
-.light .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
+.mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+.mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
   background: #ffffff !important;
 }
 
-.dark .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
-.dark .mr-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-end {
-  background: #1e293b !important;
-}
 
 /* 修复固定列在选中时的背景问题 - 保持不透明 */
-.light .mr-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right,
-.light .mr-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-end {
+.mr-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right,
+.mr-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-end {
   background: #ffffff !important;
 }
 
-.dark .mr-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right,
-.dark .mr-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-end {
-  background: #1e293b !important;
-}
 
 /* 修复滚动时的固定列阴影 */
 .mr-table .ant-table-cell-fix-right-last::after {
@@ -234,39 +192,23 @@
   scrollbar-color: #eaeaea transparent;
 }
 
-.light .mr-table .ant-table-thead > tr > th {
+.mr-table .ant-table-thead > tr > th {
   color: #1e293b;
 }
 
-.dark .mr-table .ant-table-tbody > tr > td {
-  color: #e2e8f0;
-}
 
 .mr-table .ant-pagination {
   margin: 16px 0 0 0 !important;
-}
-
-.light .mr-table .ant-pagination {
   color: #1e293b;
 }
 
-.dark .mr-table .ant-pagination {
-  color: #f1f5f9;
-}
 
 .mr-table .ant-pagination-item {
   border-radius: 8px;
   transition: all 150ms ease-out;
-}
-
-.light .mr-table .ant-pagination-item {
   border-color: rgba(37, 99, 235, 0.2);
 }
 
-.dark .mr-table .ant-pagination-item {
-  border-color: rgba(59, 130, 246, 0.3);
-  background: transparent;
-}
 
 .mr-table .ant-pagination-item-active {
   background: #2563eb !important;
@@ -279,30 +221,17 @@
 
 .mr-table .ant-pagination-item a {
   transition: color 150ms ease-out;
-}
-
-.light .mr-table .ant-pagination-item a {
   color: #1e293b;
 }
 
-.dark .mr-table .ant-pagination-item a {
-  color: #e2e8f0;
-}
 
 .mr-table .ant-select-selector {
   border-radius: 8px !important;
   transition: all 150ms ease-out;
-}
-
-.light .mr-table .ant-select-selector {
   background: rgba(255, 255, 255, 0.7) !important;
   border-color: rgba(148, 163, 184, 0.2) !important;
 }
 
-.dark .mr-table .ant-select-selector {
-  background: rgba(30, 41, 59, 0.6) !important;
-  border-color: rgba(148, 163, 184, 0.2) !important;
-}
 
 .mr-modal .ant-modal-content {
   border-radius: 16px;
@@ -310,17 +239,10 @@
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 0.5px solid;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
-}
-
-.light .mr-modal .ant-modal-content {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(248, 250, 252, 0.88));
   border-color: rgba(255, 255, 255, 0.8);
 }
 
-.dark .mr-modal .ant-modal-content {
-  background: linear-gradient(135deg, rgba(30, 41, 59, 0.88), rgba(15, 23, 42, 0.82));
-  border-color: rgba(148, 163, 184, 0.15);
-}
 
 /* 使用 Ant Design Modal 默认关闭按钮样式 */
 
@@ -333,15 +255,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.light .mr-modal .ant-modal-close-x {
   color: #64748b;
 }
 
-.dark .mr-modal .ant-modal-close-x {
-  color: #94a3b8;
-}
 
 .mr-modal .ant-modal-close:hover .ant-modal-close-x {
   color: #2563eb;
@@ -441,35 +357,27 @@ body.modal-open {
   background: rgba(0, 0, 0, 0.02);
   border-radius: 8px;
   border: 1px solid rgba(148, 163, 184, 0.15);
-}
-
-.light .other-mr-scroll-container {
-  background: rgba(0, 0, 0, 0.02);
   border-color: rgba(148, 163, 184, 0.15);
 }
 
-.dark .other-mr-scroll-container {
-  background: rgba(255, 255, 255, 0.03);
-  border-color: rgba(148, 163, 184, 0.2);
-}
 
 /* 响应式模态框宽度 */
 @media (min-width: 1200px) {
   .mr-modal .ant-modal-content {
     width: 960px;
-  }
+}
 }
 
 @media (min-width: 992px) and (max-width: 1199px) {
   .mr-modal .ant-modal-content {
     width: 900px;
-  }
+}
 }
 
 @media (min-width: 768px) and (max-width: 991px) {
   .mr-modal .ant-modal-content {
     width: 720px;
-  }
+}
 }
 
 /* 小屏适配 */
@@ -478,52 +386,46 @@ body.modal-open {
     width: calc(100% - 32px);
     margin: 0 auto;
     max-height: 90vh;
-  }
+}
   
   .mr-modal .ant-modal-body {
     padding: 16px;
     max-height: calc(90vh - 80px);
-  }
+}
   
   /* 垂直布局下的间距优化 */
   .mr-modal .ant-form-vertical .ant-form-item {
     margin-bottom: 8px;
-  }
+}
   
   .mr-modal .ant-form-vertical .ant-form-item-label {
     padding-bottom: 4px;
-  }
+}
   
   /* 按钮全宽 */
   .mr-modal .ant-form-item .ant-row .ant-col {
     flex: 0 0 100%;
     max-width: 100%;
     margin-bottom: 8px;
-  }
+}
 }
 
 @media (max-width: 480px) {
   .mr-modal .ant-modal-content {
     width: calc(100% - 16px);
-  }
+}
   
   .mr-modal .ant-modal-body {
     padding: 12px;
-  }
+}
 }
 
 .mr-modal .ant-form-item-label > label {
   font-weight: 500;
   transition: color 150ms ease-out;
-}
-
-.light .mr-modal .ant-form-item-label > label {
   color: #0f172a;
 }
 
-.dark .mr-modal .ant-form-item-label > label {
-  color: #f1f5f9;
-}
 
 /* 使用 antd 组件自带样式，不做额外覆盖 */
 
@@ -558,15 +460,9 @@ body.modal-open {
   padding: 16px 0;
   border-bottom: 1px solid;
   animation: skeletonFadeIn 0.5s ease-out;
-}
-
-.light .skeleton-row {
   border-bottom-color: rgba(0, 0, 0, 0.04);
 }
 
-.dark .skeleton-row {
-  border-bottom-color: rgba(148, 163, 184, 0.05);
-}
 
 @keyframes skeletonFadeIn {
   from {
@@ -583,17 +479,10 @@ body.modal-open {
   height: 20px;
   border-radius: 8px;
   animation: skeletonShimmer 2s infinite;
-}
-
-.light .skeleton-cell {
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.04) 0%, rgba(0, 0, 0, 0.08) 50%, rgba(0, 0, 0, 0.04) 100%);
   background-size: 200% 100%;
 }
 
-.dark .skeleton-cell {
-  background: linear-gradient(90deg, rgba(148, 163, 184, 0.05) 0%, rgba(148, 163, 184, 0.1) 50%, rgba(148, 163, 184, 0.05) 100%);
-  background-size: 200% 100%;
-}
 
 @keyframes skeletonShimmer {
   0% {
@@ -630,15 +519,9 @@ body.modal-open {
   margin-bottom: 24px;
   opacity: 0.4;
   animation: float 3s ease-in-out infinite;
-}
-
-.light .empty-state-icon {
   color: #94a3b8;
 }
 
-.dark .empty-state-icon {
-  color: #64748b;
-}
 
 @keyframes float {
   0%, 100% {
@@ -653,30 +536,18 @@ body.modal-open {
   font-size: 20px;
   font-weight: 600;
   margin: 0 0 8px 0;
-}
-
-.light .empty-state-title {
   color: #0f172a;
 }
 
-.dark .empty-state-title {
-  color: #f1f5f9;
-}
 
 .empty-state-description {
   font-size: 14px;
   margin: 0 0 24px 0;
   text-align: center;
   max-width: 400px;
-}
-
-.light .empty-state-description {
   color: #64748b;
 }
 
-.dark .empty-state-description {
-  color: #94a3b8;
-}
 
 .empty-state-btn {
   display: flex;
@@ -714,28 +585,16 @@ body.modal-open {
   margin-bottom: 4px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-}
-
-.light .mr-detail-label {
   color: #64748b;
 }
 
-.dark .mr-detail-label {
-  color: #94a3b8;
-}
 
 .mr-detail-value {
   font-size: 15px;
   line-height: 1.6;
-}
-
-.light .mr-detail-value {
   color: #0f172a;
 }
 
-.dark .mr-detail-value {
-  color: #f1f5f9;
-}
 
 .mr-detail-link {
   color: #2563eb;
@@ -753,33 +612,33 @@ body.modal-open {
     flex-direction: column;
     align-items: flex-start;
     gap: 16px;
-  }
+}
 
   .mr-header-actions {
     width: 100%;
     flex-direction: column;
-  }
+}
 
   .add-mr-btn {
     width: 100%;
     justify-content: center;
-  }
+}
 
   .filter-row {
     flex-direction: column;
-  }
+}
 
   .filter-item {
     min-width: 100%;
-  }
+}
 
   .mr-table-wrapper {
     padding: 16px;
-  }
+}
 
   .mr-title {
     font-size: 24px;
-  }
+}
 }
 
 @media (max-width: 480px) {
@@ -787,19 +646,19 @@ body.modal-open {
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-  }
+}
 
   .mr-title {
     font-size: 20px;
-  }
+}
 
   .mr-table-wrapper {
     padding: 12px;
-  }
+}
 
   .mr-modal .ant-modal-body {
     padding: 16px;
-  }
+}
 }
 
 /* 性能优化 - GPU加速 */
@@ -810,7 +669,6 @@ body.modal-open {
 }
 
 
-
 /* 减少动画 - 尊重用户偏好 */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -819,7 +677,7 @@ body.modal-open {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-  }
+}
 }
 
 /* ==================== Markdown 编辑器样式 ==================== */
@@ -846,31 +704,17 @@ body.modal-open {
 .markdown-editor-wrapper .w-md-editor {
   border-radius: 10px;
   box-shadow: none !important;
-  background: transparent;
-}
-
-.light .markdown-editor-wrapper .w-md-editor {
   background: rgba(255, 255, 255, 0.7);
 }
 
-.dark .markdown-editor-wrapper .w-md-editor {
-  background: rgba(30, 41, 59, 0.6);
-}
 
 /* MDEditor 工具栏 */
 .markdown-editor-wrapper .w-md-editor-toolbar {
   border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-  background: transparent;
+  background: rgba(248, 250, 252, 0.5);
   padding: 8px;
 }
 
-.light .markdown-editor-wrapper .w-md-editor-toolbar {
-  background: rgba(248, 250, 252, 0.5);
-}
-
-.dark .markdown-editor-wrapper .w-md-editor-toolbar {
-  background: rgba(15, 23, 42, 0.3);
-}
 
 /* MDEditor 工具栏按钮 */
 .markdown-editor-wrapper .w-md-editor-toolbar-btn {
@@ -906,17 +750,12 @@ body.modal-open {
   line-height: 1.6;
 }
 
-.light .markdown-editor-wrapper .w-md-editor-text-pre,
-.light .markdown-editor-wrapper .w-md-editor-text-input {
+.markdown-editor-wrapper .w-md-editor-text-pre,
+.markdown-editor-wrapper .w-md-editor-text-input {
   color: #0f172a;
   background: transparent;
 }
 
-.dark .markdown-editor-wrapper .w-md-editor-text-pre,
-.dark .markdown-editor-wrapper .w-md-editor-text-input {
-  color: #f1f5f9;
-  background: transparent;
-}
 
 /* 预览区域 */
 .markdown-editor-wrapper .w-md-editor-preview {
@@ -929,19 +768,12 @@ body.modal-open {
   padding: 12px 16px;
   border-radius: 10px;
   border: 1px solid rgba(148, 163, 184, 0.2);
-  background: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.7);
   min-height: 44px;
   max-height: 400px;
   overflow-y: auto;
 }
 
-.light .markdown-preview-wrapper {
-  background: rgba(255, 255, 255, 0.7);
-}
-
-.dark .markdown-preview-wrapper {
-  background: rgba(30, 41, 59, 0.6);
-}
 
 /* Markdown 内容样式 */
 .markdown-preview-wrapper .wmde-markdown {
@@ -990,9 +822,6 @@ body.modal-open {
   overflow-x: auto;
 }
 
-.dark .markdown-preview-wrapper .wmde-markdown pre {
-  background: rgba(0, 0, 0, 0.2);
-}
 
 .markdown-preview-wrapper .wmde-markdown pre code {
   background: transparent;

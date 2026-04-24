@@ -67,10 +67,6 @@ export class IssuesScheduler {
         return;
       }
 
-      // 获取已存在的用户ID集合
-      const existingUserIds = await this.getExistingUserIds();
-      this.logger.log(`Loaded ${existingUserIds.size} existing user IDs`);
-
       let totalQueried = 0;
       let totalFiltered = 0;
       let totalSynced = 0;
@@ -115,18 +111,16 @@ export class IssuesScheduler {
           
           // 筛选并插入数据
           for (const issueData of uniqueIssues) {
-            const filterResult = this.filterIssueData(issueData, existingUserIds);
-            
-            if (filterResult.isValid) {
-              try {
-                await this.upsertIssue(issueData, project.name);
+            try {
+              const success = await this.upsertIssue(issueData, project.name);
+              if (success) {
                 totalSynced++;
-              } catch (error) {
-                this.logger.error(`Failed to upsert issue: ${error.message}`, error.stack);
-                errors.push(`Issue upsert failed: ${error.message}`);
+              } else {
+                totalFiltered++;
               }
-            } else {
-              totalFiltered++;
+            } catch (error) {
+              this.logger.error(`Failed to upsert issue: ${error.message}`, error.stack);
+              errors.push(`Issue upsert failed: ${error.message}`);
             }
           }
         } catch (error) {
@@ -152,11 +146,24 @@ export class IssuesScheduler {
 
   /**
    * 更新或插入问题单数据
+   * @returns true表示成功插入，false表示跳过
    */
-  private async upsertIssue(issueData: any, projectName: string) {
+  private async upsertIssue(issueData: any, projectName: string): Promise<boolean> {
     // 验证必要字段
     if (!issueData.issueNumber) {
-      throw new Error('Missing required field: issueNumber');
+      this.logger.warn(`[SKIP] Missing required field: issueNumber`);
+      return false;
+    }
+
+    // 提取用户ID（从flowLog匹配得到的ID）
+    const assigneeId = issueData.matchedUserId || null;
+
+    // 验证用户并获取PL/XM
+    const userValidation = await this.validateUsers(assigneeId);
+    
+    if (!userValidation.isValid) {
+      this.logger.warn(`[SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
+      return false;
     }
 
     // 构建Issue数据
@@ -167,11 +174,11 @@ export class IssuesScheduler {
       severity: this.mapSeverity(issueData.severity),
       tags: issueData.tags || [],
       status: issueData.status || '待处理',
-      rVersion: issueData.rVersion || issueData.version || '',
-      bVersion: issueData.bVersion || '',
-      assigneeId: issueData.assigneeId || issueData.assignee || 'unknown',
-      plId: issueData.plId || issueData.pl || issueData.assigneeId || issueData.assignee || 'unknown',
-      xmId: issueData.xmId || issueData.xm || issueData.plId || issueData.pl || issueData.assigneeId || issueData.assignee || 'unknown',
+      rVersion: issueData.rVersion,
+      bVersion: issueData.bVersion,
+      assigneeId: userValidation.assigneeId!,
+      plId: userValidation.plId!,
+      xmId: userValidation.xmId!,
       plannedResolutionTime: issueData.plannedResolutionTime 
         ? new Date(issueData.plannedResolutionTime) 
         : new Date(),
@@ -188,6 +195,69 @@ export class IssuesScheduler {
       update: issue,
       create: issue,
     });
+
+    return true;
+  }
+
+  /**
+   * 验证用户并获取用户email
+   * @param assigneeId 责任人ID（User表的id字段）
+   * @returns 验证结果，包含assigneeId、plId、xmId（都是email）
+   */
+  private async validateUsers(
+    assigneeId: string | null
+  ): Promise<{
+    isValid: boolean;
+    assigneeId?: string;
+    plId?: string;
+    xmId?: string;
+    reason?: string;
+  }> {
+    // 检查assigneeId
+    if (!assigneeId) {
+      return { isValid: false, reason: 'Missing assignee ID' };
+    }
+    
+    // 查询assignee的email
+    const assigneeUser = await this.prisma.user.findUnique({
+      where: { id: assigneeId },
+      select: { email: true }
+    });
+    
+    if (!assigneeUser) {
+      return { isValid: false, reason: `Assignee not found in User table: ${assigneeId}` };
+    }
+
+    // 获取PL和XM（通过assignee的组关系）
+    let plId = '';
+    let xmId = '';
+
+    // 如果责任人是某个组的成员，取该组的PL和XM
+    const assigneeWithGroups = await this.prisma.user.findUnique({
+      where: { email: assigneeUser.email },
+      include: {
+        groupsAsMember: {
+          include: {
+            xmteam: true,
+          },
+        },
+      },
+    });
+
+    if (assigneeWithGroups && assigneeWithGroups.groupsAsMember && assigneeWithGroups.groupsAsMember.length > 0) {
+      const group = assigneeWithGroups.groupsAsMember[0];
+      if (group.plId) plId = group.plId;
+      if (group.xmteam && group.xmteam.xmId) {
+        xmId = group.xmteam.xmId;
+      }
+    }
+
+    return {
+      isValid: true,
+      assigneeId: assigneeUser.email,
+      plId,
+      xmId
+    };
   }
 
   /**
@@ -310,66 +380,6 @@ export class IssuesScheduler {
   }
 
   /**
-   * 从taskLog中提取匹配ID
-   * @param taskLog 任务日志内容
-   * @returns 匹配ID或null
-   */
-  private extractMatchId(taskLog: string): string | null {
-    // 正则匹配: "MO人员实施修改,处理人:XXX YYY,"
-    // 提取YYY部分作为匹配ID
-    const pattern = /MO人员实施修改,处理人:[^,]+\s([^,]+),/;
-    const match = taskLog.match(pattern);
-    return match ? match[1].trim() : null;
-  }
-
-  /**
-   * 获取User表中所有已存在的用户ID
-   * @returns 用户ID集合
-   */
-  private async getExistingUserIds(): Promise<Set<string>> {
-    const users = await this.prisma.user.findMany({
-      select: { id: true }
-    });
-    return new Set(users.map(u => u.id));
-  }
-
-  /**
-   * 筛选问题单数据
-   * @param issueData 问题单数据
-   * @param existingUserIds 已存在的用户ID集合
-   * @returns 筛选结果
-   */
-  private filterIssueData(
-    issueData: any,
-    existingUserIds: Set<string>
-  ): { isValid: boolean; matchedUserId?: string; reason?: string } {
-    // 1. 检查flowLog字段是否存在
-    if (!issueData.flowLog || !Array.isArray(issueData.flowLog)) {
-      return { isValid: false, reason: 'Missing flowLog field' };
-    }
-    
-    // 2. 遍历flowLog查找匹配
-    for (const flowItem of issueData.flowLog) {
-      const taskLog = flowItem.taskLog;
-      if (!taskLog) continue;
-      
-      // 3. 匹配并提取ID
-      const matchId = this.extractMatchId(taskLog);
-      if (matchId) {
-        // 4. 验证用户ID是否存在
-        if (existingUserIds.has(matchId)) {
-          this.logger.debug(`Issue ${issueData.issueNumber} matched user: ${matchId}`);
-          return { isValid: true, matchedUserId: matchId };
-        }
-      }
-    }
-    
-    const reason = 'No valid MO modification record found';
-    this.logger.debug(`Issue ${issueData.issueNumber} filtered: ${reason}`);
-    return { isValid: false, reason };
-  }
-
-  /**
    * 去重问题单数据
    * @param issues 问题单数组
    * @returns 去重后的问题单数组
@@ -377,6 +387,17 @@ export class IssuesScheduler {
   private deduplicateIssues(issues: any[]): any[] {
     const seen = new Set<string>();
     return issues.filter(issue => {
+      // 检查 issue 是否有效
+      if (!issue || !issue.issueNumber) {
+        try {
+          const issueStr = issue ? JSON.stringify(issue).substring(0, 100) : 'null/undefined';
+          this.logger.warn(`[DEDUP] Invalid issue found: ${issueStr}`);
+        } catch (e) {
+          this.logger.warn(`[DEDUP] Invalid issue found (cannot stringify)`);
+        }
+        return false;
+      }
+
       const key = issue.issueNumber as string;
       if (seen.has(key)) {
         this.logger.debug(`Duplicate issue found: ${key}`);

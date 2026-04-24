@@ -48,8 +48,6 @@ const TaskDispatchPage = () => {
   const [runDuration, setRunDuration] = useState<number>(3600) // 默认1小时
   const [customCaseModalVisible, setCustomCaseModalVisible] = useState<boolean>(false)
   const [customCaseForm] = useForm()
-
-  const [darkMode, setDarkMode] = useState(false)
   const [syncingCIDA, setSyncingCIDA] = useState<boolean>(false)
   const [refreshing, setRefreshing] = useState<boolean>(false)
   const refreshAbortControllerRef = useRef<AbortController | null>(null)
@@ -82,34 +80,6 @@ const TaskDispatchPage = () => {
     { device_id: 'Qemu64lehyp', device_name: 'Qemu64lehyp', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
     { device_id: 'Qemu32levirt', device_name: 'Qemu32levirt', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
   ]
-
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      setDarkMode(savedMode === 'true')
-    }
-
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        setDarkMode(mode === 'true')
-      }
-    }
-
-    window.addEventListener('storage', handleStorageChange)
-    
-    const interval = setInterval(() => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode && (mode === 'true') !== darkMode) {
-        setDarkMode(mode === 'true')
-      }
-    }, 500)
-
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-      clearInterval(interval)
-    }
-  }, [darkMode])
 
   const fetchDevices = async () => {
     if (refreshing) {
@@ -372,7 +342,7 @@ const TaskDispatchPage = () => {
     }
 
     const isLocalDevice = !('forwarder_id' in selectedDevice)
-    const hasHulkTests = selectedScopes.some(s => s.prefix === 'CONSIST')
+    const hasHulkTests = selectedScopes.some(s => s.prefix === 'KERNEL_STABILITY')
 
     if (hasHulkTests && isLocalDevice) {
       return
@@ -413,7 +383,7 @@ const TaskDispatchPage = () => {
         created_by: user?.email || user?.username || 'unknown'
       }
 
-      if (selectedTestCaseType === 'CONSIST') {
+      if (selectedTestCaseType === 'KERNEL_STABILITY') {
         taskData.run_duration = runDuration
       }
 
@@ -558,7 +528,7 @@ const TaskDispatchPage = () => {
       await testCasesService.createCustomTestCase({
         name: values.name,
         suiteName: values.suite_name,
-        testType: values.test_type || 'CONSIST',
+        testType: values.test_type || 'KERNEL_FUNC_MEMORY',
         command: values.command,
         description: values.description
       })
@@ -603,16 +573,79 @@ const TaskDispatchPage = () => {
   const selectedDeviceInfo = getSelectedDeviceInfo()
 
   const testCaseTypes = [
-    { key: 'CIDA', title: '底层功能测试', desc: 'CIDA仓库对应的hm-test功能用例' },
-    { key: 'CONSIST', title: '数据一致性压测', desc: '检查文件系统数据一致性的压测' },
-    { key: 'LONG_RUN', title: '底层长稳压测', desc: '底层用例集成长时运行' },
-    { key: 'MICRO_PERF', title: '微观性能测试', desc: '底层基础接口性能用例' },
-    { key: 'SYSTEM_FUNC', title: '整机功能测试', desc: '整机系统基础功能验证' },
-    { key: 'SYSTEM_STABILITY', title: '整机稳定性压测', desc: '整机系统稳定性验证' },
-    { key: 'SYSTEM_PERF', title: '整机性能测试', desc: '长时重载，动态性能等性能指标看护' },
-    { key: 'COMPATIBILITY', title: '兼容性测试', desc: 'XTS，APP兼容性' },
-    { key: 'FUZZING', title: '模糊测试', desc: 'syzkaller等ai生成测试' },
-    { key: 'MODULE', title: '模块专项测试', desc: '内存，文件系统等基础模块专项测试' },
+    // 功能测试 - 内核功能
+    { key: 'KERNEL_FUNC_MEMORY', title: '内核功能-内存', desc: '内核内存功能验证' },
+    { key: 'KERNEL_FUNC_STORAGE', title: '内核功能-存储', desc: '内核存储功能验证' },
+    { key: 'KERNEL_FUNC_NETWORK', title: '内核功能-网络', desc: '内核网络功能验证' },
+    { key: 'KERNEL_FUNC_DRIVER', title: '内核功能-驱动&驱动框架', desc: '内核驱动及驱动框架功能验证' },
+    { key: 'KERNEL_FUNC_SCHEDULE', title: '内核功能-调度', desc: '内核调度功能验证' },
+    { key: 'KERNEL_FUNC_POWER', title: '内核功能-功耗', desc: '内核功耗功能验证' },
+    { key: 'KERNEL_FUNC_DFX', title: '内核功能-DFX', desc: '内核DFX功能验证' },
+    { key: 'KERNEL_FUNC_SECURITY', title: '内核功能-安全', desc: '内核安全功能验证' },
+    { key: 'KERNEL_FUNC_MICROKERNEL', title: '内核功能-微核', desc: '内核微核功能验证' },
+    // 功能测试 - 整机功能
+    { key: 'SYSTEM_FUNC_GENERAL', title: '整机功能', desc: '整机系统基础功能验证' },
+    // 性能测试 - 微观性能
+    { key: 'MICRO_PERF_HMBENCHMARK', title: '微观性能-hmbenchmark', desc: 'hmbenchmark性能测试' },
+    { key: 'MICRO_PERF_MUSL_BENCHMARK', title: '微观性能-musl-benchmark', desc: 'musl-benchmark性能测试' },
+    { key: 'MICRO_PERF_LMBENCH', title: '微观性能-lmbench', desc: 'lmbench性能测试' },
+    { key: 'MICRO_PERF_NETPERF', title: '微观性能-netperf', desc: 'netperf性能测试' },
+    { key: 'MICRO_PERF_FIO', title: '微观性能-fio', desc: 'fio性能测试' },
+    { key: 'MICRO_PERF_FS_MARK', title: '微观性能-fs-mark', desc: 'fs-mark性能测试' },
+    { key: 'MICRO_PERF_IOZONE', title: '微观性能-iozone', desc: 'iozone性能测试' },
+    { key: 'MICRO_PERF_IPERF', title: '微观性能-iperf', desc: 'iperf性能测试' },
+    { key: 'MICRO_PERF_LIBMICRO', title: '微观性能-libmicro', desc: 'libmicro性能测试' },
+    { key: 'MICRO_PERF_SYSBENCH', title: '微观性能-sysbench', desc: 'sysbench性能测试' },
+    { key: 'MICRO_PERF_RT_TESTS', title: '微观性能-rt-tests', desc: 'rt-tests性能测试' },
+    { key: 'MICRO_PERF_MIMALLOC_BENCH', title: '微观性能-mimalloc-bench', desc: 'mimalloc-bench性能测试' },
+    { key: 'MICRO_PERF_LIBC_BENCH', title: '微观性能-libc-bench', desc: 'libc-bench性能测试' },
+    { key: 'MICRO_PERF_VIRTUALIZATION', title: '微观性能-虚拟化', desc: '虚拟化微观性能测试' },
+    // 性能测试 - 整机性能
+    { key: 'SYSTEM_PERF_STORAGE_AGING', title: '整机性能-存储老化', desc: '存储老化模型测试' },
+    { key: 'SYSTEM_PERF_LONG_RELOAD', title: '整机性能-长时重载', desc: '长时重载模型测试' },
+    { key: 'SYSTEM_PERF_DYNAMIC', title: '整机性能-动态性能', desc: '动态性能模型测试' },
+    { key: 'SYSTEM_PERF_STATIC', title: '整机性能-静态性能', desc: '静态性能模型测试' },
+    { key: 'SYSTEM_PERF_MEMORY_NOISE', title: '整机性能-内存底噪', desc: '内存底噪模型测试' },
+    { key: 'SYSTEM_PERF_LOAD_REDUCTION', title: '整机性能-降负载', desc: '降负载模型测试' },
+    { key: 'SYSTEM_PERF_POWER_DYNAMIC', title: '整机性能-动态功耗', desc: '动态功耗模型测试' },
+    // 稳定性测试 - 内核压测
+    { key: 'KERNEL_STABILITY_STORAGE', title: '内核压测-存储一致性', desc: '存储一致性压测' },
+    { key: 'KERNEL_STABILITY_WHITEBOX', title: '内核压测-全量白盒', desc: '全量白盒压测' },
+    { key: 'KERNEL_STABILITY_MEMORY', title: '内核压测-内存专项', desc: '内存专项压测' },
+    { key: 'KERNEL_STABILITY_NETWORK', title: '内核压测-网络专项', desc: '网络专项压测' },
+    { key: 'KERNEL_STABILITY_DRIVER', title: '内核压测-驱动专项', desc: '驱动&驱动框架压测' },
+    { key: 'KERNEL_STABILITY_SCHEDULE', title: '内核压测-调度专项', desc: '调度专项压测' },
+    { key: 'KERNEL_STABILITY_FILESYSTEM', title: '内核压测-文件系统', desc: '文件系统压测' },
+    // 稳定性测试 - 整机压测
+    { key: 'SYSTEM_STABILITY_KINGKONG', title: '整机压测-kingkong', desc: 'kingkong压测' },
+    { key: 'SYSTEM_STABILITY_MTBF', title: '整机压测-MTBF', desc: 'MTBF压测' },
+    { key: 'SYSTEM_STABILITY_REBOOT', title: '整机压测-开关机', desc: '开关机压测' },
+    { key: 'SYSTEM_STABILITY_SLEEP_WAKE', title: '整机压测-休眠唤醒', desc: '休眠唤醒压测' },
+    // 兼容性测试 - 开源兼容
+    { key: 'COMPAT_OPEN_SOURCE_XTS', title: '开源兼容-XTS', desc: 'XTS兼容性测试' },
+    { key: 'COMPAT_OPEN_SOURCE_LIBC_TEST', title: '开源兼容-libc-test', desc: 'libc-test兼容性测试' },
+    { key: 'COMPAT_OPEN_SOURCE_VTS_LTP', title: '开源兼容-VTS-ltp', desc: 'VTS-ltp兼容性测试' },
+    // 兼容性测试 - HM-KCTS
+    { key: 'HMKCTS_MEMORY', title: 'HM-KCTS-内存', desc: 'HM-KCTS内存测试' },
+    { key: 'HMKCTS_STORAGE', title: 'HM-KCTS-存储', desc: 'HM-KCTS存储测试' },
+    { key: 'HMKCTS_NETWORK', title: 'HM-KCTS-网络', desc: 'HM-KCTS网络测试' },
+    { key: 'HMKCTS_DRIVER', title: 'HM-KCTS-驱动', desc: 'HM-KCTS驱动测试' },
+    { key: 'HMKCTS_SCHEDULE', title: 'HM-KCTS-调度', desc: 'HM-KCTS调度测试' },
+    { key: 'HMKCTS_POWER', title: 'HM-KCTS-功耗', desc: 'HM-KCTS功耗测试' },
+    { key: 'HMKCTS_DFX', title: 'HM-KCTS-DFX', desc: 'HM-KCTS DFX测试' },
+    { key: 'HMKCTS_SECURITY', title: 'HM-KCTS-安全', desc: 'HM-KCTS安全测试' },
+    { key: 'HMKCTS_MICROKERNEL', title: 'HM-KCTS-微核', desc: 'HM-KCTS微核测试' },
+    // 兼容性测试 - 应用兼容性
+    { key: 'APP_COMPAT_DONGHU', title: '应用兼容性-东湖黑花闪', desc: '东湖黑花闪测试' },
+    // 可靠性测试
+    { key: 'RHONGMENG_GENERAL', title: 'rHongmeng', desc: 'rHongmeng可靠性测试' },
+    // 安全测试 - syzkaller
+    { key: 'SYZKALLER_HM_FUZZ_TEST', title: 'syzkaller-hm-fuzz-test', desc: 'hm-fuzz-test安全测试' },
+    { key: 'SYZKALLER_HM_SYZKALLER', title: 'syzkaller-hm-syzkaller', desc: 'hm-syzkaller安全测试' },
+    // 安全测试 - 其他
+    { key: 'DT_FUZZ_GENERAL', title: 'dt-fuzz', desc: 'dt-fuzz安全测试' },
+    { key: 'TRINITY_GENERAL', title: 'trinity', desc: 'trinity安全测试' },
+    { key: 'COCCINELLE_GENERAL', title: 'coccinelle', desc: 'coccinelle安全测试' },
   ]
 
   const getTestCaseTypeName = (key: string) => {
@@ -621,7 +654,7 @@ const TaskDispatchPage = () => {
   }
 
   return (
-    <div className={`task-dispatch-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="task-dispatch-container">
       <div className="dispatch-header">
         <div className="dispatch-header-left">
           <svg className="dispatch-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1184,7 +1217,7 @@ const TaskDispatchPage = () => {
           </div>
         )}
         
-        {selectedTestCaseType === 'CONSIST' && (
+        {selectedTestCaseType === 'KERNEL_STABILITY' && (
           <div style={{ marginTop: 16 }}>
             <div style={{ marginBottom: 8, fontWeight: 500 }}>运行时长（分钟）</div>
             <InputNumber
@@ -1218,19 +1251,94 @@ const TaskDispatchPage = () => {
           <Form.Item
             name="test_type"
             label="测试类型"
-            initialValue="CONSIST"
+            initialValue="KERNEL_FUNC_MEMORY"
           >
             <Select placeholder="请选择测试类型">
-              <Select.Option value="CIDA">底层功能测试</Select.Option>
-              <Select.Option value="CONSIST">数据一致性压测</Select.Option>
-              <Select.Option value="LONG_RUN">底层长稳压测</Select.Option>
-              <Select.Option value="MICRO_PERF">微观性能测试</Select.Option>
-              <Select.Option value="SYSTEM_FUNC">整机功能测试</Select.Option>
-              <Select.Option value="SYSTEM_STABILITY">整机稳定性压测</Select.Option>
-              <Select.Option value="SYSTEM_PERF">整机性能测试</Select.Option>
-              <Select.Option value="COMPATIBILITY">兼容性测试</Select.Option>
-              <Select.Option value="FUZZING">模糊测试</Select.Option>
-              <Select.Option value="MODULE">模块专项测试</Select.Option>
+              <Select.OptGroup label="功能测试 - 内核功能">
+                <Select.Option value="KERNEL_FUNC_MEMORY">内存</Select.Option>
+                <Select.Option value="KERNEL_FUNC_STORAGE">存储</Select.Option>
+                <Select.Option value="KERNEL_FUNC_NETWORK">网络</Select.Option>
+                <Select.Option value="KERNEL_FUNC_DRIVER">驱动&驱动框架</Select.Option>
+                <Select.Option value="KERNEL_FUNC_SCHEDULE">调度</Select.Option>
+                <Select.Option value="KERNEL_FUNC_POWER">功耗</Select.Option>
+                <Select.Option value="KERNEL_FUNC_DFX">DFX</Select.Option>
+                <Select.Option value="KERNEL_FUNC_SECURITY">安全</Select.Option>
+                <Select.Option value="KERNEL_FUNC_MICROKERNEL">微核</Select.Option>
+              </Select.OptGroup>
+              <Select.OptGroup label="功能测试 - 整机功能">
+                <Select.Option value="SYSTEM_FUNC_GENERAL">通用</Select.Option>
+              </Select.OptGroup>
+              <Select.OptGroup label="性能测试 - 微观性能">
+                <Select.Option value="MICRO_PERF_HMBENCHMARK">hmbenchmark</Select.Option>
+                <Select.Option value="MICRO_PERF_MUSL_BENCHMARK">musl-benchmark</Select.Option>
+                <Select.Option value="MICRO_PERF_LMBENCH">lmbench</Select.Option>
+                <Select.Option value="MICRO_PERF_NETPERF">netperf</Select.Option>
+                <Select.Option value="MICRO_PERF_FIO">fio</Select.Option>
+                <Select.Option value="MICRO_PERF_FS_MARK">fs-mark</Select.Option>
+                <Select.Option value="MICRO_PERF_IOZONE">iozone</Select.Option>
+                <Select.Option value="MICRO_PERF_IPERF">iperf</Select.Option>
+                <Select.Option value="MICRO_PERF_LIBMICRO">libmicro</Select.Option>
+                <Select.Option value="MICRO_PERF_SYSBENCH">sysbench</Select.Option>
+                <Select.Option value="MICRO_PERF_RT_TESTS">rt-tests</Select.Option>
+                <Select.Option value="MICRO_PERF_MIMALLOC_BENCH">mimalloc-bench-master</Select.Option>
+                <Select.Option value="MICRO_PERF_LIBC_BENCH">libc-bench</Select.Option>
+                <Select.Option value="MICRO_PERF_VIRTUALIZATION">虚拟化微观性能</Select.Option>
+              </Select.OptGroup>
+              <Select.OptGroup label="性能测试 - 整机性能">
+                <Select.Option value="SYSTEM_PERF_STORAGE_AGING">存储老化模型</Select.Option>
+                <Select.Option value="SYSTEM_PERF_LONG_RELOAD">长时重载模型</Select.Option>
+                <Select.Option value="SYSTEM_PERF_DYNAMIC">动态性能模型</Select.Option>
+                <Select.Option value="SYSTEM_PERF_STATIC">静态性能模型</Select.Option>
+                <Select.Option value="SYSTEM_PERF_MEMORY_NOISE">内存底噪模型</Select.Option>
+                <Select.Option value="SYSTEM_PERF_LOAD_REDUCTION">降负载模型</Select.Option>
+                <Select.Option value="SYSTEM_PERF_POWER_DYNAMIC">动态功耗模型</Select.Option>
+              </Select.OptGroup>
+              <Select.OptGroup label="稳定性测试 - 内核压测">
+                <Select.Option value="KERNEL_STABILITY_STORAGE">存储一致性压测</Select.Option>
+                <Select.Option value="KERNEL_STABILITY_WHITEBOX">全量白盒压测</Select.Option>
+                <Select.Option value="KERNEL_STABILITY_MEMORY">内存专项压测</Select.Option>
+                <Select.Option value="KERNEL_STABILITY_NETWORK">网络专项压测</Select.Option>
+                <Select.Option value="KERNEL_STABILITY_DRIVER">驱动&驱动框架压测</Select.Option>
+                <Select.Option value="KERNEL_STABILITY_SCHEDULE">调度专项压测</Select.Option>
+                <Select.Option value="KERNEL_STABILITY_FILESYSTEM">文件系统压测</Select.Option>
+              </Select.OptGroup>
+              <Select.OptGroup label="稳定性测试 - 整机压测">
+                <Select.Option value="SYSTEM_STABILITY_KINGKONG">kingkong</Select.Option>
+                <Select.Option value="SYSTEM_STABILITY_MTBF">MTBF</Select.Option>
+                <Select.Option value="SYSTEM_STABILITY_REBOOT">开关机</Select.Option>
+                <Select.Option value="SYSTEM_STABILITY_SLEEP_WAKE">休眠唤醒</Select.Option>
+              </Select.OptGroup>
+              <Select.OptGroup label="兼容性测试 - 开源兼容">
+                <Select.Option value="COMPAT_OPEN_SOURCE_XTS">XTS</Select.Option>
+                <Select.Option value="COMPAT_OPEN_SOURCE_LIBC_TEST">libc-test</Select.Option>
+                <Select.Option value="COMPAT_OPEN_SOURCE_VTS_LTP">VTS-ltp</Select.Option>
+              </Select.OptGroup>
+              <Select.OptGroup label="兼容性测试 - HM-KCTS">
+                <Select.Option value="HMKCTS_MEMORY">内存</Select.Option>
+                <Select.Option value="HMKCTS_STORAGE">存储</Select.Option>
+                <Select.Option value="HMKCTS_NETWORK">网络</Select.Option>
+                <Select.Option value="HMKCTS_DRIVER">驱动&驱动框架</Select.Option>
+                <Select.Option value="HMKCTS_SCHEDULE">调度</Select.Option>
+                <Select.Option value="HMKCTS_POWER">功耗</Select.Option>
+                <Select.Option value="HMKCTS_DFX">DFX</Select.Option>
+                <Select.Option value="HMKCTS_SECURITY">安全</Select.Option>
+                <Select.Option value="HMKCTS_MICROKERNEL">微核</Select.Option>
+              </Select.OptGroup>
+              <Select.OptGroup label="兼容性测试 - 应用兼容性">
+                <Select.Option value="APP_COMPAT_DONGHU">东湖黑花闪测试</Select.Option>
+              </Select.OptGroup>
+              <Select.OptGroup label="可靠性测试">
+                <Select.Option value="RHONGMENG_GENERAL">rHongmeng</Select.Option>
+              </Select.OptGroup>
+              <Select.OptGroup label="安全测试 - syzkaller">
+                <Select.Option value="SYZKALLER_HM_FUZZ_TEST">hm-fuzz-test</Select.Option>
+                <Select.Option value="SYZKALLER_HM_SYZKALLER">hm-syzkaller</Select.Option>
+              </Select.OptGroup>
+              <Select.OptGroup label="安全测试 - 其他">
+                <Select.Option value="DT_FUZZ_GENERAL">dt-fuzz</Select.Option>
+                <Select.Option value="TRINITY_GENERAL">trinity</Select.Option>
+                <Select.Option value="COCCINELLE_GENERAL">coccinelle</Select.Option>
+              </Select.OptGroup>
             </Select>
           </Form.Item>
           <Form.Item

@@ -198,9 +198,14 @@ export class ExportVersionService {
     for (const mr of mrRecords) {
       if (isCommercial) {
         // 【修复】商分准出：检查MR的商分评审状态
+        // [2026-04-23] 扩展有效状态，允许已准出（APPROVED/REJECTED）的MR再次参与准出，
+        // 以便产生 COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED 状态（历史有通过+当前拒绝）
         const validCommercialStatuses = [
           ReviewStatus.COMMERCIAL_REVIEW_APPROVED,
           ReviewStatus.COMMERCIAL_REVIEW_PARTIAL_APPROVED,
+          ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED,
+          ReviewStatus.COMMERCIAL_MOUSE_RELEASE_REJECTED,
+          ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED,
         ] as string[];
 
         if (!validCommercialStatuses.includes(mr.reviewStatus)) {
@@ -360,7 +365,29 @@ export class ExportVersionService {
     mrId: bigint,
     currentAllowed: boolean,
   ): Promise<ReviewStatus> {
-    // 【新增】检查是否存在商分待评审的ReviewRecord
+    // [2026-04-22] 修复：MR已进入商分阶段时，主干准出不再覆盖状态
+    // 先获取MR当前状态，如果已处于任何商分阶段，保持当前状态不变
+    const mr = await this.prisma.mRRecord.findUnique({
+      where: { id: mrId },
+      select: { reviewStatus: true },
+    });
+
+    const commercialStatuses = [
+      'COMMERCIAL_PENDING',
+      'COMMERCIAL_REVIEW_APPROVED',
+      'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+      'COMMERCIAL_REVIEW_REJECTED',
+      'COMMERCIAL_MOUSE_WAIT_RELEASE',
+      'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+      'COMMERCIAL_MOUSE_RELEASE_REJECTED',
+      'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
+    ];
+
+    if (commercialStatuses.includes(mr?.reviewStatus || '')) {
+      return mr!.reviewStatus as ReviewStatus;
+    }
+
+    // 【保留】检查是否存在商分待评审的ReviewRecord
     // 优先级：只要有商分待评审，MR状态就应该是商分待评审，不受主干准出历史影响
     const hasPendingCommercialReview = await this.prisma.reviewRecord.findFirst({
       where: {

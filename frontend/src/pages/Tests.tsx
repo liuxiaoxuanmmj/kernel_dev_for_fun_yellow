@@ -18,40 +18,11 @@ function TestsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [form] = Form.useForm()
-  const [darkMode, setDarkMode] = useState(false)
 
   useEffect(() => {
     fetchTests()
     fetchMRs()
   }, [])
-
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      setDarkMode(savedMode === 'true')
-    }
-
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        setDarkMode(mode === 'true')
-      }
-    }
-
-    window.addEventListener('storage', handleStorageChange)
-    
-    const interval = setInterval(() => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode && (mode === 'true') !== darkMode) {
-        setDarkMode(mode === 'true')
-      }
-    }, 500)
-
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-      clearInterval(interval)
-    }
-  }, [darkMode])
 
   const fetchTests = async () => {
     try {
@@ -222,7 +193,7 @@ function TestsPage() {
   )
 
   return (
-    <div className={`tests-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="tests-container">
       <div className="tests-header">
         <div className="tests-header-left">
           <svg className="tests-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

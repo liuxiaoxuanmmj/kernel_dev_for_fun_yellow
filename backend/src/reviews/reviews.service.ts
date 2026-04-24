@@ -188,6 +188,38 @@ export class ReviewsService {
     }
   }
 
+  /**
+   * [2026-04-22] 校验 MR 是否仍在商分评审阶段
+   * 防止并发场景：主干评审修改结论为拒绝/仅带小白鼠后，商分评审仍被提交/修改/撤回
+   * 必须在事务内调用，利用数据库事务隔离级别保证一致性
+   *
+   * @param tx Prisma 事务客户端
+   * @param mrRecordId MR记录ID
+   * @throws ConflictException 当 MR 不在商分评审阶段时抛出
+   */
+  private async validateMRInCommercialStage(
+    tx: Prisma.TransactionClient,
+    mrRecordId: bigint,
+  ): Promise<void> {
+    const mr = await tx.mRRecord.findUnique({
+      where: { id: mrRecordId },
+    });
+    // 商分评审阶段允许的 MR 状态白名单
+    const commercialMRStatuses = [
+      'COMMERCIAL_PENDING',
+      'COMMERCIAL_REVIEW_APPROVED',
+      'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+      'COMMERCIAL_REVIEW_REJECTED',
+      'COMMERCIAL_MOUSE_WAIT_RELEASE',
+      'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+      'COMMERCIAL_MOUSE_RELEASE_REJECTED',
+      'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
+    ];
+    if (!mr || !commercialMRStatuses.includes(mr.reviewStatus)) {
+      throw new ConflictException('MR已不在商分评审阶段，请刷新页面后重试');
+    }
+  }
+
   async addReviewer(id: bigint, reviewerId: string) {
     const review = await this.prisma.reviewRecord.findUnique({ where: { id } });
     if (!review) {
@@ -606,6 +638,22 @@ export class ReviewsService {
       const mr = await this.prisma.mRRecord.findUnique({
         where: { id: review.mrRecordId },
       });
+
+      // [2026-04-23] 先看 MR 全流程状态：已进入商分终态/准出/归档后不允许撤回主干评审
+      const frozenMRStatuses = [
+        'COMMERCIAL_REVIEW_APPROVED',
+        'COMMERCIAL_REVIEW_REJECTED',
+        'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+        'COMMERCIAL_MOUSE_WAIT_RELEASE',
+        'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+        'COMMERCIAL_MOUSE_RELEASE_REJECTED',
+        'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
+        'ARCHIVED',
+      ];
+      if (mr && frozenMRStatuses.includes(mr.reviewStatus)) {
+        throw new ConflictException('当前MR已进入后续流程，主干评审不允许撤回');
+      }
+
       const allowedMRStatuses = [
         'MOUSE_REVIEW_APPROVED',
         'MOUSE_REVIEW_REJECTED',
@@ -624,6 +672,24 @@ export class ReviewsService {
       ];
       if (finalStatuses.includes(review.status)) {
         throw new BadRequestException('当前评审记录已处于终态，不允许撤回');
+      }
+      // [2026-04-22] MR 状态校验：MR 必须仍在商分评审阶段
+      // 防止主干评审修改结论为拒绝/仅带小白鼠后，商分评审仍被撤回
+      const mr = await this.prisma.mRRecord.findUnique({
+        where: { id: review.mrRecordId },
+      });
+      const commercialMRStatuses = [
+        'COMMERCIAL_PENDING',
+        'COMMERCIAL_REVIEW_APPROVED',
+        'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+        'COMMERCIAL_REVIEW_REJECTED',
+        'COMMERCIAL_MOUSE_WAIT_RELEASE',
+        'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+        'COMMERCIAL_MOUSE_RELEASE_REJECTED',
+        'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
+      ];
+      if (!mr || !commercialMRStatuses.includes(mr.reviewStatus)) {
+        throw new ConflictException('MR已不在商分评审阶段，无法撤回评审，请刷新页面后重试');
       }
     }
 
@@ -745,6 +811,27 @@ export class ReviewsService {
       review.branchType,
       review.branchId,
     );
+
+    // [2026-04-22] 商分评审转他人时，校验 MR 必须仍在商分评审阶段
+    // 防止主干评审修改结论为拒绝/仅带小白鼠后，商分评审仍被转移
+    if (review.branchType === 'COMMERCIAL') {
+      const mr = await this.prisma.mRRecord.findUnique({
+        where: { id: review.mrRecordId },
+      });
+      const commercialMRStatuses = [
+        'COMMERCIAL_PENDING',
+        'COMMERCIAL_REVIEW_APPROVED',
+        'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+        'COMMERCIAL_REVIEW_REJECTED',
+        'COMMERCIAL_MOUSE_WAIT_RELEASE',
+        'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+        'COMMERCIAL_MOUSE_RELEASE_REJECTED',
+        'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
+      ];
+      if (!mr || !commercialMRStatuses.includes(mr.reviewStatus)) {
+        throw new ConflictException('MR已不在商分评审阶段，无法转移评审，请刷新页面后重试');
+      }
+    }
 
     // 6. 获取旧评审人（当前操作人）和新评审人的用户信息，用于组装 content
     const oldReviewer = review.reviewers.find(
@@ -936,6 +1023,26 @@ export class ReviewsService {
       throw new ConflictException('当前评审记录仍为待评审状态，无法修改结论，请刷新页面后重试');
     }
 
+    // [2026-04-23] 主干评审修改结论前，先校验 MR 全流程状态：已进入商分终态/准出/归档后不允许修改
+    if (review.branchType === 'HIONE_MAIN') {
+      const mr = await this.prisma.mRRecord.findUnique({
+        where: { id: review.mrRecordId },
+      });
+      const frozenMRStatuses = [
+        'COMMERCIAL_REVIEW_APPROVED',
+        'COMMERCIAL_REVIEW_REJECTED',
+        'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+        'COMMERCIAL_MOUSE_WAIT_RELEASE',
+        'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+        'COMMERCIAL_MOUSE_RELEASE_REJECTED',
+        'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
+        'ARCHIVED',
+      ];
+      if (mr && frozenMRStatuses.includes(mr.reviewStatus)) {
+        throw new ConflictException('当前MR已进入后续流程，主干评审结论不允许修改');
+      }
+    }
+
     // 5. 商分评审特殊处理
     if (data.status === 'COMMERCIAL_REVIEW_APPROVED') {
       return this.handleCommercialReviewApproved(id, review.mrRecordId, data);
@@ -959,16 +1066,247 @@ export class ReviewsService {
         },
       });
 
-      // 同步更新MR状态
-      await tx.mRRecord.update({
-        where: { id: review.mrRecordId },
-        data: {
-          reviewStatus: data.status as any,
-        },
-      });
+      // [2026-04-22] 同步更新MR状态
+      // 主干评审改为通过时，已准出的MR或有商分评审历史的MR需要触发商分评审创建/评估
+      if (data.status === 'MOUSE_REVIEW_APPROVED') {
+        const mr = await tx.mRRecord.findUnique({ where: { id: review.mrRecordId } });
+        if (!mr) {
+          throw new NotFoundException('MR记录不存在');
+        }
+
+        // [2026-04-23] 新增：查询是否存在商分评审历史
+        // 场景：MR曾经进入过商分阶段（已有商分ReviewRecord），主干评审被改为拒绝/仅带小白鼠后，
+        // 再次改回通过时，需要重新创建商分评审，而不是直接更新为MOUSE_REVIEW_APPROVED
+        const hasCommercialReviewHistory = await tx.reviewRecord.findFirst({
+          where: { mrRecordId: mr.id, branchType: 'COMMERCIAL' },
+        });
+
+        const shouldTriggerCommercialSync =
+          mr?.reviewStatus === 'MOUSE_RELEASE_APPROVED' ||
+          mr?.reviewStatus === 'MOUSE_RELEASE_PARTIAL_APPROVED' ||
+          hasCommercialReviewHistory;
+
+        if (shouldTriggerCommercialSync) {
+          // MR已准出通过 或 有商分评审历史：触发商分评审同步创建/评估
+          const newStatus = await this.syncCommercialReviewsOnMainApproved(tx, mr);
+          if (newStatus) {
+            await tx.mRRecord.update({ where: { id: mr.id }, data: { reviewStatus: newStatus as any } });
+          } else if (hasCommercialReviewHistory) {
+            // [2026-04-23] 有商分历史但当前无活跃商分分支（如分支被删除），回退到主干通过状态
+            await tx.mRRecord.update({ where: { id: review.mrRecordId }, data: { reviewStatus: data.status as any } });
+          }
+          // 无商分历史且无商分分支（BS-015-1场景）：保持原准出状态，不执行 update
+        } else {
+          // MR未准出且无商分历史：按原逻辑更新MR状态为通过
+          await tx.mRRecord.update({ where: { id: review.mrRecordId }, data: { reviewStatus: data.status as any } });
+        }
+      } else {
+        // 非通过结论：按原逻辑更新MR状态
+        await tx.mRRecord.update({ where: { id: review.mrRecordId }, data: { reviewStatus: data.status as any } });
+      }
+
+      // [2026-04-22] 主干评审结论改为拒绝/仅带小白鼠时，自动拒绝所有商分 ReviewRecord
+      // 场景：MR已进入商分评审阶段，主干评审修改结论导致商分评审无意义，需自动拒绝并填写原因
+      if (data.status === 'MOUSE_REVIEW_REJECTED' || data.status === 'REVIEW_WITH_MOUSE_ONLY') {
+        await this.rejectCommercialReviewsOnMainConclusionChange(
+          tx,
+          review.mrRecordId,
+          data.status,
+        );
+      }
 
       return updatedReview;
     });
+  }
+
+  /**
+   * [2026-04-22] 主干评审结论变更时，自动拒绝所有商分 ReviewRecord
+   *
+   * 当主干评审从通过改为拒绝/仅带小白鼠时，商分评审已无意义，需自动拒绝：
+   * - COMMERCIAL_PENDING 的记录：直接 update 为 COMMERCIAL_REVIEW_REJECTED
+   * - 终态（APPROVED/PARTIAL_APPROVED）的记录：新建 REJECTED 记录覆盖
+   * - 已是 REJECTED 的记录：跳过
+   * - content 自动填写原因文案，按新结论区分
+   *
+   * @param tx Prisma 事务客户端
+   * @param mrRecordId MR记录ID
+   * @param newMainStatus 主干评审新结论状态
+   */
+  private async rejectCommercialReviewsOnMainConclusionChange(
+    tx: Prisma.TransactionClient,
+    mrRecordId: bigint,
+    newMainStatus: string,
+  ) {
+    // 根据新结论生成原因文案
+    const rejectReason = newMainStatus === 'MOUSE_REVIEW_REJECTED'
+      ? '主干评审结论修改为拒绝'
+      : '主干评审结论修改为仅带小白鼠';
+
+    // [2026-04-22] 先获取MR的branchIds，只查询MR关联的商分分支（修复性能隐患）
+    const mr = await tx.mRRecord.findUnique({
+      where: { id: mrRecordId },
+      select: { branchIds: true },
+    });
+
+    const commercialBranches = await tx.reviewBranch.findMany({
+      where: {
+        type: 'COMMERCIAL',
+        id: { in: mr?.branchIds || [] },
+      },
+      select: { id: true },
+    });
+
+    for (const branch of commercialBranches) {
+      // 取每个商分分支最新的 ReviewRecord
+      const latestReview = await tx.reviewRecord.findFirst({
+        where: {
+          mrRecordId,
+          branchId: branch.id,
+          branchType: 'COMMERCIAL',
+        },
+        orderBy: { createdAt: 'desc' },
+        include: { reviewers: true },
+      });
+
+      if (!latestReview) {
+        // 该分支无评审记录，跳过
+        continue;
+      }
+
+      if (latestReview.status === 'COMMERCIAL_REVIEW_REJECTED') {
+        // 已是拒绝状态，跳过
+        continue;
+      }
+
+      if (latestReview.status === 'COMMERCIAL_PENDING') {
+        // 待评审记录：直接 update 为拒绝
+        await tx.reviewRecord.update({
+          where: { id: latestReview.id },
+          data: {
+            status: 'COMMERCIAL_REVIEW_REJECTED',
+            content: rejectReason,
+            reviewTime: new Date(),
+          },
+        });
+      } else {
+        // 终态记录（COMMERCIAL_REVIEW_APPROVED / COMMERCIAL_REVIEW_PARTIAL_APPROVED 等）：
+        // 不修改原记录，新建一条 REJECTED 记录覆盖
+        await tx.reviewRecord.create({
+          data: {
+            mrRecordId,
+            branchId: branch.id,
+            branchType: 'COMMERCIAL',
+            status: 'COMMERCIAL_REVIEW_REJECTED',
+            content: rejectReason,
+            reviewTime: new Date(),
+            reviewers: {
+              create: latestReview.reviewers.map((r) => ({ reviewerId: r.reviewerId })),
+            },
+          },
+        });
+      }
+    }
+  }
+
+  /**
+   * [2026-04-22] 主干评审改为通过后，同步创建/评估商分评审并计算MR状态
+   *
+   * 前置条件：MR已处于准出通过状态（MOUSE_RELEASE_APPROVED / MOUSE_RELEASE_PARTIAL_APPROVED）
+   *
+   * 逻辑：
+   * 1. 检查 plannedCommercialReviewDate 是否有排班，无排班抛异常
+   * 2. 获取MR关联的商分分支，无分支返回 null（保持原准出状态）
+   * 3. 遍历分支：
+   *    - 无评审 或 COMMERCIAL_REVIEW_REJECTED → 新建 COMMERCIAL_PENDING（带评审人）
+   *    - 其他状态（PENDING/APPROVED/...）→ 跳过，收集其最新状态
+   * 4. 使用 calculateMRStatusFromCommercialReviews 计算MR状态
+   *    由于 REJECTED 已被重建为 PENDING，结果只会是：
+   *    - COMMERCIAL_PENDING（至少一个分支非 APPROVED）
+   *    - COMMERCIAL_REVIEW_APPROVED（全部分支都是 APPROVED）
+   *
+   * @param tx Prisma 事务客户端
+   * @param mr MR记录
+   * @returns 计算后的MR状态，无商分分支时返回 null
+   */
+  private async syncCommercialReviewsOnMainApproved(
+    tx: Prisma.TransactionClient,
+    mr: any,
+  ): Promise<string | null> {
+    // 1. 检查排班
+    const schedule = await tx.reviewSchedule.findFirst({
+      where: {
+        scheduleDate: mr.plannedCommercialReviewDate,
+      },
+      include: {
+        participants: true,
+      },
+    });
+
+    if (!schedule) {
+      throw new BadRequestException(
+        `日期 ${mr.plannedCommercialReviewDate.toISOString().split('T')[0]} 没有评审排班，请联系相关人员增加排期`,
+      );
+    }
+
+    // 2. 获取MR关联的商分分支
+    const commercialBranches = await tx.reviewBranch.findMany({
+      where: {
+        id: { in: mr.branchIds || [] },
+        type: 'COMMERCIAL',
+      },
+    });
+
+    if (commercialBranches.length === 0) {
+      return null; // 无商分分支，保持原准出状态
+    }
+
+    const reviewerEmails = schedule.participants.map((p) => p.userEmail);
+    const branchStatuses: string[] = [];
+
+    // 3. 遍历分支，创建缺失的评审
+    for (const branch of commercialBranches) {
+      const latestReview = await tx.reviewRecord.findFirst({
+        where: {
+          mrRecordId: mr.id,
+          branchId: branch.id,
+          branchType: 'COMMERCIAL',
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      if (!latestReview || latestReview.status === 'COMMERCIAL_REVIEW_REJECTED') {
+        // 无评审 或 已拒绝：新建 COMMERCIAL_PENDING
+        const newReview = await tx.reviewRecord.create({
+          data: {
+            mrRecordId: mr.id,
+            branchId: branch.id,
+            branchType: 'COMMERCIAL',
+            status: 'COMMERCIAL_PENDING',
+          },
+        });
+
+        // 创建评审人关联
+        for (const email of reviewerEmails) {
+          await tx.reviewRecordReviewer.create({
+            data: {
+              reviewRecordId: newReview.id,
+              reviewerId: email,
+            },
+          });
+        }
+
+        branchStatuses.push('COMMERCIAL_PENDING');
+      } else {
+        // 已有 PENDING/APPROVED/其他：跳过，收集其状态
+        branchStatuses.push(latestReview.status);
+      }
+    }
+
+    // 4. 计算MR状态
+    // 结果只会是 COMMERCIAL_PENDING 或 COMMERCIAL_REVIEW_APPROVED
+    return ReviewsService.calculateMRStatusFromCommercialReviews(
+      branchStatuses.map((s) => ({ status: s })),
+    );
   }
 
   /**
@@ -1067,6 +1405,10 @@ export class ReviewsService {
     const isModifyConclusion = review.status !== 'COMMERCIAL_PENDING';
 
     return this.prisma.$transaction(async (tx) => {
+      // [2026-04-22] 并发校验：MR 必须仍在商分评审阶段
+      // 防止主干评审修改结论为拒绝/仅带小白鼠后，商分评审仍被提交
+      await this.validateMRInCommercialStage(tx, mrRecordId);
+
       let updatedReview;
 
       if (isModifyConclusion) {
@@ -1153,6 +1495,10 @@ export class ReviewsService {
     const isModifyConclusion = review.status !== 'COMMERCIAL_PENDING';
 
     return this.prisma.$transaction(async (tx) => {
+      // [2026-04-22] 并发校验：MR 必须仍在商分评审阶段
+      // 防止主干评审修改结论为拒绝/仅带小白鼠后，商分评审仍被提交
+      await this.validateMRInCommercialStage(tx, mrRecordId);
+
       let updatedReview;
 
       if (isModifyConclusion) {

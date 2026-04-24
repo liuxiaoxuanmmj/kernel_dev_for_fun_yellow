@@ -51,34 +51,45 @@ const ProgressEditor: React.FC<ProgressEditorProps> = ({
 
   if (editing) {
     return (
-      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+      <div style={{ 
+        display: 'flex', 
+        flexDirection: 'column', 
+        gap: 8,
+        width: '100%',
+        position: 'relative',
+        zIndex: 10
+      }}>
         <Input.TextArea
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="请输入进展内容"
           maxLength={2000}
           autoFocus
-          rows={3}
+          rows={5}
           style={{ 
-            flex: 1, 
             fontSize: 12,
-            minWidth: 200
+            width: '100%',
+            resize: 'none'
           }}
         />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <Button
             type="primary"
             icon={<SaveOutlined />}
             loading={saving}
             onClick={handleSave}
             size="small"
-          />
+          >
+            保存
+          </Button>
           <Button
             danger
             icon={<CloseOutlined />}
             onClick={handleCancel}
             size="small"
-          />
+          >
+            取消
+          </Button>
         </div>
       </div>
     );

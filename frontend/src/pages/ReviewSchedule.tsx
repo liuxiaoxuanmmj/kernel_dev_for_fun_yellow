@@ -62,8 +62,6 @@ function ReviewSchedulePage() {
   const [editingSchedule, setEditingSchedule] = useState<ReviewSchedule | null>(null)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [form] = Form.useForm()
-  const [darkMode, setDarkMode] = useState(false)
-  const darkModeRef = useRef(false)
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
   // 【2026-04-09】使用ref防止重复请求，参考MainBranchReviews实现
@@ -164,32 +162,6 @@ function ReviewSchedulePage() {
     if (!dataFetchedRef.current) return
     fetchSchedules()
   }, [currentPage, pageSize, sortField, sortOrder, dateRange, filterBranchIds, filterProjectManager, filterPlatformPm, filterSe, filterSecuritySe, filterTes])
-
-  useEffect(() => {
-    const savedMode = localStorage.getItem('loginDarkMode')
-    if (savedMode) {
-      const mode = savedMode === 'true'
-      setDarkMode(mode)
-      darkModeRef.current = mode
-    }
-
-    const handleStorageChange = () => {
-      const mode = localStorage.getItem('loginDarkMode')
-      if (mode) {
-        const newMode = mode === 'true'
-        if (newMode !== darkModeRef.current) {
-          darkModeRef.current = newMode
-          setDarkMode(newMode)
-        }
-      }
-    }
-
-    window.addEventListener('storage', handleStorageChange)
-    
-    return () => {
-      window.removeEventListener('storage', handleStorageChange)
-    }
-  }, [])
 
 
 
@@ -762,7 +734,7 @@ function ReviewSchedulePage() {
   ]
 
   return (
-    <div className={`review-schedule-container ${darkMode ? 'dark' : 'light'}`}>
+    <div className="review-schedule-container">
       <div className="review-schedule-header">
         <div className="review-schedule-header-left">
           <CalendarOutlined className="review-schedule-header-icon" />

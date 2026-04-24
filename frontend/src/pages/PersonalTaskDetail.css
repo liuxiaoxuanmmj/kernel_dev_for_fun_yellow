@@ -489,14 +489,34 @@
 }
 
 .test-items-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   padding: 16px;
   border: 2px solid rgba(99, 102, 241, 0.2);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.5);
   flex: 1;
+}
+
+.test-category-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.test-category-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1890ff;
+  padding: 4px 0;
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.test-category-services {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
 }
 
 .test-item {

@@ -129,7 +129,7 @@ function TaskDetailPage() {
     
     setStatisticsLoading(true)
     try {
-      const response = await tasksService.getConsistStatistics(taskId)
+      const response = await tasksService.getKernelStabilityStatistics(taskId)
       if (response.success && response.data) {
         setStatistics(response.data)
       }
@@ -210,8 +210,8 @@ function TaskDetailPage() {
       if (!isMountedRef.current) return
       setTestCaseStatuses(testCases.test_cases || [])
       
-      if (taskDetail.test_type === 'CONSIST') {
-        const statsResponse = await tasksService.getConsistStatistics(taskId)
+      if (taskDetail.test_type === 'KERNEL_STABILITY') {
+        const statsResponse = await tasksService.getKernelStabilityStatistics(taskId)
         if (statsResponse.success && statsResponse.data) {
           setStatistics(statsResponse.data)
         }
@@ -219,7 +219,7 @@ function TaskDetailPage() {
       
       if (taskDetail && taskDetail.status !== 'COMPLETED' && taskDetail.status !== 'FAILED' && taskDetail.status !== 'CANCELLED' && taskDetail.status !== 'ERROR') {
         startPolling()
-        if (taskDetail.test_type === 'CONSIST') {
+        if (taskDetail.test_type === 'KERNEL_STABILITY') {
           startStatisticsPolling()
         }
       }
@@ -313,7 +313,7 @@ function TaskDetailPage() {
     navigate('/task-dispatch')
   }
 
-  const isConsistTest = task?.test_type === 'CONSIST'
+  const isKernelStabilityTest = task?.test_type === 'KERNEL_STABILITY'
 
   const renderBasicInfo = () => {
     const deviceSn = task?.forwarder?.deviceSn || task?.device_sn || '-'
@@ -363,7 +363,7 @@ function TaskDetailPage() {
         <Descriptions.Item label="设备SN">{deviceSn}</Descriptions.Item>
         <Descriptions.Item label="设备IP">{deviceIp}</Descriptions.Item>
         <Descriptions.Item label="测试类型">
-          <Tag color={isConsistTest ? 'purple' : 'blue'}>{isConsistTest ? '数据一致性压测' : task?.test_type}</Tag>
+          <Tag color={isKernelStabilityTest ? 'purple' : 'blue'}>{isKernelStabilityTest ? '内核压测' : task?.test_type}</Tag>
         </Descriptions.Item>
         <Descriptions.Item label="任务状态">
           <Tag color={getStatusColor(task?.status || '')}>{getStatusText(task?.status || '')}</Tag>
@@ -442,7 +442,7 @@ function TaskDetailPage() {
           <Descriptions.Item label="设备SN">{deviceSn}</Descriptions.Item>
           <Descriptions.Item label="设备IP">{deviceIp}</Descriptions.Item>
           <Descriptions.Item label="测试类型">
-            <Tag color="purple">数据一致性压测</Tag>
+            <Tag color="purple">内核压测</Tag>
           </Descriptions.Item>
           <Descriptions.Item label="任务状态">
             <Tag color={getStatusColor(task?.status || '')}>{getStatusText(task?.status || '')}</Tag>
@@ -606,7 +606,7 @@ function TaskDetailPage() {
   )
 
   const renderConsistStatistics = () => {
-    if (!isConsistTest) return null
+    if (!isKernelStabilityTest) return null
 
     return (
       <Card 
@@ -715,7 +715,7 @@ function TaskDetailPage() {
               styles={{ body: { padding: '12px 8px' } }}
             >
               <Statistic 
-                title={<span style={{ color: '#666' }}><CheckCircleOutlined /> 数据一致性状态</span>}
+                title={<span style={{ color: '#666' }}><CheckCircleOutlined /> 内核压测状态</span>}
                 value={statistics?.dataConsistencyStatus || '未知'}
                 valueStyle={{ 
                   color: getConsistencyStatusColor(statistics?.dataConsistencyStatus || ''), 
@@ -773,7 +773,7 @@ function TaskDetailPage() {
   return (
     <div style={{ padding: 12 }}>
       <h1 style={{ marginBottom: 12 }}>
-        {isConsistTest ? '数据一致性任务详情' : '任务详情'}
+        {isKernelStabilityTest ? '内核压测任务详情' : '任务详情'}
       </h1>
       
       <Card style={{ marginBottom: 12 }} styles={{ body: { padding: 12 } }}>
@@ -790,9 +790,9 @@ function TaskDetailPage() {
         <Spin spinning={loading}>
           {task ? (
             <>
-              {isConsistTest ? renderConsistBasicInfo() : renderBasicInfo()}
+              {isKernelStabilityTest ? renderConsistBasicInfo() : renderBasicInfo()}
               <Divider style={{ margin: '16px 0' }} />
-              {isConsistTest ? renderConsistContent() : renderCidaContent()}
+              {isKernelStabilityTest ? renderConsistContent() : renderCidaContent()}
             </>
           ) : (
             <div style={{ textAlign: 'center', padding: 32, color: '#999' }}>

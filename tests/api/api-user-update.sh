@@ -7,17 +7,26 @@ print_header "用户更新功能测试"
 print_test_info
 
 API_BASE_URL="http://localhost:3000/api"
-TEST_USER_ID="test_$(date +%s)"
-TEST_USERNAME="test_$(date +%s)"
-TEST_EMAIL="testupdate_$(date +%s)@example.com"
+# 使用时间戳+随机数确保唯一性，避免多次执行冲突
+TIMESTAMP=$(date +%s)
+TEST_USER_ID="test_${TIMESTAMP}"
+TEST_USERNAME="test_${TIMESTAMP}"
+TEST_EMAIL="testupdate_${TIMESTAMP}@example.com"
 TEST_PASSWORD="original_password"
 NEW_PASSWORD="new_password_123"
 NEW_ROLE="TESTER"
 
+# 后端 auth/login 接口只支持 email 或 id（工号）登录，不支持 username
+# 详见 backend/src/auth/auth.service.ts validateUser 方法：
+#   - 包含@ → 按 email 查询
+#   - 否则 → 按 id 查询
+# 因此登录请求必须使用 email 而非 username
+
 print_step 1 "登录并获取Token"
+# 使用 email 登录（后端不支持 username 登录）
 LOGIN_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
   -H "Content-Type: application/json" \
-  -d "{\"username\":\"${TEST_USERNAME}\",\"password\":\"${TEST_PASSWORD}\"}")
+  -d "{\"username\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\"}")
 
 TOKEN=$(extract_token "$LOGIN_RESPONSE")
 
@@ -33,9 +42,10 @@ else
   if echo "$CREATE_RESPONSE" | grep -q "\"id\""; then
     print_success "测试用户创建成功"
     print_step 1.2 "重新登录获取Token"
+    # 使用 email 登录（后端不支持 username 登录）
     LOGIN_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
       -H "Content-Type: application/json" \
-      -d "{\"username\":\"${TEST_USERNAME}\",\"password\":\"${TEST_PASSWORD}\"}")
+      -d "{\"username\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\"}")
     TOKEN=$(extract_token "$LOGIN_RESPONSE")
     
     if check_login_success "$LOGIN_RESPONSE"; then
@@ -65,9 +75,10 @@ else
 fi
 
 print_step 3 "使用新密码登录验证"
+# 使用 email 登录验证新密码（后端不支持 username 登录）
 NEW_LOGIN_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
   -H "Content-Type: application/json" \
-  -d "{\"username\":\"${TEST_USERNAME}\",\"password\":\"${NEW_PASSWORD}\"}")
+  -d "{\"username\":\"${TEST_EMAIL}\",\"password\":\"${NEW_PASSWORD}\"}")
 
 if check_login_success "$NEW_LOGIN_RESPONSE"; then
   print_success "新密码登录成功"
@@ -101,15 +112,16 @@ else
   exit 1
 fi
 
-#print_step 6 "清理测试数据"
-#DELETE_RESPONSE=$(api_request_with_status "DELETE" "/users/${TEST_USER_ID}" "$TOKEN")
-#HTTP_CODE=$(extract_http_code "$DELETE_RESPONSE")
+# 清理测试数据：删除测试用户，确保多次执行不残留
+print_step 6 "清理测试数据"
+DELETE_RESPONSE=$(api_request_with_status "DELETE" "/users/${TEST_USER_ID}" "$TOKEN")
+HTTP_CODE=$(extract_http_code "$DELETE_RESPONSE")
 
-#if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "204" ]; then
-#  print_success "测试数据清理成功"
-#else
-#  print_failure "测试数据清理失败，HTTP状态码: $HTTP_CODE"
-#fi
+if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "204" ]; then
+  print_success "测试数据清理成功"
+else
+  print_failure "测试数据清理失败，HTTP状态码: $HTTP_CODE"
+fi
 
 print_test_passed "用户更新测试"
 

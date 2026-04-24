@@ -539,7 +539,18 @@ export class TaskStatusService {
     this.logger.log(`[updateSupertestInfo] 设备ID数组: ${JSON.stringify(task.deviceIdArray)}`);
 
     let logLink: string | undefined;
-    if (task.testType === 'CIDA') {
+    const kernelFuncTypes = [
+      'KERNEL_FUNC_MEMORY',
+      'KERNEL_FUNC_STORAGE',
+      'KERNEL_FUNC_NETWORK',
+      'KERNEL_FUNC_DRIVER',
+      'KERNEL_FUNC_SCHEDULE',
+      'KERNEL_FUNC_POWER',
+      'KERNEL_FUNC_DFX',
+      'KERNEL_FUNC_SECURITY',
+      'KERNEL_FUNC_MICROKERNEL'
+    ];
+    if (kernelFuncTypes.includes(task.testType as string)) {
       this.logger.log(`[updateSupertestInfo] CIDA测试类型，构建日志链接`);
       
       let logHost: string;

@@ -585,68 +585,68 @@ h3 {
 @media (max-width: 1200px) {
   .test-report {
     padding: 16px;
-  }
+}
 
   .report-title .ant-card-head-title {
     font-size: 18px;
-  }
+}
 
   .quality-overview .ant-statistic-content,
   .test-data-overview .ant-statistic-content {
     font-size: 20px;
-  }
+}
 }
 
 @media (max-width: 768px) {
   .test-report {
     padding: 12px;
-  }
+}
 
   .report-title .ant-card-head-title {
     font-size: 16px;
-  }
+}
 
   .quality-overview .ant-statistic-content,
   .test-data-overview .ant-statistic-content {
     font-size: 18px;
-  }
+}
 
   .quality-overview .ant-statistic-title,
   .test-data-overview .ant-statistic-title {
     font-size: 12px;
-  }
+}
 
   .overall-score .ant-progress-circle {
     transform: scale(0.9);
-  }
+}
 }
 
 @media (max-width: 576px) {
   .test-report {
     padding: 8px;
-  }
+}
 
   .report-header {
     flex-direction: column;
     gap: 8px;
     align-items: flex-start;
-  }
+}
 
   .report-header .ant-space {
     width: 100%;
-  }
+}
 
   .report-header .ant-space-item {
     flex: 1;
-  }
+}
 
   .report-header .ant-btn {
     width: 100%;
-  }
+}
 
   .overall-score .ant-progress-circle {
     transform: scale(0.8);
-  }
+}
 }
 
 /* 表格响应式 */
@@ -654,24 +654,24 @@ h3 {
   .test-cases .ant-table,
   .issues .ant-table {
     font-size: 12px;
-  }
+}
 }
 
 @media (max-width: 768px) {
   .test-cases .ant-table,
   .issues .ant-table {
     font-size: 11px;
-  }
+}
 
   .test-cases .ant-table-thead > tr > th,
   .issues .ant-table-thead > tr > th {
     padding: 8px 4px;
-  }
+}
 
   .test-cases .ant-table-tbody > tr > td,
   .issues .ant-table-tbody > tr > td {
     padding: 8px 4px;
-  }
+}
 }
 
 /* 动画效果 */
@@ -752,4 +752,18 @@ h3 {
   color: #8c8c8c;
   font-size: 14px;
   margin-top: 16px;
+}
+
+/* 标签页置灰样式 */
+.tab-inactive {
+  color: #bfbfbf !important;
+  opacity: 0.6;
+}
+
+.custom-tabs .ant-tabs-tab:has(.tab-inactive) {
+  opacity: 0.5;
+}
+
+.custom-tabs .ant-tabs-tab:has(.tab-inactive):hover {
+  opacity: 0.7;
 }

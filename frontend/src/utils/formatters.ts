@@ -19,7 +19,7 @@ export function formatDate(date: string | Date | undefined): string {
  */
 export function formatDateOnly(date: string | Date | undefined): string {
   if (!date) return '-'
-  return dayjs.utc(date).format('YYYY-MM-DD')
+  return dayjs(date).format('YYYY-MM-DD')
 }
 
 export function getStatusColor(status: string): string {
