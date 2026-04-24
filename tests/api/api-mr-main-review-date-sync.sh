@@ -66,7 +66,7 @@ submit_main_review() {
   local review_id="$1"
   local status="$2"
   api_request "POST" "/reviews/${review_id}/reviewers" "$SE_TOKEN" "{\"reviewerId\":\"seuser@example.com\"}" > /dev/null 2>&1
-  api_request_with_status "PUT" "/reviews/${review_id}/submit" "$SE_TOKEN" "{\"status\":\"${status}\",\"content\":\"测试\"}" > /dev/null 2>&1
+  api_request_with_status "PUT" "/reviews/${review_id}/review" "$SE_TOKEN" "{\"status\":\"${status}\",\"content\":\"测试\"}" > /dev/null 2>&1
 }
 
 # ========== 测试1: PENDING 状态下修改日期，同步更新 reviewTime ==========

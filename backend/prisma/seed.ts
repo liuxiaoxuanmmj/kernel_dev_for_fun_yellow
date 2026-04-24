@@ -2728,8 +2728,8 @@ async function main() {
     return 'ALL_REJECTED';
   };
 
-  // 分支类型分布
-  const branchTypes = ['HIONE_DEV', 'HIONE_MAIN', 'COMMERCIAL', 'INTERNAL'];
+  // 分支类型分布（准出版本仅支持 HIONE_MAIN 和 COMMERCIAL）
+  const branchTypes = ['HIONE_MAIN', 'COMMERCIAL'];
 
   // 获取可用于主干准出的 MR（MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY）
   const mainExportMRs = await prisma.mRRecord.findMany({
@@ -2821,6 +2821,7 @@ async function main() {
       data: {
         branchType: branchType as any,
         exportStatus: exportStatus as any,
+        versionTime: createdAt, // 版本日期（使用创建时间作为版本日期）
         versionLink: `https://version.example.com/export/${createdAt.getTime()}_${i}`,
         remark: `https://docs.google.com/spreadsheets/d/${generateRandomString(44)}/edit`,
         reviewedBy: reviewer?.email,

@@ -31,7 +31,9 @@ describe('ExportVersionService', () => {
     },
     approvalRecord: {
       findFirst: jest.fn(),
+      findMany: jest.fn(),
       create: jest.fn(),
+      createMany: jest.fn(),
     },
     reviewBranch: {
       findMany: jest.fn(),
@@ -73,9 +75,9 @@ describe('ExportVersionService', () => {
     });
 
     it('主干准出：MR有MOUSE_REVIEW_APPROVED主干评审时应通过', async () => {
-      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({
-        status: ReviewStatus.MOUSE_REVIEW_APPROVED,
-      });
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { mrRecordId: BigInt(1), status: ReviewStatus.MOUSE_REVIEW_APPROVED, createdAt: new Date() },
+      ]);
 
       await expect(
         (service as any).validateMRReviewStatus(
@@ -86,7 +88,7 @@ describe('ExportVersionService', () => {
     });
 
     it('主干准出：MR没有主干评审记录时应抛异常', async () => {
-      mockPrismaService.reviewRecord.findFirst.mockResolvedValue(null);
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([]);
 
       await expect(
         (service as any).validateMRReviewStatus(
@@ -97,9 +99,9 @@ describe('ExportVersionService', () => {
     });
 
     it('主干准出：主干评审状态为PENDING时应抛异常', async () => {
-      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({
-        status: ReviewStatus.PENDING,
-      });
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { mrRecordId: BigInt(1), status: ReviewStatus.PENDING, createdAt: new Date() },
+      ]);
 
       await expect(
         (service as any).validateMRReviewStatus(
@@ -233,6 +235,7 @@ describe('ExportVersionService', () => {
         makeApprovedReview(BigInt(11), ['pm2@example.com']),
       ]);
       mockPrismaService.approvalRecord.findFirst.mockResolvedValue(null);
+      mockPrismaService.approvalRecord.findMany.mockResolvedValue([]);
       mockPrismaService.approvalRecord.create.mockResolvedValue({});
 
       await (service as any).createApprovalRecords({ id: BigInt(1) });
@@ -353,7 +356,7 @@ describe('ExportVersionService', () => {
           data: { reviewStatus: ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED },
         }),
       );
-      expect(mockPrismaService.approvalRecord.create).toHaveBeenCalled();
+      expect(mockPrismaService.approvalRecord.createMany).toHaveBeenCalled();
       expect(result).toBeDefined();
     });
 

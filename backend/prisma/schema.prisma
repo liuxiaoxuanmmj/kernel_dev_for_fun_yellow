@@ -1277,6 +1277,7 @@ model ExportVersion {
   reviewedBy      String?      // 评审人邮箱
   reviewComments  String?      // 评审意见
   reviewedAt      DateTime?    // 评审时间
+  versionTime     DateTime?    // 版本日期（用户填写的真正版本日期，仅日期部分，不带时分秒）
   createdAt       DateTime     @default(now()) // 创建时间
 
   // 关联关系
