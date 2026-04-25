@@ -17,7 +17,6 @@ import type { MR, Project, User, MRType, Branch, BranchType, ReviewStatus } from
 import { REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
 import { formatDate, formatDateOnly, getStatusColor, formatArOrDtsNumbers } from '../utils/formatters'
 import './MR.css'
-
 // ============================================
 // MR URL 校验规则常量定义
 // ============================================

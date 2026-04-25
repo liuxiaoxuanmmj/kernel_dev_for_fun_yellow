@@ -42,10 +42,11 @@
 
 
 .mr-title {
-  font-size: 24px;
+  /* 与主干评审页面的 reviews-title 保持一致 */
+  font-size: 28px;
   font-weight: 700;
   margin: 0;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.5px;
   color: #0f172a;
 }
 
@@ -59,9 +60,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 20px;
-  border-radius: 10px;
-  font-weight: 500;
+  /* 调整为与主干评审页面导出 Excel 按钮（antd default Button）一致的尺寸 */
+  padding: 0px 15px;
+  height: 32px;
+  border-radius: 6px;
+  font-weight: 400;
   font-size: 14px;
   transition: all 150ms ease-out;
   border: none;
@@ -637,6 +640,7 @@ body.modal-open {
 }
 
   .mr-title {
+    /* 与主干评审页面响应式保持一致 */
     font-size: 24px;
 }
 }
