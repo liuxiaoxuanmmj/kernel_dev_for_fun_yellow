@@ -6,6 +6,7 @@ import { CreateProgressDto } from './dto/create-progress.dto';
 import { CreateIssueDto } from './dto/create-issue.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { IssuePermissionGuard } from './guards/issue-permission.guard.js';
+import { IssueDeleteGuard } from './guards/issue-delete.guard.js';
 import type { Request } from 'express';
 
 @Controller('issues')
@@ -136,7 +137,7 @@ export class IssuesController {
    * @returns 删除结果
    */
   @Delete(':id')
-  @UseGuards(IssuePermissionGuard)
+  @UseGuards(IssueDeleteGuard)
   async deleteIssue(@Param('id') id: string) {
     return await this.issuesService.deleteIssue(Number(id));
   }
