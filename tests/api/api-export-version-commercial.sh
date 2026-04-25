@@ -100,7 +100,7 @@ submit_main_review() {
   api_request "POST" "/reviews/$review_id/reviewers" "$TOKEN" '{"reviewerId":"seuser@example.com"}' > /dev/null 2>&1
   
   local submit_data='{"status":"MOUSE_REVIEW_APPROVED","content":"主干评审通过"}'
-  local submit_response=$(api_request_with_status "PUT" "/reviews/$review_id/submit" "$SE_TOKEN" "$submit_data")
+  local submit_response=$(api_request_with_status "PUT" "/reviews/$review_id/review" "$SE_TOKEN" "$submit_data")
   local http_code=$(extract_http_code "$submit_response")
   
   if [ "$http_code" = "200" ]; then
@@ -136,7 +136,7 @@ EOF
     # 提交现有评审
     api_request "POST" "/reviews/$review_id/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
     local submit_data='{"status":"COMMERCIAL_REVIEW_APPROVED","content":"商分评审通过"}'
-    api_request "PUT" "/reviews/$review_id/submit" "$TOKEN" "$submit_data" > /dev/null 2>&1
+    api_request "PUT" "/reviews/$review_id/review" "$TOKEN" "$submit_data" > /dev/null 2>&1
   fi
 }
 

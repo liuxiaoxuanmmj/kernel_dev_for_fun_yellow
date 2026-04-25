@@ -36,12 +36,13 @@ export interface ExportVersion {
   id: string;
   branchType: string;
   exportStatus: 'ALL_ALLOWED' | 'PARTIAL_ALLOWED' | 'ALL_REJECTED';
+  versionTime?: string; // 版本日期（用户填写的真正版本日期）
   versionLink: string;
   remark?: string;
   reviewComments?: string;
   reviewedBy?: string;
   reviewedAt?: string;
-  createdAt: string;
+  createdAt: string; // 创建时间
   reviewer?: {
     email: string;
     username: string;
@@ -65,6 +66,7 @@ export interface ExportVersionListResponse {
 export interface CreateExportVersionParams {
   branchType: string;
   exportStatus: string;
+  versionTime: string; // 版本日期（必填）
   versionLink: string;
   remark: string;
   reviewComments?: string;

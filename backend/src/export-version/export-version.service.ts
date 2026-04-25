@@ -55,6 +55,7 @@ export class ExportVersionService {
     const {
       branchType,
       exportStatus,
+      versionTime,
       versionLink,
       remark,
       reviewComments,
@@ -102,6 +103,7 @@ export class ExportVersionService {
       data: {
         branchType,
         exportStatus,
+        versionTime: versionTime ? new Date(versionTime) : null,
         versionLink,
         remark,
         reviewComments:
@@ -192,51 +194,73 @@ export class ExportVersionService {
    * @param branchType 准出类型（主干或商分）
    * @throws BadRequestException 当存在不符合条件的MR时抛出
    */
+  /**
+   * 【优化】前置校验：根据准出类型校验MR状态
+   *
+   * 优化点：
+   * - 商分准出：直接内存校验（mrRecords 已包含 reviewStatus），无需查库
+   * - 主干准出：批量查询所有 MR 的最新主干评审记录，避免 N+1 循环查询
+   *
+   * @param mrRecords MR记录列表
+   * @param branchType 准出类型（主干或商分）
+   * @throws BadRequestException 当存在不符合条件的MR时抛出
+   */
   private async validateMRReviewStatus(mrRecords: any[], branchType: BranchType) {
     const isCommercial = this.isCommercialExport(branchType);
 
-    for (const mr of mrRecords) {
-      if (isCommercial) {
-        // 【修复】商分准出：检查MR的商分评审状态
-        // [2026-04-23] 扩展有效状态，允许已准出（APPROVED/REJECTED）的MR再次参与准出，
-        // 以便产生 COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED 状态（历史有通过+当前拒绝）
-        const validCommercialStatuses = [
-          ReviewStatus.COMMERCIAL_REVIEW_APPROVED,
-          ReviewStatus.COMMERCIAL_REVIEW_PARTIAL_APPROVED,
-          ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED,
-          ReviewStatus.COMMERCIAL_MOUSE_RELEASE_REJECTED,
-          ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED,
-        ] as string[];
+    if (isCommercial) {
+      // 【优化】商分准出：直接内存校验，无需查库（mrRecords 已包含 reviewStatus）
+      // [2026-04-23] 扩展有效状态，允许已准出（APPROVED/REJECTED）的MR再次参与准出，
+      // 以便产生 COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED 状态（历史有通过+当前拒绝）
+      const validCommercialStatuses = [
+        ReviewStatus.COMMERCIAL_REVIEW_APPROVED,
+        ReviewStatus.COMMERCIAL_REVIEW_PARTIAL_APPROVED,
+        ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED,
+        ReviewStatus.COMMERCIAL_MOUSE_RELEASE_REJECTED,
+        ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED,
+      ] as string[];
 
+      for (const mr of mrRecords) {
         if (!validCommercialStatuses.includes(mr.reviewStatus)) {
           const currentStatusChinese = this.getChineseStatus(mr.reviewStatus);
           throw new BadRequestException(
             `MR ${mr.mrUrl} 的商分评审状态为"${currentStatusChinese}"，无法加入商分准出。仅允许状态为"商分评审通过"或"商分评审部分通过"的MR`
           );
         }
-      } else {
-        // 【保留】主干准出：检查主干评审记录状态
-        const mainReview = await this.prisma.reviewRecord.findFirst({
-          where: {
-            mrRecordId: mr.id,
-            branchType: BranchType.HIONE_MAIN,
-          },
-          orderBy: {
-            createdAt: 'desc', // 取最新的评审记录
-          },
-        });
+      }
+    } else {
+      // 【优化】主干准出：批量查询所有 MR 的最新主干评审记录，避免 N+1
+      const mrIds = mrRecords.map((mr) => mr.id);
+      const mainReviews = await this.prisma.reviewRecord.findMany({
+        where: {
+          mrRecordId: { in: mrIds },
+          branchType: BranchType.HIONE_MAIN,
+        },
+      });
 
+      // 按 mrRecordId 取 createdAt 最新的一条
+      const latestReviewMap = new Map<string, any>();
+      for (const review of mainReviews) {
+        const key = String(review.mrRecordId);
+        const existing = latestReviewMap.get(key);
+        if (!existing || review.createdAt > existing.createdAt) {
+          latestReviewMap.set(key, review);
+        }
+      }
+
+      // 只允许 MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY 状态的MR
+      const validStatusValues = [
+        ReviewStatus.MOUSE_REVIEW_APPROVED,
+        ReviewStatus.REVIEW_WITH_MOUSE_ONLY,
+      ] as string[];
+
+      for (const mr of mrRecords) {
+        const mainReview = latestReviewMap.get(String(mr.id));
         if (!mainReview) {
           throw new BadRequestException(
             `MR ${mr.mrUrl} 没有主干评审记录，无法加入准出`
           );
         }
-
-        // 只允许 MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY 状态的MR
-        const validStatusValues = [
-          ReviewStatus.MOUSE_REVIEW_APPROVED,
-          ReviewStatus.REVIEW_WITH_MOUSE_ONLY,
-        ] as string[];
 
         if (!validStatusValues.includes(mainReview.status)) {
           const currentStatusChinese = this.getChineseStatus(mainReview.status);
@@ -289,52 +313,62 @@ export class ExportVersionService {
     rejectedMrUrls: string[],
     exportStatus: ExportStatus,
   ) {
-    const allowedMrIds = mrRecords
-      .filter((mr) => allowedMrUrls.includes(mr.mrUrl))
-      .map((mr) => mr.id);
-    const rejectedMrIds = mrRecords
-      .filter((mr) => rejectedMrUrls.includes(mr.mrUrl))
-      .map((mr) => mr.id);
+    // 【优化 1】批量计算所有 MR 的新状态（替代循环中逐条调用 calculateMRMainExportStatus）
+    const statusMap = await this.calculateMRMainExportStatusBatch(
+      mrRecords,
+      allowedMrUrls,
+    );
 
-    // 1. 更新各MR的状态（结合历史准出记录计算最终状态）
-    for (const mr of mrRecords) {
-      const isAllowed = allowedMrUrls.includes(mr.mrUrl);
-      // 【修改】结合历史记录计算MR主干准出状态
-      const newStatus = await this.calculateMRMainExportStatus(mr.id, isAllowed);
+    // 【优化 2】并行更新所有 MR 状态（替代循环中逐个 await update）
+    await Promise.all(
+      mrRecords.map((mr) =>
+        this.prisma.mRRecord.update({
+          where: { id: mr.id },
+          data: { reviewStatus: statusMap.get(String(mr.id)) },
+        }),
+      ),
+    );
 
-      await this.prisma.mRRecord.update({
-        where: { id: mr.id },
-        data: { reviewStatus: newStatus },
-      });
-    }
-
-    // 2. 为准出的MR创建商分评审记录（REVIEW_WITH_MOUSE_ONLY除外）
+    // 3. 为准出的MR创建商分评审记录（REVIEW_WITH_MOUSE_ONLY除外）
     if (
       exportStatus === ExportStatus.ALL_ALLOWED ||
       exportStatus === ExportStatus.PARTIAL_ALLOWED
     ) {
+      // 【优化】批量查询所有 MR 的最新主干评审记录，用于判断是否需要创建商分评审
+      const mrIds = mrRecords.map((mr) => mr.id);
+      const mainReviews = await this.prisma.reviewRecord.findMany({
+        where: {
+          mrRecordId: { in: mrIds },
+          branchType: BranchType.HIONE_MAIN,
+        },
+      });
+      const mainReviewMap = new Map<string, any>();
+      for (const review of mainReviews) {
+        const key = String(review.mrRecordId);
+        const existing = mainReviewMap.get(key);
+        if (!existing || review.createdAt > existing.createdAt) {
+          mainReviewMap.set(key, review);
+        }
+      }
+
+      // 收集需要创建商分评审的 MR
+      const mrsToCreateReview: any[] = [];
       for (const mr of mrRecords) {
         if (!allowedMrUrls.includes(mr.mrUrl)) continue;
 
-        // 获取该MR的主干评审记录以确认状态
-        const mainReview = await this.prisma.reviewRecord.findFirst({
-          where: {
-            mrRecordId: mr.id,
-            branchType: BranchType.HIONE_MAIN,
-          },
-          orderBy: {
-            createdAt: 'desc',
-          },
-        });
-
+        const mainReview = mainReviewMap.get(String(mr.id));
         // 仅 MOUSE_REVIEW_APPROVED 状态创建商分评审
         // REVIEW_WITH_MOUSE_ONLY 不创建商分评审
         if (mainReview?.status !== ReviewStatus.MOUSE_REVIEW_APPROVED) {
           continue;
         }
 
-        // 【修改】使用新的商分评审创建逻辑
-        await this.createCommercialReviewRecordsWithCheck(mr);
+        mrsToCreateReview.push(mr);
+      }
+
+      // 【优化 3】批量创建商分评审记录
+      if (mrsToCreateReview.length > 0) {
+        await this.createCommercialReviewRecordsWithCheckBatch(mrsToCreateReview);
       }
     }
   }
@@ -441,6 +475,108 @@ export class ExportVersionService {
         return ReviewStatus.MOUSE_RELEASE_REJECTED;
       }
     }
+  }
+
+  /**
+   * 【优化】批量计算MR主干准出状态（结合历史准出记录）
+   *
+   * 将原 calculateMRMainExportStatus 的逐条查询改为批量查询，
+   * 避免 N+1 问题。10 个 MR 可从约 30 次查询降到 3 次。
+   *
+   * @param mrRecords MR记录列表
+   * @param allowedMrUrls 准出的MR链接列表
+   * @returns Map<mrId, ReviewStatus> 每个MR的计算后状态
+   */
+  private async calculateMRMainExportStatusBatch(
+    mrRecords: any[],
+    allowedMrUrls: string[],
+  ): Promise<Map<string, ReviewStatus>> {
+    const mrIds = mrRecords.map((mr) => mr.id);
+
+    // 【批量查询 1】一次性查出所有 MR 是否有商分待评审的 ReviewRecord
+    const pendingCommercialReviews = await this.prisma.reviewRecord.findMany({
+      where: {
+        mrRecordId: { in: mrIds },
+        branchType: BranchType.COMMERCIAL,
+        status: ReviewStatus.COMMERCIAL_PENDING,
+      },
+    });
+    const pendingSet = new Set(pendingCommercialReviews.map((r) => String(r.mrRecordId)));
+
+    // 【批量查询 2】一次性查出所有 MR 的历史主干准出记录
+    const historicalRecords = await this.prisma.exportVersionMRRecord.findMany({
+      where: {
+        mrRecordId: { in: mrIds },
+        exportVersion: {
+          branchType: {
+            not: BranchType.COMMERCIAL,
+          },
+        },
+      },
+      include: {
+        exportVersion: true,
+      },
+    });
+
+    // 按 mrRecordId 分组历史记录
+    const historicalMap = new Map<string, any[]>();
+    for (const record of historicalRecords) {
+      const key = String(record.mrRecordId);
+      if (!historicalMap.has(key)) {
+        historicalMap.set(key, []);
+      }
+      historicalMap.get(key)!.push(record);
+    }
+
+    // 内存计算每个 MR 的最终状态
+    const results = new Map<string, ReviewStatus>();
+    for (const mr of mrRecords) {
+      const mrIdKey = String(mr.id);
+
+      // [2026-04-22] 修复：MR已进入商分阶段时，主干准出不再覆盖状态
+      const commercialStatuses = [
+        'COMMERCIAL_PENDING',
+        'COMMERCIAL_REVIEW_APPROVED',
+        'COMMERCIAL_REVIEW_PARTIAL_APPROVED',
+        'COMMERCIAL_REVIEW_REJECTED',
+        'COMMERCIAL_MOUSE_WAIT_RELEASE',
+        'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+        'COMMERCIAL_MOUSE_RELEASE_REJECTED',
+        'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
+      ];
+      if (commercialStatuses.includes(mr.reviewStatus || '')) {
+        results.set(mrIdKey, mr.reviewStatus as ReviewStatus);
+        continue;
+      }
+
+      // 优先级：只要有商分待评审，MR状态就应该是商分待评审
+      if (pendingSet.has(mrIdKey)) {
+        results.set(mrIdKey, ReviewStatus.COMMERCIAL_PENDING);
+        continue;
+      }
+
+      // 按历史准出记录计算状态
+      const historical = historicalMap.get(mrIdKey) || [];
+      const hasHistoricalApproved = historical.some((r) => r.allowExport);
+      const hasHistoricalRejected = historical.some((r) => !r.allowExport);
+      const isAllowed = allowedMrUrls.includes(mr.mrUrl);
+
+      if (isAllowed) {
+        if (hasHistoricalRejected) {
+          results.set(mrIdKey, ReviewStatus.MOUSE_RELEASE_PARTIAL_APPROVED);
+        } else {
+          results.set(mrIdKey, ReviewStatus.MOUSE_RELEASE_APPROVED);
+        }
+      } else {
+        if (hasHistoricalApproved) {
+          results.set(mrIdKey, ReviewStatus.MOUSE_RELEASE_PARTIAL_APPROVED);
+        } else {
+          results.set(mrIdKey, ReviewStatus.MOUSE_RELEASE_REJECTED);
+        }
+      }
+    }
+
+    return results;
   }
 
   /**
@@ -551,6 +687,166 @@ export class ExportVersionService {
   }
 
   /**
+   * 【优化】批量创建商分评审记录（带状态检查）
+   *
+   * 将原 createCommercialReviewRecordsWithCheck 的逐条查询改为批量查询，
+   * 10 个 MR 可从约 20 次查询降到 4 次。
+   *
+   * @param mrs 需要创建商分评审的MR记录列表
+   */
+  private async createCommercialReviewRecordsWithCheckBatch(mrs: any[]) {
+    if (mrs.length === 0) return;
+
+    // 1. 收集所有 branchIds 和排班日期
+    const allBranchIds = new Set<bigint>();
+    const dateStrSet = new Set<string>();
+    for (const mr of mrs) {
+      for (const id of mr.branchIds || []) {
+        allBranchIds.add(id);
+      }
+      if (mr.plannedCommercialReviewDate) {
+        dateStrSet.add(mr.plannedCommercialReviewDate.toISOString().split('T')[0]);
+      }
+    }
+
+    if (allBranchIds.size === 0) return;
+
+    // 【批量查询 1】一次性查出所有相关商分分支
+    const commercialBranchDetails = await this.prisma.reviewBranch.findMany({
+      where: {
+        id: { in: Array.from(allBranchIds) },
+        type: BranchType.COMMERCIAL,
+      },
+    });
+    const branchMap = new Map(commercialBranchDetails.map((b) => [String(b.id), b]));
+
+    // 【批量查询 2】一次性查出所有相关排班
+    const scheduleDates = Array.from(dateStrSet).map((d) => new Date(d));
+    const schedules = await this.prisma.reviewSchedule.findMany({
+      where: {
+        scheduleDate: { in: scheduleDates },
+      },
+      include: {
+        participants: true,
+      },
+    });
+    const scheduleMap = new Map<string, any>();
+    for (const s of schedules) {
+      scheduleMap.set(s.scheduleDate.toISOString().split('T')[0], s);
+    }
+
+    // 【批量查询 3】一次性查出所有 MR 的所有商分评审记录
+    const allMrIds = mrs.map((mr) => mr.id);
+    const existingReviews = await this.prisma.reviewRecord.findMany({
+      where: {
+        mrRecordId: { in: allMrIds },
+        branchType: BranchType.COMMERCIAL,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    // 按 mrRecordId + branchId 取最新的一条
+    const latestReviewMap = new Map<string, any>();
+    for (const review of existingReviews) {
+      const key = `${String(review.mrRecordId)}_${String(review.branchId)}`;
+      if (!latestReviewMap.has(key)) {
+        latestReviewMap.set(key, review);
+      }
+    }
+
+    // 2. 内存计算哪些需要创建新评审
+    const newReviewPlans: Array<{
+      mrId: bigint;
+      branchId: bigint;
+      reviewerEmails: string[];
+    }> = [];
+    const mrIdsToUpdate = new Set<bigint>();
+
+    for (const mr of mrs) {
+      const commercialBranches = (mr.branchIds || []).filter((id: bigint) =>
+        branchMap.has(String(id)),
+      );
+      if (commercialBranches.length === 0) continue;
+
+      const dateKey = mr.plannedCommercialReviewDate?.toISOString().split('T')[0];
+      const schedule = scheduleMap.get(dateKey);
+      if (!schedule) {
+        throw new BadRequestException(
+          `日期 ${dateKey} 没有评审排班，请联系相关人员增加排期`,
+        );
+      }
+
+      const reviewerEmails = schedule.participants.map((p: any) => p.userEmail);
+      let hasCreatedNewReview = false;
+
+      for (const branchId of commercialBranches) {
+        const key = `${String(mr.id)}_${String(branchId)}`;
+        const existingReview = latestReviewMap.get(key);
+        const shouldCreate =
+          !existingReview ||
+          existingReview.status === ReviewStatus.COMMERCIAL_REVIEW_REJECTED;
+
+        if (shouldCreate) {
+          newReviewPlans.push({ mrId: mr.id, branchId, reviewerEmails });
+          hasCreatedNewReview = true;
+        }
+      }
+
+      if (hasCreatedNewReview) {
+        mrIdsToUpdate.add(mr.id);
+      }
+    }
+
+    // 3. 【批量创建】并行创建所有新的评审记录
+    if (newReviewPlans.length > 0) {
+      const createdReviews = await Promise.all(
+        newReviewPlans.map(({ mrId, branchId }) =>
+          this.prisma.reviewRecord.create({
+            data: {
+              mrRecordId: mrId,
+              branchId,
+              branchType: BranchType.COMMERCIAL,
+              status: ReviewStatus.COMMERCIAL_PENDING,
+            },
+          }),
+        ),
+      );
+
+      // 【批量创建】一次性创建所有评审人关联
+      const reviewerRelations: any[] = [];
+      for (let i = 0; i < createdReviews.length; i++) {
+        const review = createdReviews[i];
+        const { reviewerEmails } = newReviewPlans[i];
+        for (const email of reviewerEmails) {
+          reviewerRelations.push({
+            reviewRecordId: review.id,
+            reviewerId: email,
+          });
+        }
+      }
+      if (reviewerRelations.length > 0) {
+        await this.prisma.reviewRecordReviewer.createMany({
+          data: reviewerRelations,
+        });
+      }
+    }
+
+    // 4. 【批量更新】一次性更新所有 MR 状态为商分待评审
+    if (mrIdsToUpdate.size > 0) {
+      await this.prisma.mRRecord.updateMany({
+        where: {
+          id: { in: Array.from(mrIdsToUpdate) },
+        },
+        data: {
+          reviewStatus: ReviewStatus.COMMERCIAL_PENDING,
+        },
+      });
+    }
+  }
+
+  /**
    * 【修复】计算MR商分准出状态（结合历史准出记录）
    *
    * 状态计算规则：
@@ -611,6 +907,72 @@ export class ExportVersionService {
   }
 
   /**
+   * 【优化】批量计算MR商分准出状态（结合历史准出记录）
+   *
+   * 将原 calculateMRCommercialExportStatus 的逐条查询改为批量查询，
+   * 避免 N+1 问题。
+   *
+   * @param mrRecords MR记录列表
+   * @param allowedMrUrls 准出的MR链接列表
+   * @returns Map<mrId, ReviewStatus> 每个MR的计算后状态
+   */
+  private async calculateMRCommercialExportStatusBatch(
+    mrRecords: any[],
+    allowedMrUrls: string[],
+  ): Promise<Map<string, ReviewStatus>> {
+    const mrIds = mrRecords.map((mr) => mr.id);
+
+    // 【批量查询】一次性查出所有 MR 的历史商分准出记录
+    const historicalRecords = await this.prisma.exportVersionMRRecord.findMany({
+      where: {
+        mrRecordId: { in: mrIds },
+        exportVersion: {
+          branchType: BranchType.COMMERCIAL,
+        },
+      },
+      include: {
+        exportVersion: true,
+      },
+    });
+
+    // 按 mrRecordId 分组历史记录
+    const historicalMap = new Map<string, any[]>();
+    for (const record of historicalRecords) {
+      const key = String(record.mrRecordId);
+      if (!historicalMap.has(key)) {
+        historicalMap.set(key, []);
+      }
+      historicalMap.get(key)!.push(record);
+    }
+
+    // 内存计算每个 MR 的最终状态
+    const results = new Map<string, ReviewStatus>();
+    for (const mr of mrRecords) {
+      const key = String(mr.id);
+      const historical = historicalMap.get(key) || [];
+      const hasHistoricalApproved = historical.some((r) => r.allowExport);
+      const hasHistoricalRejected = historical.some((r) => !r.allowExport);
+      const isAllowed = allowedMrUrls.includes(mr.mrUrl);
+
+      if (isAllowed) {
+        if (hasHistoricalRejected) {
+          results.set(key, ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED);
+        } else {
+          results.set(key, ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED);
+        }
+      } else {
+        if (hasHistoricalApproved) {
+          results.set(key, ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED);
+        } else {
+          results.set(key, ReviewStatus.COMMERCIAL_MOUSE_RELEASE_REJECTED);
+        }
+      }
+    }
+
+    return results;
+  }
+
+  /**
    * 【修复】处理商分准出的状态流转
    *
    * 流程：
@@ -628,30 +990,32 @@ export class ExportVersionService {
     rejectedMrUrls: string[],
     exportStatus: ExportStatus,
   ) {
-    // 1. 【修复】更新各MR的状态（结合历史记录计算最终状态）
-    for (const mr of mrRecords) {
-      const isAllowed = allowedMrUrls.includes(mr.mrUrl);
-      // 【修复】使用新的计算方法，考虑历史准出记录
-      const newStatus = await this.calculateMRCommercialExportStatus(
-        mr.id,
-        isAllowed,
-      );
+    // 【优化 1】批量计算所有 MR 的新状态
+    const statusMap = await this.calculateMRCommercialExportStatusBatch(
+      mrRecords,
+      allowedMrUrls,
+    );
 
-      await this.prisma.mRRecord.update({
-        where: { id: mr.id },
-        data: { reviewStatus: newStatus },
-      });
-    }
+    // 【优化 2】并行更新所有 MR 状态
+    await Promise.all(
+      mrRecords.map((mr) =>
+        this.prisma.mRRecord.update({
+          where: { id: mr.id },
+          data: { reviewStatus: statusMap.get(String(mr.id)) },
+        }),
+      ),
+    );
 
-    // 2. 【修复】为准出的MR创建ApprovalRecord（带存在性检查）
+    // 【优化 3】批量创建ApprovalRecord（带存在性检查）
     if (
       exportStatus === ExportStatus.ALL_ALLOWED ||
       exportStatus === ExportStatus.PARTIAL_ALLOWED
     ) {
-      for (const mr of mrRecords) {
-        if (!allowedMrUrls.includes(mr.mrUrl)) continue;
-
-        await this.createApprovalRecords(mr);
+      const allowedMrs = mrRecords.filter((mr) =>
+        allowedMrUrls.includes(mr.mrUrl),
+      );
+      if (allowedMrs.length > 0) {
+        await this.createApprovalRecordsBatch(allowedMrs);
       }
     }
   }
@@ -778,6 +1142,77 @@ export class ExportVersionService {
   }
 
   /**
+   * 【优化】批量创建审批记录
+   *
+   * 将原 createApprovalRecords 的逐条查询改为批量查询后批量创建，
+   * 避免 N+1 问题。
+   *
+   * @param mrs 需要创建审批的MR记录列表
+   */
+  private async createApprovalRecordsBatch(mrs: any[]) {
+    if (mrs.length === 0) return;
+
+    const mrIds = mrs.map((mr) => mr.id);
+
+    // 【批量查询 1】一次性查出所有 MR 所有已通过的商分评审记录
+    const approvedCommercialReviews = await this.prisma.reviewRecord.findMany({
+      where: {
+        mrRecordId: { in: mrIds },
+        branchType: BranchType.COMMERCIAL,
+        status: ReviewStatus.COMMERCIAL_REVIEW_APPROVED,
+      },
+      include: {
+        ReviewBranch: {
+          include: {
+            pmOwners: true,
+          },
+        },
+      },
+    });
+
+    if (approvedCommercialReviews.length === 0) {
+      return;
+    }
+
+    // 【批量查询 2】一次性查出所有相关已有审批记录
+    const reviewRecordIds = approvedCommercialReviews.map((r) => r.id);
+    const existingApprovals = await this.prisma.approvalRecord.findMany({
+      where: {
+        reviewRecordId: { in: reviewRecordIds },
+        status: {
+          in: ['PENDING', 'APPROVED'],
+        },
+      },
+    });
+    const existingApprovalSet = new Set(existingApprovals.map((a) => String(a.reviewRecordId)));
+
+    // 内存过滤出需要创建的审批
+    const newApprovals: any[] = [];
+    for (const review of approvedCommercialReviews) {
+      if (existingApprovalSet.has(String(review.id))) {
+        continue;
+      }
+
+      const pmOwners = review.ReviewBranch?.pmOwners || [];
+      const approverEmails = pmOwners.map((o: any) => o.pmOwnerId);
+
+      newApprovals.push({
+        mrRecordId: review.mrRecordId,
+        reviewRecordId: review.id,
+        status: 'PENDING' as any,
+        branchOwnerIds: approverEmails,
+      });
+    }
+
+    // 【批量创建】一次性创建所有审批记录
+    if (newApprovals.length > 0) {
+      await this.prisma.approvalRecord.createMany({
+        data: newApprovals,
+      });
+    }
+  }
+
+  /**
    * 查询准出版本列表
    *
    * 支持分页、筛选、排序
@@ -814,8 +1249,8 @@ export class ExportVersionService {
     const pageSize = filters?.pageSize || 10;
     const skip = (page - 1) * pageSize;
 
-    // 构建排序条件
-    const sortField = filters?.sortField || 'createdAt';
+    // 构建排序条件（默认按版本日期降序）
+    const sortField = filters?.sortField || 'versionTime';
     const sortOrder = filters?.sortOrder || 'desc';
     const orderBy: any = {};
     orderBy[sortField] = sortOrder;

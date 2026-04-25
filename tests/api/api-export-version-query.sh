@@ -79,7 +79,7 @@ submit_review() {
   
   if [ -n "$review_id" ] && [ -n "$SE_TOKEN" ]; then
     api_request "POST" "/reviews/$review_id/reviewers" "$TOKEN" '{"reviewerId":"seuser@example.com"}' > /dev/null 2>&1
-    api_request "PUT" "/reviews/$review_id/submit" "$SE_TOKEN" '{"status":"MOUSE_REVIEW_APPROVED","content":"通过"}' > /dev/null 2>&1
+    api_request "PUT" "/reviews/$review_id/review" "$SE_TOKEN" '{"status":"MOUSE_REVIEW_APPROVED","content":"通过"}' > /dev/null 2>&1
   fi
 }
 

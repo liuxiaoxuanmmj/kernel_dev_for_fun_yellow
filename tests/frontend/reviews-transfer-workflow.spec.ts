@@ -381,6 +381,12 @@ test.describe('转他人评审完整业务流程', () => {
       // 分支类型：HIONE主线分支
       await selectOption(archPage, '.ant-modal:has-text("新增准出") .ant-form-item:has-text("分支类型") .ant-select', 'HIONE主线分支')
 
+      // 版本日期
+      await archPage.locator('.ant-modal:has-text("新增准出") .ant-form-item:has-text("版本日期") .ant-picker').first().click()
+      await archPage.waitForTimeout(500)
+      await archPage.locator('.ant-picker-cell-today').first().click()
+      await archPage.waitForTimeout(300)
+
       // 准出结果：全部准出
       await selectOption(archPage, '.ant-modal:has-text("新增准出") .ant-form-item:has-text("准出结果") .ant-select', '全部准出')
 

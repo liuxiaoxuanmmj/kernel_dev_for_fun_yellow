@@ -459,6 +459,7 @@ export async function createExportVersionViaAPI(
     allowedMrUrls?: string[]
     rejectedMrUrls?: string[]
     reviewComments?: string
+    versionTime?: string
   },
 ): Promise<string> {
   const body: any = {
@@ -466,6 +467,8 @@ export async function createExportVersionViaAPI(
     exportStatus: options.exportStatus,
     versionLink: options.versionLink,
     remark: options.remark,
+    // 【兼容】自动补充版本日期，旧测试未传时默认使用当天
+    versionTime: options.versionTime || new Date().toISOString().split('T')[0],
   }
   if (options.allowedMrUrls && options.allowedMrUrls.length > 0) {
     body.allowedMrUrls = options.allowedMrUrls

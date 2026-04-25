@@ -77,6 +77,11 @@ function api_request() {
   local token="$3"
   local data="$4"
   
+  # 【兼容】自动为创建准出版本的请求补充版本日期（旧测试脚本未传versionTime）
+  if [ "$method" = "POST" ] && [ "$endpoint" = "/export-versions" ] && [ -n "$data" ]; then
+    data=$(echo "$data" | sed 's/"branchType"/"versionTime":"'"$(date +%Y-%m-%d)"'","branchType"/')
+  fi
+  
   if [ -n "$token" ]; then
     if [ -n "$data" ]; then
       curl -s -X "$method" "$API_BASE_URL$endpoint" \
@@ -103,6 +108,11 @@ function api_request_with_status() {
   local endpoint="$2"
   local token="$3"
   local data="$4"
+  
+  # 【兼容】自动为创建准出版本的请求补充版本日期（旧测试脚本未传versionTime）
+  if [ "$method" = "POST" ] && [ "$endpoint" = "/export-versions" ] && [ -n "$data" ]; then
+    data=$(echo "$data" | sed 's/"branchType"/"versionTime":"'"$(date +%Y-%m-%d)"'","branchType"/')
+  fi
   
   if [ -n "$token" ]; then
     if [ -n "$data" ]; then
