@@ -40,6 +40,7 @@ import { DTSService } from '../src/dts/dts.service';
 import { ConfigService } from '@nestjs/config';
 import dayjs from 'dayjs';
 import { IssueSeverityType, IssueCriticalType, IssueDomainType } from '../generated/prisma';
+import { getStartTimeFromEnv } from '../src/utils/date-range.util';
 
 const logger = new Logger('SyncIssuesScript');
 
@@ -64,6 +65,10 @@ class IssueSyncScript {
     // 从环境变量读取时间分片大小,默认3天
     this.syncIntervalDays = parseInt(this.configService.get<string>('SYNC_INTERVAL_DAYS') || '3');
     logger.log(`Sync interval days: ${this.syncIntervalDays}`);
+    
+    // 读取并验证数据更新范围配置
+    const dataRange = this.configService.get<string>('DTS_DATA_RANGE') || '6month';
+    logger.log(`DTS data range: ${dataRange}`);
   }
 
   /**
@@ -74,13 +79,13 @@ class IssueSyncScript {
     const startTime = Date.now();
 
     try {
-      // 计算时间范围: 当前时间 - 6个月
+      // 计算时间范围: 从环境变量读取数据范围
       const now = dayjs();
-      const sixMonthsAgo = now.subtract(6, 'month');
-      const startTimestamp = sixMonthsAgo.valueOf();
+      const startTime = getStartTimeFromEnv(this.configService.get<string>('DTS_DATA_RANGE'), '6month');
+      const startTimestamp = startTime.valueOf();
       const endTimestamp = now.valueOf();
 
-      logger.log(`Syncing issues from ${sixMonthsAgo.format('YYYY-MM-DD')} to ${now.format('YYYY-MM-DD')}`);
+      logger.log(`Syncing issues from ${dayjs(startTime).format('YYYY-MM-DD')} to ${now.format('YYYY-MM-DD')}`);
 
       // 获取所有项目
       const projects = this.dtsService.getAllProjects();

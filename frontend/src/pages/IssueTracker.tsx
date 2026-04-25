@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx';
 import issueService from '../services/issue.service';
 import ProgressTooltip from '../components/ProgressTooltip';
 import ProgressEditor from '../components/ProgressEditor';
+import { useAuth } from '../contexts/AuthContext';
 
 interface Issue {
   id: string; // BigInt序列化为字符串
@@ -51,6 +52,7 @@ interface Version {
 }
 
 const IssueTracker: React.FC = () => {
+  const { user } = useAuth();
   const actionRef = useRef<ActionType>(null);
   const isFirstRender = useRef(true);
   const isFirstXMRender = useRef(true);
@@ -1001,6 +1003,19 @@ const IssueTracker: React.FC = () => {
 
   // 删除处理
   const handleDelete = (issue: Issue) => {
+    // 检查删除权限：只有PL、XM或管理员可以删除
+    const canDelete = user?.role === 'ADMINISTRATOR' ||
+                      user?.email === issue.pl?.email ||
+                      user?.email === issue.xm?.email;
+
+    if (!canDelete) {
+      Modal.warning({
+        title: '权限不足',
+        content: '只有PL、XM或管理员才能删除问题单',
+      });
+      return;
+    }
+
     setDeletingIssue(issue);
     setDeleteModalVisible(true);
   };
