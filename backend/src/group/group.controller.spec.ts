@@ -138,12 +138,13 @@ describe('GroupController', () => {
     });
   });
 
+  // [2026-04-28] 修正：属地SE是组的属性(localChiefSeId)，不通过成员列表返回，
+  // 成员列表只包含PL(isPL)、SE(isSE)和普通成员(isMember)。
   describe('getMembers', () => {
-    it('GET /groups/:id/members 应返回成员列表包含属地SE标记', async () => {
+    it('GET /groups/:id/members 应返回成员列表（不包含属地SE标记）', async () => {
       const mockMembers = [
         { id: 'PL001', email: 'pl@example.com', isPL: true },
         { id: 'SE001', email: 'se@example.com', isSE: true },
-        { id: 'LCSE001', email: 'lcse@example.com', isLocalChiefSE: true },
         { id: 'MEM001', email: 'member@example.com', isMember: true },
       ];
 
@@ -152,7 +153,8 @@ describe('GroupController', () => {
       const result = await controller.getMembers('1');
 
       expect(result).toEqual(mockMembers);
-      expect(result.some(m => m.isLocalChiefSE)).toBe(true);
+      // [2026-04-28] 属地SE不在成员列表中展示，应无isLocalChiefSE标记
+      expect(result.some(m => m.isLocalChiefSE)).toBe(false);
       expect(mockGroupService.getMembers).toHaveBeenCalledWith(BigInt(1));
     });
   });

@@ -14,8 +14,9 @@ export function formatDate(date: string | Date | undefined): string {
 
 /**
  * 仅显示日期部分（YYYY-MM-DD）。
- * 使用 UTC 格式化，确保与数据库中 timestamp without time zone 的日期语义一致，
- * 防止因本地时区转换而出现跨天显示错误。
+ * 使用本地时间格式化，确保与用户感知一致。
+ * 对于后端返回的 UTC ISO 字符串（如 2026-04-24T16:00:00.000Z），
+ * 会按本地时区转换为对应日期，避免 UTC/本地时区错位导致的跨天显示错误。
  */
 export function formatDateOnly(date: string | Date | undefined): string {
   if (!date) return '-'

@@ -52,6 +52,7 @@ function GroupPage() {
         seId: editingGroup.seId,
         localChiefSeId: editingGroup.localChiefSeId,
         xmteamId: editingGroup.xmteamId ? Number(editingGroup.xmteamId) : undefined,
+        groupNum: editingGroup.groupNum,
         description: editingGroup.description
       })
     } else if (modalVisible && !editingGroup) {
@@ -366,6 +367,13 @@ function GroupPage() {
       render: (_, record) => record.localChiefSe ? `${record.localChiefSe.username} ${record.localChiefSe.id}` : '-'
     },
     {
+      title: '群号',
+      dataIndex: 'groupNum',
+      key: 'groupNum',
+      ellipsis: true,
+      render: (_, record) => record.groupNum || '-'
+    },
+    {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
@@ -450,9 +458,10 @@ function GroupPage() {
                   render: (text, record: any) => (
                     <span>
                       {text}
+                      {/* PL和SE在成员列表中展示标签（保留） */}
                       {record.isPL && <Tag color="blue" style={{ marginLeft: 4 }}>PL</Tag>}
                       {record.isSE && <Tag color="green" style={{ marginLeft: 4 }}>SE</Tag>}
-                      {record.isLocalChiefSE && <Tag color="orange" style={{ marginLeft: 4 }}>属地SE</Tag>}
+                      {/* 【修改】属地SE不再自动加入成员列表，因此不再展示属地SE标签 */}
                     </span>
                   )
                 },
@@ -470,11 +479,10 @@ function GroupPage() {
                   title: '操作',
                   key: 'action',
                   render: (_, record: any) => {
-                    // 保护组的PL负责人、SE工程师、属地SE不被移除
+                    // 保护组的PL负责人、SE工程师不被移除（属地SE已不在成员列表中，无需保护）
                     const isGroupPL = record.email === managingGroup?.plId;
                     const isGroupSE = record.email === managingGroup?.seId;
-                    const isGroupLocalChiefSE = record.email === managingGroup?.localChiefSeId;
-                    const canRemove = !isGroupPL && !isGroupSE && !isGroupLocalChiefSE;
+                    const canRemove = !isGroupPL && !isGroupSE;
 
                     return canRemove ? (
                       <Popconfirm
@@ -705,6 +713,12 @@ function GroupPage() {
         >
           <SearchUserSelect placeholder="请输入工号、姓名或邮箱搜索属地SE" />
         </ProFormText>
+        <ProFormText
+          name="groupNum"
+          label="群号"
+          placeholder="请输入群号（用于通知接收方）"
+          fieldProps={{ maxLength: 100 }}
+        />
         <ProFormTextArea
           name="description"
           label="描述"

@@ -20,10 +20,14 @@ import {
   BranchType,
   ReviewStatus,
 } from '../../generated/prisma/index.js';
+import { NotificationService } from '../notification/notification.service.js';
 
 @Injectable()
 export class ExportVersionService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationService: NotificationService,
+  ) {}
 
   /**
    * 判断是否为商分准出
@@ -147,8 +151,131 @@ export class ExportVersionService {
       );
     }
 
-    // 7. 返回完整数据
+    // 7. 异步发送通知（fire-and-forget，不阻塞返回）
+    this.sendExportNotification(
+      exportVersion,
+      mrRecords,
+      allowedMrUrls,
+      rejectedMrUrls,
+    );
+
+    // 8. 返回完整数据
     return this.findOne(exportVersion.id);
+  }
+
+  /**
+   * 【新增】发送版本准出通知
+   *
+   * 当创建准出版本成功后，向涉及 MR 的创建者们所属的责任组群号发送通知。
+   * 本方法设计为 fire-and-forget：由调用方不 await 直接调用，异常自行吞掉，
+   * 确保不影响主流程的响应速度。
+   *
+   * @param exportVersion 刚创建的准出版本记录
+   * @param mrRecords 本次涉及的所有 MR 记录
+   * @param allowedMrUrls 准出的 MR 链接列表
+   * @param rejectedMrUrls 拒绝的 MR 链接列表
+   */
+  private async sendExportNotification(
+    exportVersion: any,
+    mrRecords: any[],
+    allowedMrUrls: string[],
+    rejectedMrUrls: string[],
+  ): Promise<void> {
+    try {
+      // 7.1 收集所有 MR 创建者（去重）
+      const creatorEmails = [...new Set(mrRecords.map((mr) => mr.createdBy))];
+      if (creatorEmails.length === 0) {
+        return;
+      }
+
+      // 7.2 查询每个创建者所属的责任组（仅查 groupsAsMember）
+      const creatorsWithGroups = await this.prisma.user.findMany({
+        where: {
+          email: { in: creatorEmails },
+        },
+        include: {
+          groupsAsMember: true,
+        },
+      });
+
+      // 7.3 收集所有 groupNum，去重并排除空值
+      const groupNumSet = new Set<string>();
+      for (const user of creatorsWithGroups) {
+        for (const group of user.groupsAsMember) {
+          if (group.groupNum) {
+            groupNumSet.add(group.groupNum);
+          }
+        }
+      }
+
+      if (groupNumSet.size === 0) {
+        // 没有任何责任组配置了群号，打印日志便于排查后跳过通知
+        console.warn(
+          '[sendExportNotification] 未找到任何配置了群号的责任组，跳过通知。创建者邮箱:',
+          creatorEmails.join(',')
+        );
+        return;
+      }
+
+      const receiver = Array.from(groupNumSet).join(',');
+
+      // 7.4 组装通知内容
+      const versionDate = exportVersion.versionTime
+        ? new Date(exportVersion.versionTime).toISOString().split('T')[0]
+        : '-';
+      const exportTime = new Date(exportVersion.reviewedAt).toLocaleString('zh-CN');
+
+      // 分支类型中文映射
+      const branchTypeChineseMap: Record<string, string> = {
+        HIONE_DEV: 'HIONE开发分支',
+        HIONE_MAIN: 'HIONE主线分支',
+        COMMERCIAL: '商业版分支',
+        INTERNAL: '内部分支',
+      };
+      const branchTypeText = branchTypeChineseMap[exportVersion.branchType] || exportVersion.branchType;
+
+      // 准出结果中文映射（全部准出 / 部分准出 / 全部拒绝）
+      const exportStatusChineseMap: Record<string, string> = {
+        ALL_ALLOWED: '全部准出',
+        PARTIAL_ALLOWED: '部分准出',
+        ALL_REJECTED: '全部拒绝',
+      };
+      const exportStatusText = exportStatusChineseMap[exportVersion.exportStatus] || exportVersion.exportStatus;
+
+      const lines: string[] = [
+        '【版本准出通知】',
+        `准出结果：${exportStatusText}`,
+        `分支类型：${branchTypeText}`,
+        `版本日期：${versionDate}`,
+        `准出时间：${exportTime}`,
+      ];
+
+      if (allowedMrUrls.length > 0) {
+        lines.push('', `准出 MR（${allowedMrUrls.length} 个）：`);
+        for (const url of allowedMrUrls) {
+          lines.push(`- ${url}`);
+        }
+      }
+
+      if (rejectedMrUrls.length > 0) {
+        lines.push('', `拒绝 MR（${rejectedMrUrls.length} 个）：`);
+        for (const url of rejectedMrUrls) {
+          lines.push(`- ${url}`);
+        }
+      }
+
+      const content = lines.join('\n');
+
+      // 7.5 调用通知服务（await 在本方法内部，但调用方不 await 本方法，因此整体仍是非阻塞）
+      await this.notificationService.sendNotification({
+        receiver,
+        title: '',
+        content,
+      });
+    } catch (err: any) {
+      // 通知发送失败只打 warn 日志，绝不抛出，避免影响主流程
+      console.warn('[sendExportNotification] 通知发送失败:', err.message);
+    }
   }
 
   /**

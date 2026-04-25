@@ -437,6 +437,7 @@ model Group {
   seId        String?   // SE用户邮箱（外键关联User）
   localChiefSeId String? // 属地SE用户邮箱（外键关联User）
   xmteamId    BigInt?   // 所属XM团队ID（外键关联XMTeam）
+  groupNum    String?   // 群号，用于通知接收方（非必填）
   description String?   // 描述，可选
 
   // 关联关系

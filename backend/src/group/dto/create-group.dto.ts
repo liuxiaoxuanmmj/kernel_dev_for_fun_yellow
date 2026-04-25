@@ -21,6 +21,11 @@ export class CreateGroupDto {
   @IsNumber()
   xmteamId?: number;
 
+  /** 群号，用于通知接收方（非必填） */
+  @IsOptional()
+  @IsString()
+  groupNum?: string;
+
   @IsOptional()
   @IsString()
   description?: string;

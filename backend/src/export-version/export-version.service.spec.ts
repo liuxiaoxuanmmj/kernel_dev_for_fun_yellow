@@ -3,6 +3,8 @@ import { ExportVersionService } from './export-version.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { BranchType, ExportStatus, ReviewStatus } from '../../generated/prisma/index.js';
+// [2026-04-28] 补充 NotificationService 导入，修复单元测试依赖注入失败
+import { NotificationService } from '../notification/notification.service.js';
 
 describe('ExportVersionService', () => {
   let service: ExportVersionService;
@@ -53,6 +55,12 @@ describe('ExportVersionService', () => {
         {
           provide: PrismaService,
           useValue: mockPrismaService,
+        },
+        // [2026-04-28] ExportVersionService 新增了对 NotificationService 的依赖，
+        // 测试中需提供 mock，否则 NestJS 测试模块无法解析依赖导致全部测试初始化失败
+        {
+          provide: NotificationService,
+          useValue: { sendNotification: jest.fn() },
         },
       ],
     }).compile();
