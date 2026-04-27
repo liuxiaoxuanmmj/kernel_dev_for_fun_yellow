@@ -25,12 +25,12 @@ interface Issue {
     username: string;
     displayName?: string;
   };
-  pl: {
+  pl?: {
     email: string;
     username: string;
     displayName?: string;
   };
-  xm: {
+  xm?: {
     email: string;
     username: string;
     displayName?: string;

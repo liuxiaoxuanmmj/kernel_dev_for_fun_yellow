@@ -1377,8 +1377,8 @@ model Issue {
   rVersion                String             @map("r_version")                                 // R版本
   bVersion                String             @map("b_version")                                 // B版本
   assigneeId              String             @map("assignee_id")                               // 责任人ID
-  plId                    String             @map("pl_id")                                     // PL ID
-  xmId                    String             @map("xm_id")                                     // XM ID
+  plId                    String?            @map("pl_id")                                     // PL ID
+  xmId                    String?            @map("xm_id")                                     // XM ID
   plannedResolutionTime   DateTime           @map("planned_resolution_time")                   // 计划解决时间
   criticalType            IssueCriticalType? @map("critical_type")                             // 关键问题标记
   impactScope             String             @map("impact_scope")                              // 自提单影响和原因
@@ -1391,8 +1391,8 @@ model Issue {
 
   // 关联关系
   assignee                User               @relation("IssueAssignee", fields: [assigneeId], references: [email], onDelete: Cascade)
-  pl                      User               @relation("IssuePL", fields: [plId], references: [email], onDelete: Cascade)
-  xm                      User               @relation("IssueXM", fields: [xmId], references: [email], onDelete: Cascade)
+  pl                      User?              @relation("IssuePL", fields: [plId], references: [email], onDelete: SetNull)
+  xm                      User?              @relation("IssueXM", fields: [xmId], references: [email], onDelete: SetNull)
   problemTags             ProblemTag[]       @relation("IssueProblemTags")
   progressRecords         IssueProgress[]    // 关联的问题进展记录列表
 
