@@ -248,8 +248,8 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
   ): Promise<{
     isValid: boolean;
     assigneeId?: string;
-    plId?: string;
-    xmId?: string;
+    plId?: string | null;
+    xmId?: string | null;
     reason?: string;
   }> {
     // 检查assigneeId
@@ -268,8 +268,8 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     }
 
     // 获取PL和XM（通过assignee的组关系）
-    let plId = '';
-    let xmId = '';
+    let plId: string | null = null;
+    let xmId: string | null = null;
 
     // 如果责任人是某个组的成员，取该组的PL和XM
     const assigneeWithGroups = await this.prisma.user.findUnique({
