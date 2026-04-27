@@ -75,7 +75,7 @@ CREATE TABLE "issues" (
     "assignee_id" TEXT NOT NULL,
     "pl_id" TEXT,
     "xm_id" TEXT,
-    "planned_resolution_time" TIMESTAMP(3) NOT NULL,
+    "planned_resolution_time" TIMESTAMP(3),
     "critical_type" "IssueCriticalType",
     "impact_scope" TEXT NOT NULL,
     "root_cause" TEXT NOT NULL,

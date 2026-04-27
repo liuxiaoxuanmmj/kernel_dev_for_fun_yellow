@@ -1379,7 +1379,7 @@ model Issue {
   assigneeId              String             @map("assignee_id")                               // 责任人ID
   plId                    String?            @map("pl_id")                                     // PL ID
   xmId                    String?            @map("xm_id")                                     // XM ID
-  plannedResolutionTime   DateTime           @map("planned_resolution_time")                   // 计划解决时间
+  plannedResolutionTime   DateTime?          @map("planned_resolution_time")                   // 计划解决时间
   criticalType            IssueCriticalType? @map("critical_type")                             // 关键问题标记
   impactScope             String             @map("impact_scope")                              // 自提单影响和原因
   rootCause               String             @map("root_cause")                                // 根本原因
