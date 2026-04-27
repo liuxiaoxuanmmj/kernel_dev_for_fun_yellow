@@ -211,18 +211,29 @@ class IssueSyncScript {
     try {
       // 验证必要字段
       if (!issueData.issueNumber) {
-        logger.warn(`[SKIP] Missing required field: issueNumber`);
+        logger.warn(`[DTS_DATA_UPDATE] [SKIP] Missing required field: issueNumber`);
+        return false;
+      }
+
+      // 检查issueNumber是否已存在
+      const existingIssue = await this.prisma.issue.findUnique({
+        where: { issueNumber: issueData.issueNumber },
+        select: { issueNumber: true }
+      });
+
+      if (existingIssue) {
+        logger.debug(`[DTS_DATA_UPDATE] [SKIP] Issue ${issueData.issueNumber} already exists`);
         return false;
       }
 
       // 提取用户ID（从flowLog匹配得到的ID）
-      const assigneeId = issueData.matchedUserId || null;
+      const assigneeId = issueData.assigneeId || null;
 
       // 验证用户并获取PL/XM
       const userValidation = await this.validateUsers(assigneeId);
       
       if (!userValidation.isValid) {
-        logger.warn(`[SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
+        logger.warn(`[DTS_DATA_UPDATE] [SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
         return false;
       }
 
@@ -237,11 +248,9 @@ class IssueSyncScript {
         rVersion: issueData.rVersion,
         bVersion: issueData.bVersion,
         assigneeId: userValidation.assigneeId!,
-        plId: userValidation.plId!,
-        xmId: userValidation.xmId!,
-        plannedResolutionTime: issueData.plannedResolutionTime
-          ? new Date(issueData.plannedResolutionTime)
-          : new Date(),
+        plId: userValidation.plId,  // 可以为null
+        xmId: userValidation.xmId,  // 可以为null
+        plannedResolutionTime: null,  // 可以为null
         criticalType: this.mapCriticalType(issueData.criticalType),
         impactScope: issueData.impactScope || '',
         rootCause: issueData.rootCause || '',
@@ -249,23 +258,19 @@ class IssueSyncScript {
         parentNo: issueData.parentNo || '',
       };
 
-      logger.debug(`[UPSERT] Processing issue: ${issue.issueNumber}`);
+      logger.debug(`[DTS_DATA_UPDATE] Inserting issue: ${issue.issueNumber}`);
       logger.debug(`  Assignee: ${issue.assigneeId}, PL: ${issue.plId}, XM: ${issue.xmId}`);
 
-      // 使用upsert更新或插入
-      await this.prisma.issue.upsert({
-        where: { issueNumber: issue.issueNumber },
-        update: issue,
-        create: issue,
+      // 使用create插入（因为前面已经检查过不存在）
+      await this.prisma.issue.create({
+        data: issue,
       });
 
-      logger.debug(`[UPSERT] Successfully upserted issue: ${issue.issueNumber}`);
+      logger.debug(`[DTS_DATA_UPDATE] Successfully inserted issue: ${issue.issueNumber}`);
       return true;
     } catch (error: any) {
-      logger.error(`[UPSERT_ERROR] Failed to process issue data`);
-      logger.error(`  IssueNumber: ${issueData.issueNumber || 'UNKNOWN'}`);
-      logger.error(`  Raw data: ${JSON.stringify(issueData).substring(0, 200)}...`);
-      logger.error(`  Error: ${error.message}`);
+      logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Issue ${issueData.issueNumber || 'UNKNOWN'}: ${error.message}`);
+      logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Data: ${JSON.stringify(issueData, null, 2)}`);
       throw error;
     }
   }
@@ -280,8 +285,8 @@ class IssueSyncScript {
   ): Promise<{
     isValid: boolean;
     assigneeId?: string;
-    plId?: string;
-    xmId?: string;
+    plId?: string | null;
+    xmId?: string | null;
     reason?: string;
   }> {
     // 检查assigneeId
@@ -300,8 +305,8 @@ class IssueSyncScript {
     }
 
     // 获取PL和XM（通过assignee的组关系）
-    let plId = '';
-    let xmId = '';
+    let plId: string | null = null;
+    let xmId: string | null = null;
 
     // 如果责任人是某个组的成员，取该组的PL和XM
     const assigneeWithGroups = await this.prisma.user.findUnique({

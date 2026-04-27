@@ -225,7 +225,6 @@ export class DTSService {
     for (const item of rawData) {
       // 检查flowLog字段是否存在
       if (!item.flowLog || !Array.isArray(item.flowLog)) {
-        this.logger.debug(`[FILTER] Item missing flowLog field, skipping`);
         continue;
       }
       
@@ -240,12 +239,9 @@ export class DTSService {
         if (matchId) {
           // 验证用户ID是否存在
           if (existingUserIds.has(matchId)) {
-            this.logger.debug(`[FILTER] Item matched user: ${matchId}`);
             matched = true;
             item.matchedUserId = matchId; // 保存匹配的用户ID
             break;
-          } else {
-            this.logger.debug(`[FILTER] Match ID ${matchId} not found in User table`);
           }
         }
       }
@@ -255,7 +251,6 @@ export class DTSService {
       }
     }
     
-    this.logger.log(`[FILTER] Filtered ${rawData.length} items to ${filteredData.length} items`);
     return filteredData;
   }
 

@@ -190,18 +190,29 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
   private async upsertIssue(issueData: any, projectName: string): Promise<boolean> {
     // 验证必要字段
     if (!issueData.issueNumber) {
-      this.logger.warn(`[SKIP] Missing required field: issueNumber`);
+      this.logger.warn(`[DTS_DATA_UPDATE] [SKIP] Missing required field: issueNumber`);
+      return false;
+    }
+
+    // 检查issueNumber是否已存在
+    const existingIssue = await this.prisma.issue.findUnique({
+      where: { issueNumber: issueData.issueNumber },
+      select: { issueNumber: true }
+    });
+
+    if (existingIssue) {
+      this.logger.debug(`[DTS_DATA_UPDATE] [SKIP] Issue ${issueData.issueNumber} already exists`);
       return false;
     }
 
     // 提取用户ID（从flowLog匹配得到的ID）
-    const assigneeId = issueData.matchedUserId || null;
+    const assigneeId = issueData.assigneeId || null;
 
     // 验证用户并获取PL/XM
     const userValidation = await this.validateUsers(assigneeId);
     
     if (!userValidation.isValid) {
-      this.logger.warn(`[SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
+      this.logger.warn(`[DTS_DATA_UPDATE] [SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
       return false;
     }
 
@@ -216,11 +227,11 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       rVersion: issueData.rVersion,
       bVersion: issueData.bVersion,
       assigneeId: userValidation.assigneeId!,
-      plId: userValidation.plId!,
-      xmId: userValidation.xmId!,
+      plId: userValidation.plId,  // 可以为null
+      xmId: userValidation.xmId,  // 可以为null
       plannedResolutionTime: issueData.plannedResolutionTime 
         ? new Date(issueData.plannedResolutionTime) 
-        : new Date(),
+        : null,  // 可以为null
       criticalType: this.mapCriticalType(issueData.criticalType),
       impactScope: issueData.impactScope || '',
       rootCause: issueData.rootCause || '',
@@ -228,14 +239,18 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       parentNo: issueData.parentNo || '',
     };
 
-    // 使用upsert更新或插入
-    await this.prisma.issue.upsert({
-      where: { issueNumber: issue.issueNumber },
-      update: issue,
-      create: issue,
-    });
-
-    return true;
+    try {
+      // 使用create插入（因为前面已经检查过不存在）
+      await this.prisma.issue.create({
+        data: issue,
+      });
+      return true;
+    } catch (error: any) {
+      this.logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Issue ${issueData.issueNumber}: ${error.message}`);
+      this.logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Data: ${JSON.stringify(issue, null, 2)}`);
+      this.logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Original data: ${JSON.stringify(issueData, null, 2)}`);
+      throw error;
+    }
   }
 
   /**
