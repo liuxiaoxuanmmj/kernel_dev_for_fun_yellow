@@ -371,6 +371,8 @@ const TaskDispatchPage = () => {
       message.destroy('loadingCases')
       
       const isRemote = 'forwarder_id' in selectedDevice! && !!selectedDevice!.forwarder_id
+      const isVirtual = selectedDevice!.ip_address === 'virtual'
+      const deviceType: 'local' | 'remote' = (isRemote || isVirtual) ? 'remote' : 'local'
 
       const taskData: TaskSubmitRequest = {
         device_id: selectedDevice!.device_id,
@@ -379,11 +381,12 @@ const TaskDispatchPage = () => {
         device_ip: selectedDevice!.ip_address,
         test_cases: formattedTestCases,
         test_type: selectedTestCaseType,
-        is_remote: isRemote,
+        is_remote: isRemote || isVirtual,
+        device_type: deviceType,
         created_by: user?.email || user?.username || 'unknown'
       }
 
-      if (selectedTestCaseType === 'KERNEL_STABILITY') {
+      if (selectedTestCaseType.startsWith('KERNEL_STABILITY')) {
         taskData.run_duration = runDuration
       }
 
@@ -1217,7 +1220,7 @@ const TaskDispatchPage = () => {
           </div>
         )}
         
-        {selectedTestCaseType === 'KERNEL_STABILITY' && (
+        {selectedTestCaseType.startsWith('KERNEL_STABILITY') && (
           <div style={{ marginTop: 16 }}>
             <div style={{ marginBottom: 8, fontWeight: 500 }}>运行时长（分钟）</div>
             <InputNumber

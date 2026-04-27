@@ -51,6 +51,7 @@ export interface TaskSubmitRequest {
   test_cases: string[]
   test_type: string
   is_remote: boolean
+  device_type?: 'local' | 'remote'
   flash_options?: FlashOptions
   run_duration?: number
   created_by?: string
