@@ -223,15 +223,13 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       domain: this.mapDomain(issueData.domain || projectName),
       severity: this.mapSeverity(issueData.severity),
       tags: issueData.tags || [],
-      status: issueData.status || '待处理',
+      status: issueData.status,
       rVersion: issueData.rVersion,
       bVersion: issueData.bVersion,
       assigneeId: userValidation.assigneeId!,
       plId: userValidation.plId,  // 可以为null
       xmId: userValidation.xmId,  // 可以为null
-      plannedResolutionTime: issueData.plannedResolutionTime 
-        ? new Date(issueData.plannedResolutionTime) 
-        : null,  // 可以为null
+      plannedResolutionTime: null,  // 可以为null
       criticalType: this.mapCriticalType(issueData.criticalType),
       impactScope: issueData.impactScope || '',
       rootCause: issueData.rootCause || '',

@@ -47,6 +47,7 @@ export interface IssueQueryParams {
   tags?: string[];
   severities?: string[];
   versions?: string[];
+  bVersions?: string[];
   assignees?: string[];
   statuses?: string[];
   xms?: string[];
@@ -109,6 +110,16 @@ class IssueService {
     return response.data;
   }
 
+  async getStatuses(): Promise<string[]> {
+    const response = await api.get('/issues/statuses');
+    return response.data;
+  }
+
+  async getBVersions(): Promise<string[]> {
+    const response = await api.get('/issues/b-versions');
+    return response.data;
+  }
+
   async updateIssue(id: number, data: any): Promise<Issue> {
     const response = await api.put<Issue>(`/issues/${id}`, data);
     return response.data;
@@ -143,7 +154,7 @@ class IssueService {
     rVersion: string;
     bVersion: string;
     assigneeId: string;
-    plannedResolutionTime: string;
+  plannedResolutionTime: string | null;
   }): Promise<Issue> {
     const response = await api.post<Issue>('/issues', data);
     return response.data;

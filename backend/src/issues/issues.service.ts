@@ -55,6 +55,7 @@ export class IssuesService {
       tags,
       severities,
       versions,
+      bVersions,
       assignees,
       statuses,
       xms,
@@ -107,6 +108,11 @@ export class IssuesService {
     // 版本列表筛选（筛选rVersion）
     if (versions && versions.length > 0) {
       where.rVersion = { in: versions };
+    }
+
+    // B版本列表筛选
+    if (bVersions && bVersions.length > 0) {
+      where.bVersion = { in: bVersions };
     }
 
     // 责任人筛选
@@ -252,6 +258,36 @@ export class IssuesService {
         displayName: true,
       },
     });
+  }
+
+  /**
+   * 获取所有状态列表
+   * @returns 状态列表
+   */
+  async getStatuses() {
+    const statuses = await this.prisma.issue.findMany({
+      select: {
+        status: true,
+      },
+      distinct: ['status'],
+    });
+    return statuses.map(item => item.status);
+  }
+
+  /**
+   * 获取所有B版本列表
+   * @returns B版本列表
+   */
+  async getBVersions() {
+    const versions = await this.prisma.issue.findMany({
+      select: {
+        bVersion: true,
+      },
+      distinct: ['bVersion'],
+    });
+    return versions
+      .map(item => item.bVersion)
+      .filter(version => version && version.trim() !== '');
   }
 
   /**

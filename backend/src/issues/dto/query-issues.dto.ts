@@ -82,6 +82,16 @@ export class QueryIssuesDto {
   })
   @IsArray()
   @IsString({ each: true })
+  bVersions?: string[];
+
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (!value) return undefined;
+    if (Array.isArray(value)) return value;
+    return [value];
+  })
+  @IsArray()
+  @IsString({ each: true })
   assignees?: string[];
 
   @IsOptional()

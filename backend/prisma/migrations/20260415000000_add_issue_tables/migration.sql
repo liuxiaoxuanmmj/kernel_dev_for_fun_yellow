@@ -210,25 +210,25 @@ DO $$ BEGIN
 END $$;
 
 -- AddForeignKey (with IF NOT EXISTS logic)
-DO $ BEGIN
+DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'issues_assignee_id_fkey') THEN
         ALTER TABLE "issues" ADD CONSTRAINT "issues_assignee_id_fkey" FOREIGN KEY ("assignee_id") REFERENCES "User"("email") ON DELETE CASCADE ON UPDATE CASCADE;
     END IF;
-END $;
+END $$;
 
 -- AddForeignKey
-DO $ BEGIN
+DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'issues_pl_id_fkey') THEN
         ALTER TABLE "issues" ADD CONSTRAINT "issues_pl_id_fkey" FOREIGN KEY ("pl_id") REFERENCES "User"("email") ON DELETE SET NULL ON UPDATE CASCADE;
     END IF;
-END $;
+END $$;
 
 -- AddForeignKey
-DO $ BEGIN
+DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'issues_xm_id_fkey') THEN
         ALTER TABLE "issues" ADD CONSTRAINT "issues_xm_id_fkey" FOREIGN KEY ("xm_id") REFERENCES "User"("email") ON DELETE SET NULL ON UPDATE CASCADE;
     END IF;
-END $;
+END $$;
 
 -- AddForeignKey
 DO $$ BEGIN

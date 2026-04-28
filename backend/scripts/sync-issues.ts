@@ -244,7 +244,7 @@ class IssueSyncScript {
         domain: this.mapDomain(issueData.domain || projectName),
         severity: this.mapSeverity(issueData.severity),
         tags: issueData.tags || [],
-        status: issueData.status || '待处理',
+        status: issueData.status,
         rVersion: issueData.rVersion,
         bVersion: issueData.bVersion,
         assigneeId: userValidation.assigneeId!,

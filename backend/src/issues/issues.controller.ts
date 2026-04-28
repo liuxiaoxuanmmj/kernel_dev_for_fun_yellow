@@ -61,6 +61,24 @@ export class IssuesController {
   }
 
   /**
+   * 获取所有状态列表
+   * @returns 状态列表
+   */
+  @Get('statuses')
+  async getStatuses() {
+    return await this.issuesService.getStatuses();
+  }
+
+  /**
+   * 获取所有B版本列表
+   * @returns B版本列表
+   */
+  @Get('b-versions')
+  async getBVersions() {
+    return await this.issuesService.getBVersions();
+  }
+
+  /**
    * 获取最新数据同步时间
    * @returns 同步时间信息
    */
