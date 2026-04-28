@@ -4,13 +4,10 @@ import {
   Table,
   Card,
   Button,
-  Input,
-  Space,
   message,
   Modal,
   Descriptions,
   Tag,
-  DatePicker,
   Tree,
   Tabs,
   Spin,
@@ -23,9 +20,7 @@ import {
   EyeOutlined,
   DatabaseOutlined,
   TableOutlined,
-  SearchOutlined,
   ReloadOutlined,
-  FileTextOutlined,
   DownloadOutlined,
 } from '@ant-design/icons'
 import type { UploadProps } from 'antd'
@@ -40,7 +35,6 @@ import {
 } from '../../services/file-analysis.service'
 import { VisualizationSection } from './components/VisualizationSection'
 
-const { RangePicker } = DatePicker
 const { Text } = Typography
 
 const FileAnalysisPage: React.FC = () => {
@@ -50,8 +44,6 @@ const FileAnalysisPage: React.FC = () => {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
-  const [searchFileName, setSearchFileName] = useState('')
-  const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null)
   const [detailVisible, setDetailVisible] = useState(false)
   const [selectedRecord, setSelectedRecord] = useState<FileAnalysisRecord | null>(null)
   const [tableDataLoading, setTableDataLoading] = useState(false)
@@ -62,17 +54,10 @@ const FileAnalysisPage: React.FC = () => {
     fetchRecords()
   }, [page, pageSize])
 
-  const fetchRecords = async (params?: QueryParams) => {
+  const fetchRecords = async () => {
     setLoading(true)
     try {
-      const queryParams: QueryParams = {
-        page: params?.page ?? page,
-        pageSize: params?.pageSize ?? pageSize,
-        fileName: params?.fileName ?? (searchFileName || undefined),
-        startDate: params?.startDate ?? (dateRange?.[0]?.format('YYYY-MM-DD')),
-        endDate: params?.endDate ?? (dateRange?.[1]?.format('YYYY-MM-DD')),
-      }
-      const response = await fileAnalysisService.getList(queryParams)
+      const response = await fileAnalysisService.getList({ page, pageSize })
       setRecords(response.records)
       setTotal(response.total)
     } catch (error) {
@@ -80,18 +65,6 @@ const FileAnalysisPage: React.FC = () => {
     } finally {
       setLoading(false)
     }
-  }
-
-  const handleSearch = () => {
-    setPage(1)
-    fetchRecords({ page: 1 })
-  }
-
-  const handleReset = () => {
-    setSearchFileName('')
-    setDateRange(null)
-    setPage(1)
-    fetchRecords({ page: 1, fileName: undefined, startDate: undefined, endDate: undefined })
   }
 
   const uploadProps: UploadProps = {
@@ -279,39 +252,17 @@ const FileAnalysisPage: React.FC = () => {
   return (
     <div style={{ padding: 24 }}>
       <Card title="文件上传" style={{ marginBottom: 16 }}>
-        <Space>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Upload {...uploadProps}>
             <Button icon={<UploadOutlined />} loading={uploading}>
               上传 SQLite 数据库文件
             </Button>
           </Upload>
           <Text type="secondary">支持 .db, .sqlite, .sqlite3, .db3 格式，最大 500MB</Text>
-        </Space>
+        </div>
       </Card>
 
-      <Card title="历史记录">
-        <Space style={{ marginBottom: 16 }} wrap>
-          <Input
-            placeholder="搜索文件名"
-            value={searchFileName}
-            onChange={(e) => setSearchFileName(e.target.value)}
-            onPressEnter={handleSearch}
-            style={{ width: 200 }}
-            prefix={<SearchOutlined />}
-          />
-          <RangePicker
-            value={dateRange}
-            onChange={(dates) => setDateRange(dates)}
-            placeholder={['开始日期', '结束日期']}
-          />
-          <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>
-            搜索
-          </Button>
-          <Button icon={<ReloadOutlined />} onClick={handleReset}>
-            重置
-          </Button>
-        </Space>
-
+      <Card title="历史记录" extra={<Button icon={<ReloadOutlined />} onClick={fetchRecords}>刷新</Button>}>
         <Table
           columns={columns}
           dataSource={records}
