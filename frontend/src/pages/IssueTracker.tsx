@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker } from 'antd';
+import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker, Tooltip } from 'antd';
 import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns, ActionType } from '@ant-design/pro-components';
@@ -9,6 +9,30 @@ import issueService from '../services/issue.service';
 import ProgressTooltip from '../components/ProgressTooltip';
 import ProgressEditor from '../components/ProgressEditor';
 import { useAuth } from '../contexts/AuthContext';
+import Sider from 'antd/es/layout/Sider';
+
+const tooltipStyles = `
+  .issue-tooltip-content,
+  .issue-tooltip-content * {
+    color: #fff !important;
+  }
+  .issue-table-small .ant-table,
+  .issue-table-small .ant-table-thead > tr > th,
+  .issue-table-small .ant-table-tbody > tr > td {
+    font-size: 12px !important;
+  }
+  .issue-table-small .ant-table-thead > tr > th {
+    font-weight: 600 !important;
+  }
+  .issue-table-small .ant-table-thead > tr > th,
+  .issue-table-small .ant-table-tbody > tr > td {
+    padding: 2px 2px !important;
+  }
+  .issue-table-small .ant-table {
+    cell-spacing: 0 !important;
+    border-spacing: 0 !important;
+  }
+`;
 
 interface Issue {
   id: string; // BigInt序列化为字符串
@@ -368,27 +392,36 @@ const IssueTracker: React.FC = () => {
     {
       title: '问题描述',
       hideInTable: false,
-
       dataIndex: 'description',
       key: 'description',
-      width: '12%',
+      width: '20%',
+      ellipsis: {
+        showTitle: false,
+      },
       render: (text: string) => (
-        <div style={{ 
-          whiteSpace: 'normal', 
-          wordBreak: 'break-word',
-          lineHeight: 1.5 
-        }}>
-          {text}
-        </div>
+        <Tooltip
+          title={<div className="issue-tooltip-content">{text}</div>}
+          placement="topLeft"
+          color="#1f1f1f"
+          styles={{
+            root: { maxWidth: 'min(400px, 90vw)' },
+            container: {
+              maxHeight: 'min(200px, 50vh)',
+              overflow: 'auto',
+              wordBreak: 'break-word'
+            },
+          }}
+        >
+          <span style={{ cursor: 'pointer' }}>{text}</span>
+        </Tooltip>
       ),
     },
     {
       title: '领域',
       hideInTable: false,
-
       dataIndex: 'domain',
       key: 'domain',
-      width: '6%',
+      width: '4%',
       render: (text: string) => {
         const domainLabelMap: Record<string, string> = {
           'STORAGE': '存储',
@@ -453,7 +486,6 @@ const IssueTracker: React.FC = () => {
     {
       title: '严重程度',
       hideInTable: false,
-
       dataIndex: 'severity',
       key: 'severity',
       width: '6%',
@@ -518,7 +550,6 @@ const IssueTracker: React.FC = () => {
     {
       title: '标签属性',
       hideInTable: false,
-
       dataIndex: 'tags',
       key: 'tags',
       width: '8%',
@@ -580,10 +611,9 @@ const IssueTracker: React.FC = () => {
     {
       title: '状态',
       hideInTable: false,
-
       dataIndex: 'status',
       key: 'status',
-      width: '10%',
+      width: '8%',
       filteredValue: statusFilter.length > 0 ? statusFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -640,7 +670,6 @@ const IssueTracker: React.FC = () => {
     {
       title: 'B版本',
       hideInTable: false,
-
       dataIndex: 'bVersion',
       key: 'bVersion',
       width: '8%',
@@ -695,7 +724,6 @@ const IssueTracker: React.FC = () => {
     {
       title: 'R版本',
       hideInTable: false,
-
       dataIndex: 'rVersion',
       key: 'rVersion',
       width: '8%',
@@ -703,10 +731,9 @@ const IssueTracker: React.FC = () => {
     {
       title: '责任人',
       hideInTable: false,
-
       dataIndex: 'assignee',
       key: 'assignee',
-      width: '6%',
+      width: '4%',
       filteredValue: assigneeFilter.length > 0 ? assigneeFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -759,10 +786,9 @@ const IssueTracker: React.FC = () => {
     {
       title: 'PL',
       hideInTable: false,
-
       dataIndex: 'pl',
       key: 'pl',
-      width: '6%',
+      width: '4%',
       filteredValue: plFilter.length > 0 ? plFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -815,20 +841,18 @@ const IssueTracker: React.FC = () => {
     {
       title: 'XM',
       hideInTable: false,
-
       dataIndex: 'xm',
       key: 'xm',
-      width: '6%',
+      width: '4%',
       render: (xm: any) => xm?.displayName || xm?.username || xm?.email || '-',
     },
     {
       title: '计划解决时间',
       hideInTable: false,
-
       dataIndex: 'plannedResolutionTime',
       key: 'plannedResolutionTime',
       sorter: true,
-      width: '8%',
+      width: '6%',
       render: (time: string | null) => {
         if (!time || time === 'null' || time === '') return '-';
         const parsed = dayjs(time);
@@ -838,7 +862,6 @@ const IssueTracker: React.FC = () => {
     {
       title: '关键问题标记',
       hideInTable: false,
-
       dataIndex: 'criticalType',
       key: 'criticalType',
       width: '8%',
@@ -864,16 +887,38 @@ const IssueTracker: React.FC = () => {
     {
       title: '自提单影响和原因',
       hideInTable: false,
-
       dataIndex: 'impactScope',
       key: 'impactScope',
-      ellipsis: true,
       width: '13%',
+      ellipsis: {
+        showTitle: false,
+      },
+      render: (text: string) => {
+        if (!text || text.trim() === '') return '-';
+        return (
+          <Tooltip
+            title={<div className="issue-tooltip-content">{text}</div>}
+            placement="topLeft"
+            color="#1f1f1f"
+            styles={{
+              root: { maxWidth: 'min(400px, 90vw)' },
+            container: {
+              maxHeight: 'min(200px, 50vh)',
+              overflow: 'auto',
+              wordBreak: 'break-word',
+              backgroundColor: '#1f1f1f',
+              color: '#fff',
+            },
+            }}
+          >
+            <span style={{ cursor: 'pointer' }}>{text}</span>
+          </Tooltip>
+        );
+      },
     },
     {
       title: '问题进展',
       hideInTable: false,
-
       dataIndex: 'progress',
       key: 'progress',
       width: '12%',
@@ -892,34 +937,102 @@ const IssueTracker: React.FC = () => {
     {
       title: '四要素',
       hideInTable: false,
-
       dataIndex: 'fourElements',
       key: 'fourElements',
-      width: '12%',
-      ellipsis: true,
+      width: '10%',
+      ellipsis: {
+        showTitle: false,
+      },
+      render: (text?: string) => {
+        if (!text || text.trim() === '') return '-';
+        return (
+          <Tooltip
+            title={<div className="issue-tooltip-content">{text}</div>}
+            placement="topLeft"
+            color="#1f1f1f"
+            styles={{
+              root: { maxWidth: 'min(400px, 90vw)' },
+            container: {
+              maxHeight: 'min(200px, 50vh)',
+              overflow: 'auto',
+              wordBreak: 'break-word',
+              backgroundColor: '#1f1f1f',
+              color: '#fff',
+            },
+            }}
+          >
+            <span style={{ cursor: 'pointer' }}>{text}</span>
+          </Tooltip>
+        );
+      },
     },
     {
       title: '根本原因',
       hideInTable: false,
-
       dataIndex: 'rootCause',
       key: 'rootCause',
-      width: '13%',
-      ellipsis: true,
+      width: '10%',
+      ellipsis: {
+        showTitle: false,
+      },
+      render: (text: string) => {
+        if (!text || text.trim() === '') return '-';
+        return (
+          <Tooltip
+            title={<div className="issue-tooltip-content">{text}</div>}
+            placement="topLeft"
+            color="#1f1f1f"
+            styles={{
+              root: { maxWidth: 'min(400px, 90vw)' },
+            container: {
+              maxHeight: 'min(200px, 50vh)',
+              overflow: 'auto',
+              wordBreak: 'break-word',
+              backgroundColor: '#1f1f1f',
+              color: '#fff',
+            },
+            }}
+          >
+            <span style={{ cursor: 'pointer' }}>{text}</span>
+          </Tooltip>
+        );
+      },
     },
     {
       title: '父问题单号',
       hideInTable: false,
-
       dataIndex: 'parentNo',
       key: 'parentNo',
       width: '10%',
-      ellipsis: true,
+      ellipsis: {
+        showTitle: false,
+      },
+      render: (text?: string) => {
+        if (!text || text.trim() === '') return '-';
+        return (
+          <Tooltip
+            title={<div className="issue-tooltip-content">{text}</div>}
+            placement="topLeft"
+            color="#1f1f1f"
+            styles={{
+              root: { maxWidth: 'min(300px, 80vw)' },
+              container: {
+                maxHeight: 'min(150px, 40vh)',
+                overflow: 'auto',
+                wordBreak: 'break-all',
+                backgroundColor: '#1f1f1f',
+                color: '#fff',
+              },
+            }}
+          >
+            <span style={{ cursor: 'pointer' }}>{text}</span>
+          </Tooltip>
+        );
+      },
     },
     {
       title: '创建时间',
       hideInTable: false,
-
       dataIndex: 'createdAt',
       key: 'createdAt',
       width: '10%',
@@ -931,7 +1044,6 @@ const IssueTracker: React.FC = () => {
     {
       title: '更新时间',
       hideInTable: false,
-
       dataIndex: 'updatedAt',
       key: 'updatedAt',
       width: '10%',
@@ -943,7 +1055,6 @@ const IssueTracker: React.FC = () => {
     {
       title: '操作',
       hideInTable: false,
-
       dataIndex: 'action',
       key: 'action',
       width: '6%',
@@ -1186,6 +1297,7 @@ const IssueTracker: React.FC = () => {
 
   return (
     <div>
+      <style>{tooltipStyles}</style>
       {/* 同步时间滚动显示 */}
       {syncMessage && (
         <div style={{
@@ -1221,6 +1333,7 @@ const IssueTracker: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         size="small"
+        className="issue-table-small"
         columnsState={{
           value: columnsStateMap,
           onChange: handleColumnsStateChange,
