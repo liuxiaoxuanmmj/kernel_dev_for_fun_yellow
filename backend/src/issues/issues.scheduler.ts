@@ -1,10 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { DTSService } from '../dts/dts.service.js';
 import { ConfigService } from '@nestjs/config';
 import dayjs from 'dayjs';
 import { IssueSeverityType, IssueCriticalType, IssueDomainType } from '../../generated/prisma';
+import { getStartTimeFromEnv } from '../utils/date-range.util.js';
 
 /**
  * 时间范围接口
@@ -15,10 +15,12 @@ interface TimeRange {
 }
 
 @Injectable()
-export class IssuesScheduler {
+export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(IssuesScheduler.name);
   private readonly isSchedulerEnabled: boolean;
   private readonly syncIntervalDays: number;
+  private readonly syncIntervalSeconds: number;
+  private intervalId: NodeJS.Timeout | null = null;
 
   constructor(
     private prisma: PrismaService,
@@ -29,40 +31,77 @@ export class IssuesScheduler {
     this.isSchedulerEnabled = this.configService.get<string>('ENABLE_ISSUE_SYNC') !== 'false';
     // 从环境变量读取时间分片大小,默认3天
     this.syncIntervalDays = parseInt(this.configService.get<string>('SYNC_INTERVAL_DAYS') || '3');
-    this.logger.log(`Issue sync scheduler enabled: ${this.isSchedulerEnabled}`);
-    this.logger.log(`Sync interval days: ${this.syncIntervalDays}`);
+    // 从环境变量读取同步周期(秒),默认86400秒(24小时)
+    this.syncIntervalSeconds = parseInt(this.configService.get<string>('DTS_SYNC_INTERVAL') || '86400');
+    this.logger.log(`[DTS_DATA_UPDATE] Issue sync scheduler enabled: ${this.isSchedulerEnabled}`);
+    this.logger.log(`[DTS_DATA_UPDATE] Sync interval days: ${this.syncIntervalDays}`);
+    this.logger.log(`[DTS_DATA_UPDATE] Sync interval seconds: ${this.syncIntervalSeconds}`);
+    
+    // 读取并验证数据更新范围配置
+    const dataRange = this.configService.get<string>('DTS_DATA_RANGE') || '6month';
+    this.logger.log(`[DTS_DATA_UPDATE] DTS data range: ${dataRange}`);
   }
 
   /**
-   * 每2小时执行一次DTS数据同步
-   * Cron表达式: 0 *\/2 * * * 表示每2小时的第0分钟执行
+   * 模块初始化时启动间隔任务
    */
-  @Cron('0 */2 * * *', {
-    name: 'syncIssuesFromDTS',
-  })
-  async handleSync() {
+  onModuleInit() {
     if (!this.isSchedulerEnabled) {
-      this.logger.debug('Issue sync scheduler is disabled, skipping...');
+      this.logger.log('[DTS_DATA_UPDATE] Scheduler is disabled, skipping interval task registration');
       return;
     }
 
-    this.logger.log('Starting issue sync from DTS...');
-    const startTime = Date.now();
+    // 启动间隔任务
+    const intervalMs = this.syncIntervalSeconds * 1000;
+    this.intervalId = setInterval(() => {
+      this.handleSync();
+    }, intervalMs);
+    
+    this.logger.log(`[DTS_DATA_UPDATE] Interval task started with interval ${this.syncIntervalSeconds} seconds (${intervalMs}ms)`);
+    
+    // 立即执行一次同步
+    this.logger.log('[DTS_DATA_UPDATE] Starting initial sync on startup...');
+    this.handleSync();
+  }
+
+  /**
+   * 模块销毁时清理间隔任务
+   */
+  onModuleDestroy() {
+    if (this.intervalId) {
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+      this.logger.log('[DTS_DATA_UPDATE] Interval task stopped');
+    }
+  }
+
+  /**
+   * 执行DTS数据同步
+   * 由间隔任务调用
+   */
+  async handleSync() {
+    if (!this.isSchedulerEnabled) {
+      this.logger.debug('[DTS_DATA_UPDATE] Issue sync scheduler is disabled, skipping...');
+      return;
+    }
+
+    this.logger.log('[DTS_DATA_UPDATE] Starting issue sync from DTS...');
+    const syncStartTime = Date.now();
 
     try {
-      // 计算时间范围: 当前时间 - 6个月
+      // 计算时间范围: 从环境变量读取数据范围
       const now = dayjs();
-      const sixMonthsAgo = now.subtract(6, 'month');
-      const startTimestamp = sixMonthsAgo.valueOf();
+      const dataStartTime = getStartTimeFromEnv(this.configService.get<string>('DTS_DATA_RANGE'), '6month');
+      const startTimestamp = dataStartTime.valueOf();
       const endTimestamp = now.valueOf();
 
-      this.logger.log(`Syncing issues from ${sixMonthsAgo.format('YYYY-MM-DD')} to ${now.format('YYYY-MM-DD')}`);
+      this.logger.log(`[DTS_DATA_UPDATE] Syncing issues from ${dayjs(dataStartTime).format('YYYY-MM-DD')} to ${now.format('YYYY-MM-DD')}`);
 
       // 获取所有项目
       const projects = this.dtsService.getAllProjects();
       
       if (projects.length === 0) {
-        this.logger.warn('No projects configured for sync');
+        this.logger.warn('[DTS_DATA_UPDATE] No projects configured for sync');
         await this.recordSyncLog(0, 'FAILED', 'No projects configured for sync');
         return;
       }
@@ -75,7 +114,7 @@ export class IssuesScheduler {
       // 遍历所有项目进行同步
       for (const project of projects) {
         try {
-          this.logger.log(`Syncing project: ${project.name} (ID: ${project.id})`);
+          this.logger.log(`[DTS_DATA_UPDATE] Syncing project: ${project.name} (ID: ${project.id})`);
           
           // 将时间范围分割为多个3天片段
           const timeIntervals = this.splitTimeRange(
@@ -83,7 +122,7 @@ export class IssuesScheduler {
             this.syncIntervalDays
           );
           
-          this.logger.log(`Split into ${timeIntervals.length} time intervals for project ${project.name}`);
+          this.logger.log(`[DTS_DATA_UPDATE] Split into ${timeIntervals.length} time intervals for project ${project.name}`);
           
           // 收集所有时间片段的数据
           const allIssues: any[] = [];
@@ -95,19 +134,19 @@ export class IssuesScheduler {
                 interval.endTime,
               );
               allIssues.push(...data);
-              this.logger.debug(`Fetched ${data.length} issues from interval ${dayjs(interval.startTime).format('YYYY-MM-DD')} to ${dayjs(interval.endTime).format('YYYY-MM-DD')}`);
+              this.logger.debug(`[DTS_DATA_UPDATE] Fetched ${data.length} issues from interval ${dayjs(interval.startTime).format('YYYY-MM-DD')} to ${dayjs(interval.endTime).format('YYYY-MM-DD')}`);
             } catch (error) {
-              this.logger.error(`Failed to query interval: ${error.message}`);
+              this.logger.error(`[DTS_DATA_UPDATE] Failed to query interval: ${error.message}`);
               errors.push(`Interval query failed: ${error.message}`);
             }
           }
           
           totalQueried += allIssues.length;
-          this.logger.log(`Total fetched ${allIssues.length} issues from project ${project.name}`);
+          this.logger.log(`[DTS_DATA_UPDATE] Total fetched ${allIssues.length} issues from project ${project.name}`);
           
           // 去重数据
           const uniqueIssues = this.deduplicateIssues(allIssues);
-          this.logger.log(`After deduplication: ${uniqueIssues.length} unique issues`);
+          this.logger.log(`[DTS_DATA_UPDATE] After deduplication: ${uniqueIssues.length} unique issues`);
           
           // 筛选并插入数据
           for (const issueData of uniqueIssues) {
@@ -119,18 +158,18 @@ export class IssuesScheduler {
                 totalFiltered++;
               }
             } catch (error) {
-              this.logger.error(`Failed to upsert issue: ${error.message}`, error.stack);
+              this.logger.error(`[DTS_DATA_UPDATE] Failed to upsert issue: ${error.message}`, error.stack);
               errors.push(`Issue upsert failed: ${error.message}`);
             }
           }
         } catch (error) {
-          this.logger.error(`Failed to sync project ${project.name}: ${error.message}`, error.stack);
+          this.logger.error(`[DTS_DATA_UPDATE] Failed to sync project ${project.name}: ${error.message}`, error.stack);
           errors.push(`Project ${project.name} sync failed: ${error.message}`);
         }
       }
 
-      const duration = Date.now() - startTime;
-      this.logger.log(`Issue sync completed. Queried: ${totalQueried}, Filtered: ${totalFiltered}, Synced: ${totalSynced}, Duration: ${duration}ms`);
+      const duration = Date.now() - syncStartTime;
+      this.logger.log(`[DTS_DATA_UPDATE] Issue sync completed. Queried: ${totalQueried}, Filtered: ${totalFiltered}, Synced: ${totalSynced}, Duration: ${duration}ms`);
 
       // 记录同步日志
       if (errors.length > 0) {
@@ -139,7 +178,7 @@ export class IssuesScheduler {
         await this.recordSyncLog(totalSynced, 'SUCCESS');
       }
     } catch (error) {
-      this.logger.error(`Issue sync failed: ${error.message}`, error.stack);
+      this.logger.error(`[DTS_DATA_UPDATE] Issue sync failed: ${error.message}`, error.stack);
       await this.recordSyncLog(0, 'FAILED', error.message);
     }
   }
@@ -151,18 +190,29 @@ export class IssuesScheduler {
   private async upsertIssue(issueData: any, projectName: string): Promise<boolean> {
     // 验证必要字段
     if (!issueData.issueNumber) {
-      this.logger.warn(`[SKIP] Missing required field: issueNumber`);
+      this.logger.warn(`[DTS_DATA_UPDATE] [SKIP] Missing required field: issueNumber`);
+      return false;
+    }
+
+    // 检查issueNumber是否已存在
+    const existingIssue = await this.prisma.issue.findUnique({
+      where: { issueNumber: issueData.issueNumber },
+      select: { issueNumber: true }
+    });
+
+    if (existingIssue) {
+      this.logger.debug(`[DTS_DATA_UPDATE] [SKIP] Issue ${issueData.issueNumber} already exists`);
       return false;
     }
 
     // 提取用户ID（从flowLog匹配得到的ID）
-    const assigneeId = issueData.matchedUserId || null;
+    const assigneeId = issueData.assigneeId || null;
 
     // 验证用户并获取PL/XM
     const userValidation = await this.validateUsers(assigneeId);
     
     if (!userValidation.isValid) {
-      this.logger.warn(`[SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
+      this.logger.warn(`[DTS_DATA_UPDATE] [SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
       return false;
     }
 
@@ -173,15 +223,13 @@ export class IssuesScheduler {
       domain: this.mapDomain(issueData.domain || projectName),
       severity: this.mapSeverity(issueData.severity),
       tags: issueData.tags || [],
-      status: issueData.status || '待处理',
+      status: issueData.status,
       rVersion: issueData.rVersion,
       bVersion: issueData.bVersion,
       assigneeId: userValidation.assigneeId!,
-      plId: userValidation.plId!,
-      xmId: userValidation.xmId!,
-      plannedResolutionTime: issueData.plannedResolutionTime 
-        ? new Date(issueData.plannedResolutionTime) 
-        : new Date(),
+      plId: userValidation.plId,  // 可以为null
+      xmId: userValidation.xmId,  // 可以为null
+      plannedResolutionTime: null,  // 可以为null
       criticalType: this.mapCriticalType(issueData.criticalType),
       impactScope: issueData.impactScope || '',
       rootCause: issueData.rootCause || '',
@@ -189,14 +237,18 @@ export class IssuesScheduler {
       parentNo: issueData.parentNo || '',
     };
 
-    // 使用upsert更新或插入
-    await this.prisma.issue.upsert({
-      where: { issueNumber: issue.issueNumber },
-      update: issue,
-      create: issue,
-    });
-
-    return true;
+    try {
+      // 使用create插入（因为前面已经检查过不存在）
+      await this.prisma.issue.create({
+        data: issue,
+      });
+      return true;
+    } catch (error: any) {
+      this.logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Issue ${issueData.issueNumber}: ${error.message}`);
+      this.logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Data: ${JSON.stringify(issue, null, 2)}`);
+      this.logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Original data: ${JSON.stringify(issueData, null, 2)}`);
+      throw error;
+    }
   }
 
   /**
@@ -209,8 +261,8 @@ export class IssuesScheduler {
   ): Promise<{
     isValid: boolean;
     assigneeId?: string;
-    plId?: string;
-    xmId?: string;
+    plId?: string | null;
+    xmId?: string | null;
     reason?: string;
   }> {
     // 检查assigneeId
@@ -229,8 +281,8 @@ export class IssuesScheduler {
     }
 
     // 获取PL和XM（通过assignee的组关系）
-    let plId = '';
-    let xmId = '';
+    let plId: string | null = null;
+    let xmId: string | null = null;
 
     // 如果责任人是某个组的成员，取该组的PL和XM
     const assigneeWithGroups = await this.prisma.user.findUnique({
@@ -308,9 +360,9 @@ export class IssuesScheduler {
           errorMsg: errorMsg || null,
         },
       });
-      this.logger.log(`Sync log recorded: ${status}, count: ${totalCount}`);
+      this.logger.log(`[DTS_DATA_UPDATE] Sync log recorded: ${status}, count: ${totalCount}`);
     } catch (error) {
-      this.logger.error(`Failed to record sync log: ${error.message}`, error.stack);
+      this.logger.error(`[DTS_DATA_UPDATE] Failed to record sync log: ${error.message}`, error.stack);
     }
   }
 

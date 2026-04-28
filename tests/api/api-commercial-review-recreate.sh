@@ -70,7 +70,7 @@ COMM_REVIEWS=$(api_request "GET" "/reviews/commercial/mr/$MR_ID2" "$TOKEN")
 COMM_REVIEW_ID=$(echo "$COMM_REVIEWS" | jq -r '.[0].id // empty')
 if [ -n "$COMM_REVIEW_ID" ] && [ "$COMM_REVIEW_ID" != "null" ]; then
   api_request "POST" "/reviews/${COMM_REVIEW_ID}/reviewers" "$TOKEN" "{\"reviewerId\":\"testuser@example.com\"}" > /dev/null 2>&1
-  api_request "PUT" "/reviews/${COMM_REVIEW_ID}/submit" "$TOKEN" "{\"status\":\"COMMERCIAL_REVIEW_REJECTED\",\"content\":\"拒绝\"}" > /dev/null 2>&1
+  api_request "PUT" "/reviews/${COMM_REVIEW_ID}/review" "$TOKEN" "{\"status\":\"COMMERCIAL_REVIEW_REJECTED\",\"content\":\"拒绝\"}" > /dev/null 2>&1
 fi
 
 # 确保新日期有排班

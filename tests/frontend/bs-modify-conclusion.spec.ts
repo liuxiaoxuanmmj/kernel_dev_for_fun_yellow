@@ -213,11 +213,14 @@ test.describe('修改评审结论分支场景', () => {
     const mrUrl = generateMrUrl()
 
     // 1. 创建MR（无商分分支）
+    // [2026-04-28] 使用未来日期避免"不能选择过去的日期"校验失败
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
     const mrId = await createMRViaAPI(devToken, {
       projectId,
       description: `E2E-NOCOMM-ONLY-${Date.now()}`,
       mrUrl,
-      plannedMainReviewDate: `${new Date().toISOString().split('T')[0]}T00:00:00.000Z`,
+      plannedMainReviewDate: `${tomorrow.toISOString().split('T')[0]}T00:00:00.000Z`,
     })
 
     // 2. 主干评审：仅带小白鼠

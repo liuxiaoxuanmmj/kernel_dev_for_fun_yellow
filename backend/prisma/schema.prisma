@@ -437,6 +437,7 @@ model Group {
   seId        String?   // SE用户邮箱（外键关联User）
   localChiefSeId String? // 属地SE用户邮箱（外键关联User）
   xmteamId    BigInt?   // 所属XM团队ID（外键关联XMTeam）
+  groupNum    String?   // 群号，用于通知接收方（非必填）
   description String?   // 描述，可选
 
   // 关联关系
@@ -1277,6 +1278,7 @@ model ExportVersion {
   reviewedBy      String?      // 评审人邮箱
   reviewComments  String?      // 评审意见
   reviewedAt      DateTime?    // 评审时间
+  versionTime     DateTime?    // 版本日期（用户填写的真正版本日期，仅日期部分，不带时分秒）
   createdAt       DateTime     @default(now()) // 创建时间
 
   // 关联关系
@@ -1376,9 +1378,9 @@ model Issue {
   rVersion                String             @map("r_version")                                 // R版本
   bVersion                String             @map("b_version")                                 // B版本
   assigneeId              String             @map("assignee_id")                               // 责任人ID
-  plId                    String             @map("pl_id")                                     // PL ID
-  xmId                    String             @map("xm_id")                                     // XM ID
-  plannedResolutionTime   DateTime           @map("planned_resolution_time")                   // 计划解决时间
+  plId                    String?            @map("pl_id")                                     // PL ID
+  xmId                    String?            @map("xm_id")                                     // XM ID
+  plannedResolutionTime   DateTime?          @map("planned_resolution_time")                   // 计划解决时间
   criticalType            IssueCriticalType? @map("critical_type")                             // 关键问题标记
   impactScope             String             @map("impact_scope")                              // 自提单影响和原因
   rootCause               String             @map("root_cause")                                // 根本原因
@@ -1390,8 +1392,8 @@ model Issue {
 
   // 关联关系
   assignee                User               @relation("IssueAssignee", fields: [assigneeId], references: [email], onDelete: Cascade)
-  pl                      User               @relation("IssuePL", fields: [plId], references: [email], onDelete: Cascade)
-  xm                      User               @relation("IssueXM", fields: [xmId], references: [email], onDelete: Cascade)
+  pl                      User?              @relation("IssuePL", fields: [plId], references: [email], onDelete: SetNull)
+  xm                      User?              @relation("IssueXM", fields: [xmId], references: [email], onDelete: SetNull)
   problemTags             ProblemTag[]       @relation("IssueProblemTags")
   progressRecords         IssueProgress[]    // 关联的问题进展记录列表
 

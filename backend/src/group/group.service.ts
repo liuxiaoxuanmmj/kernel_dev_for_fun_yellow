@@ -89,6 +89,7 @@ export class GroupService {
         xmteamId: createGroupDto.xmteamId
           ? BigInt(createGroupDto.xmteamId)
           : null,
+        groupNum: createGroupDto.groupNum || null,
         description: createGroupDto.description,
         members: createGroupDto.memberIds
           ? {
@@ -230,22 +231,9 @@ export class GroupService {
 
     return {
       data: groups.map((group) => {
-        // 计算去重后的成员数量
-        const excludeEmails = [
-          group.plId,
-          group.seId,
-          group.localChiefSeId,
-        ].filter(Boolean);
-
-        const uniqueMemberCount = (group.members || []).filter(
-          (m) => !excludeEmails.includes(m.email)
-        ).length;
-
-        const memberCount =
-          (group.pl ? 1 : 0) +
-          (group.se ? 1 : 0) +
-          (group.localChiefSe ? 1 : 0) +
-          uniqueMemberCount;
+        // 【修改】成员个数只看groupmember中间表，不再包含PL/SE/属地SE
+        // PL和SE也在groupmember中（由seed或业务逻辑保证），因此直接取members数组长度即可
+        const memberCount = (group.members || []).length;
 
         return {
           ...this.formatGroup(group),
@@ -384,6 +372,10 @@ export class GroupService {
         xmteamId:
           updateGroupDto.xmteamId !== undefined
             ? (updateGroupDto.xmteamId === null ? null : BigInt(updateGroupDto.xmteamId))
+            : undefined,
+        groupNum:
+          updateGroupDto.groupNum !== undefined
+            ? updateGroupDto.groupNum
             : undefined,
         description: updateGroupDto.description,
       },
@@ -722,22 +714,20 @@ export class GroupService {
     }
 
     const members: any[] = [];
+    // PL和SE作为组成员展示（保留在成员列表中且不可移除）
     if (group.pl) {
       members.push({ ...group.pl, isPL: true });
     }
     if (group.se) {
       members.push({ ...group.se, isSE: true });
     }
-    // 将属地SE作为特殊身份加入成员列表
-    if (group.localChiefSe) {
-      members.push({ ...group.localChiefSe, isLocalChiefSE: true });
-    }
+    // 【修改】属地SE不再自动加入成员列表；属地SE是组的属性，不是组员
+    // 如果属地SE同时在groupmember表中，会作为普通成员(isMember)正常展示
 
-    // 过滤掉已在PL、SE、属地SE位置的用户，避免重复
+    // 过滤掉已在PL、SE位置的用户，避免重复
     const excludeEmails = [
       group.plId,
       group.seId,
-      group.localChiefSeId,
     ].filter(Boolean);
 
     members.push(
@@ -968,13 +958,8 @@ export class GroupService {
       return;
     }
 
-    // 属地SE可以管理自己担任属地SE的责任组
-    if (currentUser.role === 'LOCAL_CHIEF_SE') {
-      if (group.localChiefSeId !== currentUser.userId) {
-        throw new ForbiddenException('属地SE只能管理自己担任属地SE的责任组');
-      }
-      return;
-    }
+    // 【修改】属地SE不能管理任何责任组
+    // 属地SE是组的属性/负责人角色，不具备管理权限
 
     throw new ForbiddenException('没有权限操作此责任组');
   }

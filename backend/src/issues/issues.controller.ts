@@ -6,6 +6,7 @@ import { CreateProgressDto } from './dto/create-progress.dto';
 import { CreateIssueDto } from './dto/create-issue.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { IssuePermissionGuard } from './guards/issue-permission.guard.js';
+import { IssueDeleteGuard } from './guards/issue-delete.guard.js';
 import type { Request } from 'express';
 
 @Controller('issues')
@@ -25,11 +26,12 @@ export class IssuesController {
 
   /**
    * 获取所有标签列表
+   * @param rVersion R版本（可选）
    * @returns 标签列表
    */
   @Get('tags')
-  async getTags() {
-    return await this.issuesService.getTags();
+  async getTags(@Query('rVersion') rVersion?: string) {
+    return await this.issuesService.getTags(rVersion);
   }
 
   /**
@@ -43,20 +45,62 @@ export class IssuesController {
 
   /**
    * 获取所有用户列表
+   * @param rVersion R版本（可选）
    * @returns 用户列表
    */
   @Get('users')
-  async getUsers() {
-    return await this.issuesService.getUsers();
+  async getUsers(@Query('rVersion') rVersion?: string) {
+    return await this.issuesService.getUsers(rVersion);
   }
 
   /**
    * 获取XM用户列表
+   * @param rVersion R版本（可选）
    * @returns XM用户列表
    */
   @Get('xm-users')
-  async getXMUsers() {
-    return await this.issuesService.getXMUsers();
+  async getXMUsers(@Query('rVersion') rVersion?: string) {
+    return await this.issuesService.getXMUsers(rVersion);
+  }
+
+  /**
+   * 获取PL用户列表
+   * @param rVersion R版本（可选）
+   * @returns PL用户列表
+   */
+  @Get('pl-users')
+  async getPLUsers(@Query('rVersion') rVersion?: string) {
+    return await this.issuesService.getPLUsers(rVersion);
+  }
+
+  /**
+   * 获取所有问题单号列表
+   * @param rVersion R版本（可选）
+   * @returns 问题单号列表
+   */
+  @Get('issue-numbers')
+  async getIssueNumbers(@Query('rVersion') rVersion?: string) {
+    return await this.issuesService.getIssueNumbers(rVersion);
+  }
+
+  /**
+   * 获取所有状态列表
+   * @param rVersion R版本（可选）
+   * @returns 状态列表
+   */
+  @Get('statuses')
+  async getStatuses(@Query('rVersion') rVersion?: string) {
+    return await this.issuesService.getStatuses(rVersion);
+  }
+
+  /**
+   * 获取所有B版本列表
+   * @param rVersion R版本（可选）
+   * @returns B版本列表
+   */
+  @Get('b-versions')
+  async getBVersions(@Query('rVersion') rVersion?: string) {
+    return await this.issuesService.getBVersions(rVersion);
   }
 
   /**
@@ -136,7 +180,7 @@ export class IssuesController {
    * @returns 删除结果
    */
   @Delete(':id')
-  @UseGuards(IssuePermissionGuard)
+  @UseGuards(IssueDeleteGuard)
   async deleteIssue(@Param('id') id: string) {
     return await this.issuesService.deleteIssue(Number(id));
   }

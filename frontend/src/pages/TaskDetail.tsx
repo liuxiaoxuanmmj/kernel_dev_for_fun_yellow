@@ -210,7 +210,7 @@ function TaskDetailPage() {
       if (!isMountedRef.current) return
       setTestCaseStatuses(testCases.test_cases || [])
       
-      if (taskDetail.test_type === 'KERNEL_STABILITY') {
+      if (taskDetail.test_type?.startsWith('KERNEL_STABILITY')) {
         const statsResponse = await tasksService.getKernelStabilityStatistics(taskId)
         if (statsResponse.success && statsResponse.data) {
           setStatistics(statsResponse.data)
@@ -219,7 +219,7 @@ function TaskDetailPage() {
       
       if (taskDetail && taskDetail.status !== 'COMPLETED' && taskDetail.status !== 'FAILED' && taskDetail.status !== 'CANCELLED' && taskDetail.status !== 'ERROR') {
         startPolling()
-        if (taskDetail.test_type === 'KERNEL_STABILITY') {
+        if (taskDetail.test_type?.startsWith('KERNEL_STABILITY')) {
           startStatisticsPolling()
         }
       }
@@ -313,7 +313,7 @@ function TaskDetailPage() {
     navigate('/task-dispatch')
   }
 
-  const isKernelStabilityTest = task?.test_type === 'KERNEL_STABILITY'
+  const isKernelStabilityTest = task?.test_type?.startsWith('KERNEL_STABILITY')
 
   const renderBasicInfo = () => {
     const deviceSn = task?.forwarder?.deviceSn || task?.device_sn || '-'

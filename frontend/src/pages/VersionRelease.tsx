@@ -19,6 +19,7 @@ import {
   Space,
   Card,
   Tooltip,
+  DatePicker, // 版本日期选择器
 } from 'antd'
 import {
   FilterOutlined,
@@ -55,7 +56,8 @@ const { TextArea } = Input
 interface VersionRecord {
   id: string
   branchType: string
-  createdAt: string
+  versionTime?: string // 版本日期（用户填写的真正版本日期）
+  createdAt: string // 创建时间
   versionLink: string
   remark?: string
   exportStatus: string
@@ -181,11 +183,12 @@ function VersionReleasePage() {
   })
 
   // 排序状态
+  // 排序状态（默认按版本日期降序）
   const [sortConfig, setSortConfig] = useState<{
     field?: string
     order?: 'asc' | 'desc'
   }>({
-    field: 'createdAt',
+    field: 'versionTime',
     order: 'desc',
   })
 
@@ -220,6 +223,7 @@ function VersionReleasePage() {
       const records = result.data.map((item: ExportVersion) => ({
         id: item.id.toString(),
         branchType: item.branchType,
+        versionTime: item.versionTime,
         createdAt: item.createdAt,
         versionLink: item.versionLink,
         remark: item.remark,
@@ -323,6 +327,7 @@ function VersionReleasePage() {
       await exportVersionService.create({
         branchType: values.branchType,
         exportStatus: values.exportStatus,
+        versionTime: values.versionTime ? dayjs(values.versionTime).format('YYYY-MM-DD') : '',
         versionLink: values.versionLink,
         remark: values.remark,
         reviewComments: values.reviewComments,
@@ -480,16 +485,25 @@ function VersionReleasePage() {
     },
     {
       title: '版本日期',
-      dataIndex: 'createdAt',
-      key: 'createdAt',
+      dataIndex: 'versionTime',
+      key: 'versionTime',
       width: 130,
       sorter: true,
       sortOrder:
-        sortConfig.field === 'createdAt'
+        sortConfig.field === 'versionTime'
           ? sortConfig.order === 'asc'
             ? 'ascend'
             : 'descend'
           : undefined,
+      render: (versionTime: string) => (
+        <span>{versionTime ? dayjs(versionTime).format('YYYY-MM-DD') : '-'}</span>
+      ),
+    },
+    {
+      title: '创建时间',
+      dataIndex: 'createdAt',
+      key: 'createdAt',
+      width: 130,
       render: (createdAt: string) => (
         <span>{dayjs(createdAt).format('YYYY-MM-DD')}</span>
       ),
@@ -644,6 +658,15 @@ function VersionReleasePage() {
             rules={[{ required: true, message: '请选择分支类型' }]}
           >
             <Select placeholder="请选择分支类型" options={branchTypeOptions} />
+          </Form.Item>
+
+          {/* 版本日期 */}
+          <Form.Item
+            name="versionTime"
+            label="版本日期"
+            rules={[{ required: true, message: '请选择版本日期' }]}
+          >
+            <DatePicker placeholder="请选择版本日期" style={{ width: '100%' }} />
           </Form.Item>
 
           {/* 准出结果 */}

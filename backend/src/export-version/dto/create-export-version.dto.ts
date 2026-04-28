@@ -12,6 +12,7 @@ import {
   IsUrl,
   ValidateIf,
   ArrayNotEmpty,
+  IsDateString,
 } from 'class-validator';
 import { BranchType, ExportStatus } from '../../../generated/prisma/index.js';
 
@@ -32,6 +33,13 @@ export class CreateExportVersionDto {
    */
   @IsEnum(ExportStatus, { message: '准出结果无效' })
   exportStatus: ExportStatus;
+
+  /**
+   * 版本日期
+   * 必填，真正的版本日期（仅日期，不带时分秒）
+   */
+  @IsDateString({}, { message: '版本日期格式无效' })
+  versionTime: string;
 
   /**
    * 版本链接

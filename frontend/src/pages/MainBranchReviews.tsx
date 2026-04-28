@@ -31,6 +31,9 @@ import { buildMainBranchReviewExportRows } from './mainBranchReviews.utils'
  */
 const formatDateToString = (date: dayjs.Dayjs): string => date.format('YYYY-MM-DD')
 import './MainBranchReviews.css'
+// [2026-04-24] 导入评审截止时间提示组件（醒目但不影响美观的每日提醒）
+import ReviewDeadlineHint from '../components/ReviewDeadlineHint/index'
+import '../components/ReviewDeadlineHint/ReviewDeadlineHint.css'
 
 const { TextArea } = Input
 const { RangePicker } = DatePicker
@@ -1087,6 +1090,8 @@ function MainBranchReviewsPage() {
           <h1 className="reviews-title">主干评审</h1>
         </div>
         <div className="reviews-header-actions">
+          {/* [2026-04-24] 评审截止时间提示：每日下午6点截止，当日可手动关闭 */}
+          <ReviewDeadlineHint />
           <Button
             type="primary"
             icon={<DownloadOutlined />}

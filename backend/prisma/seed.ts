@@ -614,12 +614,11 @@ async function main() {
           localChiefSeId: localChiefSeUsers[localChiefSEIndex].email,
           xmteamId: xmTeams[teamIndex].id,
           description: `${teamName}下的${teamGroupNames[groupIndex]}`,
-          // 将PL、SE、属地SE加入members关系表
+          // 【修改】将PL、SE加入members关系表；属地SE是组属性，不自动加入groupmember
           members: {
             connect: [
               { email: plUsers[plIndex].email },
               { email: seUsers[seIndex].email },
-              { email: localChiefSeUsers[localChiefSEIndex].email },
             ],
           },
         },
@@ -630,12 +629,11 @@ async function main() {
           localChiefSeId: localChiefSeUsers[localChiefSEIndex].email,
           xmteamId: xmTeams[teamIndex].id,
           description: `${teamName}下的${teamGroupNames[groupIndex]}`,
-          // 将PL、SE、属地SE加入members关系表
+          // 【修改】将PL、SE加入members关系表；属地SE是组属性，不自动加入groupmember
           members: {
             connect: [
               { email: plUsers[plIndex].email },
               { email: seUsers[seIndex].email },
-              { email: localChiefSeUsers[localChiefSEIndex].email },
             ],
           },
         },
@@ -848,14 +846,10 @@ async function main() {
     const pmCount = Math.min(1 + (i % 2), productManagers.length); // 1或2个PM
     const selectedPMs = productManagers.slice(0, pmCount);
 
-    // 【关键】将可登录的分支Owner用户添加到70%-80%的分支中
-    // 这样测试用户可以审批大部分分支的审批记录
-    const shouldAddBranchOwner = Math.random() < 0.75; // 75%概率添加
-    if (shouldAddBranchOwner) {
-      // 避免重复添加
-      if (!selectedPMs.find(pm => pm.email === branchOwnerUser.email)) {
-        selectedPMs.push(branchOwnerUser);
-      }
+    // 【关键】所有分支都必须包含可登录的分支Owner用户
+    // 确保测试用户branchowner可以审批所有分支的审批记录
+    if (!selectedPMs.find(pm => pm.email === branchOwnerUser.email)) {
+      selectedPMs.push(branchOwnerUser);
     }
 
     const branch = await prisma.reviewBranch.upsert({
@@ -865,6 +859,13 @@ async function main() {
         wikiUrl: config.wikiUrl,
         branchName: config.branchName,
         repoUrl: config.repoUrl,
+        // 【修复】更新时同步pmOwners，确保分支Owner关联正确
+        pmOwners: {
+          deleteMany: {},
+          create: selectedPMs.map(pm => ({
+            pmOwnerId: pm.email,
+          })),
+        },
       },
       create: {
         name: config.name,
@@ -2728,8 +2729,8 @@ async function main() {
     return 'ALL_REJECTED';
   };
 
-  // 分支类型分布
-  const branchTypes = ['HIONE_DEV', 'HIONE_MAIN', 'COMMERCIAL', 'INTERNAL'];
+  // 分支类型分布（准出版本仅支持 HIONE_MAIN 和 COMMERCIAL）
+  const branchTypes = ['HIONE_MAIN', 'COMMERCIAL'];
 
   // 获取可用于主干准出的 MR（MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY）
   const mainExportMRs = await prisma.mRRecord.findMany({
@@ -2821,6 +2822,7 @@ async function main() {
       data: {
         branchType: branchType as any,
         exportStatus: exportStatus as any,
+        versionTime: createdAt, // 版本日期（使用创建时间作为版本日期）
         versionLink: `https://version.example.com/export/${createdAt.getTime()}_${i}`,
         remark: `https://docs.google.com/spreadsheets/d/${generateRandomString(44)}/edit`,
         reviewedBy: reviewer?.email,

@@ -219,33 +219,45 @@ export class DTSService {
   private async filterByFlowLog(rawData: any[]): Promise<any[]> {
     // 获取User表中所有已存在的用户ID
     const existingUserIds = await this.getExistingUserIds();
+    // 获取Issue表中所有已存在的issueNumber
+    const existingIssueNumbers = await this.getExistingIssueNumbers();
     
     const filteredData: any[] = [];
     
     for (const item of rawData) {
+      let matched = false;
+      
       // 检查flowLog字段是否存在
-      if (!item.flowLog || !Array.isArray(item.flowLog)) {
-        this.logger.debug(`[FILTER] Item missing flowLog field, skipping`);
-        continue;
+      if (item.flowLog && Array.isArray(item.flowLog)) {
+        // 遍历flowLog查找匹配
+        for (const flowItem of item.flowLog) {
+          const taskLog = flowItem.taskLog;
+          if (!taskLog) continue;
+          
+          // 提取匹配ID
+          const matchId = this.extractMatchId(taskLog);
+          if (matchId) {
+            // 验证用户ID是否存在
+            if (existingUserIds.has(matchId)) {
+              matched = true;
+              item.matchedUserId = matchId; // 保存匹配的用户ID
+              break;
+            }
+          }
+        }
       }
       
-      // 遍历flowLog查找匹配
-      let matched = false;
-      for (const flowItem of item.flowLog) {
-        const taskLog = flowItem.taskLog;
-        if (!taskLog) continue;
-        
-        // 提取匹配ID
-        const matchId = this.extractMatchId(taskLog);
-        if (matchId) {
-          // 验证用户ID是否存在
-          if (existingUserIds.has(matchId)) {
-            this.logger.debug(`[FILTER] Item matched user: ${matchId}`);
+      // 如果flowLog没有匹配，尝试通过creator字段匹配
+      if (!matched && item.creator) {
+        // creator格式：角色名+空格+issueNumber
+        const parts = item.creator.split(' ');
+        if (parts.length >= 2) {
+          // 获取最后一部分作为issueNumber
+          const issueNumber = parts[parts.length - 1];
+          // 判断issueNumber是否在Issue表中已存在
+          if (existingIssueNumbers.has(issueNumber)) {
             matched = true;
-            item.matchedUserId = matchId; // 保存匹配的用户ID
-            break;
-          } else {
-            this.logger.debug(`[FILTER] Match ID ${matchId} not found in User table`);
+            item.matchedUserId = issueNumber;
           }
         }
       }
@@ -255,7 +267,6 @@ export class DTSService {
       }
     }
     
-    this.logger.log(`[FILTER] Filtered ${rawData.length} items to ${filteredData.length} items`);
     return filteredData;
   }
 
@@ -281,5 +292,16 @@ export class DTSService {
       select: { id: true }
     });
     return new Set(users.map(u => u.id));
+  }
+
+  /**
+   * 获取Issue表中所有已存在的issueNumber
+   * @returns issueNumber集合
+   */
+  private async getExistingIssueNumbers(): Promise<Set<string>> {
+    const issues = await this.prisma.issue.findMany({
+      select: { issueNumber: true }
+    });
+    return new Set(issues.map(i => i.issueNumber));
   }
 }

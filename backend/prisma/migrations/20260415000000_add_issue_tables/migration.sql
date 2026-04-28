@@ -32,9 +32,9 @@ CREATE TABLE IF NOT EXISTS "issues" (
     "r_version" TEXT NOT NULL DEFAULT '',
     "b_version" TEXT NOT NULL DEFAULT '',
     "assignee_id" TEXT NOT NULL,
-    "pl_id" TEXT NOT NULL,
-    "xm_id" TEXT NOT NULL,
-    "planned_resolution_time" TIMESTAMP(3) NOT NULL,
+    "pl_id" TEXT,
+    "xm_id" TEXT,
+    "planned_resolution_time" TIMESTAMP(3),
     "critical_type" "IssueCriticalType",
     "impact_scope" TEXT NOT NULL,
     "root_cause" TEXT NOT NULL,
@@ -219,14 +219,14 @@ END $$;
 -- AddForeignKey
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'issues_pl_id_fkey') THEN
-        ALTER TABLE "issues" ADD CONSTRAINT "issues_pl_id_fkey" FOREIGN KEY ("pl_id") REFERENCES "User"("email") ON DELETE CASCADE ON UPDATE CASCADE;
+        ALTER TABLE "issues" ADD CONSTRAINT "issues_pl_id_fkey" FOREIGN KEY ("pl_id") REFERENCES "User"("email") ON DELETE SET NULL ON UPDATE CASCADE;
     END IF;
 END $$;
 
 -- AddForeignKey
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'issues_xm_id_fkey') THEN
-        ALTER TABLE "issues" ADD CONSTRAINT "issues_xm_id_fkey" FOREIGN KEY ("xm_id") REFERENCES "User"("email") ON DELETE CASCADE ON UPDATE CASCADE;
+        ALTER TABLE "issues" ADD CONSTRAINT "issues_xm_id_fkey" FOREIGN KEY ("xm_id") REFERENCES "User"("email") ON DELETE SET NULL ON UPDATE CASCADE;
     END IF;
 END $$;
 
