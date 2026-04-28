@@ -347,6 +347,10 @@ function MainLayout() {
           key: 'feedback-module-config',
           label: '意见箱后台',
         },
+        {
+          key: 'file-analysis',
+          label: '文件分析',
+        },
       ],
     },
   ]

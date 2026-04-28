@@ -1,0 +1,84 @@
+import {
+  Controller,
+  Post,
+  Get,
+  Param,
+  Query,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  Req,
+  ParseIntPipe,
+  BadRequestException,
+} from '@nestjs/common'
+import { FileInterceptor } from '@nestjs/platform-express'
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger'
+import { FileAnalysisService } from './file-analysis.service.js'
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js'
+import { QueryFileAnalysisDto } from './dto/query-file-analysis.dto.js'
+
+@ApiTags('文件分析')
+@ApiBearerAuth()
+@Controller('file-analysis')
+@UseGuards(JwtAuthGuard)
+export class FileAnalysisController {
+  constructor(private readonly fileAnalysisService: FileAnalysisService) {}
+
+  @Post('upload')
+  @ApiOperation({ summary: '上传并分析SQLite数据库文件' })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: {
+        fileSize: 500 * 1024 * 1024,
+      },
+    }),
+  )
+  async uploadFile(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
+    if (!file) {
+      throw new BadRequestException('请选择要上传的文件')
+    }
+
+    const allowedExtensions = ['.db', '.sqlite', '.sqlite3', '.db3']
+    const ext = file.originalname.toLowerCase().substring(file.originalname.lastIndexOf('.'))
+    if (!allowedExtensions.includes(ext)) {
+      throw new BadRequestException('只支持 SQLite 数据库文件（.db, .sqlite, .sqlite3, .db3）')
+    }
+
+    const userEmail = req.user?.email
+    if (!userEmail) {
+      throw new BadRequestException('无法获取用户信息')
+    }
+
+    return this.fileAnalysisService.uploadAndAnalyze(file, userEmail)
+  }
+
+  @Get()
+  @ApiOperation({ summary: '获取文件分析记录列表' })
+  async findAll(@Query() query: QueryFileAnalysisDto) {
+    return this.fileAnalysisService.findAll(query)
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: '获取单个文件分析详情' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  async findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.fileAnalysisService.findOne(BigInt(id))
+  }
+
+  @Get(':id/table/:tableName')
+  @ApiOperation({ summary: '获取指定表数据' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  @ApiParam({ name: 'tableName', description: '表名' })
+  @ApiQuery({ name: 'page', required: false, description: '页码', example: 1 })
+  @ApiQuery({ name: 'pageSize', required: false, description: '每页数量', example: 50 })
+  async getTableData(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('tableName') tableName: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const pageNum = parseInt(page || '1', 10) || 1
+    const pageSizeNum = parseInt(pageSize || '50', 10) || 50
+    return this.fileAnalysisService.getTableData(BigInt(id), tableName, pageNum, pageSizeNum)
+  }
+}

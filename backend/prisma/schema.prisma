@@ -404,6 +404,7 @@ model User {
   ClaimedFeedbacks  Feedback[] @relation("FeedbackClaimer") // 认领的意见反馈列表
   FeedbackModuleOwners FeedbackModuleOwner[] // 关联的模块责任人列表
   FeedbackOperationLogs FeedbackOperationLog[] // 关联的操作日志列表
+  FileAnalyses        FileAnalysis[] // 关联的文件分析记录列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -1443,4 +1444,29 @@ model IssueSyncLog {
   @@index([syncTime]) // 按同步时间索引，用于查询最新同步记录
   @@index([status])   // 按状态索引，用于筛选成功/失败的记录
   @@map("issue_sync_log")
+}
+
+// 文件分析记录表 - 记录上传的SQLite数据库文件分析信息
+model FileAnalysis {
+  id           BigInt    @id @default(autoincrement()) // 记录ID，自增主键
+  fileName     String    @map("file_name") // 原始文件名
+  filePath     String    @map("file_path") // 服务器存储路径
+  fileSize     BigInt    @map("file_size") // 文件大小（字节）
+  fileHash     String    @map("file_hash") // 文件MD5哈希值，用于去重
+  tables       Json      @default("[]") // 数据库表结构信息
+  tableCount   Int       @default(0) @map("table_count") // 表数量
+  recordCount  BigInt    @default(0) @map("record_count") // 总记录数
+  errorMessage String?   @map("error_message") @db.Text // 错误信息
+  uploadedBy   String    @map("uploaded_by") // 上传人邮箱
+  analyzedAt   DateTime? @map("analyzed_at") // 分析完成时间
+  createdAt    DateTime  @default(now()) @map("created_at") // 创建时间
+
+  // 关联关系
+  uploader     User      @relation(fields: [uploadedBy], references: [email], onDelete: Cascade)
+
+  // 索引定义
+  @@index([uploadedBy])
+  @@index([createdAt])
+  @@index([fileHash])
+  @@map("file_analysis")
 }
