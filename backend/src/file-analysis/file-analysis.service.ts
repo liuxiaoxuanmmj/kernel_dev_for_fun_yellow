@@ -6,7 +6,14 @@ import { TableStructure, ColumnInfo } from './interfaces/sqlite-analysis.interfa
 import { AnalysisResultDto } from './dto/analysis-result.dto.js'
 import * as fs from 'fs'
 import * as crypto from 'crypto'
-import Database from 'better-sqlite3'
+
+let Database: any
+try {
+  Database = require('better-sqlite3')
+} catch (e) {
+  console.error('[FileAnalysis] better-sqlite3 模块加载失败，请确保已正确安装:', e)
+  Database = null
+}
 
 @Injectable()
 export class FileAnalysisService {
@@ -19,12 +26,19 @@ export class FileAnalysisService {
     file: Express.Multer.File,
     userEmail: string,
   ): Promise<{ id: bigint; fileName: string; message: string }> {
+    console.log(`[FileAnalysis] 开始处理上传文件: ${file.originalname}, 大小: ${file.size} bytes`)
+    
+    if (!file.buffer) {
+      throw new BadRequestException('文件数据为空，请检查上传配置')
+    }
+
     const fileHash = this.calculateFileHash(file.buffer)
     const existingRecord = await this.prisma.fileAnalysis.findFirst({
       where: { fileHash },
     })
 
     if (existingRecord) {
+      console.log(`[FileAnalysis] 文件已存在: ${file.originalname}, 记录ID: ${existingRecord.id}`)
       return {
         id: existingRecord.id,
         fileName: existingRecord.fileName,
@@ -32,11 +46,22 @@ export class FileAnalysisService {
       }
     }
 
-    const savedFile = this.uploadService.saveFile(file)
+    let savedFile: any
+    try {
+      savedFile = this.uploadService.saveFile(file)
+      console.log(`[FileAnalysis] 文件保存成功: ${savedFile.url}`)
+    } catch (error) {
+      console.error(`[FileAnalysis] 文件保存失败:`, error)
+      throw new BadRequestException(`文件保存失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+
     const filePath = this.uploadService.getFullPath(savedFile.url)
 
     try {
+      console.log(`[FileAnalysis] 开始分析SQLite文件: ${filePath}`)
       const tableStructures = await this.analyzeSqliteFile(filePath)
+      console.log(`[FileAnalysis] 分析完成，共 ${tableStructures.length} 个表`)
+      
       let totalRecords = 0
       for (const table of tableStructures) {
         totalRecords += table.rowCount
@@ -56,13 +81,17 @@ export class FileAnalysisService {
         },
       })
 
+      console.log(`[FileAnalysis] 数据库记录创建成功，ID: ${record.id}`)
       return {
         id: record.id,
         fileName: record.fileName,
         message: '文件分析完成',
       }
     } catch (error) {
-      this.uploadService.deleteFile(savedFile.url)
+      console.error(`[FileAnalysis] 文件分析失败:`, error)
+      if (savedFile) {
+        this.uploadService.deleteFile(savedFile.url)
+      }
       throw new BadRequestException(`文件分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
     }
   }
@@ -225,7 +254,7 @@ export class FileAnalysisService {
     }
   }
 
-  private getOverview(db: Database.Database) {
+  private getOverview(db: any) {
     const row = db.prepare(`
       SELECT 
         COUNT(*) as totalFiles,
@@ -252,7 +281,7 @@ export class FileAnalysisService {
     }
   }
 
-  private getFileTypeDistribution(db: Database.Database) {
+  private getFileTypeDistribution(db: any) {
     const rows = db.prepare(`
       SELECT file_type as name, COUNT(*) as count 
       FROM files 
@@ -262,7 +291,7 @@ export class FileAnalysisService {
     return rows.map(r => ({ name: r.name || 'unknown', count: r.count }))
   }
 
-  private getExtensionDistribution(db: Database.Database) {
+  private getExtensionDistribution(db: any) {
     const rows = db.prepare(`
       SELECT 
         CASE WHEN file_extension = '' OR file_extension IS NULL THEN '(无扩展名)' ELSE file_extension END as name, 
@@ -275,7 +304,7 @@ export class FileAnalysisService {
     return rows.map(r => ({ name: r.name, count: r.count }))
   }
 
-  private getCategoryDistribution(db: Database.Database) {
+  private getCategoryDistribution(db: any) {
     const rows = db.prepare(`
       SELECT file_category as name, COUNT(*) as count 
       FROM files 
@@ -285,7 +314,7 @@ export class FileAnalysisService {
     return rows.map(r => ({ name: r.name || 'unknown', count: r.count }))
   }
 
-  private getSizeDistribution(db: Database.Database) {
+  private getSizeDistribution(db: any) {
     const rows = db.prepare(`
       SELECT 
         CASE 
@@ -312,7 +341,7 @@ export class FileAnalysisService {
     return rows.map(r => ({ name: r.name, count: r.count }))
   }
 
-  private getDepthDistribution(db: Database.Database) {
+  private getDepthDistribution(db: any) {
     const rows = db.prepare(`
       SELECT 
         CAST(LENGTH(file_path) - LENGTH(REPLACE(file_path, '/', '')) AS TEXT) as name,
@@ -325,7 +354,7 @@ export class FileAnalysisService {
     return rows.map(r => ({ name: `深度 ${r.name}`, count: r.count }))
   }
 
-  private getDiskAnalysis(db: Database.Database) {
+  private getDiskAnalysis(db: any) {
     const row = db.prepare(`
       SELECT 
         COALESCE(SUM(file_size), 0) as actualSize,
@@ -340,7 +369,7 @@ export class FileAnalysisService {
     }
   }
 
-  private getLargeFiles(db: Database.Database) {
+  private getLargeFiles(db: any) {
     const rows = db.prepare(`
       SELECT filename, file_size as fileSize, file_path as filePath
       FROM files
@@ -354,7 +383,7 @@ export class FileAnalysisService {
     }))
   }
 
-  private getFragmentationDistribution(db: Database.Database) {
+  private getFragmentationDistribution(db: any) {
     const rows = db.prepare(`
       SELECT 
         CASE 
@@ -376,6 +405,10 @@ export class FileAnalysisService {
   }
 
   private async analyzeSqliteFile(filePath: string): Promise<TableStructure[]> {
+    if (!Database) {
+      throw new Error('better-sqlite3 模块未安装，请运行: npm install better-sqlite3')
+    }
+
     if (!fs.existsSync(filePath)) {
       throw new Error('文件不存在')
     }
