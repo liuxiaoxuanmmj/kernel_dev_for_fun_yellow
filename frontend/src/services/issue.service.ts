@@ -90,8 +90,10 @@ class IssueService {
     return response.data;
   }
 
-  async getTags(): Promise<{ id: number; name: string; description?: string }[]> {
-    const response = await api.get('/issues/tags');
+  async getTags(rVersion?: string): Promise<{ id: number; name: string; description?: string }[]> {
+    const response = await api.get('/issues/tags', {
+      params: rVersion ? { rVersion } : undefined,
+    });
     return response.data;
   }
 
@@ -100,23 +102,45 @@ class IssueService {
     return response.data;
   }
 
-  async getUsers(): Promise<{ email: string; username: string; displayName?: string }[]> {
-    const response = await api.get('/issues/users');
+  async getUsers(rVersion?: string): Promise<{ email: string; username: string; displayName?: string }[]> {
+    const response = await api.get('/issues/users', {
+      params: rVersion ? { rVersion } : undefined,
+    });
     return response.data;
   }
 
-  async getXMUsers(): Promise<{ email: string; username: string; displayName?: string }[]> {
-    const response = await api.get('/issues/xm-users');
+  async getXMUsers(rVersion?: string): Promise<{ email: string; username: string; displayName?: string }[]> {
+    const response = await api.get('/issues/xm-users', {
+      params: rVersion ? { rVersion } : undefined,
+    });
     return response.data;
   }
 
-  async getStatuses(): Promise<string[]> {
-    const response = await api.get('/issues/statuses');
+  async getPLUsers(rVersion?: string): Promise<{ email: string; username: string; displayName?: string }[]> {
+    const response = await api.get('/issues/pl-users', {
+      params: rVersion ? { rVersion } : undefined,
+    });
     return response.data;
   }
 
-  async getBVersions(): Promise<string[]> {
-    const response = await api.get('/issues/b-versions');
+  async getIssueNumbers(rVersion?: string): Promise<string[]> {
+    const response = await api.get('/issues/issue-numbers', {
+      params: rVersion ? { rVersion } : undefined,
+    });
+    return response.data;
+  }
+
+  async getStatuses(rVersion?: string): Promise<string[]> {
+    const response = await api.get('/issues/statuses', {
+      params: rVersion ? { rVersion } : undefined,
+    });
+    return response.data;
+  }
+
+  async getBVersions(rVersion?: string): Promise<string[]> {
+    const response = await api.get('/issues/b-versions', {
+      params: rVersion ? { rVersion } : undefined,
+    });
     return response.data;
   }
 
