@@ -456,6 +456,7 @@ export interface Group {
     name: string
     xmId?: string
   }
+  groupNum?: string
   active: boolean
   description?: string
   memberCount?: number

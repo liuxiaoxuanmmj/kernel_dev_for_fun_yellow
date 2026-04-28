@@ -6,10 +6,11 @@
 import { Module } from '@nestjs/common';
 import { ExportVersionController } from './export-version.controller.js';
 import { ExportVersionService } from './export-version.service.js';
+import { NotificationService } from '../notification/notification.service.js';
 
 @Module({
   controllers: [ExportVersionController],
-  providers: [ExportVersionService],
+  providers: [ExportVersionService, NotificationService],
   exports: [ExportVersionService],
 })
 export class ExportVersionModule {}

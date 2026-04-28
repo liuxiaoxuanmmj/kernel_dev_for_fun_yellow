@@ -450,7 +450,8 @@ describe('GroupService', () => {
   });
 
   describe('getMembers', () => {
-    it('成员列表应包含属地SE并带isLocalChiefSE标记', async () => {
+    // 【修改】属地SE不再自动加入成员列表，成员列表只包含PL、SE和普通成员
+    it('成员列表应包含PL、SE和普通成员，不包含属地SE', async () => {
       const mockGroup = {
         id: BigInt(1),
         pl: { id: 'PL001', username: 'pluser', email: 'pl@example.com', role: 'PL' },
@@ -465,14 +466,16 @@ describe('GroupService', () => {
 
       const result = await service.getMembers(BigInt(1));
 
-      expect(result).toHaveLength(4);
+      // PL + SE + 1个普通成员 = 3人（属地SE不计入）
+      expect(result).toHaveLength(3);
       expect(result).toContainEqual(expect.objectContaining({ id: 'PL001', isPL: true }));
       expect(result).toContainEqual(expect.objectContaining({ id: 'SE001', isSE: true }));
-      expect(result).toContainEqual(expect.objectContaining({ id: 'LCSE001', isLocalChiefSE: true }));
       expect(result).toContainEqual(expect.objectContaining({ id: 'MEM001', isMember: true }));
+      // 成员列表中不应有属地SE标记
+      expect(result.some(m => m.isLocalChiefSE)).toBe(false);
     });
 
-    it('无属地SE时成员列表不应包含属地SE', async () => {
+    it('无属地SE时成员列表正常返回PL和SE', async () => {
       const mockGroup = {
         id: BigInt(1),
         pl: { id: 'PL001', username: 'pluser', email: 'pl@example.com', role: 'PL' },
@@ -538,20 +541,28 @@ describe('GroupService', () => {
       await expect(service.update(BigInt(1), { name: '更新' }, otherSeUser)).rejects.toThrow(ForbiddenException);
     });
 
-    it('属地SE只能管理自己担任属地SE的组', async () => {
-      const localChiefSeUser = { userId: 'localchiefse@example.com', role: 'LOCAL_CHIEF_SE' };
-      await expect(service.update(BigInt(1), { name: '更新' }, localChiefSeUser)).resolves.not.toThrow();
+    // 【修改】属地SE不能管理任何责任组
+    it('属地SE不能管理任何组', async () => {
+      // 直接修改service内部的prisma引用，确保mock生效
+      const servicePrisma = (service as any).prisma;
+      servicePrisma.group.findUnique = jest.fn().mockImplementation((args: any) => {
+        if (args.where.id) return Promise.resolve(mockGroup);
+        if (args.where.name) return Promise.resolve(null);
+        return Promise.resolve(null);
+      });
+      servicePrisma.group.update = jest.fn().mockResolvedValue({ ...mockGroup, name: '更新' });
+      servicePrisma.auditLog.create = jest.fn().mockResolvedValue({ id: 1 });
 
-      mockPrismaService.group.findUnique
-        .mockResolvedValueOnce(mockGroup)
-        .mockResolvedValueOnce(null);
-      
+      const localChiefSeUser = { userId: 'localchiefse@example.com', role: 'LOCAL_CHIEF_SE' };
+      await expect(service.update(BigInt(1), { name: '更新' }, localChiefSeUser)).rejects.toThrow(ForbiddenException);
+
       const otherLocalChiefSeUser = { userId: 'otherlocalchiefse@example.com', role: 'LOCAL_CHIEF_SE' };
       await expect(service.update(BigInt(1), { name: '更新' }, otherLocalChiefSeUser)).rejects.toThrow(ForbiddenException);
     });
 
-    it('用户同时是SE和属地SE可以管理两种组', async () => {
-      // 组1: 用户是SE - 注意：需要先重置 mock，因为 beforeEach 已经设置了默认 mock
+    // 【修改】属地SE不能管理责任组，但SE身份仍然可以管理
+    it('用户同时是SE和属地SE时，只能以SE身份管理组', async () => {
+      // 组1: 用户是SE - 可以管理
       const group1 = { ...mockGroup, seId: 'multirole@example.com', localChiefSeId: 'other@example.com' };
       jest.resetAllMocks();
       mockPrismaService.group.findUnique
@@ -560,10 +571,10 @@ describe('GroupService', () => {
       mockPrismaService.group.update.mockResolvedValue(group1);
       mockPrismaService.auditLog.create.mockResolvedValue({ id: 1 });
 
-      const multiRoleUser = { userId: 'multirole@example.com', role: 'SE' };
-      await expect(service.update(BigInt(1), { name: '更新' }, multiRoleUser)).resolves.not.toThrow();
+      const multiRoleUserAsSE = { userId: 'multirole@example.com', role: 'SE' };
+      await expect(service.update(BigInt(1), { name: '更新' }, multiRoleUserAsSE)).resolves.not.toThrow();
 
-      // 组2: 用户是属地SE
+      // 组2: 用户是属地SE - 不能管理（即使同时有SE身份，但当前角色是LOCAL_CHIEF_SE）
       const group2 = { ...mockGroup, seId: 'other@example.com', localChiefSeId: 'multirole@example.com' };
       jest.resetAllMocks();
       mockPrismaService.group.findUnique
@@ -572,8 +583,8 @@ describe('GroupService', () => {
       mockPrismaService.group.update.mockResolvedValue(group2);
       mockPrismaService.auditLog.create.mockResolvedValue({ id: 1 });
 
-      const localChiefSeUser = { userId: 'multirole@example.com', role: 'LOCAL_CHIEF_SE' };
-      await expect(service.update(BigInt(1), { name: '更新' }, localChiefSeUser)).resolves.not.toThrow();
+      const multiRoleUserAsLocalChiefSE = { userId: 'multirole@example.com', role: 'LOCAL_CHIEF_SE' };
+      await expect(service.update(BigInt(1), { name: '更新' }, multiRoleUserAsLocalChiefSE)).rejects.toThrow(ForbiddenException);
     });
 
     it('无权限用户不能管理组', async () => {

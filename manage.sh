@@ -83,6 +83,9 @@ stop_services() {
     # 杀掉Mock OAuth进程
     kill_port_process 3456 "Mock OAuth"
     
+    # 杀掉通知服务进程
+    kill_port_process 3457 "通知服务"
+    
     log_success "所有服务已停止"
 }
 
@@ -152,6 +155,26 @@ start_mock_oauth() {
         log_success "Mock OAuth服务器启动成功 (端口: 3456)"
     else
         log_warning "Mock OAuth服务器启动中，请稍候..."
+    fi
+}
+
+# 启动通知服务
+start_notification_server() {
+    log_info "启动通知服务..."
+    
+    # 确保端口未被占用
+    kill_port_process 3457 "通知服务"
+    
+    # 启动通知服务
+    cd "$PROJECT_ROOT"
+    bash -c "nohup node scripts/notification-server.js > notification.log 2>&1 &"
+    sleep 1
+    
+    # 验证启动
+    if curl -s http://localhost:3457/health > /dev/null 2>&1; then
+        log_success "通知服务启动成功 (端口: 3457)"
+    else
+        log_warning "通知服务启动中，请稍候..."
     fi
 }
 
@@ -243,6 +266,13 @@ show_status() {
         echo -e "Mock OAuth:  ${RED}未运行${NC}"
     fi
     
+    # 通知服务
+    if curl -s http://localhost:3457/health > /dev/null 2>&1; then
+        echo -e "通知服务:    ${GREEN}运行中${NC} (http://localhost:3457)"
+    else
+        echo -e "通知服务:    ${RED}未运行${NC}"
+    fi
+    
     # 后端
     if curl -s http://localhost:3000/api > /dev/null 2>&1; then
         echo -e "后端服务:   ${GREEN}运行中${NC} (http://localhost:3000)"
@@ -263,11 +293,13 @@ show_status() {
     echo "  - 前端应用: http://localhost:3001"
     echo "  - 后端API:  http://localhost:3000/api"
     echo "  - Mock OAuth: http://localhost:3456"
+    echo "  - 通知服务: http://localhost:3457"
     echo ""
     log_info "日志文件:"
     echo "  - 后端日志: tail -f backend.log"
     echo "  - 前端日志: tail -f frontend.log"
     echo "  - Mock OAuth日志: tail -f mock-oauth.log"
+    echo "  - 通知服务日志: tail -f notification.log"
     echo ""
 }
 
@@ -356,6 +388,8 @@ start_all() {
 
     start_mock_oauth
     echo ""
+    start_notification_server
+    echo ""
     start_backend
     echo ""
     start_frontend $frontend_port
@@ -387,6 +421,7 @@ restart_all() {
     
     # 4. 启动所有服务（会自动杀掉占用端口的进程）
     start_mock_oauth &
+    start_notification_server &
     start_backend &
     start_frontend $frontend_port &
 
@@ -411,9 +446,13 @@ view_logs() {
             log_info "查看Mock OAuth日志..."
             tail -f "$PROJECT_ROOT/mock-oauth.log"
             ;;
+        notification)
+            log_info "查看通知服务日志..."
+            tail -f "$PROJECT_ROOT/notification.log"
+            ;;
         all)
             log_info "查看所有日志..."
-            tail -f "$PROJECT_ROOT/backend/backend.log" "$PROJECT_ROOT/frontend/frontend.log" "$PROJECT_ROOT/mock-oauth.log"
+            tail -f "$PROJECT_ROOT/backend/backend.log" "$PROJECT_ROOT/frontend/frontend.log" "$PROJECT_ROOT/mock-oauth.log" "$PROJECT_ROOT/notification.log"
             ;;
         *)
             log_error "未知服务: $service"
@@ -465,21 +504,25 @@ main() {
         mock)
             start_mock_oauth
             ;;
+        notification)
+            start_notification_server
+            ;;
         *)
-            echo "用法: $0 {init|start|stop|restart|front|backend|status|logs|build|clean|mock} [port]"
+            echo "用法: $0 {init|start|stop|restart|front|backend|status|logs|build|clean|mock|notification} [port]"
             echo ""
             echo "命令说明:"
-            echo "  init    - 初始化环境变量" 
-            echo "  start   - 启动所有服务 (可选: 指定前端端口，默认3001)"
-            echo "  stop    - 停止所有服务"
-            echo "  restart - 重启所有服务（包含清理和重新构建）(可选: 指定前端端口，默认3001)"
-            echo "  front   - 重启前端服务（包含清理和重新构建）(可选: 指定端口，默认3001)"
-            echo "  backend - 重启后端服务（包含清理和重新构建）"
-            echo "  status  - 查看服务状态 (可选: 指定前端端口，默认3001)"
-            echo "  logs    - 查看日志 (backend|frontend|mock|all)"
-            echo "  build   - 清理并重新构建前后端"
-            echo "  clean   - 清理编译结果"
-            echo "  mock    - 重启 Mock OAuth 服务器"
+            echo "  init          - 初始化环境变量" 
+            echo "  start         - 启动所有服务 (可选: 指定前端端口，默认3001)"
+            echo "  stop          - 停止所有服务"
+            echo "  restart       - 重启所有服务（包含清理和重新构建）(可选: 指定前端端口，默认3001)"
+            echo "  front         - 重启前端服务（包含清理和重新构建）(可选: 指定端口，默认3001)"
+            echo "  backend       - 重启后端服务（包含清理和重新构建）"
+            echo "  status        - 查看服务状态 (可选: 指定前端端口，默认3001)"
+            echo "  logs          - 查看日志 (backend|frontend|mock|notification|all)"
+            echo "  build         - 清理并重新构建前后端"
+            echo "  clean         - 清理编译结果"
+            echo "  mock          - 重启 Mock OAuth 服务器"
+            echo "  notification  - 重启通知服务"
             echo ""
             echo "示例:"
             echo "  $0 start        # 启动所有服务，前端使用默认端口3001"
