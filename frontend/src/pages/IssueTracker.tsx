@@ -35,7 +35,7 @@ interface Issue {
     username: string;
     displayName?: string;
   };
-  plannedResolutionTime: string;
+  plannedResolutionTime: string | null;
   criticalType?: string;
   impactScope: string;
   rootCause: string;
@@ -113,6 +113,7 @@ const IssueTracker: React.FC = () => {
   const [tagsFilter, setTagsFilter] = useState<string[]>([]);
   const [severityFilter, setSeverityFilter] = useState<string | undefined>(undefined);
   const [versionFilter, setVersionFilter] = useState<string[]>([]);
+  const [bVersionFilter, setBVersionFilter] = useState<string[]>([]);
   const [assigneeFilter, setAssigneeFilter] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<string[]>([]);
   const [xmFilter, setXMFilter] = useState<string | undefined>(undefined);
@@ -125,6 +126,7 @@ const IssueTracker: React.FC = () => {
   const [tagsOptions, setTagsOptions] = useState<{ value: string; label: string }[]>([]);
   const [severityOptions, setSeverityOptions] = useState<{ value: string; label: string }[]>([]);
   const [versionOptions, setVersionOptions] = useState<{ value: string; label: string }[]>([]);
+  const [bVersionOptions, setBVersionOptions] = useState<{ value: string; label: string }[]>([]);
   const [assigneeOptions, setAssigneeOptions] = useState<{ value: string; label: string }[]>([]);
   const [statusOptions, setStatusOptions] = useState<{ value: string; label: string }[]>([]);
   const [xmOptions, setXMOptions] = useState<{ value: string; label: string }[]>([]);
@@ -210,6 +212,24 @@ const IssueTracker: React.FC = () => {
           tags.map(tag => ({
             value: tag.name,
             label: tag.name,
+          }))
+        );
+
+        // 从API获取状态列表
+        const statuses = await issueService.getStatuses();
+        setStatusOptions(
+          statuses.map(status => ({
+            value: status,
+            label: status,
+          }))
+        );
+
+        // 从API获取B版本列表
+        const bVersions = await issueService.getBVersions();
+        setBVersionOptions(
+          bVersions.map(version => ({
+            value: version,
+            label: version,
           }))
         );
       } catch (error) {
@@ -624,11 +644,11 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'bVersion',
       key: 'bVersion',
       width: '8%',
-      filteredValue: versionFilter.length > 0 ? versionFilter : null,
+      filteredValue: bVersionFilter.length > 0 ? bVersionFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
           <Select
-            placeholder="请选择R版本"
+            placeholder="请选择B版本"
             mode="multiple"
             allowClear
             showSearch
@@ -639,12 +659,12 @@ const IssueTracker: React.FC = () => {
             value={selectedKeys}
             onChange={(values) => setSelectedKeys(values)}
             style={{ width: 250, marginBottom: 8 }}
-            options={versionOptions}
+            options={bVersionOptions}
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <Button
               onClick={() => {
-                setVersionFilter([]);
+                setBVersionFilter([]);
                 clearFilters();
                 confirm();
                 actionRef.current?.reload();
@@ -657,7 +677,7 @@ const IssueTracker: React.FC = () => {
             <Button
               type="primary"
               onClick={() => {
-                setVersionFilter(selectedKeys as string[]);
+                setBVersionFilter(selectedKeys as string[]);
                 confirm();
                 setTimeout(() => {
                   actionRef.current?.reload();
@@ -809,9 +829,10 @@ const IssueTracker: React.FC = () => {
       key: 'plannedResolutionTime',
       sorter: true,
       width: '8%',
-      render: (time: string) => {
-        if (!time) return '-';
-        return dayjs(time).format('YYYY-MM-DD');
+      render: (time: string | null) => {
+        if (!time || time === 'null' || time === '') return '-';
+        const parsed = dayjs(time);
+        return parsed.isValid() ? parsed.format('YYYY-MM-DD') : '-';
       },
     },
     {
@@ -956,7 +977,7 @@ const IssueTracker: React.FC = () => {
       status: issue.status,
       rVersion: issue.rVersion,
       bVersion: issue.bVersion,
-      plannedResolutionTime: dayjs(issue.plannedResolutionTime),
+      plannedResolutionTime: issue.plannedResolutionTime ? dayjs(issue.plannedResolutionTime) : undefined,
       criticalType: issue.criticalType,
       impactScope: issue.impactScope,
       rootCause: issue.rootCause,
@@ -978,7 +999,7 @@ const IssueTracker: React.FC = () => {
       // 更新问题单其他字段
       await issueService.updateIssue(Number(editingIssue.id), {
         ...otherValues,
-        plannedResolutionTime: otherValues.plannedResolutionTime?.toISOString(),
+        plannedResolutionTime: otherValues.plannedResolutionTime ? otherValues.plannedResolutionTime.toISOString() : null,
       });
 
       // 如果进展字段有值，创建进展记录
@@ -1089,6 +1110,7 @@ const IssueTracker: React.FC = () => {
               tags: tagsFilter.length > 0 ? tagsFilter : undefined,
               severities: severityFilter ? [severityFilter] : undefined,
               versions: versionFilter.length > 0 ? versionFilter : undefined,
+              bVersions: bVersionFilter.length > 0 ? bVersionFilter : undefined,
               assignees: assigneeFilter.length > 0 ? assigneeFilter : undefined,
               statuses: statusFilter.length > 0 ? statusFilter : undefined,
               xms: xmFilter ? [xmFilter] : undefined,
@@ -1123,7 +1145,9 @@ const IssueTracker: React.FC = () => {
       '责任人': item.assignee?.displayName || item.assignee?.username || item.assignee?.email || '',
       'PL': item.pl?.displayName || item.pl?.username || item.pl?.email || '',
       'XM': item.xm?.displayName || item.xm?.username || item.xm?.email || '',
-      '计划解决时间': item.plannedResolutionTime ? dayjs(item.plannedResolutionTime).format('YYYY-MM-DD') : '',
+      '计划解决时间': (item.plannedResolutionTime && item.plannedResolutionTime !== 'null') 
+        ? dayjs(item.plannedResolutionTime).format('YYYY-MM-DD') 
+        : '',
       '关键问题标记': item.criticalType || '',
       '创建时间': item.createdAt ? dayjs(item.createdAt).format('YYYY-MM-DD HH:mm:ss') : '',
       '更新时间': item.updatedAt ? dayjs(item.updatedAt).format('YYYY-MM-DD HH:mm:ss') : '',
@@ -1224,6 +1248,7 @@ const IssueTracker: React.FC = () => {
               tags: tagsFilter.length > 0 ? tagsFilter : undefined,
               severities: severityFilter ? [severityFilter] : undefined,
               versions: versionFilter.length > 0 ? versionFilter : undefined,
+              bVersions: bVersionFilter.length > 0 ? bVersionFilter : undefined,
               assignees: assigneeFilter.length > 0 ? assigneeFilter : undefined,
               statuses: statusFilter.length > 0 ? statusFilter : undefined,
               xms: xmFilter ? [xmFilter] : undefined,
@@ -1405,7 +1430,7 @@ const IssueTracker: React.FC = () => {
           <Form.Item name="status" label="状态" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="plannedResolutionTime" label="计划解决时间" rules={[{ required: true }]}>
+          <Form.Item name="plannedResolutionTime" label="计划解决时间">
             <DatePicker style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item name="criticalType" label="关键问题标记">
