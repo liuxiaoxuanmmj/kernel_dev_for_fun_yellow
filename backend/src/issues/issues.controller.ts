@@ -25,13 +25,21 @@ export class IssuesController {
   }
 
   /**
+   * 获取所有版本列表
+   * @returns 版本列表
+   */
+  @Get('versions')
+  async getVersions() {
+    return await this.issuesService.getVersions();
+  }
+
+  /**
    * 获取所有标签列表
-   * @param rVersion R版本（可选）
    * @returns 标签列表
    */
   @Get('tags')
-  async getTags(@Query('rVersion') rVersion?: string) {
-    return await this.issuesService.getTags(rVersion);
+  async getTags() {
+    return await this.issuesService.getTags();
   }
 
   /**

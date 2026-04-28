@@ -61,11 +61,19 @@ DROP TABLE IF EXISTS "issues";
 
 -- Step 3: 重新创建Issue相关表（使用最新结构）
 
+-- CreateEnum for IssueSourceType
+DO $$ BEGIN
+    CREATE TYPE "IssueSourceType" AS ENUM ('SELF_RAISED', 'DOWNSTREAM');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
 -- CreateTable: issues
 CREATE TABLE "issues" (
     "id" BIGSERIAL NOT NULL,
     "issueNumber" TEXT NOT NULL,
     "description" TEXT NOT NULL,
+    "source" "IssueSourceType" NOT NULL DEFAULT 'DOWNSTREAM',
     "domain" "IssueDomainType" NOT NULL,
     "severity" "IssueSeverityType" NOT NULL,
     "tags" TEXT[],
