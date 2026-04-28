@@ -14,7 +14,10 @@ import {
   Empty,
   Tooltip,
   Typography,
+  Select,
+  Space,
 } from 'antd'
+import type { FilterDropdownProps } from 'antd/es/table/interface'
 import {
   UploadOutlined,
   EyeOutlined,
@@ -22,6 +25,7 @@ import {
   TableOutlined,
   ReloadOutlined,
   DownloadOutlined,
+  FilterOutlined,
 } from '@ant-design/icons'
 import type { UploadProps } from 'antd'
 import type { DataNode } from 'antd/es/tree'
@@ -44,6 +48,7 @@ const FileAnalysisPage: React.FC = () => {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
+  const [filteredUploader, setFilteredUploader] = useState<string | null>(null)
   const [detailVisible, setDetailVisible] = useState(false)
   const [selectedRecord, setSelectedRecord] = useState<FileAnalysisRecord | null>(null)
   const [tableDataLoading, setTableDataLoading] = useState(false)
@@ -66,6 +71,24 @@ const FileAnalysisPage: React.FC = () => {
       setLoading(false)
     }
   }
+
+  const getUniqueUploaders = () => {
+    const uploaders = new Map<string, { text: string; value: string }>()
+    records.forEach((record) => {
+      const email = record.uploader?.email
+      if (email && !uploaders.has(email)) {
+        uploaders.set(email, {
+          text: record.uploader?.displayName || record.uploader?.username || email,
+          value: email,
+        })
+      }
+    })
+    return Array.from(uploaders.values())
+  }
+
+  const filteredRecords = filteredUploader
+    ? records.filter((r) => r.uploader?.email === filteredUploader)
+    : records
 
   const uploadProps: UploadProps = {
     accept: '.db,.sqlite,.sqlite3,.db3',
@@ -169,12 +192,58 @@ const FileAnalysisPage: React.FC = () => {
     }
   }
 
+  const getUploaderFilterDropdown = () => ({
+    filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: FilterDropdownProps) => (
+      <div style={{ padding: 8, width: 200 }} onKeyDown={(e) => e.stopPropagation()}>
+        <Select
+          placeholder="请选择上传人"
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          value={selectedKeys[0]}
+          onChange={(value) => setSelectedKeys(value ? [value] : [])}
+          style={{ width: '100%', marginBottom: 8 }}
+          options={getUniqueUploaders().map((item) => ({
+            label: item.text,
+            value: item.value,
+          }))}
+        />
+        <Space>
+          <Button
+            type="primary"
+            size="small"
+            onClick={() => {
+              setFilteredUploader(selectedKeys[0] as string || null)
+              confirm()
+            }}
+          >
+            确定
+          </Button>
+          <Button
+            size="small"
+            onClick={() => {
+              setFilteredUploader(null)
+              clearFilters?.()
+              confirm()
+            }}
+          >
+            重置
+          </Button>
+        </Space>
+      </div>
+    ),
+    filterIcon: (filtered: boolean) => (
+      <FilterOutlined style={{ color: filtered ? '#1677ff' : undefined }} />
+    ),
+  })
+
   const columns = [
     {
       title: '文件名',
       dataIndex: 'fileName',
       key: 'fileName',
-      ellipsis: true,
+      width: '20%',
+      ellipsis: { showTitle: false },
       render: (text: string, record: FileAnalysisRecord) => (
         <Tooltip title="点击下载文件">
           <a
@@ -192,41 +261,52 @@ const FileAnalysisPage: React.FC = () => {
       title: '文件大小',
       dataIndex: 'fileSize',
       key: 'fileSize',
-      width: 120,
+      width: '10%',
+      align: 'right' as const,
       render: (size: string) => formatFileSize(size),
     },
     {
       title: '表数量',
       dataIndex: 'tableCount',
       key: 'tableCount',
-      width: 100,
-      render: (count: number) => <Tag color="blue">{count}</Tag>,
+      width: '8%',
+      align: 'center' as const,
+      render: (count: number) => <Tag color="blue" style={{ margin: 0 }}>{count}</Tag>,
     },
     {
       title: '记录数',
       dataIndex: 'recordCount',
       key: 'recordCount',
-      width: 120,
+      width: '10%',
+      align: 'right' as const,
       render: (count: string) => parseInt(count, 10).toLocaleString(),
     },
     {
       title: '上传人',
       dataIndex: 'uploader',
       key: 'uploader',
-      width: 120,
-      render: (uploader: FileAnalysisRecord['uploader']) => uploader?.displayName || uploader?.username || uploader?.email,
+      width: '12%',
+      filteredValue: filteredUploader ? [filteredUploader] : null,
+      ...getUploaderFilterDropdown(),
+      render: (uploader: FileAnalysisRecord['uploader']) => (
+        <span>{uploader?.displayName || uploader?.username || uploader?.email}</span>
+      ),
     },
     {
       title: '上传时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: 180,
+      width: '15%',
+      sorter: (a: FileAnalysisRecord, b: FileAnalysisRecord) => 
+        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+      defaultSortOrder: 'descend' as const,
       render: (time: string) => dayjs(time).format('YYYY-MM-DD HH:mm:ss'),
     },
     {
       title: '操作',
       key: 'action',
-      width: 100,
+      width: '8%',
+      align: 'center' as const,
       render: (_: any, record: FileAnalysisRecord) => (
         <Button type="link" icon={<EyeOutlined />} onClick={() => handleViewDetail(record)}>
           查看
@@ -265,9 +345,17 @@ const FileAnalysisPage: React.FC = () => {
       <Card title="历史记录" extra={<Button icon={<ReloadOutlined />} onClick={fetchRecords}>刷新</Button>}>
         <Table
           columns={columns}
-          dataSource={records}
+          dataSource={filteredRecords}
           rowKey="id"
           loading={loading}
+          bordered
+          size="middle"
+          tableLayout="fixed"
+          sticky={{ offsetHeader: 0 }}
+          onChange={(_, filters) => {
+            const uploaderFilter = filters.uploader as string[] | null
+            setFilteredUploader(uploaderFilter?.[0] || null)
+          }}
           pagination={{
             current: page,
             pageSize,
@@ -347,11 +435,15 @@ const FileAnalysisPage: React.FC = () => {
                         dataSource={currentTableData.rows.map((row, idx) => ({ ...row, _key: idx }))}
                         rowKey="_key"
                         size="small"
+                        bordered
+                        tableLayout="fixed"
                         scroll={{ x: 'max-content', y: 400 }}
                         pagination={{
                           current: currentTableData.page,
                           pageSize: currentTableData.pageSize,
                           total: currentTableData.total,
+                          showSizeChanger: true,
+                          showTotal: (total) => `共 ${total} 条`,
                           onChange: async (p) => {
                             setTableDataLoading(true)
                             try {
