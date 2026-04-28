@@ -38,6 +38,7 @@ import {
   type TableStructure,
 } from '../../services/file-analysis.service'
 import { VisualizationSection } from './components/VisualizationSection'
+import DataAnalysisTab from './components/DataAnalysisTab'
 
 const { Text } = Typography
 
@@ -476,6 +477,10 @@ const FileAnalysisPage: React.FC = () => {
               ) : (
                 <Empty description="暂无分析数据" />
               )}
+            </Tabs.TabPane>
+
+            <Tabs.TabPane tab="数据分析" key="dataAnalysis">
+              <DataAnalysisTab />
             </Tabs.TabPane>
           </Tabs>
         )}

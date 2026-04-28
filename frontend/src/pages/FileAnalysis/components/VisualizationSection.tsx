@@ -1,10 +1,17 @@
 import React, { useEffect, useRef } from 'react'
 import { Row, Col, Card, Empty } from 'antd'
 import * as echarts from 'echarts'
-import type { AnalysisResult } from '../../../services/file-analysis.service'
+
+interface VisualizationData {
+  tables: { name: string; rowCount: number }[]
+  totalTables: number
+  totalRecords: number
+  tableSizeDistribution: { name: string; count: number }[]
+  columnTypeDistribution: { type: string; count: number }[]
+}
 
 interface VisualizationSectionProps {
-  data: AnalysisResult
+  data: VisualizationData
 }
 
 export const VisualizationSection: React.FC<VisualizationSectionProps> = ({ data }) => {

@@ -81,4 +81,11 @@ export class FileAnalysisController {
     const pageSizeNum = parseInt(pageSize || '50', 10) || 50
     return this.fileAnalysisService.getTableData(BigInt(id), tableName, pageNum, pageSizeNum)
   }
+
+  @Post(':id/analyze')
+  @ApiOperation({ summary: '分析数据库生成报表' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  async analyzeDatabase(@Param('id', ParseIntPipe) id: number) {
+    return this.fileAnalysisService.analyzeDatabase(BigInt(id))
+  }
 }

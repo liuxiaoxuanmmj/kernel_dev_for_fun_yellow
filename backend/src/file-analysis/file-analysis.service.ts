@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service.js'
 import { UploadService } from '../upload/upload.service.js'
 import { QueryFileAnalysisDto } from './dto/query-file-analysis.dto.js'
 import { TableStructure, ColumnInfo } from './interfaces/sqlite-analysis.interface.js'
+import { AnalysisResultDto } from './dto/analysis-result.dto.js'
 import * as fs from 'fs'
 import * as crypto from 'crypto'
 import Database from 'better-sqlite3'
@@ -186,6 +187,188 @@ export class FileAnalysisService {
     } catch (error) {
       throw new BadRequestException(`读取表数据失败: ${error instanceof Error ? error.message : '未知错误'}`)
     }
+  }
+
+  async analyzeDatabase(id: bigint): Promise<AnalysisResultDto> {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    try {
+      const db = new Database(filePath, { readonly: true })
+
+      const result: AnalysisResultDto = {
+        overview: this.getOverview(db),
+        fileTypeDistribution: this.getFileTypeDistribution(db),
+        extensionDistribution: this.getExtensionDistribution(db),
+        categoryDistribution: this.getCategoryDistribution(db),
+        sizeDistribution: this.getSizeDistribution(db),
+        depthDistribution: this.getDepthDistribution(db),
+        diskAnalysis: this.getDiskAnalysis(db),
+        largeFiles: this.getLargeFiles(db),
+        fragmentationDistribution: this.getFragmentationDistribution(db),
+      }
+
+      db.close()
+      return result
+    } catch (error) {
+      throw new BadRequestException(`数据库分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  private getOverview(db: Database.Database) {
+    const row = db.prepare(`
+      SELECT 
+        COUNT(*) as totalFiles,
+        COALESCE(SUM(file_size), 0) as totalSize,
+        COALESCE(SUM(disk_usage), 0) as totalDiskUsage,
+        COALESCE(AVG(file_size), 0) as avgFileSize,
+        COALESCE(MAX(file_size), 0) as maxFileSize,
+        COALESCE(MIN(file_size), 0) as minFileSize
+      FROM files
+    `).get() as any
+
+    const fragmentationRate = row.totalSize > 0 
+      ? ((row.totalDiskUsage - row.totalSize) / row.totalSize) * 100 
+      : 0
+
+    return {
+      totalFiles: row.totalFiles || 0,
+      totalSize: Number(row.totalSize) || 0,
+      totalDiskUsage: Number(row.totalDiskUsage) || 0,
+      avgFileSize: Number(row.avgFileSize) || 0,
+      maxFileSize: Number(row.maxFileSize) || 0,
+      minFileSize: Number(row.minFileSize) || 0,
+      fragmentationRate: Math.round(fragmentationRate * 100) / 100,
+    }
+  }
+
+  private getFileTypeDistribution(db: Database.Database) {
+    const rows = db.prepare(`
+      SELECT file_type as name, COUNT(*) as count 
+      FROM files 
+      GROUP BY file_type 
+      ORDER BY count DESC
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name || 'unknown', count: r.count }))
+  }
+
+  private getExtensionDistribution(db: Database.Database) {
+    const rows = db.prepare(`
+      SELECT 
+        CASE WHEN file_extension = '' OR file_extension IS NULL THEN '(无扩展名)' ELSE file_extension END as name, 
+        COUNT(*) as count 
+      FROM files 
+      GROUP BY file_extension
+      ORDER BY count DESC 
+      LIMIT 15
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name, count: r.count }))
+  }
+
+  private getCategoryDistribution(db: Database.Database) {
+    const rows = db.prepare(`
+      SELECT file_category as name, COUNT(*) as count 
+      FROM files 
+      GROUP BY file_category 
+      ORDER BY count DESC
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name || 'unknown', count: r.count }))
+  }
+
+  private getSizeDistribution(db: Database.Database) {
+    const rows = db.prepare(`
+      SELECT 
+        CASE 
+          WHEN file_size = 0 THEN '空文件'
+          WHEN file_size < 1024 THEN '< 1KB'
+          WHEN file_size < 1024 * 1024 THEN '1KB - 1MB'
+          WHEN file_size < 100 * 1024 * 1024 THEN '1MB - 100MB'
+          WHEN file_size < 1024 * 1024 * 1024 THEN '100MB - 1GB'
+          ELSE '> 1GB'
+        END as name,
+        COUNT(*) as count
+      FROM files
+      GROUP BY name
+      ORDER BY 
+        CASE name
+          WHEN '空文件' THEN 1
+          WHEN '< 1KB' THEN 2
+          WHEN '1KB - 1MB' THEN 3
+          WHEN '1MB - 100MB' THEN 4
+          WHEN '100MB - 1GB' THEN 5
+          ELSE 6
+        END
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name, count: r.count }))
+  }
+
+  private getDepthDistribution(db: Database.Database) {
+    const rows = db.prepare(`
+      SELECT 
+        CAST(LENGTH(file_path) - LENGTH(REPLACE(file_path, '/', '')) AS TEXT) as name,
+        COUNT(*) as count
+      FROM files
+      GROUP BY name
+      ORDER BY CAST(name AS INTEGER)
+      LIMIT 15
+    `).all() as any[]
+    return rows.map(r => ({ name: `深度 ${r.name}`, count: r.count }))
+  }
+
+  private getDiskAnalysis(db: Database.Database) {
+    const row = db.prepare(`
+      SELECT 
+        COALESCE(SUM(file_size), 0) as actualSize,
+        COALESCE(SUM(disk_usage), 0) as diskUsage
+      FROM files
+    `).get() as any
+
+    return {
+      actualSize: Number(row.actualSize) || 0,
+      diskUsage: Number(row.diskUsage) || 0,
+      wastedSpace: Number(row.diskUsage - row.actualSize) || 0,
+    }
+  }
+
+  private getLargeFiles(db: Database.Database) {
+    const rows = db.prepare(`
+      SELECT filename, file_size as fileSize, file_path as filePath
+      FROM files
+      ORDER BY file_size DESC
+      LIMIT 10
+    `).all() as any[]
+    return rows.map(r => ({
+      filename: r.filename,
+      fileSize: Number(r.fileSize) || 0,
+      filePath: r.filePath,
+    }))
+  }
+
+  private getFragmentationDistribution(db: Database.Database) {
+    const rows = db.prepare(`
+      SELECT 
+        CASE 
+          WHEN fragmentation_score = 0 THEN '无碎片'
+          WHEN fragmentation_score < 0.3 THEN '低碎片'
+          WHEN fragmentation_score < 0.6 THEN '中碎片'
+          ELSE '高碎片'
+        END as name,
+        COUNT(*) as count
+      FROM files
+      GROUP BY name
+      ORDER BY count DESC
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name, count: r.count }))
   }
 
   private calculateFileHash(buffer: Buffer): string {

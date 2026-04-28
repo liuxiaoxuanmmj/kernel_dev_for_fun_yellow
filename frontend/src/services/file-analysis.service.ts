@@ -15,12 +15,43 @@ export interface TableStructure {
   sql?: string
 }
 
+export interface Overview {
+  totalFiles: number
+  totalSize: number
+  totalDiskUsage: number
+  avgFileSize: number
+  maxFileSize: number
+  minFileSize: number
+  fragmentationRate: number
+}
+
+export interface DistributionItem {
+  name: string
+  count: number
+}
+
+export interface LargeFile {
+  filename: string
+  fileSize: number
+  filePath: string
+}
+
+export interface DiskAnalysis {
+  actualSize: number
+  diskUsage: number
+  wastedSpace: number
+}
+
 export interface AnalysisResult {
-  tables: TableStructure[]
-  totalTables: number
-  totalRecords: number
-  tableSizeDistribution: { name: string; count: number }[]
-  columnTypeDistribution: { type: string; count: number }[]
+  overview: Overview
+  fileTypeDistribution: DistributionItem[]
+  extensionDistribution: DistributionItem[]
+  categoryDistribution: DistributionItem[]
+  sizeDistribution: DistributionItem[]
+  depthDistribution: DistributionItem[]
+  diskAnalysis: DiskAnalysis
+  largeFiles: LargeFile[]
+  fragmentationDistribution: DistributionItem[]
 }
 
 export interface FileAnalysisRecord {
@@ -101,6 +132,11 @@ export const fileAnalysisService = {
     const response = await api.get<TableDataResponse>(`/file-analysis/${id}/table/${encodeURIComponent(tableName)}`, {
       params: { page, pageSize },
     })
+    return response.data
+  },
+
+  async analyzeDatabase(id: string): Promise<AnalysisResult> {
+    const response = await api.post<AnalysisResult>(`/file-analysis/${id}/analyze`)
     return response.data
   },
 }
