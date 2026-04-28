@@ -46,6 +46,7 @@
   "test_cases": ["suite/case1", "suite/case2"],
   "test_type": "CIDA|CONSIST|LONG_RUN|...",
   "is_remote": true,
+  "device_type": "local|remote",
   "flash_options": {
     "enable_flash": true,
     "image_url": "http://..."
@@ -53,6 +54,12 @@
   "run_duration": 3600
 }
 ```
+
+**device_type 说明**:
+| 值 | 说明 | 执行位置 |
+|------|------|----------|
+| `local` | 本地设备任务，在部署了Client的设备上执行 | Client所在设备 |
+| `remote` | 远程设备任务，在Worker部署的位置执行 | Worker所在服务器 |
 
 **响应** (立即返回):
 ```json
@@ -459,14 +466,18 @@
     "image_url": "http://..."
   },
   "run_duration": 3600,
-  "is_remote": true
+  "is_remote": true,
+  "device_type": "local|remote"
 }
 ```
 
 **重要说明**:
 - `is_remote` 字段用于标识设备类型，必须明确传递
 - `true`: 远程设备，Master将任务调度到远程Worker执行
-- `false`: 本地设备，Master需要特殊处理（当前版本暂不支持）
+- `false`: 本地设备，Master将任务调度到Client所在设备执行
+- `device_type` 字段明确标识任务执行类型
+- `local`: 本地任务，在部署了Client的设备上执行
+- `remote`: 远程任务，在Worker部署的位置执行
 
 ### 3.2 设备池查询
 
@@ -505,7 +516,8 @@
     }
   ],
   "flash_options": {...},
-  "run_duration": 3600
+  "run_duration": 3600,
+  "device_type": "local|remote"
 }
 ```
 

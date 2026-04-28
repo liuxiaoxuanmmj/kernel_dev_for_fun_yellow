@@ -20,6 +20,7 @@ export interface TaskSubmitRequest {
   flash_options?: any;
   run_duration?: number;
   is_remote?: boolean;
+  device_type?: 'local' | 'remote';
 }
 
 export interface DeviceSelectRequest {
@@ -202,6 +203,8 @@ export class ExternalServiceClient {
     this.logger.log(`[submitTaskToMaster] test_cases: ${JSON.stringify(taskData.test_cases)}`);
     this.logger.log(`[submitTaskToMaster] flash_options: ${JSON.stringify(taskData.flash_options)}`);
     this.logger.log(`[submitTaskToMaster] run_duration: ${taskData.run_duration}`);
+    this.logger.log(`[submitTaskToMaster] is_remote: ${taskData.is_remote}`);
+    this.logger.log(`[submitTaskToMaster] device_type: ${taskData.device_type}`);
 
     if (!this.taskServiceClient) {
       this.logger.error(`[submitTaskToMaster] Task service未配置, 请设置TASK_SERVICE_URL环境变量`);
