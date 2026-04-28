@@ -26,6 +26,7 @@ import {
   SearchOutlined,
   ReloadOutlined,
   FileTextOutlined,
+  DownloadOutlined,
 } from '@ant-design/icons'
 import type { UploadProps } from 'antd'
 import type { DataNode } from 'antd/es/tree'
@@ -201,12 +202,16 @@ const FileAnalysisPage: React.FC = () => {
       dataIndex: 'fileName',
       key: 'fileName',
       ellipsis: true,
-      render: (text: string) => (
-        <Tooltip title={text}>
-          <span>
-            <FileTextOutlined style={{ marginRight: 4 }} />
+      render: (text: string, record: FileAnalysisRecord) => (
+        <Tooltip title="点击下载文件">
+          <a
+            href={`http://localhost:3000${record.filePath}`}
+            download={text}
+            style={{ color: '#1890ff' }}
+          >
+            <DownloadOutlined style={{ marginRight: 4 }} />
             {text}
-          </span>
+          </a>
         </Tooltip>
       ),
     },
