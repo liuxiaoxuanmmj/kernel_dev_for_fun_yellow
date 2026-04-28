@@ -177,7 +177,12 @@ const IssueTracker: React.FC = () => {
   // 获取筛选选项数据
   useEffect(() => {
     const fetchFilterOptions = async () => {
+      if (!selectedVersion) return;
+      
       try {
+        // 获取selectedVersion对应的版本名称
+        const selectedVersionName = versions.find(v => v.id === selectedVersion)?.name;
+        
         // 从API获取领域列表
         const domains = await issueService.getDomains();
         const domainLabelMap: Record<string, string> = {
@@ -206,7 +211,7 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取用户列表
-        const users = await issueService.getUsers();
+        const users = await issueService.getUsers(selectedVersionName);
         setAssigneeOptions(
           users.map(user => ({
             value: user.email,
@@ -215,7 +220,7 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取XM用户列表
-        const xmUsers = await issueService.getXMUsers();
+        const xmUsers = await issueService.getXMUsers(selectedVersionName);
         setXMOptions(
           xmUsers.map(user => ({
             value: user.email,
@@ -231,7 +236,7 @@ const IssueTracker: React.FC = () => {
         ]);
 
         // 从API获取标签列表
-        const tags = await issueService.getTags();
+        const tags = await issueService.getTags(selectedVersionName);
         setTagsOptions(
           tags.map(tag => ({
             value: tag.name,
@@ -239,8 +244,17 @@ const IssueTracker: React.FC = () => {
           }))
         );
 
+        // 从API获取问题单号列表
+        const issueNumbers = await issueService.getIssueNumbers(selectedVersionName);
+        setIssueNumberOptions(
+          issueNumbers.map(number => ({
+            value: number,
+            label: number,
+          }))
+        );
+
         // 从API获取状态列表
-        const statuses = await issueService.getStatuses();
+        const statuses = await issueService.getStatuses(selectedVersionName);
         setStatusOptions(
           statuses.map(status => ({
             value: status,
@@ -249,11 +263,20 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取B版本列表
-        const bVersions = await issueService.getBVersions();
+        const bVersions = await issueService.getBVersions(selectedVersionName);
         setBVersionOptions(
           bVersions.map(version => ({
             value: version,
             label: version,
+          }))
+        );
+
+        // 从API获取PL用户列表
+        const plUsers = await issueService.getPLUsers(selectedVersionName);
+        setPlOptions(
+          plUsers.map(user => ({
+            value: user.email,
+            label: user.displayName || user.username || user.email,
           }))
         );
       } catch (error) {
@@ -262,7 +285,7 @@ const IssueTracker: React.FC = () => {
     };
 
     fetchFilterOptions();
-  }, []); // 移除selectedVersion依赖，因为这些选项不依赖于版本
+  }, [selectedVersion]); // 依赖selectedVersion，当选择的项目群变化时重新获取筛选选项
 
   // 监听selectedVersion变化，自动刷新表格
   useEffect(() => {
@@ -661,11 +684,7 @@ const IssueTracker: React.FC = () => {
           </div>
         </div>
       ),
-      render: (status: string) => (
-        <Tag color="green" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>
-          {status}
-        </Tag>
-      ),
+      render: (status: string) => status || '-',
     },
     {
       title: 'B版本',
