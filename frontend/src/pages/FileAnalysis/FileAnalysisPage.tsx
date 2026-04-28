@@ -34,7 +34,6 @@ import {
   fileAnalysisService,
   type FileAnalysisRecord,
   type TableDataResponse,
-  type QueryParams,
   type TableStructure,
 } from '../../services/file-analysis.service'
 import { VisualizationSection } from './components/VisualizationSection'
@@ -331,46 +330,64 @@ const FileAnalysisPage: React.FC = () => {
   })) || []
 
   return (
-    <div style={{ padding: 24 }}>
-      <Card title="文件上传" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Upload {...uploadProps}>
-            <Button icon={<UploadOutlined />} loading={uploading}>
-              上传 SQLite 数据库文件
-            </Button>
-          </Upload>
-          <Text type="secondary">支持 .db, .sqlite, .sqlite3, .db3 格式，最大 500MB</Text>
-        </div>
-      </Card>
+    <Card title="文件分析">
+      <Tabs
+        defaultActiveKey="upload"
+        items={[
+          {
+            key: 'upload',
+            label: '文件上传',
+            children: (
+              <>
+                <Card style={{ marginBottom: 16 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <Upload {...uploadProps}>
+                      <Button icon={<UploadOutlined />} loading={uploading}>
+                        上传 SQLite 数据库文件
+                      </Button>
+                    </Upload>
+                    <Text type="secondary">支持 .db, .sqlite, .sqlite3, .db3 格式，最大 500MB</Text>
+                  </div>
+                </Card>
 
-      <Card title="历史记录" extra={<Button icon={<ReloadOutlined />} onClick={fetchRecords}>刷新</Button>}>
-        <Table
-          columns={columns}
-          dataSource={filteredRecords}
-          rowKey="id"
-          loading={loading}
-          bordered
-          size="middle"
-          tableLayout="fixed"
-          sticky={{ offsetHeader: 0 }}
-          onChange={(_, filters) => {
-            const uploaderFilter = filters.uploader as string[] | null
-            setFilteredUploader(uploaderFilter?.[0] || null)
-          }}
-          pagination={{
-            current: page,
-            pageSize,
-            total,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total) => `共 ${total} 条记录`,
-            onChange: (p, ps) => {
-              setPage(p)
-              setPageSize(ps)
-            },
-          }}
-        />
-      </Card>
+                <Card title="历史记录" extra={<Button icon={<ReloadOutlined />} onClick={fetchRecords}>刷新</Button>}>
+                  <Table
+                    columns={columns}
+                    dataSource={filteredRecords}
+                    rowKey="id"
+                    loading={loading}
+                    bordered
+                    size="middle"
+                    tableLayout="fixed"
+                    sticky={{ offsetHeader: 0 }}
+                    onChange={(_, filters) => {
+                      const uploaderFilter = filters.uploader as string[] | null
+                      setFilteredUploader(uploaderFilter?.[0] || null)
+                    }}
+                    pagination={{
+                      current: page,
+                      pageSize,
+                      total,
+                      showSizeChanger: true,
+                      showQuickJumper: true,
+                      showTotal: (total) => `共 ${total} 条记录`,
+                      onChange: (p, ps) => {
+                        setPage(p)
+                        setPageSize(ps)
+                      },
+                    }}
+                  />
+                </Card>
+              </>
+            ),
+          },
+          {
+            key: 'analysis',
+            label: '数据分析',
+            children: <DataAnalysisTab />,
+          },
+        ]}
+      />
 
       <Modal
         title={
@@ -478,14 +495,10 @@ const FileAnalysisPage: React.FC = () => {
                 <Empty description="暂无分析数据" />
               )}
             </Tabs.TabPane>
-
-            <Tabs.TabPane tab="数据分析" key="dataAnalysis">
-              <DataAnalysisTab />
-            </Tabs.TabPane>
           </Tabs>
         )}
       </Modal>
-    </div>
+    </Card>
   )
 }
 
