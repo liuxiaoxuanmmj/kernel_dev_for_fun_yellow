@@ -18,6 +18,12 @@
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
+/* 拖拽悬停高亮状态 */
+.markdown-editor-wrapper.drag-over {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+}
+
 /* MDEditor 容器样式 */
 .markdown-editor-wrapper .w-md-editor {
   border-radius: 10px;
