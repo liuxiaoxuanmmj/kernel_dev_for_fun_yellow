@@ -7,6 +7,7 @@ interface QuantityDimensionData {
   extensionCount: { name: string; count: number }[]
   categoryCount: { name: string; count: number }[]
   depthCount: { name: string; count: number }[]
+  sizeCount: { name: string; count: number }[]
 }
 
 interface QuantityDimensionTabProps {
@@ -22,6 +23,16 @@ const QuantityDimensionTab: React.FC<QuantityDimensionTabProps> = ({ data }) => 
             pieData={data.fileTypeCount}
             barData={data.fileTypeCount}
             title="文件类型数量分布"
+          />
+        </Col>
+      </Row>
+
+      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+        <Col span={24}>
+          <PieWithBarChart
+            pieData={data.sizeCount}
+            barData={data.sizeCount}
+            title="文件大小数量分布"
           />
         </Col>
       </Row>

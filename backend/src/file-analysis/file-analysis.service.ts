@@ -618,6 +618,7 @@ export class FileAnalysisService {
       extensionCount: this.getExtensionCountDistribution(db),
       categoryCount: this.getCategoryCountDistribution(db),
       depthCount: this.getDepthCountDistribution(db),
+      sizeCount: this.getSizeCountDistribution(db),
     }
   }
 
@@ -665,6 +666,35 @@ export class FileAnalysisService {
       LIMIT 15
     `).all() as any[]
     return rows.map(r => ({ name: `深度 ${r.name}`, count: r.count }))
+  }
+
+  private getSizeCountDistribution(db: any) {
+    const sizeRanges = [
+      { name: '空文件', min: 0, max: 1 },
+      { name: '< 1KB', min: 1, max: 1024 },
+      { name: '1KB-10KB', min: 1024, max: 10240 },
+      { name: '10KB-100KB', min: 10240, max: 102400 },
+      { name: '100KB-1MB', min: 102400, max: 1048576 },
+      { name: '1MB-10MB', min: 1048576, max: 10485760 },
+      { name: '10MB-100MB', min: 10485760, max: 104857600 },
+      { name: '100MB-1GB', min: 104857600, max: 1073741824 },
+      { name: '> 1GB', min: 1073741824, max: Number.MAX_SAFE_INTEGER },
+    ]
+
+    const results = sizeRanges.map(range => {
+      const row = db.prepare(`
+        SELECT COUNT(*) as count
+        FROM files
+        WHERE file_size >= ? AND file_size < ?
+      `).get(range.min, range.max) as any
+      
+      return {
+        name: range.name,
+        count: row.count || 0,
+      }
+    })
+
+    return results.filter(r => r.count > 0)
   }
 
   private getSpaceDimensionAnalysis(db: any) {

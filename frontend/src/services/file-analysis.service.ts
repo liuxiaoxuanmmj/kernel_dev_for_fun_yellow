@@ -57,6 +57,7 @@ export interface AnalysisResult {
     extensionCount: DistributionItem[]
     categoryCount: DistributionItem[]
     depthCount: DistributionItem[]
+    sizeCount: DistributionItem[]
   }
   spaceDimension: {
     sizeRangeCount: { name: string; count: number; size: number }[]
