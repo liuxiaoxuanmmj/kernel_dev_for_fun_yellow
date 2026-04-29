@@ -33,19 +33,19 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
     if (pieChartRef.current && data.length > 0) {
       pieChart.current = echarts.init(pieChartRef.current)
 
-      const total = data.reduce((sum, item) => sum + item.count, 0)
+      const totalSize = data.reduce((sum, item) => sum + item.size, 0)
 
       pieChart.current.setOption({
         title: {
-          text: `${title}占比`,
+          text: `${title}容量占比`,
           left: 'center',
           textStyle: { fontSize: 14 },
         },
         tooltip: {
           trigger: 'item',
           formatter: (params: any) => {
-            const percentage = ((params.value / total) * 100).toFixed(2)
-            return `${params.name}: ${params.value} 个文件 (${percentage}%)`
+            const percentage = ((params.value / totalSize) * 100).toFixed(2)
+            return `${params.name}<br/>容量: ${formatSize(params.value)} (${percentage}%)`
           },
         },
         legend: {
@@ -60,7 +60,7 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
             radius: ['40%', '70%'],
             center: ['60%', '50%'],
             data: data.map((item, index) => ({
-              value: item.count,
+              value: item.size,
               name: item.name,
               itemStyle: {
                 color: [
