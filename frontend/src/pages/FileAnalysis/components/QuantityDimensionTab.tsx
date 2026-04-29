@@ -1,6 +1,7 @@
 import React from 'react'
 import { Row, Col } from 'antd'
 import PieWithBarChart from './PieWithBarChart'
+import SizeCountChart from './SizeCountChart'
 
 interface QuantityDimensionData {
   fileTypeCount: { name: string; count: number }[]
@@ -10,11 +11,18 @@ interface QuantityDimensionData {
   sizeCount: { name: string; count: number }[]
 }
 
-interface QuantityDimensionTabProps {
-  data: QuantityDimensionData
+interface SizeRangeDistribution {
+  name: string
+  count: number
+  size: number
 }
 
-const QuantityDimensionTab: React.FC<QuantityDimensionTabProps> = ({ data }) => {
+interface QuantityDimensionTabProps {
+  data: QuantityDimensionData
+  sizeRangeCount: SizeRangeDistribution[]
+}
+
+const QuantityDimensionTab: React.FC<QuantityDimensionTabProps> = ({ data, sizeRangeCount }) => {
   return (
     <div>
       <Row gutter={[16, 16]}>
@@ -29,11 +37,7 @@ const QuantityDimensionTab: React.FC<QuantityDimensionTabProps> = ({ data }) => 
 
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col span={24}>
-          <PieWithBarChart
-            pieData={data.sizeCount}
-            barData={data.sizeCount}
-            title="文件大小数量分布"
-          />
+          <SizeCountChart data={sizeRangeCount} title="文件大小数量分布" />
         </Col>
       </Row>
 

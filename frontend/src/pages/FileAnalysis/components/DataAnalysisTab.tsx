@@ -125,7 +125,12 @@ const DataAnalysisTab: React.FC = () => {
                 {
                   key: 'quantity',
                   label: '数量维度',
-                  children: <QuantityDimensionTab data={analysisResult.quantityDimension} />,
+                  children: (
+                    <QuantityDimensionTab
+                      data={analysisResult.quantityDimension}
+                      sizeRangeCount={analysisResult.spaceDimension.sizeRangeCount}
+                    />
+                  ),
                 },
                 {
                   key: 'space',

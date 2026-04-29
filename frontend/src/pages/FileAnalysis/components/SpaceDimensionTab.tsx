@@ -29,104 +29,10 @@ interface SpaceDimensionTabProps {
 }
 
 const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
-  const countChartRef = useRef<HTMLDivElement>(null)
   const capacityChartRef = useRef<HTMLDivElement>(null)
-  const countChart = useRef<echarts.ECharts | null>(null)
   const capacityChart = useRef<echarts.ECharts | null>(null)
 
   useEffect(() => {
-    if (countChartRef.current && data.sizeRangeCount.length > 0) {
-      countChart.current = echarts.init(countChartRef.current)
-
-      const total = data.sizeRangeCount.reduce((sum, item) => sum + item.count, 0)
-      let cumulative = 0
-      const cumulativeData = data.sizeRangeCount.map((item) => {
-        cumulative += item.count
-        return ((cumulative / total) * 100).toFixed(2)
-      })
-
-      countChart.current.setOption({
-        title: {
-          text: '文件大小数量分布',
-          left: 'center',
-          textStyle: { fontSize: 14 },
-        },
-        tooltip: {
-          trigger: 'axis',
-          axisPointer: { type: 'shadow' },
-          formatter: (params: any) => {
-            const barItem = params.find((p: any) => p.seriesName === '数量')
-            const lineItem = params.find((p: any) => p.seriesName === '累计分布')
-            let result = barItem ? `${barItem.name}<br/>` : ''
-            if (barItem) {
-              result += `数量: ${barItem.value}<br/>`
-            }
-            if (lineItem) {
-              result += `累计百分比: ${lineItem.value}%`
-            }
-            return result
-          },
-        },
-        legend: {
-          data: ['数量', '累计分布'],
-          top: 30,
-        },
-        grid: {
-          left: '3%',
-          right: '8%',
-          bottom: '15%',
-          containLabel: true,
-        },
-        xAxis: {
-          type: 'category',
-          data: data.sizeRangeCount.map((item) => item.name),
-          axisLabel: {
-            rotate: 45,
-            interval: 0,
-            fontSize: 10,
-          },
-        },
-        yAxis: [
-          {
-            type: 'value',
-            name: '数量',
-            position: 'left',
-          },
-          {
-            type: 'value',
-            name: '累计百分比(%)',
-            position: 'right',
-            max: 100,
-          },
-        ],
-        series: [
-          {
-            name: '数量',
-            type: 'bar',
-            yAxisIndex: 0,
-            data: data.sizeRangeCount.map((item) => item.count),
-            itemStyle: {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: '#1890ff' },
-                { offset: 1, color: '#69c0ff' },
-              ]),
-            },
-          },
-          {
-            name: '累计分布',
-            type: 'line',
-            yAxisIndex: 1,
-            data: cumulativeData,
-            smooth: true,
-            itemStyle: { color: '#f5222d' },
-            lineStyle: { width: 2 },
-            symbol: 'circle',
-            symbolSize: 6,
-          },
-        ],
-      })
-    }
-
     if (capacityChartRef.current && data.sizeRangeCapacity.length > 0) {
       capacityChart.current = echarts.init(capacityChartRef.current)
 
@@ -244,14 +150,12 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
     }
 
     const handleResize = () => {
-      countChart.current?.resize()
       capacityChart.current?.resize()
     }
     window.addEventListener('resize', handleResize)
 
     return () => {
       window.removeEventListener('resize', handleResize)
-      countChart.current?.dispose()
       capacityChart.current?.dispose()
     }
   }, [data])
@@ -259,14 +163,6 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
   return (
     <div>
       <Row gutter={[16, 16]}>
-        <Col span={24}>
-          <Card>
-            <div ref={countChartRef} style={{ height: 350 }} />
-          </Card>
-        </Col>
-      </Row>
-
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col span={24}>
           <Card>
             <div ref={capacityChartRef} style={{ height: 350 }} />
