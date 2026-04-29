@@ -32,15 +32,14 @@ const LargeFileTable: React.FC<LargeFileTableProps> = ({
     {
       title: '排名',
       key: 'rank',
-      width: 70,
-      fixed: 'left',
+      width: '5%',
       render: (_: any, __: any, index: number) => index + 1,
     },
     {
       title: '文件名',
       dataIndex: 'filename',
       key: 'filename',
-      width: 250,
+      width: '20%',
       ellipsis: {
         showTitle: false,
       },
@@ -54,15 +53,23 @@ const LargeFileTable: React.FC<LargeFileTableProps> = ({
       title: '大小',
       dataIndex: 'fileSize',
       key: 'fileSize',
-      width: 120,
+      width: '10%',
       align: 'right',
-      render: (size: number) => formatSize(size),
+      ellipsis: {
+        showTitle: false,
+      },
+      render: (size: number) => (
+        <Tooltip placement="top" title={formatSize(size)}>
+          {formatSize(size)}
+        </Tooltip>
+      ),
       sorter: (a, b) => a.fileSize - b.fileSize,
     },
     {
       title: '路径',
       dataIndex: 'filePath',
       key: 'filePath',
+      width: '45%',
       ellipsis: {
         showTitle: false,
       },
@@ -76,17 +83,31 @@ const LargeFileTable: React.FC<LargeFileTableProps> = ({
       title: 'UID',
       dataIndex: 'uid',
       key: 'uid',
-      width: 100,
+      width: '10%',
       align: 'center',
-      render: (uid?: number) => (uid !== undefined ? uid : '-'),
+      ellipsis: {
+        showTitle: false,
+      },
+      render: (uid?: number) => (
+        <Tooltip placement="top" title={uid !== undefined ? `UID: ${uid}` : '无UID信息'}>
+          {uid !== undefined ? uid : '-'}
+        </Tooltip>
+      ),
     },
     {
       title: 'GID',
       dataIndex: 'gid',
       key: 'gid',
-      width: 100,
+      width: '10%',
       align: 'center',
-      render: (gid?: number) => (gid !== undefined ? gid : '-'),
+      ellipsis: {
+        showTitle: false,
+      },
+      render: (gid?: number) => (
+        <Tooltip placement="top" title={gid !== undefined ? `GID: ${gid}` : '无GID信息'}>
+          {gid !== undefined ? gid : '-'}
+        </Tooltip>
+      ),
     },
   ]
 
@@ -99,8 +120,8 @@ const LargeFileTable: React.FC<LargeFileTableProps> = ({
         loading={loading}
         size="small"
         pagination={false}
-        scroll={{ x: 'max-content', y: 500 }}
         bordered
+        style={{ tableLayout: 'auto' }}
       />
     </Card>
   )
