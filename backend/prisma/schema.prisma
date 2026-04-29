@@ -1367,11 +1367,31 @@ enum IssueDomainType {
   OTHER                // 其他
 }
 
+// 问题来源枚举
+enum IssueSourceType {
+  SELF_RAISED          // 自提单
+  DOWNSTREAM           // 下游单
+}
+
+// 版本表 - 管理版本信息
+model Version {
+  id                Int       @id @default(autoincrement())
+  rVersion          String    @map("r_version")                      // R版本
+  isActive          Boolean   @default(true) @map("is_active")       // 是否激活
+  remark            String?   @db.Text @map("remark")                // 备注
+  createdAt         DateTime  @default(now()) @map("created_at")     // 创建时间
+  updatedAt         DateTime  @updatedAt @map("updated_at")           // 更新时间
+
+  @@unique([rVersion])
+  @@index([isActive])
+}
+
 // 问题单表 - 记录问题单详细信息
 model Issue {
   id                      BigInt             @id @default(autoincrement())
   issueNumber             String             @unique                                           // 问题单号
   description             String             @db.Text                                          // 问题描述
+  source                  IssueSourceType    @default(DOWNSTREAM)                              // 问题来源
   domain                  IssueDomainType                                                    // 领域
   severity                IssueSeverityType                                                    // 严重程度
   tags                    String[]                                                             // 标签属性

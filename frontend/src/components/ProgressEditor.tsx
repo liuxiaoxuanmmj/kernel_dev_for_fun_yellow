@@ -101,10 +101,12 @@ const ProgressEditor: React.FC<ProgressEditorProps> = ({
       style={{ 
         cursor: 'pointer', 
         minHeight: 22,
-        whiteSpace: 'normal',
-        wordBreak: 'break-word',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
         lineHeight: 1.5
       }}
+      title={currentProgress || ''}
     >
       {currentProgress || ''}
     </div>
