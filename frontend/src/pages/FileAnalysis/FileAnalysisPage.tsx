@@ -28,17 +28,19 @@ import {
   DownloadOutlined,
   FilterOutlined,
   DeleteOutlined,
+  ExportOutlined,
 } from '@ant-design/icons'
 import type { UploadProps } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import dayjs from 'dayjs'
+import * as XLSX from 'xlsx'
+import { saveAs } from 'file-saver'
 import {
   fileAnalysisService,
   type FileAnalysisRecord,
   type TableDataResponse,
   type TableStructure,
 } from '../../services/file-analysis.service'
-import { VisualizationSection } from './components/VisualizationSection'
 import DataAnalysisTab from './components/DataAnalysisTab'
 import { useAuth } from '../../contexts/AuthContext'
 
@@ -186,27 +188,52 @@ const FileAnalysisPage: React.FC = () => {
     }))
   }
 
-  const buildVisualizationData = (tables: TableStructure[]) => {
-    const sortedTables = [...tables].sort((a, b) => b.rowCount - a.rowCount).slice(0, 10)
-    const columnTypeMap = new Map<string, number>()
+  const exportTableToExcel = async () => {
+    if (!selectedRecord || !currentTableData) return
     
-    for (const table of tables) {
-      for (const col of table.columns) {
-        const count = columnTypeMap.get(col.type) || 0
-        columnTypeMap.set(col.type, count + 1)
-      }
-    }
-
-    const columnTypeDistribution = Array.from(columnTypeMap.entries())
-      .map(([type, count]) => ({ type, count }))
-      .sort((a, b) => b.count - a.count)
-
-    return {
-      tables,
-      totalTables: tables.length,
-      totalRecords: tables.reduce((sum, t) => sum + t.rowCount, 0),
-      tableSizeDistribution: sortedTables.map((t) => ({ name: t.name, count: t.rowCount })),
-      columnTypeDistribution,
+    try {
+      message.loading({ content: '正在导出...', key: 'export' })
+      
+      const allData = await fileAnalysisService.getTableData(
+        selectedRecord.id,
+        currentTableData.tableName,
+        1,
+        currentTableData.total
+      )
+      
+      const exportData = allData.rows.map((row, index) => {
+        const rowData: Record<string, unknown> = { '序号': index + 1 }
+        allData.columns.forEach((col) => {
+          const value = row[col]
+          if (value === null) {
+            rowData[col] = 'NULL'
+          } else if (value === undefined) {
+            rowData[col] = '-'
+          } else if (typeof value === 'object') {
+            rowData[col] = JSON.stringify(value)
+          } else {
+            rowData[col] = value
+          }
+        })
+        return rowData
+      })
+      
+      const worksheet = XLSX.utils.json_to_sheet(exportData)
+      const colWidths = [{ wch: 8 }, ...allData.columns.map(() => ({ wch: 20 }))]
+      worksheet['!cols'] = colWidths
+      
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, currentTableData.tableName.slice(0, 31))
+      
+      const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' })
+      const data = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+      
+      const fileName = `${selectedRecord.fileName}_${currentTableData.tableName}_${dayjs().format('YYYY-MM-DD_HH-mm-ss')}.xlsx`
+      saveAs(data, fileName)
+      
+      message.success({ content: `成功导出 ${allData.total} 条记录`, key: 'export' })
+    } catch (error: any) {
+      message.error({ content: error.response?.data?.message || '导出失败', key: 'export' })
     }
   }
 
@@ -474,9 +501,18 @@ const FileAnalysisPage: React.FC = () => {
                     <Spin />
                   ) : currentTableData ? (
                     <div>
-                      <Text strong style={{ display: 'block', marginBottom: 8 }}>
-                        {currentTableData.tableName} (共 {currentTableData.total} 条记录)
-                      </Text>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <Text strong>
+                          {currentTableData.tableName} (共 {currentTableData.total} 条记录)
+                        </Text>
+                        <Button
+                          type="primary"
+                          icon={<ExportOutlined />}
+                          onClick={exportTableToExcel}
+                        >
+                          导出Excel
+                        </Button>
+                      </div>
                       <Table
                         columns={tableColumns}
                         dataSource={currentTableData.rows.map((row, idx) => ({ ...row, _key: idx }))}
@@ -515,14 +551,6 @@ const FileAnalysisPage: React.FC = () => {
                   )}
                 </div>
               </div>
-            </Tabs.TabPane>
-
-            <Tabs.TabPane tab="可视化分析" key="visualization">
-              {selectedRecord.tables && selectedRecord.tables.length > 0 ? (
-                <VisualizationSection data={buildVisualizationData(selectedRecord.tables)} />
-              ) : (
-                <Empty description="暂无分析数据" />
-              )}
             </Tabs.TabPane>
           </Tabs>
         )}
