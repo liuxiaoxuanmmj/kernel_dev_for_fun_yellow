@@ -257,6 +257,78 @@ export class FileAnalysisService {
     }
   }
 
+  async analyzeByOwner(id: bigint) {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    try {
+      const db = new Database(filePath, { readonly: true })
+
+      const totalCountRow = db.prepare(`
+        SELECT COUNT(*) as count, COALESCE(SUM(disk_usage), 0) as totalDiskUsage
+        FROM files
+        WHERE owner IS NOT NULL AND owner != ''
+      `).get() as any
+
+      const totalCount = totalCountRow.count || 0
+      const totalDiskUsage = Number(totalCountRow.totalDiskUsage) || 0
+
+      const ownerCountRows = db.prepare(`
+        SELECT owner, COUNT(*) as count, COALESCE(SUM(disk_usage), 0) as diskUsage
+        FROM files
+        WHERE owner IS NOT NULL AND owner != ''
+        GROUP BY owner
+        ORDER BY count DESC
+        LIMIT 20
+      `).all() as any[]
+
+      const ownerCountDistribution = ownerCountRows.map(r => ({
+        owner: r.owner,
+        count: r.count,
+        diskUsage: Number(r.diskUsage),
+        percentage: totalCount > 0 ? Math.round((r.count / totalCount) * 100 * 100) / 100 : 0,
+      }))
+
+      const ownerCapacityRows = db.prepare(`
+        SELECT owner, COUNT(*) as count, COALESCE(SUM(disk_usage), 0) as diskUsage
+        FROM files
+        WHERE owner IS NOT NULL AND owner != ''
+        GROUP BY owner
+        ORDER BY diskUsage DESC
+        LIMIT 20
+      `).all() as any[]
+
+      const ownerCapacityDistribution = ownerCapacityRows.map(r => ({
+        owner: r.owner,
+        count: r.count,
+        diskUsage: Number(r.diskUsage),
+        percentage: totalDiskUsage > 0 ? Math.round((Number(r.diskUsage) / totalDiskUsage) * 100 * 100) / 100 : 0,
+      }))
+
+      db.close()
+
+      return {
+        totalOwners: ownerCountRows.length,
+        totalFiles: totalCount,
+        totalDiskUsage,
+        ownerCountDistribution,
+        ownerCapacityDistribution,
+      }
+    } catch (error) {
+      throw new BadRequestException(`Owner分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
   async analyzeByKeywords(id: bigint, keywords: string[]) {
     const record = await this.prisma.fileAnalysis.findUnique({
       where: { id },

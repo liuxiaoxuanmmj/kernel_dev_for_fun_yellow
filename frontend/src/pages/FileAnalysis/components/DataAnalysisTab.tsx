@@ -8,8 +8,9 @@ import {
 } from '../../../services/file-analysis.service'
 import QuantityDimensionTab from './QuantityDimensionTab'
 import SpaceDimensionTab from './SpaceDimensionTab'
-import ApplicationDimensionTab from './ApplicationDimensionTab'
+import OwnerDimensionTab from './OwnerDimensionTab'
 import FragmentationDimensionTab from './FragmentationDimensionTab'
+import ApplicationDimensionTab from './ApplicationDimensionTab'
 
 const DataAnalysisTab: React.FC = () => {
   const [loading, setLoading] = useState(false)
@@ -138,14 +139,19 @@ const DataAnalysisTab: React.FC = () => {
                   children: <SpaceDimensionTab data={analysisResult.spaceDimension} />,
                 },
                 {
-                  key: 'application',
-                  label: '应用维度',
-                  children: <ApplicationDimensionTab recordId={selectedId!} />,
+                  key: 'owner',
+                  label: 'Owner维度',
+                  children: <OwnerDimensionTab recordId={selectedId!} />,
                 },
                 {
                   key: 'fragmentation',
                   label: '碎片情况',
                   children: <FragmentationDimensionTab data={analysisResult.fragmentationDimension} />,
+                },
+                {
+                  key: 'application',
+                  label: '自定义分析',
+                  children: <ApplicationDimensionTab recordId={selectedId!} />,
                 },
               ]}
             />

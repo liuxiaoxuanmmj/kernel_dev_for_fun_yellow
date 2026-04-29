@@ -93,6 +93,13 @@ export class FileAnalysisController {
     return this.fileAnalysisService.analyzeDatabase(BigInt(id))
   }
 
+  @Post(':id/analyze-by-owner')
+  @ApiOperation({ summary: '基于Owner的维度分析' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  async analyzeByOwner(@Param('id', ParseIntPipe) id: number) {
+    return this.fileAnalysisService.analyzeByOwner(BigInt(id))
+  }
+
   @Post(':id/analyze-by-keywords')
   @ApiOperation({ summary: '基于关键词的应用维度分析' })
   @ApiParam({ name: 'id', description: '记录ID' })

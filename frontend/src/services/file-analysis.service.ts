@@ -88,6 +88,14 @@ export interface ApplicationAnalysisResult {
   }[]
 }
 
+export interface OwnerAnalysisResult {
+  totalOwners: number
+  totalFiles: number
+  totalDiskUsage: number
+  ownerCountDistribution: { owner: string; count: number; diskUsage: number; percentage: number }[]
+  ownerCapacityDistribution: { owner: string; count: number; diskUsage: number; percentage: number }[]
+}
+
 export interface FileAnalysisRecord {
   id: string
   fileName: string
@@ -183,6 +191,13 @@ export const fileAnalysisService = {
       `/file-analysis/${id}/analyze-by-keywords`,
       { keywords },
       { signal },
+    )
+    return response.data
+  },
+
+  async analyzeByOwner(id: string): Promise<OwnerAnalysisResult> {
+    const response = await api.post<OwnerAnalysisResult>(
+      `/file-analysis/${id}/analyze-by-owner`,
     )
     return response.data
   },
