@@ -29,10 +29,75 @@ interface SpaceDimensionTabProps {
 }
 
 const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
+  const pieChartRef = useRef<HTMLDivElement>(null)
   const capacityChartRef = useRef<HTMLDivElement>(null)
+  const pieChart = useRef<echarts.ECharts | null>(null)
   const capacityChart = useRef<echarts.ECharts | null>(null)
 
+  const formatSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+  }
+
   useEffect(() => {
+    if (pieChartRef.current && data.sizeRangeCapacity.length > 0) {
+      pieChart.current = echarts.init(pieChartRef.current)
+
+      const total = data.sizeRangeCapacity.reduce((sum, item) => sum + item.size, 0)
+
+      pieChart.current.setOption({
+        title: {
+          text: '容量占比',
+          left: 'center',
+          textStyle: { fontSize: 14 },
+        },
+        tooltip: {
+          trigger: 'item',
+          formatter: (params: any) => {
+            const percentage = ((params.value / total) * 100).toFixed(2)
+            return `${params.name}: ${formatSize(params.value)} (${percentage}%)`
+          },
+        },
+        legend: {
+          orient: 'vertical',
+          left: 'left',
+          top: 'middle',
+          type: 'scroll',
+        },
+        series: [
+          {
+            type: 'pie',
+            radius: ['40%', '70%'],
+            center: ['60%', '50%'],
+            data: data.sizeRangeCapacity.map((item, index) => ({
+              value: item.size,
+              name: item.name,
+              itemStyle: {
+                color: [
+                  '#1890ff',
+                  '#52c41a',
+                  '#faad14',
+                  '#f5222d',
+                  '#722ed1',
+                  '#13c2c2',
+                  '#eb2f96',
+                  '#fa8c16',
+                  '#a0d911',
+                  '#2f54eb',
+                ][index % 10],
+              },
+            })),
+            label: { show: false },
+            emphasis: {
+              label: { show: true, fontSize: 14, fontWeight: 'bold' },
+            },
+          },
+        ],
+      })
+    }
+
     if (capacityChartRef.current && data.sizeRangeCapacity.length > 0) {
       capacityChart.current = echarts.init(capacityChartRef.current)
 
@@ -42,13 +107,6 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
         cumulative += item.size
         return ((cumulative / total) * 100).toFixed(2)
       })
-
-      const formatSize = (bytes: number) => {
-        if (bytes < 1024) return `${bytes} B`
-        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`
-        if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
-        return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
-      }
 
       capacityChart.current.setOption({
         title: {
@@ -150,12 +208,14 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
     }
 
     const handleResize = () => {
+      pieChart.current?.resize()
       capacityChart.current?.resize()
     }
     window.addEventListener('resize', handleResize)
 
     return () => {
       window.removeEventListener('resize', handleResize)
+      pieChart.current?.dispose()
       capacityChart.current?.dispose()
     }
   }, [data])
@@ -165,7 +225,14 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
       <Row gutter={[16, 16]}>
         <Col span={24}>
           <Card>
-            <div ref={capacityChartRef} style={{ height: 350 }} />
+            <Row gutter={16}>
+              <Col span={10}>
+                <div ref={pieChartRef} style={{ height: 350 }} />
+              </Col>
+              <Col span={14}>
+                <div ref={capacityChartRef} style={{ height: 350 }} />
+              </Col>
+            </Row>
           </Card>
         </Col>
       </Row>
