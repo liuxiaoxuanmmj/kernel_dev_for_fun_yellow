@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Card, Tag, Button, Spin, Alert, Table, message, Typography, Progress, Space, Tooltip, Row, Col, Statistic, Divider, Descriptions } from 'antd'
-import { ReloadOutlined, LinkOutlined, PauseCircleOutlined, PlayCircleOutlined, StopOutlined, ClockCircleOutlined, WarningOutlined, CheckCircleOutlined, ThunderboltOutlined, DashboardOutlined, SyncOutlined, CopyOutlined } from '@ant-design/icons'
+import { ReloadOutlined, LinkOutlined, PauseCircleOutlined, PlayCircleOutlined, StopOutlined, ClockCircleOutlined, WarningOutlined, CheckCircleOutlined, ThunderboltOutlined, DashboardOutlined, SyncOutlined, CopyOutlined, BugOutlined, ExclamationCircleOutlined } from '@ant-design/icons'
 import tasksService, { Task, TaskResult, TestCaseStatus, ConsistStatistics } from '../services/tasks.service'
 import { useParams, useNavigate } from 'react-router-dom'
 
@@ -161,11 +161,12 @@ function TaskDetailPage() {
       if (!isMountedRef.current) return
       setTestCaseStatuses(testCases.test_cases || [])
 
+      const result = await tasksService.getTaskResult(taskId)
+      if (!isMountedRef.current) return
+      setTaskResult(result)
+
       if (statusResponse.status === 'COMPLETED' || statusResponse.status === 'FAILED' || statusResponse.status === 'CANCELLED' || statusResponse.status === 'ERROR') {
         stopPolling()
-        const result = await tasksService.getTaskResult(taskId)
-        if (!isMountedRef.current) return
-        setTaskResult(result)
         message.info(`任务 ${taskId} 已${statusResponse.status === 'COMPLETED' ? '完成' : statusResponse.status === 'FAILED' || statusResponse.status === 'ERROR' ? '失败' : '取消'}`)
       }
     } catch (err) {
@@ -708,7 +709,35 @@ function TaskDetailPage() {
         <Divider style={{ margin: '16px 0', borderColor: 'rgba(255,255,255,0.2)' }} />
 
         <Row gutter={[16, 16]}>
-          <Col span={12}>
+          <Col span={6}>
+            <Card 
+              size="small" 
+              style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
+              styles={{ body: { padding: '12px 8px' } }}
+            >
+              <Statistic 
+                title={<span style={{ color: '#666' }}><BugOutlined style={{ color: '#ff4d4f' }} /> 故障总数</span>}
+                value={statistics?.totalFailures || 0}
+                valueStyle={{ color: statistics?.totalFailures ? '#ff4d4f' : '#52c41a', fontSize: 24 }}
+                suffix="个"
+              />
+            </Card>
+          </Col>
+          <Col span={6}>
+            <Card 
+              size="small" 
+              style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
+              styles={{ body: { padding: '12px 8px' } }}
+            >
+              <Statistic 
+                title={<span style={{ color: '#666' }}><ExclamationCircleOutlined style={{ color: '#ff4d4f' }} /> 数据一致性</span>}
+                value={statistics?.consistencyCount || 0}
+                valueStyle={{ color: statistics?.consistencyCount ? '#ff4d4f' : '#52c41a', fontSize: 24 }}
+                suffix="次"
+              />
+            </Card>
+          </Col>
+          <Col span={6}>
             <Card 
               size="small" 
               style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
@@ -724,7 +753,7 @@ function TaskDetailPage() {
               />
             </Card>
           </Col>
-          <Col span={12}>
+          <Col span={6}>
             <Card 
               size="small" 
               style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
@@ -740,6 +769,39 @@ function TaskDetailPage() {
           </Col>
         </Row>
 
+        <Divider style={{ margin: '16px 0', borderColor: 'rgba(255,255,255,0.2)' }} />
+
+        <Row gutter={[16, 16]}>
+          <Col span={12}>
+            <Card 
+              size="small" 
+              style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
+              styles={{ body: { padding: '12px 8px' } }}
+            >
+              <Statistic 
+                title={<span style={{ color: '#666' }}><ThunderboltOutlined style={{ color: '#faad14' }} /> 掉电次数</span>}
+                value={statistics?.powerOffCount || 0}
+                valueStyle={{ color: statistics?.powerOffCount ? '#faad14' : '#52c41a', fontSize: 24 }}
+                suffix="次"
+              />
+            </Card>
+          </Col>
+          <Col span={12}>
+            <Card 
+              size="small" 
+              style={{ textAlign: 'center', background: 'rgba(255,255,255,0.95)', borderRadius: 6 }}
+              styles={{ body: { padding: '12px 8px' } }}
+            >
+              <Statistic 
+                title={<span style={{ color: '#666' }}><WarningOutlined style={{ color: '#faad14' }} /> Anomaly异常</span>}
+                value={statistics?.anomalyCount || 0}
+                valueStyle={{ color: statistics?.anomalyCount ? '#faad14' : '#52c41a', fontSize: 24 }}
+                suffix="次"
+              />
+            </Card>
+          </Col>
+        </Row>
+
         {statistics?.lastUpdated && (
           <div style={{ textAlign: 'right', marginTop: 8, fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
             最后更新: {new Date(statistics.lastUpdated).toLocaleString()}
@@ -749,20 +811,35 @@ function TaskDetailPage() {
     )
   }
 
-  const renderCidaContent = () => (
-    <>
-      {renderProgress()}
-      {taskResult?.log_link && (
-        <div style={{ marginBottom: 16 }}>
-          <h3 style={{ marginBottom: 4 }}>执行日志</h3>
-          <Link href={taskResult.log_link} target="_blank">
-            <LinkOutlined /> 查看执行日志
-          </Link>
-        </div>
-      )}
-      {renderTestCasesTable()}
-    </>
-  )
+  const renderCidaContent = () => {
+    const logLinks = task?.log_links || task?.logLinks || {}
+    const logLinkValues = Object.values(logLinks).filter(Boolean) as string[]
+    const hasLogLinks = logLinkValues.length > 0 || taskResult?.log_link
+    
+    return (
+      <>
+        {renderProgress()}
+        {hasLogLinks && (
+          <div style={{ marginBottom: 16 }}>
+            <h3 style={{ marginBottom: 8 }}>执行日志</h3>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+              {taskResult?.log_link && (
+                <Link href={taskResult.log_link} target="_blank">
+                  <LinkOutlined /> 查看执行日志
+                </Link>
+              )}
+              {logLinkValues.map((link, index) => (
+                <Link key={index} href={link} target="_blank">
+                  <LinkOutlined /> 日志链接 {index + 1}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+        {renderTestCasesTable()}
+      </>
+    )
+  }
 
   const renderConsistContent = () => (
     <>

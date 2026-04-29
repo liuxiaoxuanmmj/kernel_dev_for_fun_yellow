@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message, Form, Select, InputNumber } from 'antd'
 import type { TreeDataNode } from 'antd'
 import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined, PlusOutlined } from '@ant-design/icons'
@@ -52,6 +52,7 @@ const TaskDispatchPage = () => {
   const [refreshing, setRefreshing] = useState<boolean>(false)
   const refreshAbortControllerRef = useRef<AbortController | null>(null)
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const tasksPollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const syncFromCIDA = async () => {
     setSyncingCIDA(true)
@@ -112,8 +113,30 @@ const TaskDispatchPage = () => {
         return
       }
 
-      setLocalDevices(localData)
-      setDevicePool(poolData.device_pools || [])
+      let updatedLocalDevices = localData
+      
+      if (localData.length > 0) {
+        const deviceSns = localData.map(d => d.device_sn)
+        const deviceStatuses = await devicesService.checkDevicesStatus(deviceSns)
+        
+        updatedLocalDevices = localData.map(device => {
+          const statusInfo = deviceStatuses[device.device_sn]
+          if (statusInfo) {
+            if (statusInfo.in_pool && (statusInfo.status === 'BUSY' || statusInfo.status === 'busy')) {
+              return {
+                ...device,
+                status: 'busy'
+              }
+            }
+          }
+          return device
+        })
+      }
+
+      setLocalDevices(updatedLocalDevices)
+      
+      const remotePools = poolData.pools?.find(p => p.pool_type === 'remote')
+      setDevicePool(remotePools?.device_pools || [])
     } catch (err) {
       if (refreshAbortControllerRef.current?.signal.aborted) {
         return
@@ -199,21 +222,25 @@ const TaskDispatchPage = () => {
     }
   }
 
-  const fetchTasks = async () => {
-    setTasksLoading(true)
+  const fetchTasks = useCallback(async (showLoading = true) => {
+    if (showLoading) setTasksLoading(true)
     try {
       const response = await tasksService.getTasks({ page: 1, page_size: 10 })
       setTasks(response.tasks || [])
     } catch (err) {
       console.error('Error fetching tasks:', err)
     } finally {
-      setTasksLoading(false)
+      if (showLoading) setTasksLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     fetchDevices()
     fetchTasks()
+
+    tasksPollingRef.current = setInterval(() => {
+      fetchTasks(false)
+    }, 15000)
 
     return () => {
       if (refreshTimeoutRef.current) {
@@ -222,8 +249,12 @@ const TaskDispatchPage = () => {
       if (refreshAbortControllerRef.current) {
         refreshAbortControllerRef.current.abort()
       }
+      if (tasksPollingRef.current) {
+        clearInterval(tasksPollingRef.current)
+        tasksPollingRef.current = null
+      }
     }
-  }, [])
+  }, [fetchTasks])
 
   const memoizedCheckedKeys = useMemo(() => {
     const checkedKeys: string[] = []
@@ -405,7 +436,7 @@ const TaskDispatchPage = () => {
       }
       
       message.success('任务提交成功')
-      navigate(`/task-detail/${result.task_id}`)
+      navigate(`/personal-task-detail/${result.task_id}`)
     } catch (err) {
       console.error('Error submitting task:', err)
       message.error('任务提交失败')
@@ -767,7 +798,8 @@ const TaskDispatchPage = () => {
         </div>
 
         <div className="dispatch-sidebar">
-          <div className="glass-card sticky-card" style={{ animationDelay: '0.3s' }}>
+        <div className="sticky-sidebar">
+          <div className="glass-card" style={{ animationDelay: '0.3s' }}>
             <div className="card-header">
               <h3 className="card-title">
                 <CheckCircleOutlined className="card-title-icon" />
@@ -872,33 +904,54 @@ const TaskDispatchPage = () => {
             <Spin spinning={tasksLoading}>
               {tasks.length > 0 ? (
                 <div style={{ maxHeight: 200, overflow: 'auto' }}>
-                  {tasks.slice(0, 5).map((task) => (
-                    <div 
-                      key={task.task_id} 
-                      className="task-list-item"
-                      onClick={() => navigate(`/task-detail/${task.task_id}`)}
-                    >
-                      <div className="task-list-item-info">
-                        <div className="task-list-item-id">{task.task_id}</div>
-                        <div className="task-list-item-device">{task.device_id}</div>
+                  {tasks.slice(0, 5).map((task) => {
+                    const statusUpper = (task.status || '').toUpperCase()
+                    const statusColor = 
+                      statusUpper === 'COMPLETED' ? 'success' :
+                      statusUpper === 'RUNNING' ? 'processing' :
+                      statusUpper === 'FAILED' || statusUpper === 'ERROR' ? 'error' :
+                      statusUpper === 'TERMINATED' ? 'error' :
+                      statusUpper === 'CANCELLED' ? 'default' :
+                      statusUpper === 'SCHEDULED' ? 'warning' :
+                      statusUpper === 'PENDING' || statusUpper === 'QUEUED' ? 'warning' :
+                      'default'
+                    const statusText = 
+                      statusUpper === 'COMPLETED' ? '已完成' :
+                      statusUpper === 'RUNNING' ? '运行中' :
+                      statusUpper === 'FAILED' || statusUpper === 'ERROR' ? '失败' :
+                      statusUpper === 'TERMINATED' ? '已终止' :
+                      statusUpper === 'CANCELLED' ? '已取消' :
+                      statusUpper === 'SCHEDULED' ? '已调度' :
+                      statusUpper === 'PENDING' ? '待处理' :
+                      statusUpper === 'QUEUED' ? '排队中' :
+                      '待执行'
+                    const displayName = task.taskName || task.taskId || String(task.task_id)
+                    const displayInfo = task.testType || task.test_type || ''
+                    
+                    return (
+                      <div 
+                        key={task.task_id} 
+                        className="task-list-item"
+                        onClick={() => {
+                          const navId = task.taskId || task.task_id
+                          navigate(`/personal-task-detail/${navId}`)
+                        }}
+                      >
+                        <div className="task-list-item-info">
+                          <div className="task-list-item-id">{displayName}</div>
+                          <div className="task-list-item-device">{displayInfo}</div>
+                        </div>
+                        <Tag color={statusColor}>{statusText}</Tag>
                       </div>
-                      <Tag color={
-                        task.status === 'completed' ? 'success' :
-                        task.status === 'running' ? 'processing' :
-                        task.status === 'failed' ? 'error' : 'default'
-                      }>
-                        {task.status === 'completed' ? '已完成' :
-                         task.status === 'running' ? '运行中' :
-                         task.status === 'failed' ? '失败' : '待执行'}
-                      </Tag>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               ) : (
                 <div className="empty-selection">暂无任务</div>
               )}
             </Spin>
           </div>
+        </div>
         </div>
       </div>
 

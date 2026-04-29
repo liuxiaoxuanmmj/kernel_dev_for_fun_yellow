@@ -1,13 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
-import * as fs from 'fs';
-import * as path from 'path';
 import { RedisService } from '../redis/redis.service';
 import { TaskStatusService } from './task-status.service';
+import { LogReaderService } from '../tasks/log-reader.service';
+import { DataSyncService } from './data-sync.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { IssueType, ModuleType, TestResultType } from '../../generated/prisma/index.js';
 
 export interface ConsistStatistics {
   panicCount: number;
   anomalyCount: number;
   fsckCount: number;
+  consistencyCount: number;
+  powerOffCount: number;
+  totalFailures: number;
   dataConsistencyStatus: string;
   fsckMaxTime: number;
   runningTime: number;
@@ -19,6 +24,8 @@ export interface StatisticsLogData {
     panic次数?: number;
     anomaly次数?: number;
     fsck次数?: number;
+    数据一致性?: number;
+    掉电次数?: number;
     内核压测状态?: string;
     fsck最长时间?: number;
   };
@@ -34,6 +41,9 @@ export class StatisticsService {
   constructor(
     private readonly redisService: RedisService,
     private readonly taskStatusService: TaskStatusService,
+    private readonly logReaderService: LogReaderService,
+    private readonly dataSyncService: DataSyncService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async getConsistStatistics(taskId: number): Promise<ConsistStatistics | null> {
@@ -56,58 +66,224 @@ export class StatisticsService {
       return null;
     }
 
-    if (task.test_type !== 'KERNEL_STABILITY') {
-      this.logger.warn(`Task ${taskId} is not a CONSIST test, test_type: ${task.test_type}`);
-      return null;
-    }
-
-    if (!task.device_sn || !task.device_ip) {
-      this.logger.warn(`Task ${taskId} missing device_sn or device_ip`);
-      return null;
-    }
-
-    const statistics = await this.parseStatisticsLog(
-      task.device_sn,
-      task.device_ip,
-      task.created_at,
-    );
-
+    const statistics = await this.getStatisticsFromTask(task);
     if (statistics) {
-      try {
-        await this.redisService.getClient().set(
-          cacheKey,
-          JSON.stringify(statistics),
-          'EX',
-          this.CACHE_TTL,
-        );
-        this.logger.log(`Cached statistics for task ${taskId}`);
-      } catch (error) {
-        this.logger.warn(`Failed to cache statistics for task ${taskId}: ${error.message}`);
-      }
+      await this.cacheStatistics(cacheKey, statistics);
     }
 
     return statistics;
   }
 
-  private async parseStatisticsLog(
-    deviceSn: string,
-    deviceIp: string,
-    createdAt: string | Date,
-  ): Promise<ConsistStatistics | null> {
+  async getConsistStatisticsByTaskId(taskId: string): Promise<ConsistStatistics | null> {
+    this.logger.log(`Getting consist statistics by taskId string: ${taskId}`);
+
+    const cacheKey = `${this.CACHE_PREFIX}str:${taskId}`;
+    try {
+      const cachedData = await this.redisService.getClient().get(cacheKey);
+      if (cachedData) {
+        this.logger.log(`Cache hit for task ${taskId}`);
+        return JSON.parse(cachedData);
+      }
+    } catch (error) {
+      this.logger.warn(`Failed to get cache for task ${taskId}: ${error.message}`);
+    }
+
+    const task = await this.taskStatusService.findByTaskId(taskId);
+    if (!task) {
+      this.logger.warn(`Task ${taskId} not found`);
+      return null;
+    }
+
+    const statistics = await this.getStatisticsFromTask(task);
+    if (statistics) {
+      await this.cacheStatistics(cacheKey, statistics);
+    }
+
+    return statistics;
+  }
+
+  private async getStatisticsFromTask(task: any): Promise<ConsistStatistics | null> {
+    const stabilityTestTypes = [
+      'KERNEL_STABILITY',
+      'KERNEL_STABILITY_STORAGE',
+      'KERNEL_STABILITY_WHITEBOX',
+      'KERNEL_STABILITY_MEMORY',
+      'KERNEL_STABILITY_NETWORK',
+      'KERNEL_STABILITY_DRIVER',
+      'KERNEL_STABILITY_SCHEDULE',
+      'KERNEL_STABILITY_FILESYSTEM',
+      'SYSTEM_STABILITY',
+      'SYSTEM_STABILITY_KINGKONG',
+      'SYSTEM_STABILITY_MTBF',
+      'SYSTEM_STABILITY_REBOOT',
+      'SYSTEM_STABILITY_SLEEP_WAKE',
+    ];
+
+    if (!stabilityTestTypes.includes(task.test_type)) {
+      this.logger.warn(`Task is not a stability test, test_type: ${task.test_type}`);
+      return null;
+    }
+
+    if (!task.deviceSn) {
+      this.logger.warn(`Task missing device_sn`);
+      return null;
+    }
+
+    const statistics = await this.parseStatisticsLog(task);
+    
+    if (statistics) {
+      await this.writeIssuesToDatabase(task, statistics);
+    }
+
+    return statistics;
+  }
+
+  private async writeIssuesToDatabase(task: any, statistics: ConsistStatistics): Promise<void> {
+    const issues: IssueType[] = [];
+    
+    if (statistics.panicCount > 0) {
+      issues.push(IssueType.PANIC);
+    }
+    if (statistics.fsckCount > 0) {
+      issues.push(IssueType.FSCK);
+    }
+    if (statistics.consistencyCount > 0) {
+      issues.push(IssueType.CONSISTENCY);
+    }
+
+    if (issues.length === 0) {
+      this.logger.log(`No issues found in statistics for task ${task.id}`);
+      return;
+    }
+
+    this.logger.log(`Found ${issues.length} issues for task ${task.id}: ${issues.join(', ')}`);
+
+    for (const issueType of issues) {
+      try {
+        const resultType = this.mapIssueTypeToResultType(issueType);
+        const recordId = BigInt(Date.now() * 1000 + Math.floor(Math.random() * 1000));
+        
+        await this.prisma.baseTestResult.create({
+          data: {
+            id: recordId,
+            task: BigInt(task.id),
+            version: task.flashVersion || task.flash_version || task.ohosVersion || task.ohos_version || 'Unknown',
+            deviceType: task.deviceType || task.device_type || 'Unknown',
+            sn: task.deviceSn,
+            testcaseId: BigInt(0),
+            testsuite: task.test_type || 'STABILITY',
+            testcase: task.test_type || 'Stability Test',
+            log: task.logLink || task.log_link || null,
+            startTime: task.created_at ? new Date(task.created_at) : new Date(),
+            testTime: statistics.runningTime,
+            poweroffTimes: statistics.powerOffCount,
+            result: resultType,
+            conclusion: this.generateConclusion(statistics, issueType),
+            issueType: issueType,
+            dts: null,
+            module: ModuleType.LONGSTRESS,
+          },
+        });
+
+        this.logger.log(`Successfully wrote issue ${issueType} to BaseTestResult for task ${task.id} with id ${recordId}`);
+      } catch (error) {
+        this.logger.error(`Failed to write issue ${issueType} to database: ${error.message}`);
+      }
+    }
+  }
+
+  private mapIssueTypeToResultType(issueType: IssueType): TestResultType {
+    switch (issueType) {
+      case IssueType.PANIC:
+        return TestResultType.PANIC;
+      case IssueType.FSCK:
+        return TestResultType.FSCK;
+      case IssueType.CONSISTENCY:
+        return TestResultType.CONSISTENCY;
+      default:
+        return TestResultType.FAIL;
+    }
+  }
+
+  private generateConclusion(statistics: ConsistStatistics, issueType: IssueType): string {
+    const parts: string[] = [];
+    
+    if (statistics.panicCount > 0) {
+      parts.push(`panic次数: ${statistics.panicCount}`);
+    }
+    if (statistics.fsckCount > 0) {
+      parts.push(`fsck次数: ${statistics.fsckCount}`);
+    }
+    if (statistics.consistencyCount > 0) {
+      parts.push(`数据一致性问题次数: ${statistics.consistencyCount}`);
+    }
+    if (statistics.powerOffCount > 0) {
+      parts.push(`掉电次数: ${statistics.powerOffCount}`);
+    }
+    if (statistics.fsckMaxTime > 0) {
+      parts.push(`fsck最长时间: ${statistics.fsckMaxTime}ms`);
+    }
+
+    return parts.join('; ') || '无详细信息';
+  }
+
+  private async cacheStatistics(cacheKey: string, statistics: ConsistStatistics): Promise<void> {
+    try {
+      await this.redisService.getClient().set(
+        cacheKey,
+        JSON.stringify(statistics),
+        'EX',
+        this.CACHE_TTL,
+      );
+      this.logger.log(`Cached statistics with key ${cacheKey}`);
+    } catch (error) {
+      this.logger.warn(`Failed to cache statistics: ${error.message}`);
+    }
+  }
+
+  private async parseStatisticsLog(task: any): Promise<ConsistStatistics | null> {
+    const { deviceSn, created_at: createdAt } = task;
+    
     this.logger.log(`Parsing statistics log for device ${deviceSn}`);
 
-    const pullTime = this.formatPullTime(createdAt);
-    const logPath = `/shared2/device_test_log/log/${deviceSn}/${pullTime}/monitor/statistics.log`;
+    const formattedTask = this.dataSyncService.formatTaskForResponse(task);
+    const allLogLinks = formattedTask.log_links || formattedTask.logLinks || {};
+    
+    this.logger.log(`[parseStatisticsLog] 格式化后的日志链接: ${JSON.stringify(allLogLinks)}`);
+
+    let logPath: string | null = null;
+    
+    for (const [key, value] of Object.entries(allLogLinks)) {
+      const linkValue = String(value);
+      if (key.includes('main') || linkValue.includes('file://')) {
+        logPath = linkValue;
+        break;
+      }
+    }
+
+    if (logPath) {
+      logPath = logPath.replace(/main\.log$/, 'monitor/statistics.log');
+      if (logPath.startsWith('file://')) {
+        logPath = logPath.replace(/file:\/\/(.*)main\.log$/, 'file://$1monitor/statistics.log');
+      }
+    }
+
+    if (!logPath) {
+      const pullTime = this.formatPullTime(createdAt);
+      logPath = `/shared2/device_test_log/log/${deviceSn}/${pullTime}/monitor/statistics.log`;
+    }
 
     this.logger.log(`Statistics log path: ${logPath}`);
 
     try {
-      if (!fs.existsSync(logPath)) {
-        this.logger.warn(`Statistics log file not found: ${logPath}`);
+      const readResult = await this.logReaderService.readLogFile(logPath);
+      
+      if (!readResult.success) {
+        this.logger.warn(`Statistics log file not found or read failed: ${readResult.error}`);
         return this.getDefaultStatistics(createdAt);
       }
 
-      const logContent = fs.readFileSync(logPath, 'utf-8');
+      const logContent = readResult.content || '';
       this.logger.log(`Read statistics log, length: ${logContent.length}`);
 
       const statistics = this.parseLogContent(logContent, createdAt);
@@ -141,41 +317,40 @@ export class StatisticsService {
     const result: ConsistStatistics = this.getDefaultStatistics(createdAt);
 
     try {
-      const lines = logContent.split('\n');
-      for (const line of lines) {
-        const trimmedLine = line.trim();
-        if (!trimmedLine) continue;
+      this.logger.log(`[parseLogContent] 日志文件内容: ${logContent}`);
+      
+      const jsonData: StatisticsLogData = JSON.parse(logContent);
 
-        try {
-          const jsonData: StatisticsLogData = JSON.parse(trimmedLine);
-
-          if (jsonData.异常统计) {
-            if (typeof jsonData.异常统计.panic次数 === 'number') {
-              result.panicCount = jsonData.异常统计.panic次数;
-            }
-            if (typeof jsonData.异常统计.anomaly次数 === 'number') {
-              result.anomalyCount = jsonData.异常统计.anomaly次数;
-            }
-            if (typeof jsonData.异常统计.fsck次数 === 'number') {
-              result.fsckCount = jsonData.异常统计.fsck次数;
-            }
-            if (typeof jsonData.异常统计.内核压测状态 === 'string') {
-              result.dataConsistencyStatus = jsonData.异常统计.内核压测状态;
-            }
-            if (typeof jsonData.异常统计.fsck最长时间 === 'number') {
-              result.fsckMaxTime = jsonData.异常统计.fsck最长时间;
-            }
-          }
-
-          if (typeof jsonData.运行时长 === 'number') {
-            result.runningTime = jsonData.运行时长;
-          }
-        } catch {
-          this.logger.debug(`Skipping non-JSON line: ${trimmedLine.substring(0, 50)}...`);
+      if (jsonData.异常统计) {
+        if (typeof jsonData.异常统计.panic次数 === 'number') {
+          result.panicCount = jsonData.异常统计.panic次数;
+        }
+        if (typeof jsonData.异常统计.anomaly次数 === 'number') {
+          result.anomalyCount = jsonData.异常统计.anomaly次数;
+        }
+        if (typeof jsonData.异常统计.fsck次数 === 'number') {
+          result.fsckCount = jsonData.异常统计.fsck次数;
+        }
+        if (typeof jsonData.异常统计.数据一致性 === 'number') {
+          result.consistencyCount = jsonData.异常统计.数据一致性;
+        }
+        if (typeof jsonData.异常统计.掉电次数 === 'number') {
+          result.powerOffCount = jsonData.异常统计.掉电次数;
+        }
+        if (typeof jsonData.异常统计.内核压测状态 === 'string') {
+          result.dataConsistencyStatus = jsonData.异常统计.内核压测状态;
+        }
+        if (typeof jsonData.异常统计.fsck最长时间 === 'number') {
+          result.fsckMaxTime = jsonData.异常统计.fsck最长时间;
         }
       }
 
+      if (typeof jsonData.运行时长 === 'number') {
+        result.runningTime = jsonData.运行时长;
+      }
+
       result.lastUpdated = new Date().toISOString();
+      result.totalFailures = result.panicCount + result.fsckCount + result.consistencyCount;
     } catch (error) {
       this.logger.error(`Failed to parse log content: ${error.message}`);
     }
@@ -194,6 +369,9 @@ export class StatisticsService {
       panicCount: 0,
       anomalyCount: 0,
       fsckCount: 0,
+      consistencyCount: 0,
+      powerOffCount: 0,
+      totalFailures: 0,
       dataConsistencyStatus: '未知',
       fsckMaxTime: 0,
       runningTime: Math.max(0, runningTime),

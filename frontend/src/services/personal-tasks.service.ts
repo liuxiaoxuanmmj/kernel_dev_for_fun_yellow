@@ -203,6 +203,49 @@ const personalTasksService = {
   deleteTask: async (taskId: string): Promise<void> => {
     await api.delete(`/personal-tasks/${taskId}`)
   },
+
+  /**
+   * 读取任务日志
+   */
+  readTaskLog: async (taskId: string, serviceName?: string, lines?: number): Promise<{
+    success: boolean
+    content?: string
+    lines?: string[]
+    totalLines?: number
+    error?: string
+  }> => {
+    const params: any = {}
+    if (serviceName) params.serviceName = serviceName
+    if (lines) params.lines = lines
+    const response = await api.get(`/personal-tasks/${taskId}/logs`, { params })
+    return response.data
+  },
+
+  /**
+   * 读取指定日志文件
+   */
+  readLogFile: async (logPath: string, lines?: number): Promise<{
+    success: boolean
+    content?: string
+    lines?: string[]
+    totalLines?: number
+    error?: string
+  }> => {
+    console.log('[readLogFile] 请求读取日志, path:', logPath, 'lines:', lines)
+    const params: any = { path: logPath }
+    if (lines) params.lines = lines
+    console.log('[readLogFile] 请求参数:', JSON.stringify(params))
+    try {
+      const response = await api.get('/personal-tasks/logs/read', { params })
+      console.log('[readLogFile] API响应状态:', response.status)
+      console.log('[readLogFile] API响应数据(前200字符):', JSON.stringify(response.data).substring(0, 200))
+      return response.data
+    } catch (error: any) {
+      console.error('[readLogFile] API请求失败:', error.message)
+      console.error('[readLogFile] 错误详情:', error.response?.data)
+      throw error
+    }
+  },
 }
 
 export default personalTasksService

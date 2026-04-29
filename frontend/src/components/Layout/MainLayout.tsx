@@ -109,7 +109,7 @@ function MainLayout() {
     return user?.role && allowedRoles.includes(user.role)
   }
 
-  const hiddenMenuKeys = ['task-dispatch', 'tasks', 'builds']
+  const hiddenMenuKeys = ['builds']
 
   const menuItems = [
     {

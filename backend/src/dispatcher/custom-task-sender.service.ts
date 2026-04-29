@@ -208,6 +208,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       const deviceSn = taskData.getDeviceSn?.() || taskData.deviceSn || taskData.device_sn;
       const deviceModel = taskData.getDeviceModel?.() || taskData.deviceModel || taskData.device_model;
       const deviceId = taskData.getDeviceId?.() || taskData.deviceId || taskData.device_id;
+      const deviceIp = taskData.getDeviceIp?.() || taskData.deviceIp || taskData.device_ip;
       const isRemote = taskData.getIsRemote?.() ?? taskData.isRemote ?? taskData.is_remote ?? false;
       const isLocal = !isRemote;
       const deviceType = taskData.getDeviceType?.() ?? taskData.deviceType ?? taskData.device_type ?? (isLocal ? 'local' : 'remote');
@@ -234,7 +235,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
-      this.logger.log(`[submitTaskToMaster] 设备信息: deviceId=${deviceId}, deviceSn=${deviceSn}, deviceModel=${deviceModel}, isRemote=${isRemote}, isLocal=${isLocal}, deviceType=${deviceType}`);
+      this.logger.log(`[submitTaskToMaster] 设备信息: deviceId=${deviceId}, deviceSn=${deviceSn}, deviceModel=${deviceModel}, deviceIp=${deviceIp}, isRemote=${isRemote}, isLocal=${isLocal}, deviceType=${deviceType}`);
       this.logger.log(`[submitTaskToMaster] 测试用例数量: ${testCases?.length || 0}`);
       this.logger.log(`[submitTaskToMaster] 测试用例: ${JSON.stringify(testCases)}`);
       this.logger.log(`[submitTaskToMaster] flashOptions: ${JSON.stringify(flashOptions)}`);
@@ -270,6 +271,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         ...(taskSource && { taskSource }),
         testServices: initialTestServices,
         ...(taskName && { taskName }),
+        ...(deviceSn && { forwarder: { deviceSn, deviceModel: deviceModel || '', deviceIp: deviceIp || '' } }),
       });
       
       const createdTaskId = Number(createResult.id);
@@ -305,6 +307,8 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         run_duration: runDuration,
         is_remote: isRemote,
         device_type: deviceType,
+        ...(deviceIp && { device_ip: deviceIp }),
+        ...(deviceSn && { device_sn: deviceSn }),
       };
 
       this.logger.log(`[submitTaskToMaster] Master请求: ${JSON.stringify(masterRequest, null, 2)}`);
@@ -414,7 +418,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       return {
         success: true,
         message: '任务已创建，正在后台执行',
-        task_id: createdTaskId,
+        task_id: uniqueTaskId,
         master_task_id: masterTaskId,
       };
     } catch (error) {

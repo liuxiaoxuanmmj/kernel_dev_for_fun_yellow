@@ -49,10 +49,18 @@ export interface DevicePoolInfo {
   error_count: number
 }
 
+export interface DevicePoolWithType {
+  device_pools: DevicePoolInfo[]
+  total_devices: number
+  total_available: number
+  pool_type: 'remote' | 'local'
+}
+
 export interface DevicePoolResponse {
   device_pools: DevicePoolInfo[]
   total_devices: number
   total_available: number
+  pools: DevicePoolWithType[]
 }
 
 export interface DevicePoolDetail extends DevicePoolInfo {
@@ -73,6 +81,22 @@ const devicesService = {
     } catch (err) {
       console.error('Error fetching local devices:', err)
       return []
+    }
+  },
+
+  checkDevicesStatus: async (deviceSns: string[]): Promise<Record<string, { in_pool: boolean; status: string }>> => {
+    try {
+      const response = await api.post('/dispatcher/devices/check-status', { device_sns: deviceSns })
+      const data = response.data
+      if (data.success && data.device_statuses) {
+        return data.device_statuses
+      } else {
+        console.warn('Invalid device status response:', data.error)
+        return {}
+      }
+    } catch (err) {
+      console.error('Error checking devices status:', err)
+      return {}
     }
   },
 
@@ -105,6 +129,7 @@ const devicesService = {
         device_pools: [],
         total_devices: 0,
         total_available: 0,
+        pools: []
       }
     }
   },

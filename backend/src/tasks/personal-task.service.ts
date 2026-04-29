@@ -52,6 +52,33 @@ export class PersonalTaskService {
       this.prisma.taskStatus.count({ where: personalTaskWhere }),
     ]);
 
+    const runningStatuses = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED', 'RUNNING'];
+    const runningTasks = tasks.filter(t => runningStatuses.includes(t.status));
+    
+    if (runningTasks.length > 0) {
+      this.logger.log(`[findAll] 发现 ${runningTasks.length} 个运行中任务，开始从 Master 同步状态`);
+      
+      for (const task of runningTasks) {
+        try {
+          const masterData = await this.externalServiceClient.getTaskStatusFromMaster(Number(task.id));
+          if (masterData) {
+            await this.dataSyncService.syncTaskDataFromMaster(Number(task.id), masterData);
+          }
+        } catch (error) {
+          this.logger.warn(`[findAll] 同步任务 ${task.id} 状态失败: ${error.message}`);
+        }
+      }
+      
+      const updatedTasks = await this.prisma.taskStatus.findMany({
+        skip: params.skip,
+        take: params.take,
+        where: personalTaskWhere,
+        orderBy: params.orderBy || { createdAt: 'desc' },
+      });
+      
+      return { tasks: updatedTasks, total };
+    }
+
     return { tasks, total };
   }
 
