@@ -17,6 +17,7 @@ import {
   Select,
   Space,
   Popconfirm,
+  Progress,
 } from 'antd'
 import type { FilterDropdownProps } from 'antd/es/table/interface'
 import {
@@ -60,6 +61,8 @@ const FileAnalysisPage: React.FC = () => {
   const [tableDataLoading, setTableDataLoading] = useState(false)
   const [currentTableData, setCurrentTableData] = useState<TableDataResponse | null>(null)
   const [selectedTableName, setSelectedTableName] = useState<string>('')
+  const [exporting, setExporting] = useState(false)
+  const [exportProgress, setExportProgress] = useState(0)
 
   useEffect(() => {
     fetchRecords()
@@ -189,37 +192,51 @@ const FileAnalysisPage: React.FC = () => {
   }
 
   const exportTableToExcel = async () => {
-    if (!selectedRecord || !currentTableData) return
+    if (!selectedRecord || !currentTableData || exporting) return
+    
+    const totalRecords = currentTableData.total
+    const batchSize = 1000
+    const totalBatches = Math.ceil(totalRecords / batchSize)
+    const allRows: Record<string, unknown>[] = []
+    
+    setExporting(true)
+    setExportProgress(0)
     
     try {
-      message.loading({ content: '正在导出...', key: 'export' })
-      
-      const allData = await fileAnalysisService.getTableData(
-        selectedRecord.id,
-        currentTableData.tableName,
-        1,
-        currentTableData.total
-      )
-      
-      const exportData = allData.rows.map((row, index) => {
-        const rowData: Record<string, unknown> = { '序号': index + 1 }
-        allData.columns.forEach((col) => {
-          const value = row[col]
-          if (value === null) {
-            rowData[col] = 'NULL'
-          } else if (value === undefined) {
-            rowData[col] = '-'
-          } else if (typeof value === 'object') {
-            rowData[col] = JSON.stringify(value)
-          } else {
-            rowData[col] = value
-          }
+      for (let batch = 0; batch < totalBatches; batch++) {
+        const page = batch + 1
+        const progress = Math.round(((batch + 1) / totalBatches) * 100)
+        setExportProgress(progress)
+        
+        const batchData = await fileAnalysisService.getTableData(
+          selectedRecord.id,
+          currentTableData.tableName,
+          page,
+          batchSize
+        )
+        
+        batchData.rows.forEach((row, index) => {
+          const rowData: Record<string, unknown> = { '序号': batch * batchSize + index + 1 }
+          batchData.columns.forEach((col) => {
+            const value = row[col]
+            if (value === null) {
+              rowData[col] = 'NULL'
+            } else if (value === undefined) {
+              rowData[col] = '-'
+            } else if (typeof value === 'object') {
+              rowData[col] = JSON.stringify(value)
+            } else {
+              rowData[col] = value
+            }
+          })
+          allRows.push(rowData)
         })
-        return rowData
-      })
+      }
       
-      const worksheet = XLSX.utils.json_to_sheet(exportData)
-      const colWidths = [{ wch: 8 }, ...allData.columns.map(() => ({ wch: 20 }))]
+      setExportProgress(100)
+      
+      const worksheet = XLSX.utils.json_to_sheet(allRows)
+      const colWidths = [{ wch: 8 }, ...currentTableData.columns.map(() => ({ wch: 20 }))]
       worksheet['!cols'] = colWidths
       
       const workbook = XLSX.utils.book_new()
@@ -231,9 +248,12 @@ const FileAnalysisPage: React.FC = () => {
       const fileName = `${selectedRecord.fileName}_${currentTableData.tableName}_${dayjs().format('YYYY-MM-DD_HH-mm-ss')}.xlsx`
       saveAs(data, fileName)
       
-      message.success({ content: `成功导出 ${allData.total} 条记录`, key: 'export' })
+      message.success(`成功导出 ${allRows.length} 条记录`)
     } catch (error: any) {
-      message.error({ content: error.response?.data?.message || '导出失败', key: 'export' })
+      message.error(error.response?.data?.message || '导出失败')
+    } finally {
+      setExporting(false)
+      setExportProgress(0)
     }
   }
 
@@ -507,12 +527,22 @@ const FileAnalysisPage: React.FC = () => {
                         </Text>
                         <Button
                           type="primary"
-                          icon={<ExportOutlined />}
+                          icon={exporting ? <Spin size="small" /> : <ExportOutlined />}
                           onClick={exportTableToExcel}
+                          disabled={exporting}
                         >
-                          导出Excel
+                          {exporting ? `导出中 ${exportProgress}%` : '导出Excel'}
                         </Button>
                       </div>
+                      {exporting && (
+                        <div style={{ marginBottom: 8 }}>
+                          <Progress 
+                            percent={exportProgress} 
+                            status="active"
+                            format={() => `正在导出... ${exportProgress}%`}
+                          />
+                        </div>
+                      )}
                       <Table
                         columns={tableColumns}
                         dataSource={currentTableData.rows.map((row, idx) => ({ ...row, _key: idx }))}
