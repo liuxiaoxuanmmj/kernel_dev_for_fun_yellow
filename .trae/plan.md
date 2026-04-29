@@ -1,315 +1,448 @@
-# 数据分析页签开发计划
+# 文件分析页面多维分析功能实现计划
 
-## 1. 需求概述
+## 一、需求概述
 
-在文件分析页面中增加一个"数据分析"页签，用于对上传的 SQLite 数据库文件进行深度分析，生成可视化报表。
+在文件分析页面的数据分析tab中，增加新的子tab页签，将分析结果按照不同维度进行分开展示：
+- 数量维度
+- 空间维度
+- 应用维度
+- 碎片情况
 
-## 2. 数据库分析
+## 二、技术方案
 
-### 2.1 数据库结构
+### 2.1 前端架构调整
 
-基于 `/home/gxn/linux.db` 数据库分析，该数据库用于记录 Linux 内核源码目录的文件信息：
-
-**files 表结构**：
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| id | INTEGER | 主键 |
-| filename | TEXT | 文件名 |
-| file_path | TEXT | 文件路径 |
-| file_type | TEXT | 文件类型 (regular/directory) |
-| file_extension | TEXT | 文件扩展名 |
-| magic_type | TEXT | Magic 类型 |
-| file_category | TEXT | 文件分类 |
-| file_size | INTEGER | 文件大小 (bytes) |
-| disk_usage | INTEGER | 磁盘占用 (bytes) |
-| extent_count | INTEGER | 扩展块数量 |
-| avg_extent_size | REAL | 平均扩展块大小 |
-| fragmentation_score | REAL | 碎片化分数 |
-| file_hash | TEXT | 文件哈希 |
-| mtime | INTEGER | 修改时间 |
-| atime | INTEGER | 访问时间 |
-| mode | TEXT | 权限模式 |
-| uid | INTEGER | 用户ID |
-| gid | INTEGER | 组ID |
-| nlink | INTEGER | 硬链接数 |
-
-**数据规模**：99,996 条记录，总大小约 4.23 GB
-
-### 2.2 可分析维度
-
-1. **文件类型分布** - regular vs directory
-2. **文件扩展名分布** - Top 20 扩展名统计
-3. **文件分类分布** - text/other/special/media_image/document/binary
-4. **文件大小分析** - 最小/最大/平均/总计
-5. **目录深度分布** - 文件所在目录层级统计
-6. **磁盘使用分析** - 实际大小 vs 磁盘占用
-7. **大文件排行** - Top 10 最大文件
-8. **碎片化分析** - 无碎片/低碎片/中碎片/高碎片
-
-## 3. 技术方案
-
-### 3.1 后端 API 设计
-
-#### 新增接口
-
+#### 2.1.1 组件结构调整
 ```
-POST /api/file-analysis/:id/analyze
+DataAnalysisTab.tsx (主组件)
+├── 概览统计 (保留现有)
+└── 分析维度Tab (新增)
+    ├── QuantityDimensionTab.tsx (数量维度)
+    ├── SpaceDimensionTab.tsx (空间维度)
+    ├── ApplicationDimensionTab.tsx (应用维度)
+    └── FragmentationDimensionTab.tsx (碎片情况)
 ```
 
-**功能**：对指定数据库进行深度分析，生成分析报表
+#### 2.1.2 图表组件封装
+创建通用的图表组件：
+- `PieWithBarChart.tsx` - 左侧饼状图 + 右侧柱状图（带累计分布曲线）
+- `BarChartWithPercentage.tsx` - 柱状图（带百分比显示）
+- `LargeFileTable.tsx` - 大文件排行表格
 
-**请求参数**：
-```json
-{
-  "analysisTypes": ["fileType", "extension", "category", "size", "depth", "disk", "largeFiles", "fragmentation"]
-}
-```
+### 2.2 后端API扩展
 
-**响应**：
-```json
-{
-  "overview": {
-    "totalFiles": 99996,
-    "totalSize": 4540242317,
-    "totalDiskUsage": 4764164096,
-    "avgFileSize": 45404.24,
-    "maxFileSize": 2517836942,
-    "minFileSize": 0
-  },
-  "fileTypeDistribution": [
-    { "type": "regular", "count": 93817 },
-    { "type": "directory", "count": 6179 }
-  ],
-  "extensionDistribution": [
-    { "extension": ".c", "count": 36788 },
-    { "extension": ".h", "count": 26711 }
-  ],
-  "categoryDistribution": [...],
-  "sizeDistribution": [...],
-  "depthDistribution": [...],
-  "diskAnalysis": {...},
-  "largeFiles": [...],
-  "fragmentationDistribution": [...]
-}
-```
+#### 2.2.1 新增分析接口
 
-### 3.2 前端页面设计
-
-#### 页面布局
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│  数据分析                                                    │
-├─────────────────────────────────────────────────────────────┤
-│  选择数据库: [下拉选择器]  [开始分析]                         │
-├─────────────────────────────────────────────────────────────┤
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  概览统计                                            │   │
-│  │  总文件数 | 总大小 | 磁盘占用 | 平均大小              │   │
-│  └─────────────────────────────────────────────────────┘   │
-├─────────────────────────────────────────────────────────────┤
-│  ┌──────────────────┐  ┌──────────────────┐                │
-│  │ 文件类型分布     │  │ 文件扩展名分布   │                │
-│  │ (饼图)           │  │ (柱状图)         │                │
-│  └──────────────────┘  └──────────────────┘                │
-├─────────────────────────────────────────────────────────────┤
-│  ┌──────────────────┐  ┌──────────────────┐                │
-│  │ 文件分类分布     │  │ 目录深度分布     │                │
-│  │ (饼图)           │  │ (柱状图)         │                │
-│  └──────────────────┘  └──────────────────┘                │
-├─────────────────────────────────────────────────────────────┤
-│  ┌──────────────────┐  ┌──────────────────┐                │
-│  │ 磁盘使用分析     │  │ 碎片化分布       │                │
-│  │ (柱状图)         │  │ (饼图)           │                │
-│  └──────────────────┘  └──────────────────┘                │
-├─────────────────────────────────────────────────────────────┤
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  大文件排行 (表格)                                   │   │
-│  └─────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### 3.3 组件设计
-
-#### 新增组件
-
-1. **DataAnalysisTab.tsx** - 数据分析页签主组件
-2. **AnalysisOverview.tsx** - 概览统计卡片
-3. **AnalysisCharts.tsx** - 图表展示组件
-4. **LargeFilesTable.tsx** - 大文件排行表格
-
-### 3.4 后端服务设计
-
-#### 分析服务方法
+**接口一：扩展现有的 `/file-analysis/:id/analyze` 接口**
+返回基础的多维分析数据：
 
 ```typescript
-// file-analysis.service.ts
-
-async analyzeDatabase(id: bigint): Promise<AnalysisResult> {
-  // 1. 获取文件记录
-  const record = await this.prisma.fileAnalysis.findUnique({ where: { id } })
+interface EnhancedAnalysisResult {
+  // 现有字段保留
+  overview: Overview;
+  fileTypeDistribution: DistributionItem[];
+  extensionDistribution: DistributionItem[];
+  categoryDistribution: DistributionItem[];
+  sizeDistribution: DistributionItem[];
+  depthDistribution: DistributionItem[];
+  diskAnalysis: DiskAnalysis;
+  largeFiles: LargeFile[];
+  fragmentationDistribution: DistributionItem[];
   
-  // 2. 打开 SQLite 数据库
-  const db = new Database(filePath, { readonly: true })
+  // 新增字段
+  quantityDimension: {
+    fileTypeCount: DistributionItem[];      // 文件类型数量分布
+    extensionCount: DistributionItem[];      // 扩展名数量分布
+    categoryCount: DistributionItem[];       // 文件分类数量分布
+    depthCount: DistributionItem[];          // 目录深度数量分布
+  };
   
-  // 3. 执行分析查询
-  const result = {
-    overview: await this.getOverview(db),
-    fileTypeDistribution: await this.getFileTypeDistribution(db),
-    extensionDistribution: await this.getExtensionDistribution(db),
-    categoryDistribution: await this.getCategoryDistribution(db),
-    depthDistribution: await this.getDepthDistribution(db),
-    diskAnalysis: await this.getDiskAnalysis(db),
-    largeFiles: await this.getLargeFiles(db),
-    fragmentationDistribution: await this.getFragmentationDistribution(db),
-  }
+  spaceDimension: {
+    sizeRangeCount: SizeRangeDistribution[];  // 不同文件大小的数量分布
+    sizeRangeCapacity: SizeRangeDistribution[]; // 不同文件大小的累加容量分布
+    largeFilesTop20: LargeFileWithOwner[];    // 大文件排行Top20
+  };
   
-  // 4. 关闭数据库
-  db.close()
-  
-  return result
+  fragmentationDimension: {
+    extentsCountDistribution: DistributionItem[]; // 碎片化extents数量分布
+  };
 }
 ```
 
-## 4. 开发任务分解
+**接口二：新增 `/file-analysis/:id/analyze-by-keywords` 接口**
+基于关键词的应用维度分析：
 
-### 阶段一：后端 API 开发
+```typescript
+// 请求
+interface AnalyzeByKeywordsRequest {
+  keywords: string[];  // 关键词数组，支持多个关键词
+}
 
-#### 任务 1.1：创建分析 DTO
-- [ ] 创建 `AnalysisResultDto` 定义分析结果结构
-- [ ] 创建 `AnalysisQueryDto` 定义查询参数
+// 响应
+interface ApplicationAnalysisResult {
+  matchedFiles: number;           // 匹配到的文件数量
+  matchedSize: number;            // 匹配到的文件总大小
+  uidCountDistribution: UIDDistribution[];   // uid维度数量分布
+  uidCapacityDistribution: UIDDistribution[]; // uid维度容量分布
+  gidCountDistribution: GIDDistribution[];    // gid维度数量分布
+  gidCapacityDistribution: GIDDistribution[]; // gid维度容量分布
+  matchedFilesList: MatchedFile[]; // 匹配的文件列表（分页）
+}
 
-#### 任务 1.2：实现分析服务
-- [ ] 实现 `analyzeDatabase` 方法
-- [ ] 实现各类分析查询方法
-- [ ] 添加错误处理
-
-#### 任务 1.3：添加 Controller 接口
-- [ ] 添加 `POST /api/file-analysis/:id/analyze` 接口
-
-### 阶段二：前端组件开发
-
-#### 任务 2.1：创建基础组件
-- [ ] 创建 `DataAnalysisTab.tsx` 主组件
-- [ ] 创建 `AnalysisOverview.tsx` 概览组件
-- [ ] 创建 `AnalysisCharts.tsx` 图表组件
-- [ ] 创建 `LargeFilesTable.tsx` 表格组件
-
-#### 任务 2.2：实现数据选择
-- [ ] 添加数据库选择下拉框
-- [ ] 添加分析按钮
-- [ ] 添加加载状态
-
-#### 任务 2.3：实现图表展示
-- [ ] 文件类型分布饼图
-- [ ] 文件扩展名分布柱状图
-- [ ] 文件分类分布饼图
-- [ ] 目录深度分布柱状图
-- [ ] 磁盘使用分析柱状图
-- [ ] 碎片化分布饼图
-
-#### 任务 2.4：集成到主页面
-- [ ] 在 `FileAnalysisPage.tsx` 中添加"数据分析"页签
-- [ ] 连接后端 API
-
-### 阶段三：测试和优化
-
-#### 任务 3.1：编写测试用例
-- [ ] 后端分析接口测试
-- [ ] 前端组件测试
-
-#### 任务 3.2：性能优化
-- [ ] 大数据量查询优化
-- [ ] 图表渲染优化
-
-## 5. 文件清单
-
-### 后端新增/修改文件
-```
-backend/src/file-analysis/
-├── dto/
-│   └── analysis-result.dto.ts    # 新增：分析结果 DTO
-├── file-analysis.controller.ts   # 修改：添加分析接口
-└── file-analysis.service.ts      # 修改：添加分析方法
+interface MatchedFile {
+  filename: string;
+  filePath: string;
+  fileSize: number;
+  uid?: number;
+  gid?: number;
+  file_type: string;
+  file_extension: string;
+}
 ```
 
-### 前端新增/修改文件
+#### 2.2.2 数据库查询优化
+- 为files表添加必要的索引（uid, gid, file_size等）
+- 优化SQL查询性能，避免全表扫描
+
+### 2.3 具体实现细节
+
+#### 2.3.1 数量维度 (QuantityDimensionTab)
+
+**展示内容：**
+1. 文件类型数量分布
+   - 左侧：饼状图展示各类型占比
+   - 右侧：柱状图展示数量，带累计分布曲线
+   
+2. 扩展名数量分布
+   - 左侧：饼状图展示Top10扩展名
+   - 右侧：柱状图展示数量，带累计分布曲线
+   
+3. 文件分类数量分布
+   - 左侧：饼状图展示各分类占比
+   - 右侧：柱状图展示数量，带累计分布曲线
+   
+4. 目录深度数量分布
+   - 左侧：饼状图展示各深度占比
+   - 右侧：柱状图展示数量，带累计分布曲线
+
+**技术实现：**
+- 使用ECharts实现饼状图和柱状图
+- 柱状图叠加折线图实现累计分布曲线
+- 响应式布局，支持不同屏幕尺寸
+
+#### 2.3.2 空间维度 (SpaceDimensionTab)
+
+**文件大小划分：**
 ```
-frontend/src/pages/FileAnalysis/
-├── FileAnalysisPage.tsx          # 修改：添加数据分析页签
-└── components/
-    ├── DataAnalysisTab.tsx       # 新增：数据分析页签
-    ├── AnalysisOverview.tsx      # 新增：概览统计
-    ├── AnalysisCharts.tsx        # 新增：分析图表
-    └── LargeFilesTable.tsx       # 新增：大文件表格
-frontend/src/services/
-└── file-analysis.service.ts      # 修改：添加分析方法
+1K, 2K, 3K, 4K, 8K, 16K, 32K, 64K, 128K, 256K, 512K, 
+1M, 2M, 4M, 8M, 11M, 128M, 256M, 512M, 1G, 8G, 8G+
 ```
 
-## 6. 分析报表设计
+**展示内容：**
+1. 不同文件大小的数量分布
+   - 左侧：饼状图展示各大小范围占比
+   - 右侧：柱状图展示数量，带累计分布曲线
+   
+2. 不同文件大小的累加容量分布
+   - 左侧：饼状图展示各大小范围容量占比
+   - 右侧：柱状图展示容量，带累计分布曲线
+   
+3. 大文件排行Top20
+   - 表格展示：排名、文件名、大小、路径、UID、GID
 
-### 6.1 概览统计卡片
+**技术实现：**
+- 后端SQL查询按大小范围分组统计
+- 前端使用ECharts双Y轴图表
+- 表格使用Ant Design Table组件
 
-| 指标 | 说明 |
-|------|------|
-| 总文件数 | 数据库中记录的文件总数 |
-| 总大小 | 所有文件的实际大小总和 |
-| 磁盘占用 | 所有文件的磁盘占用总和 |
-| 平均大小 | 文件平均大小 |
-| 最大文件 | 最大文件名称和大小 |
-| 碎片化率 | (磁盘占用-实际大小)/实际大小 |
+#### 2.3.3 应用维度 (ApplicationDimensionTab)
 
-### 6.2 图表设计
+**核心功能：基于路径关键词的动态应用分析**
 
-#### 文件类型分布（饼图）
-- regular 文件数量
-- directory 文件数量
+用户可以输入关键词，系统自动匹配文件路径，对匹配到的文件进行统计分析。
 
-#### 文件扩展名分布（柱状图 Top 15）
-- 横轴：扩展名
-- 纵轴：文件数量
+**展示内容：**
+1. 应用搜索区域
+   - 输入框：用户输入关键词（支持多个关键词，用逗号分隔）
+   - 搜索按钮：触发路径模糊匹配
+   - 匹配结果统计：显示匹配到的文件数量和总大小
+   
+2. UID维度数量分布（基于匹配结果）
+   - 柱状图展示各UID的文件数量
+   - 柱状图上显示百分比占比
+   
+3. UID维度容量分布（基于匹配结果）
+   - 柱状图展示各UID的文件总容量
+   - 柱状图上显示百分比占比
+   
+4. GID维度数量分布（基于匹配结果）
+   - 柱状图展示各GID的文件数量
+   - 柱状图上显示百分比占比
+   
+5. GID维度容量分布（基于匹配结果）
+   - 柱状图展示各GID的文件总容量
+   - 柱状图上显示百分比占比
 
-#### 文件分类分布（饼图）
-- text/other/special/media_image/document/binary
+6. 匹配文件列表
+   - 表格展示匹配到的文件详情
+   - 支持分页、排序、筛选
 
-#### 目录深度分布（柱状图）
-- 横轴：目录深度
-- 纵轴：文件数量
+**技术实现：**
+- 后端新增API：`POST /file-analysis/:id/analyze-by-keywords`
+- 请求参数：`{ keywords: string[] }` （关键词数组）
+- SQL查询：使用 `LIKE` 或 `REGEXP` 进行路径模糊匹配
+- 前端使用ECharts柱状图，带百分比标签
+- 支持实时搜索和结果更新
 
-#### 磁盘使用分析（柱状图）
-- 实际大小 vs 磁盘占用
+**示例场景：**
+- 输入关键词 "nginx" → 匹配所有路径包含nginx的文件
+- 输入关键词 "mysql, database" → 匹配路径包含mysql或database的文件
+- 输入关键词 "/home/app1" → 匹配/home/app1目录下的所有文件
 
-#### 碎片化分布（饼图）
-- 无碎片/低碎片/中碎片/高碎片
+#### 2.3.4 碎片情况 (FragmentationDimensionTab)
 
-### 6.3 大文件排行表格
+**展示内容：**
+1. 碎片化extents数量分布
+   - 左侧：饼状图展示各extents数量范围的占比
+   - 右侧：柱状图展示文件数量，带累计分布曲线
 
-| 排名 | 文件名 | 大小 | 路径 |
-|------|--------|------|------|
-| 1 | xxx.pack | 2.4 GB | /path/to/file |
-| ... | ... | ... | ... |
+**技术实现：**
+- 后端SQL查询extents数量分布
+- 前端使用ECharts组合图表
 
-## 7. 注意事项
+## 三、实现步骤
 
-1. **性能考虑**：
-   - 大数据量查询使用异步处理
-   - 图表数据使用分页或限制数量
-   - 缓存分析结果
+### 阶段一：后端API扩展（预计2-3小时）
 
-2. **错误处理**：
-   - 数据库文件不存在
-   - 数据库格式错误
-   - 查询超时
+#### 任务1.1：扩展DTO定义
+1. 创建新的DTO文件：
+   - `quantity-dimension.dto.ts` - 数量维度数据结构
+   - `space-dimension.dto.ts` - 空间维度数据结构
+   - `fragmentation-dimension.dto.ts` - 碎片情况数据结构
+   - `application-analysis.dto.ts` - 应用维度分析数据结构
 
-3. **用户体验**：
-   - 分析进度提示
-   - 图表加载动画
-   - 错误友好提示
+2. 更新 `AnalysisResultDto` 包含新的维度数据
 
-## 8. 验收标准
+#### 任务1.2：实现数量维度分析方法
+在 `file-analysis.service.ts` 中添加：
+- `getQuantityDimensionAnalysis()` - 数量维度总入口
+- `getFileTypeCountDistribution()` - 文件类型数量分布
+- `getExtensionCountDistribution()` - 扩展名数量分布
+- `getCategoryCountDistribution()` - 文件分类数量分布
+- `getDepthCountDistribution()` - 目录深度数量分布
 
-- [ ] 能够选择已上传的数据库文件
-- [ ] 能够生成完整的分析报表
-- [ ] 图表展示正确、美观
-- [ ] 大文件排行表格数据准确
-- [ ] 所有测试用例通过
+#### 任务1.3：实现空间维度分析方法
+在 `file-analysis.service.ts` 中添加：
+- `getSpaceDimensionAnalysis()` - 空间维度总入口
+- `getSizeRangeCountDistribution()` - 文件大小范围数量分布
+- `getSizeRangeCapacityDistribution()` - 文件大小范围容量分布
+- `getLargeFilesTop20()` - 大文件排行Top20
+
+#### 任务1.4：实现碎片情况分析方法
+在 `file-analysis.service.ts` 中添加：
+- `getFragmentationDimensionAnalysis()` - 碎片情况总入口
+- `getExtentsCountDistribution()` - extents数量分布
+
+#### 任务1.5：实现应用维度关键词搜索API
+1. 新增Controller方法：
+   - `POST /file-analysis/:id/analyze-by-keywords`
+   
+2. 新增Service方法：
+   - `analyzeByKeywords()` - 关键词搜索主方法
+   - `buildKeywordSearchQuery()` - 构建SQL查询
+   - `getUIDDistributionByKeywords()` - UID分布统计
+   - `getGIDDistributionByKeywords()` - GID分布统计
+
+#### 任务1.6：测试API
+- 使用Postman或curl测试各个API端点
+- 验证返回数据格式和正确性
+
+### 阶段二：前端组件开发（预计3-4小时）
+
+#### 任务2.1：创建通用图表组件
+1. `PieWithBarChart.tsx` - 左侧饼状图 + 右侧柱状图（带累计分布曲线）
+   - Props: `pieData`, `barData`, `title`, `height`
+   - 支持响应式布局
+   - 支持tooltip交互
+
+2. `BarChartWithPercentage.tsx` - 柱状图（带百分比显示）
+   - Props: `data`, `title`, `height`
+   - 自动计算百分比
+   - 支持Top N显示
+
+3. `LargeFileTable.tsx` - 大文件排行表格
+   - Props: `data`, `loading`
+   - 支持排序、分页
+   - 显示UID和GID
+
+#### 任务2.2：创建数量维度组件
+`QuantityDimensionTab.tsx`
+- Props: `data` (数量维度数据)
+- 展示4个图表组合：
+  1. 文件类型数量分布
+  2. 扩展名数量分布
+  3. 文件分类数量分布
+  4. 目录深度数量分布
+- 使用 `PieWithBarChart` 组件
+
+#### 任务2.3：创建空间维度组件
+`SpaceDimensionTab.tsx`
+- Props: `data` (空间维度数据)
+- 展示：
+  1. 文件大小数量分布（饼状图+柱状图）
+  2. 文件大小容量分布（饼状图+柱状图）
+  3. 大文件排行Top20（表格）
+- 使用 `PieWithBarChart` 和 `LargeFileTable` 组件
+
+#### 任务2.4：创建应用维度组件
+`ApplicationDimensionTab.tsx`
+- Props: `recordId` (文件分析记录ID)
+- 功能：
+  1. 关键词输入框和搜索按钮
+  2. 匹配结果统计
+  3. UID/GID分布图表（4个）
+  4. 匹配文件列表表格
+- 使用 `BarChartWithPercentage` 组件
+- 实现关键词搜索逻辑
+
+#### 任务2.5：创建碎片情况组件
+`FragmentationDimensionTab.tsx`
+- Props: `data` (碎片情况数据)
+- 展示：
+  1. extents数量分布（饼状图+柱状图）
+- 使用 `PieWithBarChart` 组件
+
+#### 任务2.6：更新主组件
+`DataAnalysisTab.tsx`
+- 在概览统计下方添加新的Tab结构
+- 集成4个维度组件
+- 处理数据加载和错误状态
+- 优化布局和样式
+
+### 阶段三：样式和交互优化（预计1-2小时）
+
+#### 任务3.1：响应式布局
+- 使用Ant Design的Grid系统
+- 确保在不同屏幕尺寸下正常显示
+- 图表自适应容器大小
+
+#### 任务3.2：图表样式美化
+- 统一配色方案
+- 优化tooltip样式
+- 添加动画效果
+
+#### 任务3.3：加载状态处理
+- 添加骨架屏
+- 优化加载动画
+- 错误状态提示
+
+#### 任务3.4：交互优化
+- 图表缩放和拖拽
+- 数据筛选和排序
+- 导出功能（可选）
+
+### 阶段四：测试和验证（预计1-2小时）
+
+#### 任务4.1：单元测试
+- 后端Service方法测试
+- 前端组件测试
+
+#### 任务4.2：集成测试
+- API集成测试
+- 前后端联调测试
+
+#### 任务4.3：E2E测试
+- 完整流程测试
+- 用户交互测试
+
+#### 任务4.4：性能测试
+- 大数据量测试
+- 查询性能优化
+- 前端渲染性能优化
+
+## 四、技术依赖
+
+### 前端依赖
+- `echarts` - 已安装
+- `antd` - 已安装
+- `react` - 已安装
+
+### 后端依赖
+- `better-sqlite3` - 已安装
+- `@nestjs/common` - 已安装
+
+## 五、数据模型分析
+
+### 5.1 当前files表字段
+根据现有代码分析，files表包含以下字段：
+- `file_type` - 文件类型
+- `file_extension` - 文件扩展名
+- `file_category` - 文件分类
+- `file_size` - 文件大小
+- `disk_usage` - 磁盘占用
+- `file_path` - 文件路径
+- `filename` - 文件名
+- `fragmentation_score` - 碎片化评分
+
+### 5.2 需要扩展的字段
+为了支持新的分析维度，需要确认files表是否包含以下字段：
+- `uid` - 用户ID（用于应用维度分析）
+- `gid` - 组ID（用于应用维度分析）
+- `extents` - 碎片化extents数量（用于碎片情况分析）
+- `app_name` 或类似字段 - 应用名称（用于特定应用分析）
+
+### 5.3 应用维度分析方案
+
+**方案一：基于UID/GID分析**
+- 通过UID识别不同用户/应用
+- 通过GID识别不同用户组/应用组
+- 适用于多用户系统
+
+**方案二：基于文件路径分析**
+- 通过文件路径前缀识别应用（如 `/app1/`, `/app2/`）
+- 通过目录结构分组统计
+- 适用于应用部署在独立目录的场景
+
+**方案三：基于应用标识字段**
+- 如果files表包含app_name或类似字段
+- 直接按应用名称分组统计
+- 最直接准确的方式
+
+**方案四：混合分析**
+- 结合UID、GID、路径等多种维度
+- 提供更灵活的应用识别方式
+
+## 六、风险和注意事项
+
+1. **性能风险**
+   - 大文件数据库查询可能较慢
+   - 解决方案：添加索引、优化查询、分页加载
+
+2. **数据完整性**
+   - files表可能缺少某些字段（uid, gid, extents等）
+   - 解决方案：后端做字段存在性检查，前端优雅降级
+
+3. **图表渲染性能**
+   - 大量数据点可能导致渲染卡顿
+   - 解决方案：数据聚合、虚拟滚动、懒加载
+
+4. **应用识别准确性**
+   - 需要明确应用的定义和识别方式
+   - 解决方案：提供多种分析维度，让用户选择
+
+## 六、验收标准
+
+1. ✅ 四个维度tab正确显示在概览统计下方
+2. ✅ 每个维度的图表正确渲染
+3. ✅ 图表交互正常（tooltip、缩放等）
+4. ✅ 响应式布局正常
+5. ✅ 后端API返回正确数据
+6. ✅ 所有测试用例通过
+7. ✅ 代码符合项目规范
+
+## 七、后续优化建议
+
+1. 添加数据导出功能
+2. 支持自定义时间范围分析
+3. 添加趋势对比功能
+4. 支持多数据库对比分析

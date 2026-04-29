@@ -5,6 +5,7 @@ import {
   Delete,
   Param,
   Query,
+  Body,
   UseGuards,
   UseInterceptors,
   UploadedFile,
@@ -14,10 +15,11 @@ import {
   ForbiddenException,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger'
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam, ApiQuery, ApiBody } from '@nestjs/swagger'
 import { FileAnalysisService } from './file-analysis.service.js'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js'
 import { QueryFileAnalysisDto } from './dto/query-file-analysis.dto.js'
+import { AnalyzeByKeywordsRequestDto } from './dto/application-analysis.dto.js'
 
 @ApiTags('文件分析')
 @ApiBearerAuth()
@@ -89,6 +91,17 @@ export class FileAnalysisController {
   @ApiParam({ name: 'id', description: '记录ID' })
   async analyzeDatabase(@Param('id', ParseIntPipe) id: number) {
     return this.fileAnalysisService.analyzeDatabase(BigInt(id))
+  }
+
+  @Post(':id/analyze-by-keywords')
+  @ApiOperation({ summary: '基于关键词的应用维度分析' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  @ApiBody({ type: AnalyzeByKeywordsRequestDto })
+  async analyzeByKeywords(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: AnalyzeByKeywordsRequestDto,
+  ) {
+    return this.fileAnalysisService.analyzeByKeywords(BigInt(id), body.keywords)
   }
 
   @Delete(':id')

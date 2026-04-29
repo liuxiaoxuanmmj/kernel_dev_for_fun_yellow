@@ -1,4 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger'
+import { QuantityDimensionDto } from './quantity-dimension.dto.js'
+import { SpaceDimensionDto } from './space-dimension.dto.js'
+import { FragmentationDimensionDto } from './fragmentation-dimension.dto.js'
 
 export class OverviewDto {
   @ApiProperty({ description: '总文件数' })
@@ -80,4 +83,13 @@ export class AnalysisResultDto {
 
   @ApiProperty({ description: '碎片化分布', type: [DistributionItemDto] })
   fragmentationDistribution: DistributionItemDto[]
+
+  @ApiProperty({ description: '数量维度分析' })
+  quantityDimension: QuantityDimensionDto
+
+  @ApiProperty({ description: '空间维度分析' })
+  spaceDimension: SpaceDimensionDto
+
+  @ApiProperty({ description: '碎片情况分析' })
+  fragmentationDimension: FragmentationDimensionDto
 }

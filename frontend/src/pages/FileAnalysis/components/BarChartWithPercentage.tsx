@@ -1,0 +1,107 @@
+import React, { useEffect, useRef } from 'react'
+import { Card } from 'antd'
+import * as echarts from 'echarts'
+
+interface BarChartWithPercentageProps {
+  data: { name: string; count: number; percentage: number }[]
+  title: string
+  height?: number
+  showPercentage?: boolean
+}
+
+const BarChartWithPercentage: React.FC<BarChartWithPercentageProps> = ({
+  data,
+  title,
+  height = 300,
+  showPercentage = true,
+}) => {
+  const chartRef = useRef<HTMLDivElement>(null)
+  const chart = useRef<echarts.ECharts | null>(null)
+
+  useEffect(() => {
+    if (chartRef.current && data.length > 0) {
+      chart.current = echarts.init(chartRef.current)
+
+      chart.current.setOption({
+        title: {
+          text: title,
+          left: 'center',
+          textStyle: { fontSize: 14 },
+        },
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: (params: any) => {
+            const item = params[0]
+            const dataItem = data[item.dataIndex]
+            return `${item.name}<br/>数量: ${dataItem.count}<br/>占比: ${dataItem.percentage}%`
+          },
+        },
+        grid: {
+          left: '3%',
+          right: '4%',
+          bottom: '15%',
+          containLabel: true,
+        },
+        xAxis: {
+          type: 'category',
+          data: data.map((item) => item.name),
+          axisLabel: {
+            rotate: 45,
+            interval: 0,
+            fontSize: 10,
+          },
+        },
+        yAxis: {
+          type: 'value',
+          name: '数量',
+        },
+        series: [
+          {
+            name: '数量',
+            type: 'bar',
+            data: data.map((item, index) => ({
+              value: item.count,
+              itemStyle: {
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: ['#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1'][index % 5] },
+                  { offset: 1, color: ['#69c0ff', '#95de64', '#ffd666', '#ff7875', '#b37feb'][index % 5] },
+                ]),
+              },
+            })),
+            label: showPercentage
+              ? {
+                  show: true,
+                  position: 'top',
+                  formatter: (params: any) => {
+                    const dataItem = data[params.dataIndex]
+                    return `${dataItem.percentage}%`
+                  },
+                  fontSize: 10,
+                  color: '#666',
+                }
+              : undefined,
+          },
+        ],
+      })
+    }
+
+    const handleResize = () => {
+      chart.current?.resize()
+    }
+    window.addEventListener('resize', handleResize)
+
+    return () => {
+      window.removeEventListener('resize', handleResize)
+      chart.current?.dispose()
+    }
+  }, [data, title, showPercentage])
+
+  return (
+    <Card title={title}>
+      <div ref={chartRef} style={{ height }} />
+    </Card>
+  )
+}
+
+export default BarChartWithPercentage

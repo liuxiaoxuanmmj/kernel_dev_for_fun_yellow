@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react'
-import { Card, Select, Button, Spin, Empty, Row, Col, Statistic, Table, message } from 'antd'
+import { Card, Select, Button, Spin, Empty, Row, Col, Statistic, Tabs, message } from 'antd'
 import { DatabaseOutlined, PlayCircleOutlined } from '@ant-design/icons'
-import * as echarts from 'echarts'
 import {
   fileAnalysisService,
   type FileAnalysisRecord,
   type AnalysisResult,
 } from '../../../services/file-analysis.service'
+import QuantityDimensionTab from './QuantityDimensionTab'
+import SpaceDimensionTab from './SpaceDimensionTab'
+import ApplicationDimensionTab from './ApplicationDimensionTab'
+import FragmentationDimensionTab from './FragmentationDimensionTab'
 
 const DataAnalysisTab: React.FC = () => {
   const [loading, setLoading] = useState(false)
@@ -17,12 +20,6 @@ const DataAnalysisTab: React.FC = () => {
   useEffect(() => {
     fetchRecords()
   }, [])
-
-  useEffect(() => {
-    if (analysisResult) {
-      renderCharts()
-    }
-  }, [analysisResult])
 
   const fetchRecords = async () => {
     try {
@@ -50,94 +47,6 @@ const DataAnalysisTab: React.FC = () => {
     }
   }
 
-  const renderCharts = () => {
-    if (!analysisResult) return
-
-    renderPieChart('fileTypeChart', '文件类型分布', analysisResult.fileTypeDistribution)
-    renderBarChart('extensionChart', '文件扩展名分布 (Top 15)', analysisResult.extensionDistribution)
-    renderPieChart('categoryChart', '文件分类分布', analysisResult.categoryDistribution)
-    renderBarChart('sizeChart', '文件大小分布', analysisResult.sizeDistribution)
-    renderBarChart('depthChart', '目录深度分布', analysisResult.depthDistribution)
-    renderDiskChart('diskChart', '磁盘使用分析', analysisResult.diskAnalysis)
-    renderPieChart('fragmentationChart', '碎片化分布', analysisResult.fragmentationDistribution)
-  }
-
-  const renderPieChart = (id: string, title: string, data: { name: string; count: number }[]) => {
-    const container = document.getElementById(id)
-    if (!container) return
-
-    const chart = echarts.init(container)
-    chart.setOption({
-      title: { text: title, left: 'center', textStyle: { fontSize: 14 } },
-      tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
-      legend: { orient: 'vertical', left: 'left', top: 'middle' },
-      series: [{
-        type: 'pie',
-        radius: ['40%', '70%'],
-        center: ['60%', '50%'],
-        data: data.map((item, index) => ({
-          value: item.count,
-          name: item.name,
-          itemStyle: {
-            color: ['#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1', '#13c2c2', '#eb2f96', '#fa8c16'][index % 8],
-          },
-        })),
-        label: { show: false },
-        emphasis: { label: { show: true, fontSize: 14, fontWeight: 'bold' } },
-      }],
-    })
-  }
-
-  const renderBarChart = (id: string, title: string, data: { name: string; count: number }[]) => {
-    const container = document.getElementById(id)
-    if (!container) return
-
-    const chart = echarts.init(container)
-    chart.setOption({
-      title: { text: title, left: 'center', textStyle: { fontSize: 14 } },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      grid: { left: '3%', right: '4%', bottom: '15%', containLabel: true },
-      xAxis: {
-        type: 'category',
-        data: data.map((item) => item.name),
-        axisLabel: { rotate: 45, interval: 0, fontSize: 10 },
-      },
-      yAxis: { type: 'value' },
-      series: [{
-        type: 'bar',
-        data: data.map((item) => item.count),
-        itemStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#1890ff' },
-            { offset: 1, color: '#69c0ff' },
-          ]),
-        },
-      }],
-    })
-  }
-
-  const renderDiskChart = (id: string, title: string, data: { actualSize: number; diskUsage: number; wastedSpace: number }) => {
-    const container = document.getElementById(id)
-    if (!container) return
-
-    const chart = echarts.init(container)
-    chart.setOption({
-      title: { text: title, left: 'center', textStyle: { fontSize: 14 } },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
-      xAxis: { type: 'category', data: ['实际大小', '磁盘占用', '浪费空间'] },
-      yAxis: { type: 'value', name: '字节' },
-      series: [{
-        type: 'bar',
-        data: [
-          { value: data.actualSize, itemStyle: { color: '#52c41a' } },
-          { value: data.diskUsage, itemStyle: { color: '#1890ff' } },
-          { value: data.wastedSpace, itemStyle: { color: '#f5222d' } },
-        ],
-      }],
-    })
-  }
-
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`
@@ -145,23 +54,11 @@ const DataAnalysisTab: React.FC = () => {
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
   }
 
-  const formatFileSize = (bytes: string | number) => {
-    const size = typeof bytes === 'string' ? parseInt(bytes, 10) : bytes
-    return formatSize(size)
-  }
-
   const buildSelectLabel = (record: FileAnalysisRecord) => {
     const uploader = record.uploader?.displayName || record.uploader?.username || record.uploader?.email || '未知'
-    const size = formatFileSize(record.fileSize)
+    const size = formatSize(parseInt(record.fileSize, 10))
     return `${record.fileName} - ${uploader} - ${size}`
   }
-
-  const largeFileColumns = [
-    { title: '排名', key: 'rank', width: 60, render: (_: any, __: any, index: number) => index + 1 },
-    { title: '文件名', dataIndex: 'filename', key: 'filename', ellipsis: true },
-    { title: '大小', dataIndex: 'fileSize', key: 'fileSize', width: 120, render: (size: number) => formatSize(size) },
-    { title: '路径', dataIndex: 'filePath', key: 'filePath', ellipsis: true },
-  ]
 
   return (
     <div>
@@ -221,63 +118,33 @@ const DataAnalysisTab: React.FC = () => {
             </Row>
           </Card>
 
-          <Row gutter={16} style={{ marginBottom: 16 }}>
-            <Col span={12}>
-              <Card>
-                <div id="fileTypeChart" style={{ height: 300 }} />
-              </Card>
-            </Col>
-            <Col span={12}>
-              <Card>
-                <div id="extensionChart" style={{ height: 300 }} />
-              </Card>
-            </Col>
-          </Row>
-
-          <Row gutter={16} style={{ marginBottom: 16 }}>
-            <Col span={12}>
-              <Card>
-                <div id="categoryChart" style={{ height: 300 }} />
-              </Card>
-            </Col>
-            <Col span={12}>
-              <Card>
-                <div id="sizeChart" style={{ height: 300 }} />
-              </Card>
-            </Col>
-          </Row>
-
-          <Row gutter={16} style={{ marginBottom: 16 }}>
-            <Col span={12}>
-              <Card>
-                <div id="depthChart" style={{ height: 300 }} />
-              </Card>
-            </Col>
-            <Col span={12}>
-              <Card>
-                <div id="diskChart" style={{ height: 300 }} />
-              </Card>
-            </Col>
-          </Row>
-
-          <Row gutter={16} style={{ marginBottom: 16 }}>
-            <Col span={12}>
-              <Card>
-                <div id="fragmentationChart" style={{ height: 300 }} />
-              </Card>
-            </Col>
-            <Col span={12}>
-              <Card title="大文件排行 (Top 10)">
-                <Table
-                  columns={largeFileColumns}
-                  dataSource={analysisResult.largeFiles}
-                  rowKey="filePath"
-                  size="small"
-                  pagination={false}
-                />
-              </Card>
-            </Col>
-          </Row>
+          <Card>
+            <Tabs
+              defaultActiveKey="quantity"
+              items={[
+                {
+                  key: 'quantity',
+                  label: '数量维度',
+                  children: <QuantityDimensionTab data={analysisResult.quantityDimension} />,
+                },
+                {
+                  key: 'space',
+                  label: '空间维度',
+                  children: <SpaceDimensionTab data={analysisResult.spaceDimension} />,
+                },
+                {
+                  key: 'application',
+                  label: '应用维度',
+                  children: <ApplicationDimensionTab recordId={selectedId!} />,
+                },
+                {
+                  key: 'fragmentation',
+                  label: '碎片情况',
+                  children: <FragmentationDimensionTab data={analysisResult.fragmentationDimension} />,
+                },
+              ]}
+            />
+          </Card>
         </>
       )}
     </div>

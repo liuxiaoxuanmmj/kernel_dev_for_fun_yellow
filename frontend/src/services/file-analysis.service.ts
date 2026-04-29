@@ -52,6 +52,38 @@ export interface AnalysisResult {
   diskAnalysis: DiskAnalysis
   largeFiles: LargeFile[]
   fragmentationDistribution: DistributionItem[]
+  quantityDimension: {
+    fileTypeCount: DistributionItem[]
+    extensionCount: DistributionItem[]
+    categoryCount: DistributionItem[]
+    depthCount: DistributionItem[]
+  }
+  spaceDimension: {
+    sizeRangeCount: { name: string; count: number; size: number }[]
+    sizeRangeCapacity: { name: string; count: number; size: number }[]
+    largeFilesTop20: { filename: string; fileSize: number; filePath: string; uid?: number; gid?: number }[]
+  }
+  fragmentationDimension: {
+    extentsCountDistribution: DistributionItem[]
+  }
+}
+
+export interface ApplicationAnalysisResult {
+  matchedFiles: number
+  matchedSize: number
+  uidCountDistribution: { uid: number; count: number; size: number; percentage: number }[]
+  uidCapacityDistribution: { uid: number; count: number; size: number; percentage: number }[]
+  gidCountDistribution: { gid: number; count: number; size: number; percentage: number }[]
+  gidCapacityDistribution: { gid: number; count: number; size: number; percentage: number }[]
+  matchedFilesList: {
+    filename: string
+    filePath: string
+    fileSize: number
+    uid?: number
+    gid?: number
+    file_type: string
+    file_extension: string
+  }[]
 }
 
 export interface FileAnalysisRecord {
@@ -137,6 +169,14 @@ export const fileAnalysisService = {
 
   async analyzeDatabase(id: string): Promise<AnalysisResult> {
     const response = await api.post<AnalysisResult>(`/file-analysis/${id}/analyze`)
+    return response.data
+  },
+
+  async analyzeByKeywords(id: string, keywords: string[]): Promise<ApplicationAnalysisResult> {
+    const response = await api.post<ApplicationAnalysisResult>(
+      `/file-analysis/${id}/analyze-by-keywords`,
+      { keywords },
+    )
     return response.data
   },
 
