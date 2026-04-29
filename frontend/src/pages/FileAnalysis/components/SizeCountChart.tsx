@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react'
-import { Row, Col, Card } from 'antd'
+import { Row, Col } from 'antd'
 import * as echarts from 'echarts'
+import ChartCard from './ChartCard'
 
 interface SizeCountData {
   name: string
@@ -221,7 +222,11 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
   }, [data, title])
 
   return (
-    <Card title={title}>
+    <ChartCard
+      title={title}
+      chartRefs={[pieChart, barChart]}
+      filename={title}
+    >
       <Row gutter={16}>
         <Col span={10}>
           <div ref={pieChartRef} style={{ height: 350 }} />
@@ -230,7 +235,7 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
           <div ref={barChartRef} style={{ height: 350 }} />
         </Col>
       </Row>
-    </Card>
+    </ChartCard>
   )
 }
 

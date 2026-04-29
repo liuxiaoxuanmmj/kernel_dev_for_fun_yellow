@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react'
-import { Row, Col, Card, Empty } from 'antd'
+import { Row, Col, Empty } from 'antd'
 import * as echarts from 'echarts'
+import ChartCard from './ChartCard'
 
 interface VisualizationData {
   tables: { name: string; rowCount: number }[]
@@ -151,17 +152,19 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({ data
   }
 
   return (
-    <Row gutter={[16, 16]}>
-      <Col span={12}>
-        <Card size="small">
+    <ChartCard
+      title="数据可视化分析"
+      chartRefs={[tableSizeChart, columnTypeChart]}
+      filename="数据可视化分析"
+    >
+      <Row gutter={[16, 16]}>
+        <Col span={12}>
           <div ref={tableSizeChartRef} style={{ height: 350 }} />
-        </Card>
-      </Col>
-      <Col span={12}>
-        <Card size="small">
+        </Col>
+        <Col span={12}>
           <div ref={columnTypeChartRef} style={{ height: 350 }} />
-        </Card>
-      </Col>
-    </Row>
+        </Col>
+      </Row>
+    </ChartCard>
   )
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react'
-import { Row, Col, Card } from 'antd'
+import { Row, Col } from 'antd'
 import * as echarts from 'echarts'
+import ChartCard from './ChartCard'
 
 interface PieWithBarChartProps {
   pieData: { name: string; count: number }[]
@@ -179,7 +180,11 @@ const PieWithBarChart: React.FC<PieWithBarChartProps> = ({
   }, [pieData, barData, title])
 
   return (
-    <Card title={title}>
+    <ChartCard
+      title={title}
+      chartRefs={[pieChart, barChart]}
+      filename={title}
+    >
       <Row gutter={16}>
         <Col span={10}>
           <div ref={pieChartRef} style={{ height }} />
@@ -188,7 +193,7 @@ const PieWithBarChart: React.FC<PieWithBarChartProps> = ({
           <div ref={barChartRef} style={{ height }} />
         </Col>
       </Row>
-    </Card>
+    </ChartCard>
   )
 }
 

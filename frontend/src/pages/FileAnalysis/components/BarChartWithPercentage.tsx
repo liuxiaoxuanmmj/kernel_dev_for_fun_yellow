@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react'
-import { Card } from 'antd'
+import ChartCard from './ChartCard'
 import * as echarts from 'echarts'
 
 interface BarChartWithPercentageProps {
@@ -98,9 +98,13 @@ const BarChartWithPercentage: React.FC<BarChartWithPercentageProps> = ({
   }, [data, title, showPercentage])
 
   return (
-    <Card title={title}>
+    <ChartCard
+      title={title}
+      chartRefs={[chart]}
+      filename={title}
+    >
       <div ref={chartRef} style={{ height }} />
-    </Card>
+    </ChartCard>
   )
 }
 

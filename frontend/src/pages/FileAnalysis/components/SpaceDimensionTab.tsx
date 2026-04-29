@@ -1,8 +1,9 @@
 import React from 'react'
-import { Row, Col, Card } from 'antd'
+import { Row, Col } from 'antd'
 import * as echarts from 'echarts'
 import { useEffect, useRef } from 'react'
 import LargeFileTable from './LargeFileTable'
+import ChartCard from './ChartCard'
 
 interface SizeRangeDistribution {
   name: string
@@ -224,7 +225,11 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
     <div>
       <Row gutter={[16, 16]}>
         <Col span={24}>
-          <Card>
+          <ChartCard
+            title="空间维度分析"
+            chartRefs={[pieChart, capacityChart]}
+            filename="空间维度分析"
+          >
             <Row gutter={16}>
               <Col span={10}>
                 <div ref={pieChartRef} style={{ height: 350 }} />
@@ -233,7 +238,7 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
                 <div ref={capacityChartRef} style={{ height: 350 }} />
               </Col>
             </Row>
-          </Card>
+          </ChartCard>
         </Col>
       </Row>
 
