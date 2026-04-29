@@ -145,6 +145,17 @@ const DataAnalysisTab: React.FC = () => {
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
   }
 
+  const formatFileSize = (bytes: string | number) => {
+    const size = typeof bytes === 'string' ? parseInt(bytes, 10) : bytes
+    return formatSize(size)
+  }
+
+  const buildSelectLabel = (record: FileAnalysisRecord) => {
+    const uploader = record.uploader?.displayName || record.uploader?.username || record.uploader?.email || '未知'
+    const size = formatFileSize(record.fileSize)
+    return `${record.fileName} - ${uploader} - ${size}`
+  }
+
   const largeFileColumns = [
     { title: '排名', key: 'rank', width: 60, render: (_: any, __: any, index: number) => index + 1 },
     { title: '文件名', dataIndex: 'filename', key: 'filename', ellipsis: true },
@@ -159,13 +170,13 @@ const DataAnalysisTab: React.FC = () => {
           <DatabaseOutlined style={{ fontSize: 20 }} />
           <Select
             placeholder="选择要分析的数据库"
-            style={{ width: 300 }}
+            style={{ width: 400 }}
             value={selectedId}
             onChange={setSelectedId}
             showSearch
             optionFilterProp="label"
             options={records.map((r) => ({
-              label: r.fileName,
+              label: buildSelectLabel(r),
               value: r.id,
             }))}
           />
