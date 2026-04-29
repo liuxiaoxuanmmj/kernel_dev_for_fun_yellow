@@ -63,8 +63,8 @@ const ApplicationDimensionTab: React.FC<ApplicationDimensionTabProps> = ({ recor
   const [currentKeywords, setCurrentKeywords] = useState<string[]>([])
 
   const abortControllerRef = useRef<AbortController | null>(null)
-  const stepTimerRef = useRef<NodeJS.Timeout | null>(null)
-  const timeCounterRef = useRef<NodeJS.Timeout | null>(null)
+  const stepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const timeCounterRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const cancelRequest = useCallback(() => {
     if (abortControllerRef.current) {
