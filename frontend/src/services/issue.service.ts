@@ -54,6 +54,7 @@ export interface IssueQueryParams {
   xms?: string[];
   pls?: string[];
   criticalType?: string;
+  hideClosed?: boolean;
 }
 
 export interface IssueQueryResult {

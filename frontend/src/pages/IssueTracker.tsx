@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker, Tooltip } from 'antd';
+import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker, Tooltip, Checkbox } from 'antd';
 import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns, ActionType } from '@ant-design/pro-components';
@@ -8,6 +8,8 @@ import * as XLSX from 'xlsx';
 import issueService from '../services/issue.service';
 import ProgressTooltip from '../components/ProgressTooltip';
 import ProgressEditor from '../components/ProgressEditor';
+import InlineDatePicker from '../components/InlineDatePicker';
+import InlineDomainSelect from '../components/InlineDomainSelect';
 import { useAuth } from '../contexts/AuthContext';
 import Sider from 'antd/es/layout/Sider';
 
@@ -85,6 +87,7 @@ const IssueTracker: React.FC = () => {
   const isFirstCriticalTypeRender = useRef(true);
   const isFirstPlRender = useRef(true);
   const isFirstDomainRender = useRef(true);
+  const isFirstTagsRender = useRef(true);
 
   // 列显示状态管理
   const [columnsStateMap, setColumnsStateMap] = useState<Record<string, { show: boolean; fixed?: 'left' | 'right' }>>({
@@ -141,6 +144,7 @@ const IssueTracker: React.FC = () => {
   const [xmFilter, setXMFilter] = useState<string | undefined>(undefined);
   const [criticalTypeFilter, setCriticalTypeFilter] = useState<string | undefined>(undefined);
   const [plFilter, setPlFilter] = useState<string[]>([]);
+  const [hideClosedFilter, setHideClosedFilter] = useState<boolean>(true); // 默认勾选，隐藏关闭的问题单
 
   // 筛选选项数据（从数据库获取）
   const [issueNumberOptions, setIssueNumberOptions] = useState<{ value: string; label: string }[]>([]);
@@ -178,9 +182,12 @@ const IssueTracker: React.FC = () => {
       try {
         const versionList = await issueService.getVersions();
         setVersions(versionList);
-        // 设置默认选中第一个版本
+        // 设置默认选中最新一条active为true的版本（id最大的）
         if (versionList.length > 0 && !selectedVersion) {
-          setSelectedVersion(versionList[0].id);
+          const latestActiveVersion = versionList.reduce((latest, current) => {
+            return current.id > latest.id ? current : latest;
+          }, versionList[0]);
+          setSelectedVersion(latestActiveVersion.id);
         }
       } catch (error) {
         console.error('获取版本列表失败:', error);
@@ -351,6 +358,15 @@ const IssueTracker: React.FC = () => {
     actionRef.current?.reload();
   }, [domainFilter]);
 
+  // 监听标签属性筛选变化
+  useEffect(() => {
+    if (isFirstTagsRender.current) {
+      isFirstTagsRender.current = false;
+      return;
+    }
+    actionRef.current?.reload();
+  }, [tagsFilter]);
+
 
   const columns: ProColumns<Issue>[] = [
     {
@@ -465,19 +481,17 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'domain',
       key: 'domain',
       width: '4%',
-      render: (text: string) => {
-        const domainLabelMap: Record<string, string> = {
-          'STORAGE': '存储',
-          'PERFORMANCE': '性能',
-          'STABILITY': '稳定性',
-          'FUNCTION': '功能',
-          'COMPATIBILITY': '兼容性',
-          'RELIABILITY': '可靠性',
-          'SECURITY': '安全',
-          'OTHER': '其他',
-        };
-        return domainLabelMap[text] || text;
-      },
+      render: (text: string, record: Issue) => (
+        <InlineDomainSelect
+          value={text}
+          onSave={async (domains: string[]) => {
+            await issueService.updateIssue(Number(record.id), {
+              domain: domains[0],
+            });
+            actionRef.current?.reload();
+          }}
+        />
+      ),
       filteredValue: domainFilter.length > 0 ? domainFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -892,11 +906,17 @@ const IssueTracker: React.FC = () => {
       key: 'plannedResolutionTime',
       sorter: true,
       width: '4%',
-      render: (time: string | null) => {
-        if (!time || time === 'null' || time === '') return '-';
-        const parsed = dayjs(time);
-        return parsed.isValid() ? parsed.format('YYYY-MM-DD') : '-';
-      },
+      render: (time: string | null, record: Issue) => (
+        <InlineDatePicker
+          value={time}
+          onSave={async (newTime: string | null) => {
+            await issueService.updateIssue(Number(record.id), {
+              plannedResolutionTime: newTime,
+            });
+            actionRef.current?.reload();
+          }}
+        />
+      ),
     },
     {
       title: '关键问题标记',
@@ -1262,6 +1282,7 @@ const IssueTracker: React.FC = () => {
               xms: xmFilter ? [xmFilter] : undefined,
               pls: plFilter.length > 0 ? plFilter : undefined,
               criticalType: criticalTypeFilter,
+              hideClosed: hideClosedFilter ? true : undefined,
             });
             
             exportToExcel(result.data, '问题单-全部数据');
@@ -1403,6 +1424,7 @@ const IssueTracker: React.FC = () => {
               xms: xmFilter ? [xmFilter] : undefined,
               pls: plFilter.length > 0 ? plFilter : undefined,
               criticalType: criticalTypeFilter,
+              hideClosed: hideClosedFilter ? true : undefined,
             });
 
             return {
@@ -1424,6 +1446,18 @@ const IssueTracker: React.FC = () => {
         tableAlertRender={false}
         toolBarRender={() => [
           <Flex key="toolbar" gap="small" wrap="wrap" align="center">
+            <Checkbox
+              checked={hideClosedFilter}
+              onChange={(e) => {
+                setHideClosedFilter(e.target.checked);
+                setTimeout(() => {
+                  actionRef.current?.reload();
+                }, 0);
+              }}
+              style={{ fontSize: 12 }}
+            >
+              <span style={{ fontSize: 12 }}>仅展示开启中问题单</span>
+            </Checkbox>
             <Select
               placeholder="请选择项目群..."
               style={{ minWidth: 150 }}
