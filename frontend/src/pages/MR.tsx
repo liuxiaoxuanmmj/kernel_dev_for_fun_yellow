@@ -1067,7 +1067,7 @@ function MRPage() {
             </Col>
             <Col span={6}>
               <Form.Item 
-                label="规划商评日期" 
+                label={<span>规划商评日期<span style={{ color: '#999', fontSize: '10px', marginLeft: 4 }}>（不合商分请忽略该字段）</span></span>} 
                 name="plannedCommercialReviewDate"
                 rules={[{ required: true, message: '请选择规划商评日期' }]}
               >
@@ -1346,7 +1346,7 @@ function MRPage() {
             </Col>
             <Col span={6}>
               <Form.Item 
-                label="规划商评日期" 
+                label={<span>规划商评日期<span style={{ color: '#999', fontSize: '10px', marginLeft: 4 }}>（不合商分请忽略该字段）</span></span>} 
                 name="plannedCommercialReviewDate"
                 rules={[{ required: true, message: '请选择规划商评日期' }]}
               >
