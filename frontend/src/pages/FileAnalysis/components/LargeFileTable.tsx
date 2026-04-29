@@ -14,12 +14,14 @@ interface LargeFileTableProps {
   data: LargeFileItem[]
   loading?: boolean
   title?: string
+  showPagination?: boolean
 }
 
 const LargeFileTable: React.FC<LargeFileTableProps> = ({
   data,
   loading = false,
   title = '大文件排行',
+  showPagination = false,
 }) => {
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`
@@ -32,14 +34,15 @@ const LargeFileTable: React.FC<LargeFileTableProps> = ({
     {
       title: '排名',
       key: 'rank',
-      width: '5%',
+      width: 70,
+      fixed: 'left',
       render: (_: any, __: any, index: number) => index + 1,
     },
     {
       title: '文件名',
       dataIndex: 'filename',
       key: 'filename',
-      width: '20%',
+      width: 200,
       ellipsis: {
         showTitle: false,
       },
@@ -53,7 +56,7 @@ const LargeFileTable: React.FC<LargeFileTableProps> = ({
       title: '大小',
       dataIndex: 'fileSize',
       key: 'fileSize',
-      width: '10%',
+      width: 120,
       align: 'right',
       ellipsis: {
         showTitle: false,
@@ -69,7 +72,6 @@ const LargeFileTable: React.FC<LargeFileTableProps> = ({
       title: '路径',
       dataIndex: 'filePath',
       key: 'filePath',
-      width: '45%',
       ellipsis: {
         showTitle: false,
       },
@@ -83,7 +85,7 @@ const LargeFileTable: React.FC<LargeFileTableProps> = ({
       title: 'UID',
       dataIndex: 'uid',
       key: 'uid',
-      width: '10%',
+      width: 80,
       align: 'center',
       ellipsis: {
         showTitle: false,
@@ -98,7 +100,7 @@ const LargeFileTable: React.FC<LargeFileTableProps> = ({
       title: 'GID',
       dataIndex: 'gid',
       key: 'gid',
-      width: '10%',
+      width: 80,
       align: 'center',
       ellipsis: {
         showTitle: false,
@@ -119,9 +121,21 @@ const LargeFileTable: React.FC<LargeFileTableProps> = ({
         rowKey="filePath"
         loading={loading}
         size="small"
-        pagination={false}
         bordered
         style={{ tableLayout: 'auto' }}
+        scroll={{ x: 'max-content', y: showPagination ? 500 : undefined }}
+        pagination={
+          showPagination
+            ? {
+                pageSize: 50,
+                showSizeChanger: true,
+                showQuickJumper: true,
+                pageSizeOptions: ['20', '50', '100', '200'],
+                showTotal: (total, range) => `第 ${range[0]}-${range[1]} 条，共 ${total} 条`,
+                defaultCurrent: 1,
+              }
+            : false
+        }
       />
     </Card>
   )

@@ -359,14 +359,14 @@ export class FileAnalysisService {
           filename,
           file_path as filePath,
           file_size as fileSize,
+          disk_usage as diskUsage,
           uid,
           gid,
           file_type,
           file_extension
         FROM files
         WHERE ${whereClause}
-        ORDER BY file_size DESC
-        LIMIT 100
+        ORDER BY disk_usage DESC
       `).all(...likeParams) as any[]
 
       db.close()
@@ -382,6 +382,7 @@ export class FileAnalysisService {
           filename: f.filename,
           filePath: f.filePath,
           fileSize: Number(f.fileSize) || 0,
+          diskUsage: Number(f.diskUsage) || 0,
           uid: f.uid ? Number(f.uid) : undefined,
           gid: f.gid ? Number(f.gid) : undefined,
           file_type: f.file_type || '',

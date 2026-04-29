@@ -79,6 +79,7 @@ export interface ApplicationAnalysisResult {
     filename: string
     filePath: string
     fileSize: number
+    diskUsage: number
     uid?: number
     gid?: number
     file_type: string
@@ -172,10 +173,15 @@ export const fileAnalysisService = {
     return response.data
   },
 
-  async analyzeByKeywords(id: string, keywords: string[]): Promise<ApplicationAnalysisResult> {
+  async analyzeByKeywords(
+    id: string,
+    keywords: string[],
+    signal?: AbortSignal,
+  ): Promise<ApplicationAnalysisResult> {
     const response = await api.post<ApplicationAnalysisResult>(
       `/file-analysis/${id}/analyze-by-keywords`,
       { keywords },
+      { signal },
     )
     return response.data
   },

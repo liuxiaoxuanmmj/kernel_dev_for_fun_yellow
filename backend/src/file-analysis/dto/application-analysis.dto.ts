@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger'
+import { IsArray, IsString, IsNotEmpty, ArrayNotEmpty } from 'class-validator'
 
 export class UIDDistributionDto {
   @ApiProperty({ description: 'UID' })
@@ -38,6 +39,9 @@ export class MatchedFileDto {
   @ApiProperty({ description: '文件大小' })
   fileSize: number
 
+  @ApiProperty({ description: '磁盘占用' })
+  diskUsage: number
+
   @ApiProperty({ description: '用户ID', required: false })
   uid?: number
 
@@ -53,6 +57,9 @@ export class MatchedFileDto {
 
 export class AnalyzeByKeywordsRequestDto {
   @ApiProperty({ description: '关键词数组', type: [String] })
+  @IsArray()
+  @ArrayNotEmpty({ message: '关键词数组不能为空' })
+  @IsString({ each: true, message: '每个关键词必须是字符串' })
   keywords: string[]
 }
 
