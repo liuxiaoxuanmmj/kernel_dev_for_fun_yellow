@@ -289,7 +289,6 @@ export class FileAnalysisService {
         WHERE owner IS NOT NULL AND owner != ''
         GROUP BY owner
         ORDER BY count DESC
-        LIMIT 20
       `).all() as any[]
 
       const ownerCountDistribution = ownerCountRows.map(r => ({
@@ -305,7 +304,6 @@ export class FileAnalysisService {
         WHERE owner IS NOT NULL AND owner != ''
         GROUP BY owner
         ORDER BY diskUsage DESC
-        LIMIT 20
       `).all() as any[]
 
       const ownerCapacityDistribution = ownerCapacityRows.map(r => ({

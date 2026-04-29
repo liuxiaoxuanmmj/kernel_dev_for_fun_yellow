@@ -25,7 +25,7 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
         const result = await fileAnalysisService.analyzeByOwner(recordId)
         setData(result)
       } catch (error) {
-        message.error('获取Owner分析数据失败')
+        message.error('获取应用维度分析数据失败')
       } finally {
         setLoading(false)
       }
@@ -40,6 +40,12 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
   }
 
+  const colors = [
+    '#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1',
+    '#13c2c2', '#eb2f96', '#fa8c16', '#a0d911', '#2f54eb',
+    '#fa541c', '#7cb305', '#eb2f96', '#1890ff', '#52c41a',
+  ]
+
   useEffect(() => {
     if (!data || !pieChartRef.current || !barChartRef.current) return
 
@@ -49,7 +55,7 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
 
       pieChart.current.setOption({
         title: {
-          text: 'Owner文件数量分布',
+          text: '应用文件数量分布',
           left: 'center',
           textStyle: { fontSize: 14 },
         },
@@ -71,22 +77,11 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
             type: 'pie',
             radius: ['40%', '70%'],
             center: ['60%', '50%'],
-            data: data.ownerCountDistribution.slice(0, 10).map((item, index) => ({
+            data: data.ownerCountDistribution.map((item, index) => ({
               value: item.count,
               name: item.owner,
               itemStyle: {
-                color: [
-                  '#1890ff',
-                  '#52c41a',
-                  '#faad14',
-                  '#f5222d',
-                  '#722ed1',
-                  '#13c2c2',
-                  '#eb2f96',
-                  '#fa8c16',
-                  '#a0d911',
-                  '#2f54eb',
-                ][index % 10],
+                color: colors[index % colors.length],
               },
             })),
             label: { show: false },
@@ -103,7 +98,7 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
 
       barChart.current.setOption({
         title: {
-          text: 'Owner磁盘占用分布',
+          text: '应用磁盘占用分布',
           left: 'center',
           textStyle: { fontSize: 14 },
         },
@@ -125,9 +120,19 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
           bottom: '15%',
           containLabel: true,
         },
+        dataZoom: data.ownerCapacityDistribution.length > 20 ? [
+          {
+            type: 'slider',
+            show: true,
+            xAxisIndex: [0],
+            start: 0,
+            end: Math.min(100, (20 / data.ownerCapacityDistribution.length) * 100),
+            bottom: 5,
+          },
+        ] : [],
         xAxis: {
           type: 'category',
-          data: data.ownerCapacityDistribution.slice(0, 10).map(item => item.owner),
+          data: data.ownerCapacityDistribution.map(item => item.owner),
           axisLabel: {
             rotate: 45,
             interval: 0,
@@ -156,16 +161,16 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
           {
             name: '磁盘占用',
             type: 'bar',
-            data: data.ownerCapacityDistribution.slice(0, 10).map((item, index) => ({
+            data: data.ownerCapacityDistribution.map((item, index) => ({
               value: item.diskUsage,
               itemStyle: {
                 color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: ['#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1'][index % 5] },
-                  { offset: 1, color: ['#69c0ff', '#95de64', '#ffd666', '#ff7875', '#b37feb'][index % 5] },
+                  { offset: 0, color: colors[index % colors.length] },
+                  { offset: 1, color: colors[(index + 5) % colors.length] },
                 ]),
               },
             })),
-            label: {
+            label: data.ownerCapacityDistribution.length <= 20 ? {
               show: true,
               position: 'top',
               formatter: (params: any) => {
@@ -174,7 +179,7 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
               },
               fontSize: 10,
               color: '#666',
-            },
+            } : undefined,
           },
         ],
       })
@@ -196,13 +201,13 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
   if (loading) {
     return (
       <div style={{ textAlign: 'center', padding: 100 }}>
-        <Spin size="large" tip="正在分析Owner数据..." />
+        <Spin size="large" tip="正在分析应用维度数据..." />
       </div>
     )
   }
 
   if (!data || data.ownerCountDistribution.length === 0) {
-    return <Empty description="暂无Owner数据" style={{ padding: 100 }} />
+    return <Empty description="暂无应用维度数据" style={{ padding: 100 }} />
   }
 
   return (
@@ -210,7 +215,7 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
       <Card style={{ marginBottom: 16 }}>
         <Row gutter={32}>
           <Col span={8}>
-            <Statistic title="Owner数量" value={data.totalOwners} suffix="个" />
+            <Statistic title="应用数量" value={data.totalOwners} suffix="个" />
           </Col>
           <Col span={8}>
             <Statistic title="文件总数" value={data.totalFiles.toLocaleString()} suffix="个" />
@@ -222,16 +227,16 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
       </Card>
 
       <ChartCard
-        title="Owner维度分析"
+        title="应用维度分析"
         chartRefs={[pieChart, barChart]}
-        filename="Owner维度分析"
+        filename="应用维度分析"
       >
         <Row gutter={16}>
           <Col span={10}>
-            <div ref={pieChartRef} style={{ height: 350 }} />
+            <div ref={pieChartRef} style={{ height: 400 }} />
           </Col>
           <Col span={14}>
-            <div ref={barChartRef} style={{ height: 350 }} />
+            <div ref={barChartRef} style={{ height: 400 }} />
           </Col>
         </Row>
       </ChartCard>

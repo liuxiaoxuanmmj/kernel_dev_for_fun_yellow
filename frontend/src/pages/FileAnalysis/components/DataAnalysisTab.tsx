@@ -140,7 +140,7 @@ const DataAnalysisTab: React.FC = () => {
                 },
                 {
                   key: 'owner',
-                  label: 'Owner维度',
+                  label: '应用维度',
                   children: <OwnerDimensionTab recordId={selectedId!} />,
                 },
                 {
