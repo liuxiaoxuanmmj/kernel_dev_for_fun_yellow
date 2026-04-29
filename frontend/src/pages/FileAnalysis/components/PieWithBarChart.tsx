@@ -96,6 +96,18 @@ const PieWithBarChart: React.FC<PieWithBarChartProps> = ({
         tooltip: {
           trigger: 'axis',
           axisPointer: { type: 'shadow' },
+          formatter: (params: any) => {
+            const barItem = params.find((p: any) => p.seriesName === '数量')
+            const lineItem = params.find((p: any) => p.seriesName === '累计分布')
+            let result = barItem ? `${barItem.name}<br/>` : ''
+            if (barItem) {
+              result += `数量: ${barItem.value}<br/>`
+            }
+            if (lineItem) {
+              result += `累计百分比: ${lineItem.value}%`
+            }
+            return result
+          },
         },
         grid: {
           left: '3%',

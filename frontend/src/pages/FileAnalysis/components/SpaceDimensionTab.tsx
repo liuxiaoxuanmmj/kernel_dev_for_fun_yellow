@@ -54,6 +54,18 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
         tooltip: {
           trigger: 'axis',
           axisPointer: { type: 'shadow' },
+          formatter: (params: any) => {
+            const barItem = params.find((p: any) => p.seriesName === '数量')
+            const lineItem = params.find((p: any) => p.seriesName === '累计分布')
+            let result = barItem ? `${barItem.name}<br/>` : ''
+            if (barItem) {
+              result += `数量: ${barItem.value}<br/>`
+            }
+            if (lineItem) {
+              result += `累计百分比: ${lineItem.value}%`
+            }
+            return result
+          },
         },
         legend: {
           data: ['数量', '累计分布'],
@@ -142,9 +154,19 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
           trigger: 'axis',
           axisPointer: { type: 'shadow' },
           formatter: (params: any) => {
-            const item = params[0]
-            const dataItem = data.sizeRangeCapacity[item.dataIndex]
-            return `${item.name}<br/>容量: ${formatSize(dataItem.size)}<br/>数量: ${dataItem.count}`
+            const barItem = params.find((p: any) => p.seriesName === '容量')
+            const lineItem = params.find((p: any) => p.seriesName === '累计分布')
+            const dataIndex = barItem?.dataIndex ?? 0
+            const dataItem = data.sizeRangeCapacity[dataIndex]
+            let result = barItem ? `${barItem.name}<br/>` : ''
+            if (dataItem) {
+              result += `容量: ${formatSize(dataItem.size)}<br/>`
+              result += `数量: ${dataItem.count}<br/>`
+            }
+            if (lineItem) {
+              result += `累计百分比: ${lineItem.value}%`
+            }
+            return result
           },
         },
         legend: {
