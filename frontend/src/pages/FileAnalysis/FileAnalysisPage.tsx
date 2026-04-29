@@ -16,6 +16,7 @@ import {
   Typography,
   Select,
   Space,
+  Popconfirm,
 } from 'antd'
 import type { FilterDropdownProps } from 'antd/es/table/interface'
 import {
@@ -26,6 +27,7 @@ import {
   ReloadOutlined,
   DownloadOutlined,
   FilterOutlined,
+  DeleteOutlined,
 } from '@ant-design/icons'
 import type { UploadProps } from 'antd'
 import type { DataNode } from 'antd/es/tree'
@@ -38,10 +40,12 @@ import {
 } from '../../services/file-analysis.service'
 import { VisualizationSection } from './components/VisualizationSection'
 import DataAnalysisTab from './components/DataAnalysisTab'
+import { useAuth } from '../../contexts/AuthContext'
 
 const { Text } = Typography
 
 const FileAnalysisPage: React.FC = () => {
+  const { user: currentUser } = useAuth()
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [records, setRecords] = useState<FileAnalysisRecord[]>([])
@@ -133,6 +137,20 @@ const FileAnalysisPage: React.FC = () => {
       message.error('获取表数据失败')
     } finally {
       setTableDataLoading(false)
+    }
+  }
+
+  const handleDelete = async (id: string) => {
+    try {
+      await fileAnalysisService.delete(id)
+      message.success('删除成功')
+      fetchRecords()
+    } catch (error: any) {
+      if (error.response?.status === 403) {
+        message.error('权限不足：只有管理员可以删除')
+      } else {
+        message.error(error.response?.data?.message || '删除失败')
+      }
     }
   }
 
@@ -305,12 +323,23 @@ const FileAnalysisPage: React.FC = () => {
     {
       title: '操作',
       key: 'action',
-      width: '8%',
+      width: '12%',
       align: 'center' as const,
       render: (_: any, record: FileAnalysisRecord) => (
-        <Button type="link" icon={<EyeOutlined />} onClick={() => handleViewDetail(record)}>
-          查看
-        </Button>
+        <Space>
+          <Button type="link" icon={<EyeOutlined />} onClick={() => handleViewDetail(record)} />
+          {currentUser?.role === 'ADMINISTRATOR' && (
+            <Popconfirm
+              title="确定删除此记录吗？"
+              description="删除后将同时删除归档的源文件，此操作不可恢复"
+              onConfirm={() => handleDelete(record.id)}
+              okText="确定"
+              cancelText="取消"
+            >
+              <Button type="link" danger icon={<DeleteOutlined />} />
+            </Popconfirm>
+          )}
+        </Space>
       ),
     },
   ]

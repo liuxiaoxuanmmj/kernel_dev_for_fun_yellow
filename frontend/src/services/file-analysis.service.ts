@@ -139,4 +139,9 @@ export const fileAnalysisService = {
     const response = await api.post<AnalysisResult>(`/file-analysis/${id}/analyze`)
     return response.data
   },
+
+  async delete(id: string): Promise<{ message: string }> {
+    const response = await api.delete<{ message: string }>(`/file-analysis/${id}`)
+    return response.data
+  },
 }

@@ -254,6 +254,32 @@ export class FileAnalysisService {
     }
   }
 
+  async remove(id: bigint) {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    console.log(`[FileAnalysis] 删除文件分析记录: ID=${id}, 文件名=${record.fileName}`)
+
+    try {
+      this.uploadService.deleteFile(record.filePath)
+      console.log(`[FileAnalysis] 源文件删除成功: ${record.filePath}`)
+    } catch (error) {
+      console.error(`[FileAnalysis] 源文件删除失败: ${record.filePath}`, error)
+    }
+
+    await this.prisma.fileAnalysis.delete({
+      where: { id },
+    })
+
+    console.log(`[FileAnalysis] 数据库记录删除成功: ID=${id}`)
+    return { message: '删除成功' }
+  }
+
   private getOverview(db: any) {
     const row = db.prepare(`
       SELECT 

@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Delete,
   Param,
   Query,
   UseGuards,
@@ -10,6 +11,7 @@ import {
   Req,
   ParseIntPipe,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger'
@@ -87,5 +89,15 @@ export class FileAnalysisController {
   @ApiParam({ name: 'id', description: '记录ID' })
   async analyzeDatabase(@Param('id', ParseIntPipe) id: number) {
     return this.fileAnalysisService.analyzeDatabase(BigInt(id))
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: '删除文件分析记录（仅管理员）' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  async remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    if (req.user?.role !== 'ADMINISTRATOR') {
+      throw new ForbiddenException('只有系统管理员可以删除文件分析记录')
+    }
+    return this.fileAnalysisService.remove(BigInt(id))
   }
 }
