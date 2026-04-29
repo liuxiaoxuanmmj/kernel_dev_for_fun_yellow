@@ -346,7 +346,7 @@ const FileAnalysisPage: React.FC = () => {
                         上传 SQLite 数据库文件
                       </Button>
                     </Upload>
-                    <Text type="secondary">支持 .db, .sqlite, .sqlite3, .db3 格式，最大 500MB</Text>
+                    <Text type="secondary">支持 .db, .sqlite, .sqlite3, .db3 格式，最大 200MB</Text>
                   </div>
                 </Card>
 

@@ -18,7 +18,7 @@ export class UploadService {
 
   constructor() {
     this.uploadDir = path.join(process.cwd(), 'uploads');
-    this.maxFileSize = 500 * 1024 * 1024; // 500MB
+    this.maxFileSize = 200 * 1024 * 1024; // 200MB
 
     // 确保上传目录存在
     this.ensureUploadDirExists();
