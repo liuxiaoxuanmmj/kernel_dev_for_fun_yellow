@@ -733,7 +733,7 @@ export class FileAnalysisService {
 
     const results = sizeRanges.map(range => {
       const row = db.prepare(`
-        SELECT COUNT(*) as count, COALESCE(SUM(file_size), 0) as size
+        SELECT COUNT(*) as count, COALESCE(SUM(disk_usage), 0) as size
         FROM files
         WHERE file_size >= ? AND file_size < ?
       `).get(range.min, range.max) as any

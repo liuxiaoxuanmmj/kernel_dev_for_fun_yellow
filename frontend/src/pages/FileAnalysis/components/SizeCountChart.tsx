@@ -22,6 +22,13 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
   const pieChart = useRef<echarts.ECharts | null>(null)
   const barChart = useRef<echarts.ECharts | null>(null)
 
+  const formatSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+  }
+
   useEffect(() => {
     if (pieChartRef.current && data.length > 0) {
       pieChart.current = echarts.init(pieChartRef.current)
@@ -38,7 +45,7 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
           trigger: 'item',
           formatter: (params: any) => {
             const percentage = ((params.value / total) * 100).toFixed(2)
-            return `${params.name}: ${params.value} (${percentage}%)`
+            return `${params.name}: ${params.value} 个文件 (${percentage}%)`
           },
         },
         legend: {
@@ -94,16 +101,16 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
     if (barChartRef.current && data.length > 0) {
       barChart.current = echarts.init(barChartRef.current)
 
-      const total = data.reduce((sum, item) => sum + item.count, 0)
+      const total = data.reduce((sum, item) => sum + item.size, 0)
       let cumulative = 0
       const cumulativeData = data.map((item) => {
-        cumulative += item.count
+        cumulative += item.size
         return ((cumulative / total) * 100).toFixed(2)
       })
 
       barChart.current.setOption({
         title: {
-          text: `${title}分布`,
+          text: `${title}磁盘占用分布`,
           left: 'center',
           textStyle: { fontSize: 14 },
         },
@@ -111,11 +118,14 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
           trigger: 'axis',
           axisPointer: { type: 'shadow' },
           formatter: (params: any) => {
-            const barItem = params.find((p: any) => p.seriesName === '数量')
+            const barItem = params.find((p: any) => p.seriesName === '磁盘占用')
             const lineItem = params.find((p: any) => p.seriesName === '累计分布')
+            const dataIndex = barItem?.dataIndex ?? 0
+            const dataItem = data[dataIndex]
             let result = barItem ? `${barItem.name}<br/>` : ''
-            if (barItem) {
-              result += `数量: ${barItem.value}<br/>`
+            if (dataItem) {
+              result += `磁盘占用: ${formatSize(dataItem.size)}<br/>`
+              result += `文件数量: ${dataItem.count}<br/>`
             }
             if (lineItem) {
               result += `累计百分比: ${lineItem.value}%`
@@ -124,7 +134,7 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
           },
         },
         legend: {
-          data: ['数量', '累计分布'],
+          data: ['磁盘占用', '累计分布'],
           top: 30,
         },
         grid: {
@@ -145,8 +155,22 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
         yAxis: [
           {
             type: 'value',
-            name: '数量',
+            name: '磁盘占用',
             position: 'left',
+            axisLabel: {
+              formatter: (value: number) => {
+                if (value >= 1024 * 1024 * 1024) {
+                  return `${(value / (1024 * 1024 * 1024)).toFixed(0)}G`
+                }
+                if (value >= 1024 * 1024) {
+                  return `${(value / (1024 * 1024)).toFixed(0)}M`
+                }
+                if (value >= 1024) {
+                  return `${(value / 1024).toFixed(0)}K`
+                }
+                return value
+              },
+            },
           },
           {
             type: 'value',
@@ -157,10 +181,10 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
         ],
         series: [
           {
-            name: '数量',
+            name: '磁盘占用',
             type: 'bar',
             yAxisIndex: 0,
-            data: data.map((item) => item.count),
+            data: data.map((item) => item.size),
             itemStyle: {
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                 { offset: 0, color: '#1890ff' },
