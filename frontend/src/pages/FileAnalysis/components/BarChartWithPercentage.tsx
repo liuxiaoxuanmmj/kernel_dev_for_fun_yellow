@@ -49,7 +49,7 @@ const BarChartWithPercentage: React.FC<BarChartWithPercentageProps> = ({
             show: true,
             xAxisIndex: [0],
             start: 0,
-            end: 100,
+            end: 20,
             bottom: 5,
             height: 20,
           },

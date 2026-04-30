@@ -161,7 +161,17 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
             return `${item.name}: ${item.value}`
           },
         },
-        grid: { left: '3%', right: '4%', bottom: '15%', containLabel: true },
+        grid: { left: '3%', right: '4%', bottom: '20%', containLabel: true },
+        dataZoom: [
+          {
+            type: 'slider',
+            show: true,
+            xAxisIndex: [0],
+            start: 0,
+            end: 20,
+            bottom: 5,
+          },
+        ],
         xAxis: {
           type: 'category',
           data: sortedByCount.map(item => item.owner),
@@ -255,7 +265,17 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
             return `${item.name}: ${formatSize(item.value)}`
           },
         },
-        grid: { left: '3%', right: '4%', bottom: '15%', containLabel: true },
+        grid: { left: '3%', right: '4%', bottom: '20%', containLabel: true },
+        dataZoom: [
+          {
+            type: 'slider',
+            show: true,
+            xAxisIndex: [0],
+            start: 0,
+            end: 20,
+            bottom: 5,
+          },
+        ],
         xAxis: {
           type: 'category',
           data: sortedByCapacity.map(item => item.owner),
