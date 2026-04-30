@@ -65,6 +65,7 @@ const FileAnalysisPage: React.FC = () => {
   const [selectedTableName, setSelectedTableName] = useState<string>('')
   const [exporting, setExporting] = useState(false)
   const [exportProgress, setExportProgress] = useState(0)
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [description, setDescription] = useState('')
 
   useEffect(() => {
@@ -105,27 +106,46 @@ const FileAnalysisPage: React.FC = () => {
   const uploadProps: UploadProps = {
     accept: '.db,.sqlite,.sqlite3,.db3',
     showUploadList: false,
-    beforeUpload: async (file) => {
+    beforeUpload: (file) => {
       const allowedExtensions = ['.db', '.sqlite', '.sqlite3', '.db3']
       const ext = file.name.toLowerCase().substring(file.name.lastIndexOf('.'))
       if (!allowedExtensions.includes(ext)) {
         message.error('只支持 SQLite 数据库文件（.db, .sqlite, .sqlite3, .db3）')
         return false
       }
-
-      setUploading(true)
-      try {
-        const result = await fileAnalysisService.uploadFile(file, description)
-        message.success(result.message)
-        setDescription('')
-        fetchRecords()
-      } catch (error: any) {
-        message.error(error.response?.data?.message || '文件上传失败')
-      } finally {
-        setUploading(false)
-      }
+      setSelectedFile(file)
+      setDescription('')
       return false
     },
+  }
+
+  const handleUpload = async () => {
+    if (!selectedFile) {
+      message.error('请先选择文件')
+      return
+    }
+    if (!description.trim()) {
+      message.error('请填写描述信息')
+      return
+    }
+
+    setUploading(true)
+    try {
+      const result = await fileAnalysisService.uploadFile(selectedFile, description.trim())
+      message.success(result.message)
+      setSelectedFile(null)
+      setDescription('')
+      fetchRecords()
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '文件上传失败')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const handleCancelUpload = () => {
+    setSelectedFile(null)
+    setDescription('')
   }
 
   const handleViewDetail = async (record: FileAnalysisRecord) => {
@@ -432,27 +452,57 @@ const FileAnalysisPage: React.FC = () => {
             children: (
               <>
                 <Card style={{ marginBottom: 16 }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {!selectedFile ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                       <Upload {...uploadProps}>
-                        <Button icon={<UploadOutlined />} loading={uploading}>
-                          上传 SQLite 数据库文件
+                        <Button icon={<UploadOutlined />}>
+                          选择 SQLite 数据库文件
                         </Button>
                       </Upload>
                       <Text type="secondary">支持 .db, .sqlite, .sqlite3, .db3 格式，最大 200MB</Text>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                      <Text type="secondary" style={{ lineHeight: '32px' }}>描述：</Text>
-                      <TextArea
-                        placeholder="请输入上传数据的描述信息（可选）"
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        rows={2}
-                        style={{ flex: 1, maxWidth: 500 }}
-                        disabled={uploading}
-                      />
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, background: '#f5f5f5', borderRadius: 4 }}>
+                        <DatabaseOutlined style={{ fontSize: 20, color: '#1890ff' }} />
+                        <div style={{ flex: 1 }}>
+                          <Text strong>{selectedFile.name}</Text>
+                          <br />
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            大小: {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
+                          </Text>
+                        </div>
+                        <Button size="small" onClick={handleCancelUpload} disabled={uploading}>
+                          取消
+                        </Button>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                        <Text style={{ lineHeight: '32px' }}><span style={{ color: '#ff4d4f' }}>*</span> 描述：</Text>
+                        <TextArea
+                          placeholder="请输入上传数据的描述信息（必填）"
+                          value={description}
+                          onChange={(e) => setDescription(e.target.value)}
+                          rows={2}
+                          style={{ flex: 1, maxWidth: 500 }}
+                          disabled={uploading}
+                          status={!description.trim() ? 'error' : undefined}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', gap: 12 }}>
+                        <Button
+                          type="primary"
+                          onClick={handleUpload}
+                          loading={uploading}
+                          disabled={!description.trim()}
+                        >
+                          提交上传
+                        </Button>
+                        <Button onClick={handleCancelUpload} disabled={uploading}>
+                          取消
+                        </Button>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </Card>
 
                 <Card title="历史记录" extra={<Button icon={<ReloadOutlined />} onClick={fetchRecords}>刷新</Button>}>
