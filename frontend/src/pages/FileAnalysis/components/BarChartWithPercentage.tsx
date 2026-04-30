@@ -40,9 +40,20 @@ const BarChartWithPercentage: React.FC<BarChartWithPercentageProps> = ({
         grid: {
           left: '3%',
           right: '4%',
-          bottom: '15%',
+          bottom: '20%',
           containLabel: true,
         },
+        dataZoom: [
+          {
+            type: 'slider',
+            show: true,
+            xAxisIndex: [0],
+            start: 0,
+            end: 100,
+            bottom: 5,
+            height: 20,
+          },
+        ],
         xAxis: {
           type: 'category',
           data: data.map((item) => item.name),
