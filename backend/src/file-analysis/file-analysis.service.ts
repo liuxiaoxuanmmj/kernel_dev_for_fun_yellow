@@ -25,6 +25,7 @@ export class FileAnalysisService {
   async uploadAndAnalyze(
     file: Express.Multer.File,
     userEmail: string,
+    description?: string,
   ): Promise<{ id: bigint; fileName: string; message: string }> {
     console.log(`[FileAnalysis] 开始处理上传文件: ${file.originalname}, 大小: ${file.size} bytes`)
     
@@ -73,6 +74,7 @@ export class FileAnalysisService {
           filePath: savedFile.url,
           fileSize: BigInt(savedFile.size),
           fileHash,
+          description,
           tables: tableStructures as any,
           tableCount: tableStructures.length,
           recordCount: BigInt(totalRecords),

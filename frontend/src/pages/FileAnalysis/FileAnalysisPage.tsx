@@ -18,6 +18,7 @@ import {
   Space,
   Popconfirm,
   Progress,
+  Input,
 } from 'antd'
 import type { FilterDropdownProps } from 'antd/es/table/interface'
 import {
@@ -46,6 +47,7 @@ import DataAnalysisTab from './components/DataAnalysisTab'
 import { useAuth } from '../../contexts/AuthContext'
 
 const { Text } = Typography
+const { TextArea } = Input
 
 const FileAnalysisPage: React.FC = () => {
   const { user: currentUser } = useAuth()
@@ -63,6 +65,7 @@ const FileAnalysisPage: React.FC = () => {
   const [selectedTableName, setSelectedTableName] = useState<string>('')
   const [exporting, setExporting] = useState(false)
   const [exportProgress, setExportProgress] = useState(0)
+  const [description, setDescription] = useState('')
 
   useEffect(() => {
     fetchRecords()
@@ -112,8 +115,9 @@ const FileAnalysisPage: React.FC = () => {
 
       setUploading(true)
       try {
-        const result = await fileAnalysisService.uploadFile(file)
+        const result = await fileAnalysisService.uploadFile(file, description)
         message.success(result.message)
+        setDescription('')
         fetchRecords()
       } catch (error: any) {
         message.error(error.response?.data?.message || '文件上传失败')
@@ -307,7 +311,7 @@ const FileAnalysisPage: React.FC = () => {
       title: '文件名',
       dataIndex: 'fileName',
       key: 'fileName',
-      width: '20%',
+      width: '15%',
       ellipsis: { showTitle: false },
       render: (text: string, record: FileAnalysisRecord) => (
         <Tooltip title="点击下载文件">
@@ -323,10 +327,22 @@ const FileAnalysisPage: React.FC = () => {
       ),
     },
     {
+      title: '描述',
+      dataIndex: 'description',
+      key: 'description',
+      width: '15%',
+      ellipsis: { showTitle: false },
+      render: (text: string | null) => (
+        <Tooltip title={text || '-'}>
+          <Text ellipsis style={{ maxWidth: 150 }}>{text || '-'}</Text>
+        </Tooltip>
+      ),
+    },
+    {
       title: '文件大小',
       dataIndex: 'fileSize',
       key: 'fileSize',
-      width: '10%',
+      width: '8%',
       align: 'right' as const,
       render: (size: string) => formatFileSize(size),
     },
@@ -334,7 +350,7 @@ const FileAnalysisPage: React.FC = () => {
       title: '表数量',
       dataIndex: 'tableCount',
       key: 'tableCount',
-      width: '8%',
+      width: '6%',
       align: 'center' as const,
       render: (count: number) => <Tag color="blue" style={{ margin: 0 }}>{count}</Tag>,
     },
@@ -342,7 +358,7 @@ const FileAnalysisPage: React.FC = () => {
       title: '记录数',
       dataIndex: 'recordCount',
       key: 'recordCount',
-      width: '10%',
+      width: '8%',
       align: 'right' as const,
       render: (count: string) => parseInt(count, 10).toLocaleString(),
     },
@@ -350,7 +366,7 @@ const FileAnalysisPage: React.FC = () => {
       title: '上传人',
       dataIndex: 'uploader',
       key: 'uploader',
-      width: '12%',
+      width: '10%',
       filteredValue: filteredUploader ? [filteredUploader] : null,
       ...getUploaderFilterDropdown(),
       render: (uploader: FileAnalysisRecord['uploader']) => (
@@ -361,7 +377,7 @@ const FileAnalysisPage: React.FC = () => {
       title: '上传时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: '15%',
+      width: '12%',
       sorter: (a: FileAnalysisRecord, b: FileAnalysisRecord) => 
         new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
       defaultSortOrder: 'descend' as const,
@@ -370,7 +386,7 @@ const FileAnalysisPage: React.FC = () => {
     {
       title: '操作',
       key: 'action',
-      width: '12%',
+      width: '10%',
       align: 'center' as const,
       render: (_: any, record: FileAnalysisRecord) => (
         <Space>
@@ -416,13 +432,26 @@ const FileAnalysisPage: React.FC = () => {
             children: (
               <>
                 <Card style={{ marginBottom: 16 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <Upload {...uploadProps}>
-                      <Button icon={<UploadOutlined />} loading={uploading}>
-                        上传 SQLite 数据库文件
-                      </Button>
-                    </Upload>
-                    <Text type="secondary">支持 .db, .sqlite, .sqlite3, .db3 格式，最大 200MB</Text>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <Upload {...uploadProps}>
+                        <Button icon={<UploadOutlined />} loading={uploading}>
+                          上传 SQLite 数据库文件
+                        </Button>
+                      </Upload>
+                      <Text type="secondary">支持 .db, .sqlite, .sqlite3, .db3 格式，最大 200MB</Text>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                      <Text type="secondary" style={{ lineHeight: '32px' }}>描述：</Text>
+                      <TextArea
+                        placeholder="请输入上传数据的描述信息（可选）"
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        rows={2}
+                        style={{ flex: 1, maxWidth: 500 }}
+                        disabled={uploading}
+                      />
+                    </div>
                   </div>
                 </Card>
 

@@ -37,7 +37,11 @@ export class FileAnalysisController {
       },
     }),
   )
-  async uploadFile(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
+  async uploadFile(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() body: { description?: string },
+    @Req() req: any,
+  ) {
     if (!file) {
       throw new BadRequestException('请选择要上传的文件')
     }
@@ -53,7 +57,7 @@ export class FileAnalysisController {
       throw new BadRequestException('无法获取用户信息')
     }
 
-    return this.fileAnalysisService.uploadAndAnalyze(file, userEmail)
+    return this.fileAnalysisService.uploadAndAnalyze(file, userEmail, body.description)
   }
 
   @Get()

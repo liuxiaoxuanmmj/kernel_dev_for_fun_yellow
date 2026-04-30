@@ -1473,6 +1473,7 @@ model FileAnalysis {
   filePath     String    @map("file_path") // 服务器存储路径
   fileSize     BigInt    @map("file_size") // 文件大小（字节）
   fileHash     String    @map("file_hash") // 文件MD5哈希值，用于去重
+  description  String?   @map("description") @db.Text // 上传描述
   tables       Json      @default("[]") // 数据库表结构信息
   tableCount   Int       @default(0) @map("table_count") // 表数量
   recordCount  BigInt    @default(0) @map("record_count") // 总记录数

@@ -102,6 +102,7 @@ export interface FileAnalysisRecord {
   filePath: string
   fileSize: string
   fileHash: string
+  description: string | null
   tables: TableStructure[]
   tableCount: number
   recordCount: string
@@ -142,9 +143,12 @@ export interface QueryParams {
 }
 
 export const fileAnalysisService = {
-  async uploadFile(file: File): Promise<{ id: string; fileName: string; message: string }> {
+  async uploadFile(file: File, description?: string): Promise<{ id: string; fileName: string; message: string }> {
     const formData = new FormData()
     formData.append('file', file)
+    if (description) {
+      formData.append('description', description)
+    }
     const response = await api.post<{ id: string; fileName: string; message: string }>(
       '/file-analysis/upload',
       formData,
