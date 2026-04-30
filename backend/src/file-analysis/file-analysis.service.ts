@@ -1010,7 +1010,6 @@ export class FileAnalysisService {
       FROM files 
       GROUP BY file_extension
       ORDER BY size DESC
-      LIMIT 15
     `).all() as any[]
     return rows.map(r => ({
       name: r.name,
