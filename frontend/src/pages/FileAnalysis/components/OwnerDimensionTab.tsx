@@ -12,10 +12,14 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<OwnerAnalysisResult | null>(null)
 
-  const pieChartRef = useRef<HTMLDivElement>(null)
-  const barChartRef = useRef<HTMLDivElement>(null)
-  const pieChart = useRef<echarts.ECharts | null>(null)
-  const barChart = useRef<echarts.ECharts | null>(null)
+  const countPieChartRef = useRef<HTMLDivElement>(null)
+  const countBarChartRef = useRef<HTMLDivElement>(null)
+  const capacityPieChartRef = useRef<HTMLDivElement>(null)
+  const capacityBarChartRef = useRef<HTMLDivElement>(null)
+  const countPieChart = useRef<echarts.ECharts | null>(null)
+  const countBarChart = useRef<echarts.ECharts | null>(null)
+  const capacityPieChart = useRef<echarts.ECharts | null>(null)
+  const capacityBarChart = useRef<echarts.ECharts | null>(null)
 
   useEffect(() => {
     const fetchData = async () => {
@@ -43,19 +47,20 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
   const colors = [
     '#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1',
     '#13c2c2', '#eb2f96', '#fa8c16', '#a0d911', '#2f54eb',
-    '#fa541c', '#7cb305', '#eb2f96', '#1890ff', '#52c41a',
+    '#fa541c', '#7cb305', '#13c2c2', '#faad14', '#52c41a',
   ]
 
   useEffect(() => {
-    if (!data || !pieChartRef.current || !barChartRef.current) return
+    if (!data) return
 
-    if (data.ownerCountDistribution.length > 0) {
-      pieChart.current = echarts.init(pieChartRef.current)
-      const total = data.ownerCountDistribution.reduce((sum, item) => sum + item.count, 0)
+    const total = data.ownerCountDistribution.reduce((sum, item) => sum + item.count, 0)
+    const totalCapacity = data.ownerCapacityDistribution.reduce((sum, item) => sum + item.diskUsage, 0)
 
-      pieChart.current.setOption({
+    if (countPieChartRef.current && data.ownerCountDistribution.length > 0) {
+      countPieChart.current = echarts.init(countPieChartRef.current)
+      countPieChart.current.setOption({
         title: {
-          text: '应用文件数量分布',
+          text: '文件数量占比',
           left: 'center',
           textStyle: { fontSize: 14 },
         },
@@ -63,7 +68,7 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
           trigger: 'item',
           formatter: (params: any) => {
             const percentage = ((params.value / total) * 100).toFixed(2)
-            return `${params.name}<br/>文件数: ${params.value} (${percentage}%)`
+            return `${params.name}<br/>文件数: ${params.value.toLocaleString()} (${percentage}%)`
           },
         },
         legend: {
@@ -71,6 +76,14 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
           left: 'left',
           top: 'middle',
           type: 'scroll',
+          formatter: (name: string) => {
+            const item = data.ownerCountDistribution.find(d => d.owner === name)
+            if (item) {
+              const percentage = ((item.count / total) * 100).toFixed(2)
+              return `${name}: ${item.count.toLocaleString()} (${percentage}%)`
+            }
+            return name
+          },
         },
         series: [
           {
@@ -80,9 +93,7 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
             data: data.ownerCountDistribution.map((item, index) => ({
               value: item.count,
               name: item.owner,
-              itemStyle: {
-                color: colors[index % colors.length],
-              },
+              itemStyle: { color: colors[index % colors.length] },
             })),
             label: { show: false },
             emphasis: {
@@ -93,12 +104,117 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
       })
     }
 
-    if (data.ownerCapacityDistribution.length > 0) {
-      barChart.current = echarts.init(barChartRef.current)
-
-      barChart.current.setOption({
+    if (countBarChartRef.current && data.ownerCountDistribution.length > 0) {
+      countBarChart.current = echarts.init(countBarChartRef.current)
+      const sortedByCount = [...data.ownerCountDistribution].sort((a, b) => b.count - a.count)
+      countBarChart.current.setOption({
         title: {
-          text: '应用磁盘占用分布',
+          text: '文件数量分布',
+          left: 'center',
+          textStyle: { fontSize: 14 },
+        },
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: (params: any) => {
+            const item = params[0]
+            const dataItem = data.ownerCountDistribution.find(d => d.owner === item.name)
+            if (dataItem) {
+              const percentage = ((dataItem.count / total) * 100).toFixed(2)
+              return `${item.name}<br/>文件数: ${dataItem.count.toLocaleString()}<br/>占比: ${percentage}%`
+            }
+            return `${item.name}: ${item.value}`
+          },
+        },
+        grid: { left: '3%', right: '4%', bottom: '15%', containLabel: true },
+        dataZoom: sortedByCount.length > 20 ? [
+          {
+            type: 'slider',
+            show: true,
+            xAxisIndex: [0],
+            start: 0,
+            end: Math.min(100, (20 / sortedByCount.length) * 100),
+            bottom: 5,
+          },
+        ] : [],
+        xAxis: {
+          type: 'category',
+          data: sortedByCount.map(item => item.owner),
+          axisLabel: { rotate: 45, interval: 0, fontSize: 10 },
+        },
+        yAxis: { type: 'value', name: '文件数' },
+        series: [
+          {
+            name: '文件数',
+            type: 'bar',
+            data: sortedByCount.map((item, index) => ({
+              value: item.count,
+              itemStyle: {
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: colors[index % colors.length] },
+                  { offset: 1, color: colors[(index + 5) % colors.length] },
+                ]),
+              },
+            })),
+          },
+        ],
+      })
+    }
+
+    if (capacityPieChartRef.current && data.ownerCapacityDistribution.length > 0) {
+      capacityPieChart.current = echarts.init(capacityPieChartRef.current)
+      capacityPieChart.current.setOption({
+        title: {
+          text: '磁盘占用占比',
+          left: 'center',
+          textStyle: { fontSize: 14 },
+        },
+        tooltip: {
+          trigger: 'item',
+          formatter: (params: any) => {
+            const percentage = ((params.value / totalCapacity) * 100).toFixed(2)
+            return `${params.name}<br/>磁盘占用: ${formatSize(params.value)} (${percentage}%)`
+          },
+        },
+        legend: {
+          orient: 'vertical',
+          left: 'left',
+          top: 'middle',
+          type: 'scroll',
+          formatter: (name: string) => {
+            const item = data.ownerCapacityDistribution.find(d => d.owner === name)
+            if (item) {
+              const percentage = ((item.diskUsage / totalCapacity) * 100).toFixed(2)
+              return `${name}: ${formatSize(item.diskUsage)} (${percentage}%)`
+            }
+            return name
+          },
+        },
+        series: [
+          {
+            type: 'pie',
+            radius: ['40%', '70%'],
+            center: ['60%', '50%'],
+            data: data.ownerCapacityDistribution.map((item, index) => ({
+              value: item.diskUsage,
+              name: item.owner,
+              itemStyle: { color: colors[index % colors.length] },
+            })),
+            label: { show: false },
+            emphasis: {
+              label: { show: true, fontSize: 14, fontWeight: 'bold' },
+            },
+          },
+        ],
+      })
+    }
+
+    if (capacityBarChartRef.current && data.ownerCapacityDistribution.length > 0) {
+      capacityBarChart.current = echarts.init(capacityBarChartRef.current)
+      const sortedByCapacity = [...data.ownerCapacityDistribution].sort((a, b) => b.diskUsage - a.diskUsage)
+      capacityBarChart.current.setOption({
+        title: {
+          text: '磁盘占用分布',
           left: 'center',
           textStyle: { fontSize: 14 },
         },
@@ -109,50 +225,35 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
             const item = params[0]
             const dataItem = data.ownerCapacityDistribution.find(d => d.owner === item.name)
             if (dataItem) {
-              return `${item.name}<br/>磁盘占用: ${formatSize(dataItem.diskUsage)}<br/>文件数: ${dataItem.count}<br/>占比: ${dataItem.percentage}%`
+              return `${item.name}<br/>磁盘占用: ${formatSize(dataItem.diskUsage)}<br/>文件数: ${dataItem.count.toLocaleString()}<br/>占比: ${dataItem.percentage}%`
             }
             return `${item.name}: ${formatSize(item.value)}`
           },
         },
-        grid: {
-          left: '3%',
-          right: '4%',
-          bottom: '15%',
-          containLabel: true,
-        },
-        dataZoom: data.ownerCapacityDistribution.length > 20 ? [
+        grid: { left: '3%', right: '4%', bottom: '15%', containLabel: true },
+        dataZoom: sortedByCapacity.length > 20 ? [
           {
             type: 'slider',
             show: true,
             xAxisIndex: [0],
             start: 0,
-            end: Math.min(100, (20 / data.ownerCapacityDistribution.length) * 100),
+            end: Math.min(100, (20 / sortedByCapacity.length) * 100),
             bottom: 5,
           },
         ] : [],
         xAxis: {
           type: 'category',
-          data: data.ownerCapacityDistribution.map(item => item.owner),
-          axisLabel: {
-            rotate: 45,
-            interval: 0,
-            fontSize: 10,
-          },
+          data: sortedByCapacity.map(item => item.owner),
+          axisLabel: { rotate: 45, interval: 0, fontSize: 10 },
         },
         yAxis: {
           type: 'value',
           name: '磁盘占用',
           axisLabel: {
             formatter: (value: number) => {
-              if (value >= 1024 * 1024 * 1024) {
-                return `${(value / (1024 * 1024 * 1024)).toFixed(0)}G`
-              }
-              if (value >= 1024 * 1024) {
-                return `${(value / (1024 * 1024)).toFixed(0)}M`
-              }
-              if (value >= 1024) {
-                return `${(value / 1024).toFixed(0)}K`
-              }
+              if (value >= 1024 * 1024 * 1024) return `${(value / (1024 * 1024 * 1024)).toFixed(0)}G`
+              if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(0)}M`
+              if (value >= 1024) return `${(value / 1024).toFixed(0)}K`
               return value
             },
           },
@@ -161,7 +262,7 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
           {
             name: '磁盘占用',
             type: 'bar',
-            data: data.ownerCapacityDistribution.map((item, index) => ({
+            data: sortedByCapacity.map((item, index) => ({
               value: item.diskUsage,
               itemStyle: {
                 color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -170,31 +271,25 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
                 ]),
               },
             })),
-            label: data.ownerCapacityDistribution.length <= 20 ? {
-              show: true,
-              position: 'top',
-              formatter: (params: any) => {
-                const dataItem = data.ownerCapacityDistribution.find(d => d.owner === params.name)
-                return dataItem ? `${dataItem.percentage}%` : ''
-              },
-              fontSize: 10,
-              color: '#666',
-            } : undefined,
           },
         ],
       })
     }
 
     const handleResize = () => {
-      pieChart.current?.resize()
-      barChart.current?.resize()
+      countPieChart.current?.resize()
+      countBarChart.current?.resize()
+      capacityPieChart.current?.resize()
+      capacityBarChart.current?.resize()
     }
     window.addEventListener('resize', handleResize)
 
     return () => {
       window.removeEventListener('resize', handleResize)
-      pieChart.current?.dispose()
-      barChart.current?.dispose()
+      countPieChart.current?.dispose()
+      countBarChart.current?.dispose()
+      capacityPieChart.current?.dispose()
+      capacityBarChart.current?.dispose()
     }
   }, [data])
 
@@ -226,20 +321,41 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
         </Row>
       </Card>
 
-      <ChartCard
-        title="应用维度分析"
-        chartRefs={[pieChart, barChart]}
-        filename="应用维度分析"
-      >
-        <Row gutter={16}>
-          <Col span={10}>
-            <div ref={pieChartRef} style={{ height: 400 }} />
-          </Col>
-          <Col span={14}>
-            <div ref={barChartRef} style={{ height: 400 }} />
-          </Col>
-        </Row>
-      </ChartCard>
+      <Row gutter={[16, 16]}>
+        <Col span={24}>
+          <ChartCard
+            title="文件数量维度"
+            chartRefs={[countPieChart, countBarChart]}
+            filename="文件数量维度分析"
+          >
+            <Row gutter={16}>
+              <Col span={10}>
+                <div ref={countPieChartRef} style={{ height: 400 }} />
+              </Col>
+              <Col span={14}>
+                <div ref={countBarChartRef} style={{ height: 400 }} />
+              </Col>
+            </Row>
+          </ChartCard>
+        </Col>
+
+        <Col span={24}>
+          <ChartCard
+            title="磁盘占用维度"
+            chartRefs={[capacityPieChart, capacityBarChart]}
+            filename="磁盘占用维度分析"
+          >
+            <Row gutter={16}>
+              <Col span={10}>
+                <div ref={capacityPieChartRef} style={{ height: 400 }} />
+              </Col>
+              <Col span={14}>
+                <div ref={capacityBarChartRef} style={{ height: 400 }} />
+              </Col>
+            </Row>
+          </ChartCard>
+        </Col>
+      </Row>
     </div>
   )
 }
