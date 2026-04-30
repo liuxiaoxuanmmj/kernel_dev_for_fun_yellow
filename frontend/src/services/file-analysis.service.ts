@@ -102,7 +102,8 @@ export interface OwnerFile {
   fileSize: number
   diskUsage: number
   fileType: string
-  fileExtension: string
+  owner: string
+  fileCategoryEnum: string
   uid: number
   gid: number
   mode: string

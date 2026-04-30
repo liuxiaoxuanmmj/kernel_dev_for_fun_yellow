@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Row, Col, Card, Statistic, Spin, Empty, message, Select, Table, Typography, Tag } from 'antd'
+import { Row, Col, Card, Statistic, Spin, Empty, message, Select, Table, Typography, Tag, Button } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import * as echarts from 'echarts'
+import * as XLSX from 'xlsx'
+import { saveAs } from 'file-saver'
 import ChartCard from './ChartCard'
 import { fileAnalysisService, type OwnerAnalysisResult, type OwnerFile } from '../../../services/file-analysis.service'
 
@@ -326,20 +328,59 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
     }
   }, [data])
 
+  const handleExport = () => {
+    if (!ownerFiles.length) {
+      message.warning('暂无数据可导出')
+      return
+    }
+    const exportData = ownerFiles.map((file, index) => ({
+      序号: index + 1,
+      文件路径: file.filePath,
+      应用名: file.owner,
+      文件类型: file.fileCategoryEnum || '-',
+      文件大小: formatSize(file.fileSize),
+      磁盘占用: formatSize(file.diskUsage),
+      UID: file.uid,
+      GID: file.gid,
+      修改时间: file.mtime ? new Date((typeof file.mtime === 'string' ? parseInt(file.mtime, 10) : file.mtime) * 1000).toLocaleDateString() : '-',
+    }))
+    const ws = XLSX.utils.json_to_sheet(exportData)
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, '文件列表')
+    const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
+    const blob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+    saveAs(blob, `${selectedOwner}_文件列表_${new Date().toISOString().slice(0, 10)}.xlsx`)
+  }
+
   const fileColumns: ColumnsType<OwnerFile> = [
     {
-      title: '文件名',
-      dataIndex: 'filename',
-      key: 'filename',
-      width: '30%',
+      title: '文件路径',
+      dataIndex: 'filePath',
+      key: 'filePath',
+      width: '25%',
       ellipsis: true,
       render: (text: string) => <Text ellipsis title={text}>{text}</Text>,
+    },
+    {
+      title: '应用名',
+      dataIndex: 'owner',
+      key: 'owner',
+      width: '12%',
+      ellipsis: true,
+      render: (text: string) => <Text ellipsis title={text}>{text}</Text>,
+    },
+    {
+      title: '文件类型',
+      dataIndex: 'fileCategoryEnum',
+      key: 'fileCategoryEnum',
+      width: '10%',
+      render: (type: string) => <Tag color="blue" style={{ margin: 0 }}>{type || '-'}</Tag>,
     },
     {
       title: '文件大小',
       dataIndex: 'fileSize',
       key: 'fileSize',
-      width: '12%',
+      width: '10%',
       align: 'right',
       render: (size: number) => formatSize(size),
     },
@@ -347,23 +388,9 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
       title: '磁盘占用',
       dataIndex: 'diskUsage',
       key: 'diskUsage',
-      width: '12%',
+      width: '10%',
       align: 'right',
       render: (size: number) => formatSize(size),
-    },
-    {
-      title: '类型',
-      dataIndex: 'fileType',
-      key: 'fileType',
-      width: '10%',
-      render: (type: string) => <Tag color="blue" style={{ margin: 0 }}>{type || '-'}</Tag>,
-    },
-    {
-      title: '扩展名',
-      dataIndex: 'fileExtension',
-      key: 'fileExtension',
-      width: '10%',
-      render: (ext: string) => ext || '-',
     },
     {
       title: 'UID',
@@ -477,6 +504,11 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
                   options={ownerOptions}
                   allowClear
                 />
+                {selectedOwner && ownerFiles.length > 0 && (
+                  <Button type="primary" onClick={handleExport}>
+                    导出Excel
+                  </Button>
+                )}
               </div>
             }
           >
