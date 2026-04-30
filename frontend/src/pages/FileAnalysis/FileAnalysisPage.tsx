@@ -328,10 +328,11 @@ const FileAnalysisPage: React.FC = () => {
 
   const columns = [
     {
+
       title: '文件名',
       dataIndex: 'fileName',
       key: 'fileName',
-      width: '15%',
+      width: '12%',
       ellipsis: { showTitle: false },
       render: (text: string, record: FileAnalysisRecord) => (
         <Tooltip title="点击下载文件">
@@ -350,7 +351,7 @@ const FileAnalysisPage: React.FC = () => {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
-      width: '15%',
+      width: '28%',
       ellipsis: { showTitle: false },
       render: (text: string | null) => (
         <Tooltip title={text || '-'}>
@@ -363,7 +364,6 @@ const FileAnalysisPage: React.FC = () => {
       dataIndex: 'fileSize',
       key: 'fileSize',
       width: '8%',
-      align: 'right' as const,
       render: (size: string) => formatFileSize(size),
     },
     {
@@ -378,7 +378,7 @@ const FileAnalysisPage: React.FC = () => {
       title: '记录数',
       dataIndex: 'recordCount',
       key: 'recordCount',
-      width: '8%',
+      width: '6%',
       align: 'right' as const,
       render: (count: string) => parseInt(count, 10).toLocaleString(),
     },
@@ -386,7 +386,7 @@ const FileAnalysisPage: React.FC = () => {
       title: '上传人',
       dataIndex: 'uploader',
       key: 'uploader',
-      width: '10%',
+      width: '12%',
       filteredValue: filteredUploader ? [filteredUploader] : null,
       ...getUploaderFilterDropdown(),
       render: (uploader: FileAnalysisRecord['uploader']) => (
@@ -397,7 +397,7 @@ const FileAnalysisPage: React.FC = () => {
       title: '上传时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: '12%',
+      width: '14%',
       sorter: (a: FileAnalysisRecord, b: FileAnalysisRecord) => 
         new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
       defaultSortOrder: 'descend' as const,
@@ -406,7 +406,7 @@ const FileAnalysisPage: React.FC = () => {
     {
       title: '操作',
       key: 'action',
-      width: '10%',
+      width: '14%',
       align: 'center' as const,
       render: (_: any, record: FileAnalysisRecord) => (
         <Space>
