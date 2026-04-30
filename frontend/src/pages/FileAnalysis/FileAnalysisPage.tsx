@@ -463,30 +463,30 @@ const FileAnalysisPage: React.FC = () => {
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, background: '#f5f5f5', borderRadius: 4 }}>
-                        <DatabaseOutlined style={{ fontSize: 20, color: '#1890ff' }} />
-                        <div style={{ flex: 1 }}>
-                          <Text strong>{selectedFile.name}</Text>
-                          <br />
-                          <Text type="secondary" style={{ fontSize: 12 }}>
-                            大小: {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
-                          </Text>
+                      <div style={{ display: 'flex', gap: 12 }}>
+                        <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 12, padding: 12, background: '#f5f5f5', borderRadius: 4 }}>
+                          <DatabaseOutlined style={{ fontSize: 20, color: '#1890ff' }} />
+                          <div style={{ flex: 1 }}>
+                            <Text strong>{selectedFile.name}</Text>
+                            <br />
+                            <Text type="secondary" style={{ fontSize: 12 }}>
+                              大小: {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
+                            </Text>
+                          </div>
                         </div>
-                        <Button size="small" onClick={handleCancelUpload} disabled={uploading}>
-                          取消
-                        </Button>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: 12, background: '#f5f5f5', borderRadius: 4 }}>
-                        <span style={{ color: '#ff4d4f', lineHeight: '32px' }}>*</span>
-                        <TextArea
-                          placeholder="请输入上传数据的描述信息（必填）"
-                          value={description}
-                          onChange={(e) => setDescription(e.target.value)}
-                          rows={2}
-                          style={{ flex: 1, maxWidth: 400 }}
-                          disabled={uploading}
-                          status={!description.trim() ? 'error' : undefined}
-                        />
+                        <div style={{ flex: 1, display: 'flex', alignItems: 'flex-start', gap: 12, padding: 12, background: '#f5f5f5', borderRadius: 4 }}>
+                          <span style={{ color: '#ff4d4f', lineHeight: '32px' }}>*</span>
+                          <TextArea
+                            placeholder="请输入上传数据的描述信息（必填）"
+                            value={description}
+                            onChange={(e) => setDescription(e.target.value)}
+                            rows={2}
+                            style={{ flex: 1 }}
+                            disabled={uploading}
+                            status={!description.trim() ? 'error' : undefined}
+                            styles={{ textarea: { padding: '4px 8px' } }}
+                          />
+                        </div>
                       </div>
                       <div style={{ display: 'flex', gap: 12 }}>
                         <Button
