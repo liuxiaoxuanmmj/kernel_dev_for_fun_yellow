@@ -476,14 +476,14 @@ const FileAnalysisPage: React.FC = () => {
                           取消
                         </Button>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                        <Text style={{ lineHeight: '32px' }}><span style={{ color: '#ff4d4f' }}>*</span> 描述：</Text>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: 12, background: '#f5f5f5', borderRadius: 4 }}>
+                        <span style={{ color: '#ff4d4f', lineHeight: '32px' }}>*</span>
                         <TextArea
                           placeholder="请输入上传数据的描述信息（必填）"
                           value={description}
                           onChange={(e) => setDescription(e.target.value)}
                           rows={2}
-                          style={{ flex: 1, maxWidth: 500 }}
+                          style={{ flex: 1, maxWidth: 400 }}
                           disabled={uploading}
                           status={!description.trim() ? 'error' : undefined}
                         />
