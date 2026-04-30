@@ -74,7 +74,7 @@ export class FileAnalysisService {
           filePath: savedFile.url,
           fileSize: BigInt(savedFile.size),
           fileHash,
-          description,
+          description: description || null,
           tables: tableStructures as any,
           tableCount: tableStructures.length,
           recordCount: BigInt(totalRecords),
