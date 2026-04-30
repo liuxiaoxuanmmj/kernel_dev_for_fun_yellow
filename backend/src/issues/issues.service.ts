@@ -83,6 +83,7 @@ export class IssuesService {
       xms,
       pls,
       criticalType,
+      hideClosed,
     } = query;
 
     // 构建where条件
@@ -142,8 +143,23 @@ export class IssuesService {
       where.assignee = { in: assignees };
     }
 
-    // 状态筛选
-    if (statuses && statuses.length > 0) {
+    // 状态筛选（需要考虑hideClosed）
+    if (hideClosed) {
+      // 如果有状态筛选，从中排除"关闭"
+      if (statuses && statuses.length > 0) {
+        const filteredStatuses = statuses.filter(s => s !== '关闭');
+        if (filteredStatuses.length > 0) {
+          where.status = { in: filteredStatuses };
+        } else {
+          // 如果筛选后为空，则排除关闭状态
+          where.status = { not: '关闭' };
+        }
+      } else {
+        // 没有状态筛选，直接排除关闭状态
+        where.status = { not: '关闭' };
+      }
+    } else if (statuses && statuses.length > 0) {
+      // 不隐藏关闭，只使用状态筛选
       where.status = { in: statuses };
     }
 
@@ -159,7 +175,7 @@ export class IssuesService {
 
     // 关键问题标记筛选
     if (criticalType) {
-      where.criticalType = { in: criticalType };
+      where.criticalType = criticalType;
     }
 
     // 查询总数

@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsNumber, Min, IsDateString, IsArray } from 'class-validator';
+import { IsOptional, IsString, IsNumber, Min, IsDateString, IsArray, IsBoolean } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 export class QueryIssuesDto {
@@ -127,4 +127,9 @@ export class QueryIssuesDto {
   @IsOptional()
   @IsString()
   criticalType?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  hideClosed?: boolean;
 }

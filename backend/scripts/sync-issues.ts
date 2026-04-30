@@ -221,11 +221,6 @@ class IssueSyncScript {
         select: { issueNumber: true }
       });
 
-      if (existingIssue) {
-        logger.debug(`[DTS_DATA_UPDATE] [SKIP] Issue ${issueData.issueNumber} already exists`);
-        return false;
-      }
-
       // 提取用户ID（从flowLog匹配得到的ID）
       const assigneeId = issueData.assigneeId || null;
 
@@ -248,9 +243,9 @@ class IssueSyncScript {
         rVersion: issueData.rVersion,
         bVersion: issueData.bVersion,
         assigneeId: userValidation.assigneeId!,
-        plId: userValidation.plId,  // 可以为null
-        xmId: userValidation.xmId,  // 可以为null
-        plannedResolutionTime: null,  // 可以为null
+        plId: userValidation.plId,
+        xmId: userValidation.xmId,
+        plannedResolutionTime: null,
         criticalType: this.mapCriticalType(issueData.criticalType),
         impactScope: issueData.impactScope || '',
         rootCause: issueData.rootCause || '',
@@ -258,10 +253,37 @@ class IssueSyncScript {
         parentNo: issueData.parentNo || '',
       };
 
+      if (existingIssue) {
+        logger.debug(`[DTS_DATA_UPDATE] Updating existing issue: ${issue.issueNumber}`);
+        logger.debug(`  Assignee: ${issue.assigneeId}, PL: ${issue.plId}, XM: ${issue.xmId}`);
+
+        // 解析DTS_COLUMN_MAP，根据keys动态构建更新数据
+        const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
+        const columnMap = JSON.parse(columnMapStr);
+        const dbFieldMap: Record<string, string> = { version: 'rVersion' };
+        
+        const updateData: any = {};
+        for (const key of Object.keys(columnMap)) {
+          if (key === 'issueNumber') continue;
+          const dbField = dbFieldMap[key] || key;
+          if (issue[dbField as keyof typeof issue] !== undefined) {
+            updateData[dbField] = issue[dbField as keyof typeof issue];
+          }
+        }
+
+        await this.prisma.issue.update({
+          where: { issueNumber: issue.issueNumber },
+          data: updateData,
+        });
+
+        logger.debug(`[DTS_DATA_UPDATE] Successfully updated issue: ${issue.issueNumber}`);
+        logger.debug(`  Updated fields: ${Object.keys(updateData).join(', ')}`);
+        return true;
+      }
+
       logger.debug(`[DTS_DATA_UPDATE] Inserting issue: ${issue.issueNumber}`);
       logger.debug(`  Assignee: ${issue.assigneeId}, PL: ${issue.plId}, XM: ${issue.xmId}`);
 
-      // 使用create插入（因为前面已经检查过不存在）
       await this.prisma.issue.create({
         data: issue,
       });
