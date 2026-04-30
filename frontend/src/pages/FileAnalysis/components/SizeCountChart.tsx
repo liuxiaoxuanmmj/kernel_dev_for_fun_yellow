@@ -23,30 +23,23 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
   const pieChart = useRef<echarts.ECharts | null>(null)
   const barChart = useRef<echarts.ECharts | null>(null)
 
-  const formatSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
-  }
-
   useEffect(() => {
     if (pieChartRef.current && data.length > 0) {
       pieChart.current = echarts.init(pieChartRef.current)
 
-      const totalSize = data.reduce((sum, item) => sum + item.size, 0)
+      const totalCount = data.reduce((sum, item) => sum + item.count, 0)
 
       pieChart.current.setOption({
         title: {
-          text: `${title}容量占比`,
+          text: `${title}数量占比`,
           left: 'center',
           textStyle: { fontSize: 14 },
         },
         tooltip: {
           trigger: 'item',
           formatter: (params: any) => {
-            const percentage = ((params.value / totalSize) * 100).toFixed(2)
-            return `${params.name}<br/>容量: ${formatSize(params.value)} (${percentage}%)`
+            const percentage = ((params.value / totalCount) * 100).toFixed(2)
+            return `${params.name}<br/>数量: ${params.value} (${percentage}%)`
           },
         },
         legend: {
@@ -61,7 +54,7 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
             radius: ['40%', '70%'],
             center: ['60%', '50%'],
             data: data.map((item, index) => ({
-              value: item.size,
+              value: item.count,
               name: item.name,
               itemStyle: {
                 color: [
@@ -102,16 +95,16 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
     if (barChartRef.current && data.length > 0) {
       barChart.current = echarts.init(barChartRef.current)
 
-      const total = data.reduce((sum, item) => sum + item.size, 0)
+      const total = data.reduce((sum, item) => sum + item.count, 0)
       let cumulative = 0
       const cumulativeData = data.map((item) => {
-        cumulative += item.size
+        cumulative += item.count
         return ((cumulative / total) * 100).toFixed(2)
       })
 
       barChart.current.setOption({
         title: {
-          text: `${title}磁盘占用分布`,
+          text: `${title}数量分布`,
           left: 'center',
           textStyle: { fontSize: 14 },
         },
@@ -119,14 +112,13 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
           trigger: 'axis',
           axisPointer: { type: 'shadow' },
           formatter: (params: any) => {
-            const barItem = params.find((p: any) => p.seriesName === '磁盘占用')
+            const barItem = params.find((p: any) => p.seriesName === '数量')
             const lineItem = params.find((p: any) => p.seriesName === '累计分布')
             const dataIndex = barItem?.dataIndex ?? 0
             const dataItem = data[dataIndex]
             let result = barItem ? `${barItem.name}<br/>` : ''
             if (dataItem) {
-              result += `磁盘占用: ${formatSize(dataItem.size)}<br/>`
-              result += `文件数量: ${dataItem.count}<br/>`
+              result += `数量: ${dataItem.count}<br/>`
             }
             if (lineItem) {
               result += `累计百分比: ${lineItem.value}%`
@@ -135,7 +127,7 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
           },
         },
         legend: {
-          data: ['磁盘占用', '累计分布'],
+          data: ['数量', '累计分布'],
           top: 30,
         },
         grid: {
@@ -156,22 +148,8 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
         yAxis: [
           {
             type: 'value',
-            name: '磁盘占用',
+            name: '数量',
             position: 'left',
-            axisLabel: {
-              formatter: (value: number) => {
-                if (value >= 1024 * 1024 * 1024) {
-                  return `${(value / (1024 * 1024 * 1024)).toFixed(0)}G`
-                }
-                if (value >= 1024 * 1024) {
-                  return `${(value / (1024 * 1024)).toFixed(0)}M`
-                }
-                if (value >= 1024) {
-                  return `${(value / 1024).toFixed(0)}K`
-                }
-                return value
-              },
-            },
           },
           {
             type: 'value',
@@ -182,10 +160,10 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
         ],
         series: [
           {
-            name: '磁盘占用',
+            name: '数量',
             type: 'bar',
             yAxisIndex: 0,
-            data: data.map((item) => item.size),
+            data: data.map((item) => item.count),
             itemStyle: {
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                 { offset: 0, color: '#1890ff' },

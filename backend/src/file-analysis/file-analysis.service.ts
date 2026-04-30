@@ -806,13 +806,17 @@ export class FileAnalysisService {
     const rows = db.prepare(`
       SELECT 
         CASE WHEN file_extension = '' OR file_extension IS NULL THEN '(无扩展名)' ELSE file_extension END as name, 
-        COUNT(*) as count 
+        COUNT(*) as count,
+        COALESCE(SUM(disk_usage), 0) as size
       FROM files 
       GROUP BY file_extension
-      ORDER BY count DESC 
-      LIMIT 15
+      ORDER BY count DESC
     `).all() as any[]
-    return rows.map(r => ({ name: r.name, count: r.count }))
+    return rows.map(r => ({
+      name: r.name,
+      count: r.count || 0,
+      size: Number(r.size) || 0,
+    }))
   }
 
   private getCategoryCountDistribution(db: any) {

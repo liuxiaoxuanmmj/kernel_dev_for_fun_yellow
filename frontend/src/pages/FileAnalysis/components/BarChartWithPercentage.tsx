@@ -60,12 +60,12 @@ const BarChartWithPercentage: React.FC<BarChartWithPercentageProps> = ({
           {
             name: '数量',
             type: 'bar',
-            data: data.map((item, index) => ({
+            data: data.map((item) => ({
               value: item.count,
               itemStyle: {
                 color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: ['#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1'][index % 5] },
-                  { offset: 1, color: ['#69c0ff', '#95de64', '#ffd666', '#ff7875', '#b37feb'][index % 5] },
+                  { offset: 0, color: '#1890ff' },
+                  { offset: 1, color: '#69c0ff' },
                 ]),
               },
             })),

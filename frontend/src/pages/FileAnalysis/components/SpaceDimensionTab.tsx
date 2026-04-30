@@ -116,6 +116,7 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
   const createBarChartOption = (
     chartData: SizeRangeDistribution[],
     title: string,
+    showDataZoom: boolean = false,
   ) => {
     const total = chartData.reduce((sum, item) => sum + item.size, 0)
     let cumulative = 0
@@ -156,9 +157,22 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
       grid: {
         left: '3%',
         right: '8%',
-        bottom: '15%',
+        bottom: showDataZoom ? '20%' : '15%',
         containLabel: true,
       },
+      dataZoom: showDataZoom
+        ? [
+            {
+              type: 'slider',
+              show: true,
+              xAxisIndex: [0],
+              start: 0,
+              end: 100,
+              bottom: 5,
+              height: 20,
+            },
+          ]
+        : undefined,
       xAxis: {
         type: 'category',
         data: chartData.map((item) => item.name),
@@ -203,8 +217,8 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
           data: chartData.map((item) => item.size),
           itemStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: '#52c41a' },
-              { offset: 1, color: '#95de64' },
+              { offset: 0, color: '#1890ff' },
+              { offset: 1, color: '#69c0ff' },
             ]),
           },
         },
@@ -251,7 +265,7 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
 
     if (extensionBarChartRef.current && data.extensionCapacity.length > 0) {
       extensionBarChart.current = echarts.init(extensionBarChartRef.current)
-      extensionBarChart.current.setOption(createBarChartOption(data.extensionCapacity, '文件扩展名容量分布'))
+      extensionBarChart.current.setOption(createBarChartOption(data.extensionCapacity, '文件扩展名容量分布', true))
     }
 
     const handleResize = () => {
