@@ -78,7 +78,16 @@ export class FileAnalysisService {
           tables: tableStructures as any,
           tableCount: tableStructures.length,
           recordCount: BigInt(totalRecords),
-          uploadedBy: userEmail,
+          uploader: {
+            connectOrCreate: {
+              where: { email: userEmail },
+              create: {
+                email: userEmail,
+                id: userEmail.split('@')[0] || userEmail,
+                username: userEmail.split('@')[0] || userEmail,
+              },
+            },
+          },
           analyzedAt: new Date(),
         },
       })
