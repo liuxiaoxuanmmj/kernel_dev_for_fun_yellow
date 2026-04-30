@@ -62,6 +62,8 @@ export interface AnalysisResult {
   spaceDimension: {
     sizeRangeCount: { name: string; count: number; size: number }[]
     sizeRangeCapacity: { name: string; count: number; size: number }[]
+    categoryCapacity: { name: string; count: number; size: number }[]
+    extensionCapacity: { name: string; count: number; size: number }[]
     largeFilesTop20: { filename: string; fileSize: number; filePath: string; uid?: number; gid?: number }[]
   }
   fragmentationDimension: {

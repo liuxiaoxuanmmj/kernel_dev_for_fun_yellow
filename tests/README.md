@@ -1448,6 +1448,7 @@ cd /home/chen/kernel_dev_for_fun
 - **v3.6** (2026-04-03): 新增系统信息API接口测试用例,验证系统版本、启动时间、运行时间等信息的正确性,使用归一化测试框架
 - **v3.7** (2026-04-12): 新增意见数量统计功能测试用例,验证模块意见数量的自动更新机制
 - **v3.8** (2026-04-28): 新增文件分析功能测试用例，验证SQLite数据库文件上传、解析、查询、删除等功能
+- **v3.9** (2026-04-30): 新增文件类型分析功能测试用例，验证空间维度分析中文件类别和扩展名容量分布功能
 
 #### 文件分析功能测试 (test-file-analysis.sh)
 
@@ -1476,6 +1477,32 @@ cd /home/gxn/kernel_dev_for_fun
 - 搜索功能正常
 - 删除功能正常
 - 非SQLite文件被正确拒绝
+
+#### 文件类型分析功能测试 (test-file-type-analysis.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取文件分析列表
+- 上传SQLite数据库文件
+- 分析数据库获取空间维度数据
+- 验证空间维度分析数据结构
+- 验证文件类别容量分布数据（categoryCapacity）
+- 验证文件扩展名容量分布数据（extensionCapacity）
+- 验证原有字段仍然存在
+
+**使用方法：**
+```bash
+cd /home/gxn/kernel_dev_for_fun
+./tests/test-file-type-analysis.sh
+```
+
+**预期结果：**
+- 登录成功
+- 文件上传成功
+- spaceDimension 字段存在
+- categoryCapacity 数据存在且结构正确
+- extensionCapacity 数据存在且结构正确
+- 原有字段（sizeRangeCapacity、largeFilesTop20）仍然存在
 
 #### 意见数量统计功能测试 (api/api-feedback-count.sh)
 

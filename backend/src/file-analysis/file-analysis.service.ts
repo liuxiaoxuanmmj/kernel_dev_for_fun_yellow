@@ -285,6 +285,20 @@ export class FileAnalysisService {
     try {
       const db = new Database(filePath, { readonly: true })
 
+      const columns = db.prepare(`PRAGMA table_info(files)`).all() as any[]
+      const hasOwnerColumn = columns.some(col => col.name === 'owner')
+
+      if (!hasOwnerColumn) {
+        db.close()
+        return {
+          totalOwners: 0,
+          totalFiles: 0,
+          totalDiskUsage: 0,
+          ownerCountDistribution: [],
+          ownerCapacityDistribution: [],
+        }
+      }
+
       const totalCountRow = db.prepare(`
         SELECT COUNT(*) as count, COALESCE(SUM(disk_usage), 0) as totalDiskUsage
         FROM files
@@ -857,6 +871,8 @@ export class FileAnalysisService {
     return {
       sizeRangeCount: this.getSizeRangeCountDistribution(db),
       sizeRangeCapacity: this.getSizeRangeCapacityDistribution(db),
+      categoryCapacity: this.getCategoryCapacityDistribution(db),
+      extensionCapacity: this.getExtensionCapacityDistribution(db),
       largeFilesTop20: this.getLargeFilesTop20(db),
     }
   }
@@ -965,6 +981,41 @@ export class FileAnalysisService {
       filePath: r.filePath,
       uid: r.uid ? Number(r.uid) : undefined,
       gid: r.gid ? Number(r.gid) : undefined,
+    }))
+  }
+
+  private getCategoryCapacityDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT 
+        COALESCE(file_category_enum, 'unknown') as name, 
+        COUNT(*) as count,
+        COALESCE(SUM(disk_usage), 0) as size
+      FROM files 
+      GROUP BY file_category_enum
+      ORDER BY size DESC
+    `).all() as any[]
+    return rows.map(r => ({
+      name: r.name || 'unknown',
+      count: r.count || 0,
+      size: Number(r.size) || 0,
+    }))
+  }
+
+  private getExtensionCapacityDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT 
+        CASE WHEN file_extension = '' OR file_extension IS NULL THEN '(无扩展名)' ELSE file_extension END as name, 
+        COUNT(*) as count,
+        COALESCE(SUM(disk_usage), 0) as size
+      FROM files 
+      GROUP BY file_extension
+      ORDER BY size DESC
+      LIMIT 15
+    `).all() as any[]
+    return rows.map(r => ({
+      name: r.name,
+      count: r.count || 0,
+      size: Number(r.size) || 0,
     }))
   }
 
