@@ -61,6 +61,8 @@ const DataAnalysisTab: React.FC = () => {
     return `${record.fileName} - ${uploader} - ${size}`
   }
 
+  const selectedRecord = records.find((r) => r.id === selectedId)
+
   return (
     <div>
       <Card style={{ marginBottom: 16 }}>
@@ -96,7 +98,7 @@ const DataAnalysisTab: React.FC = () => {
 
       {!loading && analysisResult && (
         <>
-          <Card title="概览统计" style={{ marginBottom: 16 }}>
+          <Card title={<>概览统计 {selectedRecord?.description && <span style={{ fontWeight: 'normal' }}>- {selectedRecord.description}</span>}</>} style={{ marginBottom: 16 }}>
             <Row gutter={16}>
               <Col span={4}>
                 <Statistic title="总文件数" value={analysisResult.overview.totalFiles.toLocaleString()} />
