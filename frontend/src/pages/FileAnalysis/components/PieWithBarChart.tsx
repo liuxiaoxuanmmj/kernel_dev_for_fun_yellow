@@ -113,9 +113,20 @@ const PieWithBarChart: React.FC<PieWithBarChartProps> = ({
         grid: {
           left: '3%',
           right: '8%',
-          bottom: '15%',
+          bottom: '20%',
           containLabel: true,
         },
+        dataZoom: [
+          {
+            type: 'slider',
+            show: true,
+            xAxisIndex: [0],
+            start: 0,
+            end: 10,
+            bottom: 5,
+            height: 20,
+          },
+        ],
         xAxis: {
           type: 'category',
           data: barData.map((item) => item.name),
