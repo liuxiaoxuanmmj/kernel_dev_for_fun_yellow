@@ -104,6 +104,23 @@ export class FileAnalysisController {
     return this.fileAnalysisService.analyzeByOwner(BigInt(id))
   }
 
+  @Get(':id/owner-files/:owner')
+  @ApiOperation({ summary: '获取指定Owner的文件列表' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  @ApiParam({ name: 'owner', description: 'Owner名称' })
+  @ApiQuery({ name: 'page', required: false, description: '页码', example: 1 })
+  @ApiQuery({ name: 'pageSize', required: false, description: '每页数量', example: 20 })
+  async getOwnerFiles(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('owner') owner: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const pageNum = parseInt(page || '1', 10) || 1
+    const pageSizeNum = parseInt(pageSize || '20', 10) || 20
+    return this.fileAnalysisService.getOwnerFiles(BigInt(id), owner, pageNum, pageSizeNum)
+  }
+
   @Post(':id/analyze-by-keywords')
   @ApiOperation({ summary: '基于关键词的应用维度分析' })
   @ApiParam({ name: 'id', description: '记录ID' })

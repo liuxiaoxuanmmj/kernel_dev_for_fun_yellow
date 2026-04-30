@@ -96,6 +96,29 @@ export interface OwnerAnalysisResult {
   ownerCapacityDistribution: { owner: string; count: number; diskUsage: number; percentage: number }[]
 }
 
+export interface OwnerFile {
+  filename: string
+  filePath: string
+  fileSize: number
+  diskUsage: number
+  fileType: string
+  fileExtension: string
+  uid: number
+  gid: number
+  mode: string
+  atime: string
+  mtime: string
+}
+
+export interface OwnerFilesResult {
+  owner: string
+  total: number
+  totalDiskUsage: number
+  page: number
+  pageSize: number
+  files: OwnerFile[]
+}
+
 export interface FileAnalysisRecord {
   id: string
   fileName: string
@@ -202,6 +225,19 @@ export const fileAnalysisService = {
   async analyzeByOwner(id: string): Promise<OwnerAnalysisResult> {
     const response = await api.post<OwnerAnalysisResult>(
       `/file-analysis/${id}/analyze-by-owner`,
+    )
+    return response.data
+  },
+
+  async getOwnerFiles(
+    id: string,
+    owner: string,
+    page: number = 1,
+    pageSize: number = 20,
+  ): Promise<OwnerFilesResult> {
+    const response = await api.get<OwnerFilesResult>(
+      `/file-analysis/${id}/owner-files/${encodeURIComponent(owner)}`,
+      { params: { page, pageSize } },
     )
     return response.data
   },

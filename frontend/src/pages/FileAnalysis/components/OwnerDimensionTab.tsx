@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Row, Col, Card, Statistic, Spin, Empty, message } from 'antd'
+import { Row, Col, Card, Statistic, Spin, Empty, message, Select, Table, Typography, Tag } from 'antd'
+import type { ColumnsType } from 'antd/es/table'
 import * as echarts from 'echarts'
 import ChartCard from './ChartCard'
-import { fileAnalysisService, type OwnerAnalysisResult } from '../../../services/file-analysis.service'
+import { fileAnalysisService, type OwnerAnalysisResult, type OwnerFile } from '../../../services/file-analysis.service'
+
+const { Text } = Typography
 
 interface OwnerDimensionTabProps {
   recordId: string
@@ -11,6 +14,13 @@ interface OwnerDimensionTabProps {
 const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<OwnerAnalysisResult | null>(null)
+  const [selectedOwner, setSelectedOwner] = useState<string | null>(null)
+  const [ownerFilesLoading, setOwnerFilesLoading] = useState(false)
+  const [ownerFiles, setOwnerFiles] = useState<OwnerFile[]>([])
+  const [ownerFilesTotal, setOwnerFilesTotal] = useState(0)
+  const [ownerFilesPage, setOwnerFilesPage] = useState(1)
+  const [ownerFilesPageSize, setOwnerFilesPageSize] = useState(10)
+  const [ownerTotalDiskUsage, setOwnerTotalDiskUsage] = useState(0)
 
   const countPieChartRef = useRef<HTMLDivElement>(null)
   const countBarChartRef = useRef<HTMLDivElement>(null)
@@ -36,6 +46,29 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
     }
     fetchData()
   }, [recordId])
+
+  const fetchOwnerFiles = async (owner: string, page: number = 1, pageSize: number = 10) => {
+    if (!recordId || !owner) return
+    setOwnerFilesLoading(true)
+    try {
+      const result = await fileAnalysisService.getOwnerFiles(recordId, owner, page, pageSize)
+      setOwnerFiles(result.files)
+      setOwnerFilesTotal(result.total)
+      setOwnerTotalDiskUsage(result.totalDiskUsage)
+      setOwnerFilesPage(page)
+      setOwnerFilesPageSize(pageSize)
+    } catch (error) {
+      message.error('获取文件列表失败')
+    } finally {
+      setOwnerFilesLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (selectedOwner) {
+      fetchOwnerFiles(selectedOwner, 1, ownerFilesPageSize)
+    }
+  }, [selectedOwner])
 
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`
@@ -293,6 +326,72 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
     }
   }, [data])
 
+  const fileColumns: ColumnsType<OwnerFile> = [
+    {
+      title: '文件名',
+      dataIndex: 'filename',
+      key: 'filename',
+      width: '30%',
+      ellipsis: true,
+      render: (text: string) => <Text ellipsis title={text}>{text}</Text>,
+    },
+    {
+      title: '文件大小',
+      dataIndex: 'fileSize',
+      key: 'fileSize',
+      width: '12%',
+      align: 'right',
+      render: (size: number) => formatSize(size),
+    },
+    {
+      title: '磁盘占用',
+      dataIndex: 'diskUsage',
+      key: 'diskUsage',
+      width: '12%',
+      align: 'right',
+      render: (size: number) => formatSize(size),
+    },
+    {
+      title: '类型',
+      dataIndex: 'fileType',
+      key: 'fileType',
+      width: '10%',
+      render: (type: string) => <Tag color="blue" style={{ margin: 0 }}>{type || '-'}</Tag>,
+    },
+    {
+      title: '扩展名',
+      dataIndex: 'fileExtension',
+      key: 'fileExtension',
+      width: '10%',
+      render: (ext: string) => ext || '-',
+    },
+    {
+      title: 'UID',
+      dataIndex: 'uid',
+      key: 'uid',
+      width: '8%',
+      align: 'center',
+    },
+    {
+      title: 'GID',
+      dataIndex: 'gid',
+      key: 'gid',
+      width: '8%',
+      align: 'center',
+    },
+    {
+      title: '修改时间',
+      dataIndex: 'mtime',
+      key: 'mtime',
+      width: '10%',
+      render: (time: string | number) => {
+        if (!time) return '-'
+        const timestamp = typeof time === 'string' ? parseInt(time, 10) : time
+        return new Date(timestamp * 1000).toLocaleDateString()
+      },
+    },
+  ]
+
   if (loading) {
     return (
       <div style={{ textAlign: 'center', padding: 100 }}>
@@ -304,6 +403,13 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
   if (!data || data.ownerCountDistribution.length === 0) {
     return <Empty description="暂无应用维度数据" style={{ padding: 100 }} />
   }
+
+  const ownerOptions = data.ownerCountDistribution
+    .sort((a, b) => b.count - a.count)
+    .map(item => ({
+      label: `${item.owner} (${item.count.toLocaleString()} 个文件, ${formatSize(item.diskUsage)})`,
+      value: item.owner,
+    }))
 
   return (
     <div>
@@ -354,6 +460,64 @@ const OwnerDimensionTab: React.FC<OwnerDimensionTabProps> = ({ recordId }) => {
               </Col>
             </Row>
           </ChartCard>
+        </Col>
+
+        <Col span={24}>
+          <Card 
+            title={
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+                <span>用户文件列表</span>
+                <Select
+                  placeholder="选择用户查看文件列表"
+                  style={{ minWidth: 300 }}
+                  value={selectedOwner}
+                  onChange={setSelectedOwner}
+                  showSearch
+                  optionFilterProp="label"
+                  options={ownerOptions}
+                  allowClear
+                />
+              </div>
+            }
+          >
+            {selectedOwner ? (
+              <>
+                <div style={{ marginBottom: 16 }}>
+                  <Row gutter={16}>
+                    <Col>
+                      <Text strong>用户:</Text> {selectedOwner}
+                    </Col>
+                    <Col>
+                      <Text strong>文件数:</Text> {ownerFilesTotal.toLocaleString()} 个
+                    </Col>
+                    <Col>
+                      <Text strong>磁盘占用:</Text> {formatSize(ownerTotalDiskUsage)}
+                    </Col>
+                  </Row>
+                </div>
+                <Table
+                  columns={fileColumns}
+                  dataSource={ownerFiles}
+                  rowKey={(record, index) => `${record.filePath}-${index}`}
+                  loading={ownerFilesLoading}
+                  size="small"
+                  scroll={{ x: '100%' }}
+                  tableLayout="fixed"
+                  pagination={{
+                    current: ownerFilesPage,
+                    pageSize: ownerFilesPageSize,
+                    total: ownerFilesTotal,
+                    showSizeChanger: true,
+                    showQuickJumper: true,
+                    showTotal: (total) => `共 ${total.toLocaleString()} 条`,
+                    onChange: (page, pageSize) => fetchOwnerFiles(selectedOwner, page, pageSize),
+                  }}
+                />
+              </>
+            ) : (
+              <Empty description="请选择用户查看文件列表" style={{ padding: 40 }} />
+            )}
+          </Card>
         </Col>
       </Row>
     </div>

@@ -338,6 +338,79 @@ export class FileAnalysisService {
     }
   }
 
+  async getOwnerFiles(id: bigint, owner: string, page: number = 1, pageSize: number = 20) {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    try {
+      const db = new Database(filePath, { readonly: true })
+
+      const countRow = db.prepare(`
+        SELECT COUNT(*) as count, COALESCE(SUM(disk_usage), 0) as totalDiskUsage
+        FROM files
+        WHERE owner = ?
+      `).get(owner) as { count: number; totalDiskUsage: number }
+
+      const total = countRow?.count || 0
+      const totalDiskUsage = Number(countRow?.totalDiskUsage) || 0
+
+      const offset = (page - 1) * pageSize
+      const rows = db.prepare(`
+        SELECT 
+          filename,
+          file_path as filePath,
+          file_size as fileSize,
+          disk_usage as diskUsage,
+          file_type as fileType,
+          file_extension as fileExtension,
+          uid,
+          gid,
+          mode,
+          atime,
+          mtime
+        FROM files
+        WHERE owner = ?
+        ORDER BY disk_usage DESC
+        LIMIT ? OFFSET ?
+      `).all(owner, pageSize, offset) as any[]
+
+      db.close()
+
+      return {
+        owner,
+        total,
+        totalDiskUsage,
+        page,
+        pageSize,
+        files: rows.map(r => ({
+          filename: r.filename,
+          filePath: r.filePath,
+          fileSize: Number(r.fileSize),
+          diskUsage: Number(r.diskUsage),
+          fileType: r.fileType,
+          fileExtension: r.fileExtension,
+          uid: r.uid,
+          gid: r.gid,
+          mode: r.mode,
+          atime: r.atime,
+          mtime: r.mtime,
+        })),
+      }
+    } catch (error) {
+      throw new BadRequestException(`获取Owner文件列表失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
   async analyzeByKeywords(id: bigint, keywords: string[]) {
     const record = await this.prisma.fileAnalysis.findUnique({
       where: { id },
