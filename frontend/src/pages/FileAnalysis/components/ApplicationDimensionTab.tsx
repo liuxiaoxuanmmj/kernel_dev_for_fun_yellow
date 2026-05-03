@@ -416,7 +416,7 @@ const ApplicationDimensionTab: React.FC<ApplicationDimensionTabProps> = ({ recor
   if (loading) {
     return (
       <div style={{ textAlign: 'center', padding: 100 }}>
-        <Spin size="large" tip="正在分析应用维度数据..." />
+        <Spin size="large" description="正在分析应用维度数据..." />
       </div>
     )
   }

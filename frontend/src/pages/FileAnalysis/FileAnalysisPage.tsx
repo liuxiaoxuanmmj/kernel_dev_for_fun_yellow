@@ -44,6 +44,7 @@ import {
   type TableStructure,
 } from '../../services/file-analysis.service'
 import DataAnalysisTab from './components/DataAnalysisTab'
+import DataComparisonTab from './components/DataComparisonTab'
 import { useAuth } from '../../contexts/AuthContext'
 
 const { Text } = Typography
@@ -541,6 +542,11 @@ const FileAnalysisPage: React.FC = () => {
             label: '数据分析',
             children: <DataAnalysisTab />,
           },
+          {
+            key: 'comparison',
+            label: '数据对比',
+            children: <DataComparisonTab />,
+          },
         ]}
       />
 
@@ -558,110 +564,120 @@ const FileAnalysisPage: React.FC = () => {
         style={{ top: 20 }}
       >
         {selectedRecord && (
-          <Tabs defaultActiveKey="info">
-            <Tabs.TabPane tab="基本信息" key="info">
-              <Descriptions bordered column={2}>
-                <Descriptions.Item label="文件名">{selectedRecord.fileName}</Descriptions.Item>
-                <Descriptions.Item label="文件大小">{formatFileSize(selectedRecord.fileSize)}</Descriptions.Item>
-                <Descriptions.Item label="表数量">{selectedRecord.tableCount}</Descriptions.Item>
-                <Descriptions.Item label="记录数">{parseInt(selectedRecord.recordCount, 10).toLocaleString()}</Descriptions.Item>
-                <Descriptions.Item label="上传人">
-                  {selectedRecord.uploader?.displayName || selectedRecord.uploader?.username || selectedRecord.uploader?.email}
-                </Descriptions.Item>
-                <Descriptions.Item label="上传时间">
-                  {dayjs(selectedRecord.createdAt).format('YYYY-MM-DD HH:mm:ss')}
-                </Descriptions.Item>
-                <Descriptions.Item label="分析时间" span={2}>
-                  {selectedRecord.analyzedAt ? dayjs(selectedRecord.analyzedAt).format('YYYY-MM-DD HH:mm:ss') : '-'}
-                </Descriptions.Item>
-              </Descriptions>
-            </Tabs.TabPane>
-
-            <Tabs.TabPane tab="表结构" key="structure">
-              <div style={{ display: 'flex', gap: 16, height: 500 }}>
-                <div style={{ width: 300, overflow: 'auto', border: '1px solid #d9d9d9', borderRadius: 4, padding: 8 }}>
-                  <Text strong style={{ display: 'block', marginBottom: 8 }}>数据库表 ({selectedRecord.tables.length})</Text>
-                  <Tree
-                    showIcon
-                    treeData={buildTreeData(selectedRecord.tables)}
-                    onSelect={(keys) => {
-                      if (keys.length > 0) {
-                        const key = keys[0] as string
-                        if (!key.includes('.')) {
-                          handleTableSelect(key)
-                        }
-                      }
-                    }}
-                    defaultExpandAll
-                  />
-                </div>
-                <div style={{ flex: 1, overflow: 'auto' }}>
-                  {tableDataLoading ? (
-                    <Spin />
-                  ) : currentTableData ? (
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                        <Text strong>
-                          {currentTableData.tableName} (共 {currentTableData.total} 条记录)
-                        </Text>
-                        <Button
-                          type="primary"
-                          icon={exporting ? <Spin size="small" /> : <ExportOutlined />}
-                          onClick={exportTableToExcel}
-                          disabled={exporting}
-                        >
-                          {exporting ? `导出中 ${exportProgress}%` : '导出Excel'}
-                        </Button>
-                      </div>
-                      {exporting && (
-                        <div style={{ marginBottom: 8 }}>
-                          <Progress 
-                            percent={exportProgress} 
-                            status="active"
-                            format={() => `正在导出... ${exportProgress}%`}
-                          />
-                        </div>
-                      )}
-                      <Table
-                        columns={tableColumns}
-                        dataSource={currentTableData.rows.map((row, idx) => ({ ...row, _key: idx }))}
-                        rowKey="_key"
-                        size="small"
-                        bordered
-                        tableLayout="fixed"
-                        scroll={{ x: 'max-content', y: 400 }}
-                        pagination={{
-                          current: currentTableData.page,
-                          pageSize: currentTableData.pageSize,
-                          total: currentTableData.total,
-                          showSizeChanger: true,
-                          showTotal: (total) => `共 ${total} 条`,
-                          onChange: async (p) => {
-                            setTableDataLoading(true)
-                            try {
-                              const data = await fileAnalysisService.getTableData(
-                                selectedRecord.id,
-                                currentTableData.tableName,
-                                p,
-                                currentTableData.pageSize,
-                              )
-                              setCurrentTableData(data)
-                            } catch (error) {
-                              message.error('获取表数据失败')
-                            } finally {
-                              setTableDataLoading(false)
+          <Tabs
+            defaultActiveKey="info"
+            items={[
+              {
+                key: 'info',
+                label: '基本信息',
+                children: (
+                  <Descriptions bordered column={2}>
+                    <Descriptions.Item label="文件名">{selectedRecord.fileName}</Descriptions.Item>
+                    <Descriptions.Item label="文件大小">{formatFileSize(selectedRecord.fileSize)}</Descriptions.Item>
+                    <Descriptions.Item label="表数量">{selectedRecord.tableCount}</Descriptions.Item>
+                    <Descriptions.Item label="记录数">{parseInt(selectedRecord.recordCount, 10).toLocaleString()}</Descriptions.Item>
+                    <Descriptions.Item label="上传人">
+                      {selectedRecord.uploader?.displayName || selectedRecord.uploader?.username || selectedRecord.uploader?.email}
+                    </Descriptions.Item>
+                    <Descriptions.Item label="上传时间">
+                      {dayjs(selectedRecord.createdAt).format('YYYY-MM-DD HH:mm:ss')}
+                    </Descriptions.Item>
+                    <Descriptions.Item label="分析时间" span={2}>
+                      {selectedRecord.analyzedAt ? dayjs(selectedRecord.analyzedAt).format('YYYY-MM-DD HH:mm:ss') : '-'}
+                    </Descriptions.Item>
+                  </Descriptions>
+                ),
+              },
+              {
+                key: 'structure',
+                label: '表结构',
+                children: (
+                  <div style={{ display: 'flex', gap: 16, height: 500 }}>
+                    <div style={{ width: 300, overflow: 'auto', border: '1px solid #d9d9d9', borderRadius: 4, padding: 8 }}>
+                      <Text strong style={{ display: 'block', marginBottom: 8 }}>数据库表 ({selectedRecord.tables.length})</Text>
+                      <Tree
+                        showIcon
+                        treeData={buildTreeData(selectedRecord.tables)}
+                        onSelect={(keys) => {
+                          if (keys.length > 0) {
+                            const key = keys[0] as string
+                            if (!key.includes('.')) {
+                              handleTableSelect(key)
                             }
-                          },
+                          }
                         }}
+                        defaultExpandAll
                       />
                     </div>
-                  ) : (
-                    <Empty description="请选择一个表查看数据" />
-                  )}
-                </div>
-              </div>
-            </Tabs.TabPane>
-          </Tabs>
+                    <div style={{ flex: 1, overflow: 'auto' }}>
+                      {tableDataLoading ? (
+                        <Spin />
+                      ) : currentTableData ? (
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                            <Text strong>
+                              {currentTableData.tableName} (共 {currentTableData.total} 条记录)
+                            </Text>
+                            <Button
+                              type="primary"
+                              icon={exporting ? <Spin size="small" /> : <ExportOutlined />}
+                              onClick={exportTableToExcel}
+                              disabled={exporting}
+                            >
+                              {exporting ? `导出中 ${exportProgress}%` : '导出Excel'}
+                            </Button>
+                          </div>
+                          {exporting && (
+                            <div style={{ marginBottom: 8 }}>
+                              <Progress
+                                percent={exportProgress}
+                                status="active"
+                                format={() => `正在导出... ${exportProgress}%`}
+                              />
+                            </div>
+                          )}
+                          <Table
+                            columns={tableColumns}
+                            dataSource={currentTableData.rows.map((row, idx) => ({ ...row, _key: idx }))}
+                            rowKey="_key"
+                            size="small"
+                            bordered
+                            tableLayout="fixed"
+                            scroll={{ x: 'max-content', y: 400 }}
+                            pagination={{
+                              current: currentTableData.page,
+                              pageSize: currentTableData.pageSize,
+                              total: currentTableData.total,
+                              showSizeChanger: true,
+                              showTotal: (total) => `共 ${total} 条`,
+                              onChange: async (p) => {
+                                setTableDataLoading(true)
+                                try {
+                                  const data = await fileAnalysisService.getTableData(
+                                    selectedRecord.id,
+                                    currentTableData.tableName,
+                                    p,
+                                    currentTableData.pageSize,
+                                  )
+                                  setCurrentTableData(data)
+                                } catch (error) {
+                                  message.error('获取表数据失败')
+                                } finally {
+                                  setTableDataLoading(false)
+                                }
+                              },
+                            }}
+                          />
+                        </div>
+                      ) : (
+                        <Empty description="请选择一个表查看数据" />
+                      )}
+                    </div>
+                  </div>
+                ),
+              },
+            ]}
+          />
         )}
       </Modal>
     </Card>

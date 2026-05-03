@@ -30,6 +30,7 @@ import { FeedbackModuleConfigModule } from './feedback-module-config/feedback-mo
 import { ExportVersionModule } from './export-version/export-version.module.js';
 import { IssuesModule } from './issues/issues.module.js';
 import { FileAnalysisModule } from './file-analysis/file-analysis.module.js';
+import { DataComparisonModule } from './data-comparison/data-comparison.module.js';
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { FileAnalysisModule } from './file-analysis/file-analysis.module.js';
     ExportVersionModule,
     IssuesModule,
     FileAnalysisModule,
+    DataComparisonModule,
   ],
   controllers: [AppController],
   providers: [AppService],

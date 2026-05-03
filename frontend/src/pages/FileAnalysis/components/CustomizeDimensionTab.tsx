@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
-import { Row, Col, Card, Input, Button, Statistic, message, Empty, Progress, Spin, Tag } from 'antd'
+import { Row, Col, Card, Input, Button, Statistic, Empty, Progress, Spin, Tag, App } from 'antd'
 import { SearchOutlined, LoadingOutlined, StopOutlined } from '@ant-design/icons'
 import BarChartWithPercentage from './BarChartWithPercentage'
 import LargeFileTable from './LargeFileTable'
@@ -54,6 +54,7 @@ const loadingSteps = [
 ]
 
 const CustomizeDimensionTab: React.FC<CustomizeDimensionTabProps> = ({ recordId }) => {
+  const { message } = App.useApp()
   const [keywords, setKeywords] = useState('')
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<ApplicationAnalysisResult | null>(null)
