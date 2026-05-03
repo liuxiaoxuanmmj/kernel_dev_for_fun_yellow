@@ -184,14 +184,9 @@ const ApplicationDimensionTab: React.FC<ApplicationDimensionTabProps> = ({ recor
           {
             name: '文件数',
             type: 'bar',
-            data: sortedByCount.map((item, index) => ({
+            data: sortedByCount.map((item) => ({
               value: item.count,
-              itemStyle: {
-                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: colors[index % colors.length] },
-                  { offset: 1, color: colors[(index + 5) % colors.length] },
-                ]),
-              },
+              itemStyle: { color: '#1890ff' },
             })),
           },
         ],
@@ -301,14 +296,9 @@ const ApplicationDimensionTab: React.FC<ApplicationDimensionTabProps> = ({ recor
           {
             name: '磁盘占用',
             type: 'bar',
-            data: sortedByCapacity.map((item, index) => ({
+            data: sortedByCapacity.map((item) => ({
               value: item.diskUsage,
-              itemStyle: {
-                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: colors[index % colors.length] },
-                  { offset: 1, color: colors[(index + 5) % colors.length] },
-                ]),
-              },
+              itemStyle: { color: '#1890ff' },
             })),
           },
         ],
