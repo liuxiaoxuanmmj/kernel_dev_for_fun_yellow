@@ -24,6 +24,7 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({ data
   useEffect(() => {
     if (tableSizeChartRef.current && data.tableSizeDistribution.length > 0) {
       tableSizeChart.current = echarts.init(tableSizeChartRef.current)
+      const hasDataZoom = data.tableSizeDistribution.length > 15
       tableSizeChart.current.setOption({
         title: {
           text: '表记录数分布 (Top 10)',
@@ -38,9 +39,21 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({ data
         grid: {
           left: '3%',
           right: '4%',
-          bottom: '3%',
+          bottom: hasDataZoom ? '20%' : '10%',
           containLabel: true,
         },
+        dataZoom: hasDataZoom
+          ? [
+              {
+                type: 'slider',
+                show: true,
+                xAxisIndex: [0],
+                start: 0,
+                end: 20,
+                bottom: 5,
+              },
+            ]
+          : undefined,
         xAxis: {
           type: 'category',
           data: data.tableSizeDistribution.map((item) => item.name),
@@ -71,6 +84,7 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({ data
 
     if (columnTypeChartRef.current && data.columnTypeDistribution.length > 0) {
       columnTypeChart.current = echarts.init(columnTypeChartRef.current)
+      const total = data.columnTypeDistribution.reduce((sum, item) => sum + item.count, 0)
       columnTypeChart.current.setOption({
         title: {
           text: '字段类型分布',
@@ -84,6 +98,14 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({ data
           orient: 'vertical',
           left: 'left',
           top: 'middle',
+          formatter: (name: string) => {
+            const item = data.columnTypeDistribution.find(d => (d.type || 'UNKNOWN') === name)
+            if (item) {
+              const percentage = ((item.count / total) * 100).toFixed(1)
+              return `${name}: ${item.count} (${percentage}%)`
+            }
+            return name
+          },
         },
         series: [
           {

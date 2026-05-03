@@ -22,6 +22,8 @@ const BarChartWithPercentage: React.FC<BarChartWithPercentageProps> = ({
     if (chartRef.current && data.length > 0) {
       chart.current = echarts.init(chartRef.current)
 
+      const hasDataZoom = data.length > 15
+
       chart.current.setOption({
         title: {
           text: title,
@@ -40,9 +42,21 @@ const BarChartWithPercentage: React.FC<BarChartWithPercentageProps> = ({
         grid: {
           left: '3%',
           right: '4%',
-          bottom: '15%',
+          bottom: hasDataZoom ? '20%' : '15%',
           containLabel: true,
         },
+        dataZoom: hasDataZoom
+          ? [
+              {
+                type: 'slider',
+                show: true,
+                xAxisIndex: [0],
+                start: 0,
+                end: 20,
+                bottom: 5,
+              },
+            ]
+          : undefined,
         xAxis: {
           type: 'category',
           data: data.map((item) => item.name),

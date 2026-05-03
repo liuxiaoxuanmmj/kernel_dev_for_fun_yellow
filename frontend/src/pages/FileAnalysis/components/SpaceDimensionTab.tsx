@@ -91,6 +91,14 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
         left: 'left',
         top: 'middle',
         type: 'scroll',
+        formatter: (name: string) => {
+          const item = chartData.find(d => d.name === name)
+          if (item) {
+            const percentage = ((item.size / total) * 100).toFixed(1)
+            return `${name}: ${formatSize(item.size)} (${percentage}%)`
+          }
+          return name
+        },
       },
       series: [
         {
@@ -125,6 +133,8 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
       return ((cumulative / total) * 100).toFixed(2)
     })
 
+    const hasDataZoom = showDataZoom && chartData.length > 15
+
     return {
       title: {
         text: title,
@@ -153,21 +163,22 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
       legend: {
         data: ['容量', '累计分布'],
         top: 30,
+        selected: { '容量': true, '累计分布': true },
       },
       grid: {
         left: '3%',
         right: '8%',
-        bottom: showDataZoom ? '20%' : '15%',
+        bottom: hasDataZoom ? '20%' : '15%',
         containLabel: true,
       },
-      dataZoom: showDataZoom
+      dataZoom: hasDataZoom
         ? [
             {
               type: 'slider',
               show: true,
               xAxisIndex: [0],
               start: 0,
-              end: 10,
+              end: 20,
               bottom: 5,
               height: 20,
             },
@@ -294,9 +305,9 @@ const SpaceDimensionTab: React.FC<SpaceDimensionTabProps> = ({ data }) => {
       <Row gutter={[16, 16]}>
         <Col span={24}>
           <ChartCard
-            title="空间维度分析"
+            title="文件空间占用分布分析"
             chartRefs={[pieChart, capacityChart, categoryPieChart, categoryBarChart, extensionPieChart, extensionBarChart]}
-            filename="空间维度分析"
+            filename="文件空间占用分布分析"
           >
             <Row gutter={16}>
               <Col span={10}>

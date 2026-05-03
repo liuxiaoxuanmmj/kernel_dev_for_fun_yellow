@@ -47,6 +47,14 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
           left: 'left',
           top: 'middle',
           type: 'scroll',
+          formatter: (name: string) => {
+            const item = data.find(d => d.name === name)
+            if (item) {
+              const percentage = ((item.count / totalCount) * 100).toFixed(1)
+              return `${name}: ${item.count} (${percentage}%)`
+            }
+            return name
+          },
         },
         series: [
           {
@@ -102,6 +110,8 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
         return ((cumulative / total) * 100).toFixed(2)
       })
 
+      const hasDataZoom = data.length > 15
+
       barChart.current.setOption({
         title: {
           text: `${title}数量分布`,
@@ -129,13 +139,27 @@ const SizeCountChart: React.FC<SizeCountChartProps> = ({
         legend: {
           data: ['数量', '累计分布'],
           top: 30,
+          selected: { '数量': true, '累计分布': true },
         },
         grid: {
           left: '3%',
           right: '8%',
-          bottom: '15%',
+          bottom: hasDataZoom ? '20%' : '15%',
           containLabel: true,
         },
+        dataZoom: hasDataZoom
+          ? [
+              {
+                type: 'slider',
+                show: true,
+                xAxisIndex: [0],
+                start: 0,
+                end: 20,
+                bottom: 5,
+                height: 20,
+              },
+            ]
+          : undefined,
         xAxis: {
           type: 'category',
           data: data.map((item) => item.name),

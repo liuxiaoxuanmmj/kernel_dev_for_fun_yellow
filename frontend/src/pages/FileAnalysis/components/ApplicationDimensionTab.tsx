@@ -161,17 +161,19 @@ const ApplicationDimensionTab: React.FC<ApplicationDimensionTabProps> = ({ recor
             return `${item.name}: ${item.value}`
           },
         },
-        grid: { left: '3%', right: '4%', bottom: '20%', containLabel: true },
-        dataZoom: [
-          {
-            type: 'slider',
-            show: true,
-            xAxisIndex: [0],
-            start: 0,
-            end: 10,
-            bottom: 5,
-          },
-        ],
+        grid: { left: '3%', right: '4%', bottom: sortedByCount.length > 15 ? '20%' : '10%', containLabel: true },
+        dataZoom: sortedByCount.length > 15
+          ? [
+              {
+                type: 'slider',
+                show: true,
+                xAxisIndex: [0],
+                start: 0,
+                end: 20,
+                bottom: 5,
+              },
+            ]
+          : undefined,
         xAxis: {
           type: 'category',
           data: sortedByCount.map(item => item.owner),
@@ -265,17 +267,19 @@ const ApplicationDimensionTab: React.FC<ApplicationDimensionTabProps> = ({ recor
             return `${item.name}: ${formatSize(item.value)}`
           },
         },
-        grid: { left: '3%', right: '4%', bottom: '20%', containLabel: true },
-        dataZoom: [
-          {
-            type: 'slider',
-            show: true,
-            xAxisIndex: [0],
-            start: 0,
-            end: 10,
-            bottom: 5,
-          },
-        ],
+        grid: { left: '3%', right: '4%', bottom: sortedByCapacity.length > 15 ? '20%' : '10%', containLabel: true },
+        dataZoom: sortedByCapacity.length > 15
+          ? [
+              {
+                type: 'slider',
+                show: true,
+                xAxisIndex: [0],
+                start: 0,
+                end: 20,
+                bottom: 5,
+              },
+            ]
+          : undefined,
         xAxis: {
           type: 'category',
           data: sortedByCapacity.map(item => item.owner),

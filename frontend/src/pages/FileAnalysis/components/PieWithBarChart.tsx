@@ -45,6 +45,14 @@ const PieWithBarChart: React.FC<PieWithBarChartProps> = ({
           left: 'left',
           top: 'middle',
           type: 'scroll',
+          formatter: (name: string) => {
+            const item = pieData.find(d => d.name === name)
+            if (item) {
+              const percentage = ((item.count / total) * 100).toFixed(1)
+              return `${name}: ${item.count} (${percentage}%)`
+            }
+            return name
+          },
         },
         series: [
           {
@@ -88,6 +96,8 @@ const PieWithBarChart: React.FC<PieWithBarChartProps> = ({
         return ((cumulative / total) * 100).toFixed(2)
       })
 
+      const hasDataZoom = barData.length > 15
+
       barChart.current.setOption({
         title: {
           text: `${title}分布`,
@@ -110,23 +120,30 @@ const PieWithBarChart: React.FC<PieWithBarChartProps> = ({
             return result
           },
         },
+        legend: {
+          data: ['数量', '累计分布'],
+          top: 30,
+          selected: { '数量': true, '累计分布': true },
+        },
         grid: {
           left: '3%',
           right: '8%',
-          bottom: '20%',
+          bottom: hasDataZoom ? '20%' : '15%',
           containLabel: true,
         },
-        dataZoom: [
-          {
-            type: 'slider',
-            show: true,
-            xAxisIndex: [0],
-            start: 0,
-            end: 10,
-            bottom: 5,
-            height: 20,
-          },
-        ],
+        dataZoom: hasDataZoom
+          ? [
+              {
+                type: 'slider',
+                show: true,
+                xAxisIndex: [0],
+                start: 0,
+                end: 20,
+                bottom: 5,
+                height: 20,
+              },
+            ]
+          : undefined,
         xAxis: {
           type: 'category',
           data: barData.map((item) => item.name),
