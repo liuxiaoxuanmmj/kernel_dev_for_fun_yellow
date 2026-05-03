@@ -98,14 +98,14 @@ export class FileAnalysisController {
   }
 
   @Post(':id/analyze-by-owner')
-  @ApiOperation({ summary: '基于Owner的维度分析' })
+  @ApiOperation({ summary: '应用维度分析' })
   @ApiParam({ name: 'id', description: '记录ID' })
   async analyzeByOwner(@Param('id', ParseIntPipe) id: number) {
     return this.fileAnalysisService.analyzeByOwner(BigInt(id))
   }
 
   @Get(':id/owner-files/:owner')
-  @ApiOperation({ summary: '获取指定Owner的文件列表' })
+  @ApiOperation({ summary: '获取指定应用的文件列表' })
   @ApiParam({ name: 'id', description: '记录ID' })
   @ApiParam({ name: 'owner', description: 'Owner名称' })
   @ApiQuery({ name: 'page', required: false, description: '页码', example: 1 })
@@ -122,7 +122,7 @@ export class FileAnalysisController {
   }
 
   @Post(':id/analyze-by-keywords')
-  @ApiOperation({ summary: '基于关键词的应用维度分析' })
+  @ApiOperation({ summary: '基于关键词的自定义维度分析' })
   @ApiParam({ name: 'id', description: '记录ID' })
   @ApiBody({ type: AnalyzeByKeywordsRequestDto })
   async analyzeByKeywords(

@@ -1,160 +1,76 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
-import { Row, Col, Card, Input, Button, Statistic, message, Empty, Progress, Spin, Tag } from 'antd'
-import { SearchOutlined, LoadingOutlined, StopOutlined } from '@ant-design/icons'
-import BarChartWithPercentage from './BarChartWithPercentage'
-import LargeFileTable from './LargeFileTable'
-import { fileAnalysisService } from '../../../services/file-analysis.service'
+import React, { useEffect, useRef, useState } from 'react'
+import { Row, Col, Card, Statistic, Spin, Empty, message, Select, Table, Typography, Tag, Button } from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import * as echarts from 'echarts'
+import * as XLSX from 'xlsx'
+import { saveAs } from 'file-saver'
+import ChartCard from './ChartCard'
+import { fileAnalysisService, type OwnerAnalysisResult, type OwnerFile } from '../../../services/file-analysis.service'
 
-interface UIDDistribution {
-  uid: number
-  count: number
-  size: number
-  percentage: number
-}
-
-interface GIDDistribution {
-  gid: number
-  count: number
-  size: number
-  percentage: number
-}
-
-interface MatchedFile {
-  filename: string
-  filePath: string
-  fileSize: number
-  diskUsage: number
-  uid?: number
-  gid?: number
-  file_type: string
-  file_extension: string
-}
-
-interface ApplicationAnalysisResult {
-  matchedFiles: number
-  matchedSize: number
-  uidCountDistribution: UIDDistribution[]
-  uidCapacityDistribution: UIDDistribution[]
-  gidCountDistribution: GIDDistribution[]
-  gidCapacityDistribution: GIDDistribution[]
-  matchedFilesList: MatchedFile[]
-}
+const { Text } = Typography
 
 interface ApplicationDimensionTabProps {
   recordId: string
 }
 
-const loadingSteps = [
-  { text: '正在连接数据库...', duration: 500 },
-  { text: '正在执行关键词匹配...', duration: 1000 },
-  { text: '正在统计UID分布...', duration: 800 },
-  { text: '正在统计GID分布...', duration: 800 },
-  { text: '正在整理匹配文件列表...', duration: 600 },
-  { text: '正在生成分析结果...', duration: 500 },
-]
-
 const ApplicationDimensionTab: React.FC<ApplicationDimensionTabProps> = ({ recordId }) => {
-  const [keywords, setKeywords] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [result, setResult] = useState<ApplicationAnalysisResult | null>(null)
-  const [loadingProgress, setLoadingProgress] = useState(0)
-  const [loadingText, setLoadingText] = useState('')
-  const [loadingTime, setLoadingTime] = useState(0)
-  const [currentKeywords, setCurrentKeywords] = useState<string[]>([])
+  const [loading, setLoading] = useState(true)
+  const [data, setData] = useState<OwnerAnalysisResult | null>(null)
+  const [selectedOwner, setSelectedOwner] = useState<string | null>(null)
+  const [ownerFilesLoading, setOwnerFilesLoading] = useState(false)
+  const [ownerFiles, setOwnerFiles] = useState<OwnerFile[]>([])
+  const [ownerFilesTotal, setOwnerFilesTotal] = useState(0)
+  const [ownerFilesPage, setOwnerFilesPage] = useState(1)
+  const [ownerFilesPageSize, setOwnerFilesPageSize] = useState(10)
+  const [ownerTotalDiskUsage, setOwnerTotalDiskUsage] = useState(0)
 
-  const abortControllerRef = useRef<AbortController | null>(null)
-  const stepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const timeCounterRef = useRef<ReturnType<typeof setInterval> | null>(null)
-
-  const cancelRequest = useCallback(() => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort()
-      abortControllerRef.current = null
-    }
-    setLoading(false)
-    message.info('已取消分析任务')
-  }, [])
+  const countPieChartRef = useRef<HTMLDivElement>(null)
+  const countBarChartRef = useRef<HTMLDivElement>(null)
+  const capacityPieChartRef = useRef<HTMLDivElement>(null)
+  const capacityBarChartRef = useRef<HTMLDivElement>(null)
+  const countPieChart = useRef<echarts.ECharts | null>(null)
+  const countBarChart = useRef<echarts.ECharts | null>(null)
+  const capacityPieChart = useRef<echarts.ECharts | null>(null)
+  const capacityBarChart = useRef<echarts.ECharts | null>(null)
 
   useEffect(() => {
-    return () => {
-      cancelRequest()
-      if (stepTimerRef.current) clearTimeout(stepTimerRef.current)
-      if (timeCounterRef.current) clearInterval(timeCounterRef.current)
-    }
-  }, [cancelRequest])
-
-  useEffect(() => {
-    if (loading) {
-      setLoadingProgress(0)
-      setLoadingTime(0)
-      let currentStep = 0
-
-      const runStep = () => {
-        if (currentStep < loadingSteps.length) {
-          setLoadingText(loadingSteps[currentStep].text)
-          setLoadingProgress(Math.round(((currentStep + 1) / loadingSteps.length) * 100))
-          stepTimerRef.current = setTimeout(() => {
-            currentStep++
-            runStep()
-          }, loadingSteps[currentStep].duration)
-        } else {
-          currentStep = 0
-          runStep()
-        }
+    const fetchData = async () => {
+      if (!recordId) return
+      setLoading(true)
+      try {
+        const result = await fileAnalysisService.analyzeByOwner(recordId)
+        setData(result)
+      } catch (error) {
+        message.error('获取应用维度分析数据失败')
+      } finally {
+        setLoading(false)
       }
-
-      runStep()
-
-      timeCounterRef.current = setInterval(() => {
-        setLoadingTime((prev) => prev + 1)
-      }, 1000)
-    } else {
-      if (stepTimerRef.current) clearTimeout(stepTimerRef.current)
-      if (timeCounterRef.current) clearInterval(timeCounterRef.current)
     }
-  }, [loading])
+    fetchData()
+  }, [recordId])
 
-  const handleSearch = async () => {
-    if (keywords.trim() === '') {
-      message.warning('请输入关键词')
-      return
-    }
-
-    const keywordList = keywords
-      .split(',')
-      .map((k) => k.trim())
-      .filter((k) => k.length > 0)
-
-    if (keywordList.length === 0) {
-      message.warning('请输入有效的关键词')
-      return
-    }
-
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort()
-    }
-
-    abortControllerRef.current = new AbortController()
-    setCurrentKeywords(keywordList)
-    setLoading(true)
-
+  const fetchOwnerFiles = async (owner: string, page: number = 1, pageSize: number = 10) => {
+    if (!recordId || !owner) return
+    setOwnerFilesLoading(true)
     try {
-      const data = await fileAnalysisService.analyzeByKeywords(
-        recordId,
-        keywordList,
-        abortControllerRef.current.signal,
-      )
-      setResult(data)
-    } catch (error: any) {
-      if (error.name === 'CanceledError' || error.name === 'AbortError') {
-        return
-      }
-      message.error('分析失败，请稍后重试')
+      const result = await fileAnalysisService.getOwnerFiles(recordId, owner, page, pageSize)
+      setOwnerFiles(result.files)
+      setOwnerFilesTotal(result.total)
+      setOwnerTotalDiskUsage(result.totalDiskUsage)
+      setOwnerFilesPage(page)
+      setOwnerFilesPageSize(pageSize)
+    } catch (error) {
+      message.error('获取文件列表失败')
     } finally {
-      setLoading(false)
-      abortControllerRef.current = null
+      setOwnerFilesLoading(false)
     }
   }
+
+  useEffect(() => {
+    if (selectedOwner) {
+      fetchOwnerFiles(selectedOwner, 1, ownerFilesPageSize)
+    }
+  }, [selectedOwner])
 
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`
@@ -163,178 +79,479 @@ const ApplicationDimensionTab: React.FC<ApplicationDimensionTabProps> = ({ recor
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
   }
 
-  const formatTime = (seconds: number) => {
-    if (seconds < 60) return `${seconds}秒`
-    const mins = Math.floor(seconds / 60)
-    const secs = seconds % 60
-    return `${mins}分${secs}秒`
+  const colors = [
+    '#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1',
+    '#13c2c2', '#eb2f96', '#fa8c16', '#a0d911', '#2f54eb',
+    '#fa541c', '#7cb305', '#13c2c2', '#faad14', '#52c41a',
+  ]
+
+  useEffect(() => {
+    if (!data) return
+
+    const total = data.ownerCountDistribution.reduce((sum, item) => sum + item.count, 0)
+    const totalCapacity = data.ownerCapacityDistribution.reduce((sum, item) => sum + item.diskUsage, 0)
+
+    if (countPieChartRef.current && data.ownerCountDistribution.length > 0) {
+      countPieChart.current = echarts.init(countPieChartRef.current)
+      countPieChart.current.setOption({
+        title: {
+          text: '文件数量占比',
+          left: 'center',
+          textStyle: { fontSize: 14 },
+        },
+        tooltip: {
+          trigger: 'item',
+          formatter: (params: any) => {
+            const percentage = ((params.value / total) * 100).toFixed(2)
+            return `${params.name}<br/>文件数: ${params.value.toLocaleString()} (${percentage}%)`
+          },
+        },
+        legend: {
+          orient: 'vertical',
+          left: 'left',
+          top: 'middle',
+          type: 'scroll',
+          formatter: (name: string) => {
+            const item = data.ownerCountDistribution.find(d => d.owner === name)
+            if (item) {
+              const percentage = ((item.count / total) * 100).toFixed(2)
+              return `${name}: ${item.count.toLocaleString()} (${percentage}%)`
+            }
+            return name
+          },
+        },
+        series: [
+          {
+            type: 'pie',
+            radius: ['40%', '70%'],
+            center: ['60%', '50%'],
+            data: data.ownerCountDistribution.map((item, index) => ({
+              value: item.count,
+              name: item.owner,
+              itemStyle: { color: colors[index % colors.length] },
+            })),
+            label: { show: false },
+            emphasis: {
+              label: { show: true, fontSize: 14, fontWeight: 'bold' },
+            },
+          },
+        ],
+      })
+    }
+
+    if (countBarChartRef.current && data.ownerCountDistribution.length > 0) {
+      countBarChart.current = echarts.init(countBarChartRef.current)
+      const sortedByCount = [...data.ownerCountDistribution].sort((a, b) => b.count - a.count)
+      countBarChart.current.setOption({
+        title: {
+          text: '文件数量分布',
+          left: 'center',
+          textStyle: { fontSize: 14 },
+        },
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: (params: any) => {
+            const item = params[0]
+            const dataItem = data.ownerCountDistribution.find(d => d.owner === item.name)
+            if (dataItem) {
+              const percentage = ((dataItem.count / total) * 100).toFixed(2)
+              return `${item.name}<br/>文件数: ${dataItem.count.toLocaleString()}<br/>占比: ${percentage}%`
+            }
+            return `${item.name}: ${item.value}`
+          },
+        },
+        grid: { left: '3%', right: '4%', bottom: '20%', containLabel: true },
+        dataZoom: [
+          {
+            type: 'slider',
+            show: true,
+            xAxisIndex: [0],
+            start: 0,
+            end: 10,
+            bottom: 5,
+          },
+        ],
+        xAxis: {
+          type: 'category',
+          data: sortedByCount.map(item => item.owner),
+          axisLabel: { rotate: 45, interval: 0, fontSize: 10 },
+        },
+        yAxis: { type: 'value', name: '文件数' },
+        series: [
+          {
+            name: '文件数',
+            type: 'bar',
+            data: sortedByCount.map((item, index) => ({
+              value: item.count,
+              itemStyle: {
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: colors[index % colors.length] },
+                  { offset: 1, color: colors[(index + 5) % colors.length] },
+                ]),
+              },
+            })),
+          },
+        ],
+      })
+    }
+
+    if (capacityPieChartRef.current && data.ownerCapacityDistribution.length > 0) {
+      capacityPieChart.current = echarts.init(capacityPieChartRef.current)
+      capacityPieChart.current.setOption({
+        title: {
+          text: '磁盘占用占比',
+          left: 'center',
+          textStyle: { fontSize: 14 },
+        },
+        tooltip: {
+          trigger: 'item',
+          formatter: (params: any) => {
+            const percentage = ((params.value / totalCapacity) * 100).toFixed(2)
+            return `${params.name}<br/>磁盘占用: ${formatSize(params.value)} (${percentage}%)`
+          },
+        },
+        legend: {
+          orient: 'vertical',
+          left: 'left',
+          top: 'middle',
+          type: 'scroll',
+          formatter: (name: string) => {
+            const item = data.ownerCapacityDistribution.find(d => d.owner === name)
+            if (item) {
+              const percentage = ((item.diskUsage / totalCapacity) * 100).toFixed(2)
+              return `${name}: ${formatSize(item.diskUsage)} (${percentage}%)`
+            }
+            return name
+          },
+        },
+        series: [
+          {
+            type: 'pie',
+            radius: ['40%', '70%'],
+            center: ['60%', '50%'],
+            data: data.ownerCapacityDistribution.map((item, index) => ({
+              value: item.diskUsage,
+              name: item.owner,
+              itemStyle: { color: colors[index % colors.length] },
+            })),
+            label: { show: false },
+            emphasis: {
+              label: { show: true, fontSize: 14, fontWeight: 'bold' },
+            },
+          },
+        ],
+      })
+    }
+
+    if (capacityBarChartRef.current && data.ownerCapacityDistribution.length > 0) {
+      capacityBarChart.current = echarts.init(capacityBarChartRef.current)
+      const sortedByCapacity = [...data.ownerCapacityDistribution].sort((a, b) => b.diskUsage - a.diskUsage)
+      capacityBarChart.current.setOption({
+        title: {
+          text: '磁盘占用分布',
+          left: 'center',
+          textStyle: { fontSize: 14 },
+        },
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: (params: any) => {
+            const item = params[0]
+            const dataItem = data.ownerCapacityDistribution.find(d => d.owner === item.name)
+            if (dataItem) {
+              return `${item.name}<br/>磁盘占用: ${formatSize(dataItem.diskUsage)}<br/>文件数: ${dataItem.count.toLocaleString()}<br/>占比: ${dataItem.percentage}%`
+            }
+            return `${item.name}: ${formatSize(item.value)}`
+          },
+        },
+        grid: { left: '3%', right: '4%', bottom: '20%', containLabel: true },
+        dataZoom: [
+          {
+            type: 'slider',
+            show: true,
+            xAxisIndex: [0],
+            start: 0,
+            end: 10,
+            bottom: 5,
+          },
+        ],
+        xAxis: {
+          type: 'category',
+          data: sortedByCapacity.map(item => item.owner),
+          axisLabel: { rotate: 45, interval: 0, fontSize: 10 },
+        },
+        yAxis: {
+          type: 'value',
+          name: '磁盘占用',
+          axisLabel: {
+            formatter: (value: number) => {
+              if (value >= 1024 * 1024 * 1024) return `${(value / (1024 * 1024 * 1024)).toFixed(0)}G`
+              if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(0)}M`
+              if (value >= 1024) return `${(value / 1024).toFixed(0)}K`
+              return value
+            },
+          },
+        },
+        series: [
+          {
+            name: '磁盘占用',
+            type: 'bar',
+            data: sortedByCapacity.map((item, index) => ({
+              value: item.diskUsage,
+              itemStyle: {
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: colors[index % colors.length] },
+                  { offset: 1, color: colors[(index + 5) % colors.length] },
+                ]),
+              },
+            })),
+          },
+        ],
+      })
+    }
+
+    const handleResize = () => {
+      countPieChart.current?.resize()
+      countBarChart.current?.resize()
+      capacityPieChart.current?.resize()
+      capacityBarChart.current?.resize()
+    }
+    window.addEventListener('resize', handleResize)
+
+    return () => {
+      window.removeEventListener('resize', handleResize)
+      countPieChart.current?.dispose()
+      countBarChart.current?.dispose()
+      capacityPieChart.current?.dispose()
+      capacityBarChart.current?.dispose()
+    }
+  }, [data])
+
+  const handleExport = () => {
+    if (!ownerFiles.length) {
+      message.warning('暂无数据可导出')
+      return
+    }
+    const exportData = ownerFiles.map((file, index) => ({
+      序号: index + 1,
+      文件路径: file.filePath,
+      应用名: file.owner,
+      文件类型: file.fileCategoryEnum || '-',
+      文件大小: formatSize(file.fileSize),
+      磁盘占用: formatSize(file.diskUsage),
+      UID: file.uid,
+      GID: file.gid,
+      修改时间: file.mtime ? new Date((typeof file.mtime === 'string' ? parseInt(file.mtime, 10) : file.mtime) * 1000).toLocaleDateString() : '-',
+    }))
+    const ws = XLSX.utils.json_to_sheet(exportData)
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, '文件列表')
+    const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
+    const blob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+    saveAs(blob, `${selectedOwner}_文件列表_${new Date().toISOString().slice(0, 10)}.xlsx`)
   }
+
+  const fileColumns: ColumnsType<OwnerFile> = [
+    {
+      title: '文件路径',
+      dataIndex: 'filePath',
+      key: 'filePath',
+      width: '25%',
+      ellipsis: true,
+      render: (text: string) => <Text ellipsis title={text}>{text}</Text>,
+    },
+    {
+      title: '应用名',
+      dataIndex: 'owner',
+      key: 'owner',
+      width: '12%',
+      ellipsis: true,
+      render: (text: string) => <Text ellipsis title={text}>{text}</Text>,
+    },
+    {
+      title: '文件类型',
+      dataIndex: 'fileCategoryEnum',
+      key: 'fileCategoryEnum',
+      width: '10%',
+      render: (type: string) => <Tag color="blue" style={{ margin: 0 }}>{type || '-'}</Tag>,
+    },
+    {
+      title: '文件大小',
+      dataIndex: 'fileSize',
+      key: 'fileSize',
+      width: '10%',
+      align: 'right',
+      render: (size: number) => formatSize(size),
+    },
+    {
+      title: '磁盘占用',
+      dataIndex: 'diskUsage',
+      key: 'diskUsage',
+      width: '10%',
+      align: 'right',
+      render: (size: number) => formatSize(size),
+    },
+    {
+      title: 'UID',
+      dataIndex: 'uid',
+      key: 'uid',
+      width: '8%',
+      align: 'center',
+    },
+    {
+      title: 'GID',
+      dataIndex: 'gid',
+      key: 'gid',
+      width: '8%',
+      align: 'center',
+    },
+    {
+      title: '修改时间',
+      dataIndex: 'mtime',
+      key: 'mtime',
+      width: '10%',
+      render: (time: string | number) => {
+        if (!time) return '-'
+        const timestamp = typeof time === 'string' ? parseInt(time, 10) : time
+        return new Date(timestamp * 1000).toLocaleDateString()
+      },
+    },
+  ]
+
+  if (loading) {
+    return (
+      <div style={{ textAlign: 'center', padding: 100 }}>
+        <Spin size="large" tip="正在分析应用维度数据..." />
+      </div>
+    )
+  }
+
+  if (!data || data.ownerCountDistribution.length === 0) {
+    return <Empty description="暂无应用维度数据" style={{ padding: 100 }} />
+  }
+
+  const ownerOptions = data.ownerCountDistribution
+    .sort((a, b) => b.count - a.count)
+    .map(item => ({
+      label: `${item.owner} (${item.count.toLocaleString()} 个文件, ${formatSize(item.diskUsage)})`,
+      value: item.owner,
+    }))
 
   return (
     <div>
       <Card style={{ marginBottom: 16 }}>
-        <Row gutter={16} align="middle">
-          <Col flex="auto">
-            <Input
-              placeholder="输入关键词（多个关键词用逗号分隔，如：nginx, mysql）"
-              value={keywords}
-              onChange={(e) => setKeywords(e.target.value)}
-              onPressEnter={handleSearch}
-              size="large"
-              disabled={loading}
-            />
+        <Row gutter={32}>
+          <Col span={8}>
+            <Statistic title="应用数量" value={data.totalOwners} suffix="个" />
           </Col>
-          <Col>
-            {loading ? (
-              <Button
-                danger
-                icon={<StopOutlined />}
-                onClick={cancelRequest}
-                size="large"
-              >
-                取消分析
-              </Button>
-            ) : (
-              <Button
-                type="primary"
-                icon={<SearchOutlined />}
-                onClick={handleSearch}
-                size="large"
-              >
-                搜索分析
-              </Button>
-            )}
+          <Col span={8}>
+            <Statistic title="文件总数" value={data.totalFiles.toLocaleString()} suffix="个" />
+          </Col>
+          <Col span={8}>
+            <Statistic title="磁盘占用总量" value={formatSize(data.totalDiskUsage)} />
           </Col>
         </Row>
-        <div style={{ marginTop: 8, color: '#999', fontSize: 12 }}>
-          提示：系统将匹配文件路径中包含关键词的文件，支持多个关键词（OR关系）
-        </div>
       </Card>
 
-      {!result && !loading && (
-        <Empty description="请输入关键词并点击搜索分析" style={{ padding: 100 }} />
-      )}
-
-      {loading && (
-        <Card style={{ marginTop: 16 }}>
-          <div style={{ textAlign: 'center', padding: '40px 20px' }}>
-            <Spin indicator={<LoadingOutlined style={{ fontSize: 48 }} spin />} />
-            <div style={{ marginTop: 24, marginBottom: 8 }}>
-              <Tag color="blue" style={{ fontSize: 14, padding: '4px 12px' }}>
-                搜索关键词：{currentKeywords.join(', ')}
-              </Tag>
-            </div>
-            <div style={{ marginTop: 16, marginBottom: 16 }}>
-              <Progress
-                percent={loadingProgress}
-                status="active"
-                style={{ maxWidth: 400, margin: '0 auto' }}
-              />
-            </div>
-            <div style={{ fontSize: 16, color: '#666', marginBottom: 8 }}>
-              {loadingText}
-            </div>
-            <div style={{ fontSize: 14, color: '#999' }}>
-              已耗时：{formatTime(loadingTime)}
-            </div>
-            <div style={{ fontSize: 12, color: '#bbb', marginTop: 16 }}>
-              分析任务正在后台运行，您可以切换到其他标签页或进行其他操作
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {result && !loading && (
-        <>
-          <Card style={{ marginBottom: 16 }}>
-            <Row gutter={32}>
-              <Col span={8}>
-                <Statistic
-                  title="匹配文件数"
-                  value={result.matchedFiles}
-                  suffix="个"
-                />
+      <Row gutter={[16, 16]}>
+        <Col span={24}>
+          <ChartCard
+            title="文件数量维度"
+            chartRefs={[countPieChart, countBarChart]}
+            filename="文件数量维度分析"
+          >
+            <Row gutter={16}>
+              <Col span={10}>
+                <div ref={countPieChartRef} style={{ height: 400 }} />
               </Col>
-              <Col span={8}>
-                <Statistic
-                  title="匹配文件总大小"
-                  value={formatSize(result.matchedSize)}
-                />
-              </Col>
-              <Col span={8}>
-                <Statistic
-                  title="关键词"
-                  value={keywords.split(',').filter((k) => k.trim()).length}
-                  suffix="个"
-                />
+              <Col span={14}>
+                <div ref={countBarChartRef} style={{ height: 400 }} />
               </Col>
             </Row>
+          </ChartCard>
+        </Col>
+
+        <Col span={24}>
+          <ChartCard
+            title="磁盘占用维度"
+            chartRefs={[capacityPieChart, capacityBarChart]}
+            filename="磁盘占用维度分析"
+          >
+            <Row gutter={16}>
+              <Col span={10}>
+                <div ref={capacityPieChartRef} style={{ height: 400 }} />
+              </Col>
+              <Col span={14}>
+                <div ref={capacityBarChartRef} style={{ height: 400 }} />
+              </Col>
+            </Row>
+          </ChartCard>
+        </Col>
+
+        <Col span={24}>
+          <Card 
+            title={
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+                <span>用户文件列表</span>
+                <Select
+                  placeholder="选择用户查看文件列表"
+                  style={{ minWidth: 300 }}
+                  value={selectedOwner}
+                  onChange={setSelectedOwner}
+                  showSearch
+                  optionFilterProp="label"
+                  options={ownerOptions}
+                  allowClear
+                />
+                {selectedOwner && ownerFiles.length > 0 && (
+                  <Button type="primary" onClick={handleExport}>
+                    导出Excel
+                  </Button>
+                )}
+              </div>
+            }
+          >
+            {selectedOwner ? (
+              <>
+                <div style={{ marginBottom: 16 }}>
+                  <Row gutter={16}>
+                    <Col>
+                      <Text strong>用户:</Text> {selectedOwner}
+                    </Col>
+                    <Col>
+                      <Text strong>文件数:</Text> {ownerFilesTotal.toLocaleString()} 个
+                    </Col>
+                    <Col>
+                      <Text strong>磁盘占用:</Text> {formatSize(ownerTotalDiskUsage)}
+                    </Col>
+                  </Row>
+                </div>
+                <Table
+                  columns={fileColumns}
+                  dataSource={ownerFiles}
+                  rowKey={(record, index) => `${record.filePath}-${index}`}
+                  loading={ownerFilesLoading}
+                  size="small"
+                  scroll={{ x: '100%' }}
+                  tableLayout="fixed"
+                  pagination={{
+                    current: ownerFilesPage,
+                    pageSize: ownerFilesPageSize,
+                    total: ownerFilesTotal,
+                    showSizeChanger: true,
+                    showQuickJumper: true,
+                    showTotal: (total) => `共 ${total.toLocaleString()} 条`,
+                    onChange: (page, pageSize) => fetchOwnerFiles(selectedOwner, page, pageSize),
+                  }}
+                />
+              </>
+            ) : (
+              <Empty description="请选择用户查看文件列表" style={{ padding: 40 }} />
+            )}
           </Card>
-
-          <Row gutter={[16, 16]}>
-            <Col span={12}>
-              <BarChartWithPercentage
-                data={result.uidCountDistribution.map((item) => ({
-                  name: `UID ${item.uid}`,
-                  count: item.count,
-                  percentage: item.percentage,
-                }))}
-                title="UID维度数量分布"
-              />
-            </Col>
-            <Col span={12}>
-              <BarChartWithPercentage
-                data={result.uidCapacityDistribution.map((item) => ({
-                  name: `UID ${item.uid}`,
-                  count: item.size,
-                  percentage: item.percentage,
-                }))}
-                title="UID维度容量分布"
-              />
-            </Col>
-          </Row>
-
-          <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-            <Col span={12}>
-              <BarChartWithPercentage
-                data={result.gidCountDistribution.map((item) => ({
-                  name: `GID ${item.gid}`,
-                  count: item.count,
-                  percentage: item.percentage,
-                }))}
-                title="GID维度数量分布"
-              />
-            </Col>
-            <Col span={12}>
-              <BarChartWithPercentage
-                data={result.gidCapacityDistribution.map((item) => ({
-                  name: `GID ${item.gid}`,
-                  count: item.size,
-                  percentage: item.percentage,
-                }))}
-                title="GID维度容量分布"
-              />
-            </Col>
-          </Row>
-
-          <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-            <Col span={24}>
-              <LargeFileTable
-                data={result.matchedFilesList.map((f) => ({
-                  filename: f.filename,
-                  filePath: f.filePath,
-                  fileSize: f.diskUsage,
-                  uid: f.uid,
-                  gid: f.gid,
-                }))}
-                loading={loading}
-                title={`匹配文件列表（共 ${result.matchedFilesList.length} 个）`}
-                showPagination={true}
-              />
-            </Col>
-          </Row>
-        </>
-      )}
+        </Col>
+      </Row>
     </div>
   )
 }
