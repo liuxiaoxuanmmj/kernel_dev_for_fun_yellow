@@ -457,7 +457,7 @@ const DataComparisonTab: React.FC = () => {
 
       {loading && (
         <div style={{ textAlign: 'center', padding: 100 }}>
-          <Spin size="large" tip="正在对比数据库..." />
+          <Spin size="large" description="正在对比数据库..." />
         </div>
       )}
 
@@ -480,21 +480,21 @@ const DataComparisonTab: React.FC = () => {
                 <Statistic
                   title="高严重度数"
                   value={result.summary.highSeverityCount}
-                  valueStyle={{ color: result.summary.highSeverityCount ? '#ff4d4f' : '#52c41a' }}
+                  styles={{ content: { color: result.summary.highSeverityCount ? '#ff4d4f' : '#52c41a' } }}
                 />
               </Col>
               <Col span={4}>
                 <Statistic
                   title="基准数据库"
                   value={result.baselineDb.fileName}
-                  valueStyle={{ fontSize: 14, color: DB_COLORS.baseline }}
+                  styles={{ content: { fontSize: 14, color: DB_COLORS.baseline } }}
                 />
               </Col>
               <Col span={4}>
                 <Statistic
                   title="目标数据库1"
                   value={result.targetDbs[0].fileName}
-                  valueStyle={{ fontSize: 14, color: DB_COLORS.target1 }}
+                  styles={{ content: { fontSize: 14, color: DB_COLORS.target1 } }}
                 />
               </Col>
               {result.targetDbs[1] && (
@@ -502,7 +502,7 @@ const DataComparisonTab: React.FC = () => {
                   <Statistic
                     title="目标数据库2"
                     value={result.targetDbs[1].fileName}
-                    valueStyle={{ fontSize: 14, color: DB_COLORS.target2 }}
+                    styles={{ content: { fontSize: 14, color: DB_COLORS.target2 } }}
                   />
                 </Col>
               )}

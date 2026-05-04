@@ -19,6 +19,7 @@ import {
   Popconfirm,
   Progress,
   Input,
+  App,
 } from 'antd'
 import type { FilterDropdownProps } from 'antd/es/table/interface'
 import {
@@ -52,6 +53,7 @@ const { Text } = Typography
 const { TextArea } = Input
 
 const FileAnalysisPageContent: React.FC = () => {
+  const { message } = App.useApp()
   const { user: currentUser } = useAuth()
   const { triggerRefresh } = useDatabaseList()
   const [loading, setLoading] = useState(false)
