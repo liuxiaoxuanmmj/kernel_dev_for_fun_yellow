@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import {
   Card,
   Select,
@@ -30,27 +30,15 @@ import {
   type SizeDistributionItem,
   type OwnerSpaceItem,
 } from '../../../services/files-comparison.service'
+import { useDatabaseList } from '../../../contexts/DatabaseListContext'
 
 const DataComparisonTab: React.FC = () => {
   const { message } = App.useApp()
+  const { records } = useDatabaseList()
   const [loading, setLoading] = useState(false)
-  const [records, setRecords] = useState<FileAnalysisRecord[]>([])
   const [baselineId, setBaselineId] = useState<string | null>(null)
   const [targetIds, setTargetIds] = useState<string[]>([])
   const [result, setResult] = useState<FilesComparisonResult | null>(null)
-
-  useEffect(() => {
-    fetchRecords()
-  }, [])
-
-  const fetchRecords = async () => {
-    try {
-      const response = await fileAnalysisService.getList({ pageSize: 100 })
-      setRecords(response.records)
-    } catch (error) {
-      message.error('获取数据库列表失败')
-    }
-  }
 
   const handleCompare = async () => {
     if (!baselineId) {

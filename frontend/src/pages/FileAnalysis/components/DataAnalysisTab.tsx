@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { Card, Select, Button, Spin, Empty, Row, Col, Statistic, Tabs, message } from 'antd'
 import { DatabaseOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import {
@@ -6,6 +6,7 @@ import {
   type FileAnalysisRecord,
   type AnalysisResult,
 } from '../../../services/file-analysis.service'
+import { useDatabaseList } from '../../../contexts/DatabaseListContext'
 import QuantityDimensionTab from './QuantityDimensionTab'
 import SpaceDimensionTab from './SpaceDimensionTab'
 import ApplicationDimensionTab from './ApplicationDimensionTab'
@@ -13,23 +14,10 @@ import FragmentationDimensionTab from './FragmentationDimensionTab'
 import CustomizeDimensionTab from './CustomizeDimensionTab'
 
 const DataAnalysisTab: React.FC = () => {
+  const { records } = useDatabaseList()
   const [loading, setLoading] = useState(false)
-  const [records, setRecords] = useState<FileAnalysisRecord[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null)
-
-  useEffect(() => {
-    fetchRecords()
-  }, [])
-
-  const fetchRecords = async () => {
-    try {
-      const response = await fileAnalysisService.getList({ pageSize: 100 })
-      setRecords(response.records)
-    } catch (error) {
-      message.error('获取数据库列表失败')
-    }
-  }
 
   const handleAnalyze = async () => {
     if (!selectedId) {

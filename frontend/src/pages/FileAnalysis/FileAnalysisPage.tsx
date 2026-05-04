@@ -46,12 +46,14 @@ import {
 import DataAnalysisTab from './components/DataAnalysisTab'
 import DataComparisonTab from './components/DataComparisonTab'
 import { useAuth } from '../../contexts/AuthContext'
+import { DatabaseListProvider, useDatabaseList } from '../../contexts/DatabaseListContext'
 
 const { Text } = Typography
 const { TextArea } = Input
 
-const FileAnalysisPage: React.FC = () => {
+const FileAnalysisPageContent: React.FC = () => {
   const { user: currentUser } = useAuth()
+  const { triggerRefresh } = useDatabaseList()
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [records, setRecords] = useState<FileAnalysisRecord[]>([])
@@ -137,6 +139,7 @@ const FileAnalysisPage: React.FC = () => {
       setSelectedFile(null)
       setDescription('')
       fetchRecords()
+      triggerRefresh()
     } catch (error: any) {
       message.error(error.response?.data?.message || '文件上传失败')
     } finally {
@@ -681,6 +684,14 @@ const FileAnalysisPage: React.FC = () => {
         )}
       </Modal>
     </Card>
+  )
+}
+
+const FileAnalysisPage: React.FC = () => {
+  return (
+    <DatabaseListProvider>
+      <FileAnalysisPageContent />
+    </DatabaseListProvider>
   )
 }
 
