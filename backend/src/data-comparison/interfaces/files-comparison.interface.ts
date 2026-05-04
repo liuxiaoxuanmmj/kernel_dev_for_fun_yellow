@@ -11,6 +11,12 @@ export interface GlobalMetric {
   diffValue: number
   diffPercentage: number | 'N/A'
   severity: 'low' | 'medium' | 'high'
+  targetValues?: number[]
+  diffValues?: number[]
+  diffPercentages?: (number | 'N/A')[]
+  severities?: ('low' | 'medium' | 'high')[]
+  baselineLabel?: string
+  targetLabels?: string[]
 }
 
 export interface GlobalDimensionResult {
@@ -27,6 +33,9 @@ export interface SizeDistributionItem {
   targetCount: number
   diffCount: number
   diffPercentage: number | 'N/A'
+  targetCounts?: number[]
+  diffCounts?: number[]
+  diffPercentagesArr?: (number | 'N/A')[]
 }
 
 export interface FragmentationResult {
@@ -35,6 +44,9 @@ export interface FragmentationResult {
   diff: number
   baselineLevel: string
   targetLevel: string
+  targetScores?: number[]
+  targetLevels?: string[]
+  diffs?: number[]
 }
 
 export interface TypeDistributionItem {
@@ -45,6 +57,10 @@ export interface TypeDistributionItem {
   baselineSpace?: number
   targetSpace?: number
   diffSpace?: number
+  targetCounts?: number[]
+  targetSpaces?: number[]
+  diffCounts?: number[]
+  diffSpaces?: number[]
 }
 
 export interface FileDistributionResult {
@@ -61,6 +77,10 @@ export interface OwnerSpaceItem {
   diffValue: number
   diffAbsValue: number
   status: 'matched' | 'missing' | 'new'
+  targetSpaces?: number[]
+  diffValues?: number[]
+  diffAbsValues?: number[]
+  statuses?: ('matched' | 'missing' | 'new')[]
 }
 
 export interface ApplicationDimensionResult {
@@ -68,6 +88,9 @@ export interface ApplicationDimensionResult {
   totalMatched: number
   totalMissing: number
   totalNew: number
+  totalMatchedArr?: number[]
+  totalMissingArr?: number[]
+  totalNewArr?: number[]
 }
 
 export interface DatabaseInfo {
@@ -76,6 +99,8 @@ export interface DatabaseInfo {
   filePath: string
   fileSize: string
   recordCount: string
+  displayName?: string
+  label?: string
 }
 
 export interface FilesComparisonResult {

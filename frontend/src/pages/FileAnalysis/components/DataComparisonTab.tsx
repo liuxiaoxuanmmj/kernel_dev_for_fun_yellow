@@ -13,13 +13,11 @@ import {
   Table,
   Tag,
   Tabs,
-  Progress,
   Divider,
 } from 'antd'
 import {
   SwapOutlined,
   DownloadOutlined,
-  DatabaseOutlined,
 } from '@ant-design/icons'
 import {
   fileAnalysisService,
@@ -28,6 +26,7 @@ import {
 import {
   filesComparisonService,
   formatBytes,
+  DB_COLORS,
   type FilesComparisonResult,
   type GlobalMetric,
   type SizeDistributionItem,
@@ -118,24 +117,42 @@ const DataComparisonTab: React.FC = () => {
       result.globalDimension.gidCount,
       result.globalDimension.avgFileSize,
     ]
+    const hasSecondTarget = result.targetDbs.length > 1
 
     return (
       <Row gutter={[16, 16]}>
         {metrics.map((m, idx) => (
-          <Col span={4} key={idx}>
+          <Col span={hasSecondTarget ? 24 : 12} key={idx}>
             <Card size="small" title={m.name}>
-              <Statistic title="基准值" value={m.name.includes('空间') || m.name.includes('大小') ? formatBytes(m.baselineValue) : m.baselineValue} />
-              <Statistic title="目标值" value={m.name.includes('空间') || m.name.includes('大小') ? formatBytes(m.targetValue) : m.targetValue} />
-              <Statistic 
-                title="差异" 
-                value={m.name.includes('空间') || m.name.includes('大小') ? formatBytes(m.diffValue) : m.diffValue}
-                valueStyle={{ color: getDiffColor(m.diffValue), fontSize: 16 }}
-              />
-              <Statistic 
-                title="差异百分比" 
-                value={m.diffPercentage === 'N/A' ? 'N/A' : `${m.diffPercentage.toFixed(2)}%`}
-                valueStyle={{ color: getSeverityColor(m.severity), fontSize: 16 }}
-              />
+              <Row gutter={16}>
+                <Col span={hasSecondTarget ? 8 : 8}>
+                  <Statistic 
+                    title={m.baselineLabel || '基准数据库'} 
+                    value={m.name.includes('空间') || m.name.includes('大小') ? formatBytes(m.baselineValue) : m.baselineValue}
+                    valueStyle={{ color: DB_COLORS.baseline }}
+                  />
+                </Col>
+                {m.targetLabels?.map((label, i) => (
+                  <Col span={hasSecondTarget ? 8 : 8} key={i}>
+                    <Statistic 
+                      title={label} 
+                      value={m.name.includes('空间') || m.name.includes('大小') ? formatBytes(m.targetValues?.[i] || 0) : m.targetValues?.[i] || 0}
+                      valueStyle={{ color: i === 0 ? DB_COLORS.target1 : DB_COLORS.target2 }}
+                    />
+                    <Divider style={{ margin: '8px 0' }} />
+                    <Statistic 
+                      title="差异" 
+                      value={m.name.includes('空间') || m.name.includes('大小') ? formatBytes(m.diffValues?.[i] || 0) : m.diffValues?.[i] || 0}
+                      valueStyle={{ color: getDiffColor(m.diffValues?.[i] || 0), fontSize: 14 }}
+                    />
+                    <Statistic 
+                      title="百分比" 
+                      value={m.diffPercentages?.[i] === 'N/A' ? 'N/A' : `${(m.diffPercentages?.[i] as number)?.toFixed(2)}%`}
+                      valueStyle={{ color: getSeverityColor(m.severities?.[i] || 'low'), fontSize: 14 }}
+                    />
+                  </Col>
+                ))}
+              </Row>
             </Card>
           </Col>
         ))}
@@ -146,6 +163,42 @@ const DataComparisonTab: React.FC = () => {
   const renderSizeDistribution = () => {
     if (!result) return null
     const data: SizeDistributionItem[] = result.fileDistribution.sizeDistribution
+    const hasSecondTarget = result.targetDbs.length > 1
+
+    const columns: any[] = [
+      { title: '区间', dataIndex: 'range', key: 'range', width: 80, fixed: 'left' },
+      { 
+        title: result.baselineDb.displayName || '基准数据库',
+        dataIndex: 'baselineCount',
+        key: 'baselineCount',
+        width: 100,
+        render: (v: number) => <span style={{ color: DB_COLORS.baseline, fontWeight: 'bold' }}>{v}</span>,
+      },
+    ]
+
+    for (let i = 0; i < result.targetDbs.length; i++) {
+      const color = i === 0 ? DB_COLORS.target1 : DB_COLORS.target2
+      columns.push({
+        title: result.targetDbs[i].displayName || `目标数据库${i + 1}`,
+        dataIndex: 'targetCount',
+        key: `targetCount${i}`,
+        width: 100,
+        render: (_: any, record: SizeDistributionItem) => (
+          <span style={{ color, fontWeight: 'bold' }}>{record.targetCounts?.[i] || 0}</span>
+        ),
+      })
+      columns.push({
+        title: '差异',
+        dataIndex: 'diffCount',
+        key: `diffCount${i}`,
+        width: 80,
+        render: (_: any, record: SizeDistributionItem) => (
+          <span style={{ color: getDiffColor(record.diffCounts?.[i] || 0) }}>
+            {record.diffCounts?.[i] || 0}
+          </span>
+        ),
+      })
+    }
 
     return (
       <Table
@@ -153,25 +206,8 @@ const DataComparisonTab: React.FC = () => {
         rowKey="range"
         size="small"
         pagination={false}
-        scroll={{ y: 300 }}
-        columns={[
-          { title: '区间', dataIndex: 'range', key: 'range', width: 80 },
-          { title: '基准数量', dataIndex: 'baselineCount', key: 'baselineCount', width: 100 },
-          { title: '目标数量', dataIndex: 'targetCount', key: 'targetCount', width: 100 },
-          {
-            title: '数量差异',
-            dataIndex: 'diffCount',
-            key: 'diffCount',
-            width: 100,
-            render: (v: number) => <span style={{ color: getDiffColor(v) }}>{v}</span>,
-          },
-          {
-            title: '百分比差异',
-            dataIndex: 'diffPercentage',
-            key: 'diffPercentage',
-            render: (v: number | 'N/A') => v === 'N/A' ? 'N/A' : `${v.toFixed(2)}%`,
-          },
-        ]}
+        scroll={{ x: hasSecondTarget ? 600 : 400, y: 300 }}
+        columns={columns}
       />
     )
   }
@@ -179,25 +215,31 @@ const DataComparisonTab: React.FC = () => {
   const renderFragmentation = () => {
     if (!result) return null
     const frag = result.fileDistribution.fragmentation
+    const hasSecondTarget = result.targetDbs.length > 1
 
     return (
       <Card size="small">
         <Row gutter={16}>
-          <Col span={8}>
-            <Statistic title="基准碎片化评分" value={frag.baselineScore.toFixed(4)} />
+          <Col span={hasSecondTarget ? 8 : 8}>
+            <Statistic title={result.baselineDb.displayName || '基准库'} value={frag.baselineScore.toFixed(4)} valueStyle={{ color: DB_COLORS.baseline }} />
             <Tag color="blue">{frag.baselineLevel}</Tag>
           </Col>
-          <Col span={8}>
-            <Statistic title="目标碎片化评分" value={frag.targetScore.toFixed(4)} />
-            <Tag color="blue">{frag.targetLevel}</Tag>
-          </Col>
-          <Col span={8}>
-            <Statistic 
-              title="差异" 
-              value={frag.diff.toFixed(4)}
-              valueStyle={{ color: getDiffColor(frag.diff) }}
-            />
-          </Col>
+          {result.targetDbs.map((_, i) => (
+            <Col span={hasSecondTarget ? 8 : 8} key={i}>
+              <Statistic 
+                title={result.targetDbs[i].displayName || `目标库${i + 1}`} 
+                value={frag.targetScores?.[i]?.toFixed(4) || '0.0000'}
+                valueStyle={{ color: i === 0 ? DB_COLORS.target1 : DB_COLORS.target2 }}
+              />
+              <Tag color="blue">{frag.targetLevels?.[i] || '无碎片'}</Tag>
+              <Divider style={{ margin: '8px 0' }} />
+              <Statistic 
+                title="差异" 
+                value={frag.diffs?.[i]?.toFixed(4) || '0.0000'}
+                valueStyle={{ color: getDiffColor(frag.diffs?.[i] || 0), fontSize: 14 }}
+              />
+            </Col>
+          ))}
         </Row>
       </Card>
     )
@@ -206,60 +248,79 @@ const DataComparisonTab: React.FC = () => {
   const renderOwnerSpace = () => {
     if (!result) return null
     const data: OwnerSpaceItem[] = result.applicationDimension.ownerSpaceComparison
+    const hasSecondTarget = result.targetDbs.length > 1
+
+    const columns: any[] = [
+      { title: 'Owner', dataIndex: 'owner', key: 'owner', width: 150, fixed: 'left' },
+      {
+        title: result.baselineDb.displayName || '基准数据库',
+        dataIndex: 'baselineSpace',
+        key: 'baselineSpace',
+        width: 120,
+        render: (v: number) => <span style={{ color: DB_COLORS.baseline, fontWeight: 'bold' }}>{formatBytes(v)}</span>,
+      },
+    ]
+
+    for (let i = 0; i < result.targetDbs.length; i++) {
+      const color = i === 0 ? DB_COLORS.target1 : DB_COLORS.target2
+      columns.push({
+        title: result.targetDbs[i].displayName || `目标数据库${i + 1}`,
+        dataIndex: 'targetSpace',
+        key: `targetSpace${i}`,
+        width: 120,
+        render: (_: any, record: OwnerSpaceItem) => (
+          <span style={{ color, fontWeight: 'bold' }}>{formatBytes(record.targetSpaces?.[i] || 0)}</span>
+        ),
+      })
+      columns.push({
+        title: '差异',
+        dataIndex: 'diffValue',
+        key: `diffValue${i}`,
+        width: 100,
+        render: (_: any, record: OwnerSpaceItem) => (
+          <span style={{ color: getDiffColor(record.diffValues?.[i] || 0) }}>
+            {formatBytes(record.diffValues?.[i] || 0)}
+          </span>
+        ),
+      })
+    }
+
+    columns.push({
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
+      render: (v: string) => {
+        const colorMap: any = { matched: 'green', missing: 'red', new: 'blue' }
+        const textMap: any = { matched: '匹配', missing: '缺失', new: '新增' }
+        return <Tag color={colorMap[v]}>{textMap[v]}</Tag>
+      },
+    })
 
     return (
       <>
         <Row gutter={16} style={{ marginBottom: 16 }}>
           <Col span={8}>
-            <Statistic title="匹配owner数" value={result.applicationDimension.totalMatched} />
+            <Statistic 
+              title={`${result.baselineDb.displayName} 匹配数`} 
+              value={result.applicationDimension.totalMatchedArr?.[0] || result.applicationDimension.totalMatched} 
+            />
           </Col>
-          <Col span={8}>
-            <Statistic title="缺失owner数" value={result.applicationDimension.totalMissing} valueStyle={{ color: '#ff4d4f' }} />
-          </Col>
-          <Col span={8}>
-            <Statistic title="新增owner数" value={result.applicationDimension.totalNew} valueStyle={{ color: '#52c41a' }} />
-          </Col>
+          {result.targetDbs.map((_, i) => (
+            <Col span={8} key={i}>
+              <Statistic 
+                title={`${result.targetDbs[i].displayName} 匹配数`}
+                value={result.applicationDimension.totalMatchedArr?.[i] || 0}
+              />
+            </Col>
+          ))}
         </Row>
         <Table
           dataSource={data}
           rowKey="owner"
           size="small"
           pagination={false}
-          scroll={{ y: 300 }}
-          columns={[
-            { title: 'Owner', dataIndex: 'owner', key: 'owner', width: 150 },
-            {
-              title: '基准空间',
-              dataIndex: 'baselineSpace',
-              key: 'baselineSpace',
-              width: 120,
-              render: (v: number) => formatBytes(v),
-            },
-            {
-              title: '目标空间',
-              dataIndex: 'targetSpace',
-              key: 'targetSpace',
-              width: 120,
-              render: (v: number) => formatBytes(v),
-            },
-            {
-              title: '差异值',
-              dataIndex: 'diffValue',
-              key: 'diffValue',
-              width: 120,
-              render: (v: number) => <span style={{ color: getDiffColor(v) }}>{formatBytes(v)}</span>,
-            },
-            {
-              title: '状态',
-              dataIndex: 'status',
-              key: 'status',
-              render: (v: string) => {
-                const colorMap: any = { matched: 'green', missing: 'red', new: 'blue' }
-                const textMap: any = { matched: '匹配', missing: '缺失', new: '新增' }
-                return <Tag color={colorMap[v]}>{textMap[v]}</Tag>
-              },
-            },
-          ]}
+          scroll={{ x: hasSecondTarget ? 900 : 600, y: 300 }}
+          columns={columns}
         />
       </>
     )
@@ -288,8 +349,8 @@ const DataComparisonTab: React.FC = () => {
           </Col>
           <Col flex="auto">
             <div style={{ marginBottom: 8 }}>
-              <Tag color="green">目标数据库</Tag>
-              <span style={{ marginLeft: 8, color: '#999' }}>（最多2个）</span>
+              <Tag color="orange">目标数据库</Tag>
+              <span style={{ marginLeft: 8, color: '#999' }}>（最多2个，支持横向对比）</span>
             </div>
             <Select
               mode="multiple"
@@ -333,7 +394,7 @@ const DataComparisonTab: React.FC = () => {
       )}
 
       {!loading && !result && (
-        <Empty description="请选择基准数据库和目标数据库进行files表对比" style={{ padding: 100 }} />
+        <Empty description="请选择基准数据库和目标数据库进行files表横向对比" style={{ padding: 100 }} />
       )}
 
       {!loading && result && (
@@ -358,23 +419,25 @@ const DataComparisonTab: React.FC = () => {
                 <Statistic
                   title="基准数据库"
                   value={result.baselineDb.fileName}
-                  valueStyle={{ fontSize: 14 }}
+                  valueStyle={{ fontSize: 14, color: DB_COLORS.baseline }}
                 />
               </Col>
               <Col span={4}>
                 <Statistic
-                  title="目标数据库"
+                  title="目标数据库1"
                   value={result.targetDbs[0].fileName}
-                  valueStyle={{ fontSize: 14 }}
+                  valueStyle={{ fontSize: 14, color: DB_COLORS.target1 }}
                 />
               </Col>
-              <Col span={4}>
-                <Statistic
-                  title="对比时间"
-                  value={new Date(result.createdAt).toLocaleString()}
-                  valueStyle={{ fontSize: 12 }}
-                />
-              </Col>
+              {result.targetDbs[1] && (
+                <Col span={4}>
+                  <Statistic
+                    title="目标数据库2"
+                    value={result.targetDbs[1].fileName}
+                    valueStyle={{ fontSize: 14, color: DB_COLORS.target2 }}
+                  />
+                </Col>
+              )}
               <Col span={4}>
                 <Button
                   type="primary"
@@ -423,8 +486,8 @@ const DataComparisonTab: React.FC = () => {
                             pagination={false}
                             columns={[
                               { title: '类型', dataIndex: 'type', key: 'type' },
-                              { title: '基准数量', dataIndex: 'baselineCount', key: 'baselineCount' },
-                              { title: '目标数量', dataIndex: 'targetCount', key: 'targetCount' },
+                              { title: '基准数量', dataIndex: 'baselineCount', key: 'baselineCount', render: (v: number) => <span style={{ color: DB_COLORS.baseline }}>{v}</span> },
+                              { title: '目标1数量', dataIndex: 'targetCount', key: 'targetCount', render: (v: number) => <span style={{ color: DB_COLORS.target1 }}>{v}</span> },
                               { title: '数量差异', dataIndex: 'diffCount', key: 'diffCount', render: (v: number) => <span style={{ color: getDiffColor(v) }}>{v}</span> },
                             ]}
                           />
@@ -441,8 +504,8 @@ const DataComparisonTab: React.FC = () => {
                             pagination={false}
                             columns={[
                               { title: '类型', dataIndex: 'type', key: 'type' },
-                              { title: '基准空间', dataIndex: 'baselineSpace', key: 'baselineSpace', render: (v: number) => formatBytes(v || 0) },
-                              { title: '目标空间', dataIndex: 'targetSpace', key: 'targetSpace', render: (v: number) => formatBytes(v || 0) },
+                              { title: '基准空间', dataIndex: 'baselineSpace', key: 'baselineSpace', render: (v: number) => <span style={{ color: DB_COLORS.baseline }}>{formatBytes(v || 0)}</span> },
+                              { title: '目标1空间', dataIndex: 'targetSpace', key: 'targetSpace', render: (v: number) => <span style={{ color: DB_COLORS.target1 }}>{formatBytes(v || 0)}</span> },
                               { title: '空间差异', dataIndex: 'diffSpace', key: 'diffSpace', render: (v: number) => <span style={{ color: getDiffColor(v || 0) }}>{formatBytes(v || 0)}</span> },
                             ]}
                           />

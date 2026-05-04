@@ -7,11 +7,11 @@ import type {
 import { SIZE_RANGES } from '../interfaces/files-comparison.interface.js'
 
 export class FileDistributionAnalyzer {
-  compare(baselineDb: any, targetDb: any): FileDistributionResult {
-    const sizeDistribution = this.compareSizeDistribution(baselineDb, targetDb)
-    const fragmentation = this.compareFragmentation(baselineDb, targetDb)
-    const typeCountDistribution = this.compareTypeCountDistribution(baselineDb, targetDb)
-    const typeSpaceDistribution = this.compareTypeSpaceDistribution(baselineDb, targetDb)
+  compare(baselineDb: any, targetDbs: any[]): FileDistributionResult {
+    const sizeDistribution = this.compareSizeDistribution(baselineDb, targetDbs)
+    const fragmentation = this.compareFragmentation(baselineDb, targetDbs)
+    const typeCountDistribution = this.compareTypeCountDistribution(baselineDb, targetDbs)
+    const typeSpaceDistribution = this.compareTypeSpaceDistribution(baselineDb, targetDbs)
 
     return {
       sizeDistribution,
@@ -21,23 +21,26 @@ export class FileDistributionAnalyzer {
     }
   }
 
-  private compareSizeDistribution(baseline: any, target: any): SizeDistributionItem[] {
+  private compareSizeDistribution(baseline: any, targets: any[]): SizeDistributionItem[] {
     const baselineDistribution = this.getSizeDistribution(baseline)
-    const targetDistribution = this.getSizeDistribution(target)
+    const targetDistributions = targets.map(t => this.getSizeDistribution(t))
 
     const result: SizeDistributionItem[] = []
     for (const range of SIZE_RANGES) {
       const baselineCount = baselineDistribution.get(range.name) || 0
-      const targetCount = targetDistribution.get(range.name) || 0
-      const diffCount = targetCount - baselineCount
-      const diffPercentage = baselineCount !== 0 ? (diffCount / baselineCount) * 100 : 'N/A'
+      const targetCounts = targetDistributions.map(d => d.get(range.name) || 0)
+      const diffCounts = targetCounts.map(t => t - baselineCount)
+      const diffPercentagesArr = targetCounts.map(t => baselineCount !== 0 ? ((t - baselineCount) / baselineCount) * 100 : 'N/A' as const)
 
       result.push({
         range: range.name,
         baselineCount,
-        targetCount,
-        diffCount,
-        diffPercentage,
+        targetCount: targetCounts[0],
+        diffCount: diffCounts[0],
+        diffPercentage: diffPercentagesArr[0],
+        targetCounts,
+        diffCounts,
+        diffPercentagesArr,
       })
     }
 
@@ -51,9 +54,7 @@ export class FileDistributionAnalyzer {
       distribution.set(range.name, 0)
     }
 
-    const rows = db.prepare(`
-      SELECT file_size FROM files
-    `).all() as any[]
+    const rows = db.prepare(`SELECT file_size FROM files`).all() as any[]
 
     for (const row of rows) {
       const size = Number(row.file_size) || 0
@@ -68,17 +69,20 @@ export class FileDistributionAnalyzer {
     return distribution
   }
 
-  private compareFragmentation(baseline: any, target: any): FragmentationResult {
+  private compareFragmentation(baseline: any, targets: any[]): FragmentationResult {
     const baselineScore = this.getFragmentationScore(baseline)
-    const targetScore = this.getFragmentationScore(target)
-    const diff = targetScore - baselineScore
+    const targetScores = targets.map(t => this.getFragmentationScore(t))
+    const diffs = targetScores.map(t => t - baselineScore)
 
     return {
       baselineScore,
-      targetScore,
-      diff,
+      targetScore: targetScores[0],
+      diff: diffs[0],
       baselineLevel: this.getFragmentationLevel(baselineScore),
-      targetLevel: this.getFragmentationLevel(targetScore),
+      targetLevel: this.getFragmentationLevel(targetScores[0]),
+      targetScores,
+      targetLevels: targetScores.map(s => this.getFragmentationLevel(s)),
+      diffs,
     }
   }
 
@@ -110,26 +114,33 @@ export class FileDistributionAnalyzer {
     return '高碎片'
   }
 
-  private compareTypeCountDistribution(baseline: any, target: any): TypeDistributionItem[] {
+  private compareTypeCountDistribution(baseline: any, targets: any[]): TypeDistributionItem[] {
     const baselineDistribution = this.getTypeCountDistribution(baseline)
-    const targetDistribution = this.getTypeCountDistribution(target)
+    const targetDistributions = targets.map(t => this.getTypeCountDistribution(t))
 
-    const allTypes = new Set([
-      ...baselineDistribution.keys(),
-      ...targetDistribution.keys(),
-    ])
+    const allTypes = new Set<string>()
+    for (const key of baselineDistribution.keys()) {
+      allTypes.add(key)
+    }
+    for (const dist of targetDistributions) {
+      for (const key of dist.keys()) {
+        allTypes.add(key)
+      }
+    }
 
     const result: TypeDistributionItem[] = []
     for (const type of allTypes) {
       const baselineCount = baselineDistribution.get(type) || 0
-      const targetCount = targetDistribution.get(type) || 0
-      const diffCount = targetCount - baselineCount
+      const targetCounts = targetDistributions.map(d => d.get(type) || 0)
+      const diffCounts = targetCounts.map(t => t - baselineCount)
 
       result.push({
         type,
         baselineCount,
-        targetCount,
-        diffCount,
+        targetCount: targetCounts[0],
+        diffCount: diffCounts[0],
+        targetCounts,
+        diffCounts,
       })
     }
 
@@ -163,26 +174,33 @@ export class FileDistributionAnalyzer {
     return distribution
   }
 
-  private compareTypeSpaceDistribution(baseline: any, target: any): TypeDistributionItem[] {
+  private compareTypeSpaceDistribution(baseline: any, targets: any[]): TypeDistributionItem[] {
     const baselineDistribution = this.getTypeSpaceDistribution(baseline)
-    const targetDistribution = this.getTypeSpaceDistribution(target)
+    const targetDistributions = targets.map(t => this.getTypeSpaceDistribution(t))
 
-    const allTypes = new Set([
-      ...baselineDistribution.keys(),
-      ...targetDistribution.keys(),
-    ])
+    const allTypes = new Set<string>()
+    for (const key of baselineDistribution.keys()) {
+      allTypes.add(key)
+    }
+    for (const dist of targetDistributions) {
+      for (const key of dist.keys()) {
+        allTypes.add(key)
+      }
+    }
 
     const result: TypeDistributionItem[] = []
     for (const type of allTypes) {
       const baselineSpace = baselineDistribution.get(type) || 0
-      const targetSpace = targetDistribution.get(type) || 0
-      const diffSpace = targetSpace - baselineSpace
+      const targetSpaces = targetDistributions.map(d => d.get(type) || 0)
+      const diffSpaces = targetSpaces.map(t => t - baselineSpace)
 
       result.push({
         type,
         baselineSpace,
-        targetSpace,
-        diffSpace,
+        targetSpace: targetSpaces[0],
+        diffSpace: diffSpaces[0],
+        targetSpaces,
+        diffSpaces,
       })
     }
 

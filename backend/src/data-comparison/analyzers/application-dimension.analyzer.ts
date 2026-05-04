@@ -1,28 +1,34 @@
 import type { ApplicationDimensionResult, OwnerSpaceItem } from '../interfaces/files-comparison.interface.js'
 
 export class ApplicationDimensionAnalyzer {
-  compare(baselineDb: any, targetDb: any): ApplicationDimensionResult {
+  compare(baselineDb: any, targetDbs: any[]): ApplicationDimensionResult {
     const baselineOwners = this.getOwnerSpaceStats(baselineDb)
-    const targetOwners = this.getOwnerSpaceStats(targetDb)
+    const targetOwnersArr = targetDbs.map(t => this.getOwnerSpaceStats(t))
 
-    const matchedOwners = this.matchOwners(baselineOwners, targetOwners)
-    const sortedOwners = this.sortByDifference(matchedOwners)
+    const matchedOwners = this.matchOwnersMulti(baselineOwners, targetOwnersArr)
+    const sortedOwners = this.sortByDifferenceMulti(matchedOwners)
 
-    let totalMatched = 0
-    let totalMissing = 0
-    let totalNew = 0
+    const totalMatchedArr = targetOwnersArr.map(() => 0)
+    const totalMissingArr = targetOwnersArr.map(() => 0)
+    const totalNewArr = targetOwnersArr.map(() => 0)
 
     for (const owner of sortedOwners) {
-      if (owner.status === 'matched') totalMatched++
-      else if (owner.status === 'missing') totalMissing++
-      else if (owner.status === 'new') totalNew++
+      for (let i = 0; i < targetOwnersArr.length; i++) {
+        const status = owner.statuses![i]
+        if (status === 'matched') totalMatchedArr[i]++
+        else if (status === 'missing') totalMissingArr[i]++
+        else if (status === 'new') totalNewArr[i]++
+      }
     }
 
     return {
       ownerSpaceComparison: sortedOwners,
-      totalMatched,
-      totalMissing,
-      totalNew,
+      totalMatched: totalMatchedArr[0],
+      totalMissing: totalMissingArr[0],
+      totalNew: totalNewArr[0],
+      totalMatchedArr,
+      totalMissingArr,
+      totalNewArr,
     }
   }
 
@@ -54,54 +60,58 @@ export class ApplicationDimensionAnalyzer {
     return distribution
   }
 
-  private matchOwners(
+  private matchOwnersMulti(
     baselineOwners: Map<string, number>,
-    targetOwners: Map<string, number>
+    targetOwnersArr: Map<string, number>[]
   ): OwnerSpaceItem[] {
     const result: OwnerSpaceItem[] = []
+    const allOwners = new Set<string>()
 
-    for (const [owner, baselineSpace] of baselineOwners) {
-      const targetSpace = targetOwners.get(owner)
-      if (targetSpace !== undefined) {
-        const diffValue = targetSpace - baselineSpace
-        result.push({
-          owner,
-          baselineSpace,
-          targetSpace,
-          diffValue,
-          diffAbsValue: Math.abs(diffValue),
-          status: 'matched',
-        })
-      } else {
-        result.push({
-          owner,
-          baselineSpace,
-          targetSpace: 0,
-          diffValue: -baselineSpace,
-          diffAbsValue: baselineSpace,
-          status: 'missing',
-        })
+    for (const owner of baselineOwners.keys()) {
+      allOwners.add(owner)
+    }
+    for (const targetOwners of targetOwnersArr) {
+      for (const owner of targetOwners.keys()) {
+        allOwners.add(owner)
       }
     }
 
-    for (const [owner, targetSpace] of targetOwners) {
-      if (!baselineOwners.has(owner)) {
-        result.push({
-          owner,
-          baselineSpace: 0,
-          targetSpace,
-          diffValue: targetSpace,
-          diffAbsValue: targetSpace,
-          status: 'new',
-        })
-      }
+    for (const owner of allOwners) {
+      const baselineSpace = baselineOwners.get(owner) || 0
+      const targetSpaces = targetOwnersArr.map(t => t.get(owner) || 0)
+      const diffValues = targetSpaces.map(t => t - baselineSpace)
+      const diffAbsValues = diffValues.map(d => Math.abs(d))
+      const statuses: ('matched' | 'missing' | 'new')[] = targetOwnersArr.map((t, i) => {
+        const inBaseline = baselineOwners.has(owner)
+        const inTarget = t.has(owner)
+        if (inBaseline && inTarget) return 'matched'
+        if (inBaseline && !inTarget) return 'missing'
+        return 'new'
+      })
+
+      result.push({
+        owner,
+        baselineSpace,
+        targetSpace: targetSpaces[0],
+        diffValue: diffValues[0],
+        diffAbsValue: diffAbsValues[0],
+        status: statuses[0],
+        targetSpaces,
+        diffValues,
+        diffAbsValues,
+        statuses,
+      })
     }
 
     return result
   }
 
-  private sortByDifference(owners: OwnerSpaceItem[]): OwnerSpaceItem[] {
-    const sorted = owners.sort((a, b) => b.diffAbsValue - a.diffAbsValue)
+  private sortByDifferenceMulti(owners: OwnerSpaceItem[]): OwnerSpaceItem[] {
+    const sorted = owners.sort((a, b) => {
+      const maxDiffA = Math.max(...(a.diffAbsValues || [a.diffAbsValue]))
+      const maxDiffB = Math.max(...(b.diffAbsValues || [b.diffAbsValue]))
+      return maxDiffB - maxDiffA
+    })
 
     if (sorted.length <= 30) {
       return sorted
@@ -112,16 +122,23 @@ export class ApplicationDimensionAnalyzer {
 
     if (otherOwners.length > 0) {
       const otherBaselineSpace = otherOwners.reduce((sum, o) => sum + o.baselineSpace, 0)
-      const otherTargetSpace = otherOwners.reduce((sum, o) => sum + o.targetSpace, 0)
-      const otherDiffValue = otherTargetSpace - otherBaselineSpace
+      const otherTargetSpaces = otherOwners[0].targetSpaces!.map((_, i) =>
+        otherOwners.reduce((sum, o) => sum + (o.targetSpaces?.[i] || 0), 0)
+      )
+      const otherDiffValues = otherTargetSpaces.map(t => t - otherBaselineSpace)
+      const otherDiffAbsValues = otherDiffValues.map(d => Math.abs(d))
 
       displayedOwners.push({
         owner: '其他',
         baselineSpace: otherBaselineSpace,
-        targetSpace: otherTargetSpace,
-        diffValue: otherDiffValue,
-        diffAbsValue: Math.abs(otherDiffValue),
+        targetSpace: otherTargetSpaces[0],
+        diffValue: otherDiffValues[0],
+        diffAbsValue: otherDiffAbsValues[0],
         status: 'matched',
+        targetSpaces: otherTargetSpaces,
+        diffValues: otherDiffValues,
+        diffAbsValues: otherDiffAbsValues,
+        statuses: otherOwners[0].statuses!,
       })
     }
 
