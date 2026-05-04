@@ -9,11 +9,9 @@ import {
   Row,
   Col,
   Statistic,
-  Collapse,
   Table,
   Tag,
   Tabs,
-  Divider,
 } from 'antd'
 import {
   SwapOutlined,
@@ -533,19 +531,21 @@ const DataComparisonTab: React.FC = () => {
             </Row>
           </Card>
 
-          <Collapse
-            defaultActiveKey={['global', 'distribution', 'application']}
+          <Tabs
+            defaultActiveKey="global"
+            size="large"
             items={[
               {
                 key: 'global',
-                label: <span style={{ fontSize: 16, fontWeight: 'bold' }}>全局维度分析</span>,
+                label: <span style={{ fontSize: 15, fontWeight: 'bold' }}>全局维度分析</span>,
                 children: renderGlobalDimension(),
               },
               {
                 key: 'distribution',
-                label: <span style={{ fontSize: 16, fontWeight: 'bold' }}>文件分布对比</span>,
+                label: <span style={{ fontSize: 15, fontWeight: 'bold' }}>文件分布对比</span>,
                 children: (
                   <Tabs
+                    defaultActiveKey="size"
                     items={[
                       {
                         key: 'size',
@@ -599,7 +599,7 @@ const DataComparisonTab: React.FC = () => {
               },
               {
                 key: 'application',
-                label: <span style={{ fontSize: 16, fontWeight: 'bold' }}>应用维度对比</span>,
+                label: <span style={{ fontSize: 15, fontWeight: 'bold' }}>应用维度对比</span>,
                 children: renderOwnerSpace(),
               },
             ]}
