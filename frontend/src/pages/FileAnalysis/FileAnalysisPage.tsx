@@ -363,7 +363,7 @@ const FileAnalysisPageContent: React.FC = () => {
       ellipsis: { showTitle: false },
       render: (text: string | null) => (
         <Tooltip title={text || '-'}>
-          <Text ellipsis style={{ maxWidth: 150 }}>{text || '-'}</Text>
+          <Text ellipsis>{text || '-'}</Text>
         </Tooltip>
       ),
     },
