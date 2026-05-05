@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service.js'
+import { UploadService } from '../../upload/upload.service.js'
 import type {
   FilesComparisonConfig,
   FilesComparisonResult,
@@ -24,7 +25,10 @@ export class FilesComparisonService {
   private readonly fileDistributionAnalyzer = new FileDistributionAnalyzer()
   private readonly applicationDimensionAnalyzer = new ApplicationDimensionAnalyzer()
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly uploadService: UploadService,
+  ) {}
 
   async compare(config: FilesComparisonConfig): Promise<FilesComparisonResult> {
     const { baselineDbId, targetDbIds } = config
@@ -122,8 +126,7 @@ export class FilesComparisonService {
   }
 
   private getFullPath(relativePath: string): string {
-    const uploadDir = '/home/gxn/kernel_dev_for_fun/backend/uploads'
-    return `${uploadDir}/${relativePath.replace('/uploads/', '')}`
+    return this.uploadService.getFullPath(relativePath)
   }
 
   private calculateSummary(

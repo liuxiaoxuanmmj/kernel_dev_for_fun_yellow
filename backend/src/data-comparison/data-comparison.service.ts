@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service.js'
+import { UploadService } from '../upload/upload.service.js'
 import { CreateComparisonDto } from './dto/create-comparison.dto.js'
 import type { ComparisonResult } from './interfaces/comparison.interface.js'
 
@@ -13,7 +14,10 @@ try {
 
 @Injectable()
 export class DataComparisonService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly uploadService: UploadService,
+  ) {}
 
   async compare(dto: CreateComparisonDto, userEmail: string): Promise<ComparisonResult> {
     const { baselineDbId, targetDbIds, config } = dto
@@ -460,8 +464,7 @@ export class DataComparisonService {
   }
 
   private getFullPath(relativePath: string): string {
-    const uploadDir = '/home/gxn/kernel_dev_for_fun/backend/uploads'
-    return `${uploadDir}/${relativePath.replace('/uploads/', '')}`
+    return this.uploadService.getFullPath(relativePath)
   }
 
   async exportResult(id: string, format: 'pdf' | 'excel' | 'json', dimensions?: string[]) {

@@ -5,9 +5,10 @@ import { FilesComparisonController } from './files-comparison.controller.js'
 import { FilesComparisonService } from './services/files-comparison.service.js'
 import { ExcelExportService } from './services/excel-export.service.js'
 import { PrismaModule } from '../prisma/prisma.module.js'
+import { UploadModule } from '../upload/upload.module.js'
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, UploadModule],
   controllers: [DataComparisonController, FilesComparisonController],
   providers: [DataComparisonService, FilesComparisonService, ExcelExportService],
   exports: [DataComparisonService, FilesComparisonService],
