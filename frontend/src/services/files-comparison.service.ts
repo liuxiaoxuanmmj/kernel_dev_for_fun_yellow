@@ -1,3 +1,5 @@
+import api from './api'
+
 export interface GlobalMetric {
   name: string
   baselineValue: number
@@ -117,45 +119,25 @@ export interface FilesComparisonConfig {
   dimensions?: string[]
 }
 
-const API_BASE = 'http://localhost:3000/api'
-
 export const filesComparisonService = {
   async compare(config: FilesComparisonConfig): Promise<FilesComparisonResult> {
-    const response = await fetch(`${API_BASE}/files-comparison/compare`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
-      body: JSON.stringify(config),
-    })
-    if (!response.ok) {
-      const error = await response.json()
-      throw new Error(error.message || '对比失败')
-    }
-    return response.json()
+    const response = await api.post<FilesComparisonResult>('/files-comparison/compare', config)
+    return response.data
   },
 
   async exportResult(result: FilesComparisonResult): Promise<void> {
-    const response = await fetch(`${API_BASE}/files-comparison/export`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
-      body: JSON.stringify(result),
+    const response = await api.post('/files-comparison/export', result, {
+      responseType: 'blob',
     })
-    if (!response.ok) throw new Error('导出失败')
 
-    const blob = await response.blob()
-    const contentDisposition = response.headers.get('content-disposition')
+    const contentDisposition = response.headers['content-disposition']
     let filename = 'files_comparison.xlsx'
     if (contentDisposition) {
       const match = contentDisposition.match(/filename="(.+)"/)
       if (match) filename = match[1]
     }
 
-    const url = URL.createObjectURL(blob)
+    const url = URL.createObjectURL(response.data)
     const link = document.createElement('a')
     link.href = url
     link.download = filename

@@ -48,6 +48,7 @@ import DataAnalysisTab from './components/DataAnalysisTab'
 import DataComparisonTab from './components/DataComparisonTab'
 import { useAuth } from '../../contexts/AuthContext'
 import { DatabaseListProvider, useDatabaseList } from '../../contexts/DatabaseListContext'
+import { useConfig } from '../../contexts/ConfigContext'
 
 const { Text } = Typography
 const { TextArea } = Input
@@ -56,6 +57,7 @@ const FileAnalysisPageContent: React.FC = () => {
   const { message } = App.useApp()
   const { user: currentUser } = useAuth()
   const { triggerRefresh } = useDatabaseList()
+  const { apiUrl } = useConfig()
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [records, setRecords] = useState<FileAnalysisRecord[]>([])
@@ -343,7 +345,7 @@ const FileAnalysisPageContent: React.FC = () => {
       render: (text: string, record: FileAnalysisRecord) => (
         <Tooltip title="点击下载文件">
           <a
-            href={`http://localhost:3000${record.filePath}`}
+            href={`${apiUrl}${record.filePath}`}
             download={text}
             style={{ color: '#1890ff' }}
           >

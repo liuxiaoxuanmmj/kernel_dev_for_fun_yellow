@@ -1,3 +1,5 @@
+import api from './api'
+
 export interface ComparisonResult {
   id: string
   status: string
@@ -156,70 +158,14 @@ export interface ComparisonRequest {
   }
 }
 
-const API_BASE = 'http://localhost:3000/api'
-
 export const dataComparisonService = {
   async compare(request: ComparisonRequest): Promise<ComparisonResult> {
-    const response = await fetch(`${API_BASE}/data-comparison/compare`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
-      body: JSON.stringify(request),
-    })
-    if (!response.ok) {
-      const error = await response.json()
-      throw new Error(error.message || '对比失败')
-    }
-    return response.json()
-  },
-
-  async getHistory(params: { page?: number; pageSize?: number; status?: string } = {}) {
-    const query = new URLSearchParams()
-    if (params.page) query.set('page', params.page.toString())
-    if (params.pageSize) query.set('pageSize', params.pageSize.toString())
-    if (params.status) query.set('status', params.status)
-
-    const response = await fetch(`${API_BASE}/data-comparison/history?${query}`, {
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
-    })
-    if (!response.ok) throw new Error('获取历史记录失败')
-    return response.json()
-  },
-
-  async getComparison(id: string): Promise<ComparisonResult> {
-    const response = await fetch(`${API_BASE}/data-comparison/${id}`, {
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
-    })
-    if (!response.ok) throw new Error('获取对比详情失败')
-    return response.json()
-  },
-
-  async getProgress(taskId: string) {
-    const response = await fetch(`${API_BASE}/data-comparison/progress/${taskId}`, {
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
-    })
-    if (!response.ok) throw new Error('获取进度失败')
-    return response.json()
+    const response = await api.post<ComparisonResult>('/data-comparison/compare', request)
+    return response.data
   },
 
   async exportResult(id: string, format: 'pdf' | 'excel' | 'json', dimensions?: string[]) {
-    const response = await fetch(`${API_BASE}/data-comparison/${id}/export`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
-      body: JSON.stringify({ format, dimensions }),
-    })
-    if (!response.ok) throw new Error('导出失败')
-    return response.json()
+    const response = await api.post(`/data-comparison/${id}/export`, { format, dimensions })
+    return response.data
   },
 }
