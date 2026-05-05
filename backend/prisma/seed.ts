@@ -3083,8 +3083,10 @@ async function main() {
 
   // 插入问题单数据
   for (let i = 0; i < issues.length; i++) {
-    await prisma.issue.create({
-      data: issues[i],
+    await prisma.issue.upsert({
+      where: { issueNumber: issues[i].issueNumber },
+      update: issues[i],
+      create: issues[i],
     });
 
     if ((i + 1) % 100 === 0) {
@@ -3112,6 +3114,56 @@ async function main() {
   console.log('\n按严重程度统计:');
   issueSeverityStats.forEach((stat) => {
     console.log(`  - ${stat.severity}: ${stat._count} 条`);
+  });
+
+  // ==================== 生成Version表数据 ====================
+  console.log('\n开始生成Version表数据...');
+
+  // 基于Issue表的R版本生成Version数据
+  const versionData = [
+    {
+      rVersion: '版本demo1.0',
+      isActive: true,
+      remark: '第一个演示版本，用于功能验证和测试',
+    },
+    {
+      rVersion: '版本demo2.0',
+      isActive: true,
+      remark: '第二个演示版本，新增性能优化功能',
+    },
+    {
+      rVersion: '版本demo3.0',
+      isActive: false,
+      remark: '第三个演示版本，已归档',
+    },
+  ];
+
+  // 插入Version数据
+  for (const version of versionData) {
+    await prisma.version.upsert({
+      where: { rVersion: version.rVersion },
+      update: {
+        isActive: version.isActive,
+        remark: version.remark,
+      },
+      create: {
+        rVersion: version.rVersion,
+        isActive: version.isActive,
+        remark: version.remark,
+      },
+    });
+  }
+
+  console.log(`✓ 已生成 ${versionData.length} 条Version数据`);
+
+  // 按激活状态统计Version
+  const versionStats = await prisma.version.groupBy({
+    by: ['isActive'],
+    _count: true,
+  });
+  console.log('\n按激活状态统计Version:');
+  versionStats.forEach((stat) => {
+    console.log(`  - ${stat.isActive ? '激活' : '非激活'}: ${stat._count} 条`);
   });
 
   // 按准出状态统计
