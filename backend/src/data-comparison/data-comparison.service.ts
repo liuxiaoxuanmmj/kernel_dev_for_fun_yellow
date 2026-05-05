@@ -2,7 +2,6 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service.js'
 import { CreateComparisonDto } from './dto/create-comparison.dto.js'
 import type { ComparisonResult } from './interfaces/comparison.interface.js'
-import * as fs from 'fs'
 
 let Database: any
 try {
@@ -39,19 +38,7 @@ export class DataComparisonService {
       }
     }
 
-    const record = await this.prisma.dataComparison.create({
-      data: {
-        baselineDbId: BigInt(baselineDbId),
-        targetDbIds: targetDbIds as any,
-        config: config as any,
-        status: 'pending',
-        createdBy: userEmail,
-        dimensions: [],
-      },
-    })
-
     const result = await this.executeComparison(
-      record.id.toString(),
       baselineDb.filePath,
       targetDbIds,
       config,
@@ -61,15 +48,11 @@ export class DataComparisonService {
   }
 
   private async executeComparison(
-    comparisonId: string,
     baselinePath: string,
     targetDbIds: string[],
     config: any,
   ): Promise<ComparisonResult> {
-    await this.prisma.dataComparison.update({
-      where: { id: BigInt(comparisonId) },
-      data: { status: 'running', startedAt: new Date(), progress: 10 },
-    })
+    const startedAt = new Date()
 
     try {
       const baselineDbPath = this.getFullPath(baselinePath)
@@ -95,7 +78,6 @@ export class DataComparisonService {
       let statisticsDiff: any = null
 
       if (config.dimensions.includes('structure')) {
-        await this.updateProgress(comparisonId, 20)
         structureDiff = this.compareStructure(baselineConn, targetDbs[0].conn)
         dimensions.push({
           name: 'structure',
@@ -105,7 +87,6 @@ export class DataComparisonService {
       }
 
       if (config.dimensions.includes('content')) {
-        await this.updateProgress(comparisonId, 40)
         contentDiff = await this.compareContent(baselineConn, targetDbs[0].conn, config.contentConfig)
         dimensions.push({
           name: 'content',
@@ -115,7 +96,6 @@ export class DataComparisonService {
       }
 
       if (config.dimensions.includes('quality')) {
-        await this.updateProgress(comparisonId, 60)
         qualityDiff = this.compareQuality(baselineConn, targetDbs[0].conn, config.qualityConfig)
         dimensions.push({
           name: 'quality',
@@ -125,7 +105,6 @@ export class DataComparisonService {
       }
 
       if (config.dimensions.includes('statistics')) {
-        await this.updateProgress(comparisonId, 80)
         statisticsDiff = this.compareStatistics(baselineConn, targetDbs[0].conn, config.statisticsConfig)
         dimensions.push({
           name: 'statistics',
@@ -138,24 +117,10 @@ export class DataComparisonService {
       targetDbs.forEach(t => t.conn.close())
 
       const summary = this.calculateSummary(dimensions)
-
-      await this.prisma.dataComparison.update({
-        where: { id: BigInt(comparisonId) },
-        data: {
-          status: 'completed',
-          progress: 100,
-          completedAt: new Date(),
-          dimensions: dimensions as any,
-          structureDiff: structureDiff as any,
-          contentDiff: contentDiff as any,
-          qualityDiff: qualityDiff as any,
-          statisticsDiff: statisticsDiff as any,
-          summary: summary as any,
-        },
-      })
+      const completedAt = new Date()
 
       return {
-        id: comparisonId,
+        id: `comparison-${Date.now()}`,
         status: 'completed',
         progress: 100,
         dimensions,
@@ -164,16 +129,10 @@ export class DataComparisonService {
         qualityDiff,
         statisticsDiff,
         summary,
-        completedAt: new Date(),
+        startedAt,
+        completedAt,
       }
     } catch (error) {
-      await this.prisma.dataComparison.update({
-        where: { id: BigInt(comparisonId) },
-        data: {
-          status: 'failed',
-          errorMessage: error instanceof Error ? error.message : '对比失败',
-        },
-      })
       throw error
     }
   }
@@ -500,101 +459,12 @@ export class DataComparisonService {
     }
   }
 
-  private async updateProgress(comparisonId: string, progress: number) {
-    await this.prisma.dataComparison.update({
-      where: { id: BigInt(comparisonId) },
-      data: { progress },
-    })
-  }
-
   private getFullPath(relativePath: string): string {
     const uploadDir = '/home/gxn/kernel_dev_for_fun/backend/uploads'
     return `${uploadDir}/${relativePath.replace('/uploads/', '')}`
   }
 
-  async getHistory(params: { page: number; pageSize: number; status?: string }) {
-    const { page, pageSize, status } = params
-    const skip = (page - 1) * pageSize
-
-    const where: any = {}
-    if (status) {
-      where.status = status
-    }
-
-    const [records, total] = await Promise.all([
-      this.prisma.dataComparison.findMany({
-        where,
-        skip,
-        take: pageSize,
-        orderBy: { createdAt: 'desc' },
-        include: {
-          creator: { select: { email: true, username: true, displayName: true } },
-        },
-      }),
-      this.prisma.dataComparison.count({ where }),
-    ])
-
-    return {
-      records: records.map(r => ({
-        ...r,
-        id: r.id.toString(),
-        baselineDbId: r.baselineDbId.toString(),
-      })),
-      total,
-      page,
-      pageSize,
-    }
-  }
-
-  async getComparison(id: string): Promise<ComparisonResult> {
-    const record = await this.prisma.dataComparison.findUnique({
-      where: { id: BigInt(id) },
-    })
-
-    if (!record) {
-      throw new NotFoundException('对比记录不存在')
-    }
-
-    return {
-      id: record.id.toString(),
-      status: record.status,
-      progress: record.progress,
-      dimensions: record.dimensions as any,
-      structureDiff: record.structureDiff as any,
-      contentDiff: record.contentDiff as any,
-      qualityDiff: record.qualityDiff as any,
-      statisticsDiff: record.statisticsDiff as any,
-      summary: record.summary as any,
-      errorMessage: record.errorMessage || undefined,
-      startedAt: record.startedAt || undefined,
-      completedAt: record.completedAt || undefined,
-    }
-  }
-
-  async getProgress(taskId: string) {
-    const record = await this.prisma.dataComparison.findUnique({
-      where: { id: BigInt(taskId) },
-      select: { status: true, progress: true, errorMessage: true },
-    })
-
-    if (!record) {
-      throw new NotFoundException('任务不存在')
-    }
-
-    return record
-  }
-
   async exportResult(id: string, format: 'pdf' | 'excel' | 'json', dimensions?: string[]) {
-    const comparison = await this.getComparison(id)
-    
-    if (format === 'json') {
-      return {
-        data: JSON.stringify(comparison, null, 2),
-        filename: `comparison-${id}.json`,
-        mimeType: 'application/json',
-      }
-    }
-
-    throw new BadRequestException(`暂不支持 ${format} 格式导出`)
+    throw new BadRequestException('导出功能暂不可用，请使用实时对比功能')
   }
 }

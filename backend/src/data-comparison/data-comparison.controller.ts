@@ -30,29 +30,6 @@ export class DataComparisonController {
     return this.comparisonService.compare(createComparisonDto, userEmail)
   }
 
-  @Get('history')
-  async getHistory(
-    @Query('page') page?: string,
-    @Query('pageSize') pageSize?: string,
-    @Query('status') status?: string,
-  ) {
-    return this.comparisonService.getHistory({
-      page: page ? parseInt(page, 10) : 1,
-      pageSize: pageSize ? parseInt(pageSize, 10) : 20,
-      status,
-    })
-  }
-
-  @Get(':id')
-  async getComparison(@Param('id') id: string): Promise<ComparisonResult> {
-    return this.comparisonService.getComparison(id)
-  }
-
-  @Get('progress/:taskId')
-  async getProgress(@Param('taskId') taskId: string) {
-    return this.comparisonService.getProgress(taskId)
-  }
-
   @Post(':id/export')
   async exportResult(
     @Param('id') id: string,
