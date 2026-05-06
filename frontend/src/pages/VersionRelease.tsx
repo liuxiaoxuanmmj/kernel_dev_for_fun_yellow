@@ -19,7 +19,7 @@ import {
   Space,
   Card,
   Tooltip,
-  DatePicker, // 版本日期选择器
+  DatePicker,
 } from 'antd'
 import {
   FilterOutlined,
@@ -28,6 +28,7 @@ import {
   CheckCircleOutlined,
   RightOutlined,
   DownOutlined,
+  EditOutlined,
 } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import type { TablePaginationConfig } from 'antd'
@@ -197,6 +198,11 @@ function VersionReleasePage() {
   const [addExportForm] = Form.useForm()
   const [submitting, setSubmitting] = useState(false)
   const [currentExportStatus, setCurrentExportStatus] = useState<string>('')
+
+  // 编辑备注弹窗状态
+  const [editRemarkModalVisible, setEditRemarkModalVisible] = useState(false)
+  const [editingRecord, setEditingRecord] = useState<VersionRecord | null>(null)
+  const [editRemarkForm] = Form.useForm()
 
   // 当前展开的行 key 列表
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
@@ -397,6 +403,43 @@ function VersionReleasePage() {
   }
 
   /**
+   * 打开编辑备注弹窗
+   */
+  const handleEditRemark = (record: VersionRecord) => {
+    setEditingRecord(record)
+    editRemarkForm.setFieldsValue({
+      remark: record.remark || '',
+    })
+    setEditRemarkModalVisible(true)
+  }
+
+  /**
+   * 提交更新备注
+   */
+  const handleUpdateRemark = async () => {
+    try {
+      const values = await editRemarkForm.validateFields()
+      if (!editingRecord) return
+
+      setSubmitting(true)
+      await exportVersionService.update(editingRecord.id, {
+        remark: values.remark,
+      })
+      
+      message.success('备注更新成功')
+      setEditRemarkModalVisible(false)
+      setEditingRecord(null)
+      editRemarkForm.resetFields()
+      fetchData()
+    } catch (error: any) {
+      const errorMessage = error.response?.data?.message || error.message || '更新失败'
+      message.error(errorMessage)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  /**
    * 以下两列使用受控筛选框架，屏蔽点击外部自动关闭的行为。
    * 筛选面板仅允许通过点击【确定】、【重置】或表头筛选图标来关闭。
    */
@@ -453,7 +496,7 @@ function VersionReleasePage() {
       title: '版本分支',
       dataIndex: 'branchType',
       key: 'branchType',
-      width: 150,
+      width: '12%',
       // 展开受控筛选项
       ...branchTypeColumnFilter,
       render: (branchType: string, record: VersionRecord) => {
@@ -487,7 +530,7 @@ function VersionReleasePage() {
       title: '版本日期',
       dataIndex: 'versionTime',
       key: 'versionTime',
-      width: 130,
+      width: '8%',
       sorter: true,
       sortOrder:
         sortConfig.field === 'versionTime'
@@ -500,19 +543,10 @@ function VersionReleasePage() {
       ),
     },
     {
-      title: '创建时间',
-      dataIndex: 'createdAt',
-      key: 'createdAt',
-      width: 130,
-      render: (createdAt: string) => (
-        <span>{dayjs(createdAt).format('YYYY-MM-DD')}</span>
-      ),
-    },
-    {
       title: '版本链接',
       dataIndex: 'versionLink',
       key: 'versionLink',
-      width: 280,
+      width: '50%',
       ellipsis: true,
       render: (link: string) => (
         <Tooltip title={link}>
@@ -523,7 +557,7 @@ function VersionReleasePage() {
             style={{ display: 'flex', alignItems: 'center', gap: 4 }}
           >
             <LinkOutlined />
-            <span style={{ maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {link}
             </span>
           </a>
@@ -533,42 +567,52 @@ function VersionReleasePage() {
     {
       title: '测试情况',
       key: 'testStatus',
-      width: 100,
+      width: '8%',
       render: () => <span>NA</span>,
-    },
-    {
-      title: '测试结果链接',
-      key: 'testResultLink',
-      width: 120,
-      render: (_: any, record: VersionRecord) => {
-        if (record.remark) {
-          return (
-            <Tooltip title={record.remark}>
-              <a
-                href={record.remark}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ display: 'flex', alignItems: 'center', gap: 4 }}
-              >
-                <LinkOutlined /> 查看
-              </a>
-            </Tooltip>
-          )
-        }
-        return <span>-</span>
-      },
     },
     {
       title: '准出状态',
       dataIndex: 'exportStatus',
       key: 'exportStatus',
-      width: 120,
+      width: '8%',
       // 展开受控筛选项
       ...exportStatusColumnFilter,
       render: (exportStatus: string) => (
         <Tag color={getExportStatusColor(exportStatus)}>
           {getExportStatusLabel(exportStatus)}
         </Tag>
+      ),
+    },
+    {
+      title: '备注',
+      dataIndex: 'remark',
+      key: 'remark',
+      width: '25%',
+      ellipsis: true,
+      render: (remark: string) => (
+        <Tooltip title={remark}>
+          <span style={{ color: remark ? undefined : '#94a3b8' }}>
+            {remark || '-'}
+          </span>
+        </Tooltip>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: '8%',
+      render: (_: any, record: VersionRecord) => (
+        <Space size="small">
+          <Tooltip title="编辑备注">
+            <Button
+              type="link"
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => handleEditRemark(record)}
+              style={{ padding: '0 4px' }}
+            />
+          </Tooltip>
+        </Space>
       ),
     },
   ]
@@ -694,16 +738,12 @@ function VersionReleasePage() {
             <Input placeholder="请输入版本链接，如：https://example.com/version/1.0.0" />
           </Form.Item>
 
-          {/* 测试表格链接 */}
+          {/* 备注 */}
           <Form.Item
             name="remark"
-            label="测试表格链接"
-            rules={[
-              { required: true, message: '请输入测试表格链接' },
-              { type: 'url', message: '请输入有效的URL链接' },
-            ]}
+            label="备注"
           >
-            <Input placeholder="请输入测试表格链接，如：https://docs.google.com/spreadsheets/..." />
+            <TextArea rows={3} placeholder="请输入备注信息（选填）" />
           </Form.Item>
 
           {/* 评审意见（非全部允许时必填） */}
@@ -740,6 +780,51 @@ function VersionReleasePage() {
                 <TextArea rows={4} placeholder="请输入拒绝的MR链接，一行一个" />
               </Form.Item>
             )}
+        </Form>
+      </Modal>
+
+      {/* 编辑备注弹窗 */}
+      <Modal
+        title="编辑备注"
+        open={editRemarkModalVisible}
+        onCancel={() => {
+          setEditRemarkModalVisible(false)
+          setEditingRecord(null)
+          editRemarkForm.resetFields()
+        }}
+        footer={[
+          <Button
+            key="cancel"
+            onClick={() => {
+              setEditRemarkModalVisible(false)
+              setEditingRecord(null)
+              editRemarkForm.resetFields()
+            }}
+          >
+            取消
+          </Button>,
+          <Button key="submit" type="primary" loading={submitting} onClick={handleUpdateRemark}>
+            确认
+          </Button>,
+        ]}
+        width={500}
+        mask={{ closable: false }}
+      >
+        <Form
+          form={editRemarkForm}
+          layout="vertical"
+        >
+          <Form.Item
+            name="remark"
+            label="备注内容"
+          >
+            <TextArea 
+              rows={5} 
+              placeholder="请输入备注信息（选填）" 
+              maxLength={500}
+              showCount
+            />
+          </Form.Item>
         </Form>
       </Modal>
     </div>

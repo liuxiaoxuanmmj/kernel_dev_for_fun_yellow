@@ -2914,6 +2914,19 @@ async function main() {
         ? '部分功能通过评审，建议优化后再次提交'
         : '评审未通过，存在重大问题需要修复';
 
+    // 生成随机备注信息
+    const remarkOptions = [
+      '本次准出包含性能优化相关改动',
+      '修复了多个关键Bug，提升系统稳定性',
+      '新增功能模块，需关注兼容性',
+      '常规版本迭代，无重大变更',
+      '安全补丁更新，建议优先部署',
+      '功耗优化版本，已通过全量测试',
+      '内存管理优化，降低内存占用',
+      null, // 30%概率为空
+    ];
+    const remark = remarkOptions[Math.floor(Math.random() * remarkOptions.length)];
+
     // 创建准出版本
     const exportVersion = await prisma.exportVersion.create({
       data: {
@@ -2921,7 +2934,7 @@ async function main() {
         exportStatus: exportStatus as any,
         versionTime: createdAt, // 版本日期（使用创建时间作为版本日期）
         versionLink: `https://version.example.com/export/${createdAt.getTime()}_${i}`,
-        remark: `https://docs.google.com/spreadsheets/d/${generateRandomString(44)}/edit`,
+        remark,
         reviewedBy: reviewer?.email,
         reviewComments: reviewer ? reviewComments : null,
         reviewedAt: reviewer ? new Date(createdAt.getTime() + Math.random() * 86400000) : null,

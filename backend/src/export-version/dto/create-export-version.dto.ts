@@ -50,12 +50,12 @@ export class CreateExportVersionDto {
   versionLink: string;
 
   /**
-   * 测试表格链接
-   * 当前临时方案存放测试表格链接
+   * 备注
+   * 选填
    */
   @IsString()
-  @IsUrl({}, { message: '测试表格链接格式无效' })
-  remark: string;
+  @IsOptional()
+  remark?: string;
 
   /**
    * 评审意见
