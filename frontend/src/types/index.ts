@@ -597,3 +597,12 @@ export interface UserCandidate {
     roleInGroup: string
   }>
 }
+
+export interface Version {
+  id: number
+  rVersion: string
+  isActive: boolean
+  remark?: string
+  createdAt: string
+  updatedAt: string
+}
