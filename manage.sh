@@ -86,6 +86,9 @@ stop_services() {
     # 杀掉通知服务进程
     kill_port_process 3457 "通知服务"
     
+    # 杀掉 Mock Jenkins 进程
+    kill_port_process 3458 "Jenkins Mock"
+    
     log_success "所有服务已停止"
 }
 
@@ -175,6 +178,26 @@ start_notification_server() {
         log_success "通知服务启动成功 (端口: 3457)"
     else
         log_warning "通知服务启动中，请稍候..."
+    fi
+}
+
+# 启动 Mock Jenkins 服务器
+start_jenkins_mock() {
+    log_info "启动 Mock Jenkins 服务器..."
+    
+    # 确保端口未被占用
+    kill_port_process 3458 "Jenkins Mock"
+    
+    # 启动 Mock Jenkins
+    cd "$PROJECT_ROOT"
+    bash -c "nohup node scripts/mock-jenkins-server.js > jenkins-mock.log 2>&1 &"
+    sleep 1
+    
+    # 验证启动
+    if curl -s http://localhost:3458/health > /dev/null 2>&1; then
+        log_success "Mock Jenkins 服务器启动成功 (端口: 3458)"
+    else
+        log_warning "Mock Jenkins 服务器启动中，请稍候..."
     fi
 }
 
@@ -273,6 +296,13 @@ show_status() {
         echo -e "通知服务:    ${RED}未运行${NC}"
     fi
     
+    # Mock Jenkins
+    if curl -s http://localhost:3458/health > /dev/null 2>&1; then
+        echo -e "Jenkins Mock: ${GREEN}运行中${NC} (http://localhost:3458)"
+    else
+        echo -e "Jenkins Mock: ${RED}未运行${NC}"
+    fi
+    
     # 后端
     if curl -s http://localhost:3000/api > /dev/null 2>&1; then
         echo -e "后端服务:   ${GREEN}运行中${NC} (http://localhost:3000)"
@@ -294,12 +324,14 @@ show_status() {
     echo "  - 后端API:  http://localhost:3000/api"
     echo "  - Mock OAuth: http://localhost:3456"
     echo "  - 通知服务: http://localhost:3457"
+    echo "  - Jenkins Mock: http://localhost:3458"
     echo ""
     log_info "日志文件:"
     echo "  - 后端日志: tail -f backend.log"
     echo "  - 前端日志: tail -f frontend.log"
     echo "  - Mock OAuth日志: tail -f mock-oauth.log"
     echo "  - 通知服务日志: tail -f notification.log"
+    echo "  - Jenkins Mock日志: tail -f jenkins-mock.log"
     echo ""
 }
 
@@ -390,6 +422,8 @@ start_all() {
     echo ""
     start_notification_server
     echo ""
+    start_jenkins_mock
+    echo ""
     start_backend
     echo ""
     start_frontend $frontend_port
@@ -422,6 +456,7 @@ restart_all() {
     # 4. 启动所有服务（会自动杀掉占用端口的进程）
     start_mock_oauth &
     start_notification_server &
+    start_jenkins_mock &
     start_backend &
     start_frontend $frontend_port &
 
@@ -450,13 +485,17 @@ view_logs() {
             log_info "查看通知服务日志..."
             tail -f "$PROJECT_ROOT/notification.log"
             ;;
+        jenkins)
+            log_info "查看 Jenkins Mock 日志..."
+            tail -f "$PROJECT_ROOT/jenkins-mock.log"
+            ;;
         all)
             log_info "查看所有日志..."
-            tail -f "$PROJECT_ROOT/backend/backend.log" "$PROJECT_ROOT/frontend/frontend.log" "$PROJECT_ROOT/mock-oauth.log" "$PROJECT_ROOT/notification.log"
+            tail -f "$PROJECT_ROOT/backend/backend.log" "$PROJECT_ROOT/frontend/frontend.log" "$PROJECT_ROOT/mock-oauth.log" "$PROJECT_ROOT/notification.log" "$PROJECT_ROOT/jenkins-mock.log"
             ;;
         *)
             log_error "未知服务: $service"
-            echo "用法: $0 logs [backend|frontend|mock|all]"
+            echo "用法: $0 logs [backend|frontend|mock|notification|jenkins|all]"
             exit 1
             ;;
     esac
@@ -507,8 +546,11 @@ main() {
         notification)
             start_notification_server
             ;;
+        jenkins)
+            start_jenkins_mock
+            ;;
         *)
-            echo "用法: $0 {init|start|stop|restart|front|backend|status|logs|build|clean|mock|notification} [port]"
+            echo "用法: $0 {init|start|stop|restart|front|backend|status|logs|build|clean|mock|notification|jenkins} [port]"
             echo ""
             echo "命令说明:"
             echo "  init          - 初始化环境变量" 
@@ -523,6 +565,7 @@ main() {
             echo "  clean         - 清理编译结果"
             echo "  mock          - 重启 Mock OAuth 服务器"
             echo "  notification  - 重启通知服务"
+            echo "  jenkins       - 重启 Mock Jenkins 服务器"
             echo ""
             echo "示例:"
             echo "  $0 start        # 启动所有服务，前端使用默认端口3001"
