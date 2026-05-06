@@ -20,6 +20,7 @@ export const versionsService = {
   },
 
   async create(data: {
+    id: number
     rVersion: string
     isActive?: boolean
     remark?: string

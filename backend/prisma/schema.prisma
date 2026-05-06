@@ -1375,7 +1375,7 @@ enum IssueSourceType {
 
 // 版本表 - 管理版本信息
 model Version {
-  id                Int       @id @default(autoincrement())
+  id                Int       @id @unique
   rVersion          String    @map("r_version")                      // R版本
   isActive          Boolean   @default(true) @map("is_active")       // 是否激活
   remark            String?   @db.Text @map("remark")                // 备注
