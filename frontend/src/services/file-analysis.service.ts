@@ -208,7 +208,9 @@ export const fileAnalysisService = {
   },
 
   async analyzeDatabase(id: string): Promise<AnalysisResult> {
-    const response = await api.post<AnalysisResult>(`/file-analysis/${id}/analyze`)
+    const response = await api.post<AnalysisResult>(`/file-analysis/${id}/analyze`, {}, {
+      timeout: 300000,
+    })
     return response.data
   },
 

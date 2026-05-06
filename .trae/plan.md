@@ -1,130 +1,97 @@
-# 图表样式统一和功能修正计划
+# 文件大小分布柱状图维度优化计划
 
-## 需求描述
+## 当前状态分析
 
-1. **柱状图颜色统一为蓝色**：空间维度分析和应用维度分析的柱状图全部改为蓝色
-2. **文件扩展名分析增加伸缩条**：空间维度的文件扩展名分析柱状图需要增加伸缩条
-3. **文件大小数量分布修正**：数量维度中文件大小数量分布的饼状图和柱状图应该展示数量，而不是空间占用
-4. **数量维度扩展名数量分布全量展示**：移除15个扩展名的限制
-5. **扩展名相关图表增加伸缩条**：所有扩展名相关的图表横轴较长，都需要增加伸缩条
+当前文件大小分布的横轴维度定义在 `backend/src/file-analysis/file-analysis.service.ts` 中：
 
-## 实现方案
+### 现有维度（22个区间）：
+- **小文件区间（KB级别）**：1K, 2K, 3K, 4K, 8K, 16K, 32K, 64K, 128K, 256K, 512K
+- **中等文件区间（MB级别）**：1M, 2M, 4M, 8M, 11M, 128M, 256M, 512M
+- **大文件区间（GB级别）**：1G, 8G, 8G+
 
-### 一、空间维度分析柱状图改为蓝色
+### 存在的问题：
+1. **小文件区间跨度不均匀**：1K-4K 每隔1K一个区间，但4K-8K直接跳跃
+2. **中等文件区间缺失**：8M-128M 之间跨度太大，缺少16M, 32M, 64M等关键区间
+3. **大文件区间稀疏**：只有1G, 8G, 8G+三个区间
 
-**文件**: `frontend/src/pages/FileAnalysis/components/SpaceDimensionTab.tsx`
+## 优化方案
 
-修改 `createBarChartOption` 方法中的柱状图颜色：
-```typescript
-// 修改前
-itemStyle: {
-  color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-    { offset: 0, color: '#52c41a' },
-    { offset: 1, color: '#95de64' },
-  ]),
-}
+### 新增维度（共35个区间）：
 
-// 修改后
-itemStyle: {
-  color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-    { offset: 0, color: '#1890ff' },
-    { offset: 1, color: '#69c0ff' },
-  ]),
-}
-```
+#### 小文件区间（KB级别）- 15个区间：
+- **0-1K**: 空文件和极小文件
+- **1K-2K**: 1K区间
+- **2K-3K**: 2K区间
+- **3K-4K**: 3K区间
+- **4K-8K**: 4K区间（页大小）
+- **8K-16K**: 8K区间
+- **16K-32K**: 16K区间
+- **32K-64K**: 32K区间
+- **64K-128K**: 64K区间
+- **128K-256K**: 128K区间
+- **256K-512K**: 256K区间
+- **512K-1M**: 512K区间
 
-### 二、应用维度分析柱状图改为蓝色
+#### 中等文件区间（MB级别）- 13个区间：
+- **1M-2M**: 1M区间
+- **2M-4M**: 2M区间
+- **4M-8M**: 4M区间
+- **8M-16M**: 8M区间（新增）
+- **16M-32M**: 16M区间（新增）
+- **32M-64M**: 32M区间（新增）
+- **64M-128M**: 64M区间（新增）
+- **128M-256M**: 128M区间
+- **256M-512M**: 256M区间
+- **512M-1G**: 512M区间
 
-**文件**: `frontend/src/pages/FileAnalysis/components/BarChartWithPercentage.tsx`
+#### 大文件区间（GB级别）- 7个区间：
+- **1G-2G**: 1G区间（新增）
+- **2G-4G**: 2G区间（新增）
+- **4G-8G**: 4G区间（新增）
+- **8G-16G**: 8G区间（新增）
+- **16G-32G**: 16G区间（新增）
+- **32G-64G**: 32G区间（新增）
+- **64G+**: 超大文件区间
 
-修改柱状图颜色从多彩改为蓝色：
-```typescript
-// 修改前
-itemStyle: {
-  color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-    { offset: 0, color: ['#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1'][index % 5] },
-    { offset: 1, color: ['#69c0ff', '#95de64', '#ffd666', '#ff7875', '#b37feb'][index % 5] },
-  ]),
-}
+## 修改范围
 
-// 修改后
-itemStyle: {
-  color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-    { offset: 0, color: '#1890ff' },
-    { offset: 1, color: '#69c0ff' },
-  ]),
-}
-```
-
-### 三、空间维度文件扩展名分析增加伸缩条
-
-**文件**: `frontend/src/pages/FileAnalysis/components/SpaceDimensionTab.tsx`
-
-为文件扩展名分析柱状图添加 `dataZoom` 配置，需要创建专门的配置（不能复用 createBarChartOption）。
-
-### 四、数量维度扩展名数量分布增加伸缩条
-
-**文件**: `frontend/src/pages/FileAnalysis/components/PieWithBarChart.tsx`
-
-为柱状图添加 `dataZoom` 配置：
-```typescript
-dataZoom: [
-  {
-    type: 'slider',
-    show: true,
-    xAxisIndex: [0],
-    start: 0,
-    end: 100,
-    bottom: 5,
-    height: 20,
-  },
-],
-```
-
-### 五、文件大小数量分布修正
-
-**文件**: `frontend/src/pages/FileAnalysis/components/SizeCountChart.tsx`
-
-1. **饼状图**：从展示 `size` 改为展示 `count`
-   - 数据从 `item.size` 改为 `item.count`
-   - 标题从"容量占比"改为"数量占比"
-   - tooltip 从"容量"改为"数量"
-
-2. **柱状图**：从展示 `size` 改为展示 `count`
-   - 数据从 `item.size` 改为 `item.count`
-   - Y轴名称从"磁盘占用"改为"数量"
-   - 标题从"磁盘占用分布"改为"数量分布"
-   - tooltip 从"磁盘占用"改为"数量"
-
-### 六、数量维度扩展名数量分布全量展示
-
+### 1. 后端修改
 **文件**: `backend/src/file-analysis/file-analysis.service.ts`
 
-修改 `getExtensionCountDistribution` 方法，移除 `LIMIT 15`：
-```sql
--- 修改前
-SELECT ... FROM files GROUP BY file_extension ORDER BY count DESC LIMIT 15
+**修改方法**:
+- `getSizeRangeCountDistribution()` (第884-925行)
+- `getSizeRangeCapacityDistribution()` (第927-968行)
 
--- 修改后
-SELECT ... FROM files GROUP BY file_extension ORDER BY count DESC
-```
+**修改内容**:
+将 `sizeRanges` 数组从22个区间扩展到35个区间，按照上述优化方案重新定义
 
-## 修改文件清单
+### 2. 前端修改
+**文件**: `frontend/src/pages/FileAnalysis/components/SpaceDimensionTab.tsx`
 
-| 序号 | 文件路径 | 修改内容 |
-|-----|---------|---------|
-| 1 | `frontend/src/pages/FileAnalysis/components/SpaceDimensionTab.tsx` | 柱状图颜色改为蓝色；文件扩展名分析增加伸缩条 |
-| 2 | `frontend/src/pages/FileAnalysis/components/BarChartWithPercentage.tsx` | 柱状图颜色改为蓝色 |
-| 3 | `frontend/src/pages/FileAnalysis/components/PieWithBarChart.tsx` | 柱状图增加伸缩条 |
-| 4 | `frontend/src/pages/FileAnalysis/components/SizeCountChart.tsx` | 饼状图和柱状图从展示容量改为展示数量 |
-| 5 | `backend/src/file-analysis/file-analysis.service.ts` | 移除数量维度扩展名数量分布的 LIMIT 15 限制 |
+**修改内容**:
+- 无需修改，前端会自动适配新的数据维度
+- 图表会自动根据后端返回的数据进行渲染
+
+### 3. 数据库修改
+**无需修改**，只是分析逻辑的调整，不影响数据库结构
+
+## 预期效果
+
+1. **更精细的粒度**：小文件区间保持细粒度，中等文件区间增加关键节点
+2. **更均匀的分布**：每个区间跨度更加合理，避免过大的跳跃
+3. **更好的可视化**：柱状图能更准确地反映文件大小的实际分布情况
+4. **更全面的分析**：覆盖从空文件到超大文件的完整范围
 
 ## 测试计划
 
-1. 重启前后端服务
-2. 验证空间维度分析柱状图为蓝色
-3. 验证应用维度分析柱状图为蓝色
-4. 验证空间维度文件扩展名分析柱状图有伸缩条
-5. 验证数量维度扩展名数量分布柱状图有伸缩条
-6. 验证数量维度文件大小数量分布展示的是数量而非容量
-7. 验证数量维度扩展名数量分布展示所有扩展名
+1. 修改后端代码后，重启后端服务
+2. 选择一个数据库进行分析
+3. 查看"空间维度"标签页的"文件大小容量分布"图表
+4. 验证横轴显示新的维度标签
+5. 验证数据正确性（各区间的数量和容量）
+
+## 风险评估
+
+- **风险等级**: 低
+- **影响范围**: 仅影响文件分析功能的数据展示
+- **回滚方案**: 恢复原有的 sizeRanges 数组定义即可
