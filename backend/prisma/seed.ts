@@ -3232,16 +3232,19 @@ async function main() {
   // 基于Issue表的R版本生成Version数据
   const versionData = [
     {
+      id: 1,
       rVersion: '版本demo1.0',
       isActive: true,
       remark: '第一个演示版本，用于功能验证和测试',
     },
     {
+      id: 2,
       rVersion: '版本demo2.0',
       isActive: true,
       remark: '第二个演示版本，新增性能优化功能',
     },
     {
+      id: 3,
       rVersion: '版本demo3.0',
       isActive: false,
       remark: '第三个演示版本，已归档',
@@ -3251,12 +3254,14 @@ async function main() {
   // 插入Version数据
   for (const version of versionData) {
     await prisma.version.upsert({
-      where: { rVersion: version.rVersion },
+      where: { id: version.id },
       update: {
+        rVersion: version.rVersion,
         isActive: version.isActive,
         remark: version.remark,
       },
       create: {
+        id: version.id,
         rVersion: version.rVersion,
         isActive: version.isActive,
         remark: version.remark,

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Button, Modal, Form, Input, App, Space, Tag, Popconfirm, Tooltip, Row, Col, Card, Statistic, Select } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
-import { PlusOutlined, EditOutlined, DeleteOutlined, ThunderboltOutlined, InboxOutlined, CheckCircleOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, DeleteOutlined, ThunderboltOutlined, InboxOutlined, CheckCircleOutlined, QuestionCircleOutlined } from '@ant-design/icons'
 import { ProTable } from '@ant-design/pro-components'
 import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { versionsService } from '../services/versions.service'
@@ -59,6 +59,7 @@ function VersionsPage() {
   const handleEdit = (version: Version) => {
     setEditingVersion(version)
     form.setFieldsValue({
+      id: version.id,
       rVersion: version.rVersion,
       isActive: version.isActive,
       remark: version.remark,
@@ -83,7 +84,12 @@ function VersionsPage() {
         await versionsService.update(editingVersion.id, values)
         message.success('更新成功')
       } else {
-        await versionsService.create(values)
+        await versionsService.create({
+          id: parseInt(values.id, 10),
+          rVersion: values.rVersion,
+          isActive: values.isActive,
+          remark: values.remark,
+        })
         message.success('创建成功')
       }
       setModalVisible(false)
@@ -254,6 +260,22 @@ function VersionsPage() {
         rowKey="id"
         headerTitle="版本管理"
         toolBarRender={() => [
+          <Tooltip key="help" title="版本ID查询地址">
+            <QuestionCircleOutlined
+              style={{ 
+                fontSize: 18, 
+                color: '#1890ff', 
+                cursor: 'pointer',
+                marginRight: 12 
+              }}
+              onClick={() => {
+                const url = import.meta.env.VITE_VERSION_ID_URL
+                if (url) {
+                  window.open(url, '_blank')
+                }
+              }}
+            />
+          </Tooltip>,
           <Button
             key="create"
             type="primary"
@@ -336,6 +358,18 @@ function VersionsPage() {
           <Row gutter={24}>
             <Col span={12}>
               <Form.Item 
+                label="版本ID" 
+                name="id" 
+                rules={[
+                  { required: true, message: '请输入版本ID' },
+                  { pattern: /^\d+$/, message: '版本ID必须为整数' },
+                ]}
+              >
+                <Input placeholder="请输入版本ID..." disabled={!!editingVersion} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item 
                 label="R版本" 
                 name="rVersion" 
                 rules={[
@@ -344,9 +378,12 @@ function VersionsPage() {
                   { max: 100, message: 'R版本最多100个字符' },
                 ]}
               >
-                <Input placeholder="请输入R版本，如 R100" />
+                <Input placeholder="请输入R版本..." />
               </Form.Item>
             </Col>
+          </Row>
+
+          <Row gutter={24}>
             <Col span={12}>
               <Form.Item 
                 label="是否激活" 

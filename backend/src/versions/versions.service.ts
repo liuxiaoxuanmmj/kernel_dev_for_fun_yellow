@@ -6,12 +6,14 @@ export class VersionsService {
   constructor(private prisma: PrismaService) {}
 
   async create(data: {
+    id: number;
     rVersion: string;
     isActive?: boolean;
     remark?: string;
   }) {
     const version = await this.prisma.version.create({
       data: {
+        id: data.id,
         rVersion: data.rVersion,
         isActive: data.isActive ?? true,
         remark: data.remark,

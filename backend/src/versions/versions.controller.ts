@@ -21,6 +21,7 @@ export class VersionsController {
   create(
     @Body()
     createVersionDto: {
+      id: number;
       rVersion: string;
       isActive?: boolean;
       remark?: string;
