@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   Card,
@@ -56,6 +56,7 @@ import type {
   TestQuality,
   QualityScore,
   TestDataOverview,
+  StabilityStatistics,
   TestCaseItem,
   Issue,
   TestServiceItem,
@@ -159,6 +160,8 @@ const TestReport: React.FC = () => {
   const [remarkModalVisible, setRemarkModalVisible] = useState(false)
   const [selectedIssue, setSelectedIssue] = useState<any>(null)
   const [editRemark, setEditRemark] = useState('')
+  const [stabilityStatistics, setStabilityStatistics] = useState<StabilityStatistics | null>(null)
+  const statisticsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const formatDuration = (duration?: number) => {
     if (!duration) return '--'
@@ -198,6 +201,31 @@ const TestReport: React.FC = () => {
       setLoading(false)
     }
   }
+
+  const fetchStabilityStatistics = useCallback(async () => {
+    if (!taskId) return
+    try {
+      const response = await testReportService.getStabilityStatistics(taskId)
+      if (response.success && response.data) {
+        setStabilityStatistics(response.data)
+      }
+    } catch (err) {
+      console.error('Error fetching stability statistics:', err)
+    }
+  }, [taskId])
+
+  useEffect(() => {
+    if (report && report.category === 'STABILITY') {
+      fetchStabilityStatistics()
+      statisticsIntervalRef.current = setInterval(fetchStabilityStatistics, 30000)
+      return () => {
+        if (statisticsIntervalRef.current) {
+          clearInterval(statisticsIntervalRef.current)
+          statisticsIntervalRef.current = null
+        }
+      }
+    }
+  }, [report?.category, fetchStabilityStatistics])
 
   // 当 report 加载后，默认展开有失败用例的测试项
   useEffect(() => {
@@ -663,6 +691,15 @@ const TestReport: React.FC = () => {
     if (!report) return null
     const overview = report.testDataOverview
 
+    const panicCount = stabilityStatistics?.panicCount ?? overview.panicCount
+    const fsckFailures = stabilityStatistics?.fsckCount ?? overview.fsckFailures
+    const consistencyCount = stabilityStatistics?.consistencyCount ?? overview.consistencyCount
+    const powerOffCount = stabilityStatistics?.powerOffCount ?? overview.powerOffCount
+    const totalFailures = stabilityStatistics?.totalFailures ?? overview.totalFailures
+    const executionDuration = stabilityStatistics?.runningTime
+      ? Math.round((stabilityStatistics.runningTime / 3600) * 100) / 100
+      : overview.executionDuration
+
     return (
       <div className="test-data-overview">
         <Row gutter={[16, 16]}>
@@ -670,7 +707,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="执行总时长"
-                value={overview.executionDuration}
+                value={executionDuration}
                 suffix="小时"
                 prefix={<ClockCircleOutlined />}
               />
@@ -680,7 +717,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="故障总数"
-                value={overview.totalFailures}
+                value={totalFailures}
                 suffix="个"
                 valueStyle={{ color: '#ff4d4f' }}
                 prefix={<BugOutlined />}
@@ -691,7 +728,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="PANIC数"
-                value={overview.panicCount}
+                value={panicCount}
                 suffix="个"
                 valueStyle={{ color: '#ff4d4f' }}
                 prefix={<ExclamationCircleOutlined />}
@@ -702,7 +739,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="FSCK失败数"
-                value={overview.fsckFailures}
+                value={fsckFailures}
                 suffix="个"
                 valueStyle={{ color: '#ff4d4f' }}
                 prefix={<ExclamationCircleOutlined />}
@@ -713,7 +750,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="CONSISTENCY数"
-                value={overview.consistencyCount}
+                value={consistencyCount}
                 suffix="个"
                 valueStyle={{ color: '#ff4d4f' }}
                 prefix={<ExclamationCircleOutlined />}
@@ -724,7 +761,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="掉电次数"
-                value={overview.powerOffCount}
+                value={powerOffCount}
                 suffix="次"
                 valueStyle={{ color: '#faad14' }}
                 prefix={<ThunderboltOutlined />}
@@ -732,6 +769,11 @@ const TestReport: React.FC = () => {
             </Card>
           </Col>
         </Row>
+        {stabilityStatistics?.lastUpdated && (
+          <div style={{ textAlign: 'right', marginTop: 8, fontSize: 12, color: '#999' }}>
+            数据实时更新 · 最后更新: {new Date(stabilityStatistics.lastUpdated).toLocaleString()}
+          </div>
+        )}
       </div>
     )
   }
@@ -1150,7 +1192,6 @@ const TestReport: React.FC = () => {
     const stabilityData = itemNames.map(itemName => {
       const service = servicesByItem[itemName] as TestServiceItem
       
-      // 统计各项指标
       let panicCount = 0
       let fsckCount = 0
       let consistencyCount = 0
@@ -1158,7 +1199,6 @@ const TestReport: React.FC = () => {
       let totalTestTime = 0
       const snSet = new Set<string>()
       
-      // 直接从baseResults中获取数据，不过滤testsuite
       const baseResults = report.baseResults || []
       
       baseResults.forEach((r: any) => {
@@ -1170,6 +1210,13 @@ const TestReport: React.FC = () => {
         totalTestTime += r.testTime || 0
       })
 
+      if (stabilityStatistics) {
+        panicCount = stabilityStatistics.panicCount
+        fsckCount = stabilityStatistics.fsckCount
+        consistencyCount = stabilityStatistics.consistencyCount
+        poweroffCount = stabilityStatistics.powerOffCount
+      }
+
       return {
         itemName,
         level2: service.level2 || '未分类',
@@ -1180,7 +1227,7 @@ const TestReport: React.FC = () => {
         fsck: fsckCount,
         consistency: consistencyCount,
         poweroff: poweroffCount,
-        fsckMaxTime: 0, // 需要从后端获取
+        fsckMaxTime: stabilityStatistics?.fsckMaxTime || 0,
       }
     })
 

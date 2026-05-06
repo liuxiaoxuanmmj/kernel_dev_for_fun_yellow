@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, forwardRef, Inject } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TaskStatusService, TaskSyncData } from './task-status.service';
 
@@ -66,8 +66,27 @@ export class DataSyncService {
 
   constructor(
     private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => TaskStatusService))
     private readonly taskStatusService: TaskStatusService,
   ) {}
+
+  private formatPullTime(createdAt: string | Date): string {
+    let date: Date;
+    if (typeof createdAt === 'string') {
+      date = new Date(createdAt);
+    } else {
+      date = createdAt;
+    }
+
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const hours = String(date.getHours()).padStart(2, '0');
+    const minutes = String(date.getMinutes()).padStart(2, '0');
+    const seconds = String(date.getSeconds()).padStart(2, '0');
+
+    return `${year}${month}${day}${hours}${minutes}${seconds}`;
+  }
 
   async syncTaskDataFromMaster(taskId: number, masterData: MasterTaskData): Promise<any> {
     this.logger.log(`[syncTaskDataFromMaster] ========== 开始同步任务数据 ==========`);
@@ -232,7 +251,29 @@ export class DataSyncService {
     this.logger.log(`[formatTaskForResponse] tasklogLinks: ${JSON.stringify(task.tasklogLinks)}`);
     this.logger.log(`[formatTaskForResponse] logLink: ${task.logLink}`);
 
-    const logLinks = task.tasklogLinks || (task.logLink ? { main: task.logLink } : null);
+    let logLinks = task.tasklogLinks || (task.logLink ? { main: task.logLink } : null);
+
+    if (!logLinks && forwarder.deviceSn && task.createdAt) {
+      const pullTime = this.formatPullTime(task.createdAt);
+      const logBasePath = `/shared2/device_test_log/log/${forwarder.deviceSn}/${pullTime}`;
+      logLinks = {
+        main: `file://${logBasePath}/main.log`,
+      };
+      this.logger.log(`[formatTaskForResponse] 构建运行中日志链接: ${JSON.stringify(logLinks)}`);
+    }
+
+    if (logLinks) {
+      const fixedLogLinks: Record<string, string> = {};
+      for (const [key, value] of Object.entries(logLinks)) {
+        const pathValue = String(value);
+        if (pathValue && !pathValue.startsWith('http://') && !pathValue.startsWith('https://') && !pathValue.startsWith('file://')) {
+          fixedLogLinks[key] = `file://${pathValue}`;
+        } else {
+          fixedLogLinks[key] = pathValue;
+        }
+      }
+      logLinks = fixedLogLinks;
+    }
 
     return {
       ...task,

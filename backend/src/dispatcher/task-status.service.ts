@@ -1,6 +1,66 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, forwardRef, Inject } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { mapMasterStatusToDb, isValidDbStatus } from './status-mapper';
+import { ExternalServiceClient } from './external-service.client';
+import { DataSyncService } from './data-sync.service';
+
+interface FieldMapping {
+  target: string;
+  sources: string[];
+  defaultValue?: any;
+}
+
+const TASK_CREATE_FIELD_MAPPINGS: FieldMapping[] = [
+  { target: 'status', sources: ['status'] },
+  { target: 'message', sources: ['message'] },
+  { target: 'progress', sources: ['progress'] },
+  { target: 'result', sources: ['result'] },
+  { target: 'forwarder', sources: ['forwarder'] },
+  { target: 'currentTest', sources: ['currentTest', 'current_test'] },
+  { target: 'testType', sources: ['testType', 'test_type'] },
+  { target: 'isLocal', sources: ['isLocal', 'is_local'] },
+  { target: 'deviceIdArray', sources: ['deviceIdArray', 'device_id_array'] },
+  { target: 'supertestTaskId', sources: ['supertestTaskId', 'supertest_task_id'] },
+  { target: 'logLink', sources: ['logLink', 'log_link'] },
+  { target: 'submittedAt', sources: ['submittedAt', 'submitted_at'] },
+  { target: 'completedAt', sources: ['completedAt', 'completed_at'] },
+  { target: 'constructionId', sources: ['constructionId', 'construction_id'] },
+  { target: 'flashVersion', sources: ['flashVersion', 'flash_version'] },
+  { target: 'createdBy', sources: ['createdBy', 'created_by'], defaultValue: 'system@example.com' },
+  { target: 'creatorId', sources: ['creatorId', 'creator_id'] },
+  { target: 'creatorName', sources: ['creatorName', 'creator_name'] },
+  { target: 'testServices', sources: ['testServices', 'test_services'] },
+  { target: 'taskSource', sources: ['taskSource', 'task_source'], defaultValue: 'PERSONAL' },
+  { target: 'taskName', sources: ['taskName', 'task_name'] },
+  { target: 'taskId', sources: ['taskId', 'task_id'], defaultValue: () => `temp_${Date.now()}_${process.pid}_${Math.floor(Math.random() * 1000000)}` },
+];
+
+function mapFields(source: any, mappings: FieldMapping[]): any {
+  const result: any = {};
+
+  for (const mapping of mappings) {
+    let value: any = undefined;
+
+    for (const sourceField of mapping.sources) {
+      if (source[sourceField] !== undefined) {
+        value = source[sourceField];
+        break;
+      }
+    }
+
+    if (value === undefined && mapping.defaultValue !== undefined) {
+      value = typeof mapping.defaultValue === 'function'
+        ? mapping.defaultValue()
+        : mapping.defaultValue;
+    }
+
+    if (value !== undefined) {
+      result[mapping.target] = value;
+    }
+  }
+
+  return result;
+}
 
 export interface TaskSyncData {
   status?: string;
@@ -60,76 +120,23 @@ type TaskStatus = {
 @Injectable()
 export class TaskStatusService {
   private readonly logger = new Logger(TaskStatusService.name);
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly externalServiceClient: ExternalServiceClient,
+    @Inject(forwardRef(() => DataSyncService))
+    private readonly dataSyncService: DataSyncService,
+  ) {}
 
   async create(data: any): Promise<any> {
     this.logger.log(`[create] 开始创建任务状态, data: ${JSON.stringify(data)}`);
 
-    const prismaData: any = {};
+    const prismaData = mapFields(data, TASK_CREATE_FIELD_MAPPINGS);
 
-    // 忽略 id 字段，由数据库自动生成
-    // 忽略 taskId 字段，后面单独处理
-
-    if (data.status !== undefined) {
-      prismaData.status = data.status;
-    }
-    if (data.message !== undefined) {
-      prismaData.message = data.message;
-    }
-    if (data.progress !== undefined) {
-      prismaData.progress = data.progress;
-    }
-    if (data.result !== undefined) {
-      prismaData.result = data.result;
-    }
-    if (data.forwarder !== undefined) {
-      prismaData.forwarder = data.forwarder;
-    }
-    if (data.currentTest !== undefined || data.current_test !== undefined) {
-      prismaData.currentTest = data.currentTest ?? data.current_test;
-    }
-    if (data.testType !== undefined || data.test_type !== undefined) {
-      prismaData.testType = data.testType ?? data.test_type;
-    }
-    if (data.isLocal !== undefined || data.is_local !== undefined) {
-      prismaData.isLocal = data.isLocal ?? data.is_local;
-    }
-    if (data.deviceIdArray !== undefined || data.device_id_array !== undefined) {
-      prismaData.deviceIdArray = data.deviceIdArray ?? data.device_id_array;
-    }
-    if (data.supertestTaskId !== undefined || data.supertest_task_id !== undefined) {
-      prismaData.supertestTaskId = data.supertestTaskId ?? data.supertest_task_id;
-    }
-    if (data.logLink !== undefined || data.log_link !== undefined) {
-      prismaData.logLink = data.logLink ?? data.log_link;
-    }
-    if (data.submittedAt !== undefined || data.submitted_at !== undefined) {
-      prismaData.submittedAt = data.submittedAt ?? data.submitted_at;
-    }
-    if (data.completedAt !== undefined || data.completed_at !== undefined) {
-      prismaData.completedAt = data.completedAt ?? data.completed_at;
-    }
-    if (data.constructionId !== undefined || data.construction_id !== undefined) {
-      prismaData.constructionId = data.constructionId ?? data.construction_id;
-    }
-    if (data.flashVersion !== undefined || data.flash_version !== undefined) {
-      prismaData.flashVersion = data.flashVersion ?? data.flash_version;
-    }
-    if (data.createdBy !== undefined || data.created_by !== undefined) {
-      prismaData.createdBy = data.createdBy ?? data.created_by;
-    } else {
-      prismaData.createdBy = 'system@example.com';
-    }
-
-    if (data.creatorId !== undefined || data.creator_id !== undefined) {
-      prismaData.creatorId = data.creatorId ?? data.creator_id;
-    } else if (prismaData.createdBy) {
+    if (prismaData.creatorId === undefined && prismaData.createdBy) {
       prismaData.creatorId = prismaData.createdBy;
     }
 
-    if (data.creatorName !== undefined || data.creator_name !== undefined) {
-      prismaData.creatorName = data.creatorName ?? data.creator_name;
-    } else if (prismaData.creatorId) {
+    if (prismaData.creatorName === undefined && prismaData.creatorId) {
       try {
         const user = await this.prisma.user.findUnique({
           where: { email: prismaData.creatorId },
@@ -142,25 +149,7 @@ export class TaskStatusService {
       }
     }
 
-    if (data.testServices !== undefined || data.test_services !== undefined) {
-      prismaData.testServices = data.testServices ?? data.test_services;
-    }
-
-    if (data.taskSource !== undefined || data.task_source !== undefined) {
-      prismaData.taskSource = data.taskSource ?? data.task_source;
-    } else {
-      prismaData.taskSource = 'PERSONAL';
-    }
-
-    if (data.taskName !== undefined || data.task_name !== undefined) {
-      prismaData.taskName = data.taskName ?? data.task_name;
-    }
-    
-    // taskId 必须提供，如果没有则生成一个唯一的
-    if (data.taskId !== undefined || data.task_id !== undefined) {
-      prismaData.taskId = data.taskId ?? data.task_id;
-    } else {
-      prismaData.taskId = `temp_${Date.now()}_${process.pid}_${Math.floor(Math.random() * 1000000)}`;
+    if (!data.taskId && !data.task_id) {
       this.logger.log(`[create] 未提供taskId，自动生成: ${prismaData.taskId}`);
     }
 
@@ -439,13 +428,15 @@ export class TaskStatusService {
     }
 
     const dbStatus = updateData.status || existingTask.status;
+    
+    if (syncData.logLinks) updateData.tasklogLinks = syncData.logLinks;
+    if (syncData.reportLinks) updateData.taskreportLinks = syncData.reportLinks;
+    if (syncData.logLink) updateData.logLink = syncData.logLink;
+
     if (['COMPLETED', 'FAILED', 'CANCELLED', 'ERROR'].includes(dbStatus)) {
       this.logger.log(`[syncTaskStatus] 任务终态, 处理完成数据`);
       updateData.completedAt = syncData.completedAt ? new Date(syncData.completedAt) : new Date();
 
-      if (syncData.logLinks) updateData.tasklogLinks = syncData.logLinks;
-      if (syncData.reportLinks) updateData.taskreportLinks = syncData.reportLinks;
-      if (syncData.logLink) updateData.logLink = syncData.logLink;
       if (syncData.result) updateData.testResults = syncData.result;
       if (syncData.supertestTaskId) updateData.supertestTaskId = syncData.supertestTaskId;
     }
@@ -502,6 +493,47 @@ export class TaskStatusService {
       ]);
 
       this.logger.log(`[getTasks] 查询到 ${tasks.length} 条任务, 总数: ${total}`);
+
+      const runningTasks = tasks.filter(t => 
+        t.status === 'RUNNING' || t.status === 'PENDING'
+      );
+      
+      if (runningTasks.length > 0) {
+        this.logger.log(`[getTasks] 发现 ${runningTasks.length} 个运行中任务, 开始从Master同步状态`);
+        
+        for (const task of runningTasks) {
+          try {
+            const masterData = await this.externalServiceClient.getTaskStatusFromMaster(Number(task.id));
+            if (masterData) {
+              await this.dataSyncService.syncTaskDataFromMaster(Number(task.id), masterData);
+            }
+          } catch (error) {
+            this.logger.warn(`[getTasks] 同步任务 ${task.id} 状态失败: ${error.message}`);
+          }
+        }
+        
+        const updatedTasks = await this.prisma.taskStatus.findMany({
+          skip,
+          take,
+          where,
+          orderBy,
+        });
+        
+        const transformedTasks = updatedTasks.map(task => ({
+          ...task,
+          task_id: task.id,
+          device_id_array: task.deviceIdArray,
+          created_at: task.createdAt,
+          updated_at: task.updatedAt,
+          submitted_at: task.submittedAt,
+          completed_at: task.completedAt,
+          test_type: task.testType,
+          log_link: task.logLink,
+          supertest_task_id: task.supertestTaskId,
+        }));
+
+        return { tasks: transformedTasks, total };
+      }
 
       const transformedTasks = tasks.map(task => ({
         ...task,

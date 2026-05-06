@@ -460,23 +460,33 @@ export class DispatcherController {
   @Get('device-pool')
   async getDevicePool() {
     this.logger.log(`[getDevicePool] 获取设备池信息`);
-    
+
     try {
-      const result = await this.externalServiceClient.getDevicePoolFromMaster();
-      this.logger.log(`[getDevicePool] 设备池查询成功, 总设备数: ${result.total_devices}, 可用设备数: ${result.total_available}`);
-      
-      // 同步设备数据到数据库
+      const pools = await this.externalServiceClient.getDevicePoolFromMaster();
+      this.logger.log(`[getDevicePool] 设备池查询成功, 池数量: ${pools.length}`);
+
+      const totalDevices = pools.reduce((sum, pool) => sum + pool.total_devices, 0);
+      const totalAvailable = pools.reduce((sum, pool) => sum + pool.total_available, 0);
+
+      this.logger.log(`[getDevicePool] 设备池总设备数: ${totalDevices}, 可用设备数: ${totalAvailable}`);
+
       try {
         this.logger.log(`[getDevicePool] 开始同步设备数据到数据库`);
-        await this.deviceSyncService.syncDevicesFromPool(result);
+        for (const pool of pools) {
+          await this.deviceSyncService.syncDevicesFromPool(pool);
+        }
         this.logger.log(`[getDevicePool] 设备数据同步成功`);
       } catch (syncError) {
         this.logger.error(`[getDevicePool] 设备数据同步失败: ${syncError.message}`);
         this.logger.error(`[getDevicePool] 同步错误堆栈: ${syncError.stack}`);
-        // 不抛出异常，允许返回Master的原始数据
       }
-      
-      return result;
+
+      return {
+        device_pools: pools.flatMap(p => p.device_pools),
+        total_devices: totalDevices,
+        total_available: totalAvailable,
+        pools: pools,
+      };
     } catch (error) {
       this.logger.error(`[getDevicePool] 获取设备池失败: ${error.message}`);
       throw error;
@@ -536,6 +546,45 @@ export class DispatcherController {
     const queryString = params.toString();
     const path = `/master/device-pool/${encodeURIComponent(model)}/devices${queryString ? '?' + queryString : ''}`;
     return this.externalServiceClient.forwardToDeviceService('GET', path);
+  }
+
+  @Post('devices/check-status')
+  async checkDevicesStatus(@Body() body: { device_sns: string[] }) {
+    this.logger.log(`[checkDevicesStatus] 检查本地设备在设备池中的状态`);
+    this.logger.log(`[checkDevicesStatus] 设备序列号: ${JSON.stringify(body.device_sns)}`);
+
+    try {
+      const poolDevices = await this.externalServiceClient.getAllDevicesFromDevicePool();
+      this.logger.log(`[checkDevicesStatus] 从设备池获取到 ${poolDevices.length} 个设备`);
+
+      const result: Record<string, { in_pool: boolean; status: string; pool_type: string }> = {};
+
+      for (const deviceSn of body.device_sns) {
+        const poolDevice = poolDevices.find(d =>
+          d.device_sn === deviceSn || d.device_sn.toLowerCase() === deviceSn.toLowerCase()
+        );
+
+        if (poolDevice) {
+          result[deviceSn] = {
+            in_pool: true,
+            status: poolDevice.status,
+            pool_type: poolDevice.pool_type,
+          };
+        } else {
+          result[deviceSn] = {
+            in_pool: false,
+            status: 'NOT_IN_POOL',
+            pool_type: 'none',
+          };
+        }
+      }
+
+      this.logger.log(`[checkDevicesStatus] 检查结果: ${JSON.stringify(result)}`);
+      return { success: true, device_statuses: result };
+    } catch (error) {
+      this.logger.error(`[checkDevicesStatus] 检查失败, error: ${error.message}`);
+      throw error;
+    }
   }
 
   @Post('callback/result')

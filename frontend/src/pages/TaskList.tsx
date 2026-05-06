@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { Tabs, Table, Tag, Progress, Button, Select, DatePicker, Input, message, Checkbox, Drawer, Descriptions, Spin, Alert, Dropdown } from 'antd'
 import { ProTable, ProColumns } from '@ant-design/pro-components'
@@ -50,6 +50,48 @@ const TaskListPage = () => {
       setActiveTab(tabFromUrl)
     }
   }, [tabFromUrl])
+
+  // 轮询间隔 Ref
+  const pollingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const fetchTasksFuncsRef = useRef<{
+    fetchPersonal: (() => void) | null
+    fetchVersion: (() => void) | null
+  }>({ fetchPersonal: null, fetchVersion: null })
+
+  // 启动轮询
+  const startPolling = useCallback(() => {
+    if (pollingIntervalRef.current) {
+      clearInterval(pollingIntervalRef.current)
+    }
+    // 每30秒轮询一次
+    pollingIntervalRef.current = setInterval(() => {
+      if (activeTab === 'personal' && fetchTasksFuncsRef.current.fetchPersonal) {
+        fetchTasksFuncsRef.current.fetchPersonal()
+      } else if (activeTab === 'version' && fetchTasksFuncsRef.current.fetchVersion) {
+        fetchTasksFuncsRef.current.fetchVersion()
+      }
+    }, 30000)
+  }, [activeTab])
+
+  // 停止轮询
+  const stopPolling = useCallback(() => {
+    if (pollingIntervalRef.current) {
+      clearInterval(pollingIntervalRef.current)
+      pollingIntervalRef.current = null
+    }
+  }, [])
+
+  // 组件挂载时启动轮询，卸载时停止轮询
+  useEffect(() => {
+    startPolling()
+    return () => stopPolling()
+  }, [startPolling, stopPolling])
+
+  // 切换标签页时重新启动轮询
+  useEffect(() => {
+    stopPolling()
+    startPolling()
+  }, [activeTab, startPolling, stopPolling])
 
   // 测试执行抽屉状态
   const [testExecutionDrawer, setTestExecutionDrawer] = useState<{
@@ -407,6 +449,7 @@ const TaskListPage = () => {
 
   // 获取个人任务列表
   const fetchPersonalTasks = async (page: number = 1, pageSize: number = 10, searchValue?: string, sortOrder?: 'desc' | 'asc', statusValue?: TaskStatusEnumEnum) => {
+    fetchTasksFuncsRef.current.fetchPersonal = () => fetchPersonalTasks(1, personalPagination.pageSize)
     setPersonalLoading(true)
     try {
       const params: any = { page, pageSize }
@@ -459,6 +502,7 @@ const TaskListPage = () => {
 
   // 获取版本任务列表
   const fetchVersionTasks = async (page: number = 1, pageSize: number = 10, searchValue?: string, sortOrder?: 'desc' | 'asc', versionTypeValue?: VersionType, statusValue?: TaskStatusEnumEnum) => {
+    fetchTasksFuncsRef.current.fetchVersion = () => fetchVersionTasks(1, versionPagination.pageSize)
     setVersionLoading(true)
     try {
       const params: any = { page, pageSize }

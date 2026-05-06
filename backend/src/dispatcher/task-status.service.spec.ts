@@ -1,10 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { TaskStatusService } from './task-status.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ExternalServiceClient } from './external-service.client';
+import { DataSyncService } from './data-sync.service';
 
 describe('TaskStatusService', () => {
   let service: TaskStatusService;
   let prismaService: jest.Mocked<PrismaService>;
+  let externalServiceClient: jest.Mocked<ExternalServiceClient>;
+  let dataSyncService: jest.Mocked<DataSyncService>;
 
   beforeEach(async () => {
     const mockPrismaService = {
@@ -26,6 +30,14 @@ describe('TaskStatusService', () => {
       },
     };
 
+    const mockExternalServiceClient = {
+      forwardToDeviceService: jest.fn(),
+    };
+
+    const mockDataSyncService = {
+      formatTaskForResponse: jest.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TaskStatusService,
@@ -33,11 +45,21 @@ describe('TaskStatusService', () => {
           provide: PrismaService,
           useValue: mockPrismaService,
         },
+        {
+          provide: ExternalServiceClient,
+          useValue: mockExternalServiceClient,
+        },
+        {
+          provide: DataSyncService,
+          useValue: mockDataSyncService,
+        },
       ],
     }).compile();
 
     service = module.get<TaskStatusService>(TaskStatusService);
     prismaService = module.get<PrismaService>(PrismaService) as jest.Mocked<PrismaService>;
+    externalServiceClient = module.get<ExternalServiceClient>(ExternalServiceClient) as jest.Mocked<ExternalServiceClient>;
+    dataSyncService = module.get<DataSyncService>(DataSyncService) as jest.Mocked<DataSyncService>;
   });
 
   describe('create', () => {
