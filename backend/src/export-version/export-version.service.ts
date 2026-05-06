@@ -198,17 +198,20 @@ export class ExportVersionService {
         },
       });
 
-      // 7.3 收集所有 groupNum，去重并排除空值
-      const groupNumSet = new Set<string>();
+      // 7.3 建立 groupNum -> 该群包含的创建者邮箱集合 的映射
+      const groupToCreators = new Map<string, Set<string>>();
       for (const user of creatorsWithGroups) {
         for (const group of user.groupsAsMember) {
           if (group.groupNum) {
-            groupNumSet.add(group.groupNum);
+            if (!groupToCreators.has(group.groupNum)) {
+              groupToCreators.set(group.groupNum, new Set());
+            }
+            groupToCreators.get(group.groupNum)!.add(user.email);
           }
         }
       }
 
-      if (groupNumSet.size === 0) {
+      if (groupToCreators.size === 0) {
         // 没有任何责任组配置了群号，打印日志便于排查后跳过通知
         console.warn(
           '[sendExportNotification] 未找到任何配置了群号的责任组，跳过通知。创建者邮箱:',
@@ -217,9 +220,7 @@ export class ExportVersionService {
         return;
       }
 
-      const receiver = Array.from(groupNumSet).join(',');
-
-      // 7.4 组装通知内容
+      // 7.4 预计算公共头部信息
       const versionDate = exportVersion.versionTime
         ? new Date(exportVersion.versionTime).toISOString().split('T')[0]
         : '-';
@@ -242,36 +243,65 @@ export class ExportVersionService {
       };
       const exportStatusText = exportStatusChineseMap[exportVersion.exportStatus] || exportVersion.exportStatus;
 
-      const lines: string[] = [
-        '【版本准出通知】',
-        `准出结果：${exportStatusText}`,
-        `分支类型：${branchTypeText}`,
-        `版本日期：${versionDate}`,
-        `准出时间：${exportTime}`,
-      ];
+      // url -> mr 的快速查找表
+      const mrMap = new Map(mrRecords.map((mr) => [mr.mrUrl, mr]));
 
-      if (allowedMrUrls.length > 0) {
-        lines.push('', `准出 MR（${allowedMrUrls.length} 个）：`);
-        for (const url of allowedMrUrls) {
-          lines.push(`- ${url}`);
+      // 7.5 按 groupNum 分别组装并发送通知，每个群只收到该群成员创建的 MR
+      for (const [groupNum, emails] of groupToCreators) {
+        // 筛选出属于该群的准出 MR
+        const groupAllowedUrls = allowedMrUrls.filter((url) => {
+          const mr = mrMap.get(url);
+          return mr && emails.has(mr.createdBy);
+        });
+
+        // 筛选出属于该群的拒绝 MR
+        const groupRejectedUrls = rejectedMrUrls.filter((url) => {
+          const mr = mrMap.get(url);
+          return mr && emails.has(mr.createdBy);
+        });
+
+        // 如果该群没有任何相关 MR，跳过
+        if (groupAllowedUrls.length === 0 && groupRejectedUrls.length === 0) {
+          continue;
         }
-      }
 
-      if (rejectedMrUrls.length > 0) {
-        lines.push('', `拒绝 MR（${rejectedMrUrls.length} 个）：`);
-        for (const url of rejectedMrUrls) {
-          lines.push(`- ${url}`);
+        const lines: string[] = [
+          '【版本准出通知】',
+          `准出结果：${exportStatusText}`,
+          `分支类型：${branchTypeText}`,
+          `版本日期：${versionDate}`,
+          `准出时间：${exportTime}`,
+        ];
+
+        if (groupAllowedUrls.length > 0) {
+          lines.push('', `准出 MR（${groupAllowedUrls.length} 个）：`);
+          for (const url of groupAllowedUrls) {
+            const mr = mrMap.get(url);
+            const username = mr?.User?.username || '-';
+            const userId = mr?.User?.id || '-';
+            lines.push(`- ${mr?.description || '-'}`, `  ${url}`, `  创建人：${username}(${userId})`);
+          }
         }
+
+        if (groupRejectedUrls.length > 0) {
+          lines.push('', `拒绝 MR（${groupRejectedUrls.length} 个）：`);
+          for (const url of groupRejectedUrls) {
+            const mr = mrMap.get(url);
+            const username = mr?.User?.username || '-';
+            const userId = mr?.User?.id || '-';
+            lines.push(`- ${mr?.description || '-'}`, `  ${url}`, `  创建人：${username}(${userId})`);
+          }
+        }
+
+        const content = lines.join('\n');
+
+        // 7.6 调用通知服务，receiver 为单个群号
+        await this.notificationService.sendNotification({
+          receiver: groupNum,
+          title: '',
+          content,
+        });
       }
-
-      const content = lines.join('\n');
-
-      // 7.5 调用通知服务（await 在本方法内部，但调用方不 await 本方法，因此整体仍是非阻塞）
-      await this.notificationService.sendNotification({
-        receiver,
-        title: '',
-        content,
-      });
     } catch (err: any) {
       // 通知发送失败只打 warn 日志，绝不抛出，避免影响主流程
       console.warn('[sendExportNotification] 通知发送失败:', err.message);
@@ -413,6 +443,9 @@ export class ExportVersionService {
         mrUrl: {
           in: urls,
         },
+      },
+      include: {
+        User: true,
       },
     });
   }
@@ -905,7 +938,11 @@ export class ExportVersionService {
         );
       }
 
-      const reviewerEmails = schedule.participants.map((p: any) => p.userEmail);
+      // 【2026-04-29 修复】同一个 user 可能以多种 participantType 出现在排班中，
+      // 导致 email 重复。去重避免 Prisma unique constraint 冲突。
+      const reviewerEmails = Array.from(
+        new Set<string>(schedule.participants.map((p: any) => p.userEmail)),
+      );
       let hasCreatedNewReview = false;
 
       for (const branchId of commercialBranches) {

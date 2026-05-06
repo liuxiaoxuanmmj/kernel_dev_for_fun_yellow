@@ -45,6 +45,50 @@ const generateRandomEnum = <T>(enumObj: any): T => {
   return values[Math.floor(Math.random() * values.length)] as T;
 };
 
+// 【新增】生成41位数字字母混合字符串（用于change_id，符合前后端校验规则 /^[a-zA-Z0-9]{41}$/）
+const generateChangeId = (): string => {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let result = '';
+  for (let i = 0; i < 41; i++) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
+};
+
+// 【新增】生成纯数字随机字符串（用于groupNum）
+const generateRandomNumericString = (length: number): string => {
+  let result = '';
+  for (let i = 0; i < length; i++) {
+    result += Math.floor(Math.random() * 10).toString();
+  }
+  return result;
+};
+
+// 【新增】计算排班日期范围：前前一个月的15号 到 后后一个月的15号
+// 例如：今天是2026-04-29，则返回 2026-02-15 ~ 2026-06-15
+const getScheduleDateRange = (): { start: Date; end: Date } => {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth() - 2, 15);
+  const end = new Date(now.getFullYear(), now.getMonth() + 2, 15);
+  return { start, end };
+};
+
+// 【新增】计算以baseDate为基准的前一个月到后一个月闭区间
+// 处理31号边界：若前/后一个月无对应日期，取该月最后一天
+const getMonthRange = (baseDate: Date): { start: Date; end: Date } => {
+  const start = new Date(baseDate.getFullYear(), baseDate.getMonth() - 1, baseDate.getDate());
+  // 如果日期跳转了，说明前一个月没有这么多天，设为前一个月最后一天
+  if (start.getDate() !== baseDate.getDate()) {
+    start.setDate(0);
+  }
+  const end = new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, baseDate.getDate());
+  // 如果日期跳转了，说明后一个月没有这么多天，设为后一个月最后一天
+  if (end.getDate() !== baseDate.getDate()) {
+    end.setDate(0);
+  }
+  return { start, end };
+};
+
 // 生成64位十六进制数字
 const generate64HexDigits = (): string => {
   const hexChars = '0123456789abcdef';
@@ -613,6 +657,8 @@ async function main() {
           seId: seUsers[seIndex].email,
           localChiefSeId: localChiefSeUsers[localChiefSEIndex].email,
           xmteamId: xmTeams[teamIndex].id,
+          // 【新增】随机生成纯数字群号
+          groupNum: generateRandomNumericString(8),
           description: `${teamName}下的${teamGroupNames[groupIndex]}`,
           // 【修改】将PL、SE加入members关系表；属地SE是组属性，不自动加入groupmember
           members: {
@@ -628,6 +674,8 @@ async function main() {
           seId: seUsers[seIndex].email,
           localChiefSeId: localChiefSeUsers[localChiefSEIndex].email,
           xmteamId: xmTeams[teamIndex].id,
+          // 【新增】随机生成纯数字群号
+          groupNum: generateRandomNumericString(8),
           description: `${teamName}下的${teamGroupNames[groupIndex]}`,
           // 【修改】将PL、SE加入members关系表；属地SE是组属性，不自动加入groupmember
           members: {
@@ -925,17 +973,15 @@ async function main() {
   }
   console.log(`✓ 已生成 ${problemTags.length} 条问题标签数据`);
 
-  // 7. 创建MR记录数据 (50条)
+  // 7. 创建MR记录数据 (1000条 = 980条随机 + 20条developuser)
   console.log('📝 生成MR记录数据...');
   const mrRecords: MRRecord[] = [];
   const problemTypeOptions = ['2Cbeta', 'weekly必解', '主干', '其他'];
 
-  // 计算最近10天的时间范围
-  const endDate = new Date();
-  const startDate = new Date();
-  startDate.setDate(endDate.getDate() - 10);
+  // 【修改】计算MR日期范围：前一个月到后一个月
+  const mrDateRange = getMonthRange(new Date());
 
-  for (let i = 0; i < 2000; i++) {
+  for (let i = 0; i < 980; i++) {
     const project = projects[i % projects.length];
     const user = eligibleCreatorUsers[i % eligibleCreatorUsers.length];
     const arNumbers = [`AR${String(i + 1).padStart(6, '0')}`];
@@ -958,14 +1004,16 @@ async function main() {
     const mrTypeCount = Math.floor(Math.random() * 2) + 1;
     const selectedMrTypes = generateRandomArray(mrTypeOptions, 1, 2) as any[];
 
-    // 生成最近10天内的创建时间
-    const createdAt = generateRandomDate(startDate, endDate);
+    // 【修改】生成创建时间，分布在前一个月到后一个月之内
+    const createdAt = generateRandomDate(mrDateRange.start, mrDateRange.end);
 
-    // 生成计划评审时间，比创建时间晚，可以是未来的时间
-    const reviewDateStart = createdAt;
-    const reviewDateEnd = new Date();
-    reviewDateEnd.setDate(createdAt.getDate() + 30); // 最多晚30天
-    const plannedReviewDate = generateRandomDate(reviewDateStart, reviewDateEnd);
+    // 【修改】生成规划主干评审日期：必须晚于创建时间，且在日期范围内
+    const mainReviewDateMin = new Date(createdAt.getTime() + 24 * 60 * 60 * 1000); // 至少晚1天
+    const plannedMainReviewDate = generateRandomDate(mainReviewDateMin, mrDateRange.end);
+
+    // 【修改】生成规划商评日期：必须晚于规划主干评审日期，且在日期范围内
+    const commercialReviewDateMin = new Date(plannedMainReviewDate.getTime() + 24 * 60 * 60 * 1000); // 至少晚1天
+    const plannedCommercialReviewDate = generateRandomDate(commercialReviewDateMin, mrDateRange.end);
     // 随机生成影响因素（包含新增的兼容性和一致性）
     const impactFactorOptions = ['POWER', 'PERFORMANCE', 'SECURITY', 'COMPATIBILITY', 'CONSISTENCY'];
     const selectedImpactFactors = generateRandomArray(impactFactorOptions, 1, 3) as any[];
@@ -1004,7 +1052,8 @@ async function main() {
         return `https://codehub-y.huawei.com/HongMengOS/${branch.name}/-/merge_requests/${Math.floor(Math.random() * 9000) + 1000}`;
       }
       // COMMERCIAL 等其他类型使用 kirin-ci 格式
-      return `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`;
+      // 【修改】change_id改为41位数字字母混合，符合校验规则
+      return `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generateChangeId()}`;
     };
 
     for (let j = 0; j < otherMrUrlsCount && j < availableBranchesForOtherMr.length; j++) {
@@ -1027,10 +1076,7 @@ async function main() {
       }
     }
 
-    // 生成规划商评日期和规划主干评审日期
-    const plannedCommercialReviewDate = generateRandomDate(new Date(2024, 0, 1), new Date(2024, 11, 31));
-    const plannedMainReviewDate = new Date(plannedCommercialReviewDate);
-    plannedMainReviewDate.setDate(plannedMainReviewDate.getDate() + 7); // 主干评审日期比商评日期晚7天
+    // 【修改】规划主干评审日期和规划商评日期已在上面生成，确保 main < commercial
 
     const mrRecord = await prisma.mRRecord.upsert({
       where: { id: i + 1 },
@@ -1052,7 +1098,8 @@ async function main() {
         arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
         projectId: project.id,
         description: `MR记录${i + 1}的描述信息，包含代码变更和功能说明`,
-        mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`,
+        // 【修改】change_id改为41位数字字母混合，符合校验规则
+        mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generateChangeId()}`,
         otherMrUrls: otherMrUrls,
         branchIds: selectedBranchIds,
         selfTestResult: '自测通过',
@@ -1143,8 +1190,18 @@ async function main() {
 
     // 【子场景：打回后重新评审】生成历史拒绝记录
     if (isRejectedAndResubmitted) {
-      const historyDate = new Date();
-      historyDate.setDate(historyDate.getDate() - 1); // 历史记录为昨天
+      // 【修改】历史评审时间必须 >= 规划主干评审日期
+      const plannedMainDate = mrRecord.plannedMainReviewDate || new Date();
+      const historyDate = generateRandomDate(plannedMainDate, mrDateRange.end);
+
+      // 【2026-04-29 修复】历史记录与当前记录的 createdAt 必须满足：
+      //   mrRecord.createdAt < historyCreatedAt < currentCreatedAt
+      // 这样 getLatestCommercialReviewPerBranch 和 validateIsLatestReview
+      // 才能正确识别当前 PENDING 记录为最新，而不是历史 REJECTED 记录。
+      const mrCreatedAt = mrRecord.createdAt || new Date();
+      const baseTime = Math.max(mrCreatedAt.getTime() + 1000, Date.now());
+      const historyCreatedAt = new Date(baseTime);
+      const currentCreatedAt = new Date(baseTime + 1000);
 
       // 创建被打回的历史评审记录
       const historyRecord = await prisma.reviewRecord.create({
@@ -1160,7 +1217,7 @@ async function main() {
               reviewerId: user.email,
             })),
           },
-          createdAt: historyDate,
+          createdAt: historyCreatedAt,
         },
       });
       reviewRecords.push(historyRecord);
@@ -1180,6 +1237,7 @@ async function main() {
               reviewerId: user.email,
             })),
           },
+          createdAt: currentCreatedAt,
         },
       });
       reviewRecords.push(currentReviewRecord);
@@ -1199,7 +1257,8 @@ async function main() {
           where: { id: existingRecord.id },
           data: {
             status: currentStatus,
-            reviewTime: currentStatus !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
+            // 【修改】评审时间必须 >= 规划主干评审日期
+            reviewTime: currentStatus !== ReviewStatus.PENDING ? generateRandomDate(mrRecord.plannedMainReviewDate || new Date(), mrDateRange.end) : undefined,
             content: currentStatus === ReviewStatus.MOUSE_REVIEW_APPROVED
               ? `评审意见：代码质量符合要求，主干评审通过`
               : currentStatus === ReviewStatus.MOUSE_REVIEW_REJECTED
@@ -1215,7 +1274,8 @@ async function main() {
             branchId: hioneMainBranch.id,
             branchType: hioneMainBranch.type,
             status: currentStatus,
-            reviewTime: currentStatus !== ReviewStatus.PENDING ? generateRandomDate(new Date(2024, 0, 1), new Date()) : undefined,
+            // 【修改】评审时间必须 >= 规划主干评审日期
+            reviewTime: currentStatus !== ReviewStatus.PENDING ? generateRandomDate(mrRecord.plannedMainReviewDate || new Date(), mrDateRange.end) : undefined,
             content: currentStatus === ReviewStatus.MOUSE_REVIEW_APPROVED
               ? `评审意见：代码质量符合要求，主干评审通过`
               : currentStatus === ReviewStatus.MOUSE_REVIEW_REJECTED
@@ -1343,6 +1403,8 @@ async function main() {
         // 根据场景确定分支的评审状态
         let branchStatus: ReviewStatus;
         let historyRecord: ReviewRecord | null = null;
+        // 【2026-04-29】currentCreatedAt 在场景4中设置，确保晚于历史记录
+        let currentCreatedAt: Date | undefined = undefined;
 
         if (scenario === 1) {
           // 场景 1: 全部 PENDING
@@ -1358,13 +1420,23 @@ async function main() {
         } else {
           // 场景 4: 重新评审场景
           // 为该分支生成历史拒绝记录 + 新的 PENDING 记录
-          const historyDate = new Date();
-          historyDate.setDate(historyDate.getDate() - 1); // 历史记录为昨天
+          // 【修改】历史评审时间必须 >= 规划商评日期
+          const plannedCommercialDate = mrRecord.plannedCommercialReviewDate || new Date();
+          const historyDate = generateRandomDate(plannedCommercialDate, mrDateRange.end);
 
           // 【历史记录】使用随机评审人（与当前记录区分开）
           const historyReviewerCount = Math.floor(Math.random() * 3) + 1;
           const historyShuffledUsers = [...users].sort(() => 0.5 - Math.random());
           const historyReviewers = historyShuffledUsers.slice(0, historyReviewerCount);
+
+          // 【2026-04-29 修复】历史记录与当前记录的 createdAt 必须满足：
+          //   mrRecord.createdAt < historyCreatedAt < currentCreatedAt
+          // 这样 getLatestCommercialReviewPerBranch 和 validateIsLatestReview
+          // 才能正确识别当前 PENDING 记录为最新，而不是历史 REJECTED 记录。
+          const mrCreatedAt = mrRecord.createdAt || new Date();
+          const baseTime = Math.max(mrCreatedAt.getTime() + 1000, Date.now());
+          const historyCreatedAt = new Date(baseTime);
+          currentCreatedAt = new Date(baseTime + 1000);
 
           // 创建历史拒绝记录
           historyRecord = await prisma.reviewRecord.create({
@@ -1380,7 +1452,7 @@ async function main() {
                   reviewerId: user.email,
                 })),
               },
-              createdAt: historyDate,
+              createdAt: historyCreatedAt,
             },
           });
           reviewRecords.push(historyRecord);
@@ -1396,8 +1468,9 @@ async function main() {
             branchId: commercialBranch.id,
             branchType: commercialBranch.type,
             status: branchStatus,
+            // 【修改】评审时间必须 >= 规划商评日期
             reviewTime: branchStatus !== ReviewStatus.COMMERCIAL_PENDING
-              ? generateRandomDate(new Date(2024, 0, 1), new Date())
+              ? generateRandomDate(mrRecord.plannedCommercialReviewDate || new Date(), mrDateRange.end)
               : undefined,
             content: branchStatus === ReviewStatus.COMMERCIAL_REVIEW_APPROVED
               ? `商分评审意见：符合商用标准，评审通过`
@@ -1411,6 +1484,7 @@ async function main() {
                 reviewerId: user.email,
               })),
             },
+            createdAt: isResubmitScenario && historyRecord ? currentCreatedAt : undefined,
           },
         });
         reviewRecords.push(commercialReviewRecord);
@@ -1509,10 +1583,15 @@ async function main() {
       const mrTypeOptions = ['PERFORMANCE_OPTIMIZATION', 'POWER_OPTIMIZATION', 'FEATURE_COMPLETION', 'BUGFIX', 'OTHER'];
       const selectedMrTypes = generateRandomArray(mrTypeOptions, 1, 2) as any[];
 
-      const createdAt = generateRandomDate(startDate, endDate);
-      const plannedCommercialReviewDate = generateRandomDate(new Date(2024, 0, 1), new Date(2024, 11, 31));
-      const plannedMainReviewDate = new Date(plannedCommercialReviewDate);
-      plannedMainReviewDate.setDate(plannedMainReviewDate.getDate() + 7);
+      // 【修改】创建时间和规划日期使用与前一个月到后一个月相同的范围
+      const createdAt = generateRandomDate(mrDateRange.start, mrDateRange.end);
+
+      // 【修改】先生成规划主干评审日期（必须晚于创建时间），再生成规划商评日期（必须晚于主干评审日期）
+      const mainReviewDateMin = new Date(createdAt.getTime() + 24 * 60 * 60 * 1000);
+      const plannedMainReviewDate = generateRandomDate(mainReviewDateMin, mrDateRange.end);
+
+      const commercialReviewDateMin = new Date(plannedMainReviewDate.getTime() + 24 * 60 * 60 * 1000);
+      const plannedCommercialReviewDate = generateRandomDate(commercialReviewDateMin, mrDateRange.end);
 
       // ===================================================================
       // 【关键修改】构建 otherMrUrls，必须包含商分分支和 hmcc 分支
@@ -1520,13 +1599,14 @@ async function main() {
       const otherMrUrls: Record<string, string> = {};
       
       // 【新增】添加1-2个随机商分分支的MR URL到 otherMrUrls
-      // 商分分支URL格式: https://kirin-ci.hisi.huawei.com/#/report/report?change_id={64位十六进制}
+      // 商分分支URL格式: https://kirin-ci.hisi.huawei.com/#/report/report?change_id={41位数字字母混合}
       if (commercialBranchesForDev.length > 0) {
         const commercialCount = Math.min(Math.floor(Math.random() * 2) + 1, commercialBranchesForDev.length);
         const shuffledCommercialBranches = [...commercialBranchesForDev].sort(() => 0.5 - Math.random());
         for (let j = 0; j < commercialCount; j++) {
           const commercialBranch = shuffledCommercialBranches[j];
-          otherMrUrls[commercialBranch.id.toString()] = `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`;
+          // 【修改】change_id改为41位数字字母混合，符合校验规则
+          otherMrUrls[commercialBranch.id.toString()] = `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generateChangeId()}`;
         }
       }
       
@@ -1541,7 +1621,8 @@ async function main() {
           arOrDtsNumbers: [...arNumbers, ...dtsNumbers],
           projectId: project.id,
           description: `developuser主干待评审MR记录${i + 1}，由开发人员提交的代码变更`,
-          mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generate64HexDigits()}`,
+          // 【修改】change_id改为41位数字字母混合，符合校验规则
+          mrUrl: `https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${generateChangeId()}`,
           // 【关键】otherMrUrls 现在包含商分分支和 hmcc 分支的MR链接
           otherMrUrls: Object.keys(otherMrUrls).length > 0 ? otherMrUrls : undefined,
           branchIds: devBranchIds,
@@ -1929,7 +2010,7 @@ async function main() {
   }
   console.log(`✓ 已生成 ${auditLogs.length} 条审计日志数据`);
 
-  // 13. 创建评审排班数据 (30条)
+  // 13. 创建评审排班数据
   console.log('📝 生成评审排班数据...');
   const reviewSchedules: any[] = [];
 
@@ -1946,9 +2027,13 @@ async function main() {
 
   console.log(`  → 人员库：项目经理(${schedulePmUsers.length}), 基础平台(${schedulePlatformUsers.length}), SE(${scheduleSeUsers.length}), 安全SE(${scheduleSecuritySeUsers.length}), TSE(${scheduleTseUsers.length})`);
 
-  // 生成最近30天的排班数据
-  for (let i = 0; i < 30; i++) {
-    const scheduleDate = new Date();
+  // 【修改】排班日期范围：前前一个月15号 到 后后一个月15号
+  const scheduleRange = getScheduleDateRange();
+  const totalScheduleDays = Math.floor((scheduleRange.end.getTime() - scheduleRange.start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+  console.log(`  → 排班日期范围：${scheduleRange.start.toISOString().split('T')[0]} ~ ${scheduleRange.end.toISOString().split('T')[0]}（共${totalScheduleDays}天）`);
+
+  for (let i = 0; i < totalScheduleDays; i++) {
+    const scheduleDate = new Date(scheduleRange.start);
     scheduleDate.setDate(scheduleDate.getDate() + i);
     scheduleDate.setHours(0, 0, 0, 0); // 设置为当天的开始时间
 
@@ -2025,13 +2110,25 @@ async function main() {
       participantsData.push({ userEmail: localChiefSEEmail, participantType: Role.SE });
     }
 
+    // 【2026-04-29 修复】同一个 email 可能在多个角色类别中被选中（如 SE 同时也在 securitySE 列表中），
+    // 导致 participantsData 中出现重复 email。后端 export-version.service.ts 在创建商分评审记录时
+    // 会直接将所有 participant 的 email 作为 reviewer，未去重会导致 Prisma unique constraint 冲突。
+    // 因此在创建排班前去重，确保每个 email 只出现一次。
+    const uniqueParticipantsMap = new Map<string, typeof participantsData[0]>();
+    for (const p of participantsData) {
+      if (!uniqueParticipantsMap.has(p.userEmail)) {
+        uniqueParticipantsMap.set(p.userEmail, p);
+      }
+    }
+    const uniqueParticipantsData = Array.from(uniqueParticipantsMap.values());
+
     // 创建排班记录
     const reviewSchedule = await prisma.reviewSchedule.create({
       data: {
         scheduleDate: scheduleDate,
         branchIds: selectedBranches.map(branch => branch.id),
         participants: {
-          create: participantsData
+          create: uniqueParticipantsData
         }
       },
     });
