@@ -132,6 +132,18 @@ export const exportVersionService = {
     const response = await api.get<ExportVersion>(`/export-versions/${id}`);
     return response.data;
   },
+
+  /**
+   * 更新准出版本
+   * 
+   * @param id 准出版本ID
+   * @param data 更新参数
+   * @returns 更新后的准出版本
+   */
+  async update(id: string, data: Partial<ExportVersion>) {
+    const response = await api.put<ExportVersion>(`/export-versions/${id}`, data);
+    return response.data;
+  },
 };
 
 /**
@@ -147,9 +159,9 @@ export const branchTypeOptions = [
  * 准出结果选项
  */
 export const exportStatusOptions = [
-  { value: 'ALL_ALLOWED', label: '全部准出' },
+  { value: 'ALL_ALLOWED', label: '允许准出' },
   { value: 'PARTIAL_ALLOWED', label: '部分准出' },
-  { value: 'ALL_REJECTED', label: '全部拒绝' },
+  { value: 'ALL_REJECTED', label: '拒绝准出' },
 ];
 
 /**

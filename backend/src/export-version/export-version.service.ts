@@ -235,11 +235,11 @@ export class ExportVersionService {
       };
       const branchTypeText = branchTypeChineseMap[exportVersion.branchType] || exportVersion.branchType;
 
-      // 准出结果中文映射（全部准出 / 部分准出 / 全部拒绝）
+      // 准出结果中文映射（允许准出 / 部分准出 / 拒绝准出）
       const exportStatusChineseMap: Record<string, string> = {
-        ALL_ALLOWED: '全部准出',
+        ALL_ALLOWED: '允许准出',
         PARTIAL_ALLOWED: '部分准出',
-        ALL_REJECTED: '全部拒绝',
+        ALL_REJECTED: '拒绝准出',
       };
       const exportStatusText = exportStatusChineseMap[exportVersion.exportStatus] || exportVersion.exportStatus;
 
@@ -1476,6 +1476,45 @@ export class ExportVersionService {
     if (!result) {
       throw new NotFoundException('准出版本不存在');
     }
+
+    return result;
+  }
+
+  /**
+   * 更新准出版本
+   * 
+   * @param id 准出版本ID
+   * @param updateDto 更新参数
+   * @returns 更新后的准出版本
+   */
+  async update(id: bigint, updateDto: { remark?: string }) {
+    const exportVersion = await this.prisma.exportVersion.findUnique({
+      where: { id },
+    });
+
+    if (!exportVersion) {
+      throw new NotFoundException('准出版本不存在');
+    }
+
+    const result = await this.prisma.exportVersion.update({
+      where: { id },
+      data: {
+        remark: updateDto.remark,
+      },
+      include: {
+        reviewer: true,
+        mrRecords: {
+          include: {
+            mrRecord: {
+              include: {
+                User: true,
+                Project: true,
+              },
+            },
+          },
+        },
+      },
+    });
 
     return result;
   }

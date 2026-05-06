@@ -10,6 +10,7 @@ import {
   Controller,
   Get,
   Post,
+  Put,
   Body,
   Param,
   Query,
@@ -99,5 +100,20 @@ export class ExportVersionController {
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.exportVersionService.findOne(BigInt(id));
+  }
+
+  /**
+   * 更新准出版本
+   * 
+   * @param id 准出版本ID
+   * @param updateDto 更新参数
+   * @returns 更新后的准出版本
+   */
+  @Put(':id')
+  update(
+    @Param('id') id: string,
+    @Body() updateDto: { remark?: string },
+  ) {
+    return this.exportVersionService.update(BigInt(id), updateDto);
   }
 }
