@@ -1,11 +1,14 @@
 import api from './api'
 
 export interface Task {
-  task_id: string
-  device_id: string
+  task_id: string | number
+  taskId?: string
+  taskName?: string
+  device_id?: string
   device_sn?: string
   device_ip?: string
   test_type?: string
+  testType?: string
   is_remote?: boolean
   flash_options?: FlashOptions
   test_cases: string[]
@@ -73,6 +76,9 @@ export interface ConsistStatistics {
   panicCount: number
   anomalyCount: number
   fsckCount: number
+  consistencyCount: number
+  powerOffCount: number
+  totalFailures: number
   dataConsistencyStatus: string
   fsckMaxTime: number
   runningTime: number

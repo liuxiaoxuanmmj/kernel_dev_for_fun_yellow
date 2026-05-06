@@ -29,6 +29,9 @@ import { FeedbackModule } from './feedback/feedback.module.js';
 import { FeedbackModuleConfigModule } from './feedback-module-config/feedback-module-config.module.js';
 import { ExportVersionModule } from './export-version/export-version.module.js';
 import { IssuesModule } from './issues/issues.module.js';
+import { FileAnalysisModule } from './file-analysis/file-analysis.module.js';
+import { DataComparisonModule } from './data-comparison/data-comparison.module.js';
+import { VersionsModule } from './versions/versions.module.js';
 
 @Module({
   imports: [
@@ -62,6 +65,9 @@ import { IssuesModule } from './issues/issues.module.js';
     FeedbackModuleConfigModule,
     ExportVersionModule,
     IssuesModule,
+    FileAnalysisModule,
+    DataComparisonModule,
+    VersionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

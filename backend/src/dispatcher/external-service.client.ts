@@ -21,6 +21,8 @@ export interface TaskSubmitRequest {
   run_duration?: number;
   is_remote?: boolean;
   device_type?: 'local' | 'remote';
+  device_ip?: string;
+  device_sn?: string;
 }
 
 export interface DeviceSelectRequest {
@@ -52,6 +54,19 @@ export interface DevicePoolResponse {
   device_pools: DevicePoolInfo[];
   total_devices: number;
   total_available: number;
+}
+
+export interface DeviceInfo {
+  device_id: string;
+  device_sn: string;
+  device_model?: string;
+  ip_address?: string;
+  status: string;
+}
+
+export interface DevicePoolWithType extends DevicePoolResponse {
+  pool_type: 'remote' | 'local';
+  devices?: DeviceInfo[];
 }
 
 export interface DevicePoolRawData {
@@ -205,6 +220,7 @@ export class ExternalServiceClient {
     this.logger.log(`[submitTaskToMaster] run_duration: ${taskData.run_duration}`);
     this.logger.log(`[submitTaskToMaster] is_remote: ${taskData.is_remote}`);
     this.logger.log(`[submitTaskToMaster] device_type: ${taskData.device_type}`);
+    this.logger.log(`[submitTaskToMaster] device_ip: ${taskData.device_ip || 'not provided'}`);
 
     if (!this.taskServiceClient) {
       this.logger.error(`[submitTaskToMaster] Task service未配置, 请设置TASK_SERVICE_URL环境变量`);
@@ -244,68 +260,160 @@ export class ExternalServiceClient {
     }
   }
 
-  async getDevicePoolFromMaster(): Promise<DevicePoolResponse> {
+  async getDevicePoolFromMaster(): Promise<DevicePoolWithType[]> {
     if (!this.deviceServiceClient) {
       throw new Error('Device service is not configured. Please set DEVICE_SERVICE_URL environment variable.');
     }
 
     try {
-      this.logger.log('Fetching device pool from master...');
+      this.logger.log('Fetching device pools from master...');
       const response = await this.deviceServiceClient.get('/master/device-pool');
       const rawData = response.data;
 
       this.logger.log(`Raw device pool response: ${JSON.stringify(rawData)}`);
 
-      if (!rawData || !rawData.pools) {
-        this.logger.warn('No pools data found in response');
-        return { device_pools: [], total_devices: 0, total_available: 0 };
+      if (!rawData) {
+        this.logger.warn('No data found in response');
+        return [];
       }
 
+      const result: DevicePoolWithType[] = [];
       const excludeKeys = ['hdc_device', 'fastboot_device'];
-      const devicePools: DevicePoolInfo[] = [];
-      let totalDevices = 0;
-      let totalAvailable = 0;
 
-      // pools格式: { "Pixel 6": { "NORMAL": 2, "BUSY": 1, "OFFLINE": 2, "ERROR": 0 }, ... }
-      for (const [deviceModel, statusCounts] of Object.entries(rawData.pools)) {
-        if (!excludeKeys.includes(deviceModel) && typeof statusCounts === 'object' && statusCounts !== null) {
-          const counts = statusCounts as { NORMAL?: number; BUSY?: number; OFFLINE?: number; ERROR?: number };
-          
-          const availableCount = counts.NORMAL || 0;
-          const busyCount = counts.BUSY || 0;
-          const offlineCount = counts.OFFLINE || 0;
-          const errorCount = counts.ERROR || 0;
-          const totalCount = availableCount + busyCount + offlineCount + errorCount;
+      const processPool = (poolData: any, poolType: 'remote' | 'local'): DevicePoolResponse => {
+        const devicePools: DevicePoolInfo[] = [];
+        let totalDevices = 0;
+        let totalAvailable = 0;
 
-          devicePools.push({
-            device_model: deviceModel,
-            total_count: totalCount,
-            available_count: availableCount,
-            busy_count: busyCount,
-            offline_count: offlineCount,
-            error_count: errorCount,
-          });
-
-          totalDevices += totalCount;
-          totalAvailable += availableCount;
-
-          this.logger.log(`Device model '${deviceModel}': total=${totalCount}, available=${availableCount}, busy=${busyCount}, offline=${offlineCount}, error=${errorCount}`);
-        } else if (excludeKeys.includes(deviceModel)) {
-          this.logger.debug(`Excluded connection type '${deviceModel}' from result`);
+        if (!poolData || !poolData.pools) {
+          this.logger.warn(`No pools data found in ${poolType} response`);
+          return { device_pools: [], total_devices: 0, total_available: 0 };
         }
-      }
 
-      const result: DevicePoolResponse = {
-        device_pools: devicePools,
-        total_devices: totalDevices,
-        total_available: totalAvailable,
+        for (const [deviceModel, statusCounts] of Object.entries(poolData.pools)) {
+          if (!excludeKeys.includes(deviceModel) && typeof statusCounts === 'object' && statusCounts !== null) {
+            const counts = statusCounts as { NORMAL?: number; BUSY?: number; OFFLINE?: number; ERROR?: number };
+
+            const availableCount = counts.NORMAL || 0;
+            const busyCount = counts.BUSY || 0;
+            const offlineCount = counts.OFFLINE || 0;
+            const errorCount = counts.ERROR || 0;
+            const totalCount = availableCount + busyCount + offlineCount + errorCount;
+
+            devicePools.push({
+              device_model: deviceModel,
+              total_count: totalCount,
+              available_count: availableCount,
+              busy_count: busyCount,
+              offline_count: offlineCount,
+              error_count: errorCount,
+            });
+
+            totalDevices += totalCount;
+            totalAvailable += availableCount;
+
+            this.logger.log(`[${poolType}] Device model '${deviceModel}': total=${totalCount}, available=${availableCount}, busy=${busyCount}, offline=${offlineCount}, error=${errorCount}`);
+          } else if (excludeKeys.includes(deviceModel)) {
+            this.logger.debug(`[${poolType}] Excluded connection type '${deviceModel}' from result`);
+          }
+        }
+
+        return {
+          device_pools: devicePools,
+          total_devices: totalDevices,
+          total_available: totalAvailable,
+        };
       };
 
-      this.logger.log(`Filtered device pool result: ${JSON.stringify(result)}`);
+      if (rawData.remote_devices && rawData.remote_devices.pools) {
+        const remotePool = processPool(rawData.remote_devices, 'remote');
+        result.push({
+          ...remotePool,
+          pool_type: 'remote',
+        });
+        this.logger.log(`Remote device pool: ${JSON.stringify(remotePool)}`);
+      }
+
+      if (rawData.local_devices && rawData.local_devices.pools) {
+        const localPool = processPool(rawData.local_devices, 'local');
+        const localDevices: DeviceInfo[] = [];
+        
+        if (rawData.local_devices.devices && Array.isArray(rawData.local_devices.devices)) {
+          for (const device of rawData.local_devices.devices) {
+            const deviceSn = device.sn || device.deviceSn || device.device_sn || '';
+            localDevices.push({
+              device_id: device.device_id || deviceSn || device.ip_address || `local-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+              device_sn: deviceSn,
+              device_model: device.device_model || '',
+              ip_address: device.ip_address || '',
+              status: device.status || 'UNKNOWN',
+            });
+          }
+          this.logger.log(`Local devices from master: ${JSON.stringify(localDevices)}`);
+        }
+        
+        result.push({
+          ...localPool,
+          pool_type: 'local',
+          devices: localDevices,
+        });
+        this.logger.log(`Local device pool: ${JSON.stringify(localPool)}`);
+      }
+
+      this.logger.log(`Device pool result: ${JSON.stringify(result)}`);
       return result;
     } catch (error) {
       this.logger.error('Failed to get device pool from master', error);
       throw error;
+    }
+  }
+
+  async getAllDevicesFromDevicePool(): Promise<{ device_sn: string; status: string; device_model: string; pool_type: string }[]> {
+    if (!this.deviceServiceClient) {
+      this.logger.warn('Device service not available, returning empty device list');
+      return [];
+    }
+
+    try {
+      this.logger.log('Fetching all devices from device pools...');
+      const pools = await this.getDevicePoolFromMaster();
+
+      const allDevices: { device_sn: string; status: string; device_model: string; pool_type: string }[] = [];
+
+      for (const pool of pools) {
+        for (const poolInfo of pool.device_pools) {
+          try {
+            const model = poolInfo.device_model;
+            const poolType = pool.pool_type;
+
+            this.logger.log(`Fetching devices for model: ${model}, pool_type: ${poolType}`);
+
+            const deviceData = await this.deviceServiceClient.get(
+              `/master/device-pool/${encodeURIComponent(model)}/devices`
+            );
+
+            if (deviceData.data && deviceData.data.devices && Array.isArray(deviceData.data.devices)) {
+              for (const device of deviceData.data.devices) {
+                allDevices.push({
+                  device_sn: device.device_sn || device.deviceSn || '',
+                  status: device.status || 'UNKNOWN',
+                  device_model: model,
+                  pool_type: poolType,
+                });
+              }
+              this.logger.log(`Fetched ${deviceData.data.devices.length} devices for model ${model}`);
+            }
+          } catch (error) {
+            this.logger.warn(`Failed to get devices for model ${poolInfo.device_model}`, error);
+          }
+        }
+      }
+
+      this.logger.log(`Fetched ${allDevices.length} devices from device pools`);
+      return allDevices;
+    } catch (error) {
+      this.logger.error('Failed to get all devices from device pools', error);
+      return [];
     }
   }
 

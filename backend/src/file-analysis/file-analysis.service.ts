@@ -1,0 +1,1063 @@
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common'
+import { PrismaService } from '../prisma/prisma.service.js'
+import { UploadService } from '../upload/upload.service.js'
+import { QueryFileAnalysisDto } from './dto/query-file-analysis.dto.js'
+import { TableStructure, ColumnInfo } from './interfaces/sqlite-analysis.interface.js'
+import { AnalysisResultDto } from './dto/analysis-result.dto.js'
+import * as fs from 'fs'
+import * as crypto from 'crypto'
+
+let Database: any
+try {
+  Database = require('better-sqlite3')
+} catch (e) {
+  console.error('[FileAnalysis] better-sqlite3 模块加载失败，请确保已正确安装:', e)
+  Database = null
+}
+
+@Injectable()
+export class FileAnalysisService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly uploadService: UploadService,
+  ) {}
+
+  async uploadAndAnalyze(
+    file: Express.Multer.File,
+    userEmail: string,
+    description?: string,
+  ): Promise<{ id: bigint; fileName: string; message: string }> {
+    console.log(`[FileAnalysis] 开始处理上传文件: ${file.originalname}, 大小: ${file.size} bytes`)
+    
+    if (!file.buffer) {
+      throw new BadRequestException('文件数据为空，请检查上传配置')
+    }
+
+    const fileHash = this.calculateFileHash(file.buffer)
+    const existingRecord = await this.prisma.fileAnalysis.findFirst({
+      where: { fileHash },
+    })
+
+    if (existingRecord) {
+      console.log(`[FileAnalysis] 文件已存在: ${file.originalname}, 记录ID: ${existingRecord.id}`)
+      return {
+        id: existingRecord.id,
+        fileName: existingRecord.fileName,
+        message: '该文件已存在分析记录',
+      }
+    }
+
+    let savedFile: any
+    try {
+      savedFile = this.uploadService.saveFile(file)
+      console.log(`[FileAnalysis] 文件保存成功: ${savedFile.url}`)
+    } catch (error) {
+      console.error(`[FileAnalysis] 文件保存失败:`, error)
+      throw new BadRequestException(`文件保存失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+
+    const filePath = this.uploadService.getFullPath(savedFile.url)
+
+    try {
+      console.log(`[FileAnalysis] 开始分析SQLite文件: ${filePath}`)
+      const tableStructures = await this.analyzeSqliteFile(filePath)
+      console.log(`[FileAnalysis] 分析完成，共 ${tableStructures.length} 个表`)
+      
+      let totalRecords = 0
+      for (const table of tableStructures) {
+        totalRecords += table.rowCount
+      }
+
+      const record = await this.prisma.fileAnalysis.create({
+        data: {
+          fileName: savedFile.originalName,
+          filePath: savedFile.url,
+          fileSize: BigInt(savedFile.size),
+          fileHash,
+          description: description || null,
+          tables: tableStructures as any,
+          tableCount: tableStructures.length,
+          recordCount: BigInt(totalRecords),
+          uploader: {
+            connectOrCreate: {
+              where: { email: userEmail },
+              create: {
+                email: userEmail,
+                id: userEmail.split('@')[0] || userEmail,
+                username: userEmail.split('@')[0] || userEmail,
+              },
+            },
+          },
+          analyzedAt: new Date(),
+        },
+      })
+
+      console.log(`[FileAnalysis] 数据库记录创建成功，ID: ${record.id}`)
+      return {
+        id: record.id,
+        fileName: record.fileName,
+        message: '文件分析完成',
+      }
+    } catch (error) {
+      console.error(`[FileAnalysis] 文件分析失败:`, error)
+      if (savedFile) {
+        this.uploadService.deleteFile(savedFile.url)
+      }
+      throw new BadRequestException(`文件分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  async findAll(query: QueryFileAnalysisDto) {
+    const { page = 1, pageSize = 10, fileName, uploadedBy, startDate, endDate } = query
+    const skip = (page - 1) * pageSize
+
+    const where: any = {}
+    if (fileName) {
+      where.fileName = { contains: fileName, mode: 'insensitive' }
+    }
+    if (uploadedBy) {
+      where.uploadedBy = uploadedBy
+    }
+    if (startDate || endDate) {
+      where.createdAt = {}
+      if (startDate) {
+        where.createdAt.gte = new Date(startDate)
+      }
+      if (endDate) {
+        const end = new Date(endDate)
+        end.setHours(23, 59, 59, 999)
+        where.createdAt.lte = end
+      }
+    }
+
+    const [total, records] = await Promise.all([
+      this.prisma.fileAnalysis.count({ where }),
+      this.prisma.fileAnalysis.findMany({
+        where,
+        skip,
+        take: pageSize,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          uploader: {
+            select: {
+              email: true,
+              username: true,
+              displayName: true,
+            },
+          },
+        },
+      }),
+    ])
+
+    return {
+      total,
+      page,
+      pageSize,
+      records: records.map((r) => ({
+        ...r,
+        fileSize: r.fileSize.toString(),
+        recordCount: r.recordCount.toString(),
+      })),
+    }
+  }
+
+  async findOne(id: bigint) {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+      include: {
+        uploader: {
+          select: {
+            email: true,
+            username: true,
+            displayName: true,
+          },
+        },
+      },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    return {
+      ...record,
+      fileSize: record.fileSize.toString(),
+      recordCount: record.recordCount.toString(),
+    }
+  }
+
+  async getTableData(id: bigint, tableName: string, page: number = 1, pageSize: number = 50) {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    try {
+      const db = new Database(filePath, { readonly: true })
+      
+      const countRow = db.prepare(`SELECT COUNT(*) as count FROM "${tableName}"`).get() as { count: number }
+      const total = countRow?.count || 0
+
+      const offset = (page - 1) * pageSize
+      const rows = db.prepare(`SELECT * FROM "${tableName}" LIMIT ? OFFSET ?`).all(pageSize, offset) as Record<string, unknown>[]
+
+      const columns: string[] = []
+      if (rows.length > 0) {
+        columns.push(...Object.keys(rows[0]))
+      }
+
+      db.close()
+
+      return {
+        tableName,
+        columns,
+        rows,
+        total,
+        page,
+        pageSize,
+      }
+    } catch (error) {
+      throw new BadRequestException(`读取表数据失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  async analyzeDatabase(id: bigint): Promise<AnalysisResultDto> {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    try {
+      const db = new Database(filePath, { readonly: true })
+
+      const result: AnalysisResultDto = {
+        overview: this.getOverview(db),
+        fileTypeDistribution: this.getFileTypeDistribution(db),
+        extensionDistribution: this.getExtensionDistribution(db),
+        categoryDistribution: this.getCategoryDistribution(db),
+        sizeDistribution: this.getSizeDistribution(db),
+        depthDistribution: this.getDepthDistribution(db),
+        diskAnalysis: this.getDiskAnalysis(db),
+        largeFiles: this.getLargeFiles(db),
+        fragmentationDistribution: this.getFragmentationDistribution(db),
+        quantityDimension: this.getQuantityDimensionAnalysis(db),
+        spaceDimension: this.getSpaceDimensionAnalysis(db),
+        fragmentationDimension: this.getFragmentationDimensionAnalysis(db),
+      }
+
+      db.close()
+      return result
+    } catch (error) {
+      throw new BadRequestException(`数据库分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  async analyzeByOwner(id: bigint) {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    try {
+      const db = new Database(filePath, { readonly: true })
+
+      const columns = db.prepare(`PRAGMA table_info(files)`).all() as any[]
+      const hasOwnerColumn = columns.some(col => col.name === 'owner')
+
+      if (!hasOwnerColumn) {
+        db.close()
+        return {
+          totalOwners: 0,
+          totalFiles: 0,
+          totalDiskUsage: 0,
+          ownerCountDistribution: [],
+          ownerCapacityDistribution: [],
+        }
+      }
+
+      const totalCountRow = db.prepare(`
+        SELECT COUNT(*) as count, COALESCE(SUM(disk_usage), 0) as totalDiskUsage
+        FROM files
+        WHERE owner IS NOT NULL AND owner != ''
+      `).get() as any
+
+      const totalCount = totalCountRow.count || 0
+      const totalDiskUsage = Number(totalCountRow.totalDiskUsage) || 0
+
+      const ownerCountRows = db.prepare(`
+        SELECT owner, COUNT(*) as count, COALESCE(SUM(disk_usage), 0) as diskUsage
+        FROM files
+        WHERE owner IS NOT NULL AND owner != ''
+        GROUP BY owner
+        ORDER BY count DESC
+      `).all() as any[]
+
+      const ownerCountDistribution = ownerCountRows.map(r => ({
+        owner: r.owner,
+        count: r.count,
+        diskUsage: Number(r.diskUsage),
+        percentage: totalCount > 0 ? Math.round((r.count / totalCount) * 100 * 100) / 100 : 0,
+      }))
+
+      const ownerCapacityRows = db.prepare(`
+        SELECT owner, COUNT(*) as count, COALESCE(SUM(disk_usage), 0) as diskUsage
+        FROM files
+        WHERE owner IS NOT NULL AND owner != ''
+        GROUP BY owner
+        ORDER BY diskUsage DESC
+      `).all() as any[]
+
+      const ownerCapacityDistribution = ownerCapacityRows.map(r => ({
+        owner: r.owner,
+        count: r.count,
+        diskUsage: Number(r.diskUsage),
+        percentage: totalDiskUsage > 0 ? Math.round((Number(r.diskUsage) / totalDiskUsage) * 100 * 100) / 100 : 0,
+      }))
+
+      db.close()
+
+      return {
+        totalOwners: ownerCountRows.length,
+        totalFiles: totalCount,
+        totalDiskUsage,
+        ownerCountDistribution,
+        ownerCapacityDistribution,
+      }
+    } catch (error) {
+      throw new BadRequestException(`Owner分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  async getOwnerFiles(id: bigint, owner: string, page: number = 1, pageSize: number = 20) {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    try {
+      const db = new Database(filePath, { readonly: true })
+
+      const countRow = db.prepare(`
+        SELECT COUNT(*) as count, COALESCE(SUM(disk_usage), 0) as totalDiskUsage
+        FROM files
+        WHERE owner = ?
+      `).get(owner) as { count: number; totalDiskUsage: number }
+
+      const total = countRow?.count || 0
+      const totalDiskUsage = Number(countRow?.totalDiskUsage) || 0
+
+      const offset = (page - 1) * pageSize
+      const rows = db.prepare(`
+        SELECT 
+          filename,
+          file_path as filePath,
+          file_size as fileSize,
+          disk_usage as diskUsage,
+          file_type as fileType,
+          owner,
+          file_category_enum as fileCategoryEnum,
+          uid,
+          gid,
+          mode,
+          atime,
+          mtime
+        FROM files
+        WHERE owner = ?
+        ORDER BY disk_usage DESC
+        LIMIT ? OFFSET ?
+      `).all(owner, pageSize, offset) as any[]
+
+      db.close()
+
+      return {
+        owner,
+        total,
+        totalDiskUsage,
+        page,
+        pageSize,
+        files: rows.map(r => ({
+          filename: r.filename,
+          filePath: r.filePath,
+          fileSize: Number(r.fileSize),
+          diskUsage: Number(r.diskUsage),
+          fileType: r.fileType,
+          owner: r.owner,
+          fileCategoryEnum: r.fileCategoryEnum,
+          uid: r.uid,
+          gid: r.gid,
+          mode: r.mode,
+          atime: r.atime,
+          mtime: r.mtime,
+        })),
+      }
+    } catch (error) {
+      throw new BadRequestException(`获取Owner文件列表失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  async analyzeByKeywords(id: bigint, keywords: string[]) {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    if (!keywords || keywords.length === 0) {
+      throw new BadRequestException('请提供至少一个关键词')
+    }
+
+    try {
+      const db = new Database(filePath, { readonly: true })
+
+      const whereClause = keywords.map(() => 'file_path LIKE ?').join(' OR ')
+      const likeParams = keywords.map(k => `%${k}%`)
+
+      const matchedFilesRow = db.prepare(`
+        SELECT COUNT(*) as count, COALESCE(SUM(file_size), 0) as size
+        FROM files
+        WHERE ${whereClause}
+      `).get(...likeParams) as any
+
+      const uidCountRows = db.prepare(`
+        SELECT uid, COUNT(*) as count, COALESCE(SUM(file_size), 0) as size
+        FROM files
+        WHERE ${whereClause} AND uid IS NOT NULL
+        GROUP BY uid
+        ORDER BY count DESC
+        LIMIT 20
+      `).all(...likeParams) as any[]
+
+      const totalCount = matchedFilesRow.count || 0
+      const totalSize = Number(matchedFilesRow.size) || 0
+
+      const uidCountDistribution = uidCountRows.map(r => ({
+        uid: Number(r.uid),
+        count: r.count,
+        size: Number(r.size),
+        percentage: totalCount > 0 ? Math.round((r.count / totalCount) * 100 * 100) / 100 : 0,
+      }))
+
+      const uidCapacityRows = db.prepare(`
+        SELECT uid, COUNT(*) as count, COALESCE(SUM(file_size), 0) as size
+        FROM files
+        WHERE ${whereClause} AND uid IS NOT NULL
+        GROUP BY uid
+        ORDER BY size DESC
+        LIMIT 20
+      `).all(...likeParams) as any[]
+
+      const uidCapacityDistribution = uidCapacityRows.map(r => ({
+        uid: Number(r.uid),
+        count: r.count,
+        size: Number(r.size),
+        percentage: totalSize > 0 ? Math.round((Number(r.size) / totalSize) * 100 * 100) / 100 : 0,
+      }))
+
+      const gidCountRows = db.prepare(`
+        SELECT gid, COUNT(*) as count, COALESCE(SUM(file_size), 0) as size
+        FROM files
+        WHERE ${whereClause} AND gid IS NOT NULL
+        GROUP BY gid
+        ORDER BY count DESC
+        LIMIT 20
+      `).all(...likeParams) as any[]
+
+      const gidCountDistribution = gidCountRows.map(r => ({
+        gid: Number(r.gid),
+        count: r.count,
+        size: Number(r.size),
+        percentage: totalCount > 0 ? Math.round((r.count / totalCount) * 100 * 100) / 100 : 0,
+      }))
+
+      const gidCapacityRows = db.prepare(`
+        SELECT gid, COUNT(*) as count, COALESCE(SUM(file_size), 0) as size
+        FROM files
+        WHERE ${whereClause} AND gid IS NOT NULL
+        GROUP BY gid
+        ORDER BY size DESC
+        LIMIT 20
+      `).all(...likeParams) as any[]
+
+      const gidCapacityDistribution = gidCapacityRows.map(r => ({
+        gid: Number(r.gid),
+        count: r.count,
+        size: Number(r.size),
+        percentage: totalSize > 0 ? Math.round((Number(r.size) / totalSize) * 100 * 100) / 100 : 0,
+      }))
+
+      const matchedFilesList = db.prepare(`
+        SELECT 
+          filename,
+          file_path as filePath,
+          file_size as fileSize,
+          disk_usage as diskUsage,
+          uid,
+          gid,
+          file_type,
+          file_extension
+        FROM files
+        WHERE ${whereClause}
+        ORDER BY disk_usage DESC
+      `).all(...likeParams) as any[]
+
+      db.close()
+
+      return {
+        matchedFiles: totalCount,
+        matchedSize: totalSize,
+        uidCountDistribution,
+        uidCapacityDistribution,
+        gidCountDistribution,
+        gidCapacityDistribution,
+        matchedFilesList: matchedFilesList.map(f => ({
+          filename: f.filename,
+          filePath: f.filePath,
+          fileSize: Number(f.fileSize) || 0,
+          diskUsage: Number(f.diskUsage) || 0,
+          uid: f.uid ? Number(f.uid) : undefined,
+          gid: f.gid ? Number(f.gid) : undefined,
+          file_type: f.file_type || '',
+          file_extension: f.file_extension || '',
+        })),
+      }
+    } catch (error) {
+      throw new BadRequestException(`关键词分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  async remove(id: bigint) {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    console.log(`[FileAnalysis] 删除文件分析记录: ID=${id}, 文件名=${record.fileName}`)
+
+    try {
+      this.uploadService.deleteFile(record.filePath)
+      console.log(`[FileAnalysis] 源文件删除成功: ${record.filePath}`)
+    } catch (error) {
+      console.error(`[FileAnalysis] 源文件删除失败: ${record.filePath}`, error)
+    }
+
+    await this.prisma.fileAnalysis.delete({
+      where: { id },
+    })
+
+    console.log(`[FileAnalysis] 数据库记录删除成功: ID=${id}`)
+    return { message: '删除成功' }
+  }
+
+  private getOverview(db: any) {
+    const row = db.prepare(`
+      SELECT 
+        COUNT(*) as totalFiles,
+        COALESCE(SUM(file_size), 0) as totalSize,
+        COALESCE(SUM(disk_usage), 0) as totalDiskUsage,
+        COALESCE(AVG(file_size), 0) as avgFileSize,
+        COALESCE(MAX(file_size), 0) as maxFileSize,
+        COALESCE(MIN(file_size), 0) as minFileSize
+      FROM files
+    `).get() as any
+
+    const fragmentationRate = row.totalSize > 0 
+      ? ((row.totalDiskUsage - row.totalSize) / row.totalSize) * 100 
+      : 0
+
+    return {
+      totalFiles: row.totalFiles || 0,
+      totalSize: Number(row.totalSize) || 0,
+      totalDiskUsage: Number(row.totalDiskUsage) || 0,
+      avgFileSize: Number(row.avgFileSize) || 0,
+      maxFileSize: Number(row.maxFileSize) || 0,
+      minFileSize: Number(row.minFileSize) || 0,
+      fragmentationRate: Math.round(fragmentationRate * 100) / 100,
+    }
+  }
+
+  private getFileTypeDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT file_type as name, COUNT(*) as count 
+      FROM files 
+      GROUP BY file_type 
+      ORDER BY count DESC
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name || 'unknown', count: r.count }))
+  }
+
+  private getExtensionDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT 
+        CASE WHEN file_extension = '' OR file_extension IS NULL THEN '(无扩展名)' ELSE file_extension END as name, 
+        COUNT(*) as count 
+      FROM files 
+      GROUP BY file_extension
+      ORDER BY count DESC 
+      LIMIT 15
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name, count: r.count }))
+  }
+
+  private getCategoryDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT file_category as name, COUNT(*) as count 
+      FROM files 
+      GROUP BY file_category 
+      ORDER BY count DESC
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name || 'unknown', count: r.count }))
+  }
+
+  private getSizeDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT 
+        CASE 
+          WHEN file_size = 0 THEN '空文件'
+          WHEN file_size < 1024 THEN '< 1KB'
+          WHEN file_size < 1024 * 1024 THEN '1KB - 1MB'
+          WHEN file_size < 100 * 1024 * 1024 THEN '1MB - 100MB'
+          WHEN file_size < 1024 * 1024 * 1024 THEN '100MB - 1GB'
+          ELSE '> 1GB'
+        END as name,
+        COUNT(*) as count
+      FROM files
+      GROUP BY name
+      ORDER BY 
+        CASE name
+          WHEN '空文件' THEN 1
+          WHEN '< 1KB' THEN 2
+          WHEN '1KB - 1MB' THEN 3
+          WHEN '1MB - 100MB' THEN 4
+          WHEN '100MB - 1GB' THEN 5
+          ELSE 6
+        END
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name, count: r.count }))
+  }
+
+  private getDepthDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT 
+        CAST(LENGTH(file_path) - LENGTH(REPLACE(file_path, '/', '')) AS TEXT) as name,
+        COUNT(*) as count
+      FROM files
+      GROUP BY name
+      ORDER BY CAST(name AS INTEGER)
+      LIMIT 15
+    `).all() as any[]
+    return rows.map(r => ({ name: `深度 ${r.name}`, count: r.count }))
+  }
+
+  private getDiskAnalysis(db: any) {
+    const row = db.prepare(`
+      SELECT 
+        COALESCE(SUM(file_size), 0) as actualSize,
+        COALESCE(SUM(disk_usage), 0) as diskUsage
+      FROM files
+    `).get() as any
+
+    return {
+      actualSize: Number(row.actualSize) || 0,
+      diskUsage: Number(row.diskUsage) || 0,
+      wastedSpace: Number(row.diskUsage - row.actualSize) || 0,
+    }
+  }
+
+  private getLargeFiles(db: any) {
+    const rows = db.prepare(`
+      SELECT filename, file_size as fileSize, file_path as filePath
+      FROM files
+      ORDER BY file_size DESC
+      LIMIT 10
+    `).all() as any[]
+    return rows.map(r => ({
+      filename: r.filename,
+      fileSize: Number(r.fileSize) || 0,
+      filePath: r.filePath,
+    }))
+  }
+
+  private getFragmentationDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT 
+        CASE 
+          WHEN fragmentation_score = 0 THEN '无碎片'
+          WHEN fragmentation_score < 0.3 THEN '低碎片'
+          WHEN fragmentation_score < 0.6 THEN '中碎片'
+          ELSE '高碎片'
+        END as name,
+        COUNT(*) as count
+      FROM files
+      GROUP BY name
+      ORDER BY count DESC
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name, count: r.count }))
+  }
+
+  private calculateFileHash(buffer: Buffer): string {
+    return crypto.createHash('md5').update(buffer).digest('hex')
+  }
+
+  private async analyzeSqliteFile(filePath: string): Promise<TableStructure[]> {
+    if (!Database) {
+      throw new Error('better-sqlite3 模块未安装，请运行: npm install better-sqlite3')
+    }
+
+    if (!fs.existsSync(filePath)) {
+      throw new Error('文件不存在')
+    }
+
+    const db = new Database(filePath, { readonly: true })
+
+    try {
+      const tables = db.prepare("SELECT name, type, sql FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'").all() as { name: string; type: string; sql?: string }[]
+
+      const tableStructures: TableStructure[] = []
+
+      for (const table of tables) {
+        const columns = db.prepare(`PRAGMA table_info("${table.name}")`).all() as ColumnInfo[]
+
+        let rowCount = 0
+        try {
+          const countResult = db.prepare(`SELECT COUNT(*) as count FROM "${table.name}"`).get() as { count: number }
+          rowCount = countResult?.count || 0
+        } catch {
+          rowCount = 0
+        }
+
+        tableStructures.push({
+          name: table.name,
+          type: table.type,
+          columns,
+          rowCount,
+          sql: table.sql,
+        })
+      }
+
+      return tableStructures
+    } finally {
+      db.close()
+    }
+  }
+
+  private getQuantityDimensionAnalysis(db: any) {
+    return {
+      fileTypeCount: this.getFileTypeCountDistribution(db),
+      extensionCount: this.getExtensionCountDistribution(db),
+      categoryCount: this.getCategoryCountDistribution(db),
+      depthCount: this.getDepthCountDistribution(db),
+      sizeCount: this.getSizeCountDistribution(db),
+    }
+  }
+
+  private getFileTypeCountDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT file_type as name, COUNT(*) as count 
+      FROM files 
+      GROUP BY file_type 
+      ORDER BY count DESC
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name || 'unknown', count: r.count }))
+  }
+
+  private getExtensionCountDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT 
+        CASE WHEN file_extension = '' OR file_extension IS NULL THEN '(无扩展名)' ELSE file_extension END as name, 
+        COUNT(*) as count,
+        COALESCE(SUM(disk_usage), 0) as size
+      FROM files 
+      GROUP BY file_extension
+      ORDER BY count DESC
+    `).all() as any[]
+    return rows.map(r => ({
+      name: r.name,
+      count: r.count || 0,
+      size: Number(r.size) || 0,
+    }))
+  }
+
+  private getCategoryCountDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT file_category as name, COUNT(*) as count 
+      FROM files 
+      GROUP BY file_category 
+      ORDER BY count DESC
+    `).all() as any[]
+    return rows.map(r => ({ name: r.name || 'unknown', count: r.count }))
+  }
+
+  private getDepthCountDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT 
+        CAST(LENGTH(file_path) - LENGTH(REPLACE(file_path, '/', '')) AS TEXT) as name,
+        COUNT(*) as count
+      FROM files
+      GROUP BY name
+      ORDER BY CAST(name AS INTEGER)
+      LIMIT 15
+    `).all() as any[]
+    return rows.map(r => ({ name: `深度 ${r.name}`, count: r.count }))
+  }
+
+  private getSizeCountDistribution(db: any) {
+    const sizeRanges = [
+      { name: '空文件', min: 0, max: 1 },
+      { name: '< 1KB', min: 1, max: 1024 },
+      { name: '1KB-10KB', min: 1024, max: 10240 },
+      { name: '10KB-100KB', min: 10240, max: 102400 },
+      { name: '100KB-1MB', min: 102400, max: 1048576 },
+      { name: '1MB-10MB', min: 1048576, max: 10485760 },
+      { name: '10MB-100MB', min: 10485760, max: 104857600 },
+      { name: '100MB-1GB', min: 104857600, max: 1073741824 },
+      { name: '> 1GB', min: 1073741824, max: Number.MAX_SAFE_INTEGER },
+    ]
+
+    const results = sizeRanges.map(range => {
+      const row = db.prepare(`
+        SELECT COUNT(*) as count
+        FROM files
+        WHERE file_size >= ? AND file_size < ?
+      `).get(range.min, range.max) as any
+      
+      return {
+        name: range.name,
+        count: row.count || 0,
+      }
+    })
+
+    return results.filter(r => r.count > 0)
+  }
+
+  private getSpaceDimensionAnalysis(db: any) {
+    return {
+      sizeRangeCount: this.getSizeRangeCountDistribution(db),
+      sizeRangeCapacity: this.getSizeRangeCapacityDistribution(db),
+      categoryCapacity: this.getCategoryCapacityDistribution(db),
+      extensionCapacity: this.getExtensionCapacityDistribution(db),
+      largeFilesTop20: this.getLargeFilesTop20(db),
+    }
+  }
+
+  private getSizeRangeCountDistribution(db: any) {
+    const sizeRanges = [
+      { name: '1K', min: 0, max: 1024 },
+      { name: '2K', min: 1024, max: 2048 },
+      { name: '3K', min: 2048, max: 3072 },
+      { name: '4K', min: 3072, max: 4096 },
+      { name: '8K', min: 4096, max: 8192 },
+      { name: '16K', min: 8192, max: 16384 },
+      { name: '32K', min: 16384, max: 32768 },
+      { name: '64K', min: 32768, max: 65536 },
+      { name: '128K', min: 65536, max: 131072 },
+      { name: '256K', min: 131072, max: 262144 },
+      { name: '512K', min: 262144, max: 524288 },
+      { name: '1M', min: 524288, max: 1048576 },
+      { name: '2M', min: 1048576, max: 2097152 },
+      { name: '4M', min: 2097152, max: 4194304 },
+      { name: '8M', min: 4194304, max: 8388608 },
+      { name: '11M', min: 8388608, max: 11534336 },
+      { name: '128M', min: 11534336, max: 134217728 },
+      { name: '256M', min: 134217728, max: 268435456 },
+      { name: '512M', min: 268435456, max: 536870912 },
+      { name: '1G', min: 536870912, max: 1073741824 },
+      { name: '8G', min: 1073741824, max: 8589934592 },
+      { name: '8G+', min: 8589934592, max: Number.MAX_SAFE_INTEGER },
+    ]
+
+    const results = sizeRanges.map(range => {
+      const row = db.prepare(`
+        SELECT COUNT(*) as count, COALESCE(SUM(disk_usage), 0) as size
+        FROM files
+        WHERE file_size >= ? AND file_size < ?
+      `).get(range.min, range.max) as any
+      
+      return {
+        name: range.name,
+        count: row.count || 0,
+        size: Number(row.size) || 0,
+      }
+    })
+
+    return results.filter(r => r.count > 0)
+  }
+
+  private getSizeRangeCapacityDistribution(db: any) {
+    const sizeRanges = [
+      { name: '1K', min: 0, max: 1024 },
+      { name: '2K', min: 1024, max: 2048 },
+      { name: '3K', min: 2048, max: 3072 },
+      { name: '4K', min: 3072, max: 4096 },
+      { name: '8K', min: 4096, max: 8192 },
+      { name: '16K', min: 8192, max: 16384 },
+      { name: '32K', min: 16384, max: 32768 },
+      { name: '64K', min: 32768, max: 65536 },
+      { name: '128K', min: 65536, max: 131072 },
+      { name: '256K', min: 131072, max: 262144 },
+      { name: '512K', min: 262144, max: 524288 },
+      { name: '1M', min: 524288, max: 1048576 },
+      { name: '2M', min: 1048576, max: 2097152 },
+      { name: '4M', min: 2097152, max: 4194304 },
+      { name: '8M', min: 4194304, max: 8388608 },
+      { name: '11M', min: 8388608, max: 11534336 },
+      { name: '128M', min: 11534336, max: 134217728 },
+      { name: '256M', min: 134217728, max: 268435456 },
+      { name: '512M', min: 268435456, max: 536870912 },
+      { name: '1G', min: 536870912, max: 1073741824 },
+      { name: '8G', min: 1073741824, max: 8589934592 },
+      { name: '8G+', min: 8589934592, max: Number.MAX_SAFE_INTEGER },
+    ]
+
+    const results = sizeRanges.map(range => {
+      const row = db.prepare(`
+        SELECT COUNT(*) as count, COALESCE(SUM(file_size), 0) as size
+        FROM files
+        WHERE file_size >= ? AND file_size < ?
+      `).get(range.min, range.max) as any
+      
+      return {
+        name: range.name,
+        count: row.count || 0,
+        size: Number(row.size) || 0,
+      }
+    })
+
+    return results.filter(r => r.size > 0)
+  }
+
+  private getLargeFilesTop20(db: any) {
+    const rows = db.prepare(`
+      SELECT 
+        filename, 
+        file_size as fileSize, 
+        file_path as filePath,
+        uid,
+        gid
+      FROM files
+      ORDER BY file_size DESC
+      LIMIT 20
+    `).all() as any[]
+    return rows.map(r => ({
+      filename: r.filename,
+      fileSize: Number(r.fileSize) || 0,
+      filePath: r.filePath,
+      uid: r.uid ? Number(r.uid) : undefined,
+      gid: r.gid ? Number(r.gid) : undefined,
+    }))
+  }
+
+  private getCategoryCapacityDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT 
+        COALESCE(file_category_enum, 'unknown') as name, 
+        COUNT(*) as count,
+        COALESCE(SUM(disk_usage), 0) as size
+      FROM files 
+      GROUP BY file_category_enum
+      ORDER BY size DESC
+    `).all() as any[]
+    return rows.map(r => ({
+      name: r.name || 'unknown',
+      count: r.count || 0,
+      size: Number(r.size) || 0,
+    }))
+  }
+
+  private getExtensionCapacityDistribution(db: any) {
+    const rows = db.prepare(`
+      SELECT 
+        CASE WHEN file_extension = '' OR file_extension IS NULL THEN '(无扩展名)' ELSE file_extension END as name, 
+        COUNT(*) as count,
+        COALESCE(SUM(disk_usage), 0) as size
+      FROM files 
+      GROUP BY file_extension
+      ORDER BY size DESC
+    `).all() as any[]
+    return rows.map(r => ({
+      name: r.name,
+      count: r.count || 0,
+      size: Number(r.size) || 0,
+    }))
+  }
+
+  private getFragmentationDimensionAnalysis(db: any) {
+    return {
+      extentsCountDistribution: this.getExtentsCountDistribution(db),
+    }
+  }
+
+  private getExtentsCountDistribution(db: any) {
+    try {
+      const rows = db.prepare(`
+        SELECT 
+          CASE 
+            WHEN extent_count = 1 THEN '1个extent'
+            WHEN extent_count BETWEEN 2 AND 5 THEN '2-5个extents'
+            WHEN extent_count BETWEEN 6 AND 10 THEN '6-10个extents'
+            WHEN extent_count BETWEEN 11 AND 20 THEN '11-20个extents'
+            WHEN extent_count > 20 THEN '>20个extents'
+            ELSE '未知'
+          END as name,
+          COUNT(*) as count
+        FROM files
+        WHERE extent_count IS NOT NULL
+        GROUP BY name
+        ORDER BY 
+          CASE name
+            WHEN '1个extent' THEN 1
+            WHEN '2-5个extents' THEN 2
+            WHEN '6-10个extents' THEN 3
+            WHEN '11-20个extents' THEN 4
+            WHEN '>20个extents' THEN 5
+            ELSE 6
+          END
+      `).all() as any[]
+      return rows.map(r => ({ name: r.name, count: r.count }))
+    } catch (error) {
+      console.warn('[FileAnalysis] extent_count字段不存在，返回空数据')
+      return []
+    }
+  }
+}

@@ -18,7 +18,7 @@ export class UploadService {
 
   constructor() {
     this.uploadDir = path.join(process.cwd(), 'uploads');
-    this.maxFileSize = 100 * 1024 * 1024; // 100MB
+    this.maxFileSize = 1024 * 1024 * 1024; // 1GB
 
     // 确保上传目录存在
     this.ensureUploadDirExists();
@@ -82,7 +82,7 @@ export class UploadService {
   saveFile(file: Express.Multer.File): UploadedFile {
     // 验证文件大小
     if (file.size > this.maxFileSize) {
-      throw new BadRequestException(`文件大小不能超过 100MB`);
+      throw new BadRequestException(`文件大小不能超过 1GB`);
     }
 
     // 修复中文文件名编码

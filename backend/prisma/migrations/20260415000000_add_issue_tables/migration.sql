@@ -19,12 +19,38 @@ EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
 
+-- CreateEnum for IssueSourceType
+DO $$ BEGIN
+    CREATE TYPE "IssueSourceType" AS ENUM ('SELF_RAISED', 'DOWNSTREAM');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
+-- CreateTable: Version
+CREATE TABLE IF NOT EXISTS "Version" (
+    "id" SERIAL NOT NULL,
+    "r_version" TEXT NOT NULL,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "remark" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "Version_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateUniqueIndex for Version
+CREATE UNIQUE INDEX IF NOT EXISTS "Version_r_version_key" ON "Version"("r_version");
+
+-- CreateIndex for Version
+CREATE INDEX IF NOT EXISTS "Version_is_active_idx" ON "Version"("is_active");
+
 -- CreateTable (with IF NOT EXISTS logic)
 -- 直接使用 r_version 和 b_version 字段，不使用 version
 CREATE TABLE IF NOT EXISTS "issues" (
     "id" BIGSERIAL NOT NULL,
     "issueNumber" TEXT NOT NULL,
     "description" TEXT NOT NULL,
+    "source" "IssueSourceType" NOT NULL DEFAULT 'DOWNSTREAM',
     "domain" "IssueDomainType" NOT NULL,
     "severity" "IssueSeverityType" NOT NULL,
     "tags" TEXT[] DEFAULT ARRAY[]::TEXT[],

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Input, Button, message } from 'antd';
-import { SaveOutlined, CloseOutlined } from '@ant-design/icons';
+import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import issueService from '../services/issue.service';
 
 interface ProgressEditorProps {
@@ -18,7 +18,8 @@ const ProgressEditor: React.FC<ProgressEditorProps> = ({
   const [value, setValue] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const handleDoubleClick = () => {
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
     setEditing(true);
     setValue('');
   };
@@ -52,44 +53,46 @@ const ProgressEditor: React.FC<ProgressEditorProps> = ({
   if (editing) {
     return (
       <div style={{ 
-        display: 'flex', 
-        flexDirection: 'column', 
-        gap: 8,
-        width: '100%',
         position: 'relative',
-        zIndex: 10
+        zIndex: 1000,
+        backgroundColor: '#fff',
+        padding: 10,
+        borderRadius: 6,
+        boxShadow: '0 3px 10px rgba(0,0,0,0.12)',
+        minWidth: 200,
+        border: '1px solid #e8e8e8',
       }}>
+        <div style={{ marginBottom: 5, fontWeight: 500, fontSize: 11, color: '#666' }}>
+          编辑问题进展
+        </div>
         <Input.TextArea
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="请输入进展内容"
           maxLength={2000}
           autoFocus
-          rows={5}
+          rows={3}
           style={{ 
             fontSize: 12,
             width: '100%',
             resize: 'none'
           }}
         />
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: 5, justifyContent: 'flex-end', marginTop: 8 }}>
           <Button
             type="primary"
-            icon={<SaveOutlined />}
+            icon={<CheckOutlined />}
             loading={saving}
             onClick={handleSave}
             size="small"
-          >
-            保存
-          </Button>
+            style={{ fontSize: 10, height: 22, padding: '0 6px', minWidth: 22, backgroundColor: '#ff4d4f', borderColor: '#ff4d4f' }}
+          />
           <Button
-            danger
             icon={<CloseOutlined />}
             onClick={handleCancel}
             size="small"
-          >
-            取消
-          </Button>
+            style={{ fontSize: 10, height: 22, padding: '0 6px', minWidth: 22, color: '#999', borderColor: '#d9d9d9' }}
+          />
         </div>
       </div>
     );
@@ -101,10 +104,12 @@ const ProgressEditor: React.FC<ProgressEditorProps> = ({
       style={{ 
         cursor: 'pointer', 
         minHeight: 22,
-        whiteSpace: 'normal',
-        wordBreak: 'break-word',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
         lineHeight: 1.5
       }}
+      title={currentProgress || ''}
     >
       {currentProgress || ''}
     </div>

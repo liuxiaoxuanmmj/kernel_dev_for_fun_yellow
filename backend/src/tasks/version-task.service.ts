@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   TaskStatus,
@@ -7,6 +7,8 @@ import {
   TaskSource,
   Prisma,
 } from '../../generated/prisma';
+import { ExternalServiceClient } from '../dispatcher/external-service.client';
+import { DataSyncService } from '../dispatcher/data-sync.service';
 
 // 测试分类枚举
 export enum TestCategory {
@@ -98,7 +100,13 @@ const VERSION_TEST_STRATEGIES = {
 
 @Injectable()
 export class VersionTaskService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(VersionTaskService.name);
+  
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly externalServiceClient: ExternalServiceClient,
+    private readonly dataSyncService: DataSyncService,
+  ) {}
 
   // 获取版本任务列表
   async findAll(params: {
@@ -122,6 +130,33 @@ export class VersionTaskService {
       }),
       this.prisma.taskStatus.count({ where: versionTaskWhere }),
     ]);
+
+    const runningStatuses = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED', 'RUNNING'];
+    const runningTasks = tasks.filter(t => runningStatuses.includes(t.status));
+    
+    if (runningTasks.length > 0) {
+      this.logger.log(`[findAll] 发现 ${runningTasks.length} 个运行中任务，开始从 Master 同步状态`);
+      
+      for (const task of runningTasks) {
+        try {
+          const masterData = await this.externalServiceClient.getTaskStatusFromMaster(Number(task.id));
+          if (masterData) {
+            await this.dataSyncService.syncTaskDataFromMaster(Number(task.id), masterData);
+          }
+        } catch (error) {
+          this.logger.warn(`[findAll] 同步任务 ${task.id} 状态失败: ${error.message}`);
+        }
+      }
+      
+      const updatedTasks = await this.prisma.taskStatus.findMany({
+        skip: params.skip,
+        take: params.take,
+        where: versionTaskWhere,
+        orderBy: params.orderBy || { scheduleDate: 'desc' },
+      });
+      
+      return { tasks: updatedTasks, total };
+    }
 
     return { tasks, total };
   }

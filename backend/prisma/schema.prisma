@@ -404,6 +404,7 @@ model User {
   ClaimedFeedbacks  Feedback[] @relation("FeedbackClaimer") // 认领的意见反馈列表
   FeedbackModuleOwners FeedbackModuleOwner[] // 关联的模块责任人列表
   FeedbackOperationLogs FeedbackOperationLog[] // 关联的操作日志列表
+  FileAnalyses        FileAnalysis[] // 关联的文件分析记录列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -589,9 +590,9 @@ enum ImpactFactor {
 
 // 准出结果枚举
 enum ExportStatus {
-  ALL_ALLOWED      // 全部允许
-  PARTIAL_ALLOWED  // 部分允许
-  ALL_REJECTED     // 全部拒绝
+  ALL_ALLOWED      // 允许准出
+  PARTIAL_ALLOWED  // 部分准出
+  ALL_REJECTED     // 拒绝准出
 }
 
 // 问题类型枚举
@@ -1272,9 +1273,9 @@ model ExportVersion {
   id              BigInt       @id @default(autoincrement()) // 准出版本ID，自增主键
   buildTaskId     BigInt?      // 关联的构建任务ID，可选
   branchType      BranchType   // 分支类型（同时决定准出类型）
-  exportStatus    ExportStatus // 准出结果：全部允许/部分允许/全部拒绝
+  exportStatus    ExportStatus // 准出结果：允许准出/部分准出/拒绝准出
   versionLink     String       // 版本链接，必填
-  remark          String?      @db.Text // 备注，当前临时方案存放测试表格链接
+  remark          String?      @db.Text // 备注
   reviewedBy      String?      // 评审人邮箱
   reviewComments  String?      // 评审意见
   reviewedAt      DateTime?    // 评审时间
@@ -1366,11 +1367,31 @@ enum IssueDomainType {
   OTHER                // 其他
 }
 
+// 问题来源枚举
+enum IssueSourceType {
+  SELF_RAISED          // 自提单
+  DOWNSTREAM           // 下游单
+}
+
+// 版本表 - 管理版本信息
+model Version {
+  id                Int       @id @unique
+  rVersion          String    @map("r_version")                      // R版本
+  isActive          Boolean   @default(true) @map("is_active")       // 是否激活
+  remark            String?   @db.Text @map("remark")                // 备注
+  createdAt         DateTime  @default(now()) @map("created_at")     // 创建时间
+  updatedAt         DateTime  @updatedAt @map("updated_at")           // 更新时间
+
+  @@unique([rVersion])
+  @@index([isActive])
+}
+
 // 问题单表 - 记录问题单详细信息
 model Issue {
   id                      BigInt             @id @default(autoincrement())
   issueNumber             String             @unique                                           // 问题单号
   description             String             @db.Text                                          // 问题描述
+  source                  IssueSourceType    @default(DOWNSTREAM)                              // 问题来源
   domain                  IssueDomainType                                                    // 领域
   severity                IssueSeverityType                                                    // 严重程度
   tags                    String[]                                                             // 标签属性
@@ -1443,4 +1464,30 @@ model IssueSyncLog {
   @@index([syncTime]) // 按同步时间索引，用于查询最新同步记录
   @@index([status])   // 按状态索引，用于筛选成功/失败的记录
   @@map("issue_sync_log")
+}
+
+// 文件分析记录表 - 记录上传的SQLite数据库文件分析信息
+model FileAnalysis {
+  id           BigInt    @id @default(autoincrement()) // 记录ID，自增主键
+  fileName     String    @map("file_name") // 原始文件名
+  filePath     String    @map("file_path") // 服务器存储路径
+  fileSize     BigInt    @map("file_size") // 文件大小（字节）
+  fileHash     String    @map("file_hash") // 文件MD5哈希值，用于去重
+  description  String?   @map("description") @db.Text // 上传描述
+  tables       Json      @default("[]") // 数据库表结构信息
+  tableCount   Int       @default(0) @map("table_count") // 表数量
+  recordCount  BigInt    @default(0) @map("record_count") // 总记录数
+  errorMessage String?   @map("error_message") @db.Text // 错误信息
+  uploadedBy   String    @map("uploaded_by") // 上传人邮箱
+  analyzedAt   DateTime? @map("analyzed_at") // 分析完成时间
+  createdAt    DateTime  @default(now()) @map("created_at") // 创建时间
+
+  // 关联关系
+  uploader     User      @relation(fields: [uploadedBy], references: [email], onDelete: Cascade)
+
+  // 索引定义
+  @@index([uploadedBy])
+  @@index([createdAt])
+  @@index([fileHash])
+  @@map("file_analysis")
 }

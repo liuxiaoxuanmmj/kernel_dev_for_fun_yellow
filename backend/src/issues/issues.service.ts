@@ -8,25 +8,46 @@ import dayjs from 'dayjs';
 
 @Injectable()
 export class IssuesService {
-  private readonly versionIdMap: Map<number, string>;
+  private versionIdMap: Map<number, string>;
+  private versionList: Array<{ id: number; name: string }>;
 
   constructor(
     private prisma: PrismaService,
     private configService: ConfigService,
   ) {
-    // 初始化版本ID映射
     this.versionIdMap = new Map();
-    const projectIdMapStr = this.configService.get<string>('DTS_PROJECT_ID_MAP') || '';
-    if (projectIdMapStr) {
-      try {
-        const mappings = JSON.parse(projectIdMapStr);
-        mappings.forEach((mapping: { id: string; name: string }) => {
-          this.versionIdMap.set(Number(mapping.id), mapping.name);
-        });
-      } catch (error) {
-        console.error('Failed to parse DTS_PROJECT_ID_MAP:', error);
-      }
+    this.versionList = [];
+  }
+
+  /**
+   * 初始化版本映射（从数据库获取）
+   */
+  private async initVersionMap() {
+    if (this.versionList.length === 0) {
+      const versions = await this.prisma.version.findMany({
+        where: { isActive: true },
+        select: { id: true, rVersion: true },
+        orderBy: { id: 'asc' },
+      });
+      
+      this.versionList = versions.map(v => ({
+        id: v.id,
+        name: v.rVersion,
+      }));
+      
+      this.versionIdMap = new Map(
+        versions.map(v => [v.id, v.rVersion])
+      );
     }
+  }
+
+  /**
+   * 获取所有版本列表
+   * @returns 版本列表
+   */
+  async getVersions() {
+    await this.initVersionMap();
+    return this.versionList;
   }
 
   /**
@@ -34,7 +55,8 @@ export class IssuesService {
    * @param versionId 版本ID
    * @returns 版本名称
    */
-  private getVersionName(versionId: number): string | null {
+  private async getVersionName(versionId: number): Promise<string | null> {
+    await this.initVersionMap();
     return this.versionIdMap.get(versionId) || null;
   }
 
@@ -61,6 +83,7 @@ export class IssuesService {
       xms,
       pls,
       criticalType,
+      hideClosed,
     } = query;
 
     // 构建where条件
@@ -68,7 +91,7 @@ export class IssuesService {
 
     // 版本筛选（根据versionId转换为rVersion名称）
     if (versionId) {
-      const versionName = this.getVersionName(versionId);
+      const versionName = await this.getVersionName(versionId);
       if (versionName) {
         where.rVersion = versionName;
       }
@@ -120,8 +143,23 @@ export class IssuesService {
       where.assignee = { in: assignees };
     }
 
-    // 状态筛选
-    if (statuses && statuses.length > 0) {
+    // 状态筛选（需要考虑hideClosed）
+    if (hideClosed) {
+      // 如果有状态筛选，从中排除"关闭"
+      if (statuses && statuses.length > 0) {
+        const filteredStatuses = statuses.filter(s => s !== '关闭');
+        if (filteredStatuses.length > 0) {
+          where.status = { in: filteredStatuses };
+        } else {
+          // 如果筛选后为空，则排除关闭状态
+          where.status = { not: '关闭' };
+        }
+      } else {
+        // 没有状态筛选，直接排除关闭状态
+        where.status = { not: '关闭' };
+      }
+    } else if (statuses && statuses.length > 0) {
+      // 不隐藏关闭，只使用状态筛选
       where.status = { in: statuses };
     }
 
@@ -137,7 +175,7 @@ export class IssuesService {
 
     // 关键问题标记筛选
     if (criticalType) {
-      where.criticalType = { in: criticalType };
+      where.criticalType = criticalType;
     }
 
     // 查询总数
@@ -226,38 +264,10 @@ export class IssuesService {
 
   /**
    * 获取所有标签列表
-   * @param rVersion R版本（可选）
    * @returns 标签列表
    */
-  async getTags(rVersion?: string) {
-    const where: any = {};
-    if (rVersion) {
-      where.rVersion = rVersion;
-    }
-    
-    const issues = await this.prisma.issue.findMany({
-      where,
-      select: {
-        tags: true,
-      },
-    });
-    
-    // 提取所有唯一的标签
-    const tagSet = new Set<string>();
-    issues.forEach(issue => {
-      issue.tags?.forEach(tag => tagSet.add(tag));
-    });
-    
-    // 获取标签详情
-    const tagNames = Array.from(tagSet);
-    if (tagNames.length === 0) {
-      return [];
-    }
-    
+  async getTags() {
     return await this.prisma.problemTag.findMany({
-      where: {
-        name: { in: tagNames },
-      },
       select: {
         id: true,
         name: true,

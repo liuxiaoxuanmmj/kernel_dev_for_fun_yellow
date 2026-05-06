@@ -20,9 +20,5 @@
   "prisma": {
     "schema": "prisma/schema.prisma",
     "seed": "ts-node prisma/seed.ts"
-  },
-  "dependencies": {
-    "@nestjs/schedule": "^6.1.3",
-    "@nestjs/swagger": "^11.2.7"
   }
 }

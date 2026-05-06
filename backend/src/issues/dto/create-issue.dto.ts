@@ -1,5 +1,5 @@
-import { IsString, IsNotEmpty, IsEmail, IsDateString, IsEnum } from 'class-validator';
-import { IssueDomainType } from '../../../generated/prisma';
+import { IsString, IsNotEmpty, IsEmail, IsDateString, IsEnum, IsOptional } from 'class-validator';
+import { IssueDomainType, IssueSourceType } from '../../../generated/prisma';
 
 export class CreateIssueDto {
   @IsString()
@@ -9,6 +9,10 @@ export class CreateIssueDto {
   @IsString()
   @IsNotEmpty()
   description: string;
+
+  @IsEnum(IssueSourceType)
+  @IsOptional()
+  source?: IssueSourceType;
 
   @IsEnum(IssueDomainType)
   @IsNotEmpty()

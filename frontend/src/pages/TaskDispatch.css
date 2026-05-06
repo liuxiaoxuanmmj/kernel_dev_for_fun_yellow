@@ -742,9 +742,12 @@
   }
 }
 
-.sticky-card {
+.sticky-sidebar {
   position: sticky;
   top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .select-btn {
@@ -805,10 +808,10 @@
     width: 100%;
 }
 
-  .sticky-card {
+  .sticky-sidebar {
     position: relative;
     top: 0;
-}
+  }
 }
 
 @media (max-width: 768px) {

@@ -467,7 +467,8 @@
   },
   "run_duration": 3600,
   "is_remote": true,
-  "device_type": "local|remote"
+  "device_type": "local|remote",
+  "device_ip": "10.x.x.x"
 }
 ```
 
@@ -478,6 +479,7 @@
 - `device_type` 字段明确标识任务执行类型
 - `local`: 本地任务，在部署了Client的设备上执行
 - `remote`: 远程任务，在Worker部署的位置执行
+- `device_ip` 字段用于本地设备，由于本地设备不再由Client注册到设备池，Master需要通过IP地址直接访问本地设备
 
 ### 3.2 设备池查询
 

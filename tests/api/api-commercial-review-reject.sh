@@ -3,12 +3,15 @@
 # =============================================================================
 # 测试用例: 商分评审拒绝流程（含多分支逻辑）
 #
-# 【修复说明】2026-04-20
-# 步骤3原本依赖数据库中已有的多分支 MR，但 seed 数据或其他测试可能修改了这些 MR
-# 的状态，导致"1通过1拒绝 → PARTIAL_APPROVED"的断言不稳定。
+# 【修复说明】2026-04-29
+# 步骤1/2原本依赖 seed 数据中的已有记录，但 seed 数据存在"重新评审"场景，
+# 历史记录的 createdAt 可能晚于当前 PENDING 记录，导致 validateIsLatestReview
+# 拦截 /review 操作，断言不稳定。
 #
-# 修复策略：步骤3完全自包含。自创建带恰好2个 commercial 分支的 MR，
-# 完成主干评审 → 创建导出版本 → 获取2个 commercial review → 1拒绝1通过，
+# 修复策略：步骤1/2/3全部改为完全自包含。
+#   - 步骤1：自创建带1个 commercial 分支的 MR → 单分支拒绝 → 验证 REJECTED
+#   - 步骤2：自创建带3个 commercial 分支的 MR → 全部拒绝 → 验证 REJECTED
+#   - 步骤3：自创建带2个 commercial 分支的 MR → 1拒绝1通过 → 验证 PARTIAL_APPROVED
 # 全程可控，不受外部数据影响。
 #
 # 覆盖点:
@@ -39,14 +42,15 @@ print_success "登录成功"
 PROJECTS=$(api_request "GET" "/projects" "$TOKEN")
 PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
 
-# 获取至少2个 COMMERCIAL 分支（步骤3需要创建带2个 commercial 分支的 MR）
+# 获取至少3个 COMMERCIAL 分支（步骤2需要创建带3个 commercial 分支的 MR）
 BRANCHES=$(api_request "GET" "/branches?pageSize=100" "$TOKEN")
-COMM_BRANCH_IDS=($(echo "$BRANCHES" | jq -r '.data[] | select(.type=="COMMERCIAL") | .id' | head -2))
+COMM_BRANCH_IDS=($(echo "$BRANCHES" | jq -r '.data[] | select(.type=="COMMERCIAL") | .id' | head -3))
 COMM_BRANCH_1="${COMM_BRANCH_IDS[0]}"
 COMM_BRANCH_2="${COMM_BRANCH_IDS[1]}"
+COMM_BRANCH_3="${COMM_BRANCH_IDS[2]}"
 
-if [ -z "$PROJECT_ID" ] || [ -z "$COMM_BRANCH_1" ] || [ -z "$COMM_BRANCH_2" ]; then
-  print_failure "测试准备失败: 无法获取项目ID或两个COMMERCIAL分支"
+if [ -z "$PROJECT_ID" ] || [ -z "$COMM_BRANCH_1" ] || [ -z "$COMM_BRANCH_2" ] || [ -z "$COMM_BRANCH_3" ]; then
+  print_failure "测试准备失败: 无法获取项目ID或三个COMMERCIAL分支"
   exit 1
 fi
 
@@ -54,7 +58,21 @@ fi
 SCHEDULE_DATE=$(get_test_isolated_date "api-commercial-review-reject")
 ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
 MAIN_DATE=$(get_main_review_date "$SCHEDULE_DATE")
-print_success "测试数据准备完成: 项目=$PROJECT_ID, 分支=[$COMM_BRANCH_1,$COMM_BRANCH_2], 排班=$SCHEDULE_DATE"
+print_success "测试数据准备完成: 项目=$PROJECT_ID, 分支=[$COMM_BRANCH_1,$COMM_BRANCH_2,$COMM_BRANCH_3], 排班=$SCHEDULE_DATE"
+
+# =============================================================================
+# 辅助函数：创建带1个commercial分支的测试MR
+# 参数: $1=suffix（用于生成唯一URL，避免冲突）
+# 返回: MR ID
+# =============================================================================
+create_mr_with_1_commercial() {
+  local suffix="$1"
+  local url=$(generate_valid_mr_url "crj1${suffix}")
+  local comm_url=$(generate_valid_mr_url "crjc1${suffix}")
+  local data="{\"arOrDtsNumbers\":[\"AR_CRJ1_${suffix}\"],\"projectId\":\"$PROJECT_ID\",\"description\":\"商分拒绝测试MR-单分支-${suffix}\",\"mrUrl\":\"$url\",\"mrTypes\":[\"BUGFIX\"],\"selfTestResult\":\"自测通过\",\"plannedCommercialReviewDate\":\"${SCHEDULE_DATE}T00:00:00.000Z\",\"plannedMainReviewDate\":\"${MAIN_DATE}T00:00:00.000Z\",\"otherMrUrls\":{\"$COMM_BRANCH_1\":\"$comm_url\"}}"
+  local resp=$(api_request_with_status "POST" "/mr" "$TOKEN" "$data")
+  extract_response_body "$resp" | jq -r '.id // empty'
+}
 
 # =============================================================================
 # 辅助函数：创建带2个commercial分支的测试MR
@@ -63,10 +81,26 @@ print_success "测试数据准备完成: 项目=$PROJECT_ID, 分支=[$COMM_BRANC
 # =============================================================================
 create_mr_with_2_commercial() {
   local suffix="$1"
-  local url=$(generate_valid_mr_url "crj${suffix}")
-  local comm_url1=$(generate_valid_mr_url "crjc1${suffix}")
-  local comm_url2=$(generate_valid_mr_url "crjc2${suffix}")
-  local data="{\"arOrDtsNumbers\":[\"AR_CRJ_${suffix}\"],\"projectId\":\"$PROJECT_ID\",\"description\":\"商分拒绝测试MR-${suffix}\",\"mrUrl\":\"$url\",\"mrTypes\":[\"BUGFIX\"],\"selfTestResult\":\"自测通过\",\"plannedCommercialReviewDate\":\"${SCHEDULE_DATE}T00:00:00.000Z\",\"plannedMainReviewDate\":\"${MAIN_DATE}T00:00:00.000Z\",\"otherMrUrls\":{\"$COMM_BRANCH_1\":\"$comm_url1\",\"$COMM_BRANCH_2\":\"$comm_url2\"}}"
+  local url=$(generate_valid_mr_url "crj2${suffix}")
+  local comm_url1=$(generate_valid_mr_url "crjc21${suffix}")
+  local comm_url2=$(generate_valid_mr_url "crjc22${suffix}")
+  local data="{\"arOrDtsNumbers\":[\"AR_CRJ2_${suffix}\"],\"projectId\":\"$PROJECT_ID\",\"description\":\"商分拒绝测试MR-2分支-${suffix}\",\"mrUrl\":\"$url\",\"mrTypes\":[\"BUGFIX\"],\"selfTestResult\":\"自测通过\",\"plannedCommercialReviewDate\":\"${SCHEDULE_DATE}T00:00:00.000Z\",\"plannedMainReviewDate\":\"${MAIN_DATE}T00:00:00.000Z\",\"otherMrUrls\":{\"$COMM_BRANCH_1\":\"$comm_url1\",\"$COMM_BRANCH_2\":\"$comm_url2\"}}"
+  local resp=$(api_request_with_status "POST" "/mr" "$TOKEN" "$data")
+  extract_response_body "$resp" | jq -r '.id // empty'
+}
+
+# =============================================================================
+# 辅助函数：创建带3个commercial分支的测试MR
+# 参数: $1=suffix（用于生成唯一URL，避免冲突）
+# 返回: MR ID
+# =============================================================================
+create_mr_with_3_commercial() {
+  local suffix="$1"
+  local url=$(generate_valid_mr_url "crj3${suffix}")
+  local comm_url1=$(generate_valid_mr_url "crjc31${suffix}")
+  local comm_url2=$(generate_valid_mr_url "crjc32${suffix}")
+  local comm_url3=$(generate_valid_mr_url "crjc33${suffix}")
+  local data="{\"arOrDtsNumbers\":[\"AR_CRJ3_${suffix}\"],\"projectId\":\"$PROJECT_ID\",\"description\":\"商分拒绝测试MR-3分支-${suffix}\",\"mrUrl\":\"$url\",\"mrTypes\":[\"BUGFIX\"],\"selfTestResult\":\"自测通过\",\"plannedCommercialReviewDate\":\"${SCHEDULE_DATE}T00:00:00.000Z\",\"plannedMainReviewDate\":\"${MAIN_DATE}T00:00:00.000Z\",\"otherMrUrls\":{\"$COMM_BRANCH_1\":\"$comm_url1\",\"$COMM_BRANCH_2\":\"$comm_url2\",\"$COMM_BRANCH_3\":\"$comm_url3\"}}"
   local resp=$(api_request_with_status "POST" "/mr" "$TOKEN" "$data")
   extract_response_body "$resp" | jq -r '.id // empty'
 }
@@ -92,39 +126,89 @@ get_commercial_review_ids() {
 }
 
 # =============================================================================
-# 清理函数：测试结束后删除步骤3自创建的 MR，避免污染数据库
-# 步骤1/2使用 seed 数据中的现有记录，不做清理（seed 数据可复用）
+# 辅助函数：完成指定MR的主干评审并创建导出版本，触发商分评审自动生成
+# 参数: $1=MR_ID, $2=版本后缀（用于生成唯一版本链接）
 # =============================================================================
+setup_mr_for_commercial_review() {
+  local mr_id="$1"
+  local suffix="$2"
+
+  # 1) 找到主干评审记录并添加评审人
+  local main_review_id=$(get_main_review_id "$mr_id")
+  if [ -z "$main_review_id" ]; then
+    print_failure "准备失败: MR=$mr_id 未找到主干评审记录"
+    exit 1
+  fi
+  api_request "POST" "/reviews/$main_review_id/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+
+  # 2) 完成主干评审
+  local resp=$(api_request_with_status "PUT" "/reviews/$main_review_id/review" "$TOKEN" '{"status":"MOUSE_REVIEW_APPROVED","content":"主干评审通过"}')
+  local http_code=$(extract_http_code "$resp")
+  if [ "$http_code" != "200" ]; then
+    print_failure "准备失败: 主干评审提交失败 HTTP=$http_code"
+    extract_response_body "$resp"
+    exit 1
+  fi
+
+  # 3) 创建导出版本，触发商分评审记录自动创建
+  local mr_url=$(api_request "GET" "/mr/$mr_id" "$TOKEN" | jq -r '.mrUrl // empty')
+  local export_resp=$(api_request_with_status "POST" "/export-versions" "$TOKEN" \
+    "{\"branchType\":\"HIONE_MAIN\",\"exportStatus\":\"ALL_ALLOWED\",\"versionLink\":\"https://example.com/version/${suffix}\",\"remark\":\"https://example.com/test/${suffix}\",\"allowedMrUrls\":[\"$mr_url\"]}")
+  local export_http=$(extract_http_code "$export_resp")
+  if [ "$export_http" != "200" ] && [ "$export_http" != "201" ]; then
+    print_failure "准备失败: 创建版本准出失败 HTTP=$export_http"
+    extract_response_body "$export_resp"
+    exit 1
+  fi
+}
+
+# =============================================================================
+# 清理函数：测试结束后删除所有自创建的 MR，避免污染数据库
+# =============================================================================
+CREATED_MR_ID1=""
+CREATED_MR_ID2=""
 CREATED_MR_ID3=""
 cleanup() {
-  if [ -n "$CREATED_MR_ID3" ]; then
-    api_request "DELETE" "/mr/$CREATED_MR_ID3" "$TOKEN" > /dev/null 2>&1
-  fi
+  for id in "$CREATED_MR_ID1" "$CREATED_MR_ID2" "$CREATED_MR_ID3"; do
+    if [ -n "$id" ]; then
+      api_request "DELETE" "/mr/$id" "$TOKEN" > /dev/null 2>&1
+    fi
+  done
 }
 trap cleanup EXIT
 
 echo ""
 
 # =============================================================================
-# 测试步骤 1: 单分支拒绝
-# 使用 seed 数据中的单分支 COMMERCIAL_PENDING 记录。
+# 测试步骤 1: 单分支商分评审拒绝
+# 自创建带1个 commercial 分支的 MR，完成前置流程后拒绝。
 # 单分支全部拒绝后，MR 状态应变为 COMMERCIAL_REVIEW_REJECTED。
 # =============================================================================
 print_step "1" "单分支商分评审拒绝..."
 
-REVIEWS_RESP=$(api_request "GET" "/reviews/commercial-reviews?status=COMMERCIAL_PENDING&pageSize=100" "$TOKEN")
-REVIEW_ID1=$(echo "$REVIEWS_RESP" | jq -r '.data[0].id // empty')
-MR_ID1=$(echo "$REVIEWS_RESP" | jq -r '.data[0].mrRecordId // empty')
-
-if [ -z "$REVIEW_ID1" ]; then
-  print_failure "没有可用的商分待评审记录"
+# 1) 自创建带1个commercial分支的MR，全程可控
+CREATED_MR_ID1=$(create_mr_with_1_commercial "01")
+if [ -z "$CREATED_MR_ID1" ]; then
+  print_failure "步骤1失败: 创建MR失败"
   exit 1
 fi
 
-# /review 要求调用者必须是评审人，先将自己添加为评审人
-api_request "POST" "/reviews/$REVIEW_ID1/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+# 2) 完成主干评审 + 创建导出版本，触发商分评审自动生成
+setup_mr_for_commercial_review "$CREATED_MR_ID1" "crj01"
 
-RESPONSE=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID1/review" "$TOKEN" \
+# 3) 获取唯一的商分评审ID，确认数量正确
+COMM_REVIEW_IDS1=($(get_commercial_review_ids "$CREATED_MR_ID1"))
+if [ ${#COMM_REVIEW_IDS1[@]} -ne 1 ]; then
+  print_failure "步骤1失败: 商分评审记录数量不对，期望1个，实际${#COMM_REVIEW_IDS1[@]}个"
+  exit 1
+fi
+R_ID_1="${COMM_REVIEW_IDS1[0]}"
+
+# 4) 确保testuser是评审人（/review 要求调用者是评审人）
+api_request "POST" "/reviews/$R_ID_1/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+
+# 5) 调用 /review 拒绝
+RESPONSE=$(api_request_with_status "PUT" "/reviews/$R_ID_1/review" "$TOKEN" \
   '{"status":"COMMERCIAL_REVIEW_REJECTED","content":"代码存在问题，需要修改后重新评审"}')
 HTTP_CODE=$(extract_http_code "$RESPONSE")
 BODY=$(extract_response_body "$RESPONSE")
@@ -142,8 +226,8 @@ if [ "$REVIEW_STATUS" != "COMMERCIAL_REVIEW_REJECTED" ]; then
 fi
 print_success "步骤1通过: 单分支拒绝成功"
 
-# 验证 MR 状态同步变为 REJECTED
-MR_DETAIL=$(api_request "GET" "/mr/$MR_ID1" "$TOKEN")
+# 6) 验证 MR 状态同步变为 REJECTED
+MR_DETAIL=$(api_request "GET" "/mr/$CREATED_MR_ID1" "$TOKEN")
 MR_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
 if [ "$MR_STATUS" == "COMMERCIAL_REVIEW_REJECTED" ]; then
   print_success "步骤1验证: 单分支拒绝后MR状态变为COMMERCIAL_REVIEW_REJECTED"
@@ -152,7 +236,7 @@ else
   exit 1
 fi
 
-# 验证拒绝后不重置规划商评日期（commit 619cb480 移除了该行为）
+# 7) 验证拒绝后不重置规划商评日期（commit 619cb480 移除了该行为）
 PLANNED_COMM_DATE=$(echo "$MR_DETAIL" | jq -r '.plannedCommercialReviewDate // empty')
 if echo "$PLANNED_COMM_DATE" | grep -q "1970-01-01"; then
   print_failure "步骤1验证失败: 拒绝后不应重置规划商评日期为1970-01-01"
@@ -164,45 +248,56 @@ fi
 echo ""
 
 # =============================================================================
-# 测试步骤 2: 多分支全部拒绝
-# 从 seed 数据中找一个有多分支的 MR，逐个拒绝所有 commercial 分支。
+# 测试步骤 2: 多分支全部拒绝（3个分支）
+# 自创建带3个 commercial 分支的 MR，完成前置流程后逐个拒绝所有分支。
 # 全部拒绝后，MR 状态应变为 COMMERCIAL_REVIEW_REJECTED。
 # =============================================================================
-print_step "2" "多分支全部拒绝..."
+print_step "2" "多分支全部拒绝（3个分支）..."
 
-# 在 PENDING 结果中出现多次的 MR 即为多分支 MR
-MR_IDS=$(echo "$REVIEWS_RESP" | jq -r '.data[].mrRecordId' | sort | uniq -c | awk '$1 > 1 {print $2}')
-MR_ID2=$(echo "$MR_IDS" | head -1)
+# 1) 自创建带3个commercial分支的MR，全程可控
+CREATED_MR_ID2=$(create_mr_with_3_commercial "02")
+if [ -z "$CREATED_MR_ID2" ]; then
+  print_failure "步骤2失败: 创建MR失败"
+  exit 1
+fi
 
-if [ -n "$MR_ID2" ]; then
-  # 获取该 MR 的所有商分评审记录
-  COMM_REVIEWS=$(api_request "GET" "/reviews/commercial-reviews?mrRecordIds=$MR_ID2&pageSize=10" "$TOKEN")
-  COMM_REVIEW_IDS=$(echo "$COMM_REVIEWS" | jq -r '.data[].id // empty')
+# 2) 完成主干评审 + 创建导出版本，触发商分评审自动生成
+setup_mr_for_commercial_review "$CREATED_MR_ID2" "crj02"
 
-  for RID in $COMM_REVIEW_IDS; do
-    api_request "POST" "/reviews/${RID}/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
-    api_request_with_status "PUT" "/reviews/$RID/review" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_REJECTED","content":"拒绝"}' > /dev/null 2>&1
-  done
+# 3) 获取3个商分评审ID，确认数量正确
+COMM_REVIEW_IDS2=($(get_commercial_review_ids "$CREATED_MR_ID2"))
+if [ ${#COMM_REVIEW_IDS2[@]} -ne 3 ]; then
+  print_failure "步骤2失败: 商分评审记录数量不对，期望3个，实际${#COMM_REVIEW_IDS2[@]}个"
+  exit 1
+fi
 
-  MR_DETAIL=$(api_request "GET" "/mr/$MR_ID2" "$TOKEN")
-  FINAL_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
-  if [ "$FINAL_STATUS" == "COMMERCIAL_REVIEW_REJECTED" ]; then
-    print_success "步骤2通过: 全部拒绝后MR状态变为COMMERCIAL_REVIEW_REJECTED"
-  else
-    print_failure "步骤2失败: 全部拒绝后MR状态为 $FINAL_STATUS"
+# 4) 逐个拒绝所有3个分支
+for RID in "${COMM_REVIEW_IDS2[@]}"; do
+  api_request "POST" "/reviews/$RID/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+  RESPONSE=$(api_request_with_status "PUT" "/reviews/$RID/review" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_REJECTED","content":"拒绝"}')
+  HTTP_CODE=$(extract_http_code "$RESPONSE")
+  if [ "$HTTP_CODE" != "200" ]; then
+    print_failure "步骤2失败: 分支拒绝失败 HTTP=$HTTP_CODE"
+    extract_response_body "$RESPONSE"
     exit 1
   fi
+done
+
+# 5) 验证MR状态
+MR_DETAIL=$(api_request "GET" "/mr/$CREATED_MR_ID2" "$TOKEN")
+FINAL_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
+if [ "$FINAL_STATUS" == "COMMERCIAL_REVIEW_REJECTED" ]; then
+  print_success "步骤2通过: 全部拒绝后MR状态变为COMMERCIAL_REVIEW_REJECTED"
 else
-  print_info "步骤2: 没有找到多分支MR，跳过"
+  print_failure "步骤2失败: 全部拒绝后MR状态为 $FINAL_STATUS"
+  exit 1
 fi
 
 echo ""
 
 # =============================================================================
 # 测试步骤 3: 多分支1通过1拒绝 → PARTIAL_APPROVED
-# 【核心】这是本测试的关键断言点，必须精确控制分支数量（恰好2个）。
-# 若依赖 seed 数据，可能遇到3+分支或已有部分分支被评审的情况，导致状态不可预测。
-# 因此采用完全自包含：自创建 MR → 完成主干评审 → 创建导出版本 → 1拒绝1通过。
+# 【核心】自创建带2个 commercial 分支的 MR，1拒绝1通过，验证 PARTIAL_APPROVED。
 # =============================================================================
 print_step "3" "构造1通过1拒绝场景，验证MR状态..."
 
@@ -247,15 +342,15 @@ if [ ${#COMM_REVIEW_IDS3[@]} -ne 2 ]; then
   print_failure "步骤3失败: 商分评审记录数量不对，期望2个，实际${#COMM_REVIEW_IDS3[@]}个"
   exit 1
 fi
-R_ID_1="${COMM_REVIEW_IDS3[0]}"
-R_ID_2="${COMM_REVIEW_IDS3[1]}"
+R_ID_A="${COMM_REVIEW_IDS3[0]}"
+R_ID_B="${COMM_REVIEW_IDS3[1]}"
 
 # 5) 确保testuser是评审人（/review 要求调用者是评审人）
-api_request "POST" "/reviews/$R_ID_1/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
-api_request "POST" "/reviews/$R_ID_2/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+api_request "POST" "/reviews/$R_ID_A/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+api_request "POST" "/reviews/$R_ID_B/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
 
 # 6) 第一个分支拒绝
-RESPONSE=$(api_request_with_status "PUT" "/reviews/$R_ID_1/review" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_REJECTED","content":"拒绝"}')
+RESPONSE=$(api_request_with_status "PUT" "/reviews/$R_ID_A/review" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_REJECTED","content":"拒绝"}')
 HTTP_CODE=$(extract_http_code "$RESPONSE")
 if [ "$HTTP_CODE" != "200" ]; then
   print_failure "步骤3失败: 第一个分支拒绝失败 HTTP=$HTTP_CODE"
@@ -264,7 +359,7 @@ if [ "$HTTP_CODE" != "200" ]; then
 fi
 
 # 7) 第二个分支通过
-RESPONSE=$(api_request_with_status "PUT" "/reviews/$R_ID_2/review" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"通过"}')
+RESPONSE=$(api_request_with_status "PUT" "/reviews/$R_ID_B/review" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"通过"}')
 HTTP_CODE=$(extract_http_code "$RESPONSE")
 if [ "$HTTP_CODE" != "200" ]; then
   print_failure "步骤3失败: 第二个分支通过失败 HTTP=$HTTP_CODE"

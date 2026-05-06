@@ -127,6 +127,10 @@ parse_arguments() {
                 USE_UBUNTU_MIRROR=true
                 shift
                 ;;
+            --server-name)
+                SERVER_NAME="$2"
+                shift 2
+                ;;
             --help|-h)
                 show_help
                 exit 0
@@ -159,12 +163,14 @@ show_help() {
     echo "  --status            查看服务运行状态"
     echo "  --clean             清理编译结果（dist、node_modules等）"
     echo "  --nginx             使用 Nginx 部署（生产环境推荐）"
+    echo "  --server-name       指定服务器域名或IP地址（默认: localhost）"
     echo "  --ubuntu-mirror     配置 Ubuntu 清华源"
     echo "  --help, -h          显示帮助信息"
     echo ""
     echo "示例:"
     echo "  ./deploy.sh                    # 完整部署（开发模式）"
-    echo "  ./deploy.sh --nginx            # 完整部署（生产模式，使用 Nginx）"
+    echo "  ./deploy.sh --nginx                        # 完整部署（生产模式，使用 Nginx）"
+    echo "  ./deploy.sh --nginx --server-name example.com  # 指定域名部署"
     echo "  ./deploy.sh --skip-nvm         # 跳过 NVM 安装"
     echo "  ./deploy.sh --skip-tests       # 跳过测试"
     echo "  ./deploy.sh --skip-postgresql  # 跳过PostgreSQL配置"
@@ -1077,8 +1083,10 @@ setup_nginx() {
     print_step "3" "更新 Nginx 配置..."
     local temp_conf="/tmp/kernel-quality-nginx.conf"
 
-    # 替换配置文件中的路径
-    sed "s|$SCRIPT_DIR|$SCRIPT_DIR|g" "$NGINX_CONF_FILE" > "$temp_conf"
+    # 替换配置文件中的路径和域名
+    sed -e "s|{{PROJECT_ROOT}}|$SCRIPT_DIR|g" \
+        -e "s|{{SERVER_NAME}}|$SERVER_NAME|g" \
+        "$NGINX_CONF_FILE" > "$temp_conf"
 
     # 复制配置文件到 Nginx 配置目录
     print_step "4" "部署 Nginx 配置..."

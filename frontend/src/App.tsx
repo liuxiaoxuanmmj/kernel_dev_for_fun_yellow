@@ -33,6 +33,8 @@ import XFMEAPage from './pages/AITest/XFMEAPage'
 import TestDetailPage from './pages/TestDetail'
 import TestReportPage from './pages/TestReport'
 import { FeedbackModuleConfigPage } from './components/Feedback'
+import { FileAnalysisPage } from './pages/FileAnalysis'
+import VersionsPage from './pages/Versions'
 
 function App() {
   // 清理已移除的深色模式localStorage残留
@@ -87,6 +89,8 @@ function App() {
                   <Route path="ai-test" element={<AITestPage />} />
                   <Route path="xfmea" element={<XFMEAPage />} />
                   <Route path="feedback-module-config" element={<FeedbackModuleConfigPage />} />
+                  <Route path="file-analysis" element={<FileAnalysisPage />} />
+                  <Route path="versions" element={<VersionsPage />} />
                 </Route>
               </Routes>
             </BrowserRouter>

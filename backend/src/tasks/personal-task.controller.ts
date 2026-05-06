@@ -10,8 +10,10 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Logger,
 } from '@nestjs/common';
 import { PersonalTaskService } from './personal-task.service';
+import { LogReaderService } from './log-reader.service';
 import {
   TaskStatusEnum,
   TaskSource,
@@ -21,7 +23,12 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 @Controller('personal-tasks')
 @UseGuards(JwtAuthGuard)
 export class PersonalTaskController {
-  constructor(private readonly personalTaskService: PersonalTaskService) {}
+  private readonly logger = new Logger(PersonalTaskController.name);
+
+  constructor(
+    private readonly personalTaskService: PersonalTaskService,
+    private readonly logReaderService: LogReaderService,
+  ) {}
 
   // 获取个人任务列表
   @Get()
@@ -81,14 +88,68 @@ export class PersonalTaskController {
     return this.personalTaskService.getStatistics(creatorId);
   }
 
+  // 读取指定日志文件
+  @Get('logs/read')
+  async readLogFile(
+    @Query('path') logPath: string,
+    @Query('lines') lines?: string,
+    @Query('offset') offset?: string,
+  ) {
+    this.logger.log(`[readLogFile] 收到日志读取请求, path: ${logPath}, lines: ${lines}, offset: ${offset}`);
+
+    if (!logPath) {
+      this.logger.warn('[readLogFile] 缺少path参数');
+      return { error: 'Log path is required', statusCode: HttpStatus.BAD_REQUEST };
+    }
+
+    const result = await this.logReaderService.tailLogFile(logPath, {
+      lines: lines ? parseInt(lines) : 500,
+    });
+
+    this.logger.log(`[readLogFile] 读取结果: success=${result.success}, totalLines=${result.totalLines}, error=${result.error || 'none'}`);
+    return result;
+  }
+
   // 获取个人任务详情
   @Get(':taskId')
   async findOne(@Param('taskId') taskId: string) {
+    this.logger.log(`[findOne] 查询任务详情, taskId: ${taskId}`);
+    const task = await this.personalTaskService.findOne(taskId);
+    if (!task) {
+      this.logger.warn(`[findOne] 任务不存在, taskId: ${taskId}`);
+      return { error: 'Task not found', statusCode: HttpStatus.NOT_FOUND };
+    }
+    this.logger.log(`[findOne] 任务返回数据, logLinks: ${JSON.stringify(task.logLinks)}`);
+    this.logger.log(`[findOne] 任务返回数据, status: ${task.status}, testType: ${task.testType}`);
+    return task;
+  }
+
+  // 读取任务日志
+  @Get(':taskId/logs')
+  async readTaskLog(
+    @Param('taskId') taskId: string,
+    @Query('serviceName') serviceName: string,
+    @Query('lines') lines?: string,
+    @Query('offset') offset?: string,
+  ) {
     const task = await this.personalTaskService.findOne(taskId);
     if (!task) {
       return { error: 'Task not found', statusCode: HttpStatus.NOT_FOUND };
     }
-    return task;
+
+    const logLinks = task.logLinks;
+    if (!logLinks) {
+      return { error: 'No log links found', statusCode: HttpStatus.NOT_FOUND };
+    }
+
+    const logPath = serviceName ? logLinks[serviceName] : Object.values(logLinks)[0];
+    if (!logPath) {
+      return { error: `No log link found for service: ${serviceName}`, statusCode: HttpStatus.NOT_FOUND };
+    }
+
+    return this.logReaderService.tailLogFile(logPath, {
+      lines: lines ? parseInt(lines) : 500,
+    });
   }
 
   // 创建个人任务

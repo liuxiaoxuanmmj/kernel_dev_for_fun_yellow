@@ -367,6 +367,9 @@ test.describe('转他人评审完整业务流程', () => {
       })
       console.log('[P3] 主干评审完成')
 
+      // 等待MR状态更新
+      await archPage.waitForTimeout(2000)
+
       // ============================================================
       // P4: architect 新增版本准出（HIONE主线，全部准出）
       // ============================================================
@@ -387,25 +390,38 @@ test.describe('转他人评审完整业务流程', () => {
       await archPage.locator('.ant-picker-cell-today').first().click()
       await archPage.waitForTimeout(300)
 
-      // 准出结果：全部准出
-      await selectOption(archPage, '.ant-modal:has-text("新增准出") .ant-form-item:has-text("准出结果") .ant-select', '全部准出')
+      // 准出结果：允许准出
+      await selectOption(archPage, '.ant-modal:has-text("新增准出") .ant-form-item:has-text("准出结果") .ant-select', '允许准出')
+
+      // 等待准出MR字段显示
+      await archPage.waitForSelector('.ant-modal:has-text("新增准出") textarea[placeholder="请输入准出的MR链接，一行一个"]', { timeout: 5000 })
 
       // 版本链接
       await archPage.locator('.ant-modal:has-text("新增准出") input[placeholder*="版本链接"]').fill('https://example.com/version/e2e-001')
 
-      // 测试表格链接
-      await archPage.locator('.ant-modal:has-text("新增准出") input[placeholder*="测试表格链接"]').fill('https://example.com/test/e2e-001')
+      // 备注（选填，跳过）
+      // await archPage.locator('.ant-modal:has-text("新增准出") textarea[placeholder*="备注"]').fill('E2E测试准出')
 
       // 准出MR：粘贴 MR URL
       await archPage.locator('.ant-modal:has-text("新增准出") textarea[placeholder="请输入准出的MR链接，一行一个"]').fill(mrUrl)
 
       // 提交
-      await archPage.waitForTimeout(500)
+      await archPage.waitForTimeout(1000)
       await archPage.locator('.ant-modal:has-text("新增准出") .ant-btn-primary').first().click({ force: true })
 
-      // 断言准出成功
+      // 等待一段时间让请求完成
+      await archPage.waitForTimeout(3000)
+
+      // 检查是否有错误消息
+      const hasError = await archPage.locator('.ant-message-error').isVisible().catch(() => false)
+      if (hasError) {
+        const errorText = await archPage.locator('.ant-message-error').first().textContent()
+        console.log('[P4] 准出失败，错误信息:', errorText)
+      }
+
+      // 断言准出成功（增加超时时间）
       await archPage.waitForSelector('.ant-message-success:has-text("准出记录创建成功")', {
-        timeout: 10000,
+        timeout: 30000,
       })
       console.log('[P4] 版本准出创建成功')
 

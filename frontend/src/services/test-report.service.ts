@@ -103,6 +103,19 @@ export interface TestReport {
   perfResults: any[]
 }
 
+export interface StabilityStatistics {
+  panicCount: number
+  anomalyCount: number
+  fsckCount: number
+  consistencyCount: number
+  powerOffCount: number
+  totalFailures: number
+  dataConsistencyStatus: string
+  fsckMaxTime: number
+  runningTime: number
+  lastUpdated: string
+}
+
 export interface TestTypeFormat {
   code: string
   name: string
@@ -134,6 +147,11 @@ const testReportService = {
 
   updateIssueType: async (taskId: string, issueId: string, issueType: string, remark?: string): Promise<any> => {
     const response = await api.put(`/test-report/${taskId}/issue/${issueId}`, { issueType, remark })
+    return response.data
+  },
+
+  getStabilityStatistics: async (taskId: string): Promise<{ success: boolean; data?: StabilityStatistics; message?: string }> => {
+    const response = await api.get(`/test-reports/${taskId}/statistics`)
     return response.data
   },
 }

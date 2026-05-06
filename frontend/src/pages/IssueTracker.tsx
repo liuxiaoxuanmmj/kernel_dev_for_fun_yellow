@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker, Tooltip } from 'antd';
+import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker, Tooltip, Checkbox } from 'antd';
 import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns, ActionType } from '@ant-design/pro-components';
@@ -8,6 +8,8 @@ import * as XLSX from 'xlsx';
 import issueService from '../services/issue.service';
 import ProgressTooltip from '../components/ProgressTooltip';
 import ProgressEditor from '../components/ProgressEditor';
+import InlineDatePicker from '../components/InlineDatePicker';
+import InlineDomainSelect from '../components/InlineDomainSelect';
 import { useAuth } from '../contexts/AuthContext';
 import Sider from 'antd/es/layout/Sider';
 
@@ -38,6 +40,7 @@ interface Issue {
   id: string; // BigInt序列化为字符串
   issueNumber: string;
   description: string;
+  source: string;
   domain: string;
   severity: string;
   tags: string[];
@@ -84,20 +87,22 @@ const IssueTracker: React.FC = () => {
   const isFirstCriticalTypeRender = useRef(true);
   const isFirstPlRender = useRef(true);
   const isFirstDomainRender = useRef(true);
+  const isFirstTagsRender = useRef(true);
 
   // 列显示状态管理
   const [columnsStateMap, setColumnsStateMap] = useState<Record<string, { show: boolean; fixed?: 'left' | 'right' }>>({
     issueNumber: { show: true, fixed: 'left' },
     description: { show: true },
+    source: { show: true },
     domain: { show: true },
     severity: { show: false },
-    tags: { show: true },
+    tags: { show: false },
     status: { show: true },
     bVersion: { show: true },
     rVersion: { show: false },
     assignee: { show: true },
     pl: { show: true },
-    xm: { show: true },
+    xm: { show: false },
     plannedResolutionTime: { show: true },
     criticalType: { show: false },
     impactScope: { show: false },
@@ -119,16 +124,12 @@ const IssueTracker: React.FC = () => {
 
   // 从环境变量获取配置
   const dtsUrlPrefix = import.meta.env.VITE_DTS_URL_PREFIX || '';
-  const parsedVersions = JSON.parse(import.meta.env.VITE_DTS_PROJECT_ID_MAP || '[]');
-  const versions: Version[] = Array.isArray(parsedVersions) ? parsedVersions.map((v: any) => ({
-    id: Number(v.id),
-    name: String(v.name)
-  })) : [];
+
+  // 版本列表（从数据库获取）
+  const [versions, setVersions] = useState<Version[]>([]);
 
   // 设置默认值
-  const [selectedVersion, setSelectedVersion] = useState<number | undefined>(
-    versions.length > 0 ? versions[0].id : undefined
-  );
+  const [selectedVersion, setSelectedVersion] = useState<number | undefined>(undefined);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   // 筛选状态
@@ -143,6 +144,7 @@ const IssueTracker: React.FC = () => {
   const [xmFilter, setXMFilter] = useState<string | undefined>(undefined);
   const [criticalTypeFilter, setCriticalTypeFilter] = useState<string | undefined>(undefined);
   const [plFilter, setPlFilter] = useState<string[]>([]);
+  const [hideClosedFilter, setHideClosedFilter] = useState<boolean>(true); // 默认勾选，隐藏关闭的问题单
 
   // 筛选选项数据（从数据库获取）
   const [issueNumberOptions, setIssueNumberOptions] = useState<{ value: string; label: string }[]>([]);
@@ -174,10 +176,29 @@ const IssueTracker: React.FC = () => {
   // 进展刷新key,用于触发ProgressTooltip重新加载
   const [progressRefreshKey, setProgressRefreshKey] = useState(0);
 
+  // 获取版本列表
+  useEffect(() => {
+    const fetchVersions = async () => {
+      try {
+        const versionList = await issueService.getVersions();
+        setVersions(versionList);
+        // 设置默认选中最新一条active为true的版本（id最大的）
+        if (versionList.length > 0 && !selectedVersion) {
+          const latestActiveVersion = versionList.reduce((latest, current) => {
+            return current.id > latest.id ? current : latest;
+          }, versionList[0]);
+          setSelectedVersion(latestActiveVersion.id);
+        }
+      } catch (error) {
+        console.error('获取版本列表失败:', error);
+      }
+    };
+    fetchVersions();
+  }, []);
+
   // 获取筛选选项数据
   useEffect(() => {
     const fetchFilterOptions = async () => {
-      if (!selectedVersion) return;
       
       try {
         // 获取selectedVersion对应的版本名称
@@ -199,14 +220,6 @@ const IssueTracker: React.FC = () => {
           domains.map(domain => ({
             value: domain,
             label: domainLabelMap[domain] || domain,
-          }))
-        );
-
-        // 从环境变量获取版本列表
-        setVersionOptions(
-          versions.map(version => ({
-            value: version.name,
-            label: version.name,
           }))
         );
 
@@ -236,7 +249,7 @@ const IssueTracker: React.FC = () => {
         ]);
 
         // 从API获取标签列表
-        const tags = await issueService.getTags(selectedVersionName);
+        const tags = await issueService.getTags();
         setTagsOptions(
           tags.map(tag => ({
             value: tag.name,
@@ -345,6 +358,15 @@ const IssueTracker: React.FC = () => {
     actionRef.current?.reload();
   }, [domainFilter]);
 
+  // 监听标签属性筛选变化
+  useEffect(() => {
+    if (isFirstTagsRender.current) {
+      isFirstTagsRender.current = false;
+      return;
+    }
+    actionRef.current?.reload();
+  }, [tagsFilter]);
+
 
   const columns: ProColumns<Issue>[] = [
     {
@@ -353,7 +375,7 @@ const IssueTracker: React.FC = () => {
       fixed: 'left',
       dataIndex: 'issueNumber',
       key: 'issueNumber',
-      width: '10%',
+      width: '8%',
       filteredValue: issueNumberFilter.length > 0 ? issueNumberFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -440,24 +462,36 @@ const IssueTracker: React.FC = () => {
       ),
     },
     {
+      title: '问题来源',
+      hideInTable: false,
+      dataIndex: 'source',
+      key: 'source',
+      width: '4%',
+      render: (text: string) => {
+        const sourceLabelMap: Record<string, string> = {
+          'SELF_RAISED': '自提单',
+          'DOWNSTREAM': '下游单',
+        };
+        return sourceLabelMap[text] || text || '下游单';
+      },
+    },
+    {
       title: '领域',
       hideInTable: false,
       dataIndex: 'domain',
       key: 'domain',
       width: '4%',
-      render: (text: string) => {
-        const domainLabelMap: Record<string, string> = {
-          'STORAGE': '存储',
-          'PERFORMANCE': '性能',
-          'STABILITY': '稳定性',
-          'FUNCTION': '功能',
-          'COMPATIBILITY': '兼容性',
-          'RELIABILITY': '可靠性',
-          'SECURITY': '安全',
-          'OTHER': '其他',
-        };
-        return domainLabelMap[text] || text;
-      },
+      render: (text: string, record: Issue) => (
+        <InlineDomainSelect
+          value={text}
+          onSave={async (domains: string[]) => {
+            await issueService.updateIssue(Number(record.id), {
+              domain: domains[0],
+            });
+            actionRef.current?.reload();
+          }}
+        />
+      ),
       filteredValue: domainFilter.length > 0 ? domainFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -636,7 +670,7 @@ const IssueTracker: React.FC = () => {
       hideInTable: false,
       dataIndex: 'status',
       key: 'status',
-      width: '8%',
+      width: '6%',
       filteredValue: statusFilter.length > 0 ? statusFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -866,17 +900,23 @@ const IssueTracker: React.FC = () => {
       render: (xm: any) => xm?.displayName || xm?.username || xm?.email || '-',
     },
     {
-      title: '计划解决时间',
+      title: '计划解决',
       hideInTable: false,
       dataIndex: 'plannedResolutionTime',
       key: 'plannedResolutionTime',
       sorter: true,
-      width: '6%',
-      render: (time: string | null) => {
-        if (!time || time === 'null' || time === '') return '-';
-        const parsed = dayjs(time);
-        return parsed.isValid() ? parsed.format('YYYY-MM-DD') : '-';
-      },
+      width: '4%',
+      render: (time: string | null, record: Issue) => (
+        <InlineDatePicker
+          value={time}
+          onSave={async (newTime: string | null) => {
+            await issueService.updateIssue(Number(record.id), {
+              plannedResolutionTime: newTime,
+            });
+            actionRef.current?.reload();
+          }}
+        />
+      ),
     },
     {
       title: '关键问题标记',
@@ -940,7 +980,8 @@ const IssueTracker: React.FC = () => {
       hideInTable: false,
       dataIndex: 'progress',
       key: 'progress',
-      width: '12%',
+      width: '16%',
+      ellipsis: true,
       render: (text: string, record: Issue) => (
         <ProgressTooltip issueId={record.id} refreshKey={progressRefreshKey}>
           <ProgressEditor
@@ -1078,21 +1119,29 @@ const IssueTracker: React.FC = () => {
       key: 'action',
       width: '6%',
       fixed: 'right',
-      render: (_, record) => (
-        <Space>
-          <Button
-            type="link"
-            icon={<EditOutlined />}
-            onClick={() => handleEdit(record)}
-          />
-          <Button
-            type="link"
-            icon={<DeleteOutlined />}
-            onClick={() => handleDelete(record)}
-            danger
-          />
-        </Space>
-      ),
+      render: (_, record) => {
+        // 检查删除权限：只有XM或管理员可以删除
+        const canDelete = user?.role === 'ADMINISTRATOR' ||
+                          user?.email === record.xm?.email;
+        
+        return (
+          <Space>
+            <Button
+              type="link"
+              icon={<EditOutlined />}
+              onClick={() => handleEdit(record)}
+            />
+            {canDelete && (
+              <Button
+                type="link"
+                icon={<DeleteOutlined />}
+                onClick={() => handleDelete(record)}
+                danger
+              />
+            )}
+          </Space>
+        );
+      },
     },
   ];
 
@@ -1154,19 +1203,6 @@ const IssueTracker: React.FC = () => {
 
   // 删除处理
   const handleDelete = (issue: Issue) => {
-    // 检查删除权限：只有PL、XM或管理员可以删除
-    const canDelete = user?.role === 'ADMINISTRATOR' ||
-                      user?.email === issue.pl?.email ||
-                      user?.email === issue.xm?.email;
-
-    if (!canDelete) {
-      Modal.warning({
-        title: '权限不足',
-        content: '只有PL、XM或管理员才能删除问题单',
-      });
-      return;
-    }
-
     setDeletingIssue(issue);
     setDeleteModalVisible(true);
   };
@@ -1246,6 +1282,7 @@ const IssueTracker: React.FC = () => {
               xms: xmFilter ? [xmFilter] : undefined,
               pls: plFilter.length > 0 ? plFilter : undefined,
               criticalType: criticalTypeFilter,
+              hideClosed: hideClosedFilter ? true : undefined,
             });
             
             exportToExcel(result.data, '问题单-全部数据');
@@ -1266,6 +1303,7 @@ const IssueTracker: React.FC = () => {
       '序号': index + 1,
       '问题单号': item.issueNumber,
       '问题描述': item.description,
+      '问题来源': item.source === 'SELF_RAISED' ? '自提单' : '下游单',
       '领域': item.domain,
       '严重程度': item.severity,
       '标签属性': item.tags?.join(', ') || '',
@@ -1386,6 +1424,7 @@ const IssueTracker: React.FC = () => {
               xms: xmFilter ? [xmFilter] : undefined,
               pls: plFilter.length > 0 ? plFilter : undefined,
               criticalType: criticalTypeFilter,
+              hideClosed: hideClosedFilter ? true : undefined,
             });
 
             return {
@@ -1407,6 +1446,18 @@ const IssueTracker: React.FC = () => {
         tableAlertRender={false}
         toolBarRender={() => [
           <Flex key="toolbar" gap="small" wrap="wrap" align="center">
+            <Checkbox
+              checked={hideClosedFilter}
+              onChange={(e) => {
+                setHideClosedFilter(e.target.checked);
+                setTimeout(() => {
+                  actionRef.current?.reload();
+                }, 0);
+              }}
+              style={{ fontSize: 12 }}
+            >
+              <span style={{ fontSize: 12 }}>仅展示开启中问题单</span>
+            </Checkbox>
             <Select
               placeholder="请选择项目群..."
               style={{ minWidth: 150 }}
@@ -1452,6 +1503,20 @@ const IssueTracker: React.FC = () => {
               value={criticalTypeFilter}
               onChange={(value) => setCriticalTypeFilter(value)}
               options={criticalTypeOptions}
+            />
+            <Select
+              placeholder="请选择标签属性..."
+              style={{ minWidth: 150 }}
+              mode="multiple"
+              allowClear
+              showSearch
+              filterOption={(input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }
+              maxTagCount="responsive"
+              value={tagsFilter}
+              onChange={(value) => setTagsFilter(value)}
+              options={tagsOptions}
             />
             <Button
               type="primary"

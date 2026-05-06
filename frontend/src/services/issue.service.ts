@@ -4,6 +4,7 @@ export interface Issue {
   id: string; // BigInt序列化为字符串
   issueNumber: string;
   description: string;
+  source: string;
   domain: string;
   severity: string;
   tags: string[];
@@ -53,6 +54,7 @@ export interface IssueQueryParams {
   xms?: string[];
   pls?: string[];
   criticalType?: string;
+  hideClosed?: boolean;
 }
 
 export interface IssueQueryResult {
@@ -90,10 +92,8 @@ class IssueService {
     return response.data;
   }
 
-  async getTags(rVersion?: string): Promise<{ id: number; name: string; description?: string }[]> {
-    const response = await api.get('/issues/tags', {
-      params: rVersion ? { rVersion } : undefined,
-    });
+  async getTags(): Promise<{ id: number; name: string; description?: string }[]> {
+    const response = await api.get('/issues/tags');
     return response.data;
   }
 
@@ -163,6 +163,11 @@ class IssueService {
 
   async deleteIssue(id: number): Promise<{ success: boolean; message: string }> {
     const response = await api.delete<{ success: boolean; message: string }>(`/issues/${id}`);
+    return response.data;
+  }
+
+  async getVersions(): Promise<{ id: number; name: string }[]> {
+    const response = await api.get('/issues/versions');
     return response.data;
   }
 

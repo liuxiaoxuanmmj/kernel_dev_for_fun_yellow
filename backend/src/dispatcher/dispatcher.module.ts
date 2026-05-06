@@ -15,6 +15,7 @@ import { DevicePoolService } from './device-pool.service';
 import { ExternalServiceClient } from './external-service.client';
 import { DeviceSyncService } from './device-sync.service';
 import { DataSyncService } from './data-sync.service';
+import { LogReaderService } from '../tasks/log-reader.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { RedisModule } from '../redis/redis.module';
 
@@ -36,6 +37,7 @@ import { RedisModule } from '../redis/redis.module';
     ExternalServiceClient,
     DeviceSyncService,
     DataSyncService,
+    LogReaderService,
   ],
   exports: [
     TestcaseService,

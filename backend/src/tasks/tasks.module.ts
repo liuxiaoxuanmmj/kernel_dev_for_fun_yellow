@@ -6,9 +6,10 @@ import { TestReportController } from './test-report.controller';
 import { TestReportsController } from './test-reports.controller';
 import { TestReportService } from './test-report.service';
 import { PrismaModule } from '../prisma/prisma.module';
+import { DispatcherModule } from '../dispatcher/dispatcher.module';
 
 @Module({
-  imports: [PersonalTaskModule, VersionTaskModule, TestTypeModule, PrismaModule],
+  imports: [PersonalTaskModule, VersionTaskModule, TestTypeModule, PrismaModule, DispatcherModule],
   controllers: [TestReportController, TestReportsController],
   providers: [TestReportService],
   exports: [PersonalTaskModule, VersionTaskModule, TestTypeModule, TestReportService],

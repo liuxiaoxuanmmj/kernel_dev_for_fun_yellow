@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { Card, Descriptions, Tag, Button, Spin, Alert, Progress, Tabs, Table, message, Space, Row, Col, Statistic, Divider } from 'antd'
+import { Card, Descriptions, Tag, Button, Spin, Alert, Progress, Tabs, Table, message, Space, Row, Col, Statistic, Divider, Modal, Typography } from 'antd'
 import {
   ReloadOutlined,
   ArrowLeftOutlined,
@@ -21,11 +21,14 @@ import {
   ExclamationCircleOutlined,
   DownloadOutlined,
   FileSearchOutlined,
+  LinkOutlined,
+  EyeOutlined,
 } from '@ant-design/icons'
 import personalTasksService from '../services/personal-tasks.service'
 import './PersonalTaskDetail.css'
 
 const { TabPane } = Tabs
+const { Text, Paragraph } = Typography
 
 interface TestService {
   status: string
@@ -166,6 +169,14 @@ const PersonalTaskDetailPage = () => {
   const [logs, setLogs] = useState<LogEntry[]>([])
   const [selectedService, setSelectedService] = useState<string>('')
   const [serviceLogs, setServiceLogs] = useState<Record<string, LogEntry[]>>({})
+  
+  const [logModalVisible, setLogModalVisible] = useState(false)
+  const [logModalServiceName, setLogModalServiceName] = useState<string>('')
+  const [logModalLogPath, setLogModalLogPath] = useState<string>('')
+  const [logContent, setLogContent] = useState<string>('')
+  const [logLoading, setLogLoading] = useState(false)
+  const [logAutoRefresh, setLogAutoRefresh] = useState(false)
+  const logRefreshIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
     fetchTaskDetail()
@@ -176,6 +187,14 @@ const PersonalTaskDetailPage = () => {
     
     return () => clearInterval(interval)
   }, [taskId])
+
+  useEffect(() => {
+    return () => {
+      if (logRefreshIntervalRef.current) {
+        clearInterval(logRefreshIntervalRef.current)
+      }
+    }
+  }, [])
 
   const generateServiceLogs = (serviceName: string, status: string): LogEntry[] => {
     const baseTime = new Date('2026-03-24 08:00:00')
@@ -328,6 +347,8 @@ const PersonalTaskDetailPage = () => {
       }
       
       setTask(taskData)
+      console.log('[fetchTaskDetail] taskData已设置, logLinks:', JSON.stringify(taskData.logLinks, null, 2))
+      console.log('[fetchTaskDetail] taskData完整数据:', JSON.stringify(taskData, null, 2))
 
       const mockLogs: LogEntry[] = [
         { timestamp: '2026-03-24 08:00:11', service: '调度服务', message: '开始' },
@@ -517,6 +538,169 @@ const PersonalTaskDetailPage = () => {
     }
   }
 
+  const fetchLogContent = async (logPath: string) => {
+    console.log('[fetchLogContent] 开始获取日志内容, logPath:', logPath)
+    setLogLoading(true)
+    try {
+      const result = await personalTasksService.readLogFile(logPath, 500)
+      console.log('[fetchLogContent] readLogFile返回结果:', JSON.stringify(result, null, 2))
+      if (result.success) {
+        setLogContent(result.content || '')
+      } else {
+        console.error('[fetchLogContent] 读取日志失败:', result.error)
+        setLogContent(`读取日志失败: ${result.error || '未知错误'}`)
+      }
+    } catch (error: any) {
+      console.error('[fetchLogContent] 读取日志异常:', error)
+      setLogContent(`读取日志失败: ${error.message || '未知错误'}`)
+    } finally {
+      setLogLoading(false)
+    }
+  }
+
+  const handleOpenLogModal = (serviceName: string) => {
+    console.log('[handleOpenLogModal] 尝试打开日志弹窗, serviceName:', serviceName)
+    console.log('[handleOpenLogModal] task对象:', task ? '存在' : '不存在')
+    console.log('[handleOpenLogModal] task.logLinks:', JSON.stringify(task?.logLinks, null, 2))
+    const logLinks = task?.logLinks
+    let logPath = logLinks?.[serviceName]
+    console.log('[handleOpenLogModal] logLinks[serviceName]:', logPath)
+    if (!logPath && logLinks) {
+      logPath = logLinks.main || Object.values(logLinks)[0]
+      console.log('[handleOpenLogModal] 回退到main或第一个日志链接:', logPath)
+    }
+    if (!logPath) {
+      console.warn('[handleOpenLogModal] 没有可用的日志链接')
+      message.warning('该服务暂无日志链接')
+      return
+    }
+    console.log('[handleOpenLogModal] 最终使用的日志路径:', logPath)
+    setLogModalServiceName(serviceName)
+    setLogModalLogPath(logPath)
+    setLogModalVisible(true)
+    setLogAutoRefresh(false)
+    fetchLogContent(logPath)
+  }
+
+  const handleCloseLogModal = () => {
+    setLogModalVisible(false)
+    setLogModalServiceName('')
+    setLogModalLogPath('')
+    setLogContent('')
+    setLogAutoRefresh(false)
+    if (logRefreshIntervalRef.current) {
+      clearInterval(logRefreshIntervalRef.current)
+      logRefreshIntervalRef.current = null
+    }
+  }
+
+  const handleToggleAutoRefresh = () => {
+    if (logAutoRefresh) {
+      setLogAutoRefresh(false)
+      if (logRefreshIntervalRef.current) {
+        clearInterval(logRefreshIntervalRef.current)
+        logRefreshIntervalRef.current = null
+      }
+    } else {
+      setLogAutoRefresh(true)
+      logRefreshIntervalRef.current = setInterval(() => {
+        if (logModalLogPath) {
+          fetchLogContent(logModalLogPath)
+        }
+      }, 5000)
+    }
+  }
+
+  const handleRefreshLog = () => {
+    if (logModalLogPath) {
+      fetchLogContent(logModalLogPath)
+    }
+  }
+
+  const renderLogModal = () => {
+    const logLinks = task?.logLinks
+    const logLinkEntries = logLinks ? Object.entries(logLinks) : []
+    const currentLogKey = logLinkEntries.find(([_, path]) => path === logModalLogPath)?.[0] || 'main'
+
+    return (
+      <Modal
+        title={
+          <Space>
+            <FileTextOutlined />
+            <span>日志查看 - {logModalServiceName}</span>
+          </Space>
+        }
+        open={logModalVisible}
+        onCancel={handleCloseLogModal}
+        footer={[
+          <Button key="autoRefresh" onClick={handleToggleAutoRefresh} type={logAutoRefresh ? 'primary' : 'default'}>
+            {logAutoRefresh ? '停止自动刷新' : '自动刷新'}
+          </Button>,
+          <Button key="refresh" icon={<ReloadOutlined />} onClick={handleRefreshLog} loading={logLoading}>
+            刷新
+          </Button>,
+          <Button key="close" onClick={handleCloseLogModal}>
+            关闭
+          </Button>,
+        ]}
+        width={1000}
+        style={{ top: 20 }}
+      >
+        {logLinkEntries.length > 1 && (
+          <div style={{ marginBottom: 12 }}>
+            <Space wrap>
+              {logLinkEntries.map(([key, path]) => (
+                <Button
+                  key={key}
+                  size="small"
+                  type={path === logModalLogPath ? 'primary' : 'default'}
+                  onClick={() => {
+                    setLogModalLogPath(path)
+                    fetchLogContent(path)
+                  }}
+                >
+                  {key}
+                </Button>
+              ))}
+            </Space>
+          </div>
+        )}
+        <div style={{ marginBottom: 12 }}>
+          <Space>
+            <LinkOutlined />
+            <Text type="secondary">日志路径:</Text>
+            <Paragraph 
+              copyable 
+              style={{ margin: 0, maxWidth: 800, wordBreak: 'break-all' }}
+            >
+              {logModalLogPath}
+            </Paragraph>
+          </Space>
+        </div>
+        <Divider style={{ margin: '12px 0' }} />
+        <Spin spinning={logLoading}>
+          <div 
+            style={{ 
+              backgroundColor: '#1e1e1e', 
+              color: '#d4d4d4', 
+              padding: 16, 
+              borderRadius: 4, 
+              maxHeight: 500, 
+              overflow: 'auto',
+              fontFamily: 'Consolas, Monaco, "Courier New", monospace',
+              fontSize: 13,
+              lineHeight: 1.5,
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-all',
+            }}
+          >
+            {logContent || '暂无日志内容'}
+          </div>
+        </Spin>
+      </Modal>
+    )
+  }
+
   const renderTaskInfo = () => {
     const stats = getAggregatedStats()
     return (
@@ -630,11 +814,13 @@ const PersonalTaskDetailPage = () => {
                   const serviceData = task?.testServices?.[serviceName] || { status: 'NOT_EXECUTED' }
                   const statusClass = serviceData.status.toLowerCase().replace(/_/g, '-')
                   const isNotExecuted = serviceData.status === 'NOT_EXECUTED'
+                  const hasLogLink = task?.logLinks && Object.keys(task.logLinks).length > 0
                   return (
                     <div
                       key={serviceName}
                       className={`test-item ${statusClass} ${selectedService === serviceName ? 'selected' : ''} ${isNotExecuted ? 'disabled' : ''}`}
                       onClick={() => {
+                        console.log('[test-item onClick] 点击测试项:', serviceName, 'isNotExecuted:', isNotExecuted, 'hasLogLink:', hasLogLink, 'logLinks:', JSON.stringify(task?.logLinks))
                         if (isNotExecuted) {
                           message.warning(`${serviceName}未参与`)
                         } else {
@@ -642,6 +828,11 @@ const PersonalTaskDetailPage = () => {
                           const serviceLog = serviceLogs[serviceName]
                           if (serviceLog && serviceLog.length > 0) {
                             setLogs(serviceLog)
+                          }
+                          if (hasLogLink) {
+                            handleOpenLogModal(serviceName)
+                          } else {
+                            console.warn('[test-item onClick] 没有日志链接, task.logLinks:', JSON.stringify(task?.logLinks))
                           }
                         }
                       }}
@@ -651,6 +842,19 @@ const PersonalTaskDetailPage = () => {
                         <div className="test-item-icon-wrapper" title={getStatusText(serviceData.status)}>
                           {getStatusIcon(serviceData.status)}
                         </div>
+                        {hasLogLink && !isNotExecuted && (
+                          <Button
+                            type="link"
+                            size="small"
+                            icon={<EyeOutlined />}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleOpenLogModal(serviceName)
+                            }}
+                            style={{ padding: '0 4px', marginLeft: 4 }}
+                            title="查看日志"
+                          />
+                        )}
                       </div>
                     </div>
                   )
@@ -759,6 +963,8 @@ const PersonalTaskDetailPage = () => {
           {renderExecutionSteps()}
         </Col>
       </Row>
+
+      {renderLogModal()}
     </div>
   )
 }

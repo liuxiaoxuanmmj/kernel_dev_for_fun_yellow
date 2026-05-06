@@ -19,7 +19,7 @@ export class UploadController {
   @UseInterceptors(
     FileInterceptor('file', {
       limits: {
-        fileSize: 100 * 1024 * 1024, // 100MB，限制最大文件大小
+        fileSize: 1024 * 1024 * 1024, // 1GB，限制最大文件大小
       },
       // 不限制文件类型，允许任意文件上传
     }),

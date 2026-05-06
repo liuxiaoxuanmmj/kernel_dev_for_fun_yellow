@@ -200,11 +200,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       select: { issueNumber: true }
     });
 
-    if (existingIssue) {
-      this.logger.debug(`[DTS_DATA_UPDATE] [SKIP] Issue ${issueData.issueNumber} already exists`);
-      return false;
-    }
-
     // 提取用户ID（从flowLog匹配得到的ID）
     const assigneeId = issueData.assigneeId || null;
 
@@ -238,10 +233,44 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     };
 
     try {
-      // 使用create插入（因为前面已经检查过不存在）
+      if (existingIssue) {
+        // issueNumber已存在，根据DTS_COLUMN_MAP动态更新字段
+        this.logger.debug(`[DTS_DATA_UPDATE] Updating existing issue: ${issue.issueNumber}`);
+        this.logger.debug(`  Assignee: ${issue.assigneeId}, PL: ${issue.plId}, XM: ${issue.xmId}`);
+
+        // 解析DTS_COLUMN_MAP，根据keys动态构建更新数据
+        const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
+        const columnMap = JSON.parse(columnMapStr);
+        const dbFieldMap: Record<string, string> = { version: 'rVersion' };
+        
+        const updateData: any = {};
+        for (const key of Object.keys(columnMap)) {
+          if (key === 'issueNumber') continue;
+          const dbField = dbFieldMap[key] || key;
+          if (issue[dbField as keyof typeof issue] !== undefined) {
+            updateData[dbField] = issue[dbField as keyof typeof issue];
+          }
+        }
+
+        await this.prisma.issue.update({
+          where: { issueNumber: issue.issueNumber },
+          data: updateData,
+        });
+
+        this.logger.debug(`[DTS_DATA_UPDATE] Successfully updated issue: ${issue.issueNumber}`);
+        this.logger.debug(`  Updated fields: ${Object.keys(updateData).join(', ')}`);
+        return true;
+      }
+
+      // issueNumber不存在，插入新记录
+      this.logger.debug(`[DTS_DATA_UPDATE] Inserting issue: ${issue.issueNumber}`);
+      this.logger.debug(`  Assignee: ${issue.assigneeId}, PL: ${issue.plId}, XM: ${issue.xmId}`);
+
       await this.prisma.issue.create({
         data: issue,
       });
+
+      this.logger.debug(`[DTS_DATA_UPDATE] Successfully inserted issue: ${issue.issueNumber}`);
       return true;
     } catch (error: any) {
       this.logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Issue ${issueData.issueNumber}: ${error.message}`);
