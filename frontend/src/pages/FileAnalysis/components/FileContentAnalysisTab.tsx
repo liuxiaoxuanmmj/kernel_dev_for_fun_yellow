@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react'
-import { Card, Table, Button, Statistic, Row, Col, Tag, Empty, Spin, App, type TableColumnsType } from 'antd'
+import React, { useState, useEffect, useRef } from 'react'
+import { Card, Table, Button, Statistic, Row, Col, Tag, Empty, Spin, App, Progress, type TableColumnsType } from 'antd'
 import { DownloadOutlined, LoadingOutlined } from '@ant-design/icons'
 import { fileAnalysisService, type FileContentAnalysisResult } from '../../../services/file-analysis.service'
 import api from '../../../services/api'
@@ -13,6 +13,8 @@ const FileContentAnalysisTab: React.FC<FileContentAnalysisTabProps> = ({ recordI
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<FileContentAnalysisResult | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`
@@ -22,14 +24,42 @@ const FileContentAnalysisTab: React.FC<FileContentAnalysisTabProps> = ({ recordI
   }
 
   useEffect(() => {
+    return () => {
+      if (progressTimerRef.current) {
+        clearInterval(progressTimerRef.current)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
     const analyze = async () => {
       setLoading(true)
+      setProgress(0)
+      
+      progressTimerRef.current = setInterval(() => {
+        setProgress((prev) => {
+          if (prev >= 90) {
+            return prev
+          }
+          return prev + Math.random() * 10
+        })
+      }, 500)
+      
       try {
         const data = await fileAnalysisService.analyzeFileContent(recordId)
         setResult(data)
+        setProgress(100)
       } catch (error: any) {
-        message.error('分析失败，请稍后重试')
+        if (error.code === 'ECONNABORTED') {
+          message.error('分析超时，数据量过大，请稍后重试')
+        } else {
+          message.error('分析失败，请稍后重试')
+        }
       } finally {
+        if (progressTimerRef.current) {
+          clearInterval(progressTimerRef.current)
+          progressTimerRef.current = null
+        }
         setLoading(false)
       }
     }
@@ -203,7 +233,17 @@ const FileContentAnalysisTab: React.FC<FileContentAnalysisTabProps> = ({ recordI
             <div style={{ marginTop: 24, fontSize: 16, color: '#666' }}>
               正在分析文件内容...
             </div>
-            <div style={{ marginTop: 8, fontSize: 14, color: '#999' }}>
+            <div style={{ marginTop: 16, maxWidth: 400, margin: '16px auto' }}>
+              <Progress 
+                percent={Math.round(progress)} 
+                status="active"
+                strokeColor={{
+                  '0%': '#108ee9',
+                  '100%': '#87d068',
+                }}
+              />
+            </div>
+            <div style={{ fontSize: 14, color: '#999' }}>
               分析可能需要较长时间，请耐心等待
             </div>
           </div>

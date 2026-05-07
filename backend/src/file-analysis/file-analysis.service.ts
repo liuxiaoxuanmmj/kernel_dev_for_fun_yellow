@@ -685,7 +685,7 @@ export class FileAnalysisService {
           file_size,
           SUM(disk_usage) as total_disk_usage
         FROM files
-        WHERE file_hash IS NOT NULL AND file_hash != ''
+        WHERE file_hash IS NOT NULL AND file_hash != '' AND file_type = 'regular'
         GROUP BY file_hash
         HAVING COUNT(*) > 10 OR (COUNT(*) > 2 AND file_size > ?)
         ORDER BY COUNT(*) DESC
@@ -709,7 +709,7 @@ export class FileAnalysisService {
             owner,
             vendor
           FROM files
-          WHERE file_hash = ?
+          WHERE file_hash = ? AND file_type = 'regular'
           ORDER BY file_path
         `).all(group.file_hash) as any[]
 

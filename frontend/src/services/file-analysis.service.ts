@@ -295,7 +295,7 @@ export const fileAnalysisService = {
     const response = await api.post<FileContentAnalysisResult>(
       `/file-analysis/${id}/analyze-file-content`,
       {},
-      { timeout: 300000 },
+      { timeout: 600000 },
     )
     return response.data
   },
