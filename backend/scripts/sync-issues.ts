@@ -88,7 +88,7 @@ class IssueSyncScript {
       logger.log(`Syncing issues from ${dayjs(startTime).format('YYYY-MM-DD')} to ${now.format('YYYY-MM-DD')}`);
 
       // 获取所有项目
-      const projects = this.dtsService.getAllProjects();
+      const projects = await this.dtsService.getAllProjects();
       
       if (projects.length === 0) {
         logger.warn('No projects configured for sync');
@@ -221,11 +221,12 @@ class IssueSyncScript {
         select: { issueNumber: true }
       });
 
-      // 提取用户ID（从flowLog匹配得到的ID）
+      // 提取用户ID
       const assigneeId = issueData.assigneeId || null;
+      const rVersion = issueData.rVersion || '';
 
       // 验证用户并获取PL/XM
-      const userValidation = await this.validateUsers(assigneeId);
+      const userValidation = await this.validateUsers(assigneeId, rVersion);
       
       if (!userValidation.isValid) {
         logger.warn(`[DTS_DATA_UPDATE] [SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
@@ -242,7 +243,8 @@ class IssueSyncScript {
         status: issueData.status,
         rVersion: issueData.rVersion,
         bVersion: issueData.bVersion,
-        assigneeId: userValidation.assigneeId!,
+        assigneeId: userValidation.assigneeId,
+        assigneeName: userValidation.assigneeName,
         plId: userValidation.plId,
         xmId: userValidation.xmId,
         plannedResolutionTime: null,
@@ -255,7 +257,7 @@ class IssueSyncScript {
 
       if (existingIssue) {
         logger.debug(`[DTS_DATA_UPDATE] Updating existing issue: ${issue.issueNumber}`);
-        logger.debug(`  Assignee: ${issue.assigneeId}, PL: ${issue.plId}, XM: ${issue.xmId}`);
+        logger.debug(`  Assignee: ${issue.assigneeId || issue.assigneeName}, PL: ${issue.plId}, XM: ${issue.xmId}`);
 
         // 解析DTS_COLUMN_MAP，根据keys动态构建更新数据
         const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
@@ -282,7 +284,7 @@ class IssueSyncScript {
       }
 
       logger.debug(`[DTS_DATA_UPDATE] Inserting issue: ${issue.issueNumber}`);
-      logger.debug(`  Assignee: ${issue.assigneeId}, PL: ${issue.plId}, XM: ${issue.xmId}`);
+      logger.debug(`  Assignee: ${issue.assigneeId || issue.assigneeName}, PL: ${issue.plId}, XM: ${issue.xmId}`);
 
       await this.prisma.issue.create({
         data: issue,
@@ -300,19 +302,40 @@ class IssueSyncScript {
   /**
    * 验证用户并获取用户email
    * @param assigneeId 责任人ID（User表的id字段）
-   * @returns 验证结果，包含assigneeId、plId、xmId（都是email）
+   * @param rVersion R版本
+   * @returns 验证结果，包含assigneeId、plId、xmId（都是email）或assigneeName
    */
   private async validateUsers(
-    assigneeId: string | null
+    assigneeId: string | null,
+    rVersion: string
   ): Promise<{
     isValid: boolean;
-    assigneeId?: string;
+    assigneeId?: string | null;
+    assigneeName?: string | null;
     plId?: string | null;
     xmId?: string | null;
     reason?: string;
   }> {
+    // 查询Version记录获取覆盖范围
+    const version = await this.prisma.version.findFirst({
+      where: { rVersion },
+      select: { coverageScope: true }
+    });
+
+    const isFullScope = version?.coverageScope === 'FULL_SCOPE';
+
     // 检查assigneeId
     if (!assigneeId) {
+      if (isFullScope) {
+        // 全域模式：允许没有assigneeId
+        return {
+          isValid: true,
+          assigneeId: null,
+          assigneeName: null,
+          plId: null,
+          xmId: null
+        };
+      }
       return { isValid: false, reason: 'Missing assignee ID' };
     }
     
@@ -322,7 +345,19 @@ class IssueSyncScript {
       select: { email: true }
     });
     
+    // 如果在User表中找不到用户
     if (!assigneeUser) {
+      if (isFullScope) {
+        // 全域模式：允许用户不存在，将assigneeId保存到assigneeName，置空assigneeId/plId/xmId
+        logger.debug(`Assignee not found in User table (FULL_SCOPE): ${assigneeId}, saving to assigneeName`);
+        return {
+          isValid: true,
+          assigneeId: null,
+          assigneeName: assigneeId, // 将原始的assigneeId保存到assigneeName
+          plId: null,
+          xmId: null
+        };
+      }
       return { isValid: false, reason: `Assignee not found in User table: ${assigneeId}` };
     }
 
@@ -353,6 +388,7 @@ class IssueSyncScript {
     return {
       isValid: true,
       assigneeId: assigneeUser.email,
+      assigneeName: null,
       plId,
       xmId
     };

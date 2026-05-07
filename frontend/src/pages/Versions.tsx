@@ -61,6 +61,7 @@ function VersionsPage() {
     form.setFieldsValue({
       id: version.id,
       rVersion: version.rVersion,
+      coverageScope: version.coverageScope,
       isActive: version.isActive,
       remark: version.remark,
     })
@@ -87,6 +88,7 @@ function VersionsPage() {
         await versionsService.create({
           id: parseInt(values.id, 10),
           rVersion: values.rVersion,
+          coverageScope: values.coverageScope,
           isActive: values.isActive,
           remark: values.remark,
         })
@@ -105,11 +107,22 @@ function VersionsPage() {
       title: 'R版本',
       dataIndex: 'rVersion',
       key: 'rVersion',
-      width: '20%',
+      width: '15%',
       render: (rVersion: string) => (
         <Space>
           <span style={{ fontWeight: 500 }}>{rVersion}</span>
         </Space>
+      ),
+    },
+    {
+      title: '覆盖范围',
+      dataIndex: 'coverageScope',
+      key: 'coverageScope',
+      width: '15%',
+      render: (coverageScope: string) => (
+        <Tag color={coverageScope === 'FULL_SCOPE' ? 'blue' : 'green'}>
+          {coverageScope === 'FULL_SCOPE' ? '全域' : '仅本系统成员相关'}
+        </Tag>
       ),
     },
     {
@@ -386,11 +399,24 @@ function VersionsPage() {
           <Row gutter={24}>
             <Col span={12}>
               <Form.Item 
+                label="覆盖范围" 
+                name="coverageScope"
+                initialValue="SYSTEM_MEMBERS_ONLY"
+                rules={[{ required: true, message: '请选择覆盖范围' }]}
+              >
+                <Select>
+                  <Select.Option value="FULL_SCOPE">全域</Select.Option>
+                  <Select.Option value="SYSTEM_MEMBERS_ONLY">仅本系统成员相关</Select.Option>
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item 
                 label="是否激活" 
                 name="isActive" 
                 initialValue={true}
               >
-                <Select placeholder="请选择激活状态">
+                <Select>
                   <Select.Option value={true}>
                     <Space>
                       <CheckCircleOutlined style={{ color: '#22c55e' }} />

@@ -1411,14 +1411,21 @@ enum IssueSourceType {
   DOWNSTREAM           // 下游单
 }
 
+// 覆盖范围枚举
+enum CoverageScope {
+  FULL_SCOPE           // 全域
+  SYSTEM_MEMBERS_ONLY  // 仅本系统成员相关
+}
+
 // 版本表 - 管理版本信息
 model Version {
-  id                Int       @id @unique
-  rVersion          String    @map("r_version")                      // R版本
-  isActive          Boolean   @default(true) @map("is_active")       // 是否激活
-  remark            String?   @db.Text @map("remark")                // 备注
-  createdAt         DateTime  @default(now()) @map("created_at")     // 创建时间
-  updatedAt         DateTime  @updatedAt @map("updated_at")           // 更新时间
+  id                Int            @id @unique
+  rVersion          String         @map("r_version")                      // R版本
+  coverageScope     CoverageScope  @default(SYSTEM_MEMBERS_ONLY) @map("coverage_scope")  // 覆盖范围
+  isActive          Boolean        @default(true) @map("is_active")       // 是否激活
+  remark            String?        @db.Text @map("remark")                // 备注
+  createdAt         DateTime       @default(now()) @map("created_at")     // 创建时间
+  updatedAt         DateTime       @updatedAt @map("updated_at")           // 更新时间
 
   @@unique([rVersion])
   @@index([isActive])
@@ -1436,7 +1443,8 @@ model Issue {
   status                  String                                                               // 状态
   rVersion                String             @map("r_version")                                 // R版本
   bVersion                String             @map("b_version")                                 // B版本
-  assigneeId              String             @map("assignee_id")                               // 责任人ID
+  assigneeId              String?            @map("assignee_id")                               // 责任人ID（User表的email，可为空）
+  assigneeName            String?            @map("assignee_name")                             // 责任人原始姓名（当assigneeId为空时显示）
   plId                    String?            @map("pl_id")                                     // PL ID
   xmId                    String?            @map("xm_id")                                     // XM ID
   plannedResolutionTime   DateTime?          @map("planned_resolution_time")                   // 计划解决时间
@@ -1450,7 +1458,7 @@ model Issue {
   updatedAt               DateTime           @updatedAt @map("updated_at")                     // 更新时间
 
   // 关联关系
-  assignee                User               @relation("IssueAssignee", fields: [assigneeId], references: [email], onDelete: Cascade)
+  assignee                User?              @relation("IssueAssignee", fields: [assigneeId], references: [email], onDelete: SetNull)
   pl                      User?              @relation("IssuePL", fields: [plId], references: [email], onDelete: SetNull)
   xm                      User?              @relation("IssueXM", fields: [xmId], references: [email], onDelete: SetNull)
   problemTags             ProblemTag[]       @relation("IssueProblemTags")

@@ -82,20 +82,33 @@ export class DTSService {
   }
 
   /**
-   * 获取项目ID
-   * @param projectName 项目名称
-   * @returns 项目ID,如果不存在返回null
+   * 获取所有项目列表（从数据库Version表获取）
+   * @returns 项目列表
    */
-  getProjectId(projectName: string): number | null {
-    return this.dtsProjectIdMap.get(projectName) || null;
+  async getAllProjects(): Promise<Array<{ name: string; id: number }>> {
+    const versions = await this.prisma.version.findMany({
+      where: { isActive: true },
+      select: { id: true, rVersion: true }
+    });
+    
+    return versions.map(v => ({
+      id: v.id,
+      name: v.rVersion
+    }));
   }
 
   /**
-   * 获取所有项目列表
-   * @returns 项目列表
+   * 获取项目ID（从数据库Version表获取）
+   * @param projectName 项目名称
+   * @returns 项目ID,如果不存在返回null
    */
-  getAllProjects(): Array<{ name: string; id: number }> {
-    return Array.from(this.dtsProjectIdMap.entries()).map(([name, id]) => ({ name, id }));
+  async getProjectId(projectName: string): Promise<number | null> {
+    const version = await this.prisma.version.findFirst({
+      where: { rVersion: projectName, isActive: true },
+      select: { id: true }
+    });
+    
+    return version?.id || null;
   }
 
   /**

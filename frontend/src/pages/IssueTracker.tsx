@@ -783,58 +783,26 @@ const IssueTracker: React.FC = () => {
     },
     {
       title: '责任人',
-      hideInTable: false,
       dataIndex: 'assignee',
       key: 'assignee',
-      width: '4%',
       filteredValue: assigneeFilter.length > 0 ? assigneeFilter : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="请选择责任人"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 250, marginBottom: 8 }}
-            options={assigneeOptions}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                setAssigneeFilter([]);
-                clearFilters();
-                confirm();
-                actionRef.current?.reload();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                setAssigneeFilter(selectedKeys as string[]);
-                confirm();
-                setTimeout(() => {
-                  actionRef.current?.reload();
-                }, 0);
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
-      ),
-      render: (assignee: any) => assignee?.displayName || assignee?.username || assignee?.email || '-',
+      onFilter: (value: any, record: any) => {
+        return record.assignee?.email === value;
+      },
+      width: 120,
+      ellipsis: true,
+      render: (assignee: any, record: any) => {
+        // 优先显示assignee关联的User信息
+        if (assignee && assignee.username) {
+          return <span>{assignee.username}</span>;
+        }
+        // 如果assigneeId为空但assigneeName有值，显示assigneeName
+        if (record.assigneeName) {
+          return <span style={{ color: '#8c8c8c' }}>{record.assigneeName}</span>;
+        }
+        // 其他情况显示空
+        return <span style={{ color: '#d9d9d9' }}>-</span>;
+      },
     },
     {
       title: 'PL',

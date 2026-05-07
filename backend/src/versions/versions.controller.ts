@@ -60,6 +60,7 @@ export class VersionsController {
     @Body()
     updateVersionDto: {
       rVersion?: string;
+      coverageScope?: string;
       isActive?: boolean;
       remark?: string;
     },
