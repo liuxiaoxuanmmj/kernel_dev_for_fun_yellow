@@ -741,7 +741,9 @@ export class FileAnalysisService {
         })
 
         totalDuplicateFiles += group.count
-        wastedSpace += (Number(group.file_size) || 0) * (group.count - 1)
+        const totalDiskUsage = Number(group.total_disk_usage) || 0
+        const singleFileDiskUsage = mappedFiles.length > 0 ? (Number(mappedFiles[0].diskUsage) || 0) : 0
+        wastedSpace += totalDiskUsage - singleFileDiskUsage
       }
 
       db.close()
