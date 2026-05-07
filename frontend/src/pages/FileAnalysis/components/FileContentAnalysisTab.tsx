@@ -36,31 +36,33 @@ const FileContentAnalysisTab: React.FC<FileContentAnalysisTabProps> = ({ recordI
       setLoading(true)
       setProgress(0)
       
-      progressTimerRef.current = setInterval(() => {
-        setProgress((prev) => {
-          if (prev >= 90) {
-            return prev
-          }
-          return prev + Math.random() * 10
-        })
-      }, 500)
-      
       try {
-        const data = await fileAnalysisService.analyzeFileContent(recordId)
-        setResult(data)
-        setProgress(100)
+        const { taskId } = await fileAnalysisService.startAnalyzeFileContent(recordId)
+        
+        const pollInterval = setInterval(async () => {
+          try {
+            const task = await fileAnalysisService.getTaskStatus(taskId)
+            setProgress(task.progress)
+            
+            if (task.status === 'completed') {
+              clearInterval(pollInterval)
+              setResult(task.result)
+              setLoading(false)
+            } else if (task.status === 'failed') {
+              clearInterval(pollInterval)
+              setLoading(false)
+              message.error(task.error || '分析失败')
+            }
+          } catch (error) {
+            clearInterval(pollInterval)
+            setLoading(false)
+            message.error('查询任务状态失败')
+          }
+        }, 2000)
+        
       } catch (error: any) {
-        if (error.code === 'ECONNABORTED') {
-          message.error('分析超时，数据量过大，请稍后重试')
-        } else {
-          message.error('分析失败，请稍后重试')
-        }
-      } finally {
-        if (progressTimerRef.current) {
-          clearInterval(progressTimerRef.current)
-          progressTimerRef.current = null
-        }
         setLoading(false)
+        message.error('启动分析任务失败')
       }
     }
     analyze()

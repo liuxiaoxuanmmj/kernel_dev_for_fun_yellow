@@ -108,7 +108,9 @@ export interface ApiResponse<T> {
 
 export const feedbackService = {
   async getStatistics(): Promise<FeedbackStatistics> {
-    const response = await api.get<ApiResponse<FeedbackStatistics>>('/feedback/statistics');
+    const response = await api.get<ApiResponse<FeedbackStatistics>>('/feedback/statistics', {
+      timeout: 10000000
+    });
     return response.data.data || {
       total: 0,
       pending: 0,

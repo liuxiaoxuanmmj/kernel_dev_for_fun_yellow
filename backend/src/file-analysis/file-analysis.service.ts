@@ -4,6 +4,7 @@ import { UploadService } from '../upload/upload.service.js'
 import { QueryFileAnalysisDto } from './dto/query-file-analysis.dto.js'
 import { TableStructure, ColumnInfo } from './interfaces/sqlite-analysis.interface.js'
 import { AnalysisResultDto } from './dto/analysis-result.dto.js'
+import { AnalysisTaskService } from './analysis-task.service.js'
 import * as fs from 'fs'
 import * as crypto from 'crypto'
 import ExcelJS from 'exceljs'
@@ -22,6 +23,7 @@ export class FileAnalysisService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly uploadService: UploadService,
+    private readonly taskService: AnalysisTaskService,
   ) {}
 
   async uploadAndAnalyze(
@@ -347,6 +349,79 @@ export class FileAnalysisService {
     } catch (error) {
       throw new BadRequestException(`数据库分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
     }
+  }
+
+  startAnalyzeDatabase(id: bigint): string {
+    const taskId = this.taskService.createTask('database')
+    
+    setImmediate(async () => {
+      try {
+        this.taskService.updateTask(taskId, { status: 'processing', progress: 10 })
+        const result = await this.analyzeDatabase(id)
+        this.taskService.updateTask(taskId, { 
+          status: 'completed', 
+          progress: 100, 
+          result 
+        })
+      } catch (error) {
+        this.taskService.updateTask(taskId, { 
+          status: 'failed', 
+          error: error instanceof Error ? error.message : '未知错误' 
+        })
+      }
+    })
+
+    return taskId
+  }
+
+  startAnalyzeFileContent(id: bigint): string {
+    const taskId = this.taskService.createTask('file-content')
+    
+    setImmediate(async () => {
+      try {
+        this.taskService.updateTask(taskId, { status: 'processing', progress: 10 })
+        const result = await this.analyzeFileContent(id)
+        this.taskService.updateTask(taskId, { 
+          status: 'completed', 
+          progress: 100, 
+          result 
+        })
+      } catch (error) {
+        this.taskService.updateTask(taskId, { 
+          status: 'failed', 
+          error: error instanceof Error ? error.message : '未知错误' 
+        })
+      }
+    })
+
+    return taskId
+  }
+
+  startAnalyzeByKeywords(id: bigint, keywords: string[], searchField?: string): string {
+    const taskId = this.taskService.createTask('keywords')
+    
+    setImmediate(async () => {
+      try {
+        this.taskService.updateTask(taskId, { status: 'processing', progress: 10 })
+        const result = await this.analyzeByKeywords(id, keywords, searchField)
+        this.taskService.updateTask(taskId, { 
+          status: 'completed', 
+          progress: 100, 
+          result 
+        })
+      } catch (error) {
+        this.taskService.updateTask(taskId, { 
+          status: 'failed', 
+          error: error instanceof Error ? error.message : '未知错误' 
+        })
+      }
+    })
+
+    return taskId
+  }
+
+  getTaskStatus(taskId: string) {
+    return this.taskService.getTask(taskId)
   }
 
   async analyzeByOwner(id: bigint) {

@@ -42,21 +42,6 @@ export const FeedbackButton: React.FC = () => {
   // 【2026-04-09】使用ref防止重复请求
   const hasFetched = useRef(false);
 
-  useEffect(() => {
-    // 【2026-04-09】防止React StrictMode导致的重复请求
-    if (!hasFetched.current) {
-      hasFetched.current = true;
-      fetchPendingCount();
-    }
-
-    // 每30秒刷新一次待处理数量
-    const interval = setInterval(fetchPendingCount, 30000);
-
-    return () => {
-      clearInterval(interval);
-    };
-  }, []);
-
   const fetchPendingCount = async () => {
     try {
       const stats = await feedbackService.getStatistics();
@@ -65,6 +50,24 @@ export const FeedbackButton: React.FC = () => {
       console.error('获取待处理数量失败:', error);
     }
   };
+
+  useEffect(() => {
+    // 【2026-04-09】防止React StrictMode导致的重复请求
+    const fetchData = async () => {
+      if (!hasFetched.current) {
+        hasFetched.current = true;
+        await fetchPendingCount();
+      }
+    };
+    void fetchData();
+
+    // 每30秒刷新一次待处理数量
+    const interval = setInterval(fetchPendingCount, 30000);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, []);
 
   const handleCreateSuccess = () => {
     fetchPendingCount();

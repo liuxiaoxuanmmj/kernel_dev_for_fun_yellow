@@ -132,30 +132,39 @@ const CustomizeDimensionTab: React.FC<CustomizeDimensionTabProps> = ({ recordId 
       return
     }
 
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort()
-    }
-
-    abortControllerRef.current = new AbortController()
     setCurrentKeywords(keywordList)
     setLoading(true)
 
     try {
-      const data = await fileAnalysisService.analyzeByKeywords(
+      const { taskId } = await fileAnalysisService.startAnalyzeByKeywords(
         recordId,
         keywordList,
-        abortControllerRef.current.signal,
         searchField,
       )
-      setResult(data)
+      
+      const pollInterval = setInterval(async () => {
+        try {
+          const task = await fileAnalysisService.getTaskStatus(taskId)
+          
+          if (task.status === 'completed') {
+            clearInterval(pollInterval)
+            setResult(task.result)
+            setLoading(false)
+          } else if (task.status === 'failed') {
+            clearInterval(pollInterval)
+            setLoading(false)
+            message.error(task.error || '分析失败')
+          }
+        } catch (error) {
+          clearInterval(pollInterval)
+          setLoading(false)
+          message.error('查询任务状态失败')
+        }
+      }, 2000)
+      
     } catch (error: any) {
-      if (error.name === 'CanceledError' || error.name === 'AbortError') {
-        return
-      }
-      message.error('分析失败，请稍后重试')
-    } finally {
       setLoading(false)
-      abortControllerRef.current = null
+      message.error('启动分析任务失败')
     }
   }
 

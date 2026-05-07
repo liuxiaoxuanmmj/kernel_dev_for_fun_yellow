@@ -252,6 +252,46 @@ export const fileAnalysisService = {
     return response.data
   },
 
+  async startAnalyzeDatabase(id: string): Promise<{ taskId: string; message: string }> {
+    const response = await api.post<{ taskId: string; message: string }>(
+      `/file-analysis/${id}/analyze`,
+    )
+    return response.data
+  },
+
+  async getTaskStatus(taskId: string): Promise<{
+    taskId: string
+    type: string
+    status: string
+    progress: number
+    result?: any
+    error?: string
+  }> {
+    const response = await api.get(`/file-analysis/task/${taskId}`, {
+      timeout: 100000
+    })
+    return response.data
+  },
+
+  async startAnalyzeByKeywords(
+    id: string,
+    keywords: string[],
+    searchField?: string,
+  ): Promise<{ taskId: string; message: string }> {
+    const response = await api.post<{ taskId: string; message: string }>(
+      `/file-analysis/${id}/analyze-by-keywords`,
+      { keywords, searchField },
+    )
+    return response.data
+  },
+
+  async startAnalyzeFileContent(id: string): Promise<{ taskId: string; message: string }> {
+    const response = await api.post<{ taskId: string; message: string }>(
+      `/file-analysis/${id}/analyze-file-content`,
+    )
+    return response.data
+  },
+
   async analyzeByKeywords(
     id: string,
     keywords: string[],

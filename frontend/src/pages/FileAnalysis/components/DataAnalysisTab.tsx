@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Card, Select, Button, Spin, Empty, Row, Col, Statistic, Tabs, message, Progress, Typography } from 'antd'
+import { Card, Select, Button, Spin, Empty, Row, Col, Statistic, Tabs, App, Progress, Typography } from 'antd'
 import { DatabaseOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import {
   fileAnalysisService,
@@ -17,6 +17,7 @@ import FileContentAnalysisTab from './FileContentAnalysisTab'
 const { Text } = Typography
 
 const DataAnalysisTab: React.FC = () => {
+  const { message } = App.useApp()
   const { records } = useDatabaseList()
   const [loading, setLoading] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -42,32 +43,34 @@ const DataAnalysisTab: React.FC = () => {
     setProgress(0)
     setAnalysisResult(null)
     
-    progressTimerRef.current = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 90) {
-          return prev
-        }
-        return prev + Math.random() * 10
-      })
-    }, 500)
-
     try {
-      const result = await fileAnalysisService.analyzeDatabase(selectedId)
-      setAnalysisResult(result)
-      setProgress(100)
-      message.success('分析完成')
+      const { taskId } = await fileAnalysisService.startAnalyzeDatabase(selectedId)
+      
+      const pollInterval = setInterval(async () => {
+        try {
+          const task = await fileAnalysisService.getTaskStatus(taskId)
+          setProgress(task.progress)
+          
+          if (task.status === 'completed') {
+            clearInterval(pollInterval)
+            setAnalysisResult(task.result)
+            setLoading(false)
+            message.success('分析完成')
+          } else if (task.status === 'failed') {
+            clearInterval(pollInterval)
+            setLoading(false)
+            message.error(task.error || '分析失败')
+          }
+        } catch (error) {
+          clearInterval(pollInterval)
+          setLoading(false)
+          message.error('查询任务状态失败')
+        }
+      }, 2000)
+      
     } catch (error: any) {
-      if (error.code === 'ECONNABORTED') {
-        message.error('分析超时，数据库文件过大，请联系管理员优化')
-      } else {
-        message.error('分析失败，请确保数据库包含 files 表')
-      }
-    } finally {
-      if (progressTimerRef.current) {
-        clearInterval(progressTimerRef.current)
-        progressTimerRef.current = null
-      }
       setLoading(false)
+      message.error('启动分析任务失败')
     }
   }
 

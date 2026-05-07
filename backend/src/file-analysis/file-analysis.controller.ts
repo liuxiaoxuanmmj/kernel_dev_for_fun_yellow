@@ -105,10 +105,22 @@ export class FileAnalysisController {
   }
 
   @Post(':id/analyze')
-  @ApiOperation({ summary: '分析数据库生成报表' })
+  @ApiOperation({ summary: '分析数据库生成报表（异步）' })
   @ApiParam({ name: 'id', description: '记录ID' })
   async analyzeDatabase(@Param('id', ParseIntPipe) id: number) {
-    return this.fileAnalysisService.analyzeDatabase(BigInt(id))
+    const taskId = this.fileAnalysisService.startAnalyzeDatabase(BigInt(id))
+    return { taskId, message: '分析任务已启动' }
+  }
+
+  @Get('task/:taskId')
+  @ApiOperation({ summary: '查询分析任务状态' })
+  @ApiParam({ name: 'taskId', description: '任务ID' })
+  async getTaskStatus(@Param('taskId') taskId: string) {
+    const task = this.fileAnalysisService.getTaskStatus(taskId)
+    if (!task) {
+      throw new BadRequestException('任务不存在')
+    }
+    return task
   }
 
   @Post(':id/analyze-by-owner')
@@ -136,21 +148,23 @@ export class FileAnalysisController {
   }
 
   @Post(':id/analyze-by-keywords')
-  @ApiOperation({ summary: '基于关键词的自定义维度分析' })
+  @ApiOperation({ summary: '基于关键词的自定义维度分析（异步）' })
   @ApiParam({ name: 'id', description: '记录ID' })
   @ApiBody({ type: AnalyzeByKeywordsRequestDto })
   async analyzeByKeywords(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: AnalyzeByKeywordsRequestDto,
   ) {
-    return this.fileAnalysisService.analyzeByKeywords(BigInt(id), body.keywords, body.searchField)
+    const taskId = this.fileAnalysisService.startAnalyzeByKeywords(BigInt(id), body.keywords, body.searchField)
+    return { taskId, message: '分析任务已启动' }
   }
 
   @Post(':id/analyze-file-content')
-  @ApiOperation({ summary: '文件内容分析（基于file_hash）' })
+  @ApiOperation({ summary: '文件内容分析（异步，基于file_hash）' })
   @ApiParam({ name: 'id', description: '记录ID' })
   async analyzeFileContent(@Param('id', ParseIntPipe) id: number) {
-    return this.fileAnalysisService.analyzeFileContent(BigInt(id))
+    const taskId = this.fileAnalysisService.startAnalyzeFileContent(BigInt(id))
+    return { taskId, message: '分析任务已启动' }
   }
 
   @Get(':id/export-file-content')
