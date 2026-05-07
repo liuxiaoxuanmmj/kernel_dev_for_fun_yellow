@@ -143,7 +143,7 @@ export class FileAnalysisController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: AnalyzeByKeywordsRequestDto,
   ) {
-    return this.fileAnalysisService.analyzeByKeywords(BigInt(id), body.keywords)
+    return this.fileAnalysisService.analyzeByKeywords(BigInt(id), body.keywords, body.searchField)
   }
 
   @Delete(':id')

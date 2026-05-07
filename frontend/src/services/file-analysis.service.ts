@@ -218,10 +218,11 @@ export const fileAnalysisService = {
     id: string,
     keywords: string[],
     signal?: AbortSignal,
+    searchField?: string,
   ): Promise<ApplicationAnalysisResult> {
     const response = await api.post<ApplicationAnalysisResult>(
       `/file-analysis/${id}/analyze-by-keywords`,
-      { keywords },
+      { keywords, searchField },
       { signal },
     )
     return response.data

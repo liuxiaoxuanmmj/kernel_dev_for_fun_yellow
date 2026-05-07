@@ -508,7 +508,7 @@ export class FileAnalysisService {
     }
   }
 
-  async analyzeByKeywords(id: bigint, keywords: string[]) {
+  async analyzeByKeywords(id: bigint, keywords: string[], searchField: string = 'file_path') {
     const record = await this.prisma.fileAnalysis.findUnique({
       where: { id },
     })
@@ -526,17 +526,31 @@ export class FileAnalysisService {
       throw new BadRequestException('请提供至少一个关键词')
     }
 
+    const validFields = ['filename', 'file_path', 'file_type', 'file_extension', 'owner', 'vendor', 'uid']
+    const field = validFields.includes(searchField) ? searchField : 'file_path'
+
     try {
       const db = new Database(filePath, { readonly: true })
 
-      const whereClause = keywords.map(() => 'file_path LIKE ?').join(' OR ')
-      const likeParams = keywords.map(k => `%${k}%`)
+      let whereClause: string
+      let queryParams: any[]
+      
+      if (field === 'uid') {
+        whereClause = keywords.map(() => 'uid = ?').join(' OR ')
+        queryParams = keywords.map(k => parseInt(k, 10)).filter(k => !isNaN(k))
+        if (queryParams.length === 0) {
+          throw new BadRequestException('UID字段需要输入数字')
+        }
+      } else {
+        whereClause = keywords.map(() => `${field} LIKE ?`).join(' OR ')
+        queryParams = keywords.map(k => `%${k}%`)
+      }
 
       const matchedFilesRow = db.prepare(`
         SELECT COUNT(*) as count, COALESCE(SUM(file_size), 0) as size
         FROM files
         WHERE ${whereClause}
-      `).get(...likeParams) as any
+      `).get(...queryParams) as any
 
       const uidCountRows = db.prepare(`
         SELECT uid, COUNT(*) as count, COALESCE(SUM(file_size), 0) as size
@@ -545,7 +559,7 @@ export class FileAnalysisService {
         GROUP BY uid
         ORDER BY count DESC
         LIMIT 20
-      `).all(...likeParams) as any[]
+      `).all(...queryParams) as any[]
 
       const totalCount = matchedFilesRow.count || 0
       const totalSize = Number(matchedFilesRow.size) || 0
@@ -564,7 +578,7 @@ export class FileAnalysisService {
         GROUP BY uid
         ORDER BY size DESC
         LIMIT 20
-      `).all(...likeParams) as any[]
+      `).all(...queryParams) as any[]
 
       const uidCapacityDistribution = uidCapacityRows.map(r => ({
         uid: Number(r.uid),
@@ -580,7 +594,7 @@ export class FileAnalysisService {
         GROUP BY gid
         ORDER BY count DESC
         LIMIT 20
-      `).all(...likeParams) as any[]
+      `).all(...queryParams) as any[]
 
       const gidCountDistribution = gidCountRows.map(r => ({
         gid: Number(r.gid),
@@ -596,7 +610,7 @@ export class FileAnalysisService {
         GROUP BY gid
         ORDER BY size DESC
         LIMIT 20
-      `).all(...likeParams) as any[]
+      `).all(...queryParams) as any[]
 
       const gidCapacityDistribution = gidCapacityRows.map(r => ({
         gid: Number(r.gid),
@@ -618,7 +632,7 @@ export class FileAnalysisService {
         FROM files
         WHERE ${whereClause}
         ORDER BY disk_usage DESC
-      `).all(...likeParams) as any[]
+      `).all(...queryParams) as any[]
 
       db.close()
 
