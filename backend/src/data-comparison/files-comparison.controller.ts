@@ -34,7 +34,7 @@ export class FilesComparisonController {
     const buffer = this.excelExportService.exportToExcel(result)
     const filename = this.excelExportService.generateFilename()
 
-    return new StreamableFile(buffer, {
+    return new StreamableFile(new Uint8Array(buffer), {
       disposition: `attachment; filename="${filename}"`,
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })

@@ -6,6 +6,8 @@ import { TableStructure, ColumnInfo } from './interfaces/sqlite-analysis.interfa
 import { AnalysisResultDto } from './dto/analysis-result.dto.js'
 import * as fs from 'fs'
 import * as crypto from 'crypto'
+import ExcelJS from 'exceljs'
+import type { Response } from 'express'
 
 let Database: any
 try {
@@ -226,6 +228,85 @@ export class FileAnalysisService {
       }
     } catch (error) {
       throw new BadRequestException(`读取表数据失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  async exportTableToExcel(id: bigint, tableName: string, res: Response) {
+    console.log(`[FileAnalysis] 开始导出表数据: ID=${id}, 表名=${tableName}`)
+    
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    let db: any
+    try {
+      db = new Database(filePath, { readonly: true })
+      
+      const countRow = db.prepare(`SELECT COUNT(*) as count FROM "${tableName}"`).get() as { count: number }
+      const total = countRow?.count || 0
+      
+      console.log(`[FileAnalysis] 表 ${tableName} 共有 ${total} 条记录`)
+      
+      const fileName = `${record.fileName}_${tableName}_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.xlsx`
+      
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`)
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition')
+      
+      const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res })
+      const worksheet = workbook.addWorksheet(tableName.slice(0, 31))
+      
+      const columns = db.prepare(`PRAGMA table_info("${tableName}")`).all() as any[]
+      worksheet.columns = columns.map(col => ({ header: col.name, key: col.name, width: 20 }))
+      
+      const stmt = db.prepare(`SELECT * FROM "${tableName}"`)
+      let rowCount = 0
+      
+      for (const row of stmt.iterate() as Iterable<Record<string, unknown>>) {
+        const rowData: Record<string, unknown> = {}
+        columns.forEach(col => {
+          const value = row[col.name]
+          if (value === null) {
+            rowData[col.name] = 'NULL'
+          } else if (value === undefined) {
+            rowData[col.name] = '-'
+          } else if (typeof value === 'object') {
+            rowData[col.name] = JSON.stringify(value)
+          } else {
+            rowData[col.name] = value
+          }
+        })
+        worksheet.addRow(rowData).commit()
+        rowCount++
+        
+        if (rowCount % 10000 === 0) {
+          console.log(`[FileAnalysis] 已处理 ${rowCount}/${total} 行`)
+        }
+      }
+      
+      await workbook.commit()
+      db.close()
+      
+      console.log(`[FileAnalysis] 导出完成: 共 ${rowCount} 行`)
+    } catch (error) {
+      console.error(`[FileAnalysis] 导出失败:`, error)
+      if (db) {
+        try {
+          db.close()
+        } catch (e) {
+          console.error('[FileAnalysis] 关闭数据库失败:', e)
+        }
+      }
+      throw new BadRequestException(`导出失败: ${error instanceof Error ? error.message : '未知错误'}`)
     }
   }
 
@@ -737,7 +818,7 @@ export class FileAnalysisService {
   }
 
   private calculateFileHash(buffer: Buffer): string {
-    return crypto.createHash('md5').update(buffer).digest('hex')
+    return crypto.createHash('md5').update(new Uint8Array(buffer)).digest('hex')
   }
 
   private async analyzeSqliteFile(filePath: string): Promise<TableStructure[]> {

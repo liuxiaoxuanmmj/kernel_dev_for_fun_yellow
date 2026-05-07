@@ -13,9 +13,11 @@ import {
   ParseIntPipe,
   BadRequestException,
   ForbiddenException,
+  Res,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam, ApiQuery, ApiBody } from '@nestjs/swagger'
+import type { Response } from 'express'
 import { FileAnalysisService } from './file-analysis.service.js'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js'
 import { QueryFileAnalysisDto } from './dto/query-file-analysis.dto.js'
@@ -88,6 +90,18 @@ export class FileAnalysisController {
     const pageNum = parseInt(page || '1', 10) || 1
     const pageSizeNum = parseInt(pageSize || '50', 10) || 50
     return this.fileAnalysisService.getTableData(BigInt(id), tableName, pageNum, pageSizeNum)
+  }
+
+  @Get(':id/export/:tableName')
+  @ApiOperation({ summary: '导出表数据为Excel' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  @ApiParam({ name: 'tableName', description: '表名' })
+  async exportTableToExcel(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('tableName') tableName: string,
+    @Res() res: Response,
+  ) {
+    return this.fileAnalysisService.exportTableToExcel(BigInt(id), tableName, res)
   }
 
   @Post(':id/analyze')

@@ -45,7 +45,8 @@ tests/
 │   ├── api-user-create.sh # API用户新增功能测试
 │   ├── api-user-update.sh # API用户更新功能测试
 │   ├── api-feedback-count.sh # 意见数量统计功能测试
-│   └── api-feedback-module.sh # 意见模块配置CRUD测试
+│   ├── api-feedback-module.sh # 意见模块配置CRUD测试
+│   └── test-file-export.sh # 文件分析导出功能测试
 ├── database/
      ├── database-user.ts   # 数据库用户验证测试
      ├── database-projects.ts # 数据库项目查询测试
@@ -553,6 +554,30 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - 成功获取项目MR列表
 - MR数量验证通过
 - MR详情数据完整性验证通过
+
+#### 文件分析导出功能测试 (api/test-file-export.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取文件分析记录列表
+- 获取文件分析记录详情
+- 测试导出表数据为Excel功能
+- 验证Excel文件格式
+- 验证导出功能性能（流式导出）
+
+**使用方法：**
+```bash
+cd /home/gxn/kernel_dev_for_fun
+./tests/api/test-file-export.sh
+```
+
+**预期结果：**
+- 登录成功
+- 成功获取文件分析记录列表
+- 成功获取文件分析记录详情
+- 导出功能返回200状态码
+- 导出的Excel文件格式正确
+- 流式导出功能支持大数据量（无内存溢出）
 
 #### AI智能体API测试 (test_ai_agent_api.sh)
 
