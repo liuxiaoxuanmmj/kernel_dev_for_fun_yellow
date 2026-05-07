@@ -49,6 +49,7 @@ import {
   verifyReviewRecords,
   verifyApprovalStatus,
   waitForAsyncOperation,
+  mockJenkinsCallback,
 } from './helpers/api-helper.js'
 
 // 串行执行：避免并发时排班创建冲突导致偶发失败
@@ -126,8 +127,11 @@ test.describe('MR全生命周期流程', () => {
       const mainReview2 = reviews2.find((r: any) => r.branchType === 'HIONE_MAIN')
       await reviewViaAPI(String(mainReview2.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-LC001-主干评审通过')
 
-      // 验证：MR状态=MOUSE_REVIEW_APPROVED 主干小白鼠评审通过，仍无商分ReviewRecord
-      await verifyMRStatus(createdMRId, devToken, 'MOUSE_REVIEW_APPROVED')
+      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
+      await mockJenkinsCallback(mrUrl, 'pass')
+
+      // 验证：MR状态=MOUSE_PATCHSET_CHECK_PASS 补丁集校验通过，仍无商分ReviewRecord
+      await verifyMRStatus(createdMRId, devToken, 'MOUSE_PATCHSET_CHECK_PASS')
       await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 1, expectedLatestStatus: 'MOUSE_REVIEW_APPROVED' })
       const reviews2b = await getReviewRecords(createdMRId, devToken)
       expect(reviews2b.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
@@ -299,7 +303,10 @@ test.describe('MR全生命周期流程', () => {
       const latestMainReview = mainPendingReviews[mainPendingReviews.length - 1]
       await reviewViaAPI(String(latestMainReview.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-LC002-再次主干评审通过')
 
-      await verifyMRStatus(createdMRId, devToken, 'MOUSE_REVIEW_APPROVED')
+      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
+      await mockJenkinsCallback(mrUrl, 'pass')
+
+      await verifyMRStatus(createdMRId, devToken, 'MOUSE_PATCHSET_CHECK_PASS')
       await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'MOUSE_REVIEW_APPROVED' })
 
       // 阶段3-6: 同LC-001（主干准出→商分评审→商分准出→审批）
@@ -422,6 +429,9 @@ test.describe('MR全生命周期流程', () => {
       const reviews1 = await getReviewRecords(createdMRId, devToken)
       const mainReview1 = reviews1.find((r: any) => r.branchType === 'HIONE_MAIN')
       await reviewViaAPI(String(mainReview1.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-主干评审通过')
+
+      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
+      await mockJenkinsCallback(mrUrl, 'pass')
 
       // 主干准出通过
       await createExportVersionViaAPI(archToken, {

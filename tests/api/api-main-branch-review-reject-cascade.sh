@@ -57,6 +57,15 @@ get_main_review_id() {
   echo "$resp" | jq -r '.data[0].id // empty'
 }
 
+# [2026-05-07] Mock Jenkins 补丁集校验回调
+mock_jenkins_callback() {
+  local mr_id="$1"
+  local mr_url=$(api_request "GET" "/mr/$mr_id" "$TOKEN" | jq -r '.mrUrl // empty')
+  local change_id=$(echo "$mr_url" | sed 's/.*change_id=//')
+  local payload="{\"change_id\":\"$change_id\",\"result\":\"pass\"}"
+  api_request_with_status "POST" "/jenkins/patchset-check-result" "" "$payload" > /dev/null 2>&1
+}
+
 # 获取商分评审最新记录ID（通过 /reviews/mr/:mrId 获取所有评审记录）
 get_latest_commercial_review_id() {
   local mr_id="$1"
@@ -131,6 +140,8 @@ else
 
   # 主干先通过（首次评审）
   [ -n "$REVIEW_ID2" ] && review_main "$REVIEW_ID2" "MOUSE_REVIEW_APPROVED"
+  # [2026-05-07] 评审通过后MR状态为CHECKING，需要mock Jenkins回调使其变为CHECK_PASS
+  mock_jenkins_callback "$MR_ID2"
   # 再改回拒绝（修改结论）
   modify_main_conclusion "$REVIEW_ID2" "MOUSE_REVIEW_REJECTED"
 
@@ -177,6 +188,8 @@ else
 
   # 主干先通过（首次评审）
   [ -n "$REVIEW_ID3" ] && review_main "$REVIEW_ID3" "MOUSE_REVIEW_APPROVED"
+  # [2026-05-07] 评审通过后MR状态为CHECKING，需要mock Jenkins回调使其变为CHECK_PASS
+  mock_jenkins_callback "$MR_ID3"
   # 再改回 REVIEW_WITH_MOUSE_ONLY（修改结论）
   modify_main_conclusion "$REVIEW_ID3" "REVIEW_WITH_MOUSE_ONLY"
 

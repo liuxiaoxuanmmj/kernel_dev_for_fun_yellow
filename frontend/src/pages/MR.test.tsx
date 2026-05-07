@@ -536,7 +536,13 @@ describe('MR 编辑权限标志逻辑', () => {
   // 复现 MR.tsx 中的权限标志计算逻辑
   function computeEditFlags(mr: MR | null) {
     const editingMainBranchStatus = mr ? getMainBranchReviewStatus(mr) : undefined
-    const isLimitedEdit = editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED'
+    const isPatchsetCheckFail = mr?.reviewStatus === 'MOUSE_PATCHSET_CHECK_FAIL'
+    const isLimitedEdit = !isPatchsetCheckFail && (
+      editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED' ||
+      mr?.reviewStatus === 'MOUSE_RELEASE_APPROVED' ||
+      mr?.reviewStatus === 'COMMERCIAL_PENDING' ||
+      mr?.reviewStatus === 'MOUSE_PATCHSET_CHECK_PASS'
+    )
     const isReadOnlyEdit = editingMainBranchStatus === 'REVIEW_WITH_MOUSE_ONLY'
     const isCommercialLockedEdit = !!mr && (
       mr.reviewStatus === 'COMMERCIAL_REVIEW_APPROVED' ||
@@ -613,7 +619,13 @@ describe('MR 编辑权限标志逻辑', () => {
 
 describe('MR 表单字段禁用规则', () => {
   function getFieldDisabled(editingMainBranchStatus: ReviewStatus | undefined, mrReviewStatus: string) {
-    const isLimitedEdit = editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED'
+    const isPatchsetCheckFail = mrReviewStatus === 'MOUSE_PATCHSET_CHECK_FAIL'
+    const isLimitedEdit = !isPatchsetCheckFail && (
+      editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED' ||
+      mrReviewStatus === 'MOUSE_RELEASE_APPROVED' ||
+      mrReviewStatus === 'COMMERCIAL_PENDING' ||
+      mrReviewStatus === 'MOUSE_PATCHSET_CHECK_PASS'
+    )
     const isReadOnlyEdit = editingMainBranchStatus === 'REVIEW_WITH_MOUSE_ONLY'
     const isCommercialLockedEdit =
       mrReviewStatus === 'COMMERCIAL_REVIEW_APPROVED' || mrReviewStatus === 'COMMERCIAL_PENDING'
@@ -659,6 +671,17 @@ describe('MR 表单字段禁用规则', () => {
 
   it('正常编辑模式下关键字段可编辑', () => {
     const disabled = getFieldDisabled('PENDING', 'PENDING')
+    expect(disabled.projectId).toBe(false)
+    expect(disabled.plannedMainReviewDate).toBe(false)
+    expect(disabled.plannedCommercialReviewDate).toBe(false)
+    expect(disabled.description).toBe(false)
+    expect(disabled.selfTestResult).toBe(false)
+    expect(disabled.otherMrUrls).toBe(false)
+  })
+
+  it('补丁集校验失败状态下所有字段均应可编辑', () => {
+    // 主线评审为 MOUSE_REVIEW_APPROVED，但 MR 状态为 MOUSE_PATCHSET_CHECK_FAIL
+    const disabled = getFieldDisabled('MOUSE_REVIEW_APPROVED', 'MOUSE_PATCHSET_CHECK_FAIL')
     expect(disabled.projectId).toBe(false)
     expect(disabled.plannedMainReviewDate).toBe(false)
     expect(disabled.plannedCommercialReviewDate).toBe(false)

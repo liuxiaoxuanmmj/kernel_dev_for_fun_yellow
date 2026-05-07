@@ -210,8 +210,13 @@ add_reviewer "$MAIN_REVIEW_ID2"
 api_request "PUT" "/reviews/$MAIN_REVIEW_ID2/review" "$SE_TOKEN" \
   '{"status":"MOUSE_REVIEW_APPROVED","content":"通过"}' > /dev/null 2>&1
 
-# 2) 创建版本准出（触发商分评审记录创建）
+# [2026-05-07] 评审通过后MR状态为CHECKING，需要mock Jenkins回调使其变为CHECK_PASS
 MR2_URL=$(api_request "GET" "/mr/$MR_ID2" "$TESTER_TOKEN" | jq -r '.mrUrl // empty')
+CHANGE_ID2=$(echo "$MR2_URL" | sed 's/.*change_id=//')
+JENKINS_PAYLOAD2="{\"change_id\":\"$CHANGE_ID2\",\"result\":\"pass\"}"
+api_request_with_status "POST" "/jenkins/patchset-check-result" "" "$JENKINS_PAYLOAD2" > /dev/null 2>&1
+
+# 2) 创建版本准出（触发商分评审记录创建）
 EXPORT_RESP=$(api_request_with_status "POST" "/export-versions" "$TESTER_TOKEN" \
   "{\"branchType\":\"HIONE_MAIN\",\"exportStatus\":\"ALL_ALLOWED\",\"versionLink\":\"https://example.com/version/trf02\",\"remark\":\"https://example.com/test/trf02\",\"allowedMrUrls\":[\"$MR2_URL\"]}")
 EXPORT_HTTP=$(extract_http_code "$EXPORT_RESP")

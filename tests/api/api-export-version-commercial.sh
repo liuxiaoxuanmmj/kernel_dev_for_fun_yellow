@@ -53,6 +53,61 @@ SE_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
   -d '{"username":"seuser@example.com","password":"test123456"}')
 SE_TOKEN=$(echo "$SE_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
 
+
+# [2026-05-07] 辅助函数：准备MR到商分评审通过状态
+# 步骤：主干评审通过 -> mock Jenkins -> 主干准出 -> 商分评审通过
+prepare_mr_for_commercial_export() {
+  local mr_id="$1"
+  local mr_url="$2"
+  
+  # 1. 主干评审通过
+  local reviews_response=$(api_request "GET" "/reviews/main-branch?mrRecordIds=$mr_id&pageSize=1" "$TOKEN")
+  local review_id=$(echo "$reviews_response" | grep -o '"id":"[0-9]*"' | grep -o '[0-9]*' | head -1)
+  if [ -n "$review_id" ]; then
+    api_request "POST" "/reviews/$review_id/reviewers" "$TOKEN" '{"reviewerId":"seuser@example.com"}' > /dev/null 2>&1
+    local main_review_resp=$(api_request_with_status "PUT" "/reviews/$review_id/review" "$SE_TOKEN" '{"status":"MOUSE_REVIEW_APPROVED","content":"主干评审通过"}')
+    local main_review_http=$(extract_http_code "$main_review_resp")
+    if [ "$main_review_http" != "200" ]; then
+      print_info "主干评审失败 mr_id=$mr_id HTTP=$main_review_http"
+    fi
+  fi
+  
+  # 2. mock Jenkins回调
+  local change_id=$(echo "$mr_url" | sed 's/.*change_id=//')
+  local jenkins_payload="{\"change_id\":\"$change_id\",\"result\":\"pass\"}"
+  local jenkins_resp=$(api_request_with_status "POST" "/jenkins/patchset-check-result" "" "$jenkins_payload")
+  local jenkins_http=$(extract_http_code "$jenkins_resp")
+  if [ "$jenkins_http" != "200" ] && [ "$jenkins_http" != "201" ]; then
+    print_info "Jenkins回调失败 mr_id=$mr_id HTTP=$jenkins_http"
+  fi
+  
+  # 3. 主干准出，触发创建商分评审
+  local export_resp=$(api_request_with_status "POST" "/export-versions" "$TOKEN" \
+    "{\"branchType\":\"HIONE_MAIN\",\"exportStatus\":\"ALL_ALLOWED\",\"versionLink\":\"https://example.com/version/comm-${mr_id}\",\"remark\":\"https://example.com/test/comm-${mr_id}\",\"allowedMrUrls\":[\"$mr_url\"]}")
+  local export_http=$(extract_http_code "$export_resp")
+  if [ "$export_http" != "200" ] && [ "$export_http" != "201" ]; then
+    print_info "主干准出失败 mr_id=$mr_id HTTP=$export_http"
+    extract_response_body "$export_resp"
+  fi
+  
+  # 4. 商分评审通过
+  local comm_reviews=$(api_request "GET" "/reviews/commercial-reviews?mrRecordIds=$mr_id&pageSize=10" "$TOKEN")
+  local comm_review_ids=$(echo "$comm_reviews" | jq -r '.data[].id // empty')
+  for comm_review_id in $comm_review_ids; do
+    local add_reviewer_resp=$(api_request_with_status "POST" "/reviews/$comm_review_id/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}')
+    local add_reviewer_http=$(extract_http_code "$add_reviewer_resp")
+    if [ "$add_reviewer_http" != "200" ] && [ "$add_reviewer_http" != "201" ]; then
+      print_info "添加评审人失败 review_id=$comm_review_id HTTP=$add_reviewer_http"
+    fi
+    
+    local review_resp=$(api_request_with_status "PUT" "/reviews/$comm_review_id/review" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"商分评审通过"}')
+    local review_http=$(extract_http_code "$review_resp")
+    if [ "$review_http" != "200" ]; then
+      print_info "商分评审通过失败 review_id=$comm_review_id HTTP=$review_http"
+    fi
+  done
+}
+
 # 创建带商分分支的MR
 create_mr_with_commercial() {
   local mr_url="$1"
@@ -104,6 +159,12 @@ submit_main_review() {
   local http_code=$(extract_http_code "$submit_response")
   
   if [ "$http_code" = "200" ]; then
+    # [2026-05-07] 评审通过后MR状态为CHECKING，需要mock Jenkins回调使其变为CHECK_PASS
+    local mr_detail=$(api_request "GET" "/mr/$mr_id" "$TOKEN")
+    local mr_url=$(echo "$mr_detail" | grep -o '"mrUrl":"[^"]*"' | cut -d'"' -f4)
+    local change_id=$(echo "$mr_url" | sed 's/.*change_id=//')
+    local jenkins_payload="{\"change_id\":\"$change_id\",\"result\":\"pass\"}"
+    api_request_with_status "POST" "/jenkins/patchset-check-result" "" "$jenkins_payload" > /dev/null 2>&1
     return 0
   else
     return 1
@@ -134,7 +195,11 @@ EOF
     api_request "POST" "/reviews/commercial" "$TOKEN" "$review_data" > /dev/null 2>&1
   else
     # 提交现有评审
-    api_request "POST" "/reviews/$review_id/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
+    add_reviewer_resp=$(api_request_with_status "POST" "/reviews/$review_id/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}')
+    add_reviewer_http=$(extract_http_code "$add_reviewer_resp")
+    if [ "$add_reviewer_http" != "200" ] && [ "$add_reviewer_http" != "201" ]; then
+      print_info "添加评审人失败 review_id=$review_id HTTP=$add_reviewer_http"
+    fi
     local submit_data='{"status":"COMMERCIAL_REVIEW_APPROVED","content":"商分评审通过"}'
     api_request "PUT" "/reviews/$review_id/review" "$TOKEN" "$submit_data" > /dev/null 2>&1
   fi
@@ -163,23 +228,49 @@ submit_main_review "$MR_ID_C1"
 submit_main_review "$MR_ID_C2"
 submit_main_review "$MR_ID_C3"
 
-# 提交商分评审
-create_commercial_review "$MR_ID_C1"
-create_commercial_review "$MR_ID_C2"
-create_commercial_review "$MR_ID_C3"
+# [2026-05-07] 主干评审通过+Jenkins回调后MR状态为CHECK_PASS
+# 需要通过主干准出创建商分评审，然后商分评审通过才能达到COMMERCIAL_REVIEW_APPROVED
 
-# 更新MR状态为商分评审通过
-update_mr_status() {
-  local mr_id="$1"
-  local status="$2"
-  api_request "PATCH" "/mr/$mr_id" "$TOKEN" "{\"reviewStatus\":\"$status\"}" > /dev/null 2>&1
-}
+# 主干准出（全部准出），触发创建商分评审
+for mr_id in "$MR_ID_C1" "$MR_ID_C2" "$MR_ID_C3"; do
+  mr_url=$(api_request "GET" "/mr/$mr_id" "$TOKEN" | jq -r '.mrUrl // empty')
+  export_resp=$(api_request_with_status "POST" "/export-versions" "$TOKEN" \
+    "{\"branchType\":\"HIONE_MAIN\",\"exportStatus\":\"ALL_ALLOWED\",\"versionLink\":\"https://example.com/version/comm-${mr_id}\",\"remark\":\"https://example.com/test/comm-${mr_id}\",\"allowedMrUrls\":[\"$mr_url\"]}")
+  export_http=$(extract_http_code "$export_resp")
+  if [ "$export_http" != "200" ] && [ "$export_http" != "201" ]; then
+    print_info "主干准出失败 mr_id=$mr_id HTTP=$export_http"
+    extract_response_body "$export_resp"
+  fi
+done
 
-update_mr_status "$MR_ID_C1" "COMMERCIAL_REVIEW_APPROVED"
-update_mr_status "$MR_ID_C2" "COMMERCIAL_REVIEW_APPROVED"
-update_mr_status "$MR_ID_C3" "COMMERCIAL_REVIEW_APPROVED"
+# 获取商分评审ID并全部通过
+for mr_id in "$MR_ID_C1" "$MR_ID_C2" "$MR_ID_C3"; do
+  comm_reviews=$(api_request "GET" "/reviews/commercial-reviews?mrRecordIds=$mr_id&pageSize=10" "$TOKEN")
+  comm_review_ids=$(echo "$comm_reviews" | jq -r '.data[].id // empty')
+  for review_id in $comm_review_ids; do
+    add_resp=$(api_request_with_status "POST" "/reviews/$review_id/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}')
+    add_http=$(extract_http_code "$add_resp")
+    if [ "$add_http" != "200" ] && [ "$add_http" != "201" ]; then
+      print_info "添加评审人失败 review_id=$review_id HTTP=$add_http"
+    fi
+    review_resp=$(api_request_with_status "PUT" "/reviews/$review_id/review" "$TOKEN" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"商分评审通过"}')
+    review_http=$(extract_http_code "$review_resp")
+    if [ "$review_http" != "200" ]; then
+      print_info "商分评审通过失败 review_id=$review_id HTTP=$review_http"
+      extract_response_body "$review_resp"
+    fi
+  done
+done
 
-print_success "MR状态已更新为COMMERCIAL_REVIEW_APPROVED"
+# 验证MR状态
+for mr_id in "$MR_ID_C1" "$MR_ID_C2" "$MR_ID_C3"; do
+  mr_status=$(api_request "GET" "/mr/$mr_id" "$TOKEN" | jq -r '.reviewStatus // empty')
+  if [ "$mr_status" != "COMMERCIAL_REVIEW_APPROVED" ]; then
+    print_info "MR $mr_id 状态为 $mr_status，期望 COMMERCIAL_REVIEW_APPROVED"
+  fi
+done
+
+print_success "商分评审已通过"
 
 echo ""
 echo "========================================="
@@ -277,9 +368,7 @@ print_step 6 "场景3: 商分全部拒绝（ALL_REJECTED）..."
 # 创建新的MR用于全部拒绝测试
 MR_URL_C4=$(generate_valid_mr_url "comm4" "$TEST_ID")
 MR_ID_C4=$(create_mr_with_commercial "$MR_URL_C4" "ARCOM${TEST_ID}04")
-submit_main_review "$MR_ID_C4"
-create_commercial_review "$MR_ID_C4"
-update_mr_status "$MR_ID_C4" "COMMERCIAL_REVIEW_APPROVED"
+prepare_mr_for_commercial_export "$MR_ID_C4" "$MR_URL_C4"
 
 VERSION_LINK_C3="https://kirin-ci.hisi.huawei.com/#/report/version?build_id=comm${TEST_ID}03"
 REMARK_LINK_C3="https://xts.hisi.huawei.com/test_result?id=commtest${TEST_ID}03"
@@ -389,9 +478,7 @@ print_step 10 "历史准出场景: 先全部拒绝再全部准出..."
 
 MR_URL_C5=$(generate_valid_mr_url "comm5" "$TEST_ID")
 MR_ID_C5=$(create_mr_with_commercial "$MR_URL_C5" "ARCOM${TEST_ID}05")
-submit_main_review "$MR_ID_C5"
-create_commercial_review "$MR_ID_C5"
-update_mr_status "$MR_ID_C5" "COMMERCIAL_REVIEW_APPROVED"
+prepare_mr_for_commercial_export "$MR_ID_C5" "$MR_URL_C5"
 
 VERSION_LINK_C4="https://kirin-ci.hisi.huawei.com/#/report/version?build_id=comm${TEST_ID}04"
 REMARK_LINK_C4="https://xts.hisi.huawei.com/test_result?id=commtest${TEST_ID}04"
@@ -442,9 +529,7 @@ print_step 11 "历史准出场景: 先全部准出再全部拒绝..."
 
 MR_URL_C6=$(generate_valid_mr_url "comm6" "$TEST_ID")
 MR_ID_C6=$(create_mr_with_commercial "$MR_URL_C6" "ARCOM${TEST_ID}06")
-submit_main_review "$MR_ID_C6"
-create_commercial_review "$MR_ID_C6"
-update_mr_status "$MR_ID_C6" "COMMERCIAL_REVIEW_APPROVED"
+prepare_mr_for_commercial_export "$MR_ID_C6" "$MR_URL_C6"
 
 VERSION_LINK_C6="https://kirin-ci.hisi.huawei.com/#/report/version?build_id=comm${TEST_ID}06"
 REMARK_LINK_C6="https://xts.hisi.huawei.com/test_result?id=commtest${TEST_ID}06"

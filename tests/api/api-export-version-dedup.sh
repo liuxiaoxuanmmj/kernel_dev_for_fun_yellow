@@ -139,6 +139,12 @@ submit_main_review() {
   local http_code=$(extract_http_code "$submit_response")
 
   if [ "$http_code" = "200" ]; then
+    # [2026-05-07] 评审通过后MR状态变为CHECKING，需要mock Jenkins回调使其变为CHECK_PASS
+    local mr_detail=$(api_request "GET" "/mr/$mr_id" "$TOKEN")
+    local mr_url=$(echo "$mr_detail" | grep -o '"mrUrl":"[^"]*"' | cut -d'"' -f4)
+    local change_id=$(echo "$mr_url" | sed 's/.*change_id=//')
+    local jenkins_payload="{\"change_id\":\"$change_id\",\"result\":\"pass\"}"
+    api_request_with_status "POST" "/jenkins/patchset-check-result" "" "$jenkins_payload" > /dev/null 2>&1
     return 0
   else
     return 1

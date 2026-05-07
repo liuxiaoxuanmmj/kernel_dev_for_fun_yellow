@@ -28,6 +28,46 @@ import { apiLogin, API_URL, USERS } from './login.js'
 
 export { apiLogin }
 
+/**
+ * [2026-05-07] Mock Jenkins 补丁集校验回调
+ *
+ * 主干评审结论为 APPROVED / REVIEW_WITH_MOUSE_ONLY 后，MR 状态变为 CHECKING。
+ * 测试需要模拟 Jenkins 回调为 pass，使 MR 进入 CHECK_PASS 状态，才能继续准出/商分流程。
+ *
+ * @param mrUrl MR 的 URL，格式：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx
+ * @param result 回调结果：'pass' | 'fail'，默认 'pass'
+ * @param reason 失败原因（result='fail' 时必填）
+ */
+export async function mockJenkinsCallback(
+  mrUrl: string,
+  result: 'pass' | 'fail' = 'pass',
+  reason?: string,
+): Promise<void> {
+  const changeIdMatch = mrUrl.match(/change_id=([a-zA-Z0-9]+)/)
+  const changeId = changeIdMatch ? changeIdMatch[1] : null
+  if (!changeId) {
+    throw new Error(`无法从 mrUrl 中提取 change_id: ${mrUrl}`)
+  }
+
+  const payload: any = { change_id: changeId, result }
+  if (result === 'fail' && reason) {
+    payload.reason = reason
+  }
+
+  const resp = await fetch(`${API_URL}/jenkins/patchset-check-result`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  })
+
+  if (!resp.ok) {
+    const data = await resp.json()
+    throw new Error(`Mock Jenkins 回调失败: ${JSON.stringify(data)}`)
+  }
+}
+
 // ==================== 常量配置 ====================
 
 /** 轮询等待的最大重试次数（增大到20，总等待约16秒，覆盖后端并发处理延迟） */
@@ -801,6 +841,9 @@ export async function prepareMRToMainReviewApproved(options?: {
   const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
   await reviewViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-主干评审通过')
 
+  // [2026-05-07] 主干评审通过后，模拟 Jenkins 回调使 MR 进入 CHECK_PASS 状态
+  await mockJenkinsCallback(mrUrl, 'pass')
+
   return { mrId, mrUrl, mainReviewId: String(mainReview.id), commercialBranchIds, testuserToken, devToken }
 }
 
@@ -947,6 +990,9 @@ export async function prepareMRToMouseOnlyReleaseApproved(): Promise<{
   const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
   await reviewViaAPI(String(mainReview.id), seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-仅带小白鼠')
 
+  // [2026-05-07] 主干评审（仅带小白鼠）后，模拟 Jenkins 回调使 MR 进入 CHECK_PASS 状态
+  await mockJenkinsCallback(mrUrl, 'pass')
+
   // 主干准出通过
   const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
   await createExportVersionViaAPI(archToken, {
@@ -997,6 +1043,9 @@ export async function prepareMRToMainReleaseApprovedNoCommercial(): Promise<{
 
   const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
   await reviewViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-主干评审通过')
+
+  // [2026-05-07] 主干评审通过后，模拟 Jenkins 回调使 MR 进入 CHECK_PASS 状态
+  await mockJenkinsCallback(mrUrl, 'pass')
 
   // 主干准出通过
   const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)

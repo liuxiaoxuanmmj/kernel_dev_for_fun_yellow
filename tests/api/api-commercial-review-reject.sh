@@ -150,6 +150,12 @@ setup_mr_for_commercial_review() {
     exit 1
   fi
 
+  # [2026-05-07] 评审通过后MR状态为CHECKING，需要mock Jenkins回调使其变为CHECK_PASS
+  local mr_url=$(api_request "GET" "/mr/$mr_id" "$TOKEN" | jq -r '.mrUrl // empty')
+  local change_id=$(echo "$mr_url" | sed 's/.*change_id=//')
+  local jenkins_payload="{\"change_id\":\"$change_id\",\"result\":\"pass\"}"
+  api_request_with_status "POST" "/jenkins/patchset-check-result" "" "$jenkins_payload" > /dev/null 2>&1
+
   # 3) 创建导出版本，触发商分评审记录自动创建
   local mr_url=$(api_request "GET" "/mr/$mr_id" "$TOKEN" | jq -r '.mrUrl // empty')
   local export_resp=$(api_request_with_status "POST" "/export-versions" "$TOKEN" \
@@ -326,7 +332,12 @@ fi
 
 # 3) 创建版本准出，触发商分评审记录自动创建
 #    ExportVersionService.handleMainExport 会为 MOUSE_REVIEW_APPROVED 的 MR 创建 commercial reviews
+# [2026-05-07] 评审通过后MR状态为CHECKING，需要mock Jenkins回调使其变为CHECK_PASS
 MR3_URL=$(api_request "GET" "/mr/$CREATED_MR_ID3" "$TOKEN" | jq -r '.mrUrl // empty')
+CHANGE_ID3=$(echo "$MR3_URL" | sed 's/.*change_id=//')
+JENKINS_PAYLOAD3="{\"change_id\":\"$CHANGE_ID3\",\"result\":\"pass\"}"
+api_request_with_status "POST" "/jenkins/patchset-check-result" "" "$JENKINS_PAYLOAD3" > /dev/null 2>&1
+
 EXPORT_RESP=$(api_request_with_status "POST" "/export-versions" "$TOKEN" \
   "{\"branchType\":\"HIONE_MAIN\",\"exportStatus\":\"ALL_ALLOWED\",\"versionLink\":\"https://example.com/version/crj03\",\"remark\":\"https://example.com/test/crj03\",\"allowedMrUrls\":[\"$MR3_URL\"]}")
 EXPORT_HTTP=$(extract_http_code "$EXPORT_RESP")

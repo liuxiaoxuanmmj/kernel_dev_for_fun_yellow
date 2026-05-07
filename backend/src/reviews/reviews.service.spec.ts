@@ -1,11 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ReviewsService } from './reviews.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { JenkinsService } from '../jenkins/jenkins.service.js';
 import { NotFoundException, BadRequestException, ForbiddenException, ConflictException } from '@nestjs/common';
 
 describe('ReviewsService', () => {
   let service: ReviewsService;
   let prismaService: PrismaService;
+
+  const mockJenkinsService = {
+    triggerPatchsetCheck: jest.fn().mockResolvedValue(undefined),
+  };
 
   const mockPrismaService = {
     reviewRecord: {
@@ -48,6 +53,10 @@ describe('ReviewsService', () => {
           provide: PrismaService,
           useValue: mockPrismaService,
         },
+        {
+          provide: JenkinsService,
+          useValue: mockJenkinsService,
+        },
       ],
     }).compile();
 
@@ -55,6 +64,8 @@ describe('ReviewsService', () => {
     prismaService = module.get<PrismaService>(PrismaService);
 
     jest.clearAllMocks();
+    // 防止 mockResolvedValueOnce 从上一个测试泄漏
+    mockPrismaService.reviewRecord.findFirst.mockReset();
   });
 
   describe('createCommercialReview', () => {
@@ -1315,7 +1326,7 @@ describe('ReviewsService', () => {
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
-          data: { reviewStatus: 'MOUSE_REVIEW_APPROVED' },
+          data: { reviewStatus: 'MOUSE_PATCHSET_CHECKING' },
         }),
       );
       expect(result.status).toBe('MOUSE_REVIEW_APPROVED');
@@ -1437,7 +1448,7 @@ describe('ReviewsService', () => {
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
-          data: { reviewStatus: 'REVIEW_WITH_MOUSE_ONLY' },
+          data: { reviewStatus: 'MOUSE_PATCHSET_CHECKING' },
         }),
       );
     });
@@ -1586,11 +1597,11 @@ describe('ReviewsService', () => {
           }),
         }),
       );
-      // 验证MR状态更新为COMMERCIAL_PENDING
+      // 验证MR状态更新为MOUSE_PATCHSET_CHECKING
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
-          data: { reviewStatus: 'COMMERCIAL_PENDING' },
+          data: { reviewStatus: 'MOUSE_PATCHSET_CHECKING' },
         }),
       );
     });
@@ -1623,8 +1634,13 @@ describe('ReviewsService', () => {
       const result = await service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED', content: '改通过' }, 'reviewer@example.com');
 
       expect(result.status).toBe('MOUSE_REVIEW_APPROVED');
-      // 验证MR状态未被更新（保持原准出状态）
-      expect(mockPrismaService.mRRecord.update).not.toHaveBeenCalled();
+      // [2026-05-07] 补丁集校验：即使无商分分支，通过结论也会触发 CHECKING
+      expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BigInt(2) },
+          data: { reviewStatus: 'MOUSE_PATCHSET_CHECKING' },
+        }),
+      );
     });
 
     it('主干改为通过，MR已准出，商分全为APPROVED应保持COMMERCIAL_REVIEW_APPROVED', async () => {
@@ -1671,11 +1687,11 @@ describe('ReviewsService', () => {
         (call: any) => call[0]?.data?.branchType === 'COMMERCIAL',
       );
       expect(commercialCreateCalls.length).toBe(0);
-      // 验证MR状态更新为COMMERCIAL_REVIEW_APPROVED
+      // 验证MR状态更新为MOUSE_PATCHSET_CHECKING
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
-          data: { reviewStatus: 'COMMERCIAL_REVIEW_APPROVED' },
+          data: { reviewStatus: 'MOUSE_PATCHSET_CHECKING' },
         }),
       );
     });
@@ -1705,11 +1721,11 @@ describe('ReviewsService', () => {
       const result = await service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED', content: '改通过' }, 'reviewer@example.com');
 
       expect(result.status).toBe('MOUSE_REVIEW_APPROVED');
-      // 验证按原逻辑更新MR状态
+      // [2026-05-07] 验证MR状态更新为MOUSE_PATCHSET_CHECKING
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
-          data: { reviewStatus: 'MOUSE_REVIEW_APPROVED' },
+          data: { reviewStatus: 'MOUSE_PATCHSET_CHECKING' },
         }),
       );
     });
@@ -1767,11 +1783,11 @@ describe('ReviewsService', () => {
           branchType: 'COMMERCIAL',
         }),
       });
-      // 验证MR状态更新为COMMERCIAL_PENDING
+      // [2026-05-07] 验证MR状态更新为MOUSE_PATCHSET_CHECKING
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
-          data: { reviewStatus: 'COMMERCIAL_PENDING' },
+          data: { reviewStatus: 'MOUSE_PATCHSET_CHECKING' },
         }),
       );
     });
@@ -1818,11 +1834,11 @@ describe('ReviewsService', () => {
         (call: any) => call[0]?.data?.branchType === 'COMMERCIAL',
       );
       expect(commercialCreateCalls.length).toBe(1);
-      // 验证MR状态更新为COMMERCIAL_PENDING
+      // [2026-05-07] 验证MR状态更新为MOUSE_PATCHSET_CHECKING
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
-          data: { reviewStatus: 'COMMERCIAL_PENDING' },
+          data: { reviewStatus: 'MOUSE_PATCHSET_CHECKING' },
         }),
       );
     });
@@ -1866,11 +1882,11 @@ describe('ReviewsService', () => {
         (call: any) => call[0]?.data?.branchType === 'COMMERCIAL',
       );
       expect(commercialCreateCalls.length).toBe(0);
-      // 验证MR状态回退到MOUSE_REVIEW_APPROVED（不能停留在REVIEW_WITH_MOUSE_ONLY）
+      // [2026-05-07] 验证MR状态更新为MOUSE_PATCHSET_CHECKING
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
-          data: { reviewStatus: 'MOUSE_REVIEW_APPROVED' },
+          data: { reviewStatus: 'MOUSE_PATCHSET_CHECKING' },
         }),
       );
     });
@@ -1897,7 +1913,7 @@ describe('ReviewsService', () => {
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
-          data: { reviewStatus: 'PENDING' },
+          data: { reviewStatus: 'PENDING', patchCheckFailReason: null },
         }),
       );
       expect(result.status).toBe('PENDING');
@@ -1965,7 +1981,7 @@ describe('ReviewsService', () => {
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
-          data: { reviewStatus: 'COMMERCIAL_PENDING' },
+          data: { reviewStatus: 'COMMERCIAL_PENDING', patchCheckFailReason: null },
         }),
       );
       expect(result.status).toBe('COMMERCIAL_PENDING');
