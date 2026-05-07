@@ -1,10 +1,13 @@
 import { useState, useRef } from 'react'
-import { Button, Modal, message, Space, Tag, Popconfirm, Upload, Alert, App, Form, Select, Input } from 'antd'
-import { PlusOutlined, EditOutlined, TeamOutlined, UploadOutlined, DownloadOutlined, FilterOutlined, KeyOutlined, DeleteOutlined } from '@ant-design/icons'
+import { Button, Modal, message, Space, Tag, Popconfirm, Upload, Alert, App, Form, Select, Input, Tree, Checkbox } from 'antd'
+import { PlusOutlined, EditOutlined, TeamOutlined, UploadOutlined, DownloadOutlined, FilterOutlined, KeyOutlined, DeleteOutlined, SafetyOutlined } from '@ant-design/icons'
+import type { TreeProps } from 'antd'
 import { ProTable, ModalForm, ProFormText, ProFormSelect } from '@ant-design/pro-components'
 import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { usersService } from '../services/users.service'
+import { userPermissionsService } from '../services/user-permissions.service'
 import type { User, Role } from '../types'
+import type { MenuItem, UserPermissionItem } from '../services/user-permissions.service'
 import { ROLE_OPTIONS, getRoleLabel, getRoleColor } from '../utils/roleMapping'
 import { useAuth } from '../contexts/AuthContext'
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn.tsx'
@@ -27,12 +30,25 @@ function UsersPage() {
   const [idFilter, setIdFilter] = useState<string>('')
   const [usernameFilter, setUsernameFilter] = useState<string>('')
   const [roleFilter, setRoleFilter] = useState<string[]>([])
+  
+  // 权限管理相关状态
+  const [permissionModalVisible, setPermissionModalVisible] = useState(false)
+  const [editingPermissionUser, setEditingPermissionUser] = useState<User | null>(null)
+  const [menuItems, setMenuItems] = useState<MenuItem[]>([])
+  const [userPermissions, setUserPermissions] = useState<UserPermissionItem[]>([])
+  const [checkedKeys, setCheckedKeys] = useState<string[]>([])
+  const [permissionLoading, setPermissionLoading] = useState(false)
 
   const canCreate = () => {
     return currentUser?.role === 'ADMINISTRATOR'
   }
 
   const canEdit = () => {
+    return currentUser?.role === 'ADMINISTRATOR'
+  }
+  
+  // 权限管理：检查是否为系统管理员
+  const canManagePermissions = () => {
     return currentUser?.role === 'ADMINISTRATOR'
   }
 
@@ -147,6 +163,81 @@ function UsersPage() {
       message.error(errorMessage)
       return false
     }
+  }
+  
+  // 打开权限管理弹窗
+  const handlePermissionManage = async (user: User) => {
+    if (!canManagePermissions()) {
+      message.error('只有系统管理员可以管理用户权限')
+      return
+    }
+    
+    setEditingPermissionUser(user)
+    setPermissionLoading(true)
+    setPermissionModalVisible(true)
+    
+    try {
+      // 获取菜单树
+      const menus = await userPermissionsService.getMenuItems()
+      setMenuItems(menus)
+      
+      // 获取用户权限
+      const permissions = await userPermissionsService.getUserPermissions(user.email)
+      setUserPermissions(permissions)
+      
+      // 设置选中的菜单键值（有权限的）
+      const checked = permissions.filter(p => p.hasAccess).map(p => p.menuKey)
+      setCheckedKeys(checked)
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.message || '获取权限信息失败'
+      message.error(errorMessage)
+      setPermissionModalVisible(false)
+    } finally {
+      setPermissionLoading(false)
+    }
+  }
+  
+  // 保存权限设置
+  const handlePermissionSubmit = async () => {
+    if (!editingPermissionUser) return
+    
+    setPermissionLoading(true)
+    try {
+      // 获取所有菜单键值
+      const allMenuKeys: string[] = []
+      const traverse = (items: MenuItem[]) => {
+        items.forEach(item => {
+          allMenuKeys.push(item.key)
+          if (item.children) {
+            traverse(item.children)
+          }
+        })
+      }
+      traverse(menuItems)
+      
+      // 构建权限列表
+      const permissions: UserPermissionItem[] = allMenuKeys.map(menuKey => ({
+        menuKey,
+        hasAccess: checkedKeys.includes(menuKey),
+      }))
+      
+      // 调用API更新权限
+      await userPermissionsService.updateUserPermissions(editingPermissionUser.email, permissions)
+      
+      message.success('权限设置成功')
+      setPermissionModalVisible(false)
+      setEditingPermissionUser(null)
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.message || '权限设置失败'
+      message.error(errorMessage)
+    } finally {
+      setPermissionLoading(false)
+    }
+  }
+  
+  // 树节点选中处理
+  const handleTreeCheck: TreeProps['onCheck'] = (checked) => {
+    setCheckedKeys(checked as string[])
   }
 
   const handleDownloadTemplate = () => {
@@ -306,6 +397,14 @@ function UsersPage() {
               icon={<KeyOutlined />}
               onClick={() => handleResetPassword(record)}
               title="重置密码"
+            />
+          )}
+          {canManagePermissions() && (
+            <Button
+              type="link"
+              icon={<SafetyOutlined />}
+              onClick={() => handlePermissionManage(record)}
+              title="权限管理"
             />
           )}
           {canEdit() && (
@@ -572,6 +671,52 @@ function UsersPage() {
             />
           </div>
         )}
+      </Modal>
+
+      <Modal
+        title={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <SafetyOutlined style={{ color: '#2563eb' }} />
+            <span>权限管理 - {editingPermissionUser?.username}</span>
+          </div>
+        }
+        open={permissionModalVisible}
+        onCancel={() => {
+          setPermissionModalVisible(false)
+          setEditingPermissionUser(null)
+        }}
+        onOk={handlePermissionSubmit}
+        confirmLoading={permissionLoading}
+        width={600}
+        mask={{ closable: false }}
+        okText="保存"
+        cancelText="取消"
+      >
+        <div style={{ marginBottom: 16 }}>
+          <Alert
+            message="配置用户可访问的页面菜单权限"
+            description="勾选的菜单将对该用户可见，未勾选的菜单将被隐藏。系统管理员默认拥有所有权限。"
+            type="info"
+            showIcon
+          />
+        </div>
+        <div style={{ marginTop: 16, maxHeight: 400, overflowY: 'auto' }}>
+          {permissionLoading ? (
+            <div style={{ textAlign: 'center', padding: '40px 0' }}>
+              加载中...
+            </div>
+          ) : (
+            <Tree
+              checkable
+              checkedKeys={checkedKeys}
+              onCheck={handleTreeCheck}
+              treeData={menuItems}
+              defaultExpandAll
+              fieldNames={{ title: 'label', key: 'key', children: 'children' }}
+              style={{ fontSize: 13 }}
+            />
+          )}
+        </div>
       </Modal>
     </div>
   )

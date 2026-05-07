@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { getRoleLabel } from '../../utils/roleMapping'
 import UserProfile from '../../pages/UserProfile'
 import { FeedbackButton } from '../Feedback'
+import { userPermissionsService } from '../../services/user-permissions.service'
 import './MainLayout.css'
 
 function MainLayout() {
@@ -15,12 +16,32 @@ function MainLayout() {
   const [showUserProfile, setShowUserProfile] = useState(false)
   const [expandedMenus, setExpandedMenus] = useState<string[]>([])
   const userMenuRef = useRef<HTMLDivElement>(null)
+  const [userMenuPermissions, setUserMenuPermissions] = useState<Map<string, boolean>>(new Map())
 
   useEffect(() => {
     if (!token) {
       navigate('/login', { replace: true })
     }
   }, [token, navigate])
+
+  useEffect(() => {
+    const fetchPermissions = async () => {
+      if (!user?.email) return
+      
+      try {
+        const permissions = await userPermissionsService.getUserPermissions(user.email)
+        const permissionMap = new Map<string, boolean>()
+        permissions.forEach(p => {
+          permissionMap.set(p.menuKey, p.hasAccess)
+        })
+        setUserMenuPermissions(permissionMap)
+      } catch (error) {
+        console.error('Failed to fetch user permissions:', error)
+      }
+    }
+    
+    fetchPermissions()
+  }, [user?.email])
 
   // 点击外部关闭用户菜单
   useEffect(() => {
@@ -109,7 +130,13 @@ function MainLayout() {
     return user?.role && allowedRoles.includes(user.role)
   }
 
-  const hiddenMenuKeys = ['builds']
+  const hasMenuPermission = (menuKey: string): boolean => {
+    if (user?.role === 'ADMINISTRATOR') {
+      return true
+    }
+    
+    return userMenuPermissions.get(menuKey) !== false
+  }
 
   const menuItems = [
     {
@@ -511,13 +538,16 @@ function MainLayout() {
         >
           <nav style={{ padding: '8px 0', minHeight: '100%' }}>
             {menuItems.filter(item => {
+              if (!hasMenuPermission(item.key)) {
+                return false
+              }
               if (item.key === 'organization') {
                 return canAccessOrganization()
               }
               if (item.key === 'project-management') {
                 return canAccessProjectManagement()
               }
-              if (hiddenMenuKeys.includes(item.key)) {
+              if (item.key === 'builds') {
                 return false
               }
               return true
@@ -528,7 +558,10 @@ function MainLayout() {
                   onClick={() => {
                     if (item.children) {
                       if (collapsed) {
-                        navigate(`/${item.children[0].key}`)
+                        const firstAccessibleChild = item.children.find((child: any) => hasMenuPermission(child.key))
+                        if (firstAccessibleChild) {
+                          navigate(`/${firstAccessibleChild.key}`)
+                        }
                       } else {
                         toggleMenuExpand(item.key)
                       }
@@ -553,7 +586,7 @@ function MainLayout() {
                 </div>
                 {item.children && isMenuExpanded(item.key) && (
                   <div className="sub-menu">
-                    {item.children.map((child: any) => (
+                    {item.children.filter((child: any) => hasMenuPermission(child.key)).map((child: any) => (
                       <div
                         key={child.key}
                         className={`menu-item sub-menu-item ${getCurrentKey() === child.key ? 'active' : ''}`}

@@ -32,6 +32,7 @@ import { IssuesModule } from './issues/issues.module.js';
 import { FileAnalysisModule } from './file-analysis/file-analysis.module.js';
 import { DataComparisonModule } from './data-comparison/data-comparison.module.js';
 import { VersionsModule } from './versions/versions.module.js';
+import { UserPermissionsModule } from './user-permissions/user-permissions.module.js';
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { VersionsModule } from './versions/versions.module.js';
     FileAnalysisModule,
     DataComparisonModule,
     VersionsModule,
+    UserPermissionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
