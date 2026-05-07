@@ -405,6 +405,7 @@ model User {
   FeedbackModuleOwners FeedbackModuleOwner[] // 关联的模块责任人列表
   FeedbackOperationLogs FeedbackOperationLog[] // 关联的操作日志列表
   FileAnalyses        FileAnalysis[] // 关联的文件分析记录列表
+  userDeniedMenus      UserDeniedMenu[] // 用户被禁用的菜单列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -412,6 +413,43 @@ model User {
   @@index([username])   // 按用户名索引，用于快速查询特定用户
   @@index([oauthProvider, oauthId]) // OAuth联合索引
   @@index([email])      // 按邮箱索引，用于快速查询特定邮箱用户
+}
+
+// 菜单配置表 - 存储系统菜单配置
+model MenuConfig {
+  id              BigInt    @id @default(autoincrement())
+  menuKey         String    @unique @map("menu_key") // 菜单键值（唯一）
+  label           String    // 菜单标签
+  parentKey       String?   @map("parent_key") // 父菜单键值（用于树形结构）
+  sortOrder       Int       @default(0) @map("sort_order") // 排序序号
+  icon            String?   // 图标名称或SVG路径
+  isActive        Boolean   @default(true) @map("is_active") // 是否激活
+  createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
+  updatedAt       DateTime  @updatedAt @map("updated_at") // 更新时间
+
+  @@index([parentKey])
+  @@index([sortOrder])
+  @@index([isActive])
+  @@map("menu_config")
+}
+
+// 用户禁用菜单表 - 只存储被禁用的菜单（反向权限，默认允许）
+model UserDeniedMenu {
+  id              BigInt    @id @default(autoincrement())
+  userEmail       String    @map("user_email") // 用户邮箱
+  menuKey         String    @map("menu_key") // 菜单键值
+  deniedAt        DateTime  @default(now()) @map("denied_at") // 禁用时间
+  deniedBy        String?   @map("denied_by") // 禁用操作人
+  reason          String?   // 禁用原因
+  createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
+
+  // 关联关系
+  user            User      @relation(fields: [userEmail], references: [email], onDelete: Cascade)
+
+  @@unique([userEmail, menuKey]) // 同一用户对同一菜单只能禁用一次
+  @@index([userEmail])
+  @@index([menuKey])
+  @@map("user_denied_menus")
 }
 
 // XM团队表 - 存储XM团队信息
