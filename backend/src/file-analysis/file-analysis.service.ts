@@ -659,6 +659,172 @@ export class FileAnalysisService {
     }
   }
 
+  async analyzeFileContent(id: bigint) {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    try {
+      const db = new Database(filePath, { readonly: true })
+
+      const TWO_MB = 2 * 1024 * 1024
+
+      const hashGroupsRaw = db.prepare(`
+        SELECT 
+          file_hash,
+          COUNT(*) as count,
+          file_size,
+          SUM(disk_usage) as total_disk_usage
+        FROM files
+        WHERE file_hash IS NOT NULL AND file_hash != ''
+        GROUP BY file_hash
+        HAVING COUNT(*) > 10 OR (COUNT(*) > 2 AND file_size > ?)
+        ORDER BY COUNT(*) DESC
+      `).all(TWO_MB) as any[]
+
+      const hashGroups: any[] = []
+      let totalDuplicateFiles = 0
+      let wastedSpace = 0
+
+      for (const group of hashGroupsRaw) {
+        const files = db.prepare(`
+          SELECT 
+            filename,
+            file_path as filePath,
+            file_size as fileSize,
+            disk_usage as diskUsage,
+            uid,
+            gid,
+            file_type,
+            file_extension,
+            owner,
+            vendor
+          FROM files
+          WHERE file_hash = ?
+          ORDER BY file_path
+        `).all(group.file_hash) as any[]
+
+        const mappedFiles = files.map(f => ({
+          filename: f.filename,
+          filePath: f.filePath,
+          fileSize: Number(f.fileSize) || 0,
+          diskUsage: Number(f.diskUsage) || 0,
+          uid: f.uid ? Number(f.uid) : undefined,
+          gid: f.gid ? Number(f.gid) : undefined,
+          file_type: f.file_type || '',
+          file_extension: f.file_extension || '',
+          owner: f.owner || undefined,
+          vendor: f.vendor || undefined,
+        }))
+
+        const meetsCondition1 = group.count > 10
+        const meetsCondition2 = group.count > 2 && group.file_size > TWO_MB
+
+        hashGroups.push({
+          fileHash: group.file_hash,
+          count: group.count,
+          fileSize: Number(group.file_size) || 0,
+          diskUsage: Number(group.total_disk_usage) || 0,
+          meetsCondition1,
+          meetsCondition2,
+          representativeFile: mappedFiles[0],
+          files: mappedFiles,
+        })
+
+        totalDuplicateFiles += group.count
+        wastedSpace += (Number(group.file_size) || 0) * (group.count - 1)
+      }
+
+      db.close()
+
+      return {
+        totalGroups: hashGroups.length,
+        totalDuplicateFiles,
+        wastedSpace,
+        hashGroups,
+      }
+    } catch (error) {
+      throw new BadRequestException(`文件内容分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  async exportFileContentAnalysis(id: bigint, res: Response) {
+    const analysisResult = await this.analyzeFileContent(id)
+
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const fileName = `${record.fileName}_文件内容分析_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.xlsx`
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`)
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition')
+
+    const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res })
+    const worksheet = workbook.addWorksheet('文件内容分析')
+
+    worksheet.columns = [
+      { header: '文件哈希', key: 'fileHash', width: 40 },
+      { header: '重复次数', key: 'count', width: 12 },
+      { header: '文件大小', key: 'fileSize', width: 15 },
+      { header: '磁盘占用', key: 'diskUsage', width: 15 },
+      { header: '满足条件1', key: 'meetsCondition1', width: 12 },
+      { header: '满足条件2', key: 'meetsCondition2', width: 12 },
+      { header: '文件名', key: 'filename', width: 30 },
+      { header: '文件路径', key: 'filePath', width: 60 },
+      { header: 'UID', key: 'uid', width: 10 },
+      { header: 'GID', key: 'gid', width: 10 },
+      { header: 'Owner', key: 'owner', width: 15 },
+      { header: 'Vendor', key: 'vendor', width: 15 },
+      { header: '文件类型', key: 'file_type', width: 12 },
+      { header: '扩展名', key: 'file_extension', width: 12 },
+    ]
+
+    const formatSize = (bytes: number) => {
+      if (bytes < 1024) return `${bytes} B`
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`
+      if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+      return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+    }
+
+    for (const group of analysisResult.hashGroups) {
+      for (const file of group.files) {
+        worksheet.addRow({
+          fileHash: group.fileHash,
+          count: group.count,
+          fileSize: formatSize(group.fileSize),
+          diskUsage: formatSize(file.diskUsage),
+          meetsCondition1: group.meetsCondition1 ? '是' : '否',
+          meetsCondition2: group.meetsCondition2 ? '是' : '否',
+          filename: file.filename,
+          filePath: file.filePath,
+          uid: file.uid || '-',
+          gid: file.gid || '-',
+          owner: file.owner || '-',
+          vendor: file.vendor || '-',
+          file_type: file.file_type,
+          file_extension: file.file_extension,
+        }).commit()
+      }
+    }
+
+    await workbook.commit()
+  }
+
   async remove(id: bigint) {
     const record = await this.prisma.fileAnalysis.findUnique({
       where: { id },

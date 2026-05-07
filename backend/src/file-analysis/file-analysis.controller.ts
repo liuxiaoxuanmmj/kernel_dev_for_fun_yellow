@@ -146,6 +146,23 @@ export class FileAnalysisController {
     return this.fileAnalysisService.analyzeByKeywords(BigInt(id), body.keywords, body.searchField)
   }
 
+  @Post(':id/analyze-file-content')
+  @ApiOperation({ summary: '文件内容分析（基于file_hash）' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  async analyzeFileContent(@Param('id', ParseIntPipe) id: number) {
+    return this.fileAnalysisService.analyzeFileContent(BigInt(id))
+  }
+
+  @Get(':id/export-file-content')
+  @ApiOperation({ summary: '导出文件内容分析结果为Excel' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  async exportFileContentAnalysis(
+    @Param('id', ParseIntPipe) id: number,
+    @Res() res: Response,
+  ) {
+    return this.fileAnalysisService.exportFileContentAnalysis(BigInt(id), res)
+  }
+
   @Delete(':id')
   @ApiOperation({ summary: '删除文件分析记录（仅管理员）' })
   @ApiParam({ name: 'id', description: '记录ID' })

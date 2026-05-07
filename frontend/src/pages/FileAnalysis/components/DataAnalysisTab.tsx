@@ -12,6 +12,7 @@ import SpaceDimensionTab from './SpaceDimensionTab'
 import ApplicationDimensionTab from './ApplicationDimensionTab'
 import FragmentationDimensionTab from './FragmentationDimensionTab'
 import CustomizeDimensionTab from './CustomizeDimensionTab'
+import FileContentAnalysisTab from './FileContentAnalysisTab'
 
 const { Text } = Typography
 
@@ -191,10 +192,15 @@ const DataAnalysisTab: React.FC = () => {
                   children: <FragmentationDimensionTab data={analysisResult.fragmentationDimension} />,
                 },
                 {
+                  key: 'fileContent',
+                  label: '文件内容分析',
+                  children: <FileContentAnalysisTab recordId={selectedId!} />,
+                },
+                {
                   key: 'customize',
                   label: '自定义分析',
                   children: <CustomizeDimensionTab recordId={selectedId!} />,
-                },
+                }
               ]}
             />
           </Card>
