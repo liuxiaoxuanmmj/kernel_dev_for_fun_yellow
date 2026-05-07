@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
-import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message, Form, Select, InputNumber } from 'antd'
+import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message, Form, Select, InputNumber, Collapse } from 'antd'
+import { DownOutlined, RightOutlined } from '@ant-design/icons'
 import type { TreeDataNode } from 'antd'
 import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined, PlusOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
@@ -34,6 +35,8 @@ const TaskDispatchPage = () => {
   const [modalVisible, setModalVisible] = useState<boolean>(false)
   const [selectedTestCaseType, setSelectedTestCaseType] = useState<string>('')
   const [treeLoading, setTreeLoading] = useState<boolean>(false)
+  const [expandedLevel1Keys, setExpandedLevel1Keys] = useState<string[]>(['FUNCTIONAL'])
+  const [expandedLevel2Keys, setExpandedLevel2Keys] = useState<string[]>([])
 
   const [deviceModalVisible, setDeviceModalVisible] = useState<boolean>(false)
   const [selectedIpGroup, setSelectedIpGroup] = useState<string>('')
@@ -348,8 +351,15 @@ const TaskDispatchPage = () => {
           const suiteKey = `suite::${prefix.name}::${suite.name}`
           const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`]
           const hasCases = cases && cases.length > 0
+          const suiteDisplayName = suite.name.startsWith(`${prefix.name}_`)
+            ? suite.name.substring(prefix.name.length + 1)
+            : suite.name.startsWith(`${prefix.name}-`)
+            ? suite.name.substring(prefix.name.length + 1)
+            : suite.name.startsWith(`${prefix.name}/`)
+            ? suite.name.substring(prefix.name.length + 1)
+            : suite.name
           return {
-            title: `${suite.name} (${suite.case_count || 0})`,
+            title: `${suiteDisplayName} (${suite.case_count || 0})`,
             key: suiteKey,
             isLeaf: false,
             children: hasCases ? cases.map((testCase: any, idx: number) => ({
@@ -606,85 +616,218 @@ const TaskDispatchPage = () => {
 
   const selectedDeviceInfo = getSelectedDeviceInfo()
 
-  const testCaseTypes = [
-    // 功能测试 - 内核功能
-    { key: 'KERNEL_FUNC_MEMORY', title: '内核功能-内存', desc: '内核内存功能验证' },
-    { key: 'KERNEL_FUNC_STORAGE', title: '内核功能-存储', desc: '内核存储功能验证' },
-    { key: 'KERNEL_FUNC_NETWORK', title: '内核功能-网络', desc: '内核网络功能验证' },
-    { key: 'KERNEL_FUNC_DRIVER', title: '内核功能-驱动&驱动框架', desc: '内核驱动及驱动框架功能验证' },
-    { key: 'KERNEL_FUNC_SCHEDULE', title: '内核功能-调度', desc: '内核调度功能验证' },
-    { key: 'KERNEL_FUNC_POWER', title: '内核功能-功耗', desc: '内核功耗功能验证' },
-    { key: 'KERNEL_FUNC_DFX', title: '内核功能-DFX', desc: '内核DFX功能验证' },
-    { key: 'KERNEL_FUNC_SECURITY', title: '内核功能-安全', desc: '内核安全功能验证' },
-    { key: 'KERNEL_FUNC_MICROKERNEL', title: '内核功能-微核', desc: '内核微核功能验证' },
-    // 功能测试 - 整机功能
-    { key: 'SYSTEM_FUNC_GENERAL', title: '整机功能', desc: '整机系统基础功能验证' },
-    // 性能测试 - 微观性能
-    { key: 'MICRO_PERF_HMBENCHMARK', title: '微观性能-hmbenchmark', desc: 'hmbenchmark性能测试' },
-    { key: 'MICRO_PERF_MUSL_BENCHMARK', title: '微观性能-musl-benchmark', desc: 'musl-benchmark性能测试' },
-    { key: 'MICRO_PERF_LMBENCH', title: '微观性能-lmbench', desc: 'lmbench性能测试' },
-    { key: 'MICRO_PERF_NETPERF', title: '微观性能-netperf', desc: 'netperf性能测试' },
-    { key: 'MICRO_PERF_FIO', title: '微观性能-fio', desc: 'fio性能测试' },
-    { key: 'MICRO_PERF_FS_MARK', title: '微观性能-fs-mark', desc: 'fs-mark性能测试' },
-    { key: 'MICRO_PERF_IOZONE', title: '微观性能-iozone', desc: 'iozone性能测试' },
-    { key: 'MICRO_PERF_IPERF', title: '微观性能-iperf', desc: 'iperf性能测试' },
-    { key: 'MICRO_PERF_LIBMICRO', title: '微观性能-libmicro', desc: 'libmicro性能测试' },
-    { key: 'MICRO_PERF_SYSBENCH', title: '微观性能-sysbench', desc: 'sysbench性能测试' },
-    { key: 'MICRO_PERF_RT_TESTS', title: '微观性能-rt-tests', desc: 'rt-tests性能测试' },
-    { key: 'MICRO_PERF_MIMALLOC_BENCH', title: '微观性能-mimalloc-bench', desc: 'mimalloc-bench性能测试' },
-    { key: 'MICRO_PERF_LIBC_BENCH', title: '微观性能-libc-bench', desc: 'libc-bench性能测试' },
-    { key: 'MICRO_PERF_VIRTUALIZATION', title: '微观性能-虚拟化', desc: '虚拟化微观性能测试' },
-    // 性能测试 - 整机性能
-    { key: 'SYSTEM_PERF_STORAGE_AGING', title: '整机性能-存储老化', desc: '存储老化模型测试' },
-    { key: 'SYSTEM_PERF_LONG_RELOAD', title: '整机性能-长时重载', desc: '长时重载模型测试' },
-    { key: 'SYSTEM_PERF_DYNAMIC', title: '整机性能-动态性能', desc: '动态性能模型测试' },
-    { key: 'SYSTEM_PERF_STATIC', title: '整机性能-静态性能', desc: '静态性能模型测试' },
-    { key: 'SYSTEM_PERF_MEMORY_NOISE', title: '整机性能-内存底噪', desc: '内存底噪模型测试' },
-    { key: 'SYSTEM_PERF_LOAD_REDUCTION', title: '整机性能-降负载', desc: '降负载模型测试' },
-    { key: 'SYSTEM_PERF_POWER_DYNAMIC', title: '整机性能-动态功耗', desc: '动态功耗模型测试' },
-    // 稳定性测试 - 内核压测
-    { key: 'KERNEL_STABILITY_STORAGE', title: '内核压测-存储一致性', desc: '存储一致性压测' },
-    { key: 'KERNEL_STABILITY_WHITEBOX', title: '内核压测-全量白盒', desc: '全量白盒压测' },
-    { key: 'KERNEL_STABILITY_MEMORY', title: '内核压测-内存专项', desc: '内存专项压测' },
-    { key: 'KERNEL_STABILITY_NETWORK', title: '内核压测-网络专项', desc: '网络专项压测' },
-    { key: 'KERNEL_STABILITY_DRIVER', title: '内核压测-驱动专项', desc: '驱动&驱动框架压测' },
-    { key: 'KERNEL_STABILITY_SCHEDULE', title: '内核压测-调度专项', desc: '调度专项压测' },
-    { key: 'KERNEL_STABILITY_FILESYSTEM', title: '内核压测-文件系统', desc: '文件系统压测' },
-    // 稳定性测试 - 整机压测
-    { key: 'SYSTEM_STABILITY_KINGKONG', title: '整机压测-kingkong', desc: 'kingkong压测' },
-    { key: 'SYSTEM_STABILITY_MTBF', title: '整机压测-MTBF', desc: 'MTBF压测' },
-    { key: 'SYSTEM_STABILITY_REBOOT', title: '整机压测-开关机', desc: '开关机压测' },
-    { key: 'SYSTEM_STABILITY_SLEEP_WAKE', title: '整机压测-休眠唤醒', desc: '休眠唤醒压测' },
-    // 兼容性测试 - 开源兼容
-    { key: 'COMPAT_OPEN_SOURCE_XTS', title: '开源兼容-XTS', desc: 'XTS兼容性测试' },
-    { key: 'COMPAT_OPEN_SOURCE_LIBC_TEST', title: '开源兼容-libc-test', desc: 'libc-test兼容性测试' },
-    { key: 'COMPAT_OPEN_SOURCE_VTS_LTP', title: '开源兼容-VTS-ltp', desc: 'VTS-ltp兼容性测试' },
-    // 兼容性测试 - HM-KCTS
-    { key: 'HMKCTS_MEMORY', title: 'HM-KCTS-内存', desc: 'HM-KCTS内存测试' },
-    { key: 'HMKCTS_STORAGE', title: 'HM-KCTS-存储', desc: 'HM-KCTS存储测试' },
-    { key: 'HMKCTS_NETWORK', title: 'HM-KCTS-网络', desc: 'HM-KCTS网络测试' },
-    { key: 'HMKCTS_DRIVER', title: 'HM-KCTS-驱动', desc: 'HM-KCTS驱动测试' },
-    { key: 'HMKCTS_SCHEDULE', title: 'HM-KCTS-调度', desc: 'HM-KCTS调度测试' },
-    { key: 'HMKCTS_POWER', title: 'HM-KCTS-功耗', desc: 'HM-KCTS功耗测试' },
-    { key: 'HMKCTS_DFX', title: 'HM-KCTS-DFX', desc: 'HM-KCTS DFX测试' },
-    { key: 'HMKCTS_SECURITY', title: 'HM-KCTS-安全', desc: 'HM-KCTS安全测试' },
-    { key: 'HMKCTS_MICROKERNEL', title: 'HM-KCTS-微核', desc: 'HM-KCTS微核测试' },
-    // 兼容性测试 - 应用兼容性
-    { key: 'APP_COMPAT_DONGHU', title: '应用兼容性-东湖黑花闪', desc: '东湖黑花闪测试' },
-    // 可靠性测试
-    { key: 'RHONGMENG_GENERAL', title: 'rHongmeng', desc: 'rHongmeng可靠性测试' },
-    // 安全测试 - syzkaller
-    { key: 'SYZKALLER_HM_FUZZ_TEST', title: 'syzkaller-hm-fuzz-test', desc: 'hm-fuzz-test安全测试' },
-    { key: 'SYZKALLER_HM_SYZKALLER', title: 'syzkaller-hm-syzkaller', desc: 'hm-syzkaller安全测试' },
-    // 安全测试 - 其他
-    { key: 'DT_FUZZ_GENERAL', title: 'dt-fuzz', desc: 'dt-fuzz安全测试' },
-    { key: 'TRINITY_GENERAL', title: 'trinity', desc: 'trinity安全测试' },
-    { key: 'COCCINELLE_GENERAL', title: 'coccinelle', desc: 'coccinelle安全测试' },
+  interface TestCaseLevel3 {
+    key: string
+    title: string
+    desc: string
+  }
+
+  interface TestCaseLevel2 {
+    key: string
+    title: string
+    children: TestCaseLevel3[]
+  }
+
+  interface TestCaseLevel1 {
+    key: string
+    title: string
+    children: TestCaseLevel2[]
+  }
+
+  const testCaseCategories: TestCaseLevel1[] = [
+    {
+      key: 'FUNCTIONAL',
+      title: '功能测试',
+      children: [
+        {
+          key: 'KERNEL_FUNC',
+          title: '内核功能',
+          children: [
+            { key: 'KERNEL_FUNC_MEMORY', title: '内存', desc: '内核内存功能验证' },
+            { key: 'KERNEL_FUNC_STORAGE', title: '存储', desc: '内核存储功能验证' },
+            { key: 'KERNEL_FUNC_NETWORK', title: '网络', desc: '内核网络功能验证' },
+            { key: 'KERNEL_FUNC_DRIVER', title: '驱动&驱动框架', desc: '内核驱动及驱动框架功能验证' },
+            { key: 'KERNEL_FUNC_SCHEDULE', title: '调度', desc: '内核调度功能验证' },
+            { key: 'KERNEL_FUNC_POWER', title: '功耗', desc: '内核功耗功能验证' },
+            { key: 'KERNEL_FUNC_DFX', title: 'DFX', desc: '内核DFX功能验证' },
+            { key: 'KERNEL_FUNC_SECURITY', title: '安全', desc: '内核安全功能验证' },
+            { key: 'KERNEL_FUNC_MICROKERNEL', title: '微核', desc: '内核微核功能验证' },
+          ]
+        },
+        {
+          key: 'SYSTEM_FUNC',
+          title: '整机功能',
+          children: [
+            { key: 'SYSTEM_FUNC_GENERAL', title: '通用', desc: '整机系统基础功能验证' },
+          ]
+        }
+      ]
+    },
+    {
+      key: 'PERFORMANCE',
+      title: '性能测试',
+      children: [
+        {
+          key: 'MICRO_PERF',
+          title: '微观性能',
+          children: [
+            { key: 'MICRO_PERF_HMBENCHMARK', title: 'hmbenchmark', desc: 'hmbenchmark性能测试' },
+            { key: 'MICRO_PERF_MUSL_BENCHMARK', title: 'musl-benchmark', desc: 'musl-benchmark性能测试' },
+            { key: 'MICRO_PERF_LMBENCH', title: 'lmbench', desc: 'lmbench性能测试' },
+            { key: 'MICRO_PERF_NETPERF', title: 'netperf', desc: 'netperf性能测试' },
+            { key: 'MICRO_PERF_FIO', title: 'fio', desc: 'fio性能测试' },
+            { key: 'MICRO_PERF_FS_MARK', title: 'fs-mark', desc: 'fs-mark性能测试' },
+            { key: 'MICRO_PERF_IOZONE', title: 'iozone', desc: 'iozone性能测试' },
+            { key: 'MICRO_PERF_IPERF', title: 'iperf', desc: 'iperf性能测试' },
+            { key: 'MICRO_PERF_LIBMICRO', title: 'libmicro', desc: 'libmicro性能测试' },
+            { key: 'MICRO_PERF_SYSBENCH', title: 'sysbench', desc: 'sysbench性能测试' },
+            { key: 'MICRO_PERF_RT_TESTS', title: 'rt-tests', desc: 'rt-tests性能测试' },
+            { key: 'MICRO_PERF_MIMALLOC_BENCH', title: 'mimalloc-bench', desc: 'mimalloc-bench性能测试' },
+            { key: 'MICRO_PERF_LIBC_BENCH', title: 'libc-bench', desc: 'libc-bench性能测试' },
+            { key: 'MICRO_PERF_VIRTUALIZATION', title: '虚拟化', desc: '虚拟化微观性能测试' },
+          ]
+        },
+        {
+          key: 'SYSTEM_PERF',
+          title: '整机性能',
+          children: [
+            { key: 'SYSTEM_PERF_STORAGE_AGING', title: '存储老化模型', desc: '存储老化模型测试' },
+            { key: 'SYSTEM_PERF_LONG_RELOAD', title: '长时重载模型', desc: '长时重载模型测试' },
+            { key: 'SYSTEM_PERF_DYNAMIC', title: '动态性能模型', desc: '动态性能模型测试' },
+            { key: 'SYSTEM_PERF_STATIC', title: '静态性能模型', desc: '静态性能模型测试' },
+            { key: 'SYSTEM_PERF_MEMORY_NOISE', title: '内存底噪模型', desc: '内存底噪模型测试' },
+            { key: 'SYSTEM_PERF_LOAD_REDUCTION', title: '降负载模型', desc: '降负载模型测试' },
+            { key: 'SYSTEM_PERF_POWER_DYNAMIC', title: '动态功耗模型', desc: '动态功耗模型测试' },
+          ]
+        }
+      ]
+    },
+    {
+      key: 'STABILITY',
+      title: '稳定性测试',
+      children: [
+        {
+          key: 'KERNEL_STABILITY',
+          title: '内核压测',
+          children: [
+            { key: 'KERNEL_STABILITY_STORAGE', title: '存储一致性', desc: '存储一致性压测' },
+            { key: 'KERNEL_STABILITY_WHITEBOX', title: '全量白盒', desc: '全量白盒压测' },
+            { key: 'KERNEL_STABILITY_MEMORY', title: '内存专项', desc: '内存专项压测' },
+            { key: 'KERNEL_STABILITY_NETWORK', title: '网络专项', desc: '网络专项压测' },
+            { key: 'KERNEL_STABILITY_DRIVER', title: '驱动专项', desc: '驱动&驱动框架压测' },
+            { key: 'KERNEL_STABILITY_SCHEDULE', title: '调度专项', desc: '调度专项压测' },
+            { key: 'KERNEL_STABILITY_FILESYSTEM', title: '文件系统', desc: '文件系统压测' },
+          ]
+        },
+        {
+          key: 'SYSTEM_STABILITY',
+          title: '整机压测',
+          children: [
+            { key: 'SYSTEM_STABILITY_KINGKONG', title: 'kingkong', desc: 'kingkong压测' },
+            { key: 'SYSTEM_STABILITY_MTBF', title: 'MTBF', desc: 'MTBF压测' },
+            { key: 'SYSTEM_STABILITY_REBOOT', title: '开关机', desc: '开关机压测' },
+            { key: 'SYSTEM_STABILITY_SLEEP_WAKE', title: '休眠唤醒', desc: '休眠唤醒压测' },
+          ]
+        }
+      ]
+    },
+    {
+      key: 'COMPATIBILITY',
+      title: '兼容性测试',
+      children: [
+        {
+          key: 'COMPAT_OPEN_SOURCE',
+          title: '开源兼容测试',
+          children: [
+            { key: 'COMPAT_OPEN_SOURCE_XTS', title: 'XTS', desc: 'XTS兼容性测试' },
+            { key: 'COMPAT_OPEN_SOURCE_LIBC_TEST', title: 'libc-test', desc: 'libc-test兼容性测试' },
+            { key: 'COMPAT_OPEN_SOURCE_VTS_LTP', title: 'VTS-ltp', desc: 'VTS-ltp兼容性测试' },
+          ]
+        },
+        {
+          key: 'HMKCTS',
+          title: 'HM-KCTS',
+          children: [
+            { key: 'HMKCTS_MEMORY', title: '内存', desc: 'HM-KCTS内存测试' },
+            { key: 'HMKCTS_STORAGE', title: '存储', desc: 'HM-KCTS存储测试' },
+            { key: 'HMKCTS_NETWORK', title: '网络', desc: 'HM-KCTS网络测试' },
+            { key: 'HMKCTS_DRIVER', title: '驱动', desc: 'HM-KCTS驱动测试' },
+            { key: 'HMKCTS_SCHEDULE', title: '调度', desc: 'HM-KCTS调度测试' },
+            { key: 'HMKCTS_POWER', title: '功耗', desc: 'HM-KCTS功耗测试' },
+            { key: 'HMKCTS_DFX', title: 'DFX', desc: 'HM-KCTS DFX测试' },
+            { key: 'HMKCTS_SECURITY', title: '安全', desc: 'HM-KCTS安全测试' },
+            { key: 'HMKCTS_MICROKERNEL', title: '微核', desc: 'HM-KCTS微核测试' },
+          ]
+        },
+        {
+          key: 'APP_COMPAT',
+          title: '应用兼容性',
+          children: [
+            { key: 'APP_COMPAT_DONGHU', title: '东湖黑花闪', desc: '东湖黑花闪测试' },
+          ]
+        }
+      ]
+    },
+    {
+      key: 'RELIABILITY',
+      title: '可靠性测试',
+      children: [
+        {
+          key: 'RHONGMENG',
+          title: 'rHongmeng',
+          children: [
+            { key: 'RHONGMENG_GENERAL', title: '通用', desc: 'rHongmeng可靠性测试' },
+          ]
+        }
+      ]
+    },
+    {
+      key: 'SECURITY',
+      title: '安全测试',
+      children: [
+        {
+          key: 'SYZKALLER',
+          title: 'syzkaller',
+          children: [
+            { key: 'SYZKALLER_HM_FUZZ_TEST', title: 'hm-fuzz-test', desc: 'hm-fuzz-test安全测试' },
+            { key: 'SYZKALLER_HM_SYZKALLER', title: 'hm-syzkaller', desc: 'hm-syzkaller安全测试' },
+          ]
+        },
+        {
+          key: 'DT_FUZZ',
+          title: 'dt-fuzz',
+          children: [
+            { key: 'DT_FUZZ_GENERAL', title: '通用', desc: 'dt-fuzz安全测试' },
+          ]
+        },
+        {
+          key: 'TRINITY',
+          title: 'trinity',
+          children: [
+            { key: 'TRINITY_GENERAL', title: '通用', desc: 'trinity安全测试' },
+          ]
+        },
+        {
+          key: 'COCCINELLE',
+          title: 'coccinelle',
+          children: [
+            { key: 'COCCINELLE_GENERAL', title: '通用', desc: 'coccinelle安全测试' },
+          ]
+        }
+      ]
+    }
   ]
 
   const getTestCaseTypeName = (key: string) => {
-    const found = testCaseTypes.find(t => t.key === key)
-    return found?.title || '测试用例'
+    for (const level1 of testCaseCategories) {
+      for (const level2 of level1.children) {
+        const level3 = level2.children.find(c => c.key === key)
+        if (level3) {
+          return `${level1.title} - ${level2.title} - ${level3.title}`
+        }
+      }
+    }
+    return '测试用例'
   }
 
   return (
@@ -727,7 +870,21 @@ const TaskDispatchPage = () => {
             <Spin spinning={loading}>
               {deviceType === 'local' ? (
                 localDevices.length === 0 ? (
-                  <Empty description="暂无本地设备" />
+                  <Empty 
+                    description={
+                      <span>
+                        暂无本地设备{' '}
+                        <a 
+                          href="https://codehub-y.huawei.com/HongMengOS/Test/device_test/wiki?categoryId=8&sn=WIKI2026043010962400" 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          style={{ color: '#2563eb', textDecoration: 'underline' }}
+                        >
+                          点击查看本地设备接入指南（执行测试步骤前两步就行）
+                        </a>
+                      </span>
+                    } 
+                  />
                 ) : (
                   <Table columns={localDeviceColumns} dataSource={localDevices} rowKey="device_id" pagination={false} size="small" />
                 )
@@ -782,17 +939,81 @@ const TaskDispatchPage = () => {
               </div>
             </div>
 
-            <div className="testcase-grid">
-              {testCaseTypes.map(type => (
-                <div
-                  key={type.key}
-                  className={`testcase-card ${selectedTestCaseType === type.key ? 'selected' : ''}`}
-                  onClick={() => openTestCaseModal(type.key)}
-                >
-                  <h3 className="testcase-card-title">{type.title}</h3>
-                  <p className="testcase-card-desc">{type.desc}</p>
-                </div>
-              ))}
+            <div className="testcase-categories">
+              {testCaseCategories.map((level1) => {
+                const unsupportedLevel1 = ['PERFORMANCE', 'RELIABILITY', 'SECURITY', 'COMPATIBILITY'].includes(level1.key)
+                return (
+                  <div key={level1.key} className={`testcase-level1 ${unsupportedLevel1 ? 'unsupported' : ''}`}>
+                    <div 
+                      className={`level1-header ${unsupportedLevel1 ? 'unsupported' : ''}`}
+                      onClick={() => {
+                        if (unsupportedLevel1) {
+                          message.warning('功能暂不支持')
+                          return
+                        }
+                        const expandedLevel1 = expandedLevel1Keys.includes(level1.key)
+                        setExpandedLevel1Keys(expandedLevel1 
+                          ? expandedLevel1Keys.filter(k => k !== level1.key)
+                          : [...expandedLevel1Keys, level1.key]
+                        )
+                      }}
+                    >
+                      <span className="level1-icon">
+                        {unsupportedLevel1 ? <span className="lock-icon">🔒</span> : (expandedLevel1Keys.includes(level1.key) ? <DownOutlined /> : <RightOutlined />)}
+                      </span>
+                      <span className="level1-title">{level1.title}</span>
+                      <span className="level1-count">{level1.children.reduce((sum, l2) => sum + l2.children.length, 0)} 个测试类型</span>
+                    </div>
+                    
+                    {!unsupportedLevel1 && expandedLevel1Keys.includes(level1.key) && (
+                      <div className="level1-content">
+                        {level1.children.map((level2) => {
+                          const unsupportedLevel2 = level2.key === 'SYSTEM_FUNC'
+                          return (
+                            <div key={level2.key} className={`testcase-level2 ${unsupportedLevel2 ? 'unsupported' : ''}`}>
+                              <div
+                                className={`level2-header ${unsupportedLevel2 ? 'unsupported' : ''}`}
+                                onClick={() => {
+                                  if (unsupportedLevel2) {
+                                    message.warning('功能暂不支持')
+                                    return
+                                  }
+                                  const expandedLevel2 = expandedLevel2Keys.includes(level2.key)
+                                  setExpandedLevel2Keys(expandedLevel2
+                                    ? expandedLevel2Keys.filter(k => k !== level2.key)
+                                    : [...expandedLevel2Keys, level2.key]
+                                  )
+                                }}
+                              >
+                                <span className="level2-icon">
+                                  {unsupportedLevel2 ? <span className="lock-icon">🔒</span> : (expandedLevel2Keys.includes(level2.key) ? <DownOutlined /> : <RightOutlined />)}
+                                </span>
+                                <span className="level2-title">{level2.title}</span>
+                                <span className="level2-count">{level2.children.length} 个</span>
+                              </div>
+                              
+                              {!unsupportedLevel2 && expandedLevel2Keys.includes(level2.key) && (
+                                <div className="testcase-grid">
+                                  {level2.children.map((level3) => (
+                                    <div
+                                      key={level3.key}
+                                      className={`testcase-card ${selectedTestCaseType === level3.key ? 'selected' : ''}`}
+                                      onClick={() => openTestCaseModal(level3.key)}
+                                    >
+                                      <h3 className="testcase-card-title">{level3.title}</h3>
+                                      <p className="testcase-card-desc">{level3.desc}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </div>
         </div>
