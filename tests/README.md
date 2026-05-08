@@ -1582,3 +1582,173 @@ cd /home/gxn/kernel_dev_for_fun
 - 删除保护机制正常（有意见时无法删除）
 - 统计报表获取成功
 - 测试数据清理成功
+
+#### 论文管理功能测试 (api/api-paper-crud.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建论文（包含论文名、会议、年份、链接、备注、分析人）
+- 查询论文列表（验证分页、数据结构）
+- 查询单个论文（验证所有字段）
+- 更新论文（验证所有字段更新）
+- 设置论文责任人
+- 删除论文（验证删除成功）
+- 验证必填字段（缺少论文名称）
+- 验证更新不存在的论文（404）
+- 验证删除不存在的论文（404）
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-paper-crud.sh
+```
+
+**预期结果：**
+- 登录成功
+- 论文CRUD操作成功
+- 数据验证通过
+- 异常场景验证正确
+- 测试数据清理成功
+
+#### 论文标签管理功能测试 (api/api-paper-tags.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建多个标签（验证名称、颜色）
+- 查询标签列表
+- 查询单个标签
+- 更新标签（验证名称、颜色更新）
+- 创建论文用于标签关联测试
+- 为论文设置单个标签
+- 为论文设置多个标签
+- 查询论文列表验证标签关联
+- 删除标签（验证级联删除）
+- 验证标签名称唯一性（重复名称返回409）
+- 创建不带颜色的标签
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-paper-tags.sh
+```
+
+**预期结果：**
+- 登录成功
+- 标签CRUD操作成功
+- 论文与标签多对多关联功能正常
+- 标签名称唯一性验证正确
+- 测试数据清理成功
+
+#### 论文统计功能测试 (api/api-paper-statistics.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取论文统计（验证空数据结构）
+- 创建测试论文
+- 创建测试标签
+- 为论文设置标签
+- 创建不同年份的论文（2023、2024、2025）
+- 获取更新后的统计
+- 验证按年份统计数据结构
+- 验证按标签统计数据结构
+- 创建带标签的论文
+- 验证标签统计数据
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-paper-statistics.sh
+```
+
+**预期结果：**
+- 登录成功
+- 统计数据包含total、papersByYear、papersByTag字段
+- 按年份统计数据结构正确
+- 按标签统计数据结构正确
+- 测试数据清理成功
+
+#### 论文导入导出功能测试 (api/api-paper-import-export.sh)
+
+**测试内容：**
+- 登录获取Token
+- 导出论文列表（验证文件存在、格式正确）
+- 导出带过滤条件的论文列表
+- 创建测试数据
+- 创建Excel导入文件
+- 测试不存在的文件导入（验证400/404）
+- 验证导出文件下载
+- 验证导出文件Content-Type和Content-Disposition
+- 清理临时文件
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-paper-import-export.sh
+```
+
+**预期结果：**
+- 登录成功
+- 导出功能正常（返回Excel文件）
+- 导出文件格式正确（spreadsheet格式）
+- 导出文件包含附件下载头
+- 异常场景验证正确
+
+#### 论文过滤功能测试 (api/api-paper-filter.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建多种类型的测试论文（不同会议、年份）
+- 按会议过滤（ICSE、ASE等）
+- 按年份过滤（2024、2025等）
+- 创建测试标签
+- 创建带标签的论文
+- 按标签ID过滤
+- 按创建时间过滤（startDate、endDate）
+- 组合过滤（会议+年份）
+- 分页功能验证
+- 无过滤条件查询所有论文
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-paper-filter.sh
+```
+
+**预期结果：**
+- 登录成功
+- 各种过滤功能正常（会议、年份、时间、标签）
+- 组合过滤功能正常
+- 分页功能正常
+- 测试数据清理成功
+
+#### 论文数据库Schema验证测试 (database/database-paper-schema.ts)
+
+**测试内容：**
+- 验证paper表存在
+- 验证paper表包含所有必要字段（id、paper_name、conference、year、paper_url、remark、created_by、created_at、updated_at、analyst）
+- 验证papertag表存在
+- 验证papertag表包含所有必要字段（id、name、color、created_at、updated_at）
+- 验证paper_to_tag表存在（多对多关联表）
+- 验证paper_to_tag表包含所有必要字段（paper_id、tag_id、created_at）
+- 验证paper_to_attachment表存在
+- 验证paper_to_attachment表包含所有必要字段（id、paper_id、attachment_path、attachment_name、created_at）
+- 验证papertag表的name字段唯一性
+- 验证paper_to_tag表的外键关系
+- 验证paper表索引（paper_name、conference、year、created_by、created_at）
+- 验证paper_to_tag表的复合主键
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun/tests/database
+npx ts-node database-paper-schema.ts
+```
+
+**预期结果：**
+- 所有表存在验证通过
+- 所有字段验证通过
+- 索引验证通过
+- 外键关系验证通过
+- 主键约束验证通过
