@@ -312,7 +312,7 @@ export class FileAnalysisService {
     }
   }
 
-  async analyzeDatabase(id: bigint): Promise<AnalysisResultDto> {
+  async analyzeDatabase(id: bigint, onProgress?: (progress: number) => void): Promise<AnalysisResultDto> {
     const record = await this.prisma.fileAnalysis.findUnique({
       where: { id },
     })
@@ -329,22 +329,59 @@ export class FileAnalysisService {
     try {
       const db = new Database(filePath, { readonly: true })
 
+      onProgress?.(10)
+      const overview = this.getOverview(db)
+      
+      onProgress?.(18)
+      const fileTypeDistribution = this.getFileTypeDistribution(db)
+      
+      onProgress?.(26)
+      const extensionDistribution = this.getExtensionDistribution(db)
+      
+      onProgress?.(34)
+      const categoryDistribution = this.getCategoryDistribution(db)
+      
+      onProgress?.(42)
+      const sizeDistribution = this.getSizeDistribution(db)
+      
+      onProgress?.(50)
+      const depthDistribution = this.getDepthDistribution(db)
+      
+      onProgress?.(58)
+      const diskAnalysis = this.getDiskAnalysis(db)
+      
+      onProgress?.(66)
+      const largeFiles = this.getLargeFiles(db)
+      
+      onProgress?.(74)
+      const fragmentationDistribution = this.getFragmentationDistribution(db)
+      
+      onProgress?.(82)
+      const quantityDimension = this.getQuantityDimensionAnalysis(db)
+      
+      onProgress?.(90)
+      const spaceDimension = this.getSpaceDimensionAnalysis(db)
+      
+      onProgress?.(95)
+      const fragmentationDimension = this.getFragmentationDimensionAnalysis(db)
+
       const result: AnalysisResultDto = {
-        overview: this.getOverview(db),
-        fileTypeDistribution: this.getFileTypeDistribution(db),
-        extensionDistribution: this.getExtensionDistribution(db),
-        categoryDistribution: this.getCategoryDistribution(db),
-        sizeDistribution: this.getSizeDistribution(db),
-        depthDistribution: this.getDepthDistribution(db),
-        diskAnalysis: this.getDiskAnalysis(db),
-        largeFiles: this.getLargeFiles(db),
-        fragmentationDistribution: this.getFragmentationDistribution(db),
-        quantityDimension: this.getQuantityDimensionAnalysis(db),
-        spaceDimension: this.getSpaceDimensionAnalysis(db),
-        fragmentationDimension: this.getFragmentationDimensionAnalysis(db),
+        overview,
+        fileTypeDistribution,
+        extensionDistribution,
+        categoryDistribution,
+        sizeDistribution,
+        depthDistribution,
+        diskAnalysis,
+        largeFiles,
+        fragmentationDistribution,
+        quantityDimension,
+        spaceDimension,
+        fragmentationDimension,
       }
 
       db.close()
+      onProgress?.(100)
       return result
     } catch (error) {
       throw new BadRequestException(`数据库分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
@@ -356,8 +393,10 @@ export class FileAnalysisService {
     
     setImmediate(async () => {
       try {
-        this.taskService.updateTask(taskId, { status: 'processing', progress: 10 })
-        const result = await this.analyzeDatabase(id)
+        this.taskService.updateTask(taskId, { status: 'processing', progress: 5 })
+        const result = await this.analyzeDatabase(id, (progress: number) => {
+          this.taskService.updateTask(taskId, { progress })
+        })
         this.taskService.updateTask(taskId, { 
           status: 'completed', 
           progress: 100, 
