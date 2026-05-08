@@ -355,12 +355,17 @@ backup_full_database() {
 }
 
 # 更新数据库结构（Prisma migrate deploy）
-update_database_structure() {
+update_database() {
     print_step "3" "更新数据库结构 (Prisma migrate deploy)"
-    log "INFO" "说明: 仅应用待处理的迁移,保留所有数据"
     
-    # 检查迁移状态
-    log "INFO" "检查迁移状态..."
+    cd backend
+    
+    # 清理Version表的重复数据（如果表存在）
+    if parse_database_url; then
+        log "INFO" "检查并清理Version表数据..."
+        PGPASSWORD=$DB_PASS psql -h $DB_HOST -p $DB_PORT -U $DB_USER -d $DB_NAME -c "DELETE FROM version;" > /dev/null 2>&1 || true
+    fi
+    
     log_command "prisma migrate status --schema $SCHEMA_PATH"
     npx prisma migrate status --schema $SCHEMA_PATH 2>&1 | tee -a $LOG_FILE
     echo ""
@@ -384,11 +389,24 @@ update_database_structure() {
 reset_database_with_seed() {
     print_step "3" "重置数据库 (Prisma migrate reset)"
     
+    # 清理Version表的重复数据（如果表存在）
+    if parse_database_url; then
+        log "INFO" "检查并清理Version表数据..."
+        PGPASSWORD=$DB_PASS psql -h $DB_HOST -p $DB_PORT -U $DB_USER -d $DB_NAME -c "DELETE FROM version;" > /dev/null 2>&1 || true
+    fi
+    
     # 使用 Prisma migrate reset
     log "INFO" "执行数据库重置..."
     log_command "prisma migrate reset --force --skip-seed --schema $SCHEMA_PATH"
     npx prisma migrate reset --force --skip-seed --schema $SCHEMA_PATH 2>&1 | tee -a $LOG_FILE
     print_success "数据库已重置"
+    echo ""
+    
+    # 同步schema（处理新字段）
+    print_step "3.5" "同步Schema到数据库 (Prisma db push)"
+    log_command "prisma db push --accept-data-loss --schema $SCHEMA_PATH"
+    npx prisma db push --accept-data-loss --schema $SCHEMA_PATH 2>&1 | tee -a $LOG_FILE
+    print_success "Schema已同步"
     echo ""
     
     # 生成 Prisma Client

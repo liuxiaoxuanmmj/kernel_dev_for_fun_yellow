@@ -17,8 +17,8 @@ export class DTSController {
    * 获取所有项目列表
    */
   @Get('projects')
-  getAllProjects() {
-    return this.dtsService.getAllProjects();
+  async getAllProjects() {
+    return await this.dtsService.getAllProjects();
   }
 
   /**

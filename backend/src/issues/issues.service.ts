@@ -303,7 +303,7 @@ export class IssuesService {
       distinct: ['assigneeId'],
     });
     
-    const userIds = issues.map(item => item.assigneeId);
+    const userIds = issues.map(item => item.assigneeId).filter(id => id !== null) as string[];
     if (userIds.length === 0) {
       return [];
     }

@@ -22,6 +22,7 @@ export const versionsService = {
   async create(data: {
     id: number
     rVersion: string
+    coverageScope?: string
     isActive?: boolean
     remark?: string
   }) {
