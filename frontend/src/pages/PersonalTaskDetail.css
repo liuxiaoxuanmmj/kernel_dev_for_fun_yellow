@@ -250,7 +250,6 @@
 
 .task-info-card,
 .test-task-list-card,
-.execution-steps-card,
 .task-status-card {
   background: white;
   border-radius: 8px;
@@ -261,15 +260,13 @@
   position: relative;
 }
 
-.test-task-list-card .ant-card-body,
-.execution-steps-card .ant-card-body {
+.test-task-list-card .ant-card-body {
   flex: 1;
   overflow: auto;
 }
 
 .task-info-card .ant-card-head,
 .test-task-list-card .ant-card-head,
-.execution-steps-card .ant-card-head,
 .task-status-card .ant-card-head {
   border-bottom: 2px solid #e8e8e8;
   font-weight: 600;
@@ -627,39 +624,6 @@
 
 .test-item.cancelled .test-item-icon-wrapper {
   color: #1f1f1f;
-}
-
-.execution-logs {
-  background: #f5f5f5;
-  padding: 16px;
-  border-radius: 4px;
-  font-family: 'Courier New', monospace;
-  font-size: 12px;
-  max-height: 400px;
-  overflow-y: auto;
-}
-
-.log-entry {
-  padding: 4px 0;
-  border-bottom: 1px solid #e8e8e8;
-}
-
-.log-entry:last-child {
-  border-bottom: none;
-}
-
-.log-timestamp {
-  color: #1890ff;
-  margin-right: 8px;
-}
-
-.log-service {
-  color: #52c41a;
-  margin-right: 8px;
-}
-
-.log-message {
-  color: #1f2937;
 }
 
 @keyframes pulse {

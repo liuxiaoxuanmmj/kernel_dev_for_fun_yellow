@@ -879,48 +879,6 @@ const PersonalTaskDetailPage = () => {
     )
   }
 
-  const renderExecutionSteps = () => {
-    const selectedServiceData = selectedService ? task?.testServices?.[selectedService] : null
-    
-    return (
-      <Card
-        title={
-          <Space>
-            <FileTextOutlined />
-            <span>执行步骤</span>
-            {selectedService && (
-              <span style={{ fontSize: 12, color: '#1890ff', fontWeight: 500 }}>
-                [{selectedService}]
-              </span>
-            )}
-            {logs.length > 0 && (
-              <span style={{ fontSize: 12, color: '#666' }}>
-                开始时间：{logs[0]?.timestamp}
-              </span>
-            )}
-          </Space>
-        }
-        bordered={false}
-        className="execution-steps-card"
-        extra={
-          <Button type="primary" icon={<ReloadOutlined />} onClick={() => fetchTaskDetail()}>
-            刷新
-          </Button>
-        }
-      >
-        <div className="execution-logs">
-          {logs.map((log, index) => (
-            <div key={index} className="log-entry">
-              <span className="log-timestamp">[{log.timestamp}]</span>
-              <span className="log-service">[{log.service}]</span>
-              <span className="log-message">{log.message}</span>
-            </div>
-          ))}
-        </div>
-      </Card>
-    )
-  }
-
   if (loading) {
     return (
       <div className="loading-container">
@@ -956,11 +914,8 @@ const PersonalTaskDetailPage = () => {
       </Row>
 
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col span={16}>
+        <Col span={24}>
           {renderTestTaskList()}
-        </Col>
-        <Col span={8}>
-          {renderExecutionSteps()}
         </Col>
       </Row>
 

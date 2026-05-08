@@ -153,7 +153,6 @@ const TaskListPage = () => {
 
   // 状态筛选弹框状态
   const [statusFilterVisible, setStatusFilterVisible] = useState(false)
-  const [statusFilterSearch, setStatusFilterSearch] = useState('')
   const [tempSelectedStatus, setTempSelectedStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
 
   const statusOptions = [
@@ -163,14 +162,9 @@ const TaskListPage = () => {
     { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
   ]
 
-  const filteredStatusOptions = statusOptions.filter(opt => 
-    opt.label.includes(statusFilterSearch)
-  )
-
   // 打开状态筛选弹框
   const openStatusFilter = () => {
     setTempSelectedStatus(personalFilters.status)
-    setStatusFilterSearch('')
     setStatusFilterVisible(true)
   }
 
@@ -184,7 +178,6 @@ const TaskListPage = () => {
   // 重置状态筛选
   const resetStatusFilter = () => {
     setTempSelectedStatus(undefined)
-    setStatusFilterSearch('')
   }
 
   // 点击外部关闭状态筛选弹框
@@ -315,7 +308,6 @@ const TaskListPage = () => {
   const versionStatusFilterRef = useRef<HTMLDivElement>(null)
   const versionStatusFilterIconRef = useRef<HTMLSpanElement>(null)
   const [versionStatusFilterVisible, setVersionStatusFilterVisible] = useState(false)
-  const [versionStatusFilterSearch, setVersionStatusFilterSearch] = useState('')
   const [tempVersionStatus, setTempVersionStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
 
   const versionStatusOptions = [
@@ -326,14 +318,9 @@ const TaskListPage = () => {
     { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
   ]
 
-  const filteredVersionStatusOptions = versionStatusOptions.filter(opt => 
-    opt.label.includes(versionStatusFilterSearch)
-  )
-
   // 打开版本状态筛选弹框
   const openVersionStatusFilter = () => {
     setTempVersionStatus(versionFilters.status)
-    setVersionStatusFilterSearch('')
     setVersionStatusFilterVisible(true)
   }
 
@@ -347,14 +334,12 @@ const TaskListPage = () => {
   // 重置版本状态筛选
   const resetVersionStatusFilter = () => {
     setTempVersionStatus(undefined)
-    setVersionStatusFilterSearch('')
   }
 
   // 版本任务类型筛选弹框状态
   const versionTypeFilterRef = useRef<HTMLDivElement>(null)
   const versionTypeFilterIconRef = useRef<HTMLSpanElement>(null)
   const [versionTypeFilterVisible, setVersionTypeFilterVisible] = useState(false)
-  const [versionTypeFilterSearch, setVersionTypeFilterSearch] = useState('')
   const [tempVersionType, setTempVersionType] = useState<VersionType | undefined>(undefined)
 
   const versionTypeOptions = [
@@ -367,14 +352,9 @@ const TaskListPage = () => {
     { value: VersionType.COMMERCIAL_6_1, label: '6.1商分' },
   ]
 
-  const filteredVersionTypeOptions = versionTypeOptions.filter(opt => 
-    opt.label.includes(versionTypeFilterSearch)
-  )
-
   // 打开版本类型筛选弹框
   const openVersionTypeFilter = () => {
     setTempVersionType(versionFilters.versionType)
-    setVersionTypeFilterSearch('')
     setVersionTypeFilterVisible(true)
   }
 
@@ -388,7 +368,6 @@ const TaskListPage = () => {
   // 重置版本类型筛选
   const resetVersionTypeFilter = () => {
     setTempVersionType(undefined)
-    setVersionTypeFilterSearch('')
   }
 
   // 渲染版本任务搜索弹框
@@ -609,7 +588,7 @@ const TaskListPage = () => {
       case TestServiceStatus.EXECUTING:
         return '#1890ff' // 蓝色 - 执行中
       case TestServiceStatus.FINISHED:
-        return '#1890ff' // 浅蓝色 - 执行结束
+        return '#52c41a' // 绿色 - 执行结束
       case TestServiceStatus.TERMINATED:
         return '#ff7a45' // 橙色 - 执行终止
       case TestServiceStatus.ERROR:
@@ -1115,70 +1094,41 @@ const TaskListPage = () => {
                     top: top,
                     left: left,
                     zIndex: 9999,
-                    width: 220,
+                    width: 260,
                     background: '#fff',
                     borderRadius: 8,
                     boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-                    padding: 12
+                    padding: 8
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div style={{ marginBottom: 8 }}>
-                    <Input
-                      placeholder="搜索状态"
-                      prefix={<SearchOutlined style={{ color: '#999' }} />}
-                      value={statusFilterSearch}
-                      onChange={(e) => setStatusFilterSearch(e.target.value)}
-                      allowClear
-                      size="small"
-                    />
-                  </div>
-                  <div style={{ marginBottom: 12, maxHeight: 200, overflowY: 'auto' }}>
-                    {filteredStatusOptions.map(opt => (
-                      <div 
-                        key={opt.value}
-                        style={{ 
-                          display: 'flex', 
-                          alignItems: 'center', 
-                          padding: '6px 8px',
-                          cursor: 'pointer',
-                          borderRadius: 4,
-                          background: tempSelectedStatus === opt.value ? '#e6f7ff' : 'transparent'
-                        }}
-                        onClick={() => {
-                          setTempSelectedStatus(tempSelectedStatus === opt.value ? undefined : opt.value)
-                        }}
-                      >
-                        <div style={{
-                          width: 16,
-                          height: 16,
-                          borderRadius: '50%',
-                          border: `2px solid ${tempSelectedStatus === opt.value ? '#1890ff' : '#d9d9d9'}`,
-                          background: tempSelectedStatus === opt.value ? '#1890ff' : 'transparent',
-                          marginRight: 8,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}>
-                          {tempSelectedStatus === opt.value && (
-                            <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#fff' }} />
-                          )}
-                        </div>
-                        <span>{opt.label}</span>
-                      </div>
+                  <Select
+                    placeholder="选择状态"
+                    value={tempSelectedStatus}
+                    onChange={(value) => setTempSelectedStatus(value)}
+                    style={{ width: '100%', marginBottom: 8 }}
+                    allowClear
+                    showSearch
+                    filterOption={(input, option) =>
+                      String(option?.children)
+                        .toLowerCase()
+                        .includes(input.toLowerCase())
+                    }
+                  >
+                    {statusOptions.map(opt => (
+                      <Select.Option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </Select.Option>
                     ))}
-                    {filteredStatusOptions.length === 0 && (
-                      <div style={{ padding: '8px 0', color: '#999', textAlign: 'center' }}>无匹配结果</div>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
-                    <Button size="small" onClick={() => {
+                  </Select>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <Button size="small" style={{ width: 90 }} onClick={() => {
                       resetStatusFilter()
                       setPersonalFilters({ ...personalFilters, status: undefined })
                       setStatusFilterVisible(false)
                       fetchPersonalTasks(1, personalPagination.pageSize, undefined, personalSortOrder, undefined)
-                    }}>重 置</Button>
-                    <Button size="small" type="primary" onClick={confirmStatusFilter}>确 认</Button>
+                    }}>重置</Button>
+                    <Button size="small" type="primary" style={{ width: 90 }} onClick={confirmStatusFilter}>确定</Button>
                   </div>
                 </div>
               </>,
@@ -1372,70 +1322,41 @@ const TaskListPage = () => {
                     top: top,
                     left: left,
                     zIndex: 9999,
-                    width: 220,
+                    width: 260,
                     background: '#fff',
                     borderRadius: 8,
                     boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-                    padding: 12
+                    padding: 8
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div style={{ marginBottom: 8 }}>
-                    <Input
-                      placeholder="搜索类型"
-                      prefix={<SearchOutlined style={{ color: '#999' }} />}
-                      value={versionTypeFilterSearch}
-                      onChange={(e) => setVersionTypeFilterSearch(e.target.value)}
-                      allowClear
-                      size="small"
-                    />
-                  </div>
-                  <div style={{ marginBottom: 12, maxHeight: 200, overflowY: 'auto' }}>
-                    {filteredVersionTypeOptions.map(opt => (
-                      <div 
-                        key={opt.value}
-                        style={{ 
-                          display: 'flex', 
-                          alignItems: 'center', 
-                          padding: '6px 8px',
-                          cursor: 'pointer',
-                          borderRadius: 4,
-                          background: tempVersionType === opt.value ? '#e6f7ff' : 'transparent'
-                        }}
-                        onClick={() => {
-                          setTempVersionType(tempVersionType === opt.value ? undefined : opt.value)
-                        }}
-                      >
-                        <div style={{
-                          width: 16,
-                          height: 16,
-                          borderRadius: '50%',
-                          border: `2px solid ${tempVersionType === opt.value ? '#1890ff' : '#d9d9d9'}`,
-                          background: tempVersionType === opt.value ? '#1890ff' : 'transparent',
-                          marginRight: 8,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}>
-                          {tempVersionType === opt.value && (
-                            <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#fff' }} />
-                          )}
-                        </div>
-                        <span>{opt.label}</span>
-                      </div>
+                  <Select
+                    placeholder="选择类型"
+                    value={tempVersionType}
+                    onChange={(value) => setTempVersionType(value)}
+                    style={{ width: '100%', marginBottom: 8 }}
+                    allowClear
+                    showSearch
+                    filterOption={(input, option) =>
+                      String(option?.children)
+                        .toLowerCase()
+                        .includes(input.toLowerCase())
+                    }
+                  >
+                    {versionTypeOptions.map(opt => (
+                      <Select.Option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </Select.Option>
                     ))}
-                    {filteredVersionTypeOptions.length === 0 && (
-                      <div style={{ padding: '8px 0', color: '#999', textAlign: 'center' }}>无匹配结果</div>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
-                    <Button size="small" onClick={() => {
+                  </Select>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <Button size="small" style={{ width: 90 }} onClick={() => {
                       resetVersionTypeFilter()
                       setVersionFilters({ ...versionFilters, versionType: undefined })
                       setVersionTypeFilterVisible(false)
                       fetchVersionTasks(1, versionPagination.pageSize, undefined, versionSortOrder, undefined)
-                    }}>重 置</Button>
-                    <Button size="small" type="primary" onClick={confirmVersionTypeFilter}>确 认</Button>
+                    }}>重置</Button>
+                    <Button size="small" type="primary" style={{ width: 90 }} onClick={confirmVersionTypeFilter}>确定</Button>
                   </div>
                 </div>
               </>,
@@ -1519,70 +1440,41 @@ const TaskListPage = () => {
                     top: top,
                     left: left,
                     zIndex: 9999,
-                    width: 220,
+                    width: 260,
                     background: '#fff',
                     borderRadius: 8,
                     boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-                    padding: 12
+                    padding: 8
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div style={{ marginBottom: 8 }}>
-                    <Input
-                      placeholder="搜索状态"
-                      prefix={<SearchOutlined style={{ color: '#999' }} />}
-                      value={versionStatusFilterSearch}
-                      onChange={(e) => setVersionStatusFilterSearch(e.target.value)}
-                      allowClear
-                      size="small"
-                    />
-                  </div>
-                  <div style={{ marginBottom: 12, maxHeight: 200, overflowY: 'auto' }}>
-                    {filteredVersionStatusOptions.map(opt => (
-                      <div 
-                        key={opt.value}
-                        style={{ 
-                          display: 'flex', 
-                          alignItems: 'center', 
-                          padding: '6px 8px',
-                          cursor: 'pointer',
-                          borderRadius: 4,
-                          background: tempVersionStatus === opt.value ? '#e6f7ff' : 'transparent'
-                        }}
-                        onClick={() => {
-                          setTempVersionStatus(tempVersionStatus === opt.value ? undefined : opt.value)
-                        }}
-                      >
-                        <div style={{
-                          width: 16,
-                          height: 16,
-                          borderRadius: '50%',
-                          border: `2px solid ${tempVersionStatus === opt.value ? '#1890ff' : '#d9d9d9'}`,
-                          background: tempVersionStatus === opt.value ? '#1890ff' : 'transparent',
-                          marginRight: 8,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}>
-                          {tempVersionStatus === opt.value && (
-                            <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#fff' }} />
-                          )}
-                        </div>
-                        <span>{opt.label}</span>
-                      </div>
+                  <Select
+                    placeholder="选择状态"
+                    value={tempVersionStatus}
+                    onChange={(value) => setTempVersionStatus(value)}
+                    style={{ width: '100%', marginBottom: 8 }}
+                    allowClear
+                    showSearch
+                    filterOption={(input, option) =>
+                      String(option?.children)
+                        .toLowerCase()
+                        .includes(input.toLowerCase())
+                    }
+                  >
+                    {versionStatusOptions.map(opt => (
+                      <Select.Option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </Select.Option>
                     ))}
-                    {filteredVersionStatusOptions.length === 0 && (
-                      <div style={{ padding: '8px 0', color: '#999', textAlign: 'center' }}>无匹配结果</div>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
-                    <Button size="small" onClick={() => {
+                  </Select>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <Button size="small" style={{ width: 90 }} onClick={() => {
                       resetVersionStatusFilter()
                       setVersionFilters({ ...versionFilters, status: undefined })
                       setVersionStatusFilterVisible(false)
                       fetchVersionTasks(1, versionPagination.pageSize, undefined, versionSortOrder, undefined, undefined)
-                    }}>重 置</Button>
-                    <Button size="small" type="primary" onClick={confirmVersionStatusFilter}>确 认</Button>
+                    }}>重置</Button>
+                    <Button size="small" type="primary" style={{ width: 90 }} onClick={confirmVersionStatusFilter}>确定</Button>
                   </div>
                 </div>
               </>,

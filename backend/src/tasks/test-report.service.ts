@@ -810,6 +810,7 @@ export class TestReportService {
           result[item] = {
             ...testServices[item],
             itemName: item,
+            name: TEST_TYPE_NAMES[item] || item,
           };
         }
       }
@@ -818,6 +819,7 @@ export class TestReportService {
         result[key] = {
           ...testServices[key],
           itemName: key,
+          name: TEST_TYPE_NAMES[key] || key,
         };
       }
     }
