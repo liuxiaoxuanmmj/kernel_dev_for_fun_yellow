@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { UserPermissionsService } from '../user-permissions/user-permissions.service.js';
 import { NotFoundException } from '@nestjs/common';
 
 describe('UsersService', () => {
@@ -17,6 +18,10 @@ describe('UsersService', () => {
     },
   };
 
+  const mockUserPermissionsService = {
+    denyMenu: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -24,6 +29,10 @@ describe('UsersService', () => {
         {
           provide: PrismaService,
           useValue: mockPrismaService,
+        },
+        {
+          provide: UserPermissionsService,
+          useValue: mockUserPermissionsService,
         },
       ],
     }).compile();
