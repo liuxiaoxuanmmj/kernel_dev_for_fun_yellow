@@ -379,8 +379,10 @@ export class FileAnalysisService {
     
     setImmediate(async () => {
       try {
-        this.taskService.updateTask(taskId, { status: 'processing', progress: 10 })
-        const result = await this.analyzeFileContent(id)
+        this.taskService.updateTask(taskId, { status: 'processing', progress: 5 })
+        const result = await this.analyzeFileContent(id, (progress: number) => {
+          this.taskService.updateTask(taskId, { progress })
+        })
         this.taskService.updateTask(taskId, { 
           status: 'completed', 
           progress: 100, 
@@ -734,7 +736,7 @@ export class FileAnalysisService {
     }
   }
 
-  async analyzeFileContent(id: bigint) {
+  async analyzeFileContent(id: bigint, onProgress?: (progress: number) => void) {
     const record = await this.prisma.fileAnalysis.findUnique({
       where: { id },
     })
@@ -753,6 +755,8 @@ export class FileAnalysisService {
 
       const TWO_MB = 2 * 1024 * 1024
 
+      onProgress?.(10)
+
       const hashGroupsRaw = db.prepare(`
         SELECT 
           file_hash,
@@ -766,40 +770,70 @@ export class FileAnalysisService {
         ORDER BY COUNT(*) DESC
       `).all(TWO_MB) as any[]
 
+      onProgress?.(20)
+
+      if (hashGroupsRaw.length === 0) {
+        db.close()
+        return {
+          totalGroups: 0,
+          totalDuplicateFiles: 0,
+          wastedSpace: 0,
+          hashGroups: [],
+        }
+      }
+
+      const targetHashes = hashGroupsRaw.map(g => g.file_hash)
+      const placeholders = targetHashes.map(() => '?').join(',')
+      
+      const allFiles = db.prepare(`
+        SELECT 
+          file_hash,
+          filename,
+          file_path as filePath,
+          file_size as fileSize,
+          disk_usage as diskUsage,
+          uid,
+          gid,
+          file_type,
+          file_extension,
+          owner,
+          vendor
+        FROM files
+        WHERE file_hash IN (${placeholders}) AND file_type = 'regular'
+        ORDER BY file_hash, file_path
+      `).all(...targetHashes) as any[]
+
+      onProgress?.(60)
+
+      const filesByHash: Record<string, any[]> = {}
+      for (const file of allFiles) {
+        if (!filesByHash[file.file_hash]) {
+          filesByHash[file.file_hash] = []
+        }
+        filesByHash[file.file_hash].push({
+          filename: file.filename,
+          filePath: file.filePath,
+          fileSize: Number(file.fileSize) || 0,
+          diskUsage: Number(file.diskUsage) || 0,
+          uid: file.uid ? Number(file.uid) : undefined,
+          gid: file.gid ? Number(file.gid) : undefined,
+          file_type: file.file_type || '',
+          file_extension: file.file_extension || '',
+          owner: file.owner || undefined,
+          vendor: file.vendor || undefined,
+        })
+      }
+
+      onProgress?.(80)
+
       const hashGroups: any[] = []
       let totalDuplicateFiles = 0
       let wastedSpace = 0
 
       for (const group of hashGroupsRaw) {
-        const files = db.prepare(`
-          SELECT 
-            filename,
-            file_path as filePath,
-            file_size as fileSize,
-            disk_usage as diskUsage,
-            uid,
-            gid,
-            file_type,
-            file_extension,
-            owner,
-            vendor
-          FROM files
-          WHERE file_hash = ? AND file_type = 'regular'
-          ORDER BY file_path
-        `).all(group.file_hash) as any[]
-
-        const mappedFiles = files.map(f => ({
-          filename: f.filename,
-          filePath: f.filePath,
-          fileSize: Number(f.fileSize) || 0,
-          diskUsage: Number(f.diskUsage) || 0,
-          uid: f.uid ? Number(f.uid) : undefined,
-          gid: f.gid ? Number(f.gid) : undefined,
-          file_type: f.file_type || '',
-          file_extension: f.file_extension || '',
-          owner: f.owner || undefined,
-          vendor: f.vendor || undefined,
-        }))
+        const mappedFiles = filesByHash[group.file_hash] || []
+        
+        if (mappedFiles.length === 0) continue
 
         const meetsCondition1 = group.count > 10
         const meetsCondition2 = group.count > 2 && group.file_size > TWO_MB
@@ -817,11 +851,13 @@ export class FileAnalysisService {
 
         totalDuplicateFiles += group.count
         const totalDiskUsage = Number(group.total_disk_usage) || 0
-        const singleFileDiskUsage = mappedFiles.length > 0 ? (Number(mappedFiles[0].diskUsage) || 0) : 0
+        const singleFileDiskUsage = Number(mappedFiles[0].diskUsage) || 0
         wastedSpace += totalDiskUsage - singleFileDiskUsage
       }
 
       db.close()
+
+      onProgress?.(100)
 
       return {
         totalGroups: hashGroups.length,
