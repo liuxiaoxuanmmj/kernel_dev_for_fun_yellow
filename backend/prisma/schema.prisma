@@ -1529,3 +1529,71 @@ model FileAnalysis {
   @@index([fileHash])
   @@map("file_analysis")
 }
+
+// 论文管理表 - 记录论文信息
+model Paper {
+  id              BigInt    @id @default(autoincrement()) // 论文ID，自增主键
+  paperName       String    @map("paper_name") @db.VarChar(100) // 论文名，最多100字符
+  conference      String?   @db.VarChar(20) // 所属会议，最多20字符
+  year            Int?      // 年份
+  paperUrl        String?   @map("paper_url") @db.VarChar(500) // 论文原始链接
+  remark          String?   @db.VarChar(500) // 备注
+  createdBy       String?   @map("created_by") // 创建人邮箱（可选）
+  createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
+  updatedAt       DateTime  @updatedAt @map("updated_at") // 更新时间
+  analyst         String?   @db.VarChar(50) // 分析人
+
+  attachments     PaperToAttachment[] // 关联的附件列表
+  paperTags       PaperToTag[]        // 关联的论文标签
+
+  // 索引定义
+  @@index([paperName])
+  @@index([conference])
+  @@index([year])
+  @@index([createdBy])
+  @@index([createdAt])
+  @@map("paper")
+}
+
+// 标签表 - 记录论文标签信息
+model PaperTag {
+  id              String      @id @default(uuid()) // 标签ID，UUID主键
+  name            String      @unique @db.VarChar(50) // 标签名称，唯一约束
+  color           String      @db.VarChar(20) // 标签颜色
+  createdAt       DateTime    @default(now()) @map("created_at") // 创建时间
+  updatedAt       DateTime    @updatedAt @map("updated_at") // 更新时间
+
+  paperToTags     PaperToTag[] // 关联的论文标签
+
+  // 索引定义
+  @@index([name])
+  @@map("papertag")
+}
+
+// 论文标签关联表 - 实现论文和标签的多对多关系
+model PaperToTag {
+  paperId         BigInt      @map("paper_id") // 关联的论文ID
+  tagId           String      @map("tag_id") // 关联的标签ID
+  createdAt       DateTime    @default(now()) @map("created_at") // 创建时间
+
+  paper           Paper       @relation(fields: [paperId], references: [id], onDelete: Cascade) // 关联的论文
+  tag             PaperTag    @relation(fields: [tagId], references: [id], onDelete: Cascade) // 关联的标签
+
+  @@id([paperId, tagId])
+  @@map("paper_to_tag")
+}
+
+// 论文附件表 - 记录论文的附件信息
+model PaperToAttachment {
+  id              BigInt      @id @default(autoincrement()) // 附件ID，自增主键
+  paperId         BigInt      @map("paper_id") // 关联的论文ID
+  attachmentPath  String      @map("attachment_path") @db.VarChar(500) // 附件存储路径
+  attachmentName  String      @map("attachment_name") @db.VarChar(255) // 附件原始文件名
+  createdAt       DateTime    @default(now()) @map("created_at") // 创建时间
+
+  paper           Paper       @relation(fields: [paperId], references: [id], onDelete: Cascade) // 关联的论文
+
+  @@index([paperId])
+  @@index([attachmentName])
+  @@map("paper_to_attachment")
+}

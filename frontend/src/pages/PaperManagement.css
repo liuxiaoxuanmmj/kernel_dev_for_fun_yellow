@@ -1,0 +1,129 @@
+.paper-management-page {
+  padding: 24px;
+}
+
+.paper-management-page .page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.paper-management-page .page-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.paper-management-page .page-header-icon {
+  font-size: 28px;
+  color: #1890ff;
+}
+
+.paper-management-page .page-title {
+  font-size: 24px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.paper-management-page .section-container {
+  background: #fff;
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.paper-management-page .section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.paper-management-page .section-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.paper-management-page .ant-table-column-title {
+  font-weight: 600;
+}
+
+.paper-management-page .ant-dropdown-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.paper-management-page .ant-table th.ant-table-cell {
+  padding: 8px 4px !important;
+}
+
+.paper-management-page .ant-table td.ant-table-cell {
+  padding: 8px 4px !important;
+}
+
+.paper-management-page .ant-table-thead > tr > th {
+  min-width: 0 !important;
+}
+
+.paper-management-page .ant-table .ant-table-cell-fix-left,
+.paper-management-page .ant-table .ant-table-cell-fix-right {
+  min-width: 0 !important;
+}
+
+.paper-management-page .ant-table .remark-column {
+  max-width: 50px !important;
+  width: 50px !important;
+  min-width: 50px !important;
+}
+
+.paper-management-page .ant-table-thead > tr > th.remark-column {
+  width: 50px !important;
+  max-width: 50px !important;
+  min-width: 50px !important;
+}
+
+.paper-management-page .ant-table .conference-column {
+  max-width: 80px !important;
+  width: 80px !important;
+  min-width: 80px !important;
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+}
+
+.paper-management-page .ant-table-thead > tr > th.conference-column {
+  width: 80px !important;
+  max-width: 80px !important;
+  min-width: 80px !important;
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+}
+
+.paper-management-page .ant-table .year-column {
+  max-width: 35px !important;
+  width: 35px !important;
+  min-width: 35px !important;
+}
+
+.paper-management-page .ant-table-thead > tr > th.year-column {
+  width: 35px !important;
+  max-width: 35px !important;
+  min-width: 35px !important;
+}
+
+.paper-management-page .ant-table .createdat-column {
+  max-width: 55px !important;
+  width: 55px !important;
+  min-width: 55px !important;
+}
+
+.paper-management-page .ant-table-thead > tr > th.createdat-column {
+  width: 55px !important;
+  max-width: 55px !important;
+  min-width: 55px !important;
+}

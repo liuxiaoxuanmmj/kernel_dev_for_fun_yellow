@@ -388,6 +388,10 @@ function MainLayout() {
           key: 'file-analysis',
           label: '文件分析',
         },
+        {
+          key: 'paper-management',
+          label: '论文管理',
+        },
       ],
     },
   ]
