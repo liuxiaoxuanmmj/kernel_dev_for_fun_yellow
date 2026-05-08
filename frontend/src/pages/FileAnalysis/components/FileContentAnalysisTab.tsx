@@ -39,22 +39,31 @@ const FileContentAnalysisTab: React.FC<FileContentAnalysisTabProps> = ({ recordI
       try {
         const { taskId } = await fileAnalysisService.startAnalyzeFileContent(recordId)
         
-        const pollInterval = setInterval(async () => {
+        progressTimerRef.current = setInterval(async () => {
           try {
             const task = await fileAnalysisService.getTaskStatus(taskId)
             setProgress(task.progress)
             
             if (task.status === 'completed') {
-              clearInterval(pollInterval)
+              if (progressTimerRef.current) {
+                clearInterval(progressTimerRef.current)
+                progressTimerRef.current = null
+              }
               setResult(task.result)
               setLoading(false)
             } else if (task.status === 'failed') {
-              clearInterval(pollInterval)
+              if (progressTimerRef.current) {
+                clearInterval(progressTimerRef.current)
+                progressTimerRef.current = null
+              }
               setLoading(false)
               message.error(task.error || '分析失败')
             }
           } catch (error) {
-            clearInterval(pollInterval)
+            if (progressTimerRef.current) {
+              clearInterval(progressTimerRef.current)
+              progressTimerRef.current = null
+            }
             setLoading(false)
             message.error('查询任务状态失败')
           }

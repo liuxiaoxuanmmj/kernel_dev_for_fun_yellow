@@ -792,6 +792,10 @@ export class FileAnalysisService {
     try {
       const db = new Database(filePath, { readonly: true })
 
+      const columns = db.prepare(`PRAGMA table_info(files)`).all() as any[]
+      const hasOwnerColumn = columns.some(col => col.name === 'owner')
+      const hasVendorColumn = columns.some(col => col.name === 'vendor')
+
       const TWO_MB = 2 * 1024 * 1024
 
       onProgress?.(10)
@@ -824,19 +828,27 @@ export class FileAnalysisService {
       const targetHashes = hashGroupsRaw.map(g => g.file_hash)
       const placeholders = targetHashes.map(() => '?').join(',')
       
+      let selectColumns = `
+        file_hash,
+        filename,
+        file_path as filePath,
+        file_size as fileSize,
+        disk_usage as diskUsage,
+        uid,
+        gid,
+        file_type,
+        file_extension
+      `
+      if (hasOwnerColumn) {
+        selectColumns += ',\n          owner'
+      }
+      if (hasVendorColumn) {
+        selectColumns += ',\n          vendor'
+      }
+
       const allFiles = db.prepare(`
         SELECT 
-          file_hash,
-          filename,
-          file_path as filePath,
-          file_size as fileSize,
-          disk_usage as diskUsage,
-          uid,
-          gid,
-          file_type,
-          file_extension,
-          owner,
-          vendor
+          ${selectColumns}
         FROM files
         WHERE file_hash IN (${placeholders}) AND file_type = 'regular'
         ORDER BY file_hash, file_path
@@ -858,8 +870,8 @@ export class FileAnalysisService {
           gid: file.gid ? Number(file.gid) : undefined,
           file_type: file.file_type || '',
           file_extension: file.file_extension || '',
-          owner: file.owner || undefined,
-          vendor: file.vendor || undefined,
+          owner: hasOwnerColumn ? (file.owner || undefined) : undefined,
+          vendor: hasVendorColumn ? (file.vendor || undefined) : undefined,
         })
       }
 

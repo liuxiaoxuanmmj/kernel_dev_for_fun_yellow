@@ -46,23 +46,32 @@ const DataAnalysisTab: React.FC = () => {
     try {
       const { taskId } = await fileAnalysisService.startAnalyzeDatabase(selectedId)
       
-      const pollInterval = setInterval(async () => {
+      progressTimerRef.current = setInterval(async () => {
         try {
           const task = await fileAnalysisService.getTaskStatus(taskId)
           setProgress(task.progress)
           
           if (task.status === 'completed') {
-            clearInterval(pollInterval)
+            if (progressTimerRef.current) {
+              clearInterval(progressTimerRef.current)
+              progressTimerRef.current = null
+            }
             setAnalysisResult(task.result)
             setLoading(false)
             message.success('分析完成')
           } else if (task.status === 'failed') {
-            clearInterval(pollInterval)
+            if (progressTimerRef.current) {
+              clearInterval(progressTimerRef.current)
+              progressTimerRef.current = null
+            }
             setLoading(false)
             message.error(task.error || '分析失败')
           }
         } catch (error) {
-          clearInterval(pollInterval)
+          if (progressTimerRef.current) {
+            clearInterval(progressTimerRef.current)
+            progressTimerRef.current = null
+          }
           setLoading(false)
           message.error('查询任务状态失败')
         }
