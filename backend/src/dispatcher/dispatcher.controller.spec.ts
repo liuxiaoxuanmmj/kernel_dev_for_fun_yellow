@@ -13,6 +13,7 @@ import { DevicePoolService } from './device-pool.service';
 import { ExternalServiceClient } from './external-service.client';
 import { DeviceSyncService } from './device-sync.service';
 import { DataSyncService } from './data-sync.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
@@ -112,6 +113,26 @@ class MockDataSyncService {
   syncTaskDataFromMaster = jest.fn().mockResolvedValue({ success: true });
 }
 
+// Mock PrismaService for dependency injection
+class MockPrismaService {
+  taskStatus = {
+    findUnique: jest.fn(),
+    findMany: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn(),
+  };
+  device = {
+    findUnique: jest.fn(),
+    findMany: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+  };
+  user = {
+    findUnique: jest.fn(),
+  };
+}
+
 describe('DispatcherController', () => {
   let controller: DispatcherController;
   let testcaseService: TestcaseService;
@@ -142,6 +163,7 @@ describe('DispatcherController', () => {
         { provide: ExternalServiceClient, useClass: MockExternalServiceClient },
         { provide: DeviceSyncService, useClass: MockDeviceSyncService },
         { provide: DataSyncService, useClass: MockDataSyncService },
+        { provide: PrismaService, useClass: MockPrismaService },
       ],
     }).compile();
 

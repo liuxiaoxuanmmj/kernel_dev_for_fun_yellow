@@ -267,6 +267,22 @@ const testCasesService = {
       timeout: 30000 // 设置30秒超时
     })
     return response.data
+  },
+
+  /**
+   * 根据 name/suiteName/prefix 查询用例 ID
+   * 
+   * @param name - 用例名称
+   * @param suiteName - 套件名称
+   * @param prefix - 前缀
+   * 
+   * @returns Promise<{ id: number | null }>
+   */
+  getTestcaseIdByName: async (name: string, suiteName: string, prefix: string): Promise<{ id: number | null }> => {
+    const response = await api.get('/dispatcher/testcases/id-by-name/', {
+      params: { name, suiteName, prefix }
+    })
+    return response.data
   }
 }
 

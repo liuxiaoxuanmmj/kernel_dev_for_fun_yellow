@@ -31,6 +31,7 @@ import { DataSyncService } from './data-sync.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Controller('dispatcher')
 export class DispatcherController {
@@ -48,6 +49,7 @@ export class DispatcherController {
     private readonly externalServiceClient: ExternalServiceClient,
     private readonly deviceSyncService: DeviceSyncService,
     private readonly dataSyncService: DataSyncService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Get('prefixes-list')
@@ -81,6 +83,15 @@ export class DispatcherController {
   @Get('testcases/cases')
   async getTestcaseCases(@Query('suite') suite: string) {
     return this.testcaseService.getCasesBySuite(suite);
+  }
+
+  @Get('testcases/id-by-name')
+  async getTestcaseIdByName(
+    @Query('name') name: string,
+    @Query('suiteName') suiteName: string,
+    @Query('prefix') prefix: string,
+  ) {
+    return this.testcaseService.getTestcaseIdByName(name, suiteName, prefix);
   }
 
   @Post('testcases/batch-ids')
@@ -496,32 +507,50 @@ export class DispatcherController {
   @Get('device-pool/:model')
   async getDevicePoolByModel(@Param('model') model: string) {
     this.logger.log(`[getDevicePoolByModel] 获取指定型号设备池, model: ${model}`);
-    
+
     try {
       const masterResult = await this.externalServiceClient.forwardToDeviceService('GET', `/master/device-pool/${encodeURIComponent(model)}`);
       this.logger.log(`[getDevicePoolByModel] Master返回数据: ${JSON.stringify(masterResult)}`);
-      
+
+      // 检查每个设备是否被本地任务锁定
+      const devicesWithLockStatus = await Promise.all(
+        (masterResult.devices || []).map(async (device: any) => {
+          const ip = device.worker_host;
+          const sn = device.device_id;
+          // 检查设备是否被本地锁定
+          const lockStatus = await this.deviceStatusService.getDeviceStatus(ip, sn);
+          const isLocallyBusy = lockStatus.status === 'busy';
+
+          return {
+            device_id: device.device_id,
+            device_sn: device.device_id,
+            device_model: device.model,
+            ip_address: device.worker_host,
+            // 如果本地已锁定，优先显示busy状态
+            status: isLocallyBusy ? 'busy' : (device.status?.toLowerCase() || 'unknown'),
+            forwarder_id: device.worker_id,
+            locally_locked: isLocallyBusy,
+            lock_task_id: lockStatus.taskId,
+          };
+        })
+      );
+
+      // 统计本地锁定的设备数量
+      const locallyBusyCount = devicesWithLockStatus.filter(d => d.locally_locked).length;
+
       const statusCounts = masterResult.status_counts || {};
-      const devices = (masterResult.devices || []).map((device: any) => ({
-        device_id: device.device_id,
-        device_sn: device.device_id,
-        device_model: device.model,
-        ip_address: device.worker_host,
-        status: device.status?.toLowerCase() || 'unknown',
-        forwarder_id: device.worker_id,
-      }));
-      
       const result = {
         device_model: masterResult.model || model,
-        total_count: masterResult.total || devices.length,
-        available_count: statusCounts.NORMAL || statusCounts.normal || 0,
-        busy_count: statusCounts.BUSY || statusCounts.busy || 0,
+        total_count: masterResult.total || devicesWithLockStatus.length,
+        // 扣除本地锁定的设备数量
+        available_count: Math.max(0, (statusCounts.NORMAL || statusCounts.normal || 0) - locallyBusyCount),
+        busy_count: (statusCounts.BUSY || statusCounts.busy || 0) + locallyBusyCount,
         offline_count: statusCounts.OFFLINE || statusCounts.offline || 0,
         error_count: statusCounts.ERROR || statusCounts.error || 0,
-        devices,
+        devices: devicesWithLockStatus,
       };
-      
-      this.logger.log(`[getDevicePoolByModel] 转换后数据: ${JSON.stringify(result)}`);
+
+      this.logger.log(`[getDevicePoolByModel] 转换后数据(含本地锁定状态): ${JSON.stringify(result)}`);
       return {
         success: true,
         data: result,
@@ -584,6 +613,47 @@ export class DispatcherController {
     } catch (error) {
       this.logger.error(`[checkDevicesStatus] 检查失败, error: ${error.message}`);
       throw error;
+    }
+  }
+
+  @Post('test-result/base')
+  async createBaseTestResult(@Body() data: any) {
+    this.logger.log(`[createBaseTestResult] 接收基础测试结果数据: ${JSON.stringify(data)}`);
+    
+    try {
+      const task = await this.taskStatusService.findByTaskId(data.task);
+      if (!task) {
+        this.logger.warn(`[createBaseTestResult] 任务不存在: ${data.task}`);
+        return { success: false, message: 'Task not found' };
+      }
+
+      const created = await this.prisma.baseTestResult.create({
+        data: {
+          id: BigInt(Date.now() * 1000 + Math.floor(Math.random() * 1000)),
+          task: task.id,
+          version: data.version || 'unknown',
+          deviceType: data.deviceType || 'unknown',
+          sn: data.sn || 'UNKNOWN',
+          testcaseId: BigInt(data.testcaseId || 0),
+          testsuite: data.testsuite || 'UNKNOWN',
+          testcase: data.testcase || 'unknown',
+          log: data.log || null,
+          startTime: data.startTime ? new Date(data.startTime) : new Date(),
+          testTime: data.testTime || 0,
+          poweroffTimes: data.poweroffTimes || 0,
+          result: data.result || null,
+          conclusion: data.conclusion || null,
+          issueType: data.issueType || null,
+          dts: data.dts || null,
+          module: data.module || 'COMPAT_TEST',
+        },
+      });
+
+      this.logger.log(`[createBaseTestResult] 测试结果已保存: id=${created.id}`);
+      return { success: true, data: created };
+    } catch (error) {
+      this.logger.error(`[createBaseTestResult] 保存失败: ${error}`);
+      return { success: false, message: String(error) };
     }
   }
 

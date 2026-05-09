@@ -433,12 +433,49 @@ export class TaskStatusService {
     if (syncData.reportLinks) updateData.taskreportLinks = syncData.reportLinks;
     if (syncData.logLink) updateData.logLink = syncData.logLink;
 
-    if (['COMPLETED', 'FAILED', 'CANCELLED', 'ERROR'].includes(dbStatus)) {
+    // ============================================================
+    // supertestTaskId 更新规则（重要！后续修改请遵照此逻辑）
+    // ============================================================
+    // 当且仅当任务处于 "before running" 状态时，supertestTaskId 才可被修改。
+    // 
+    // "before running" 状态定义：任务已创建但尚未开始执行
+    // - CREATED: 任务刚创建
+    // - PENDING: 任务待执行
+    // - QUEUED: 任务排队中
+    // - SCHEDULED: 任务已调度
+    // 
+    // 为什么只在 before running 状态下允许更新？
+    // 1. supertestTaskId 是任务下发到测试系统后返回的 ID
+    // 2. 任务下发成功后，状态会从 PENDING 转换为 RUNNING
+    // 3. 一旦任务开始执行（RUNNING）或已完成（COMPLETED/FAILED 等），
+    //    supertestTaskId 不应再被修改，因为：
+    //    - RUNNING: 任务正在执行，ID 已确定
+    //    - TERMINATED: 任务被终止
+    //    - COMPLETED/FAILED/CANCELLED/ERROR: 任务已结束
+    // 
+    // 如果需要在其他状态下更新 supertestTaskId，请先确认业务场景，
+    // 并更新此注释说明原因。
+    // ============================================================
+    const beforeRunningStates = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED'];
+    const terminalStates = ['COMPLETED', 'FAILED', 'CANCELLED', 'ERROR'];
+    
+    // Use existingTask.status (not the new status) for the supertestTaskId gate.
+    // The callback carries both status=running and supertestTaskId in one request;
+    // judging by the *new* status would always reject the update.
+    if (beforeRunningStates.includes(existingTask.status)) {
+      if (syncData.supertestTaskId) {
+        updateData.supertestTaskId = syncData.supertestTaskId;
+        this.logger.log(`[syncTaskStatus] 更新 supertestTaskId: ${syncData.supertestTaskId} (旧状态: ${existingTask.status}, 新状态: ${dbStatus})`);
+      }
+    } else if (syncData.supertestTaskId) {
+      this.logger.warn(`[syncTaskStatus] 忽略 supertestTaskId 更新请求: 当前状态 ${existingTask.status} 不允许更新 (仅 CREATED/PENDING/QUEUED/SCHEDULED 状态可更新)`);
+    }
+
+    if (terminalStates.includes(dbStatus)) {
       this.logger.log(`[syncTaskStatus] 任务终态, 处理完成数据`);
       updateData.completedAt = syncData.completedAt ? new Date(syncData.completedAt) : new Date();
 
       if (syncData.result) updateData.testResults = syncData.result;
-      if (syncData.supertestTaskId) updateData.supertestTaskId = syncData.supertestTaskId;
     }
 
     if (Object.keys(updateData).length === 0) {

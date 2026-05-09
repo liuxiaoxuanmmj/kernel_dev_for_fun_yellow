@@ -451,4 +451,29 @@ export class TestcaseService {
     this.logger.log(`prefix 字段更新完成，共同步 ${updated} 条记录`);
     return { updated };
   }
+
+  /**
+   * 根据 name/suiteName/prefix 查询用例 ID
+   * 用于 Robot 测试类型获取对应的用例 ID
+   */
+  async getTestcaseIdByName(name: string, suiteName: string, prefix: string): Promise<{ id: number | null }> {
+    this.logger.log(`查询用例 ID: name=${name}, suiteName=${suiteName}, prefix=${prefix}`);
+    
+    const testcase = await this.prisma.testCase.findFirst({
+      where: {
+        name,
+        suiteName,
+        prefix,
+      },
+      select: { id: true },
+    });
+
+    if (testcase) {
+      this.logger.log(`查询到用例 ID: ${testcase.id}`);
+      return { id: Number(testcase.id) };
+    } else {
+      this.logger.warn(`未查询到用例: name=${name}, suiteName=${suiteName}, prefix=${prefix}`);
+      return { id: null };
+    }
+  }
 }
