@@ -358,7 +358,7 @@ backup_full_database() {
 update_database() {
     print_step "3" "更新数据库结构 (Prisma migrate deploy)"
     
-    cd backend
+    cd $BACKEND_DIR
     
     # 清理Version表的重复数据（如果表存在）
     if parse_database_url; then
@@ -670,7 +670,7 @@ fi
 if [ "$SEED_MODE" = true ]; then
     reset_database_with_seed
 else
-    update_database_structure
+    update_database
 fi
 
 # 显示完成信息
