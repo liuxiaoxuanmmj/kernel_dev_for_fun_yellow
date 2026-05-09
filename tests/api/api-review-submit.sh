@@ -70,6 +70,28 @@ get_main_review_id() {
   echo "$resp" | jq -r '.data[0].id // empty'
 }
 
+# [2026-05-07] 辅助函数：Mock Jenkins 补丁集校验回调
+# 从 mrUrl 中提取 change_id 并调用回调接口
+mock_jenkins_callback() {
+  local mr_id="$1"
+  local result="${2:-pass}"
+  local mr_url=$(api_request "GET" "/mr/$mr_id" "$TESTER_TOKEN" | jq -r '.mrUrl // empty')
+  local change_id=$(echo "$mr_url" | sed 's/.*change_id=//')
+  if [ -z "$change_id" ]; then
+    print_failure "Mock Jenkins 回调失败: 无法从 mrUrl 提取 change_id"
+    return 1
+  fi
+  local payload="{\"change_id\":\"$change_id\",\"result\":\"$result\"}"
+  local resp=$(api_request_with_status "POST" "/jenkins/patchset-check-result" "" "$payload")
+  local http_code=$(extract_http_code "$resp")
+  if [ "$http_code" != "200" ] && [ "$http_code" != "201" ]; then
+    print_failure "Mock Jenkins 回调失败: HTTP=$http_code"
+    echo "$(extract_response_body "$resp")"
+    return 1
+  fi
+  print_success "Mock Jenkins 回调成功: result=$result"
+}
+
 # 辅助函数：添加评审人
 add_reviewer() {
   local review_id="$1"
@@ -111,14 +133,34 @@ if [ "$REVIEW_STATUS" != "MOUSE_REVIEW_APPROVED" ]; then
 fi
 print_success "首次评审通过成功，状态: $REVIEW_STATUS"
 
-# 验证MR状态同步更新
-MR_DETAIL=$(api_request "GET" "/mr/$MR_ID1" "$TESTER_TOKEN")
-MR_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
-if [ "$MR_STATUS" != "MOUSE_REVIEW_APPROVED" ]; then
-  print_failure "步骤1失败: MR状态未同步更新: $MR_STATUS"
+# 验证ReviewRecord状态正确
+REVIEW_STATUS=$(echo "$BODY" | jq -r '.status // empty')
+if [ "$REVIEW_STATUS" != "MOUSE_REVIEW_APPROVED" ]; then
+  print_failure "步骤1失败: 评审状态未正确更新: $REVIEW_STATUS"
   exit 1
 fi
-print_success "MR状态同步更新为: $MR_STATUS"
+print_success "首次评审通过成功，ReviewRecord状态: $REVIEW_STATUS"
+
+# [2026-05-07] 验证MR状态为 CHECKING（触发Jenkins校验）
+MR_DETAIL=$(api_request "GET" "/mr/$MR_ID1" "$TESTER_TOKEN")
+MR_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
+if [ "$MR_STATUS" != "MOUSE_PATCHSET_CHECKING" ]; then
+  print_failure "步骤1失败: MR状态未变为CHECKING: $MR_STATUS"
+  exit 1
+fi
+print_success "MR状态同步更新为 CHECKING（触发Jenkins校验）"
+
+# [2026-05-07] Mock Jenkins 回调 pass，使 MR 进入 CHECK_PASS
+mock_jenkins_callback "$MR_ID1" "pass"
+
+# 验证MR状态变为CHECK_PASS
+MR_DETAIL=$(api_request "GET" "/mr/$MR_ID1" "$TESTER_TOKEN")
+MR_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
+if [ "$MR_STATUS" != "MOUSE_PATCHSET_CHECK_PASS" ]; then
+  print_failure "步骤1失败: Mock回调后MR状态未变为CHECK_PASS: $MR_STATUS"
+  exit 1
+fi
+print_success "Mock回调后MR状态变为CHECK_PASS"
 
 echo ""
 
@@ -158,14 +200,26 @@ if [ "$REVIEW_STATUS" != "REVIEW_WITH_MOUSE_ONLY" ]; then
 fi
 print_success "修改结论成功，状态: $REVIEW_STATUS"
 
-# 验证MR状态同步更新
+# [2026-05-07] 修改结论为 REVIEW_WITH_MOUSE_ONLY 会触发 Jenkins 校验，MR 状态变为 CHECKING
 MR_DETAIL=$(api_request "GET" "/mr/$MR_ID1" "$TESTER_TOKEN")
 MR_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
-if [ "$MR_STATUS" != "REVIEW_WITH_MOUSE_ONLY" ]; then
-  print_failure "步骤3失败: MR状态未同步更新: $MR_STATUS"
+if [ "$MR_STATUS" != "MOUSE_PATCHSET_CHECKING" ]; then
+  print_failure "步骤3失败: 修改结论后MR状态未变为CHECKING: $MR_STATUS"
   exit 1
 fi
-print_success "MR状态同步更新为: $MR_STATUS"
+print_success "修改结论成功，MR状态变为 CHECKING（触发Jenkins校验）"
+
+# [2026-05-07] Mock Jenkins 回调 pass
+mock_jenkins_callback "$MR_ID1" "pass"
+
+# 验证MR状态变为CHECK_PASS
+MR_DETAIL=$(api_request "GET" "/mr/$MR_ID1" "$TESTER_TOKEN")
+MR_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
+if [ "$MR_STATUS" != "MOUSE_PATCHSET_CHECK_PASS" ]; then
+  print_failure "步骤3失败: Mock回调后MR状态未变为CHECK_PASS: $MR_STATUS"
+  exit 1
+fi
+print_success "Mock回调后MR状态变为CHECK_PASS"
 
 echo ""
 
@@ -295,10 +349,11 @@ else
   exit 1
 fi
 
-# 先让seuser评审通过
+# 先让seuser评审通过（会触发Jenkins，MR状态变为CHECKING）
 api_request "PUT" "/reviews/$REVIEW_ID7/review" "$SE_TOKEN" "{\"status\":\"MOUSE_REVIEW_APPROVED\",\"content\":\"通过\"}" > /dev/null 2>&1
 
-# 非评审人调用 /modify-conclusion
+# [2026-05-07] 非评审人调用 /modify-conclusion
+# 后端先检查权限（403），再检查MR冻结状态（409），所以非评审人仍返回403
 RESPONSE=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID7/modify-conclusion" "$TESTER_TOKEN" "{\"status\":\"REVIEW_WITH_MOUSE_ONLY\",\"content\":\"越权\"}")
 HTTP_CODE=$(extract_http_code "$RESPONSE")
 if [ "$HTTP_CODE" == "403" ]; then
@@ -308,7 +363,8 @@ else
   exit 1
 fi
 
-# 非评审人调用 /withdraw
+# [2026-05-07] 非评审人调用 /withdraw
+# 后端先检查权限（403），再检查MR状态（400），所以非评审人仍返回403
 RESPONSE=$(api_request_with_status "PUT" "/reviews/$REVIEW_ID7/withdraw" "$TESTER_TOKEN" "{}")
 HTTP_CODE=$(extract_http_code "$RESPONSE")
 if [ "$HTTP_CODE" == "403" ]; then

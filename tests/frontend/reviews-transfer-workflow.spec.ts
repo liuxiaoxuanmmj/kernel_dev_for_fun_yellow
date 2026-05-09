@@ -370,6 +370,19 @@ test.describe('转他人评审完整业务流程', () => {
       // 等待MR状态更新
       await archPage.waitForTimeout(2000)
 
+      // [2026-05-07] 模拟 Jenkins 补丁集校验通过，使 MR 进入 CHECK_PASS 状态
+      const jenkinsResp = await fetch(`${API_URL}/jenkins/patchset-check-result`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ change_id: changeId, result: 'pass' }),
+      })
+      if (!jenkinsResp.ok) {
+        console.log('[P3-1] Jenkins mock 回调失败:', await jenkinsResp.text())
+      } else {
+        console.log('[P3-1] Jenkins mock 回调成功')
+      }
+      await archPage.waitForTimeout(1000)
+
       // ============================================================
       // P4: architect 新增版本准出（HIONE主线，全部准出）
       // ============================================================

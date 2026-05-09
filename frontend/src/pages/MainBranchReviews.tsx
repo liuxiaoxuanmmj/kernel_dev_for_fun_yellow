@@ -38,11 +38,14 @@ import '../components/ReviewDeadlineHint/ReviewDeadlineHint.css'
 const { TextArea } = Input
 const { RangePicker } = DatePicker
 
-// 允许撤回评审的 MR 状态列表：仅当 MR 处于这三种主干评审终态时才显示撤回按钮
+// 允许撤回评审的 MR 状态列表
+// [2026-05-07] 扩展：补丁集校验通过/失败后也允许撤回评审
 const ALLOWED_WITHDRAW_MR_STATUSES = [
   'MOUSE_REVIEW_APPROVED',
   'MOUSE_REVIEW_REJECTED',
   'REVIEW_WITH_MOUSE_ONLY',
+  'MOUSE_PATCHSET_CHECK_PASS',
+  'MOUSE_PATCHSET_CHECK_FAIL',
 ]
 
 // 评审结论选项（主干评审可用）
@@ -306,6 +309,7 @@ function MainBranchReviewsPage() {
     if (!isCurrentUserReviewer(review)) {
       return false
     }
+    // [2026-05-07] 补丁集校验中（CHECKING）完全冻结，不显示评审/修改结论按钮
     const frozenMRStatuses = [
       'COMMERCIAL_REVIEW_APPROVED',
       'COMMERCIAL_REVIEW_REJECTED',
@@ -315,6 +319,7 @@ function MainBranchReviewsPage() {
       'COMMERCIAL_MOUSE_RELEASE_REJECTED',
       'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
       'ARCHIVED',
+      'MOUSE_PATCHSET_CHECKING',
     ]
     if (frozenMRStatuses.includes(review.MRRecord?.reviewStatus || '')) {
       return false
@@ -870,11 +875,23 @@ function MainBranchReviewsPage() {
       width: 160,
       // 展开受控筛选项
       ...mrStatusColumnFilter,
-      render: (_: any, record: Review) => (
-        <Tag color={getStatusColor(record.MRRecord?.reviewStatus)}>
-          {formatReviewStatus(record.MRRecord?.reviewStatus)}
-        </Tag>
-      ),
+      render: (_: any, record: Review) => {
+        const status = record.MRRecord?.reviewStatus
+        const tag = (
+          <Tag color={getStatusColor(status)}>
+            {formatReviewStatus(status)}
+          </Tag>
+        )
+        // [2026-05-07] 补丁集校验失败时，Tooltip 显示失败原因
+        if (status === 'MOUSE_PATCHSET_CHECK_FAIL' && record.MRRecord?.patchCheckFailReason) {
+          return (
+            <Tooltip title={record.MRRecord.patchCheckFailReason}>
+              {tag}
+            </Tooltip>
+          )
+        }
+        return tag
+      },
     },
     {
       title: '创建人',

@@ -762,7 +762,19 @@ function CommercialReviewsPage() {
       width: 160,
       // 展开受控筛选项
       ...mrStatusColumnFilter,
-      render: (_: any, record: Review) => <Tag color={getStatusColor(record.MRRecord?.reviewStatus)}>{formatReviewStatus(record.MRRecord?.reviewStatus)}</Tag>,
+      render: (_: any, record: Review) => {
+        const status = record.MRRecord?.reviewStatus
+        const tag = <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>
+        // [2026-05-07] 补丁集校验失败时，Tooltip 显示失败原因
+        if (status === 'MOUSE_PATCHSET_CHECK_FAIL' && record.MRRecord?.patchCheckFailReason) {
+          return (
+            <Tooltip title={record.MRRecord.patchCheckFailReason}>
+              {tag}
+            </Tooltip>
+          )
+        }
+        return tag
+      },
     },
     {
       title: '主干评审人',

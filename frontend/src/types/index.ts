@@ -21,6 +21,9 @@ export type ReviewStatus =
   | 'MOUSE_REVIEW_APPROVED'
   | 'MOUSE_REVIEW_REJECTED'
   | 'REVIEW_WITH_MOUSE_ONLY'
+  | 'MOUSE_PATCHSET_CHECKING'
+  | 'MOUSE_PATCHSET_CHECK_PASS'
+  | 'MOUSE_PATCHSET_CHECK_FAIL'
   | 'MOUSE_WAIT_RELEASE'
   | 'MOUSE_RELEASE_REJECTED'
   | 'MOUSE_RELEASE_APPROVED'
@@ -221,6 +224,7 @@ export interface MR {
   plannedCommercialReviewDate?: string
   plannedMainReviewDate?: string
   reviewStatus: ReviewStatus
+  patchCheckFailReason?: string
   createdAt?: string
   updatedAt?: string
   /** 关联的评审记录，用于前端判断主线评审状态 */
