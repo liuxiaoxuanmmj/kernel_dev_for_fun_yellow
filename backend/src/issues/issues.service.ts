@@ -8,56 +8,41 @@ import dayjs from 'dayjs';
 
 @Injectable()
 export class IssuesService {
-  private versionIdMap: Map<number, string>;
-  private versionList: Array<{ id: number; name: string }>;
-
   constructor(
     private prisma: PrismaService,
     private configService: ConfigService,
-  ) {
-    this.versionIdMap = new Map();
-    this.versionList = [];
-  }
+  ) {}
+
 
   /**
-   * 初始化版本映射（从数据库获取）
-   */
-  private async initVersionMap() {
-    if (this.versionList.length === 0) {
-      const versions = await this.prisma.version.findMany({
-        where: { isActive: true },
-        select: { id: true, rVersion: true },
-        orderBy: { id: 'asc' },
-      });
-      
-      this.versionList = versions.map(v => ({
-        id: v.id,
-        name: v.rVersion,
-      }));
-      
-      this.versionIdMap = new Map(
-        versions.map(v => [v.id, v.rVersion])
-      );
-    }
-  }
-
-  /**
-   * 获取所有版本列表
+   * 获取所有版本列表（实时从数据库查询，不使用缓存）
    * @returns 版本列表
    */
   async getVersions() {
-    await this.initVersionMap();
-    return this.versionList;
+    const versions = await this.prisma.version.findMany({
+      where: { isActive: true },  // 只查询激活的版本
+      select: { id: true, rVersion: true, isActive: true },
+      orderBy: { id: 'asc' },
+    });
+    
+    return versions.map(v => ({
+      id: v.id,
+      name: v.rVersion,
+      isActive: v.isActive,
+    }));
   }
 
   /**
-   * 根据版本ID获取版本名称
+   * 根据版本ID获取版本名称（实时查询数据库）
    * @param versionId 版本ID
-   * @returns 版本名称
+   * @returns 版本名称，如果不存在返回null
    */
   private async getVersionName(versionId: number): Promise<string | null> {
-    await this.initVersionMap();
-    return this.versionIdMap.get(versionId) || null;
+    const version = await this.prisma.version.findUnique({
+      where: { id: versionId },
+      select: { rVersion: true }
+    });
+    return version?.rVersion || null;
   }
 
   /**

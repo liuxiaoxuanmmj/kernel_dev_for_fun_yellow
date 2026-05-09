@@ -76,6 +76,7 @@ interface Issue {
 interface Version {
   id: number;
   name: string;
+  isActive: boolean;
 }
 
 const IssueTracker: React.FC = () => {
@@ -290,6 +291,15 @@ const IssueTracker: React.FC = () => {
           plUsers.map(user => ({
             value: user.email,
             label: user.displayName || user.username || user.email,
+          }))
+        );
+
+        // 从API获取R版本列表（从Version表获取所有激活的版本）
+        const rVersions = await issueService.getVersions();
+        setVersionOptions(
+          rVersions.map(version => ({
+            value: version.name,
+            label: version.name,
           }))
         );
       } catch (error) {
