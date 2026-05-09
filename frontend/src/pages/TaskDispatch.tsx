@@ -8,6 +8,7 @@ import { useAuth } from '../contexts/AuthContext'
 import devicesService, { LocalDevice, RemoteDevice, DevicePoolInfo, DevicePoolDetail, Device } from '../services/devices.service'
 import testCasesService, { SelectionScope } from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
+import robotService, { STABILITY_TEST_TYPES, LONGRUN_TEST_TYPES, STRESS_TEST_TYPES, MONITORS, getDefaultMonitors, RobotTaskSubmitRequest } from '../services/robot.service'
 import DevicePoolList from '../components/DevicePoolList'
 import DeviceDetailModal from '../components/DeviceDetailModal'
 import './TaskDispatch.css'
@@ -51,6 +52,36 @@ const TaskDispatchPage = () => {
   const [runDuration, setRunDuration] = useState<number>(3600) // 默认1小时
   const [customCaseModalVisible, setCustomCaseModalVisible] = useState<boolean>(false)
   const [customCaseForm] = useForm()
+
+  // ============ 压测相关状态 ============
+  const [stressSubTypeModalVisible, setStressSubTypeModalVisible] = useState<boolean>(false)
+  const [stressTestModalVisible, setStressTestModalVisible] = useState<boolean>(false)
+  const [stressYamlModalVisible, setStressYamlModalVisible] = useState<boolean>(false)
+  const [generatedYaml, setGeneratedYaml] = useState<string>('')
+  const [selectedStressTestType, setSelectedStressTestType] = useState<string>('')
+  const [selectedMonitors, setSelectedMonitors] = useState<string[]>([])
+  const [stressVersion, setStressVersion] = useState<string>('')
+  const [stressImageResourceUrl, setStressImageResourceUrl] = useState<string>('')
+  const [stressNotFlash, setStressNotFlash] = useState<boolean>(false)
+  const [stressLongestTime, setStressLongestTime] = useState<number>(12)
+  const [stressSubmitting, setStressSubmitting] = useState<boolean>(false)
+  const [stressTestcaseId, setStressTestcaseId] = useState<number | null>(null)  // Robot 用例 ID
+  // 保存的压测配置
+  const [savedStressConfig, setSavedStressConfig] = useState<{
+    taskType: string
+    version: string
+    deviceList: string[]
+    deviceType: 'local' | 'remote'
+    ipPort?: string
+    deviceModel?: string
+    clientIp?: string
+    imageResourceUrl?: string
+    notFlash: boolean
+    longestTime: number
+    monitorList: string[]
+  } | null>(null)
+
+  const [darkMode, setDarkMode] = useState(false)
   const [syncingCIDA, setSyncingCIDA] = useState<boolean>(false)
   const [refreshing, setRefreshing] = useState<boolean>(false)
   const refreshAbortControllerRef = useRef<AbortController | null>(null)
@@ -394,6 +425,7 @@ const TaskDispatchPage = () => {
   }
 
   const submitTask = async () => {
+    console.log('[TaskDispatch] submitTask 开始执行');
     setFlashModalVisible(false)
     setTaskSubmitting(true)
 
@@ -523,6 +555,7 @@ const TaskDispatchPage = () => {
   ]
 
   const openTestCaseModal = (type: string) => {
+    // 所有类型都打开用例选择弹窗
     setSelectedTestCaseType(type)
     setExpandedKeys([])
     setModalVisible(true)
@@ -531,20 +564,168 @@ const TaskDispatchPage = () => {
     }
   }
 
+  // 选择压测子类型后打开配置 Modal
+  const handleStressSubTypeSelect = (subType: string) => {
+    setStressSubTypeModalVisible(false)
+    openStressTestModal(subType)
+  }
+
+  // 打开压测配置 Modal
+  const openStressTestModal = async (type: string) => {
+    if (!selectedDevice) {
+      message.warning('请先选择设备')
+      return
+    }
+    setSelectedStressTestType(type)
+    // 设置 selectedTestCaseType，与普通测试用例选择流程一致
+    setSelectedTestCaseType(type)
+    // 设置默认监控器
+    setSelectedMonitors(getDefaultMonitors(type))
+
+    // 查询用例 ID
+    const testcaseInfo = robotService.getTestcaseInfo(type)
+    if (testcaseInfo) {
+      try {
+        const result = await testCasesService.getTestcaseIdByName(
+          testcaseInfo.name,
+          testcaseInfo.suiteName,
+          testcaseInfo.prefix
+        )
+        setStressTestcaseId(result.id)
+        console.log(`[openStressTestModal] 查询用例 ID: ${type} -> ${result.id}`)
+      } catch (err) {
+        console.error('[openStressTestModal] 查询用例 ID 失败:', err)
+        setStressTestcaseId(null)
+      }
+    } else {
+      setStressTestcaseId(null)
+    }
+
+    // 如果已有保存的配置，加载它；否则初始化为空
+    if (savedStressConfig && savedStressConfig.taskType === type) {
+      setStressVersion(savedStressConfig.version)
+      setStressImageResourceUrl(savedStressConfig.imageResourceUrl || '')
+      setStressNotFlash(savedStressConfig.notFlash)
+      setSelectedMonitors(savedStressConfig.monitorList)
+    } else {
+      setStressVersion('')
+      setStressImageResourceUrl('')
+      setStressNotFlash(false)
+    }
+    setStressTestModalVisible(true)
+  }
+
+  // 保存压测配置
+  const handleSaveStressConfig = () => {
+    if (!selectedDevice) {
+      message.warning('请先选择设备')
+      return
+    }
+    if (!stressVersion) {
+      message.warning('请输入版本名称')
+      return
+    }
+
+    const isRemote = deviceType === 'remote'
+
+    const config: {
+      taskType: string
+      version: string
+      deviceList: string[]
+      deviceType: 'local' | 'remote'
+      ipPort?: string
+      deviceModel?: string
+      clientIp?: string
+      imageResourceUrl?: string
+      notFlash: boolean
+      longestTime: number
+      monitorList: string[]
+    } = {
+      taskType: selectedStressTestType,
+      version: stressVersion,
+      deviceList: [isRemote ? selectedDevice.device_id : selectedDevice.device_sn],
+      deviceType: isRemote ? 'remote' : 'local',
+      ipPort: isRemote ? `${selectedDevice.ip_address}:${selectedDevice.forwarder_id}` : undefined,
+      deviceModel: selectedDevice.device_model,
+      clientIp: window.location.hostname,
+      monitorList: selectedMonitors,
+      imageResourceUrl: stressImageResourceUrl || undefined,
+      notFlash: stressNotFlash,
+      longestTime: stressLongestTime,
+    }
+
+    setSavedStressConfig(config)
+    setStressTestModalVisible(false)
+    message.success('配置已保存')
+  }
+
+  // 提交压测任务（使用已保存的配置）
+  const handleStressTestSubmit = async () => {
+    if (!savedStressConfig) {
+      message.warning('请先保存配置')
+      return
+    }
+
+    setStressSubmitting(true)
+    try {
+      const taskData: RobotTaskSubmitRequest = {
+        taskType: savedStressConfig.taskType,
+        version: savedStressConfig.version,
+        deviceList: savedStressConfig.deviceList,
+        deviceType: savedStressConfig.deviceType,
+        ipPort: savedStressConfig.ipPort,
+        deviceModel: savedStressConfig.deviceModel,
+        clientIp: savedStressConfig.clientIp,
+        monitorList: savedStressConfig.monitorList,
+        imageResourceUrl: savedStressConfig.imageResourceUrl,
+        notFlash: savedStressConfig.notFlash,
+        longestTime: savedStressConfig.longestTime,
+        testcaseId: stressTestcaseId || undefined,  // 传递用例 ID
+      }
+
+      const result = await robotService.submitRobotTask(taskData)
+
+      if (result.success) {
+        message.success(`压测任务已提交，等待调度执行（任务ID: ${result.task_id || '-'})`)
+        // 清空保存的配置和已选设备
+        setSavedStressConfig(null)
+        setSelectedDevice(null)
+        // 刷新任务列表和设备列表
+        fetchTasks()
+        fetchDevices()
+      } else {
+        message.error(result.message || '压测任务提交失败')
+      }
+    } catch (err) {
+      console.error('Error submitting stress test:', err)
+      message.error('压测任务提交失败')
+    } finally {
+      setStressSubmitting(false)
+    }
+  }
+
   const openDeviceModal = (ip: string) => {
     setSelectedIpGroup(ip)
     setDeviceModalVisible(true)
   }
 
-  const handleSelectDevicePool = (pool: DevicePoolInfo) => {
-    setSelectedDevicePool(pool)
-    setSelectedDevice({
-      device_id: pool.device_model,
-      device_sn: pool.device_model,
-      device_model: pool.device_model,
-      ip_address: 'remote',
-      forwarder_id: 'pool',
-    } as RemoteDevice)
+  const handleSelectDevicePool = async (pool: DevicePoolInfo) => {
+    // 获取设备池详情，找到一个可用的设备
+    const result = await devicesService.getDevicePoolByModel(pool.device_model)
+    if (result.success && result.data?.devices?.length > 0) {
+      // 选择第一个可用设备（状态为 normal/online/free）
+      const availableDevice = result.data.devices.find(d => 
+        d.status === 'normal' || d.status === 'online' || d.status === 'free'
+      ) || result.data.devices[0]
+      setSelectedDevice({
+        device_id: availableDevice.device_id,
+        device_sn: availableDevice.device_sn,
+        device_model: availableDevice.device_model,
+        ip_address: availableDevice.ip_address,
+        forwarder_id: availableDevice.forwarder_id,
+      } as RemoteDevice)
+      setSelectedDevicePool(pool)
+    }
   }
 
   const handleViewDevicePoolDetail = (pool: DevicePoolInfo) => {
@@ -1054,59 +1235,128 @@ const TaskDispatchPage = () => {
 
             <div className="selected-section">
               <div className="selected-section-header">
-                <span className="selected-section-title">已选测试用例</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Badge count={selectedScopes.reduce((sum, s) => sum + s.caseCount, 0)} style={{ backgroundColor: selectedScopes.length > 0 ? '#52c41a' : '#d9d9d9' }} />
-                  {selectedScopes.length > 0 && (
-                    <button className="testcase-item-delete" onClick={() => setSelectedScopes([])}>
-                      清除全部
-                    </button>
-                  )}
-                </div>
+                <span className="selected-section-title">已选内容</span>
               </div>
-              {selectedScopes.length > 0 ? (
-                <div className="selected-testcases-list">
-                  {selectedScopes.map((scope, idx) => (
-                    <div key={`${scope.type}-${scope.prefix}-${scope.suite || ''}-${idx}`} className="testcase-item">
-                      <div className="testcase-item-info">
-                        <div className="testcase-item-name">
-                          {scope.type === 'prefix' 
-                            ? scope.prefix 
-                            : scope.type === 'suite' 
-                              ? `${scope.prefix}/${scope.suite}`
-                              : `用例: ${scope.caseId}`}
+
+              {(() => {
+                // 分流显示不同任务类型的内容
+                switch (true) {
+                  // 压测任务配置
+                  case savedStressConfig !== null:
+                    return (
+                      <div className="selected-device-info">
+                        <div className="selected-device-name">
+                          {STRESS_TEST_TYPES.find(t => t.key === savedStressConfig.taskType)?.title || savedStressConfig.taskType}
                         </div>
-                        <div className="testcase-item-suite">
-                          {scope.type === 'prefix' 
-                            ? `前缀 (${scope.caseCount} 个用例)`
-                            : scope.type === 'suite' 
-                              ? `测试套 (${scope.caseCount} 个用例)`
-                              : '单个用例'}
+                        <div className="selected-device-detail">版本: {savedStressConfig.version}</div>
+                        <div className="selected-device-detail">设备: {savedStressConfig.deviceList[0]}</div>
+                        <div className="selected-device-detail">类型: {savedStressConfig.deviceType === 'local' ? '本地' : '远程'}</div>
+                        <div className="selected-device-detail">监控器: {savedStressConfig.monitorList.length} 个</div>
+                        {savedStressConfig.notFlash && (
+                          <div className="selected-device-detail" style={{ color: '#1890ff' }}>不刷机</div>
+                        )}
+                        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                          <button
+                            className="cancel-select-btn"
+                            onClick={() => openStressTestModal(savedStressConfig.taskType)}
+                          >
+                            编辑配置
+                          </button>
+                          <button
+                            className="testcase-item-delete"
+                            onClick={() => {
+                              setSavedStressConfig(null)
+                              message.info('已清除配置')
+                            }}
+                          >
+                            清除
+                          </button>
                         </div>
                       </div>
-                      <button 
-                        className="testcase-item-delete"
-                        onClick={() => setSelectedScopes(selectedScopes.filter((_, i) => i !== idx))}
-                      >
-                        删除
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="empty-selection">未选择测试用例</div>
-              )}
+                    )
+
+                  // 普通测试用例（默认）
+                  default:
+                    return (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                          <Badge count={selectedScopes.reduce((sum, s) => sum + s.caseCount, 0)} style={{ backgroundColor: selectedScopes.length > 0 ? '#52c41a' : '#d9d9d9' }} />
+                          {selectedScopes.length > 0 && (
+                            <button className="testcase-item-delete" onClick={() => setSelectedScopes([])}>
+                              清除全部
+                            </button>
+                          )}
+                        </div>
+                        {selectedScopes.length > 0 ? (
+                          <div className="selected-testcases-list">
+                            {selectedScopes.map((scope, idx) => (
+                              <div key={`${scope.type}-${scope.prefix}-${scope.suite || ''}-${idx}`} className="testcase-item">
+                                <div className="testcase-item-info">
+                                  <div className="testcase-item-name">
+                                    {scope.type === 'prefix'
+                                      ? scope.prefix
+                                      : scope.type === 'suite'
+                                        ? `${scope.prefix}/${scope.suite}`
+                                        : `用例: ${scope.caseId}`}
+                                  </div>
+                                  <div className="testcase-item-suite">
+                                    {scope.type === 'prefix'
+                                      ? `前缀 (${scope.caseCount} 个用例)`
+                                      : scope.type === 'suite'
+                                        ? `测试套 (${scope.caseCount} 个用例)`
+                                        : '单个用例'}
+                                  </div>
+                                </div>
+                                <button
+                                  className="testcase-item-delete"
+                                  onClick={() => setSelectedScopes(selectedScopes.filter((_, i) => i !== idx))}
+                                >
+                                  删除
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="empty-selection">未选择测试用例</div>
+                        )}
+                      </>
+                    )
+                }
+              })()}
             </div>
 
             <div className="divider" />
 
             <button
               className="submit-btn"
-              onClick={handleTaskSubmit}
-              disabled={!selectedDevice || selectedScopes.length === 0}
+              onClick={async () => {
+                // 分流提交不同类型的任务
+                switch (true) {
+                  case savedStressConfig !== null:
+                    return handleStressTestSubmit()
+                  // 后续可扩展其他任务类型
+                  default:
+                    return handleTaskSubmit()
+                }
+              }}
+              disabled={(() => {
+                switch (true) {
+                  case savedStressConfig !== null:
+                    return stressSubmitting
+                  default:
+                    return !selectedDevice || selectedScopes.length === 0 || taskSubmitting
+                }
+              })()}
             >
-              <SendOutlined />
-              <span>提交任务</span>
+              {(() => {
+                // 根据提交状态显示不同内容
+                switch (true) {
+                  case savedStressConfig !== null && stressSubmitting:
+                    return <><LoadingOutlined spin /><span>提交中...</span></>
+                  default:
+                    return <><SendOutlined /><span>提交任务</span></>
+                }
+              })()}
             </button>
           </div>
 
@@ -1166,6 +1416,7 @@ const TaskDispatchPage = () => {
                       </div>
                     )
                   })}
+
                 </div>
               ) : (
                 <div className="empty-selection">暂无任务</div>
@@ -1203,7 +1454,21 @@ const TaskDispatchPage = () => {
         open={modalVisible}
         onCancel={() => setModalVisible(false)}
         footer={[
-          <Button key="ok" type="primary" onClick={() => setModalVisible(false)}>
+          <Button key="ok" type="primary" onClick={() => {
+            // 如果是 Robot 压测类型，关闭用例选择弹窗并打开配置弹窗
+            if (selectedTestCaseType.startsWith('SYSTEM_STABILITY_') || selectedTestCaseType === 'KERNEL_STABILITY_MEMORY') {
+              setModalVisible(false)
+              // 获取选中的第一个用例 ID（如果有）
+              const firstCase = selectedScopes.find(s => s.type === 'case')
+              if (firstCase?.caseId) {
+                setStressTestcaseId(Number(firstCase.caseId))
+              }
+              openStressTestModal(selectedTestCaseType)
+            } else {
+              // 普通测试，直接关闭
+              setModalVisible(false)
+            }
+          }}>
             确定
           </Button>
         ]}
@@ -1670,6 +1935,177 @@ const TaskDispatchPage = () => {
         onSelectDevice={handleSelectDeviceFromPool}
         selectedDeviceSn={selectedDevice?.device_sn}
       />
+
+      {/* 压测子类型选择 Modal */}
+      <Modal
+        className="dispatch-modal"
+        title={selectedTestCaseType === 'SYSTEM_STABILITY' ? '整机稳定性压测' : '底层长稳压测'}
+        open={stressSubTypeModalVisible}
+        onCancel={() => setStressSubTypeModalVisible(false)}
+        closeIcon={<span style={{ fontSize: '18px', lineHeight: '18px', display: 'inline-block', width: '18px', height: '18px', textAlign: 'center' }}>×</span>}
+        footer={null}
+        width={500}
+      >
+        <div style={{ padding: '16px 0' }}>
+          <div className="testcase-grid">
+            {(selectedTestCaseType === 'SYSTEM_STABILITY' ? STABILITY_TEST_TYPES : LONGRUN_TEST_TYPES).map(type => (
+              <div
+                key={type.key}
+                className="testcase-card"
+                onClick={() => handleStressSubTypeSelect(type.key)}
+                style={{ cursor: 'pointer' }}
+              >
+                <h3 className="testcase-card-title">{type.title}</h3>
+                <p className="testcase-card-desc">{type.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Modal>
+
+      {/* 压测任务配置 Modal */}
+      <Modal
+        className="dispatch-modal"
+        title={`压测配置 - ${STRESS_TEST_TYPES.find(t => t.key === selectedStressTestType)?.title || '压测'}`}
+        open={stressTestModalVisible}
+        onCancel={() => setStressTestModalVisible(false)}
+        closeIcon={<span style={{ fontSize: '18px', lineHeight: '18px', display: 'inline-block', width: '18px', height: '18px', textAlign: 'center' }}>×</span>}
+        footer={[
+          <Button key="cancel" onClick={() => setStressTestModalVisible(false)}>
+            取消
+          </Button>,
+          <Button key="submit" type="primary" onClick={handleSaveStressConfig}>
+            保存配置
+          </Button>,
+        ]}
+        width={700}
+      >
+        <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
+          {/* 已选设备信息 */}
+          <div style={{ marginBottom: 16, padding: 12, background: '#f5f5f5', borderRadius: 6 }}>
+            <div style={{ fontWeight: 500, marginBottom: 8 }}>已选设备</div>
+            <div>设备: {selectedDevice?.device_id} ({selectedDevice?.device_model})</div>
+            <div>IP: {selectedDevice?.ip_address}</div>
+          </div>
+
+          {/* 版本名称 */}
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ marginBottom: 8, fontWeight: 500 }}>
+              版本名称 <span style={{ color: '#ff4d4f' }}>*</span>
+            </div>
+            <Input
+              placeholder="请输入版本名称（如：xxx_20260407）"
+              value={stressVersion}
+              onChange={(e) => setStressVersion(e.target.value)}
+            />
+          </div>
+
+          {/* 镜像资源 URL */}
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ marginBottom: 8, fontWeight: 500 }}>镜像资源 URL（可选）</div>
+            <Input
+              placeholder="请输入镜像资源 URL"
+              value={stressImageResourceUrl}
+              onChange={(e) => setStressImageResourceUrl(e.target.value)}
+            />
+          </div>
+
+          {/* 不刷机选项 */}
+          <div style={{ marginBottom: 16 }}>
+            <Checkbox
+              checked={stressNotFlash}
+              onChange={(e) => setStressNotFlash(e.target.checked)}
+            >
+              不刷机（使用设备当前系统）
+            </Checkbox>
+          </div>
+
+          {/* 最长运行时间 */}
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ marginBottom: 8, fontWeight: 500 }}>
+              最长运行时间 <span style={{ color: '#ff4d4f' }}>*</span>
+              <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>（单位：小时）</span>
+            </div>
+            <InputNumber
+              min={1}
+              max={168}
+              value={stressLongestTime}
+              onChange={(value) => setStressLongestTime(value || 12)}
+              style={{ width: '100%' }}
+              placeholder="请输入最长运行时间，默认12小时"
+            />
+          </div>
+
+          {/* 监控器选择 */}
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ marginBottom: 8, fontWeight: 500 }}>
+              监控器选择 <span style={{ color: '#1890ff', fontSize: 12, marginLeft: 8 }}>（默认已选中推荐监控器）</span>
+            </div>
+            <div style={{ border: '1px solid #d9d9d9', borderRadius: 6, padding: 12, maxHeight: 200, overflow: 'auto' }}>
+              <Checkbox.Group
+                value={selectedMonitors}
+                onChange={(values) => setSelectedMonitors(values as string[])}
+                style={{ width: '100%' }}
+              >
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                  {MONITORS.map(monitor => (
+                    <Checkbox
+                      key={monitor.key}
+                      value={monitor.key}
+                      disabled={monitor.key === 'common'}
+                      checked={monitor.key === 'common' || selectedMonitors.includes(monitor.key)}
+                    >
+                      {monitor.title}
+                      <span style={{ color: '#888', fontSize: 12, marginLeft: 4 }}>({monitor.interval})</span>
+                    </Checkbox>
+                  ))}
+                </div>
+              </Checkbox.Group>
+            </div>
+          </div>
+
+          {/* 已选监控器预览 */}
+          <div style={{ marginTop: 16, padding: 12, background: '#e6f7ff', borderRadius: 6 }}>
+            <div style={{ fontWeight: 500, marginBottom: 8 }}>已选监控器 ({selectedMonitors.length})</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {selectedMonitors.map(monitorKey => (
+                <Tag key={monitorKey} color="blue">
+                  {MONITORS.find(m => m.key === monitorKey)?.title || monitorKey}
+                </Tag>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* YAML 展示 Modal（调试用） */}
+      <Modal
+        className="dispatch-modal"
+        title="生成的 YAML 文件内容"
+        open={stressYamlModalVisible}
+        onCancel={() => setStressYamlModalVisible(false)}
+        closeIcon={<span style={{ fontSize: '18px', lineHeight: '18px', display: 'inline-block', width: '18px', height: '18px', textAlign: 'center' }}>×</span>}
+        footer={[
+          <Button key="close" onClick={() => setStressYamlModalVisible(false)}>
+            关闭
+          </Button>,
+        ]}
+        width={800}
+      >
+        <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
+          <pre style={{
+            background: '#f5f5f5',
+            padding: '16px',
+            borderRadius: '6px',
+            overflow: 'auto',
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-all',
+            fontSize: '12px'
+          }}>
+            {generatedYaml}
+          </pre>
+        </div>
+      </Modal>
     </div>
   )
 }
