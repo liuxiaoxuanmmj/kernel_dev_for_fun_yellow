@@ -194,9 +194,9 @@ describe('DispatcherController', () => {
       const skip = 0;
       const take = 10;
       const testType = 'kernel-func';
-      const result = await controller.getTestcases(skip, take, testType);
+      const result = await controller.getTestcases(skip, take, undefined, undefined, testType);
       expect(testcaseService.findAll).toHaveBeenCalledWith({ skip, take, where: { testType } });
-      expect(result).toEqual({ testcases: [] });
+      expect(result).toEqual({ test_cases: [], total: undefined });
     });
   });
 

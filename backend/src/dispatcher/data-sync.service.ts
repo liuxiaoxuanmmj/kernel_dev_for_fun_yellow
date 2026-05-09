@@ -240,8 +240,8 @@ export class DataSyncService {
     }
   }
 
-  formatTaskForResponse(task: any): any {
-    this.logger.log(`[formatTaskForResponse] 格式化任务响应数据`);
+  async formatTaskForResponse(task: any, includeTestCase: boolean = false): Promise<any> {
+    this.logger.log(`[formatTaskForResponse] 格式化任务响应数据, includeTestCase: ${includeTestCase}`);
 
     const forwarder = (task.forwarder as any) || {};
     const testResults = (task.testResults as any) || {};
@@ -250,6 +250,7 @@ export class DataSyncService {
     this.logger.log(`[formatTaskForResponse] testResults: ${JSON.stringify(testResults)}`);
     this.logger.log(`[formatTaskForResponse] tasklogLinks: ${JSON.stringify(task.tasklogLinks)}`);
     this.logger.log(`[formatTaskForResponse] logLink: ${task.logLink}`);
+    this.logger.log(`[formatTaskForResponse] testType: ${task.testType}`);
 
     let logLinks = task.tasklogLinks || (task.logLink ? { main: task.logLink } : null);
 
@@ -273,6 +274,30 @@ export class DataSyncService {
         }
       }
       logLinks = fixedLogLinks;
+    }
+
+    let testCaseInfo: { name: string; suiteName: string; startTime: Date } | null = null;
+    if (includeTestCase && task.testType?.startsWith('KERNEL_STABILITY') && task.id) {
+      try {
+        const baseTestResult = await this.prisma.baseTestResult.findFirst({
+          where: { task: BigInt(task.id) },
+          select: {
+            testcase: true,
+            testsuite: true,
+            startTime: true,
+          },
+        });
+        if (baseTestResult) {
+          testCaseInfo = {
+            name: baseTestResult.testcase,
+            suiteName: baseTestResult.testsuite,
+            startTime: baseTestResult.startTime,
+          };
+          this.logger.log(`[formatTaskForResponse] 获取到测试用例信息: ${JSON.stringify(testCaseInfo)}`);
+        }
+      } catch (error) {
+        this.logger.error(`[formatTaskForResponse] 获取测试用例信息失败: ${error.message}`);
+      }
     }
 
     return {
@@ -315,6 +340,7 @@ export class DataSyncService {
       test_cases: testResults.testCases || null,
       testResults: testResults,
       result: testResults,
+      testCase: testCaseInfo,
     };
   }
 }

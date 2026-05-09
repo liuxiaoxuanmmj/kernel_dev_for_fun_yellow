@@ -101,6 +101,7 @@ export class PersonalTaskService {
     this.logger.log(`[findOne] - forwarder: ${JSON.stringify(task.forwarder)}`);
     this.logger.log(`[findOne] - testResults: ${JSON.stringify(task.testResults)}`);
     this.logger.log(`[findOne] - submittedAt: ${task.submittedAt}`);
+    this.logger.log(`[findOne] - testType: ${task.testType}`);
 
     const runningStatuses = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED', 'RUNNING'];
     if (runningStatuses.includes(task.status)) {
@@ -119,7 +120,7 @@ export class PersonalTaskService {
               this.logger.log(`[findOne] 更新后数据库数据:`);
               this.logger.log(`[findOne] - forwarder: ${JSON.stringify(refreshedTask.forwarder)}`);
               this.logger.log(`[findOne] - testResults: ${JSON.stringify(refreshedTask.testResults)}`);
-              return this.dataSyncService.formatTaskForResponse(refreshedTask);
+              return this.dataSyncService.formatTaskForResponse(refreshedTask, true);
             }
           }
         }
@@ -128,7 +129,7 @@ export class PersonalTaskService {
       }
     }
     
-    return this.dataSyncService.formatTaskForResponse(task);
+    return this.dataSyncService.formatTaskForResponse(task, true);
   }
 
   // 创建个人任务

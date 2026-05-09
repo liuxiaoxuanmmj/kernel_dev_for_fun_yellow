@@ -32,6 +32,7 @@ import AITestPage from './pages/AITest/AITestPage'
 import XFMEAPage from './pages/AITest/XFMEAPage'
 import TestDetailPage from './pages/TestDetail'
 import TestReportPage from './pages/TestReport'
+import TestCasesPage from './pages/TestCases'
 import { FeedbackModuleConfigPage } from './components/Feedback'
 import { FileAnalysisPage } from './pages/FileAnalysis'
 import VersionsPage from './pages/Versions'
@@ -73,6 +74,7 @@ function App() {
                   <Route path="approvals" element={<ApprovalsPage />} />
                   <Route path="builds" element={<BuildsPage />} />
                   <Route path="tests" element={<TestsPage />} />
+                  <Route path="test-cases" element={<TestCasesPage />} />
                   <Route path="devices" element={<DevicesPage />} />
                   <Route path="task-dispatch" element={<TaskDispatchPage />} />
                   <Route path="tasks" element={<TaskListPage />} />

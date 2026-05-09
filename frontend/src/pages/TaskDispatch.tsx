@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message, Form, Select, InputNumber, Collapse } from 'antd'
 import { DownOutlined, RightOutlined } from '@ant-design/icons'
 import type { TreeDataNode } from 'antd'
-import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined, PlusOutlined } from '@ant-design/icons'
+import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import devicesService, { LocalDevice, RemoteDevice, DevicePoolInfo, DevicePoolDetail, Device } from '../services/devices.service'
@@ -52,7 +52,7 @@ const TaskDispatchPage = () => {
   const [runDuration, setRunDuration] = useState<number>(3600) // 默认1小时
   const [customCaseModalVisible, setCustomCaseModalVisible] = useState<boolean>(false)
   const [customCaseForm] = useForm()
-
+  
   // ============ 压测相关状态 ============
   const [stressSubTypeModalVisible, setStressSubTypeModalVisible] = useState<boolean>(false)
   const [stressTestModalVisible, setStressTestModalVisible] = useState<boolean>(false)
@@ -87,19 +87,6 @@ const TaskDispatchPage = () => {
   const refreshAbortControllerRef = useRef<AbortController | null>(null)
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tasksPollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
-
-  const syncFromCIDA = async () => {
-    setSyncingCIDA(true)
-    try {
-      const result = await testCasesService.syncFromCIDA()
-      message.success(`同步成功！共同步 ${result.synced_count} 个用例，新增 ${result.created_count} 个，更新 ${result.updated_count} 个`)
-    } catch (err) {
-      console.error('Error syncing from CIDA:', err)
-      message.error('同步CIDA用例失败，请重试')
-    } finally {
-      setSyncingCIDA(false)
-    }
-  }
 
   // 虚拟设备列表
   const virtualDevices = [
@@ -744,27 +731,6 @@ const TaskDispatchPage = () => {
     setDeviceDetailModalVisible(false)
   }
 
-  const openCustomCaseModal = () => {
-    setCustomCaseModalVisible(true)
-  }
-
-  const handleCreateCustomCase = async (values: { name: string; suite_name: string; test_type?: string; command: string; description?: string }) => {
-    try {
-      await testCasesService.createCustomTestCase({
-        name: values.name,
-        suiteName: values.suite_name,
-        testType: values.test_type || 'KERNEL_FUNC_MEMORY',
-        command: values.command,
-        description: values.description
-      })
-      message.success('自定义用例创建成功')
-      customCaseForm.resetFields()
-    } catch (err) {
-      console.error('Error creating custom test case:', err)
-      message.error('创建自定义用例失败')
-    }
-  }
-
   const getSelectedDeviceInfo = () => {
     if (!selectedDevice) return null
     if ('forwarder_id' in selectedDevice && selectedDevice.forwarder_id) {
@@ -1100,24 +1066,6 @@ const TaskDispatchPage = () => {
                 <UnorderedListOutlined className="card-title-icon" />
                 <span>测试用例选择</span>
               </h3>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <Button 
-                  type="primary" 
-                  size="small" 
-                  icon={<PlusOutlined />}
-                  onClick={openCustomCaseModal}
-                >
-                  添加用例
-                </Button>
-                <Button 
-                  type="default" 
-                  size="small" 
-                  icon={<ReloadOutlined />}
-                  onClick={syncFromCIDA}
-                >
-                  同步CIDA用例
-                </Button>
-              </div>
             </div>
 
             <div className="testcase-categories">
@@ -1773,161 +1721,6 @@ const TaskDispatchPage = () => {
           </div>
         )}
       </Modal>
-
-      <Modal
-        className="dispatch-modal"
-        title="添加自定义测试用例"
-        open={customCaseModalVisible}
-        onCancel={() => {
-          setCustomCaseModalVisible(false)
-          customCaseForm.resetFields()
-        }}
-        footer={null}
-        width={600}
-      >
-        <Form
-          form={customCaseForm}
-          layout="vertical"
-          onFinish={handleCreateCustomCase}
-        >
-          <Form.Item
-            name="test_type"
-            label="测试类型"
-            initialValue="KERNEL_FUNC_MEMORY"
-          >
-            <Select placeholder="请选择测试类型">
-              <Select.OptGroup label="功能测试 - 内核功能">
-                <Select.Option value="KERNEL_FUNC_MEMORY">内存</Select.Option>
-                <Select.Option value="KERNEL_FUNC_STORAGE">存储</Select.Option>
-                <Select.Option value="KERNEL_FUNC_NETWORK">网络</Select.Option>
-                <Select.Option value="KERNEL_FUNC_DRIVER">驱动&驱动框架</Select.Option>
-                <Select.Option value="KERNEL_FUNC_SCHEDULE">调度</Select.Option>
-                <Select.Option value="KERNEL_FUNC_POWER">功耗</Select.Option>
-                <Select.Option value="KERNEL_FUNC_DFX">DFX</Select.Option>
-                <Select.Option value="KERNEL_FUNC_SECURITY">安全</Select.Option>
-                <Select.Option value="KERNEL_FUNC_MICROKERNEL">微核</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="功能测试 - 整机功能">
-                <Select.Option value="SYSTEM_FUNC_GENERAL">通用</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="性能测试 - 微观性能">
-                <Select.Option value="MICRO_PERF_HMBENCHMARK">hmbenchmark</Select.Option>
-                <Select.Option value="MICRO_PERF_MUSL_BENCHMARK">musl-benchmark</Select.Option>
-                <Select.Option value="MICRO_PERF_LMBENCH">lmbench</Select.Option>
-                <Select.Option value="MICRO_PERF_NETPERF">netperf</Select.Option>
-                <Select.Option value="MICRO_PERF_FIO">fio</Select.Option>
-                <Select.Option value="MICRO_PERF_FS_MARK">fs-mark</Select.Option>
-                <Select.Option value="MICRO_PERF_IOZONE">iozone</Select.Option>
-                <Select.Option value="MICRO_PERF_IPERF">iperf</Select.Option>
-                <Select.Option value="MICRO_PERF_LIBMICRO">libmicro</Select.Option>
-                <Select.Option value="MICRO_PERF_SYSBENCH">sysbench</Select.Option>
-                <Select.Option value="MICRO_PERF_RT_TESTS">rt-tests</Select.Option>
-                <Select.Option value="MICRO_PERF_MIMALLOC_BENCH">mimalloc-bench-master</Select.Option>
-                <Select.Option value="MICRO_PERF_LIBC_BENCH">libc-bench</Select.Option>
-                <Select.Option value="MICRO_PERF_VIRTUALIZATION">虚拟化微观性能</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="性能测试 - 整机性能">
-                <Select.Option value="SYSTEM_PERF_STORAGE_AGING">存储老化模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_LONG_RELOAD">长时重载模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_DYNAMIC">动态性能模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_STATIC">静态性能模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_MEMORY_NOISE">内存底噪模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_LOAD_REDUCTION">降负载模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_POWER_DYNAMIC">动态功耗模型</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="稳定性测试 - 内核压测">
-                <Select.Option value="KERNEL_STABILITY_STORAGE">存储一致性压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_WHITEBOX">全量白盒压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_MEMORY">内存专项压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_NETWORK">网络专项压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_DRIVER">驱动&驱动框架压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_SCHEDULE">调度专项压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_FILESYSTEM">文件系统压测</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="稳定性测试 - 整机压测">
-                <Select.Option value="SYSTEM_STABILITY_KINGKONG">kingkong</Select.Option>
-                <Select.Option value="SYSTEM_STABILITY_MTBF">MTBF</Select.Option>
-                <Select.Option value="SYSTEM_STABILITY_REBOOT">开关机</Select.Option>
-                <Select.Option value="SYSTEM_STABILITY_SLEEP_WAKE">休眠唤醒</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="兼容性测试 - 开源兼容">
-                <Select.Option value="COMPAT_OPEN_SOURCE_XTS">XTS</Select.Option>
-                <Select.Option value="COMPAT_OPEN_SOURCE_LIBC_TEST">libc-test</Select.Option>
-                <Select.Option value="COMPAT_OPEN_SOURCE_VTS_LTP">VTS-ltp</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="兼容性测试 - HM-KCTS">
-                <Select.Option value="HMKCTS_MEMORY">内存</Select.Option>
-                <Select.Option value="HMKCTS_STORAGE">存储</Select.Option>
-                <Select.Option value="HMKCTS_NETWORK">网络</Select.Option>
-                <Select.Option value="HMKCTS_DRIVER">驱动&驱动框架</Select.Option>
-                <Select.Option value="HMKCTS_SCHEDULE">调度</Select.Option>
-                <Select.Option value="HMKCTS_POWER">功耗</Select.Option>
-                <Select.Option value="HMKCTS_DFX">DFX</Select.Option>
-                <Select.Option value="HMKCTS_SECURITY">安全</Select.Option>
-                <Select.Option value="HMKCTS_MICROKERNEL">微核</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="兼容性测试 - 应用兼容性">
-                <Select.Option value="APP_COMPAT_DONGHU">东湖黑花闪测试</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="可靠性测试">
-                <Select.Option value="RHONGMENG_GENERAL">rHongmeng</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="安全测试 - syzkaller">
-                <Select.Option value="SYZKALLER_HM_FUZZ_TEST">hm-fuzz-test</Select.Option>
-                <Select.Option value="SYZKALLER_HM_SYZKALLER">hm-syzkaller</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="安全测试 - 其他">
-                <Select.Option value="DT_FUZZ_GENERAL">dt-fuzz</Select.Option>
-                <Select.Option value="TRINITY_GENERAL">trinity</Select.Option>
-                <Select.Option value="COCCINELLE_GENERAL">coccinelle</Select.Option>
-              </Select.OptGroup>
-            </Select>
-          </Form.Item>
-          <Form.Item
-            name="name"
-            label="用例名称"
-            rules={[{ required: true, message: '请输入用例名称' }]}
-          >
-            <Input placeholder="请输入用例名称，如：文件系统一致性压测" />
-          </Form.Item>
-          <Form.Item
-            name="suite_name"
-            label="套件名称"
-            rules={[{ required: true, message: '请输入套件名称' }]}
-          >
-            <Input placeholder="请输入套件名称，如：filesystem" />
-          </Form.Item>
-          <Form.Item
-            name="command"
-            label="测试命令"
-            rules={[{ required: true, message: '请输入测试命令' }]}
-          >
-            <Input placeholder="请输入测试命令，如：python test_mtbf.py" />
-          </Form.Item>
-          <Form.Item
-            name="description"
-            label="用例描述"
-          >
-            <Input.TextArea rows={2} placeholder="请输入用例描述（可选）" />
-          </Form.Item>
-          <Form.Item>
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-              <Button 
-                type="default" 
-                icon={<ReloadOutlined />}
-                onClick={syncFromCIDA}
-                loading={syncingCIDA}
-              >
-                同步CIDA用例
-              </Button>
-              <Button type="primary" htmlType="submit">
-                创建用例
-              </Button>
-            </div>
-          </Form.Item>
-        </Form>
-      </Modal>
-
       <DeviceDetailModal
         visible={deviceDetailModalVisible}
         deviceModel={selectedDevicePool?.device_model || ''}

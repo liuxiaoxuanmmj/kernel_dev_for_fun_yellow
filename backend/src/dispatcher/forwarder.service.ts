@@ -963,7 +963,7 @@ export class ForwarderService {
     ];
     if (kernelFuncTypes.includes(task.test_type)) {
       return this.processKernelFuncTask(forwarderId, task);
-    } else if (task.test_type === 'KERNEL_STABILITY') {
+    } else if (task.test_type === 'KERNEL_STABILITY_STORAGE') {
       // 处理内核压测测试任务
       return this.processConsistTask(forwarderId, task);
     }
