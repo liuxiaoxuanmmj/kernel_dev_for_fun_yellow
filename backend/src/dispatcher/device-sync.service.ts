@@ -9,6 +9,19 @@ export interface MasterDeviceData {
   device_name?: string;
   status?: string;
   forwarder_id?: string;
+  executor?: string;
+  worker_host?: string;
+  asset_code?: string;
+  cpu?: string;
+  ram?: string;
+  rom?: string;
+  storage_device?: string;
+  storageDevice?: string;
+  ohos_version?: string;
+  os_version?: string;
+  internal_version?: string;
+  battery_level?: number;
+  remark?: string;
   [key: string]: any;
 }
 
@@ -96,7 +109,7 @@ export class DeviceSyncService {
         
         const updateData: any = {};
         
-        // 只更新有值的字段
+        // 更新有值的字段
         if (deviceData.device_model) {
           updateData.deviceModel = deviceData.device_model;
         }
@@ -104,7 +117,37 @@ export class DeviceSyncService {
           updateData.deviceName = deviceData.device_name;
         }
         if (deviceData.status) {
-          updateData.status = deviceData.status.toUpperCase();
+          updateData.status = this.mapDeviceStatus(deviceData.status);
+        }
+        if (deviceData.forwarder_id || deviceData.executor) {
+          updateData.executor = deviceData.forwarder_id || deviceData.executor || deviceData.worker_host || 'unknown';
+        }
+        if (deviceData.asset_code) {
+          updateData.assetCode = deviceData.asset_code;
+        }
+        if (deviceData.cpu) {
+          updateData.cpu = deviceData.cpu;
+        }
+        if (deviceData.ram) {
+          updateData.ram = deviceData.ram;
+        }
+        if (deviceData.rom) {
+          updateData.rom = deviceData.rom;
+        }
+        if (deviceData.storage_device || deviceData.storageDevice) {
+          updateData.storageDevice = deviceData.storage_device || deviceData.storageDevice;
+        }
+        if (deviceData.ohos_version || deviceData.os_version) {
+          updateData.ohosVersion = deviceData.ohos_version || deviceData.os_version;
+        }
+        if (deviceData.internal_version) {
+          updateData.internalVersion = deviceData.internal_version;
+        }
+        if (deviceData.battery_level !== undefined) {
+          updateData.batteryLevel = deviceData.battery_level;
+        }
+        if (deviceData.remark) {
+          updateData.remark = deviceData.remark;
         }
 
         // 如果有更新字段，执行更新
@@ -127,11 +170,16 @@ export class DeviceSyncService {
               sn: deviceSn,
               deviceModel: deviceData.device_model || 'Unknown',
               deviceName: deviceData.device_name || deviceData.device_model || `Device-${deviceSn}`,
-              executor: deviceData.forwarder_id || 'unknown',
-              assetCode: deviceSn, // 使用SN作为默认资产编码
-              cpu: 'unknown',
-              ram: 'unknown',
-              rom: 'unknown',
+              executor: deviceData.forwarder_id || deviceData.executor || deviceData.worker_host || 'unknown',
+              assetCode: deviceData.asset_code || deviceSn,
+              cpu: deviceData.cpu || 'unknown',
+              ram: deviceData.ram || 'unknown',
+              rom: deviceData.rom || 'unknown',
+              storageDevice: deviceData.storage_device || deviceData.storageDevice,
+              ohosVersion: deviceData.ohos_version || deviceData.os_version,
+              internalVersion: deviceData.internal_version,
+              batteryLevel: deviceData.battery_level || 100,
+              remark: deviceData.remark,
               status: this.mapDeviceStatus(deviceData.status),
             },
           });

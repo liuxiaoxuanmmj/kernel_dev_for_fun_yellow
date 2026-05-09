@@ -62,12 +62,38 @@ export class DispatcherController {
   async getTestcases(
     @Query('skip') skip?: number,
     @Query('take') take?: number,
+    @Query('page') page?: number,
+    @Query('page_size') pageSize?: number,
     @Query('testType') testType?: string,
     @Query('test_type') test_type?: string,
   ) {
     const testTypeParam = testType || test_type;
     const where = testTypeParam ? { testType: testTypeParam } : {};
-    return this.testcaseService.findAll({ skip, take, where });
+    
+    let skipNum = skip;
+    let takeNum = take;
+    
+    if (page && pageSize) {
+      skipNum = (page - 1) * pageSize;
+      takeNum = pageSize;
+    } else if (!skip && !take) {
+      takeNum = 1000;
+    }
+    
+    const result = await this.testcaseService.findAll({ skip: skipNum, take: takeNum, where });
+    return {
+      test_cases: result.testcases.map((tc: any) => ({
+        id: tc.id,
+        name: tc.name,
+        suite_name: tc.suiteName || '',
+        test_type: tc.testType || '',
+        command: tc.command || '',
+        description: tc.description || '',
+        created_by: tc.createdBy || '',
+        created_at: tc.createdAt?.toISOString() || '',
+      })),
+      total: result.total,
+    };
   }
 
   @Post('testcases')
@@ -120,6 +146,88 @@ export class DispatcherController {
   @Delete('testcases/:id')
   async deleteTestcaseByPath(@Param('id') id: number) {
     return this.testcaseService.delete(id);
+  }
+
+  @Get('test-cases')
+  @Get('test-cases/')
+  async getTestCases(
+    @Query('page') page?: number,
+    @Query('page_size') pageSize?: number,
+    @Query('category') category?: string,
+    @Query('priority') priority?: string,
+  ) {
+    const pageNum = page || 1;
+    const pageSizeNum = pageSize || 10;
+    const skip = (pageNum - 1) * pageSizeNum;
+    
+    const where: any = {};
+    if (priority) {
+      where.priority = priority;
+    }
+    
+    const result = await this.testcaseService.findAll({
+      skip,
+      take: pageSizeNum,
+      where,
+    });
+    
+    return {
+      test_cases: result.testcases.map((tc: any) => ({
+        test_case_id: tc.id?.toString() || tc.cidaId || '',
+        test_case_name: tc.name || '',
+        description: tc.description || '',
+        priority: tc.priority || '',
+        status: tc.status || 'active',
+        category: tc.category || tc.prefix || '',
+        name: tc.name || '',
+        suite_name: tc.suiteName || '',
+      })),
+      total: result.total,
+      page: pageNum,
+      page_size: pageSizeNum,
+    };
+  }
+
+  @Get('test-cases/:testCaseId')
+  @Get('test-cases/:testCaseId/')
+  async getTestCaseDetail(@Param('testCaseId') testCaseId: string) {
+    const id = parseInt(testCaseId, 10);
+    let testCase: any;
+    
+    if (!isNaN(id)) {
+      testCase = await this.testcaseService.findOne(id);
+    }
+    
+    if (!testCase) {
+      testCase = await this.testcaseService.findAll({
+        where: { cidaId: testCaseId },
+        take: 1,
+      });
+      testCase = testCase.testcases?.[0];
+    }
+    
+    if (!testCase) {
+      testCase = await this.testcaseService.findAll({
+        where: { name: testCaseId },
+        take: 1,
+      });
+      testCase = testCase.testcases?.[0];
+    }
+    
+    if (!testCase) {
+      throw new Error('Test case not found');
+    }
+    
+    return {
+      test_case_id: testCase.id?.toString() || testCase.cidaId || '',
+      test_case_name: testCase.name || '',
+      description: testCase.description || '',
+      priority: testCase.priority || '',
+      status: testCase.status || 'active',
+      category: testCase.category || testCase.prefix || '',
+      name: testCase.name || '',
+      suite_name: testCase.suiteName || '',
+    };
   }
 
   @Post('cida/sync')
@@ -323,7 +431,7 @@ export class DispatcherController {
       
       let commands: string[] = [];
       
-      if (testType === 'KERNEL_STABILITY' && testCases.length > 0) {
+      if (testType?.startsWith('KERNEL_STABILITY') && testCases.length > 0) {
         this.logger.log('Fetching commands from database for CONSIST test type');
         this.logger.log('Test cases format (suite_name/name):', testCases);
         
@@ -336,6 +444,9 @@ export class DispatcherController {
         
         this.logger.log('Parsed test cases:', JSON.stringify(orConditions, null, 2));
         
+        this.logger.log(`Querying test cases with testType: ${testType}`);
+        this.logger.log(`OR conditions: ${JSON.stringify(orConditions)}`);
+        
         const testCasesData = await this.testcaseService.findAll({
           where: {
             testType: testType,
@@ -344,11 +455,15 @@ export class DispatcherController {
           take: 1000
         });
         
+        this.logger.log(`Found ${testCasesData.testcases.length} test cases in database`);
+        this.logger.log(`Found test cases: ${JSON.stringify(testCasesData.testcases.map(tc => ({name: tc.name, suiteName: tc.suiteName, command: tc.command})))}`);
+        
         commands = testCasesData.testcases
           .filter(tc => tc.command)
           .map(tc => tc.command);
         
-        this.logger.log(`Found ${commands.length} commands for ${testCases.length} test cases`);
+        this.logger.log(`Extracted ${commands.length} commands`);
+        this.logger.log(`Commands: ${JSON.stringify(commands)}`);
       }
       
       const processedTaskData = {
@@ -511,7 +626,26 @@ export class DispatcherController {
     try {
       const masterResult = await this.externalServiceClient.forwardToDeviceService('GET', `/master/device-pool/${encodeURIComponent(model)}`);
       this.logger.log(`[getDevicePoolByModel] Master返回数据: ${JSON.stringify(masterResult)}`);
-
+      const devices = (masterResult.devices || []).map((device: any) => ({
+        device_id: device.device_id,
+        device_sn: device.device_sn || device.device_id,
+        device_model: device.device_model || device.model,
+        device_name: device.device_name || '',
+        ip_address: device.ip_address || device.worker_host,
+        status: device.status?.toLowerCase() || 'unknown',
+        forwarder_id: device.forwarder_id || device.worker_id,
+        executor: device.executor || device.worker_host || '',
+        worker_host: device.worker_host || '',
+        asset_code: device.asset_code || '',
+        cpu: device.cpu || '',
+        ram: device.ram || '',
+        rom: device.rom || '',
+        storage_device: device.storage_device || device.storageDevice || '',
+        ohos_version: device.ohos_version || device.os_version || '',
+        internal_version: device.internal_version || '',
+        battery_level: device.battery_level,
+        remark: device.remark || '',
+      }));
       // 检查每个设备是否被本地任务锁定
       const devicesWithLockStatus = await Promise.all(
         (masterResult.devices || []).map(async (device: any) => {
@@ -523,14 +657,13 @@ export class DispatcherController {
 
           return {
             device_id: device.device_id,
-            device_sn: device.device_id,
-            device_model: device.model,
-            ip_address: device.worker_host,
+            device_sn: device.device_sn || device.device_id,
+            device_model: device.device_model || device.model,
+        device_name: device.device_name || '',
+            ip_address: device.ip_address || device.worker_host,
             // 如果本地已锁定，优先显示busy状态
             status: isLocallyBusy ? 'busy' : (device.status?.toLowerCase() || 'unknown'),
-            forwarder_id: device.worker_id,
-            locally_locked: isLocallyBusy,
-            lock_task_id: lockStatus.taskId,
+            forwarder_id: device.forwarder_id || device.worker_id,
           };
         })
       );
@@ -549,6 +682,20 @@ export class DispatcherController {
         error_count: statusCounts.ERROR || statusCounts.error || 0,
         devices: devicesWithLockStatus,
       };
+      
+      try {
+        this.logger.log(`[getDevicePoolByModel] 开始同步设备数据到数据库`);
+        const poolData = {
+          total_devices: masterResult.total || devices.length,
+          total_available: statusCounts.NORMAL || statusCounts.normal || 0,
+          devices: masterResult.devices || [],
+        };
+        await this.deviceSyncService.syncDevicesFromPool(poolData);
+        this.logger.log(`[getDevicePoolByModel] 设备数据同步成功`);
+      } catch (syncError) {
+        this.logger.error(`[getDevicePoolByModel] 设备数据同步失败: ${syncError.message}`);
+        this.logger.error(`[getDevicePoolByModel] 同步错误堆栈: ${syncError.stack}`);
+      }
 
       this.logger.log(`[getDevicePoolByModel] 转换后数据(含本地锁定状态): ${JSON.stringify(result)}`);
       return {

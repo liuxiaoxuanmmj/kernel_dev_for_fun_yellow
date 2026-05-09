@@ -343,6 +343,22 @@ const tasksService = {
   clearStatisticsCache: async (taskId: string): Promise<{ success: boolean, message: string }> => {
     const response = await api.delete(`/dispatcher/tasks/${taskId}/statistics/cache/`)
     return response.data
+  },
+
+  /**
+   * 获取任务日志内容
+   * 
+   * @param taskId - 任务ID
+   * 
+   * @returns Promise<{ log_content: string }>
+   * 后端需要返回的数据结构:
+   * {
+   *   log_content: string    // 日志内容
+   * }
+   */
+  getTaskLog: async (taskId: string): Promise<{ log_content: string }> => {
+    const response = await api.get(`/dispatcher/tasks/${taskId}/log/`)
+    return response.data
   }
 }
 

@@ -130,13 +130,21 @@ function MainLayout() {
     return user?.role && allowedRoles.includes(user.role)
   }
 
-  const hasMenuPermission = (menuKey: string): boolean => {
+const hasMenuPermission = (menuKey: string): boolean => {
     if (user?.role === 'ADMINISTRATOR') {
       return true
     }
     
     return userMenuPermissions.get(menuKey) !== false
   }
+
+  // 检查用户是否有权限访问测试管理菜单
+  const canAccessTests = () => {
+    const allowedRoles = ['TESTER', 'ADMINISTRATOR']
+    return user?.role && allowedRoles.includes(user.role)
+  }
+
+  const hiddenMenuKeys = ['builds']
 
   const menuItems = [
     {
@@ -298,13 +306,17 @@ function MainLayout() {
           label: '测试结果',
         },
         {
+          key: 'test-cases',
+          label: '测试用例',
+        },
+        {
           key: 'devices',
           label: '设备管理',
         },
       ],
     },
     {
-      key: 'task-dispatch',
+      key: 'task-management',
       icon: (
         <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -315,21 +327,12 @@ function MainLayout() {
           <line x1="19" y1="13" x2="22" y2="16"/>
         </svg>
       ),
-      label: '任务下发',
-    },
-    {
-      key: 'tasks',
-      icon: (
-        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-          <polyline points="14 2 14 8 20 8"/>
-          <line x1="8" y1="13" x2="16" y2="13"/>
-          <line x1="8" y1="17" x2="12" y2="17"/>
-          <line x1="14" y1="17" x2="14" y2="17"/>
-        </svg>
-      ),
       label: '任务管理',
       children: [
+        {
+          key: 'task-dispatch',
+          label: '任务下发',
+        },
         {
           key: 'tasks',
           label: '任务列表',
@@ -551,7 +554,13 @@ function MainLayout() {
               if (item.key === 'project-management') {
                 return canAccessProjectManagement()
               }
+              if (item.key === 'tests') {
+                return canAccessTests()
+              }
               if (item.key === 'builds') {
+                return hasMenuPermission('builds')
+              }
+              if (hiddenMenuKeys.includes(item.key)) {
                 return false
               }
               return true

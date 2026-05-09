@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { mapMasterStatusToDb, isValidDbStatus } from './status-mapper';
 import { ExternalServiceClient } from './external-service.client';
 import { DataSyncService } from './data-sync.service';
+import { TestType, ModuleType } from '../../generated/prisma/index.js';
 
 interface FieldMapping {
   target: string;
@@ -307,10 +308,21 @@ export class TaskStatusService {
     const isPersonalTask = !existingTask.taskSource || existingTask.taskSource === 'PERSONAL';
     this.logger.log(`[syncTaskStatus] 任务来源: ${existingTask.taskSource}, 是否个人任务: ${isPersonalTask}`);
 
+    const isStarting = syncData.status !== undefined && 
+                       existingTask.status !== 'RUNNING' && 
+                       mapMasterStatusToDb(syncData.status) === 'RUNNING';
+    const testType = existingTask.testType || syncData.testType;
+    const isConsistencyTest = testType?.startsWith('KERNEL_STABILITY') || false;
+    this.logger.log(`[syncTaskStatus] 测试类型: ${testType}, 是否一致性测试: ${isConsistencyTest}`);
+
     if (syncData.status !== undefined) {
       const dbStatus = mapMasterStatusToDb(syncData.status);
       updateData.status = dbStatus;
       this.logger.log(`[syncTaskStatus] 状态转换: ${syncData.status} -> ${dbStatus}`);
+    }
+
+    if (isStarting && isConsistencyTest) {
+      await this.createBaseTestResultForConsistency(taskIdNum, existingTask, syncData);
     }
 
     if (syncData.progress !== undefined) {
@@ -735,5 +747,65 @@ export class TaskStatusService {
     this.logger.log(`[getRunningTaskIds] 查询到 ${taskIds.length} 个正在执行的任务`);
 
     return taskIds;
+  }
+
+  private async createBaseTestResultForConsistency(taskId: number, existingTask: any, syncData: TaskSyncData): Promise<void> {
+    this.logger.log(`[createBaseTestResultForConsistency] 为数据一致性压测任务创建BaseTestResult, taskId: ${taskId}`);
+
+    try {
+      const forwarder = existingTask.forwarder as any || {};
+      const deviceSn = forwarder.deviceSn || (syncData.deviceInfo as any)?.deviceSn || 'UNKNOWN';
+      const deviceModel = forwarder.deviceModel || (syncData.deviceInfo as any)?.deviceModel || 'UNKNOWN';
+      const version = existingTask.flashVersion || 'UNKNOWN';
+
+      let testCase = await this.prisma.testCase.findFirst({
+        where: { testType: TestType.KERNEL_STABILITY_STORAGE },
+      });
+
+      if (!testCase) {
+        testCase = await this.prisma.testCase.create({
+          data: {
+            name: '数据一致性压测',
+            suiteName: '存储一致性压测',
+            testType: TestType.KERNEL_STABILITY_STORAGE,
+            auto: true,
+          },
+        });
+        this.logger.log(`[createBaseTestResultForConsistency] 创建新测试用例: ${testCase.name}`);
+      }
+
+      const existingResult = await this.prisma.baseTestResult.findFirst({
+        where: { task: BigInt(taskId) },
+      });
+
+      if (!existingResult) {
+        const maxIdResult = await this.prisma.baseTestResult.aggregate({
+          _max: { id: true },
+        });
+        const nextId = (maxIdResult._max.id || 0n) + 1n;
+
+        await this.prisma.baseTestResult.create({
+          data: {
+            id: nextId,
+            task: BigInt(taskId),
+            version,
+            deviceType: deviceModel,
+            sn: deviceSn,
+            testcaseId: testCase.id,
+            testsuite: testCase.suiteName,
+            testcase: testCase.name,
+            startTime: new Date(),
+            testTime: 0,
+            poweroffTimes: 0,
+            module: ModuleType.FUNCTION,
+          },
+        });
+        this.logger.log(`[createBaseTestResultForConsistency] 创建BaseTestResult成功, taskId: ${taskId}`);
+      } else {
+        this.logger.log(`[createBaseTestResultForConsistency] BaseTestResult已存在, 跳过创建`);
+      }
+    } catch (error) {
+      this.logger.error(`[createBaseTestResultForConsistency] 创建BaseTestResult失败: ${error.message}`, error.stack);
+    }
   }
 }

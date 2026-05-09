@@ -62,6 +62,11 @@ export interface PersonalTask {
   submittedAt?: string
   testCaseCount?: number
   testCases?: any[]
+  testCase?: {
+    name: string
+    suiteName: string
+    startTime?: string
+  }
   result?: {
     passed: number
     failed: number

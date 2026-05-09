@@ -18,6 +18,8 @@ function TaskDetailPage() {
   const [progress, setProgress] = useState<number>(0)
   const [statistics, setStatistics] = useState<ConsistStatistics | null>(null)
   const [statisticsLoading, setStatisticsLoading] = useState<boolean>(false)
+  const [logContent, setLogContent] = useState<string>('')
+  const [logLoading, setLogLoading] = useState<boolean>(false)
   const pollingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const statisticsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const isMountedRef = useRef<boolean>(true)
@@ -300,6 +302,19 @@ function TaskDetailPage() {
     await fetchStatistics()
   }
 
+  const fetchLogContent = async () => {
+    if (!taskId) return
+    setLogLoading(true)
+    try {
+      const result = await tasksService.getTaskLog(taskId)
+      setLogContent(result.log_content || '')
+    } catch (err) {
+      console.error('Error fetching log content:', err)
+    } finally {
+      setLogLoading(false)
+    }
+  }
+
   useEffect(() => {
     isMountedRef.current = true
     fetchTaskDetail()
@@ -310,47 +325,27 @@ function TaskDetailPage() {
     }
   }, [fetchTaskDetail, stopPolling])
 
+  const isKernelStabilityTest = task?.test_type?.startsWith('KERNEL_STABILITY')
+
+  useEffect(() => {
+    if (isKernelStabilityTest) {
+      fetchLogContent()
+      if (task?.status === 'RUNNING') {
+        const logInterval = setInterval(() => {
+          fetchLogContent()
+        }, 5000)
+        return () => clearInterval(logInterval)
+      }
+    }
+  }, [isKernelStabilityTest, task?.status])
+
   const handleBack = () => {
     navigate('/task-dispatch')
   }
 
-  const isKernelStabilityTest = task?.test_type?.startsWith('KERNEL_STABILITY')
-
   const renderBasicInfo = () => {
     const deviceSn = task?.forwarder?.deviceSn || task?.device_sn || '-'
     const deviceIp = task?.forwarder?.deviceIp || task?.device_ip || '-'
-    const logLinks = task?.log_links || task?.logLinks || {}
-    const logLinkValues = Object.values(logLinks).filter(Boolean) as string[]
-
-    const handleCopyLink = (link: string) => {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(link).then(() => {
-          message.success('链接已复制到剪贴板')
-        }).catch(() => {
-          fallbackCopyText(link)
-        })
-      } else {
-        fallbackCopyText(link)
-      }
-    }
-
-    const fallbackCopyText = (text: string) => {
-      const textArea = document.createElement('textarea')
-      textArea.value = text
-      textArea.style.position = 'fixed'
-      textArea.style.left = '-999999px'
-      textArea.style.top = '-999999px'
-      document.body.appendChild(textArea)
-      textArea.focus()
-      textArea.select()
-      try {
-        document.execCommand('copy')
-        message.success('链接已复制到剪贴板')
-      } catch (err) {
-        message.error('复制失败，请手动复制')
-      }
-      document.body.removeChild(textArea)
-    }
     
     return (
       <Descriptions 
@@ -371,24 +366,6 @@ function TaskDetailPage() {
         </Descriptions.Item>
         <Descriptions.Item label="创建时间">{task?.created_at}</Descriptions.Item>
         <Descriptions.Item label="完成时间">{task?.completed_at || '-'}</Descriptions.Item>
-        {logLinkValues.length > 0 && (
-          <Descriptions.Item label="日志链接" span={2}>
-            <div style={{ display: 'flex', gap: 8, flexDirection: 'column' }}>
-              {logLinkValues.map((link, index) => (
-                <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Typography.Text code style={{ maxWidth: 400, overflow: 'hidden', textOverflow: 'ellipsis' }}>{link}</Typography.Text>
-                  <Button 
-                    size="small"
-                    icon={<CopyOutlined />}
-                    onClick={() => handleCopyLink(link)}
-                  >
-                    复制
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </Descriptions.Item>
-        )}
       </Descriptions>
     )
   }
@@ -821,7 +798,7 @@ function TaskDetailPage() {
         {renderProgress()}
         {hasLogLinks && (
           <div style={{ marginBottom: 16 }}>
-            <h3 style={{ marginBottom: 8 }}>执行日志</h3>
+            <h3 style={{ marginBottom: 8 }}>日志链接</h3>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               {taskResult?.log_link && (
                 <Link href={taskResult.log_link} target="_blank">
@@ -837,15 +814,90 @@ function TaskDetailPage() {
           </div>
         )}
         {renderTestCasesTable()}
+        <Card 
+          title="执行日志"
+          style={{ marginTop: 16 }}
+        >
+          <div style={{ 
+            maxHeight: 400, 
+            overflowY: 'auto',
+            backgroundColor: '#f5f5f5',
+            color: '#999',
+            padding: 16,
+            borderRadius: 4,
+            textAlign: 'center',
+            fontSize: 14
+          }}>
+            日志功能开发中
+          </div>
+        </Card>
       </>
     )
   }
 
-  const renderConsistContent = () => (
-    <>
-      {renderConsistStatistics()}
-    </>
-  )
+  const renderConsistContent = () => {
+    const logLinks = task?.log_links || task?.logLinks || {}
+    const logLinkValues = Object.values(logLinks).filter(Boolean) as string[]
+    const hasLogLinks = logLinkValues.length > 0 || taskResult?.log_link
+
+    return (
+      <>
+        {renderConsistStatistics()}
+        {hasLogLinks && (
+          <div style={{ marginTop: 16 }}>
+            <h3 style={{ marginBottom: 8 }}>日志链接</h3>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+              {taskResult?.log_link && (
+                <Link href={taskResult.log_link} target="_blank">
+                  <LinkOutlined /> 查看执行日志
+                </Link>
+              )}
+              {logLinkValues.map((link, index) => (
+                <Link key={index} href={link} target="_blank">
+                  <LinkOutlined /> 日志链接 {index + 1}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+        <Card 
+          title={
+            <Space>
+              <span>执行日志</span>
+              {logLoading && <Spin size="small" />}
+            </Space>
+          }
+          style={{ marginTop: 16 }}
+          extra={
+            <Button 
+              type="link" 
+              icon={<ReloadOutlined spin={logLoading} />} 
+              onClick={fetchLogContent}
+              loading={logLoading}
+              size="small"
+            >
+              刷新日志
+            </Button>
+          }
+        >
+          <div style={{ 
+            maxHeight: 400, 
+            overflowY: 'auto',
+            backgroundColor: '#1f1f1f',
+            color: '#d4d4d4',
+            padding: 16,
+            borderRadius: 4,
+            fontFamily: 'Monaco, Menlo, "Courier New", monospace',
+            fontSize: 12,
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-all'
+          }}>
+            {logContent || '暂无日志内容'}
+          </div>
+        </Card>
+      </>
+    )
+  }
 
   return (
     <div style={{ padding: 12 }}>

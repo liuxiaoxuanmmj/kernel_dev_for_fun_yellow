@@ -215,7 +215,7 @@ describe('DataSyncService', () => {
   });
 
   describe('formatTaskForResponse', () => {
-    it('should format task with forwarder data', () => {
+    it('should format task with forwarder data', async () => {
       const task = {
         id: 1,
         taskId: 'task_1',
@@ -228,7 +228,7 @@ describe('DataSyncService', () => {
         createdAt: new Date(),
       };
 
-      const result = service.formatTaskForResponse(task);
+      const result = await service.formatTaskForResponse(task);
 
       expect(result.deviceSn).toBe('ABC123');
       expect(result.device_sn).toBe('ABC123');
@@ -237,7 +237,7 @@ describe('DataSyncService', () => {
       expect(result.deviceModel).toBe('Model1');
     });
 
-    it('should format task with testResults data', () => {
+    it('should format task with testResults data', async () => {
       const task = {
         id: 1,
         taskId: 'task_1',
@@ -249,14 +249,14 @@ describe('DataSyncService', () => {
         createdAt: new Date(),
       };
 
-      const result = service.formatTaskForResponse(task);
+      const result = await service.formatTaskForResponse(task);
 
       expect(result.testCaseCount).toBe(10);
       expect(result.testCases).toEqual(['test1', 'test2']);
       expect(result.test_cases).toEqual(['test1', 'test2']);
     });
 
-    it('should format task with logLinks', () => {
+    it('should format task with logLinks', async () => {
       const task = {
         id: 1,
         taskId: 'task_1',
@@ -266,13 +266,13 @@ describe('DataSyncService', () => {
         createdAt: new Date(),
       };
 
-      const result = service.formatTaskForResponse(task);
+      const result = await service.formatTaskForResponse(task);
 
       expect(result.logLinks).toEqual({ main: 'file:///path/to/log' });
       expect(result.log_links).toEqual({ main: 'file:///path/to/log' });
     });
 
-    it('should convert single logLink to object format', () => {
+    it('should convert single logLink to object format', async () => {
       const task = {
         id: 1,
         taskId: 'task_1',
@@ -282,13 +282,13 @@ describe('DataSyncService', () => {
         createdAt: new Date(),
       };
 
-      const result = service.formatTaskForResponse(task);
+      const result = await service.formatTaskForResponse(task);
 
       expect(result.logLinks).toEqual({ main: 'file:///path/to/log' });
       expect(result.log_links).toEqual({ main: 'file:///path/to/log' });
     });
 
-    it('should return null logLinks when no log links available', () => {
+    it('should return null logLinks when no log links available', async () => {
       const task = {
         id: 1,
         taskId: 'task_1',
@@ -297,13 +297,13 @@ describe('DataSyncService', () => {
         createdAt: new Date(),
       };
 
-      const result = service.formatTaskForResponse(task);
+      const result = await service.formatTaskForResponse(task);
 
       expect(result.logLinks).toBeNull();
       expect(result.log_links).toBeNull();
     });
 
-    it('should include both camelCase and snake_case fields', () => {
+    it('should include both camelCase and snake_case fields', async () => {
       const task = {
         id: 1,
         taskId: 'task_1',
@@ -313,7 +313,7 @@ describe('DataSyncService', () => {
         completedAt: new Date('2024-01-02'),
       };
 
-      const result = service.formatTaskForResponse(task);
+      const result = await service.formatTaskForResponse(task);
 
       expect(result.task_id).toBe(1);
       expect(result.taskId).toBe('task_1');
