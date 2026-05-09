@@ -215,6 +215,15 @@ export class DeviceService {
       if (deviceData) {
         const device = JSON.parse(deviceData);
         this.logger.debug('解析后的设备信息:', device);
+
+        // 检查设备是否被本地任务锁定
+        const lockKey = `device:busy:${device.ip_address || 'unknown'}:${device.device_id || id}`;
+        const lockTaskId = await this.redisService.getClient().get(lockKey);
+        if (lockTaskId) {
+          device.status = 'busy';
+          device.locked_by = lockTaskId;
+        }
+
         devices.push(device);
       } else {
         this.logger.warn('设备ID', id, '的设备数据不存在');

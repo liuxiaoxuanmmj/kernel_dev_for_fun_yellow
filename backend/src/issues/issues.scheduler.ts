@@ -33,13 +33,9 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     this.syncIntervalDays = parseInt(this.configService.get<string>('SYNC_INTERVAL_DAYS') || '3');
     // 从环境变量读取同步周期(秒),默认86400秒(24小时)
     this.syncIntervalSeconds = parseInt(this.configService.get<string>('DTS_SYNC_INTERVAL') || '86400');
-    this.logger.log(`[DTS_DATA_UPDATE] Issue sync scheduler enabled: ${this.isSchedulerEnabled}`);
-    this.logger.log(`[DTS_DATA_UPDATE] Sync interval days: ${this.syncIntervalDays}`);
-    this.logger.log(`[DTS_DATA_UPDATE] Sync interval seconds: ${this.syncIntervalSeconds}`);
     
     // 读取并验证数据更新范围配置
     const dataRange = this.configService.get<string>('DTS_DATA_RANGE') || '6month';
-    this.logger.log(`[DTS_DATA_UPDATE] DTS data range: ${dataRange}`);
   }
 
   /**
@@ -47,7 +43,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
    */
   onModuleInit() {
     if (!this.isSchedulerEnabled) {
-      this.logger.log('[DTS_DATA_UPDATE] Scheduler is disabled, skipping interval task registration');
       return;
     }
 
@@ -57,10 +52,8 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       this.handleSync();
     }, intervalMs);
     
-    this.logger.log(`[DTS_DATA_UPDATE] Interval task started with interval ${this.syncIntervalSeconds} seconds (${intervalMs}ms)`);
     
     // 立即执行一次同步
-    this.logger.log('[DTS_DATA_UPDATE] Starting initial sync on startup...');
     this.handleSync();
   }
 
@@ -71,7 +64,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;
-      this.logger.log('[DTS_DATA_UPDATE] Interval task stopped');
     }
   }
 
@@ -81,11 +73,9 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
    */
   async handleSync() {
     if (!this.isSchedulerEnabled) {
-      this.logger.debug('[DTS_DATA_UPDATE] Issue sync scheduler is disabled, skipping...');
       return;
     }
 
-    this.logger.log('[DTS_DATA_UPDATE] Starting issue sync from DTS...');
     const syncStartTime = Date.now();
 
     try {
@@ -95,13 +85,11 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       const startTimestamp = dataStartTime.valueOf();
       const endTimestamp = now.valueOf();
 
-      this.logger.log(`[DTS_DATA_UPDATE] Syncing issues from ${dayjs(dataStartTime).format('YYYY-MM-DD')} to ${now.format('YYYY-MM-DD')}`);
 
       // 获取所有项目
-      const projects = this.dtsService.getAllProjects();
+      const projects = await this.dtsService.getAllProjects();
       
       if (projects.length === 0) {
-        this.logger.warn('[DTS_DATA_UPDATE] No projects configured for sync');
         await this.recordSyncLog(0, 'FAILED', 'No projects configured for sync');
         return;
       }
@@ -114,7 +102,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       // 遍历所有项目进行同步
       for (const project of projects) {
         try {
-          this.logger.log(`[DTS_DATA_UPDATE] Syncing project: ${project.name} (ID: ${project.id})`);
           
           // 将时间范围分割为多个3天片段
           const timeIntervals = this.splitTimeRange(
@@ -122,7 +109,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
             this.syncIntervalDays
           );
           
-          this.logger.log(`[DTS_DATA_UPDATE] Split into ${timeIntervals.length} time intervals for project ${project.name}`);
           
           // 收集所有时间片段的数据
           const allIssues: any[] = [];
@@ -134,7 +120,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
                 interval.endTime,
               );
               allIssues.push(...data);
-              this.logger.debug(`[DTS_DATA_UPDATE] Fetched ${data.length} issues from interval ${dayjs(interval.startTime).format('YYYY-MM-DD')} to ${dayjs(interval.endTime).format('YYYY-MM-DD')}`);
             } catch (error) {
               this.logger.error(`[DTS_DATA_UPDATE] Failed to query interval: ${error.message}`);
               errors.push(`Interval query failed: ${error.message}`);
@@ -142,11 +127,9 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
           }
           
           totalQueried += allIssues.length;
-          this.logger.log(`[DTS_DATA_UPDATE] Total fetched ${allIssues.length} issues from project ${project.name}`);
           
           // 去重数据
           const uniqueIssues = this.deduplicateIssues(allIssues);
-          this.logger.log(`[DTS_DATA_UPDATE] After deduplication: ${uniqueIssues.length} unique issues`);
           
           // 筛选并插入数据
           for (const issueData of uniqueIssues) {
@@ -169,7 +152,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       }
 
       const duration = Date.now() - syncStartTime;
-      this.logger.log(`[DTS_DATA_UPDATE] Issue sync completed. Queried: ${totalQueried}, Filtered: ${totalFiltered}, Synced: ${totalSynced}, Duration: ${duration}ms`);
 
       // 记录同步日志
       if (errors.length > 0) {
@@ -190,7 +172,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
   private async upsertIssue(issueData: any, projectName: string): Promise<boolean> {
     // 验证必要字段
     if (!issueData.issueNumber) {
-      this.logger.warn(`[DTS_DATA_UPDATE] [SKIP] Missing required field: issueNumber`);
       return false;
     }
 
@@ -200,14 +181,14 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       select: { issueNumber: true }
     });
 
-    // 提取用户ID（从flowLog匹配得到的ID）
+    // 提取用户ID
     const assigneeId = issueData.assigneeId || null;
+    const rVersion = issueData.rVersion || '';
 
     // 验证用户并获取PL/XM
-    const userValidation = await this.validateUsers(assigneeId);
+    const userValidation = await this.validateUsers(assigneeId, rVersion);
     
     if (!userValidation.isValid) {
-      this.logger.warn(`[DTS_DATA_UPDATE] [SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
       return false;
     }
 
@@ -221,10 +202,11 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       status: issueData.status,
       rVersion: issueData.rVersion,
       bVersion: issueData.bVersion,
-      assigneeId: userValidation.assigneeId!,
-      plId: userValidation.plId,  // 可以为null
-      xmId: userValidation.xmId,  // 可以为null
-      plannedResolutionTime: null,  // 可以为null
+      assigneeId: userValidation.assigneeId,
+      assigneeName: userValidation.assigneeName,
+      plId: userValidation.plId,
+      xmId: userValidation.xmId,
+      plannedResolutionTime: null,
       criticalType: this.mapCriticalType(issueData.criticalType),
       impactScope: issueData.impactScope || '',
       rootCause: issueData.rootCause || '',
@@ -235,8 +217,7 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     try {
       if (existingIssue) {
         // issueNumber已存在，根据DTS_COLUMN_MAP动态更新字段
-        this.logger.debug(`[DTS_DATA_UPDATE] Updating existing issue: ${issue.issueNumber}`);
-        this.logger.debug(`  Assignee: ${issue.assigneeId}, PL: ${issue.plId}, XM: ${issue.xmId}`);
+        this.logger.debug(`  Assignee: ${issue.assigneeId || issue.assigneeName}, PL: ${issue.plId}, XM: ${issue.xmId}`);
 
         // 解析DTS_COLUMN_MAP，根据keys动态构建更新数据
         const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
@@ -257,25 +238,19 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
           data: updateData,
         });
 
-        this.logger.debug(`[DTS_DATA_UPDATE] Successfully updated issue: ${issue.issueNumber}`);
         this.logger.debug(`  Updated fields: ${Object.keys(updateData).join(', ')}`);
         return true;
       }
 
       // issueNumber不存在，插入新记录
-      this.logger.debug(`[DTS_DATA_UPDATE] Inserting issue: ${issue.issueNumber}`);
-      this.logger.debug(`  Assignee: ${issue.assigneeId}, PL: ${issue.plId}, XM: ${issue.xmId}`);
+      this.logger.debug(`  Assignee: ${issue.assigneeId || issue.assigneeName}, PL: ${issue.plId}, XM: ${issue.xmId}`);
 
       await this.prisma.issue.create({
         data: issue,
       });
 
-      this.logger.debug(`[DTS_DATA_UPDATE] Successfully inserted issue: ${issue.issueNumber}`);
       return true;
     } catch (error: any) {
-      this.logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Issue ${issueData.issueNumber}: ${error.message}`);
-      this.logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Data: ${JSON.stringify(issue, null, 2)}`);
-      this.logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Original data: ${JSON.stringify(issueData, null, 2)}`);
       throw error;
     }
   }
@@ -283,19 +258,40 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
   /**
    * 验证用户并获取用户email
    * @param assigneeId 责任人ID（User表的id字段）
-   * @returns 验证结果，包含assigneeId、plId、xmId（都是email）
+   * @param rVersion R版本
+   * @returns 验证结果，包含assigneeId、plId、xmId（都是email）或assigneeName
    */
   private async validateUsers(
-    assigneeId: string | null
+    assigneeId: string | null,
+    rVersion: string
   ): Promise<{
     isValid: boolean;
-    assigneeId?: string;
+    assigneeId?: string | null;
+    assigneeName?: string | null;
     plId?: string | null;
     xmId?: string | null;
     reason?: string;
   }> {
+    // 查询Version记录获取覆盖范围
+    const version = await this.prisma.version.findFirst({
+      where: { rVersion },
+      select: { coverageScope: true }
+    });
+
+    const isFullScope = version?.coverageScope === 'FULL_SCOPE';
+
     // 检查assigneeId
     if (!assigneeId) {
+      if (isFullScope) {
+        // 全域模式：允许没有assigneeId
+        return {
+          isValid: true,
+          assigneeId: null,
+          assigneeName: null,
+          plId: null,
+          xmId: null
+        };
+      }
       return { isValid: false, reason: 'Missing assignee ID' };
     }
     
@@ -305,7 +301,18 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       select: { email: true }
     });
     
+    // 如果在User表中找不到用户
     if (!assigneeUser) {
+      if (isFullScope) {
+        // 全域模式：允许用户不存在，将assigneeId保存到assigneeName，置空assigneeId/plId/xmId
+        return {
+          isValid: true,
+          assigneeId: null,
+          assigneeName: assigneeId, // 将原始的assigneeId保存到assigneeName
+          plId: null,
+          xmId: null
+        };
+      }
       return { isValid: false, reason: `Assignee not found in User table: ${assigneeId}` };
     }
 
@@ -336,6 +343,7 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     return {
       isValid: true,
       assigneeId: assigneeUser.email,
+      assigneeName: null,
       plId,
       xmId
     };
@@ -389,7 +397,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
           errorMsg: errorMsg || null,
         },
       });
-      this.logger.log(`[DTS_DATA_UPDATE] Sync log recorded: ${status}, count: ${totalCount}`);
     } catch (error) {
       this.logger.error(`[DTS_DATA_UPDATE] Failed to record sync log: ${error.message}`, error.stack);
     }

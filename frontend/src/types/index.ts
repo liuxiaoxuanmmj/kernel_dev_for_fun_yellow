@@ -601,6 +601,7 @@ export interface UserCandidate {
 export interface Version {
   id: number
   rVersion: string
+  coverageScope: 'FULL_SCOPE' | 'SYSTEM_MEMBERS_ONLY'
   isActive: boolean
   remark?: string
   createdAt: string

@@ -36,6 +36,17 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       sourcemap: false,
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+            'vendor-antd': ['antd', '@ant-design/icons', '@ant-design/pro-components'],
+            'vendor-charts': ['echarts', 'echarts-for-react', 'recharts', '@ant-design/plots'],
+            'vendor-utils': ['axios', 'dayjs', 'xlsx', 'exceljs', 'file-saver'],
+          },
+        },
+      },
+      chunkSizeWarningLimit: 1000,
     },
   }
 })

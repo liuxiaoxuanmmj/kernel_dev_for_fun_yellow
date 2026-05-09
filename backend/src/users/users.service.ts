@@ -1,15 +1,19 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { UserPermissionsService } from '../user-permissions/user-permissions.service.js';
 import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class UsersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private userPermissionsService: UserPermissionsService,
+  ) {}
 
   async create(data: any) {
     const hashedPassword = await bcrypt.hash(data.password, 12);
 
-    return this.prisma.user.create({
+    const user = await this.prisma.user.create({
       data: {
         id: data.id,
         username: data.username,
@@ -19,6 +23,24 @@ export class UsersService {
         updatedAt: new Date(),
       },
     });
+
+    // 默认禁用"缺陷管理"及其子页面的权限
+    const defectManagementMenus = [
+      'defect-management', // 缺陷管理
+      'issues',            // 问题单
+      'versions',          // 版本管理
+    ];
+
+    for (const menuKey of defectManagementMenus) {
+      await this.userPermissionsService.denyMenu(
+        user.email,
+        menuKey,
+        'system',
+        '新用户默认禁用缺陷管理权限',
+      );
+    }
+
+    return user;
   }
 
   async findAll(filters?: {

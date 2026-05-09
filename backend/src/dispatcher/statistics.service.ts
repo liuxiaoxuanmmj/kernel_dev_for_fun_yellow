@@ -246,7 +246,7 @@ export class StatisticsService {
     
     this.logger.log(`Parsing statistics log for device ${deviceSn}`);
 
-    const formattedTask = this.dataSyncService.formatTaskForResponse(task);
+    const formattedTask = await this.dataSyncService.formatTaskForResponse(task);
     const allLogLinks = formattedTask.log_links || formattedTask.logLinks || {};
     
     this.logger.log(`[parseStatisticsLog] 格式化后的日志链接: ${JSON.stringify(allLogLinks)}`);

@@ -562,6 +562,7 @@ export class MRService {
     // - COMMERCIAL, HIONE_DEV, HIONE_MAIN 类型：使用 kirin-ci 格式
     // ============================================
     const otherMrUrls: Record<string, string> = {};
+    let hasCommercialBranch = false;
     if (data.otherMrUrls) {
       for (const [branchId, url] of Object.entries(data.otherMrUrls)) {
         const normalizedUrl = this.normalizeUrl(url);
@@ -572,6 +573,9 @@ export class MRService {
         const branch = await this.prisma.reviewBranch.findUnique({
           where: { id: BigInt(branchId) },
         });
+        if (branch?.type === 'COMMERCIAL') {
+          hasCommercialBranch = true;
+        }
         // 校验分支不能是 HIONE_DEV 类型
         if (branch && branch.type === 'HIONE_DEV') {
           throw new BadRequestException(
@@ -642,7 +646,9 @@ export class MRService {
     this.validateFutureDate(data.plannedCommercialReviewDate, '规划商评日期');
 
     // 【新增】检查plannedCommercialReviewDate是否有评审排班
-    await this.checkReviewScheduleExists(data.plannedCommercialReviewDate);
+    if (hasCommercialBranch) {
+      await this.checkReviewScheduleExists(data.plannedCommercialReviewDate);
+    }
 
     // 创建MR记录，并更新项目成员关联，同时创建主干评审记录
     const mrRecord = await this.prisma.$transaction(async (tx) => {
@@ -1124,6 +1130,9 @@ export class MRService {
       }
     }
 
+    // 判断更新后是否有 COMMERCIAL 分支
+    let hasCommercialBranch = false;
+
     // ============================================
     // 处理其他MR URLs：校验必填和URL格式
     // 根据分支类型采用不同的校验规则：
@@ -1141,6 +1150,9 @@ export class MRService {
         const branch = await this.prisma.reviewBranch.findUnique({
           where: { id: BigInt(branchId) },
         });
+        if (branch?.type === 'COMMERCIAL') {
+          hasCommercialBranch = true;
+        }
         // 校验分支不能是 HIONE_DEV 类型
         if (branch && branch.type === 'HIONE_DEV') {
           throw new BadRequestException(
@@ -1160,6 +1172,17 @@ export class MRService {
           this.validateUrlFormat(normalizedUrl, `分支 ${branchId} 的MR URL`);
         }
         normalizedOtherMrUrls[branchId] = normalizedUrl;
+      }
+    } else {
+      // 未修改 otherMrUrls，基于现有 MR 判断是否有 COMMERCIAL 分支
+      for (const branchIdStr of Object.keys(mr.otherMrUrls || {})) {
+        const branch = await this.prisma.reviewBranch.findUnique({
+          where: { id: BigInt(branchIdStr) },
+        });
+        if (branch?.type === 'COMMERCIAL') {
+          hasCommercialBranch = true;
+          break;
+        }
       }
     }
 
@@ -1531,6 +1554,7 @@ export class MRService {
     // [2026-04-14] 重新发起商分评审
     // 条件：MR 处于商分拒绝或部分通过状态，且用户修改了规划商评日期
     const shouldRecreateCommercialReviews =
+      hasCommercialBranch &&
       (mr.reviewStatus === 'COMMERCIAL_REVIEW_REJECTED' ||
         mr.reviewStatus === 'COMMERCIAL_REVIEW_PARTIAL_APPROVED') &&
       data.plannedCommercialReviewDate !== undefined &&

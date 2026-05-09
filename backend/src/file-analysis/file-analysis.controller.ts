@@ -13,9 +13,11 @@ import {
   ParseIntPipe,
   BadRequestException,
   ForbiddenException,
+  Res,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam, ApiQuery, ApiBody } from '@nestjs/swagger'
+import type { Response } from 'express'
 import { FileAnalysisService } from './file-analysis.service.js'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js'
 import { QueryFileAnalysisDto } from './dto/query-file-analysis.dto.js'
@@ -90,11 +92,35 @@ export class FileAnalysisController {
     return this.fileAnalysisService.getTableData(BigInt(id), tableName, pageNum, pageSizeNum)
   }
 
+  @Get(':id/export/:tableName')
+  @ApiOperation({ summary: '导出表数据为Excel' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  @ApiParam({ name: 'tableName', description: '表名' })
+  async exportTableToExcel(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('tableName') tableName: string,
+    @Res() res: Response,
+  ) {
+    return this.fileAnalysisService.exportTableToExcel(BigInt(id), tableName, res)
+  }
+
   @Post(':id/analyze')
-  @ApiOperation({ summary: '分析数据库生成报表' })
+  @ApiOperation({ summary: '分析数据库生成报表（异步）' })
   @ApiParam({ name: 'id', description: '记录ID' })
   async analyzeDatabase(@Param('id', ParseIntPipe) id: number) {
-    return this.fileAnalysisService.analyzeDatabase(BigInt(id))
+    const taskId = this.fileAnalysisService.startAnalyzeDatabase(BigInt(id))
+    return { taskId, message: '分析任务已启动' }
+  }
+
+  @Get('task/:taskId')
+  @ApiOperation({ summary: '查询分析任务状态' })
+  @ApiParam({ name: 'taskId', description: '任务ID' })
+  async getTaskStatus(@Param('taskId') taskId: string) {
+    const task = this.fileAnalysisService.getTaskStatus(taskId)
+    if (!task) {
+      throw new BadRequestException('任务不存在')
+    }
+    return task
   }
 
   @Post(':id/analyze-by-owner')
@@ -122,14 +148,33 @@ export class FileAnalysisController {
   }
 
   @Post(':id/analyze-by-keywords')
-  @ApiOperation({ summary: '基于关键词的自定义维度分析' })
+  @ApiOperation({ summary: '基于关键词的自定义维度分析（异步）' })
   @ApiParam({ name: 'id', description: '记录ID' })
   @ApiBody({ type: AnalyzeByKeywordsRequestDto })
   async analyzeByKeywords(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: AnalyzeByKeywordsRequestDto,
   ) {
-    return this.fileAnalysisService.analyzeByKeywords(BigInt(id), body.keywords)
+    const taskId = this.fileAnalysisService.startAnalyzeByKeywords(BigInt(id), body.keywords, body.searchField)
+    return { taskId, message: '分析任务已启动' }
+  }
+
+  @Post(':id/analyze-file-content')
+  @ApiOperation({ summary: '文件内容分析（异步，基于file_hash）' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  async analyzeFileContent(@Param('id', ParseIntPipe) id: number) {
+    const taskId = this.fileAnalysisService.startAnalyzeFileContent(BigInt(id))
+    return { taskId, message: '分析任务已启动' }
+  }
+
+  @Get(':id/export-file-content')
+  @ApiOperation({ summary: '导出文件内容分析结果为Excel' })
+  @ApiParam({ name: 'id', description: '记录ID' })
+  async exportFileContentAnalysis(
+    @Param('id', ParseIntPipe) id: number,
+    @Res() res: Response,
+  ) {
+    return this.fileAnalysisService.exportFileContentAnalysis(BigInt(id), res)
   }
 
   @Delete(':id')

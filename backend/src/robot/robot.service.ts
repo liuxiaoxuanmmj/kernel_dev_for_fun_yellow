@@ -1,0 +1,191 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { TaskStatusService } from '../dispatcher/task-status.service.js';
+import { ExternalServiceClient, TaskSubmitRequest } from '../dispatcher/external-service.client.js';
+
+export interface RobotTaskDto {
+  taskType: string;
+  version: string;
+  deviceList: string[];
+  deviceType: 'local' | 'remote';
+  ipPort?: string;
+  deviceModel?: string;  // 设备型号，如 HED-AL00
+  clientIp?: string;     // 客户端 IP（用于本地设备大网 IP）
+  longestTime?: number;  // 测试时长（小时），默认 12
+  imageResourceUrl?: string;
+  sourcePath?: string;
+  displayPath?: string;
+  notFlash?: boolean;
+  isUserImage?: boolean;
+  monitorList?: string[];
+  testcaseId?: number;   // 测试用例 ID（用于写入 BaseTestResult）
+}
+
+export interface RobotTaskResponse {
+  success: boolean;
+  message: string;
+  jobId?: string;
+  task_id?: string;  // 数据库任务ID，用于前端查询
+}
+
+@Injectable()
+export class RobotService {
+  private readonly logger = new Logger(RobotService.name);
+
+  constructor(
+    private readonly taskStatusService: TaskStatusService,
+    private readonly externalServiceClient: ExternalServiceClient,
+  ) {}
+
+  /**
+   * 提交 Robot 压测任务
+   * @param dto 任务参数
+   * @param currentUser 当前登录用户信息
+   *
+   * 流程:
+   * 1. 创建 TaskStatus 记录（status=CREATED）
+   * 2. 调用 Master /master/task/submit 接口，由 Master 分发到 Worker 执行
+   * 3. Worker 负责：锁定设备 → 选择 port → 生成 YAML → Client send → 回填/释放
+   */
+  async submitTask(dto: RobotTaskDto, currentUser?: any): Promise<RobotTaskResponse> {
+    let dbTaskId: number = 0;
+
+    this.logger.log(`[submitTask] 接收到任务请求, deviceType: ${dto.deviceType}, deviceList: ${JSON.stringify(dto.deviceList)}`);
+
+    try {
+      // ========== 1. 判断是否为 Robot 相关用例 ==========
+      if (!this.isRobotTestType(dto.taskType)) {
+        return {
+          success: false,
+          message: `测试类型 ${dto.taskType} 不是 Robot 相关用例`,
+        };
+      }
+
+      // ========== 2. 准备任务记录所需的信息 ==========
+      const clientIp = dto.clientIp || 'unknown';
+      const userId = currentUser?.userId || currentUser?.email || 'unknown';
+      const userName = currentUser?.username || currentUser?.displayName || userId;
+      const creatorId = `${userId}_${clientIp}`;
+      const creatorName = `${userName}_${clientIp}`;
+      // 直接使用前端传来的完整测试类型（如 SYSTEM_STABILITY_KINGKONG）
+      const testType = dto.taskType;
+
+      // ========== 3. 创建任务记录（status=CREATED）获取数据库 ID ==========
+      const tempTaskId = `robot_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      const createResult = await this.taskStatusService.create({
+        taskId: tempTaskId,
+        status: 'CREATED',
+        testType: testType,
+        isLocal: dto.deviceType === 'local',
+        createdBy: userId,
+        creatorId: creatorId,
+        creatorName: creatorName,
+        taskName: `${dto.taskType} 压测 - ${dto.version}`,
+        submittedAt: new Date(),
+      });
+
+      dbTaskId = Number(createResult.id);
+      this.logger.log(`[submitTask] 任务记录创建成功, dbTaskId=${dbTaskId}, tempTaskId=${tempTaskId}`);
+
+      // ========== 4. 更新任务的其他字段 ==========
+      await this.taskStatusService.update(dbTaskId, {
+        flashVersion: dto.imageResourceUrl || null,
+        currentTest: {
+          subType: dto.taskType,
+          version: dto.version,
+          monitorList: dto.monitorList || [],
+          deviceList: dto.deviceList,
+          runDuration: dto.longestTime,
+          notFlash: dto.notFlash,
+          imageResourceUrl: dto.imageResourceUrl,
+        },
+      });
+
+      // ========== 5. 构建 Master 请求并发送 ==========
+      const callbackUrl = `${process.env.BACKEND_URL || 'http://localhost:3000'}/api/dispatcher/callback/result`;
+
+      // 构建 robot_config，透传给 Worker
+      const robotConfig = {
+        taskType: dto.taskType,
+        version: dto.version,
+        deviceList: dto.deviceList,
+        deviceType: dto.deviceType,
+        deviceModel: dto.deviceModel || 'HED-AL00',
+        longestTime: dto.longestTime || 12,
+        imageResourceUrl: dto.imageResourceUrl,
+        notFlash: dto.notFlash,
+        isUserImage: dto.isUserImage,
+        monitorList: dto.monitorList,
+        testcaseId: dto.testcaseId,  // 传递用例 ID
+      };
+
+      // deviceList 中的值是 Master 侧的设备标识（如 "hdc:68Q0123327000068"），
+      // 直接传给 Master 的 device_selection.device_ids
+      const masterRequest: TaskSubmitRequest = {
+        task_id: tempTaskId,
+        callback_url: callbackUrl,
+        device_selection: {
+          mode: 'specific',
+          device_ids: dto.deviceList,
+        },
+        test_type: 'ROBOT',
+        test_cases: [],
+        test_commands: [],
+        run_duration: (dto.longestTime || 12) * 3600,
+        device_type: dto.deviceType,
+        robot_config: robotConfig,
+      };
+
+      this.logger.log(`[submitTask] 发送任务到 Master: tempTaskId=${tempTaskId}, test_type=ROBOT`);
+
+      const masterResult = await this.externalServiceClient.submitTaskToMaster(masterRequest);
+
+      this.logger.log(`[submitTask] Master 返回: ${JSON.stringify(masterResult)}`);
+
+      // ========== 6. 更新任务状态为 PENDING（等待 Worker 执行） ==========
+      await this.taskStatusService.update(dbTaskId, {
+        status: 'PENDING',
+        message: '任务已提交到 Master，等待 Worker 执行',
+      });
+
+      return {
+        success: true,
+        message: '任务提交成功，等待 Worker 执行',
+        task_id: dbTaskId.toString(),
+      };
+    } catch (error: any) {
+      this.logger.error(`[submitTask] 任务提交异常: ${error.message}`, error.stack);
+
+      // 如果任务记录已创建但发生异常，更新状态为 ERROR
+      if (dbTaskId) {
+        try {
+          await this.taskStatusService.update(dbTaskId, {
+            status: 'ERROR',
+            message: `任务提交异常: ${error.message}`,
+          });
+        } catch (rollbackError: any) {
+          this.logger.error(`[submitTask] 回滚失败: ${rollbackError.message}`);
+        }
+      }
+
+      return {
+        success: false,
+        message: `任务提交异常: ${error.message}`,
+      };
+    }
+  }
+
+  /**
+   * 判断是否为 Robot 相关测试类型
+   */
+  private isRobotTestType(taskType: string): boolean {
+    // 整机稳定性压测类型使用 Robot
+    if (taskType.startsWith('SYSTEM_STABILITY_')) {
+      return true;
+    }
+    // 只有 KERNEL_STABILITY_MEMORY 使用 Robot，其他 KERNEL_STABILITY_ 开头的不是
+    if (taskType === 'KERNEL_STABILITY_MEMORY') {
+      return true;
+    }
+    return false;
+  }
+}

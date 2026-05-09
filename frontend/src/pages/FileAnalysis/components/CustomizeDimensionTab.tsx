@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
-import { Row, Col, Card, Input, Button, Statistic, Empty, Progress, Spin, Tag, App } from 'antd'
+import { Row, Col, Card, Input, Button, Statistic, Empty, Progress, Spin, Tag, App, Select } from 'antd'
 import { SearchOutlined, LoadingOutlined, StopOutlined } from '@ant-design/icons'
 import BarChartWithPercentage from './BarChartWithPercentage'
 import LargeFileTable from './LargeFileTable'
@@ -56,6 +56,7 @@ const loadingSteps = [
 const CustomizeDimensionTab: React.FC<CustomizeDimensionTabProps> = ({ recordId }) => {
   const { message } = App.useApp()
   const [keywords, setKeywords] = useState('')
+  const [searchField, setSearchField] = useState<string>('file_path')
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<ApplicationAnalysisResult | null>(null)
   const [loadingProgress, setLoadingProgress] = useState(0)
@@ -131,29 +132,39 @@ const CustomizeDimensionTab: React.FC<CustomizeDimensionTabProps> = ({ recordId 
       return
     }
 
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort()
-    }
-
-    abortControllerRef.current = new AbortController()
     setCurrentKeywords(keywordList)
     setLoading(true)
 
     try {
-      const data = await fileAnalysisService.analyzeByKeywords(
+      const { taskId } = await fileAnalysisService.startAnalyzeByKeywords(
         recordId,
         keywordList,
-        abortControllerRef.current.signal,
+        searchField,
       )
-      setResult(data)
+      
+      const pollInterval = setInterval(async () => {
+        try {
+          const task = await fileAnalysisService.getTaskStatus(taskId)
+          
+          if (task.status === 'completed') {
+            clearInterval(pollInterval)
+            setResult(task.result)
+            setLoading(false)
+          } else if (task.status === 'failed') {
+            clearInterval(pollInterval)
+            setLoading(false)
+            message.error(task.error || '分析失败')
+          }
+        } catch (error) {
+          clearInterval(pollInterval)
+          setLoading(false)
+          message.error('查询任务状态失败')
+        }
+      }, 2000)
+      
     } catch (error: any) {
-      if (error.name === 'CanceledError' || error.name === 'AbortError') {
-        return
-      }
-      message.error('分析失败，请稍后重试')
-    } finally {
       setLoading(false)
-      abortControllerRef.current = null
+      message.error('启动分析任务失败')
     }
   }
 
@@ -175,9 +186,30 @@ const CustomizeDimensionTab: React.FC<CustomizeDimensionTabProps> = ({ recordId 
     <div>
       <Card style={{ marginBottom: 16 }}>
         <Row gutter={16} align="middle">
+          <Col>
+            <Select
+              value={searchField}
+              onChange={setSearchField}
+              style={{ width: 140 }}
+              disabled={loading}
+              options={[
+                { label: '文件路径', value: 'file_path' },
+                { label: '文件名', value: 'filename' },
+                { label: '文件类型', value: 'file_type' },
+                { label: '扩展名', value: 'file_extension' },
+                { label: '应用/包名', value: 'owner' },
+                { label: '应用厂商', value: 'vendor' },
+                { label: 'UID', value: 'uid' },
+              ]}
+            />
+          </Col>
           <Col flex="auto">
             <Input
-              placeholder="输入关键词（多个关键词用逗号分隔，如：nginx, mysql）"
+              placeholder={
+                searchField === 'uid' 
+                  ? '输入UID（多个用逗号分隔，如：0, 1000）' 
+                  : '输入关键词（多个关键词用逗号分隔，如：nginx, mysql）'
+              }
               value={keywords}
               onChange={(e) => setKeywords(e.target.value)}
               onPressEnter={handleSearch}
@@ -208,7 +240,15 @@ const CustomizeDimensionTab: React.FC<CustomizeDimensionTabProps> = ({ recordId 
           </Col>
         </Row>
         <div style={{ marginTop: 8, color: '#999', fontSize: 12 }}>
-          提示：系统将匹配文件路径中包含关键词的文件，支持多个关键词（OR关系）
+          提示：系统将匹配{
+            searchField === 'file_path' ? '文件路径' : 
+            searchField === 'filename' ? '文件名' : 
+            searchField === 'file_type' ? '文件类型' : 
+            searchField === 'file_extension' ? '扩展名' :
+            searchField === 'owner' ? 'Owner' :
+            searchField === 'vendor' ? 'Vendor' :
+            'UID'
+          }中包含关键词的文件{searchField === 'uid' ? '（需输入数字）' : ''}，支持多个关键词（OR关系）
         </div>
       </Card>
 

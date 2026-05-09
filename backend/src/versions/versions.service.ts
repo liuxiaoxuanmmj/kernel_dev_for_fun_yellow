@@ -89,6 +89,7 @@ export class VersionsService {
     id: number,
     data: {
       rVersion?: string;
+      coverageScope?: string;
       isActive?: boolean;
       remark?: string;
     },
@@ -102,6 +103,7 @@ export class VersionsService {
       where: { id },
       data: {
         rVersion: data.rVersion,
+        coverageScope: data.coverageScope as any,
         isActive: data.isActive,
         remark: data.remark,
       },

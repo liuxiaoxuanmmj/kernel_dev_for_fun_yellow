@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { getRoleLabel } from '../../utils/roleMapping'
 import UserProfile from '../../pages/UserProfile'
 import { FeedbackButton } from '../Feedback'
+import { userPermissionsService } from '../../services/user-permissions.service'
 import './MainLayout.css'
 
 function MainLayout() {
@@ -15,12 +16,32 @@ function MainLayout() {
   const [showUserProfile, setShowUserProfile] = useState(false)
   const [expandedMenus, setExpandedMenus] = useState<string[]>([])
   const userMenuRef = useRef<HTMLDivElement>(null)
+  const [userMenuPermissions, setUserMenuPermissions] = useState<Map<string, boolean>>(new Map())
 
   useEffect(() => {
     if (!token) {
       navigate('/login', { replace: true })
     }
   }, [token, navigate])
+
+  useEffect(() => {
+    const fetchPermissions = async () => {
+      if (!user?.email) return
+      
+      try {
+        const permissions = await userPermissionsService.getUserPermissions(user.email)
+        const permissionMap = new Map<string, boolean>()
+        permissions.forEach(p => {
+          permissionMap.set(p.menuKey, p.hasAccess)
+        })
+        setUserMenuPermissions(permissionMap)
+      } catch (error) {
+        console.error('Failed to fetch user permissions:', error)
+      }
+    }
+    
+    fetchPermissions()
+  }, [user?.email])
 
   // 点击外部关闭用户菜单
   useEffect(() => {
@@ -106,6 +127,20 @@ function MainLayout() {
   // 检查用户是否有权限访问项目管理菜单
   const canAccessProjectManagement = () => {
     const allowedRoles = ['PL', 'XM', 'PROJECT_MANAGER', 'ADMINISTRATOR', 'PRODUCT_MANAGER', 'BASIC_PLATFORM_PM']
+    return user?.role && allowedRoles.includes(user.role)
+  }
+
+const hasMenuPermission = (menuKey: string): boolean => {
+    if (user?.role === 'ADMINISTRATOR') {
+      return true
+    }
+    
+    return userMenuPermissions.get(menuKey) !== false
+  }
+
+  // 检查用户是否有权限访问测试管理菜单
+  const canAccessTests = () => {
+    const allowedRoles = ['TESTER', 'ADMINISTRATOR']
     return user?.role && allowedRoles.includes(user.role)
   }
 
@@ -271,13 +306,17 @@ function MainLayout() {
           label: '测试结果',
         },
         {
+          key: 'test-cases',
+          label: '测试用例',
+        },
+        {
           key: 'devices',
           label: '设备管理',
         },
       ],
     },
     {
-      key: 'task-dispatch',
+      key: 'task-management',
       icon: (
         <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -288,21 +327,12 @@ function MainLayout() {
           <line x1="19" y1="13" x2="22" y2="16"/>
         </svg>
       ),
-      label: '任务下发',
-    },
-    {
-      key: 'tasks',
-      icon: (
-        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-          <polyline points="14 2 14 8 20 8"/>
-          <line x1="8" y1="13" x2="16" y2="13"/>
-          <line x1="8" y1="17" x2="12" y2="17"/>
-          <line x1="14" y1="17" x2="14" y2="17"/>
-        </svg>
-      ),
       label: '任务管理',
       children: [
+        {
+          key: 'task-dispatch',
+          label: '任务下发',
+        },
         {
           key: 'tasks',
           label: '任务列表',
@@ -360,6 +390,10 @@ function MainLayout() {
         {
           key: 'file-analysis',
           label: '文件分析',
+        },
+        {
+          key: 'paper-management',
+          label: '论文管理',
         },
       ],
     },
@@ -511,11 +545,20 @@ function MainLayout() {
         >
           <nav style={{ padding: '8px 0', minHeight: '100%' }}>
             {menuItems.filter(item => {
+              if (!hasMenuPermission(item.key)) {
+                return false
+              }
               if (item.key === 'organization') {
                 return canAccessOrganization()
               }
               if (item.key === 'project-management') {
                 return canAccessProjectManagement()
+              }
+              if (item.key === 'tests') {
+                return canAccessTests()
+              }
+              if (item.key === 'builds') {
+                return hasMenuPermission('builds')
               }
               if (hiddenMenuKeys.includes(item.key)) {
                 return false
@@ -528,7 +571,10 @@ function MainLayout() {
                   onClick={() => {
                     if (item.children) {
                       if (collapsed) {
-                        navigate(`/${item.children[0].key}`)
+                        const firstAccessibleChild = item.children.find((child: any) => hasMenuPermission(child.key))
+                        if (firstAccessibleChild) {
+                          navigate(`/${firstAccessibleChild.key}`)
+                        }
                       } else {
                         toggleMenuExpand(item.key)
                       }
@@ -553,7 +599,7 @@ function MainLayout() {
                 </div>
                 {item.children && isMenuExpanded(item.key) && (
                   <div className="sub-menu">
-                    {item.children.map((child: any) => (
+                    {item.children.filter((child: any) => hasMenuPermission(child.key)).map((child: any) => (
                       <div
                         key={child.key}
                         className={`menu-item sub-menu-item ${getCurrentKey() === child.key ? 'active' : ''}`}

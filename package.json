@@ -6,7 +6,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
-    "build": "npm run build:backend && npm run build:frontend",
+    "build": "concurrently \"npm run build:backend\" \"npm run build:frontend\"",
     "start": "npm run start:backend",
     "start:prod": "npm run start:backend:prod",
     "dev:backend": "cd backend && npm run start:dev",

@@ -213,6 +213,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       const isLocal = !isRemote;
       const deviceType = taskData.getDeviceType?.() ?? taskData.deviceType ?? taskData.device_type ?? (isLocal ? 'local' : 'remote');
       const testCases = taskData.getTestCases?.() || taskData.testCases || taskData.test_cases;
+      const commands = taskData.getCommands?.() || taskData.commands || taskData.test_commands || [];
       const flashOptions = taskData.getFlashOptions?.() || taskData.flashOptions || taskData.flash_options;
       const runDuration = taskData.getRunDuration?.() || taskData.runDuration || taskData.run_duration || 3600;
       const createdBy = taskData.getCreatedBy?.() || taskData.createdBy || taskData.created_by || 'system@example.com';
@@ -302,7 +303,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
             },
         test_type: testType,
         test_cases: testCases,
-        test_commands: taskData.commands || [],
+        test_commands: commands,
         flash_options: flashOptions,
         run_duration: runDuration,
         is_remote: isRemote,

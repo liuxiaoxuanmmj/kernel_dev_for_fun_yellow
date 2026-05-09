@@ -4,8 +4,11 @@ import { UploadService } from '../upload/upload.service.js'
 import { QueryFileAnalysisDto } from './dto/query-file-analysis.dto.js'
 import { TableStructure, ColumnInfo } from './interfaces/sqlite-analysis.interface.js'
 import { AnalysisResultDto } from './dto/analysis-result.dto.js'
+import { AnalysisTaskService } from './analysis-task.service.js'
 import * as fs from 'fs'
 import * as crypto from 'crypto'
+import ExcelJS from 'exceljs'
+import type { Response } from 'express'
 
 let Database: any
 try {
@@ -20,6 +23,7 @@ export class FileAnalysisService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly uploadService: UploadService,
+    private readonly taskService: AnalysisTaskService,
   ) {}
 
   async uploadAndAnalyze(
@@ -229,7 +233,86 @@ export class FileAnalysisService {
     }
   }
 
-  async analyzeDatabase(id: bigint): Promise<AnalysisResultDto> {
+  async exportTableToExcel(id: bigint, tableName: string, res: Response) {
+    console.log(`[FileAnalysis] 开始导出表数据: ID=${id}, 表名=${tableName}`)
+    
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    let db: any
+    try {
+      db = new Database(filePath, { readonly: true })
+      
+      const countRow = db.prepare(`SELECT COUNT(*) as count FROM "${tableName}"`).get() as { count: number }
+      const total = countRow?.count || 0
+      
+      console.log(`[FileAnalysis] 表 ${tableName} 共有 ${total} 条记录`)
+      
+      const fileName = `${record.fileName}_${tableName}_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.xlsx`
+      
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`)
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition')
+      
+      const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res })
+      const worksheet = workbook.addWorksheet(tableName.slice(0, 31))
+      
+      const columns = db.prepare(`PRAGMA table_info("${tableName}")`).all() as any[]
+      worksheet.columns = columns.map(col => ({ header: col.name, key: col.name, width: 20 }))
+      
+      const stmt = db.prepare(`SELECT * FROM "${tableName}"`)
+      let rowCount = 0
+      
+      for (const row of stmt.iterate() as Iterable<Record<string, unknown>>) {
+        const rowData: Record<string, unknown> = {}
+        columns.forEach(col => {
+          const value = row[col.name]
+          if (value === null) {
+            rowData[col.name] = 'NULL'
+          } else if (value === undefined) {
+            rowData[col.name] = '-'
+          } else if (typeof value === 'object') {
+            rowData[col.name] = JSON.stringify(value)
+          } else {
+            rowData[col.name] = value
+          }
+        })
+        worksheet.addRow(rowData).commit()
+        rowCount++
+        
+        if (rowCount % 10000 === 0) {
+          console.log(`[FileAnalysis] 已处理 ${rowCount}/${total} 行`)
+        }
+      }
+      
+      await workbook.commit()
+      db.close()
+      
+      console.log(`[FileAnalysis] 导出完成: 共 ${rowCount} 行`)
+    } catch (error) {
+      console.error(`[FileAnalysis] 导出失败:`, error)
+      if (db) {
+        try {
+          db.close()
+        } catch (e) {
+          console.error('[FileAnalysis] 关闭数据库失败:', e)
+        }
+      }
+      throw new BadRequestException(`导出失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  async analyzeDatabase(id: bigint, onProgress?: (progress: number) => void): Promise<AnalysisResultDto> {
     const record = await this.prisma.fileAnalysis.findUnique({
       where: { id },
     })
@@ -246,26 +329,140 @@ export class FileAnalysisService {
     try {
       const db = new Database(filePath, { readonly: true })
 
+      onProgress?.(10)
+      const overview = this.getOverview(db)
+      
+      onProgress?.(18)
+      const fileTypeDistribution = this.getFileTypeDistribution(db)
+      
+      onProgress?.(26)
+      const extensionDistribution = this.getExtensionDistribution(db)
+      
+      onProgress?.(34)
+      const categoryDistribution = this.getCategoryDistribution(db)
+      
+      onProgress?.(42)
+      const sizeDistribution = this.getSizeDistribution(db)
+      
+      onProgress?.(50)
+      const depthDistribution = this.getDepthDistribution(db)
+      
+      onProgress?.(58)
+      const diskAnalysis = this.getDiskAnalysis(db)
+      
+      onProgress?.(66)
+      const largeFiles = this.getLargeFiles(db)
+      
+      onProgress?.(74)
+      const fragmentationDistribution = this.getFragmentationDistribution(db)
+      
+      onProgress?.(82)
+      const quantityDimension = this.getQuantityDimensionAnalysis(db)
+      
+      onProgress?.(90)
+      const spaceDimension = this.getSpaceDimensionAnalysis(db)
+      
+      onProgress?.(95)
+      const fragmentationDimension = this.getFragmentationDimensionAnalysis(db)
+
       const result: AnalysisResultDto = {
-        overview: this.getOverview(db),
-        fileTypeDistribution: this.getFileTypeDistribution(db),
-        extensionDistribution: this.getExtensionDistribution(db),
-        categoryDistribution: this.getCategoryDistribution(db),
-        sizeDistribution: this.getSizeDistribution(db),
-        depthDistribution: this.getDepthDistribution(db),
-        diskAnalysis: this.getDiskAnalysis(db),
-        largeFiles: this.getLargeFiles(db),
-        fragmentationDistribution: this.getFragmentationDistribution(db),
-        quantityDimension: this.getQuantityDimensionAnalysis(db),
-        spaceDimension: this.getSpaceDimensionAnalysis(db),
-        fragmentationDimension: this.getFragmentationDimensionAnalysis(db),
+        overview,
+        fileTypeDistribution,
+        extensionDistribution,
+        categoryDistribution,
+        sizeDistribution,
+        depthDistribution,
+        diskAnalysis,
+        largeFiles,
+        fragmentationDistribution,
+        quantityDimension,
+        spaceDimension,
+        fragmentationDimension,
       }
 
       db.close()
+      onProgress?.(100)
       return result
     } catch (error) {
       throw new BadRequestException(`数据库分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
     }
+  }
+
+  startAnalyzeDatabase(id: bigint): string {
+    const taskId = this.taskService.createTask('database')
+    
+    setImmediate(async () => {
+      try {
+        this.taskService.updateTask(taskId, { status: 'processing', progress: 5 })
+        const result = await this.analyzeDatabase(id, (progress: number) => {
+          this.taskService.updateTask(taskId, { progress })
+        })
+        this.taskService.updateTask(taskId, { 
+          status: 'completed', 
+          progress: 100, 
+          result 
+        })
+      } catch (error) {
+        this.taskService.updateTask(taskId, { 
+          status: 'failed', 
+          error: error instanceof Error ? error.message : '未知错误' 
+        })
+      }
+    })
+
+    return taskId
+  }
+
+  startAnalyzeFileContent(id: bigint): string {
+    const taskId = this.taskService.createTask('file-content')
+    
+    setImmediate(async () => {
+      try {
+        this.taskService.updateTask(taskId, { status: 'processing', progress: 5 })
+        const result = await this.analyzeFileContent(id, (progress: number) => {
+          this.taskService.updateTask(taskId, { progress })
+        })
+        this.taskService.updateTask(taskId, { 
+          status: 'completed', 
+          progress: 100, 
+          result 
+        })
+      } catch (error) {
+        this.taskService.updateTask(taskId, { 
+          status: 'failed', 
+          error: error instanceof Error ? error.message : '未知错误' 
+        })
+      }
+    })
+
+    return taskId
+  }
+
+  startAnalyzeByKeywords(id: bigint, keywords: string[], searchField?: string): string {
+    const taskId = this.taskService.createTask('keywords')
+    
+    setImmediate(async () => {
+      try {
+        this.taskService.updateTask(taskId, { status: 'processing', progress: 10 })
+        const result = await this.analyzeByKeywords(id, keywords, searchField)
+        this.taskService.updateTask(taskId, { 
+          status: 'completed', 
+          progress: 100, 
+          result 
+        })
+      } catch (error) {
+        this.taskService.updateTask(taskId, { 
+          status: 'failed', 
+          error: error instanceof Error ? error.message : '未知错误' 
+        })
+      }
+    })
+
+    return taskId
+  }
+
+  getTaskStatus(taskId: string) {
+    return this.taskService.getTask(taskId)
   }
 
   async analyzeByOwner(id: bigint) {
@@ -427,7 +624,7 @@ export class FileAnalysisService {
     }
   }
 
-  async analyzeByKeywords(id: bigint, keywords: string[]) {
+  async analyzeByKeywords(id: bigint, keywords: string[], searchField: string = 'file_path') {
     const record = await this.prisma.fileAnalysis.findUnique({
       where: { id },
     })
@@ -445,17 +642,31 @@ export class FileAnalysisService {
       throw new BadRequestException('请提供至少一个关键词')
     }
 
+    const validFields = ['filename', 'file_path', 'file_type', 'file_extension', 'owner', 'vendor', 'uid']
+    const field = validFields.includes(searchField) ? searchField : 'file_path'
+
     try {
       const db = new Database(filePath, { readonly: true })
 
-      const whereClause = keywords.map(() => 'file_path LIKE ?').join(' OR ')
-      const likeParams = keywords.map(k => `%${k}%`)
+      let whereClause: string
+      let queryParams: any[]
+      
+      if (field === 'uid') {
+        whereClause = keywords.map(() => 'uid = ?').join(' OR ')
+        queryParams = keywords.map(k => parseInt(k, 10)).filter(k => !isNaN(k))
+        if (queryParams.length === 0) {
+          throw new BadRequestException('UID字段需要输入数字')
+        }
+      } else {
+        whereClause = keywords.map(() => `${field} LIKE ?`).join(' OR ')
+        queryParams = keywords.map(k => `%${k}%`)
+      }
 
       const matchedFilesRow = db.prepare(`
         SELECT COUNT(*) as count, COALESCE(SUM(file_size), 0) as size
         FROM files
         WHERE ${whereClause}
-      `).get(...likeParams) as any
+      `).get(...queryParams) as any
 
       const uidCountRows = db.prepare(`
         SELECT uid, COUNT(*) as count, COALESCE(SUM(file_size), 0) as size
@@ -464,7 +675,7 @@ export class FileAnalysisService {
         GROUP BY uid
         ORDER BY count DESC
         LIMIT 20
-      `).all(...likeParams) as any[]
+      `).all(...queryParams) as any[]
 
       const totalCount = matchedFilesRow.count || 0
       const totalSize = Number(matchedFilesRow.size) || 0
@@ -483,7 +694,7 @@ export class FileAnalysisService {
         GROUP BY uid
         ORDER BY size DESC
         LIMIT 20
-      `).all(...likeParams) as any[]
+      `).all(...queryParams) as any[]
 
       const uidCapacityDistribution = uidCapacityRows.map(r => ({
         uid: Number(r.uid),
@@ -499,7 +710,7 @@ export class FileAnalysisService {
         GROUP BY gid
         ORDER BY count DESC
         LIMIT 20
-      `).all(...likeParams) as any[]
+      `).all(...queryParams) as any[]
 
       const gidCountDistribution = gidCountRows.map(r => ({
         gid: Number(r.gid),
@@ -515,7 +726,7 @@ export class FileAnalysisService {
         GROUP BY gid
         ORDER BY size DESC
         LIMIT 20
-      `).all(...likeParams) as any[]
+      `).all(...queryParams) as any[]
 
       const gidCapacityDistribution = gidCapacityRows.map(r => ({
         gid: Number(r.gid),
@@ -537,7 +748,7 @@ export class FileAnalysisService {
         FROM files
         WHERE ${whereClause}
         ORDER BY disk_usage DESC
-      `).all(...likeParams) as any[]
+      `).all(...queryParams) as any[]
 
       db.close()
 
@@ -562,6 +773,220 @@ export class FileAnalysisService {
     } catch (error) {
       throw new BadRequestException(`关键词分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
     }
+  }
+
+  async analyzeFileContent(id: bigint, onProgress?: (progress: number) => void) {
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const filePath = this.uploadService.getFullPath(record.filePath)
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('文件不存在')
+    }
+
+    try {
+      const db = new Database(filePath, { readonly: true })
+
+      const columns = db.prepare(`PRAGMA table_info(files)`).all() as any[]
+      const hasOwnerColumn = columns.some(col => col.name === 'owner')
+      const hasVendorColumn = columns.some(col => col.name === 'vendor')
+
+      const TWO_MB = 2 * 1024 * 1024
+
+      onProgress?.(10)
+
+      const hashGroupsRaw = db.prepare(`
+        SELECT 
+          file_hash,
+          COUNT(*) as count,
+          file_size,
+          SUM(disk_usage) as total_disk_usage
+        FROM files
+        WHERE file_hash IS NOT NULL AND file_hash != '' AND file_type = 'regular'
+        GROUP BY file_hash
+        HAVING COUNT(*) > 10 OR (COUNT(*) > 2 AND file_size > ?)
+        ORDER BY COUNT(*) DESC
+      `).all(TWO_MB) as any[]
+
+      onProgress?.(20)
+
+      if (hashGroupsRaw.length === 0) {
+        db.close()
+        return {
+          totalGroups: 0,
+          totalDuplicateFiles: 0,
+          wastedSpace: 0,
+          hashGroups: [],
+        }
+      }
+
+      const targetHashes = hashGroupsRaw.map(g => g.file_hash)
+      const placeholders = targetHashes.map(() => '?').join(',')
+      
+      let selectColumns = `
+        file_hash,
+        filename,
+        file_path as filePath,
+        file_size as fileSize,
+        disk_usage as diskUsage,
+        uid,
+        gid,
+        file_type,
+        file_extension
+      `
+      if (hasOwnerColumn) {
+        selectColumns += ',\n          owner'
+      }
+      if (hasVendorColumn) {
+        selectColumns += ',\n          vendor'
+      }
+
+      const allFiles = db.prepare(`
+        SELECT 
+          ${selectColumns}
+        FROM files
+        WHERE file_hash IN (${placeholders}) AND file_type = 'regular'
+        ORDER BY file_hash, file_path
+      `).all(...targetHashes) as any[]
+
+      onProgress?.(60)
+
+      const filesByHash: Record<string, any[]> = {}
+      for (const file of allFiles) {
+        if (!filesByHash[file.file_hash]) {
+          filesByHash[file.file_hash] = []
+        }
+        filesByHash[file.file_hash].push({
+          filename: file.filename,
+          filePath: file.filePath,
+          fileSize: Number(file.fileSize) || 0,
+          diskUsage: Number(file.diskUsage) || 0,
+          uid: file.uid ? Number(file.uid) : undefined,
+          gid: file.gid ? Number(file.gid) : undefined,
+          file_type: file.file_type || '',
+          file_extension: file.file_extension || '',
+          owner: hasOwnerColumn ? (file.owner || undefined) : undefined,
+          vendor: hasVendorColumn ? (file.vendor || undefined) : undefined,
+        })
+      }
+
+      onProgress?.(80)
+
+      const hashGroups: any[] = []
+      let totalDuplicateFiles = 0
+      let wastedSpace = 0
+
+      for (const group of hashGroupsRaw) {
+        const mappedFiles = filesByHash[group.file_hash] || []
+        
+        if (mappedFiles.length === 0) continue
+
+        const meetsCondition1 = group.count > 10
+        const meetsCondition2 = group.count > 2 && group.file_size > TWO_MB
+
+        hashGroups.push({
+          fileHash: group.file_hash,
+          count: group.count,
+          fileSize: Number(group.file_size) || 0,
+          diskUsage: Number(group.total_disk_usage) || 0,
+          meetsCondition1,
+          meetsCondition2,
+          representativeFile: mappedFiles[0],
+          files: mappedFiles,
+        })
+
+        totalDuplicateFiles += group.count
+        const totalDiskUsage = Number(group.total_disk_usage) || 0
+        const singleFileDiskUsage = Number(mappedFiles[0].diskUsage) || 0
+        wastedSpace += totalDiskUsage - singleFileDiskUsage
+      }
+
+      db.close()
+
+      onProgress?.(100)
+
+      return {
+        totalGroups: hashGroups.length,
+        totalDuplicateFiles,
+        wastedSpace,
+        hashGroups,
+      }
+    } catch (error) {
+      throw new BadRequestException(`文件内容分析失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  async exportFileContentAnalysis(id: bigint, res: Response) {
+    const analysisResult = await this.analyzeFileContent(id)
+
+    const record = await this.prisma.fileAnalysis.findUnique({
+      where: { id },
+    })
+
+    if (!record) {
+      throw new NotFoundException('文件分析记录不存在')
+    }
+
+    const fileName = `${record.fileName}_文件内容分析_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.xlsx`
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`)
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition')
+
+    const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res })
+    const worksheet = workbook.addWorksheet('文件内容分析')
+
+    worksheet.columns = [
+      { header: '文件哈希', key: 'fileHash', width: 40 },
+      { header: '重复次数', key: 'count', width: 12 },
+      { header: '文件大小', key: 'fileSize', width: 15 },
+      { header: '磁盘占用', key: 'diskUsage', width: 15 },
+      { header: '满足条件1', key: 'meetsCondition1', width: 12 },
+      { header: '满足条件2', key: 'meetsCondition2', width: 12 },
+      { header: '文件名', key: 'filename', width: 30 },
+      { header: '文件路径', key: 'filePath', width: 60 },
+      { header: 'UID', key: 'uid', width: 10 },
+      { header: 'GID', key: 'gid', width: 10 },
+      { header: 'Owner', key: 'owner', width: 15 },
+      { header: 'Vendor', key: 'vendor', width: 15 },
+      { header: '文件类型', key: 'file_type', width: 12 },
+      { header: '扩展名', key: 'file_extension', width: 12 },
+    ]
+
+    const formatSize = (bytes: number) => {
+      if (bytes < 1024) return `${bytes} B`
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`
+      if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+      return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+    }
+
+    for (const group of analysisResult.hashGroups) {
+      for (const file of group.files) {
+        worksheet.addRow({
+          fileHash: group.fileHash,
+          count: group.count,
+          fileSize: formatSize(group.fileSize),
+          diskUsage: formatSize(file.diskUsage),
+          meetsCondition1: group.meetsCondition1 ? '是' : '否',
+          meetsCondition2: group.meetsCondition2 ? '是' : '否',
+          filename: file.filename,
+          filePath: file.filePath,
+          uid: file.uid || '-',
+          gid: file.gid || '-',
+          owner: file.owner || '-',
+          vendor: file.vendor || '-',
+          file_type: file.file_type,
+          file_extension: file.file_extension,
+        }).commit()
+      }
+    }
+
+    await workbook.commit()
   }
 
   async remove(id: bigint) {
@@ -737,7 +1162,7 @@ export class FileAnalysisService {
   }
 
   private calculateFileHash(buffer: Buffer): string {
-    return crypto.createHash('md5').update(buffer).digest('hex')
+    return crypto.createHash('md5').update(new Uint8Array(buffer)).digest('hex')
   }
 
   private async analyzeSqliteFile(filePath: string): Promise<TableStructure[]> {

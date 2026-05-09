@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
-import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message, Form, Select, InputNumber } from 'antd'
+import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message, Form, Select, InputNumber, Collapse } from 'antd'
+import { DownOutlined, RightOutlined } from '@ant-design/icons'
 import type { TreeDataNode } from 'antd'
-import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined, PlusOutlined } from '@ant-design/icons'
+import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import devicesService, { LocalDevice, RemoteDevice, DevicePoolInfo, DevicePoolDetail, Device } from '../services/devices.service'
 import testCasesService, { SelectionScope } from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
+import robotService, { STABILITY_TEST_TYPES, LONGRUN_TEST_TYPES, STRESS_TEST_TYPES, MONITORS, getDefaultMonitors, RobotTaskSubmitRequest } from '../services/robot.service'
 import DevicePoolList from '../components/DevicePoolList'
 import DeviceDetailModal from '../components/DeviceDetailModal'
 import './TaskDispatch.css'
@@ -34,6 +36,8 @@ const TaskDispatchPage = () => {
   const [modalVisible, setModalVisible] = useState<boolean>(false)
   const [selectedTestCaseType, setSelectedTestCaseType] = useState<string>('')
   const [treeLoading, setTreeLoading] = useState<boolean>(false)
+  const [expandedLevel1Keys, setExpandedLevel1Keys] = useState<string[]>(['FUNCTIONAL'])
+  const [expandedLevel2Keys, setExpandedLevel2Keys] = useState<string[]>([])
 
   const [deviceModalVisible, setDeviceModalVisible] = useState<boolean>(false)
   const [selectedIpGroup, setSelectedIpGroup] = useState<string>('')
@@ -48,24 +52,41 @@ const TaskDispatchPage = () => {
   const [runDuration, setRunDuration] = useState<number>(3600) // 默认1小时
   const [customCaseModalVisible, setCustomCaseModalVisible] = useState<boolean>(false)
   const [customCaseForm] = useForm()
+  
+  // ============ 压测相关状态 ============
+  const [stressSubTypeModalVisible, setStressSubTypeModalVisible] = useState<boolean>(false)
+  const [stressTestModalVisible, setStressTestModalVisible] = useState<boolean>(false)
+  const [stressYamlModalVisible, setStressYamlModalVisible] = useState<boolean>(false)
+  const [generatedYaml, setGeneratedYaml] = useState<string>('')
+  const [selectedStressTestType, setSelectedStressTestType] = useState<string>('')
+  const [selectedMonitors, setSelectedMonitors] = useState<string[]>([])
+  const [stressVersion, setStressVersion] = useState<string>('')
+  const [stressImageResourceUrl, setStressImageResourceUrl] = useState<string>('')
+  const [stressNotFlash, setStressNotFlash] = useState<boolean>(false)
+  const [stressLongestTime, setStressLongestTime] = useState<number>(12)
+  const [stressSubmitting, setStressSubmitting] = useState<boolean>(false)
+  const [stressTestcaseId, setStressTestcaseId] = useState<number | null>(null)  // Robot 用例 ID
+  // 保存的压测配置
+  const [savedStressConfig, setSavedStressConfig] = useState<{
+    taskType: string
+    version: string
+    deviceList: string[]
+    deviceType: 'local' | 'remote'
+    ipPort?: string
+    deviceModel?: string
+    clientIp?: string
+    imageResourceUrl?: string
+    notFlash: boolean
+    longestTime: number
+    monitorList: string[]
+  } | null>(null)
+
+  const [darkMode, setDarkMode] = useState(false)
   const [syncingCIDA, setSyncingCIDA] = useState<boolean>(false)
   const [refreshing, setRefreshing] = useState<boolean>(false)
   const refreshAbortControllerRef = useRef<AbortController | null>(null)
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tasksPollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
-
-  const syncFromCIDA = async () => {
-    setSyncingCIDA(true)
-    try {
-      const result = await testCasesService.syncFromCIDA()
-      message.success(`同步成功！共同步 ${result.synced_count} 个用例，新增 ${result.created_count} 个，更新 ${result.updated_count} 个`)
-    } catch (err) {
-      console.error('Error syncing from CIDA:', err)
-      message.error('同步CIDA用例失败，请重试')
-    } finally {
-      setSyncingCIDA(false)
-    }
-  }
 
   // 虚拟设备列表
   const virtualDevices = [
@@ -348,8 +369,15 @@ const TaskDispatchPage = () => {
           const suiteKey = `suite::${prefix.name}::${suite.name}`
           const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`]
           const hasCases = cases && cases.length > 0
+          const suiteDisplayName = suite.name.startsWith(`${prefix.name}_`)
+            ? suite.name.substring(prefix.name.length + 1)
+            : suite.name.startsWith(`${prefix.name}-`)
+            ? suite.name.substring(prefix.name.length + 1)
+            : suite.name.startsWith(`${prefix.name}/`)
+            ? suite.name.substring(prefix.name.length + 1)
+            : suite.name
           return {
-            title: `${suite.name} (${suite.case_count || 0})`,
+            title: `${suiteDisplayName} (${suite.case_count || 0})`,
             key: suiteKey,
             isLeaf: false,
             children: hasCases ? cases.map((testCase: any, idx: number) => ({
@@ -384,6 +412,7 @@ const TaskDispatchPage = () => {
   }
 
   const submitTask = async () => {
+    console.log('[TaskDispatch] submitTask 开始执行');
     setFlashModalVisible(false)
     setTaskSubmitting(true)
 
@@ -513,6 +542,7 @@ const TaskDispatchPage = () => {
   ]
 
   const openTestCaseModal = (type: string) => {
+    // 所有类型都打开用例选择弹窗
     setSelectedTestCaseType(type)
     setExpandedKeys([])
     setModalVisible(true)
@@ -521,20 +551,168 @@ const TaskDispatchPage = () => {
     }
   }
 
+  // 选择压测子类型后打开配置 Modal
+  const handleStressSubTypeSelect = (subType: string) => {
+    setStressSubTypeModalVisible(false)
+    openStressTestModal(subType)
+  }
+
+  // 打开压测配置 Modal
+  const openStressTestModal = async (type: string) => {
+    if (!selectedDevice) {
+      message.warning('请先选择设备')
+      return
+    }
+    setSelectedStressTestType(type)
+    // 设置 selectedTestCaseType，与普通测试用例选择流程一致
+    setSelectedTestCaseType(type)
+    // 设置默认监控器
+    setSelectedMonitors(getDefaultMonitors(type))
+
+    // 查询用例 ID
+    const testcaseInfo = robotService.getTestcaseInfo(type)
+    if (testcaseInfo) {
+      try {
+        const result = await testCasesService.getTestcaseIdByName(
+          testcaseInfo.name,
+          testcaseInfo.suiteName,
+          testcaseInfo.prefix
+        )
+        setStressTestcaseId(result.id)
+        console.log(`[openStressTestModal] 查询用例 ID: ${type} -> ${result.id}`)
+      } catch (err) {
+        console.error('[openStressTestModal] 查询用例 ID 失败:', err)
+        setStressTestcaseId(null)
+      }
+    } else {
+      setStressTestcaseId(null)
+    }
+
+    // 如果已有保存的配置，加载它；否则初始化为空
+    if (savedStressConfig && savedStressConfig.taskType === type) {
+      setStressVersion(savedStressConfig.version)
+      setStressImageResourceUrl(savedStressConfig.imageResourceUrl || '')
+      setStressNotFlash(savedStressConfig.notFlash)
+      setSelectedMonitors(savedStressConfig.monitorList)
+    } else {
+      setStressVersion('')
+      setStressImageResourceUrl('')
+      setStressNotFlash(false)
+    }
+    setStressTestModalVisible(true)
+  }
+
+  // 保存压测配置
+  const handleSaveStressConfig = () => {
+    if (!selectedDevice) {
+      message.warning('请先选择设备')
+      return
+    }
+    if (!stressVersion) {
+      message.warning('请输入版本名称')
+      return
+    }
+
+    const isRemote = deviceType === 'remote'
+
+    const config: {
+      taskType: string
+      version: string
+      deviceList: string[]
+      deviceType: 'local' | 'remote'
+      ipPort?: string
+      deviceModel?: string
+      clientIp?: string
+      imageResourceUrl?: string
+      notFlash: boolean
+      longestTime: number
+      monitorList: string[]
+    } = {
+      taskType: selectedStressTestType,
+      version: stressVersion,
+      deviceList: [isRemote ? selectedDevice.device_id : selectedDevice.device_sn],
+      deviceType: isRemote ? 'remote' : 'local',
+      ipPort: isRemote ? `${selectedDevice.ip_address}:${selectedDevice.forwarder_id}` : undefined,
+      deviceModel: selectedDevice.device_model,
+      clientIp: window.location.hostname,
+      monitorList: selectedMonitors,
+      imageResourceUrl: stressImageResourceUrl || undefined,
+      notFlash: stressNotFlash,
+      longestTime: stressLongestTime,
+    }
+
+    setSavedStressConfig(config)
+    setStressTestModalVisible(false)
+    message.success('配置已保存')
+  }
+
+  // 提交压测任务（使用已保存的配置）
+  const handleStressTestSubmit = async () => {
+    if (!savedStressConfig) {
+      message.warning('请先保存配置')
+      return
+    }
+
+    setStressSubmitting(true)
+    try {
+      const taskData: RobotTaskSubmitRequest = {
+        taskType: savedStressConfig.taskType,
+        version: savedStressConfig.version,
+        deviceList: savedStressConfig.deviceList,
+        deviceType: savedStressConfig.deviceType,
+        ipPort: savedStressConfig.ipPort,
+        deviceModel: savedStressConfig.deviceModel,
+        clientIp: savedStressConfig.clientIp,
+        monitorList: savedStressConfig.monitorList,
+        imageResourceUrl: savedStressConfig.imageResourceUrl,
+        notFlash: savedStressConfig.notFlash,
+        longestTime: savedStressConfig.longestTime,
+        testcaseId: stressTestcaseId || undefined,  // 传递用例 ID
+      }
+
+      const result = await robotService.submitRobotTask(taskData)
+
+      if (result.success) {
+        message.success(`压测任务已提交，等待调度执行（任务ID: ${result.task_id || '-'})`)
+        // 清空保存的配置和已选设备
+        setSavedStressConfig(null)
+        setSelectedDevice(null)
+        // 刷新任务列表和设备列表
+        fetchTasks()
+        fetchDevices()
+      } else {
+        message.error(result.message || '压测任务提交失败')
+      }
+    } catch (err) {
+      console.error('Error submitting stress test:', err)
+      message.error('压测任务提交失败')
+    } finally {
+      setStressSubmitting(false)
+    }
+  }
+
   const openDeviceModal = (ip: string) => {
     setSelectedIpGroup(ip)
     setDeviceModalVisible(true)
   }
 
-  const handleSelectDevicePool = (pool: DevicePoolInfo) => {
-    setSelectedDevicePool(pool)
-    setSelectedDevice({
-      device_id: pool.device_model,
-      device_sn: pool.device_model,
-      device_model: pool.device_model,
-      ip_address: 'remote',
-      forwarder_id: 'pool',
-    } as RemoteDevice)
+  const handleSelectDevicePool = async (pool: DevicePoolInfo) => {
+    // 获取设备池详情，找到一个可用的设备
+    const result = await devicesService.getDevicePoolByModel(pool.device_model)
+    if (result.success && result.data?.devices?.length > 0) {
+      // 选择第一个可用设备（状态为 normal/online/free）
+      const availableDevice = result.data.devices.find(d => 
+        d.status === 'normal' || d.status === 'online' || d.status === 'free'
+      ) || result.data.devices[0]
+      setSelectedDevice({
+        device_id: availableDevice.device_id,
+        device_sn: availableDevice.device_sn,
+        device_model: availableDevice.device_model,
+        ip_address: availableDevice.ip_address,
+        forwarder_id: availableDevice.forwarder_id,
+      } as RemoteDevice)
+      setSelectedDevicePool(pool)
+    }
   }
 
   const handleViewDevicePoolDetail = (pool: DevicePoolInfo) => {
@@ -551,27 +729,6 @@ const TaskDispatchPage = () => {
       forwarder_id: device.forwarder_id,
     } as RemoteDevice)
     setDeviceDetailModalVisible(false)
-  }
-
-  const openCustomCaseModal = () => {
-    setCustomCaseModalVisible(true)
-  }
-
-  const handleCreateCustomCase = async (values: { name: string; suite_name: string; test_type?: string; command: string; description?: string }) => {
-    try {
-      await testCasesService.createCustomTestCase({
-        name: values.name,
-        suiteName: values.suite_name,
-        testType: values.test_type || 'KERNEL_FUNC_MEMORY',
-        command: values.command,
-        description: values.description
-      })
-      message.success('自定义用例创建成功')
-      customCaseForm.resetFields()
-    } catch (err) {
-      console.error('Error creating custom test case:', err)
-      message.error('创建自定义用例失败')
-    }
   }
 
   const getSelectedDeviceInfo = () => {
@@ -606,85 +763,218 @@ const TaskDispatchPage = () => {
 
   const selectedDeviceInfo = getSelectedDeviceInfo()
 
-  const testCaseTypes = [
-    // 功能测试 - 内核功能
-    { key: 'KERNEL_FUNC_MEMORY', title: '内核功能-内存', desc: '内核内存功能验证' },
-    { key: 'KERNEL_FUNC_STORAGE', title: '内核功能-存储', desc: '内核存储功能验证' },
-    { key: 'KERNEL_FUNC_NETWORK', title: '内核功能-网络', desc: '内核网络功能验证' },
-    { key: 'KERNEL_FUNC_DRIVER', title: '内核功能-驱动&驱动框架', desc: '内核驱动及驱动框架功能验证' },
-    { key: 'KERNEL_FUNC_SCHEDULE', title: '内核功能-调度', desc: '内核调度功能验证' },
-    { key: 'KERNEL_FUNC_POWER', title: '内核功能-功耗', desc: '内核功耗功能验证' },
-    { key: 'KERNEL_FUNC_DFX', title: '内核功能-DFX', desc: '内核DFX功能验证' },
-    { key: 'KERNEL_FUNC_SECURITY', title: '内核功能-安全', desc: '内核安全功能验证' },
-    { key: 'KERNEL_FUNC_MICROKERNEL', title: '内核功能-微核', desc: '内核微核功能验证' },
-    // 功能测试 - 整机功能
-    { key: 'SYSTEM_FUNC_GENERAL', title: '整机功能', desc: '整机系统基础功能验证' },
-    // 性能测试 - 微观性能
-    { key: 'MICRO_PERF_HMBENCHMARK', title: '微观性能-hmbenchmark', desc: 'hmbenchmark性能测试' },
-    { key: 'MICRO_PERF_MUSL_BENCHMARK', title: '微观性能-musl-benchmark', desc: 'musl-benchmark性能测试' },
-    { key: 'MICRO_PERF_LMBENCH', title: '微观性能-lmbench', desc: 'lmbench性能测试' },
-    { key: 'MICRO_PERF_NETPERF', title: '微观性能-netperf', desc: 'netperf性能测试' },
-    { key: 'MICRO_PERF_FIO', title: '微观性能-fio', desc: 'fio性能测试' },
-    { key: 'MICRO_PERF_FS_MARK', title: '微观性能-fs-mark', desc: 'fs-mark性能测试' },
-    { key: 'MICRO_PERF_IOZONE', title: '微观性能-iozone', desc: 'iozone性能测试' },
-    { key: 'MICRO_PERF_IPERF', title: '微观性能-iperf', desc: 'iperf性能测试' },
-    { key: 'MICRO_PERF_LIBMICRO', title: '微观性能-libmicro', desc: 'libmicro性能测试' },
-    { key: 'MICRO_PERF_SYSBENCH', title: '微观性能-sysbench', desc: 'sysbench性能测试' },
-    { key: 'MICRO_PERF_RT_TESTS', title: '微观性能-rt-tests', desc: 'rt-tests性能测试' },
-    { key: 'MICRO_PERF_MIMALLOC_BENCH', title: '微观性能-mimalloc-bench', desc: 'mimalloc-bench性能测试' },
-    { key: 'MICRO_PERF_LIBC_BENCH', title: '微观性能-libc-bench', desc: 'libc-bench性能测试' },
-    { key: 'MICRO_PERF_VIRTUALIZATION', title: '微观性能-虚拟化', desc: '虚拟化微观性能测试' },
-    // 性能测试 - 整机性能
-    { key: 'SYSTEM_PERF_STORAGE_AGING', title: '整机性能-存储老化', desc: '存储老化模型测试' },
-    { key: 'SYSTEM_PERF_LONG_RELOAD', title: '整机性能-长时重载', desc: '长时重载模型测试' },
-    { key: 'SYSTEM_PERF_DYNAMIC', title: '整机性能-动态性能', desc: '动态性能模型测试' },
-    { key: 'SYSTEM_PERF_STATIC', title: '整机性能-静态性能', desc: '静态性能模型测试' },
-    { key: 'SYSTEM_PERF_MEMORY_NOISE', title: '整机性能-内存底噪', desc: '内存底噪模型测试' },
-    { key: 'SYSTEM_PERF_LOAD_REDUCTION', title: '整机性能-降负载', desc: '降负载模型测试' },
-    { key: 'SYSTEM_PERF_POWER_DYNAMIC', title: '整机性能-动态功耗', desc: '动态功耗模型测试' },
-    // 稳定性测试 - 内核压测
-    { key: 'KERNEL_STABILITY_STORAGE', title: '内核压测-存储一致性', desc: '存储一致性压测' },
-    { key: 'KERNEL_STABILITY_WHITEBOX', title: '内核压测-全量白盒', desc: '全量白盒压测' },
-    { key: 'KERNEL_STABILITY_MEMORY', title: '内核压测-内存专项', desc: '内存专项压测' },
-    { key: 'KERNEL_STABILITY_NETWORK', title: '内核压测-网络专项', desc: '网络专项压测' },
-    { key: 'KERNEL_STABILITY_DRIVER', title: '内核压测-驱动专项', desc: '驱动&驱动框架压测' },
-    { key: 'KERNEL_STABILITY_SCHEDULE', title: '内核压测-调度专项', desc: '调度专项压测' },
-    { key: 'KERNEL_STABILITY_FILESYSTEM', title: '内核压测-文件系统', desc: '文件系统压测' },
-    // 稳定性测试 - 整机压测
-    { key: 'SYSTEM_STABILITY_KINGKONG', title: '整机压测-kingkong', desc: 'kingkong压测' },
-    { key: 'SYSTEM_STABILITY_MTBF', title: '整机压测-MTBF', desc: 'MTBF压测' },
-    { key: 'SYSTEM_STABILITY_REBOOT', title: '整机压测-开关机', desc: '开关机压测' },
-    { key: 'SYSTEM_STABILITY_SLEEP_WAKE', title: '整机压测-休眠唤醒', desc: '休眠唤醒压测' },
-    // 兼容性测试 - 开源兼容
-    { key: 'COMPAT_OPEN_SOURCE_XTS', title: '开源兼容-XTS', desc: 'XTS兼容性测试' },
-    { key: 'COMPAT_OPEN_SOURCE_LIBC_TEST', title: '开源兼容-libc-test', desc: 'libc-test兼容性测试' },
-    { key: 'COMPAT_OPEN_SOURCE_VTS_LTP', title: '开源兼容-VTS-ltp', desc: 'VTS-ltp兼容性测试' },
-    // 兼容性测试 - HM-KCTS
-    { key: 'HMKCTS_MEMORY', title: 'HM-KCTS-内存', desc: 'HM-KCTS内存测试' },
-    { key: 'HMKCTS_STORAGE', title: 'HM-KCTS-存储', desc: 'HM-KCTS存储测试' },
-    { key: 'HMKCTS_NETWORK', title: 'HM-KCTS-网络', desc: 'HM-KCTS网络测试' },
-    { key: 'HMKCTS_DRIVER', title: 'HM-KCTS-驱动', desc: 'HM-KCTS驱动测试' },
-    { key: 'HMKCTS_SCHEDULE', title: 'HM-KCTS-调度', desc: 'HM-KCTS调度测试' },
-    { key: 'HMKCTS_POWER', title: 'HM-KCTS-功耗', desc: 'HM-KCTS功耗测试' },
-    { key: 'HMKCTS_DFX', title: 'HM-KCTS-DFX', desc: 'HM-KCTS DFX测试' },
-    { key: 'HMKCTS_SECURITY', title: 'HM-KCTS-安全', desc: 'HM-KCTS安全测试' },
-    { key: 'HMKCTS_MICROKERNEL', title: 'HM-KCTS-微核', desc: 'HM-KCTS微核测试' },
-    // 兼容性测试 - 应用兼容性
-    { key: 'APP_COMPAT_DONGHU', title: '应用兼容性-东湖黑花闪', desc: '东湖黑花闪测试' },
-    // 可靠性测试
-    { key: 'RHONGMENG_GENERAL', title: 'rHongmeng', desc: 'rHongmeng可靠性测试' },
-    // 安全测试 - syzkaller
-    { key: 'SYZKALLER_HM_FUZZ_TEST', title: 'syzkaller-hm-fuzz-test', desc: 'hm-fuzz-test安全测试' },
-    { key: 'SYZKALLER_HM_SYZKALLER', title: 'syzkaller-hm-syzkaller', desc: 'hm-syzkaller安全测试' },
-    // 安全测试 - 其他
-    { key: 'DT_FUZZ_GENERAL', title: 'dt-fuzz', desc: 'dt-fuzz安全测试' },
-    { key: 'TRINITY_GENERAL', title: 'trinity', desc: 'trinity安全测试' },
-    { key: 'COCCINELLE_GENERAL', title: 'coccinelle', desc: 'coccinelle安全测试' },
+  interface TestCaseLevel3 {
+    key: string
+    title: string
+    desc: string
+  }
+
+  interface TestCaseLevel2 {
+    key: string
+    title: string
+    children: TestCaseLevel3[]
+  }
+
+  interface TestCaseLevel1 {
+    key: string
+    title: string
+    children: TestCaseLevel2[]
+  }
+
+  const testCaseCategories: TestCaseLevel1[] = [
+    {
+      key: 'FUNCTIONAL',
+      title: '功能测试',
+      children: [
+        {
+          key: 'KERNEL_FUNC',
+          title: '内核功能',
+          children: [
+            { key: 'KERNEL_FUNC_MEMORY', title: '内存', desc: '内核内存功能验证' },
+            { key: 'KERNEL_FUNC_STORAGE', title: '存储', desc: '内核存储功能验证' },
+            { key: 'KERNEL_FUNC_NETWORK', title: '网络', desc: '内核网络功能验证' },
+            { key: 'KERNEL_FUNC_DRIVER', title: '驱动&驱动框架', desc: '内核驱动及驱动框架功能验证' },
+            { key: 'KERNEL_FUNC_SCHEDULE', title: '调度', desc: '内核调度功能验证' },
+            { key: 'KERNEL_FUNC_POWER', title: '功耗', desc: '内核功耗功能验证' },
+            { key: 'KERNEL_FUNC_DFX', title: 'DFX', desc: '内核DFX功能验证' },
+            { key: 'KERNEL_FUNC_SECURITY', title: '安全', desc: '内核安全功能验证' },
+            { key: 'KERNEL_FUNC_MICROKERNEL', title: '微核', desc: '内核微核功能验证' },
+          ]
+        },
+        {
+          key: 'SYSTEM_FUNC',
+          title: '整机功能',
+          children: [
+            { key: 'SYSTEM_FUNC_GENERAL', title: '通用', desc: '整机系统基础功能验证' },
+          ]
+        }
+      ]
+    },
+    {
+      key: 'PERFORMANCE',
+      title: '性能测试',
+      children: [
+        {
+          key: 'MICRO_PERF',
+          title: '微观性能',
+          children: [
+            { key: 'MICRO_PERF_HMBENCHMARK', title: 'hmbenchmark', desc: 'hmbenchmark性能测试' },
+            { key: 'MICRO_PERF_MUSL_BENCHMARK', title: 'musl-benchmark', desc: 'musl-benchmark性能测试' },
+            { key: 'MICRO_PERF_LMBENCH', title: 'lmbench', desc: 'lmbench性能测试' },
+            { key: 'MICRO_PERF_NETPERF', title: 'netperf', desc: 'netperf性能测试' },
+            { key: 'MICRO_PERF_FIO', title: 'fio', desc: 'fio性能测试' },
+            { key: 'MICRO_PERF_FS_MARK', title: 'fs-mark', desc: 'fs-mark性能测试' },
+            { key: 'MICRO_PERF_IOZONE', title: 'iozone', desc: 'iozone性能测试' },
+            { key: 'MICRO_PERF_IPERF', title: 'iperf', desc: 'iperf性能测试' },
+            { key: 'MICRO_PERF_LIBMICRO', title: 'libmicro', desc: 'libmicro性能测试' },
+            { key: 'MICRO_PERF_SYSBENCH', title: 'sysbench', desc: 'sysbench性能测试' },
+            { key: 'MICRO_PERF_RT_TESTS', title: 'rt-tests', desc: 'rt-tests性能测试' },
+            { key: 'MICRO_PERF_MIMALLOC_BENCH', title: 'mimalloc-bench', desc: 'mimalloc-bench性能测试' },
+            { key: 'MICRO_PERF_LIBC_BENCH', title: 'libc-bench', desc: 'libc-bench性能测试' },
+            { key: 'MICRO_PERF_VIRTUALIZATION', title: '虚拟化', desc: '虚拟化微观性能测试' },
+          ]
+        },
+        {
+          key: 'SYSTEM_PERF',
+          title: '整机性能',
+          children: [
+            { key: 'SYSTEM_PERF_STORAGE_AGING', title: '存储老化模型', desc: '存储老化模型测试' },
+            { key: 'SYSTEM_PERF_LONG_RELOAD', title: '长时重载模型', desc: '长时重载模型测试' },
+            { key: 'SYSTEM_PERF_DYNAMIC', title: '动态性能模型', desc: '动态性能模型测试' },
+            { key: 'SYSTEM_PERF_STATIC', title: '静态性能模型', desc: '静态性能模型测试' },
+            { key: 'SYSTEM_PERF_MEMORY_NOISE', title: '内存底噪模型', desc: '内存底噪模型测试' },
+            { key: 'SYSTEM_PERF_LOAD_REDUCTION', title: '降负载模型', desc: '降负载模型测试' },
+            { key: 'SYSTEM_PERF_POWER_DYNAMIC', title: '动态功耗模型', desc: '动态功耗模型测试' },
+          ]
+        }
+      ]
+    },
+    {
+      key: 'STABILITY',
+      title: '稳定性测试',
+      children: [
+        {
+          key: 'KERNEL_STABILITY',
+          title: '内核压测',
+          children: [
+            { key: 'KERNEL_STABILITY_STORAGE', title: '存储一致性', desc: '存储一致性压测' },
+            { key: 'KERNEL_STABILITY_WHITEBOX', title: '全量白盒', desc: '全量白盒压测' },
+            { key: 'KERNEL_STABILITY_MEMORY', title: '内存专项', desc: '内存专项压测' },
+            { key: 'KERNEL_STABILITY_NETWORK', title: '网络专项', desc: '网络专项压测' },
+            { key: 'KERNEL_STABILITY_DRIVER', title: '驱动专项', desc: '驱动&驱动框架压测' },
+            { key: 'KERNEL_STABILITY_SCHEDULE', title: '调度专项', desc: '调度专项压测' },
+            { key: 'KERNEL_STABILITY_FILESYSTEM', title: '文件系统', desc: '文件系统压测' },
+          ]
+        },
+        {
+          key: 'SYSTEM_STABILITY',
+          title: '整机压测',
+          children: [
+            { key: 'SYSTEM_STABILITY_KINGKONG', title: 'kingkong', desc: 'kingkong压测' },
+            { key: 'SYSTEM_STABILITY_MTBF', title: 'MTBF', desc: 'MTBF压测' },
+            { key: 'SYSTEM_STABILITY_REBOOT', title: '开关机', desc: '开关机压测' },
+            { key: 'SYSTEM_STABILITY_SLEEP_WAKE', title: '休眠唤醒', desc: '休眠唤醒压测' },
+          ]
+        }
+      ]
+    },
+    {
+      key: 'COMPATIBILITY',
+      title: '兼容性测试',
+      children: [
+        {
+          key: 'COMPAT_OPEN_SOURCE',
+          title: '开源兼容测试',
+          children: [
+            { key: 'COMPAT_OPEN_SOURCE_XTS', title: 'XTS', desc: 'XTS兼容性测试' },
+            { key: 'COMPAT_OPEN_SOURCE_LIBC_TEST', title: 'libc-test', desc: 'libc-test兼容性测试' },
+            { key: 'COMPAT_OPEN_SOURCE_VTS_LTP', title: 'VTS-ltp', desc: 'VTS-ltp兼容性测试' },
+          ]
+        },
+        {
+          key: 'HMKCTS',
+          title: 'HM-KCTS',
+          children: [
+            { key: 'HMKCTS_MEMORY', title: '内存', desc: 'HM-KCTS内存测试' },
+            { key: 'HMKCTS_STORAGE', title: '存储', desc: 'HM-KCTS存储测试' },
+            { key: 'HMKCTS_NETWORK', title: '网络', desc: 'HM-KCTS网络测试' },
+            { key: 'HMKCTS_DRIVER', title: '驱动', desc: 'HM-KCTS驱动测试' },
+            { key: 'HMKCTS_SCHEDULE', title: '调度', desc: 'HM-KCTS调度测试' },
+            { key: 'HMKCTS_POWER', title: '功耗', desc: 'HM-KCTS功耗测试' },
+            { key: 'HMKCTS_DFX', title: 'DFX', desc: 'HM-KCTS DFX测试' },
+            { key: 'HMKCTS_SECURITY', title: '安全', desc: 'HM-KCTS安全测试' },
+            { key: 'HMKCTS_MICROKERNEL', title: '微核', desc: 'HM-KCTS微核测试' },
+          ]
+        },
+        {
+          key: 'APP_COMPAT',
+          title: '应用兼容性',
+          children: [
+            { key: 'APP_COMPAT_DONGHU', title: '东湖黑花闪', desc: '东湖黑花闪测试' },
+          ]
+        }
+      ]
+    },
+    {
+      key: 'RELIABILITY',
+      title: '可靠性测试',
+      children: [
+        {
+          key: 'RHONGMENG',
+          title: 'rHongmeng',
+          children: [
+            { key: 'RHONGMENG_GENERAL', title: '通用', desc: 'rHongmeng可靠性测试' },
+          ]
+        }
+      ]
+    },
+    {
+      key: 'SECURITY',
+      title: '安全测试',
+      children: [
+        {
+          key: 'SYZKALLER',
+          title: 'syzkaller',
+          children: [
+            { key: 'SYZKALLER_HM_FUZZ_TEST', title: 'hm-fuzz-test', desc: 'hm-fuzz-test安全测试' },
+            { key: 'SYZKALLER_HM_SYZKALLER', title: 'hm-syzkaller', desc: 'hm-syzkaller安全测试' },
+          ]
+        },
+        {
+          key: 'DT_FUZZ',
+          title: 'dt-fuzz',
+          children: [
+            { key: 'DT_FUZZ_GENERAL', title: '通用', desc: 'dt-fuzz安全测试' },
+          ]
+        },
+        {
+          key: 'TRINITY',
+          title: 'trinity',
+          children: [
+            { key: 'TRINITY_GENERAL', title: '通用', desc: 'trinity安全测试' },
+          ]
+        },
+        {
+          key: 'COCCINELLE',
+          title: 'coccinelle',
+          children: [
+            { key: 'COCCINELLE_GENERAL', title: '通用', desc: 'coccinelle安全测试' },
+          ]
+        }
+      ]
+    }
   ]
 
   const getTestCaseTypeName = (key: string) => {
-    const found = testCaseTypes.find(t => t.key === key)
-    return found?.title || '测试用例'
+    for (const level1 of testCaseCategories) {
+      for (const level2 of level1.children) {
+        const level3 = level2.children.find(c => c.key === key)
+        if (level3) {
+          return `${level1.title} - ${level2.title} - ${level3.title}`
+        }
+      }
+    }
+    return '测试用例'
   }
 
   return (
@@ -727,7 +1017,21 @@ const TaskDispatchPage = () => {
             <Spin spinning={loading}>
               {deviceType === 'local' ? (
                 localDevices.length === 0 ? (
-                  <Empty description="暂无本地设备" />
+                  <Empty 
+                    description={
+                      <span>
+                        暂无本地设备{' '}
+                        <a 
+                          href="https://codehub-y.huawei.com/HongMengOS/Test/device_test/wiki?categoryId=8&sn=WIKI2026043010962400" 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          style={{ color: '#2563eb', textDecoration: 'underline' }}
+                        >
+                          点击查看本地设备接入指南（执行测试步骤前两步就行）
+                        </a>
+                      </span>
+                    } 
+                  />
                 ) : (
                   <Table columns={localDeviceColumns} dataSource={localDevices} rowKey="device_id" pagination={false} size="small" />
                 )
@@ -762,37 +1066,83 @@ const TaskDispatchPage = () => {
                 <UnorderedListOutlined className="card-title-icon" />
                 <span>测试用例选择</span>
               </h3>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <Button 
-                  type="primary" 
-                  size="small" 
-                  icon={<PlusOutlined />}
-                  onClick={openCustomCaseModal}
-                >
-                  添加用例
-                </Button>
-                <Button 
-                  type="default" 
-                  size="small" 
-                  icon={<ReloadOutlined />}
-                  onClick={syncFromCIDA}
-                >
-                  同步CIDA用例
-                </Button>
-              </div>
             </div>
 
-            <div className="testcase-grid">
-              {testCaseTypes.map(type => (
-                <div
-                  key={type.key}
-                  className={`testcase-card ${selectedTestCaseType === type.key ? 'selected' : ''}`}
-                  onClick={() => openTestCaseModal(type.key)}
-                >
-                  <h3 className="testcase-card-title">{type.title}</h3>
-                  <p className="testcase-card-desc">{type.desc}</p>
-                </div>
-              ))}
+            <div className="testcase-categories">
+              {testCaseCategories.map((level1) => {
+                const unsupportedLevel1 = ['PERFORMANCE', 'RELIABILITY', 'SECURITY', 'COMPATIBILITY'].includes(level1.key)
+                return (
+                  <div key={level1.key} className={`testcase-level1 ${unsupportedLevel1 ? 'unsupported' : ''}`}>
+                    <div 
+                      className={`level1-header ${unsupportedLevel1 ? 'unsupported' : ''}`}
+                      onClick={() => {
+                        if (unsupportedLevel1) {
+                          message.warning('功能暂不支持')
+                          return
+                        }
+                        const expandedLevel1 = expandedLevel1Keys.includes(level1.key)
+                        setExpandedLevel1Keys(expandedLevel1 
+                          ? expandedLevel1Keys.filter(k => k !== level1.key)
+                          : [...expandedLevel1Keys, level1.key]
+                        )
+                      }}
+                    >
+                      <span className="level1-icon">
+                        {unsupportedLevel1 ? <span className="lock-icon">🔒</span> : (expandedLevel1Keys.includes(level1.key) ? <DownOutlined /> : <RightOutlined />)}
+                      </span>
+                      <span className="level1-title">{level1.title}</span>
+                      <span className="level1-count">{level1.children.reduce((sum, l2) => sum + l2.children.length, 0)} 个测试类型</span>
+                    </div>
+                    
+                    {!unsupportedLevel1 && expandedLevel1Keys.includes(level1.key) && (
+                      <div className="level1-content">
+                        {level1.children.map((level2) => {
+                          const unsupportedLevel2 = level2.key === 'SYSTEM_FUNC'
+                          return (
+                            <div key={level2.key} className={`testcase-level2 ${unsupportedLevel2 ? 'unsupported' : ''}`}>
+                              <div
+                                className={`level2-header ${unsupportedLevel2 ? 'unsupported' : ''}`}
+                                onClick={() => {
+                                  if (unsupportedLevel2) {
+                                    message.warning('功能暂不支持')
+                                    return
+                                  }
+                                  const expandedLevel2 = expandedLevel2Keys.includes(level2.key)
+                                  setExpandedLevel2Keys(expandedLevel2
+                                    ? expandedLevel2Keys.filter(k => k !== level2.key)
+                                    : [...expandedLevel2Keys, level2.key]
+                                  )
+                                }}
+                              >
+                                <span className="level2-icon">
+                                  {unsupportedLevel2 ? <span className="lock-icon">🔒</span> : (expandedLevel2Keys.includes(level2.key) ? <DownOutlined /> : <RightOutlined />)}
+                                </span>
+                                <span className="level2-title">{level2.title}</span>
+                                <span className="level2-count">{level2.children.length} 个</span>
+                              </div>
+                              
+                              {!unsupportedLevel2 && expandedLevel2Keys.includes(level2.key) && (
+                                <div className="testcase-grid">
+                                  {level2.children.map((level3) => (
+                                    <div
+                                      key={level3.key}
+                                      className={`testcase-card ${selectedTestCaseType === level3.key ? 'selected' : ''}`}
+                                      onClick={() => openTestCaseModal(level3.key)}
+                                    >
+                                      <h3 className="testcase-card-title">{level3.title}</h3>
+                                      <p className="testcase-card-desc">{level3.desc}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </div>
         </div>
@@ -833,59 +1183,128 @@ const TaskDispatchPage = () => {
 
             <div className="selected-section">
               <div className="selected-section-header">
-                <span className="selected-section-title">已选测试用例</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Badge count={selectedScopes.reduce((sum, s) => sum + s.caseCount, 0)} style={{ backgroundColor: selectedScopes.length > 0 ? '#52c41a' : '#d9d9d9' }} />
-                  {selectedScopes.length > 0 && (
-                    <button className="testcase-item-delete" onClick={() => setSelectedScopes([])}>
-                      清除全部
-                    </button>
-                  )}
-                </div>
+                <span className="selected-section-title">已选内容</span>
               </div>
-              {selectedScopes.length > 0 ? (
-                <div className="selected-testcases-list">
-                  {selectedScopes.map((scope, idx) => (
-                    <div key={`${scope.type}-${scope.prefix}-${scope.suite || ''}-${idx}`} className="testcase-item">
-                      <div className="testcase-item-info">
-                        <div className="testcase-item-name">
-                          {scope.type === 'prefix' 
-                            ? scope.prefix 
-                            : scope.type === 'suite' 
-                              ? `${scope.prefix}/${scope.suite}`
-                              : `用例: ${scope.caseId}`}
+
+              {(() => {
+                // 分流显示不同任务类型的内容
+                switch (true) {
+                  // 压测任务配置
+                  case savedStressConfig !== null:
+                    return (
+                      <div className="selected-device-info">
+                        <div className="selected-device-name">
+                          {STRESS_TEST_TYPES.find(t => t.key === savedStressConfig.taskType)?.title || savedStressConfig.taskType}
                         </div>
-                        <div className="testcase-item-suite">
-                          {scope.type === 'prefix' 
-                            ? `前缀 (${scope.caseCount} 个用例)`
-                            : scope.type === 'suite' 
-                              ? `测试套 (${scope.caseCount} 个用例)`
-                              : '单个用例'}
+                        <div className="selected-device-detail">版本: {savedStressConfig.version}</div>
+                        <div className="selected-device-detail">设备: {savedStressConfig.deviceList[0]}</div>
+                        <div className="selected-device-detail">类型: {savedStressConfig.deviceType === 'local' ? '本地' : '远程'}</div>
+                        <div className="selected-device-detail">监控器: {savedStressConfig.monitorList.length} 个</div>
+                        {savedStressConfig.notFlash && (
+                          <div className="selected-device-detail" style={{ color: '#1890ff' }}>不刷机</div>
+                        )}
+                        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                          <button
+                            className="cancel-select-btn"
+                            onClick={() => openStressTestModal(savedStressConfig.taskType)}
+                          >
+                            编辑配置
+                          </button>
+                          <button
+                            className="testcase-item-delete"
+                            onClick={() => {
+                              setSavedStressConfig(null)
+                              message.info('已清除配置')
+                            }}
+                          >
+                            清除
+                          </button>
                         </div>
                       </div>
-                      <button 
-                        className="testcase-item-delete"
-                        onClick={() => setSelectedScopes(selectedScopes.filter((_, i) => i !== idx))}
-                      >
-                        删除
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="empty-selection">未选择测试用例</div>
-              )}
+                    )
+
+                  // 普通测试用例（默认）
+                  default:
+                    return (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                          <Badge count={selectedScopes.reduce((sum, s) => sum + s.caseCount, 0)} style={{ backgroundColor: selectedScopes.length > 0 ? '#52c41a' : '#d9d9d9' }} />
+                          {selectedScopes.length > 0 && (
+                            <button className="testcase-item-delete" onClick={() => setSelectedScopes([])}>
+                              清除全部
+                            </button>
+                          )}
+                        </div>
+                        {selectedScopes.length > 0 ? (
+                          <div className="selected-testcases-list">
+                            {selectedScopes.map((scope, idx) => (
+                              <div key={`${scope.type}-${scope.prefix}-${scope.suite || ''}-${idx}`} className="testcase-item">
+                                <div className="testcase-item-info">
+                                  <div className="testcase-item-name">
+                                    {scope.type === 'prefix'
+                                      ? scope.prefix
+                                      : scope.type === 'suite'
+                                        ? `${scope.prefix}/${scope.suite}`
+                                        : `用例: ${scope.caseId}`}
+                                  </div>
+                                  <div className="testcase-item-suite">
+                                    {scope.type === 'prefix'
+                                      ? `前缀 (${scope.caseCount} 个用例)`
+                                      : scope.type === 'suite'
+                                        ? `测试套 (${scope.caseCount} 个用例)`
+                                        : '单个用例'}
+                                  </div>
+                                </div>
+                                <button
+                                  className="testcase-item-delete"
+                                  onClick={() => setSelectedScopes(selectedScopes.filter((_, i) => i !== idx))}
+                                >
+                                  删除
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="empty-selection">未选择测试用例</div>
+                        )}
+                      </>
+                    )
+                }
+              })()}
             </div>
 
             <div className="divider" />
 
             <button
               className="submit-btn"
-              onClick={handleTaskSubmit}
-              disabled={!selectedDevice || selectedScopes.length === 0}
+              onClick={async () => {
+                // 分流提交不同类型的任务
+                switch (true) {
+                  case savedStressConfig !== null:
+                    return handleStressTestSubmit()
+                  // 后续可扩展其他任务类型
+                  default:
+                    return handleTaskSubmit()
+                }
+              }}
+              disabled={(() => {
+                switch (true) {
+                  case savedStressConfig !== null:
+                    return stressSubmitting
+                  default:
+                    return !selectedDevice || selectedScopes.length === 0 || taskSubmitting
+                }
+              })()}
             >
-              <SendOutlined />
-              <span>提交任务</span>
+              {(() => {
+                // 根据提交状态显示不同内容
+                switch (true) {
+                  case savedStressConfig !== null && stressSubmitting:
+                    return <><LoadingOutlined spin /><span>提交中...</span></>
+                  default:
+                    return <><SendOutlined /><span>提交任务</span></>
+                }
+              })()}
             </button>
           </div>
 
@@ -945,6 +1364,7 @@ const TaskDispatchPage = () => {
                       </div>
                     )
                   })}
+
                 </div>
               ) : (
                 <div className="empty-selection">暂无任务</div>
@@ -982,7 +1402,21 @@ const TaskDispatchPage = () => {
         open={modalVisible}
         onCancel={() => setModalVisible(false)}
         footer={[
-          <Button key="ok" type="primary" onClick={() => setModalVisible(false)}>
+          <Button key="ok" type="primary" onClick={() => {
+            // 如果是 Robot 压测类型，关闭用例选择弹窗并打开配置弹窗
+            if (selectedTestCaseType.startsWith('SYSTEM_STABILITY_') || selectedTestCaseType === 'KERNEL_STABILITY_MEMORY') {
+              setModalVisible(false)
+              // 获取选中的第一个用例 ID（如果有）
+              const firstCase = selectedScopes.find(s => s.type === 'case')
+              if (firstCase?.caseId) {
+                setStressTestcaseId(Number(firstCase.caseId))
+              }
+              openStressTestModal(selectedTestCaseType)
+            } else {
+              // 普通测试，直接关闭
+              setModalVisible(false)
+            }
+          }}>
             确定
           </Button>
         ]}
@@ -1287,161 +1721,6 @@ const TaskDispatchPage = () => {
           </div>
         )}
       </Modal>
-
-      <Modal
-        className="dispatch-modal"
-        title="添加自定义测试用例"
-        open={customCaseModalVisible}
-        onCancel={() => {
-          setCustomCaseModalVisible(false)
-          customCaseForm.resetFields()
-        }}
-        footer={null}
-        width={600}
-      >
-        <Form
-          form={customCaseForm}
-          layout="vertical"
-          onFinish={handleCreateCustomCase}
-        >
-          <Form.Item
-            name="test_type"
-            label="测试类型"
-            initialValue="KERNEL_FUNC_MEMORY"
-          >
-            <Select placeholder="请选择测试类型">
-              <Select.OptGroup label="功能测试 - 内核功能">
-                <Select.Option value="KERNEL_FUNC_MEMORY">内存</Select.Option>
-                <Select.Option value="KERNEL_FUNC_STORAGE">存储</Select.Option>
-                <Select.Option value="KERNEL_FUNC_NETWORK">网络</Select.Option>
-                <Select.Option value="KERNEL_FUNC_DRIVER">驱动&驱动框架</Select.Option>
-                <Select.Option value="KERNEL_FUNC_SCHEDULE">调度</Select.Option>
-                <Select.Option value="KERNEL_FUNC_POWER">功耗</Select.Option>
-                <Select.Option value="KERNEL_FUNC_DFX">DFX</Select.Option>
-                <Select.Option value="KERNEL_FUNC_SECURITY">安全</Select.Option>
-                <Select.Option value="KERNEL_FUNC_MICROKERNEL">微核</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="功能测试 - 整机功能">
-                <Select.Option value="SYSTEM_FUNC_GENERAL">通用</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="性能测试 - 微观性能">
-                <Select.Option value="MICRO_PERF_HMBENCHMARK">hmbenchmark</Select.Option>
-                <Select.Option value="MICRO_PERF_MUSL_BENCHMARK">musl-benchmark</Select.Option>
-                <Select.Option value="MICRO_PERF_LMBENCH">lmbench</Select.Option>
-                <Select.Option value="MICRO_PERF_NETPERF">netperf</Select.Option>
-                <Select.Option value="MICRO_PERF_FIO">fio</Select.Option>
-                <Select.Option value="MICRO_PERF_FS_MARK">fs-mark</Select.Option>
-                <Select.Option value="MICRO_PERF_IOZONE">iozone</Select.Option>
-                <Select.Option value="MICRO_PERF_IPERF">iperf</Select.Option>
-                <Select.Option value="MICRO_PERF_LIBMICRO">libmicro</Select.Option>
-                <Select.Option value="MICRO_PERF_SYSBENCH">sysbench</Select.Option>
-                <Select.Option value="MICRO_PERF_RT_TESTS">rt-tests</Select.Option>
-                <Select.Option value="MICRO_PERF_MIMALLOC_BENCH">mimalloc-bench-master</Select.Option>
-                <Select.Option value="MICRO_PERF_LIBC_BENCH">libc-bench</Select.Option>
-                <Select.Option value="MICRO_PERF_VIRTUALIZATION">虚拟化微观性能</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="性能测试 - 整机性能">
-                <Select.Option value="SYSTEM_PERF_STORAGE_AGING">存储老化模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_LONG_RELOAD">长时重载模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_DYNAMIC">动态性能模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_STATIC">静态性能模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_MEMORY_NOISE">内存底噪模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_LOAD_REDUCTION">降负载模型</Select.Option>
-                <Select.Option value="SYSTEM_PERF_POWER_DYNAMIC">动态功耗模型</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="稳定性测试 - 内核压测">
-                <Select.Option value="KERNEL_STABILITY_STORAGE">存储一致性压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_WHITEBOX">全量白盒压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_MEMORY">内存专项压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_NETWORK">网络专项压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_DRIVER">驱动&驱动框架压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_SCHEDULE">调度专项压测</Select.Option>
-                <Select.Option value="KERNEL_STABILITY_FILESYSTEM">文件系统压测</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="稳定性测试 - 整机压测">
-                <Select.Option value="SYSTEM_STABILITY_KINGKONG">kingkong</Select.Option>
-                <Select.Option value="SYSTEM_STABILITY_MTBF">MTBF</Select.Option>
-                <Select.Option value="SYSTEM_STABILITY_REBOOT">开关机</Select.Option>
-                <Select.Option value="SYSTEM_STABILITY_SLEEP_WAKE">休眠唤醒</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="兼容性测试 - 开源兼容">
-                <Select.Option value="COMPAT_OPEN_SOURCE_XTS">XTS</Select.Option>
-                <Select.Option value="COMPAT_OPEN_SOURCE_LIBC_TEST">libc-test</Select.Option>
-                <Select.Option value="COMPAT_OPEN_SOURCE_VTS_LTP">VTS-ltp</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="兼容性测试 - HM-KCTS">
-                <Select.Option value="HMKCTS_MEMORY">内存</Select.Option>
-                <Select.Option value="HMKCTS_STORAGE">存储</Select.Option>
-                <Select.Option value="HMKCTS_NETWORK">网络</Select.Option>
-                <Select.Option value="HMKCTS_DRIVER">驱动&驱动框架</Select.Option>
-                <Select.Option value="HMKCTS_SCHEDULE">调度</Select.Option>
-                <Select.Option value="HMKCTS_POWER">功耗</Select.Option>
-                <Select.Option value="HMKCTS_DFX">DFX</Select.Option>
-                <Select.Option value="HMKCTS_SECURITY">安全</Select.Option>
-                <Select.Option value="HMKCTS_MICROKERNEL">微核</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="兼容性测试 - 应用兼容性">
-                <Select.Option value="APP_COMPAT_DONGHU">东湖黑花闪测试</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="可靠性测试">
-                <Select.Option value="RHONGMENG_GENERAL">rHongmeng</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="安全测试 - syzkaller">
-                <Select.Option value="SYZKALLER_HM_FUZZ_TEST">hm-fuzz-test</Select.Option>
-                <Select.Option value="SYZKALLER_HM_SYZKALLER">hm-syzkaller</Select.Option>
-              </Select.OptGroup>
-              <Select.OptGroup label="安全测试 - 其他">
-                <Select.Option value="DT_FUZZ_GENERAL">dt-fuzz</Select.Option>
-                <Select.Option value="TRINITY_GENERAL">trinity</Select.Option>
-                <Select.Option value="COCCINELLE_GENERAL">coccinelle</Select.Option>
-              </Select.OptGroup>
-            </Select>
-          </Form.Item>
-          <Form.Item
-            name="name"
-            label="用例名称"
-            rules={[{ required: true, message: '请输入用例名称' }]}
-          >
-            <Input placeholder="请输入用例名称，如：文件系统一致性压测" />
-          </Form.Item>
-          <Form.Item
-            name="suite_name"
-            label="套件名称"
-            rules={[{ required: true, message: '请输入套件名称' }]}
-          >
-            <Input placeholder="请输入套件名称，如：filesystem" />
-          </Form.Item>
-          <Form.Item
-            name="command"
-            label="测试命令"
-            rules={[{ required: true, message: '请输入测试命令' }]}
-          >
-            <Input placeholder="请输入测试命令，如：python test_mtbf.py" />
-          </Form.Item>
-          <Form.Item
-            name="description"
-            label="用例描述"
-          >
-            <Input.TextArea rows={2} placeholder="请输入用例描述（可选）" />
-          </Form.Item>
-          <Form.Item>
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-              <Button 
-                type="default" 
-                icon={<ReloadOutlined />}
-                onClick={syncFromCIDA}
-                loading={syncingCIDA}
-              >
-                同步CIDA用例
-              </Button>
-              <Button type="primary" htmlType="submit">
-                创建用例
-              </Button>
-            </div>
-          </Form.Item>
-        </Form>
-      </Modal>
-
       <DeviceDetailModal
         visible={deviceDetailModalVisible}
         deviceModel={selectedDevicePool?.device_model || ''}
@@ -1449,6 +1728,177 @@ const TaskDispatchPage = () => {
         onSelectDevice={handleSelectDeviceFromPool}
         selectedDeviceSn={selectedDevice?.device_sn}
       />
+
+      {/* 压测子类型选择 Modal */}
+      <Modal
+        className="dispatch-modal"
+        title={selectedTestCaseType === 'SYSTEM_STABILITY' ? '整机稳定性压测' : '底层长稳压测'}
+        open={stressSubTypeModalVisible}
+        onCancel={() => setStressSubTypeModalVisible(false)}
+        closeIcon={<span style={{ fontSize: '18px', lineHeight: '18px', display: 'inline-block', width: '18px', height: '18px', textAlign: 'center' }}>×</span>}
+        footer={null}
+        width={500}
+      >
+        <div style={{ padding: '16px 0' }}>
+          <div className="testcase-grid">
+            {(selectedTestCaseType === 'SYSTEM_STABILITY' ? STABILITY_TEST_TYPES : LONGRUN_TEST_TYPES).map(type => (
+              <div
+                key={type.key}
+                className="testcase-card"
+                onClick={() => handleStressSubTypeSelect(type.key)}
+                style={{ cursor: 'pointer' }}
+              >
+                <h3 className="testcase-card-title">{type.title}</h3>
+                <p className="testcase-card-desc">{type.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Modal>
+
+      {/* 压测任务配置 Modal */}
+      <Modal
+        className="dispatch-modal"
+        title={`压测配置 - ${STRESS_TEST_TYPES.find(t => t.key === selectedStressTestType)?.title || '压测'}`}
+        open={stressTestModalVisible}
+        onCancel={() => setStressTestModalVisible(false)}
+        closeIcon={<span style={{ fontSize: '18px', lineHeight: '18px', display: 'inline-block', width: '18px', height: '18px', textAlign: 'center' }}>×</span>}
+        footer={[
+          <Button key="cancel" onClick={() => setStressTestModalVisible(false)}>
+            取消
+          </Button>,
+          <Button key="submit" type="primary" onClick={handleSaveStressConfig}>
+            保存配置
+          </Button>,
+        ]}
+        width={700}
+      >
+        <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
+          {/* 已选设备信息 */}
+          <div style={{ marginBottom: 16, padding: 12, background: '#f5f5f5', borderRadius: 6 }}>
+            <div style={{ fontWeight: 500, marginBottom: 8 }}>已选设备</div>
+            <div>设备: {selectedDevice?.device_id} ({selectedDevice?.device_model})</div>
+            <div>IP: {selectedDevice?.ip_address}</div>
+          </div>
+
+          {/* 版本名称 */}
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ marginBottom: 8, fontWeight: 500 }}>
+              版本名称 <span style={{ color: '#ff4d4f' }}>*</span>
+            </div>
+            <Input
+              placeholder="请输入版本名称（如：xxx_20260407）"
+              value={stressVersion}
+              onChange={(e) => setStressVersion(e.target.value)}
+            />
+          </div>
+
+          {/* 镜像资源 URL */}
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ marginBottom: 8, fontWeight: 500 }}>镜像资源 URL（可选）</div>
+            <Input
+              placeholder="请输入镜像资源 URL"
+              value={stressImageResourceUrl}
+              onChange={(e) => setStressImageResourceUrl(e.target.value)}
+            />
+          </div>
+
+          {/* 不刷机选项 */}
+          <div style={{ marginBottom: 16 }}>
+            <Checkbox
+              checked={stressNotFlash}
+              onChange={(e) => setStressNotFlash(e.target.checked)}
+            >
+              不刷机（使用设备当前系统）
+            </Checkbox>
+          </div>
+
+          {/* 最长运行时间 */}
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ marginBottom: 8, fontWeight: 500 }}>
+              最长运行时间 <span style={{ color: '#ff4d4f' }}>*</span>
+              <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>（单位：小时）</span>
+            </div>
+            <InputNumber
+              min={1}
+              max={168}
+              value={stressLongestTime}
+              onChange={(value) => setStressLongestTime(value || 12)}
+              style={{ width: '100%' }}
+              placeholder="请输入最长运行时间，默认12小时"
+            />
+          </div>
+
+          {/* 监控器选择 */}
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ marginBottom: 8, fontWeight: 500 }}>
+              监控器选择 <span style={{ color: '#1890ff', fontSize: 12, marginLeft: 8 }}>（默认已选中推荐监控器）</span>
+            </div>
+            <div style={{ border: '1px solid #d9d9d9', borderRadius: 6, padding: 12, maxHeight: 200, overflow: 'auto' }}>
+              <Checkbox.Group
+                value={selectedMonitors}
+                onChange={(values) => setSelectedMonitors(values as string[])}
+                style={{ width: '100%' }}
+              >
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                  {MONITORS.map(monitor => (
+                    <Checkbox
+                      key={monitor.key}
+                      value={monitor.key}
+                      disabled={monitor.key === 'common'}
+                      checked={monitor.key === 'common' || selectedMonitors.includes(monitor.key)}
+                    >
+                      {monitor.title}
+                      <span style={{ color: '#888', fontSize: 12, marginLeft: 4 }}>({monitor.interval})</span>
+                    </Checkbox>
+                  ))}
+                </div>
+              </Checkbox.Group>
+            </div>
+          </div>
+
+          {/* 已选监控器预览 */}
+          <div style={{ marginTop: 16, padding: 12, background: '#e6f7ff', borderRadius: 6 }}>
+            <div style={{ fontWeight: 500, marginBottom: 8 }}>已选监控器 ({selectedMonitors.length})</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {selectedMonitors.map(monitorKey => (
+                <Tag key={monitorKey} color="blue">
+                  {MONITORS.find(m => m.key === monitorKey)?.title || monitorKey}
+                </Tag>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* YAML 展示 Modal（调试用） */}
+      <Modal
+        className="dispatch-modal"
+        title="生成的 YAML 文件内容"
+        open={stressYamlModalVisible}
+        onCancel={() => setStressYamlModalVisible(false)}
+        closeIcon={<span style={{ fontSize: '18px', lineHeight: '18px', display: 'inline-block', width: '18px', height: '18px', textAlign: 'center' }}>×</span>}
+        footer={[
+          <Button key="close" onClick={() => setStressYamlModalVisible(false)}>
+            关闭
+          </Button>,
+        ]}
+        width={800}
+      >
+        <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
+          <pre style={{
+            background: '#f5f5f5',
+            padding: '16px',
+            borderRadius: '6px',
+            overflow: 'auto',
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-all',
+            fontSize: '12px'
+          }}>
+            {generatedYaml}
+          </pre>
+        </div>
+      </Modal>
     </div>
   )
 }

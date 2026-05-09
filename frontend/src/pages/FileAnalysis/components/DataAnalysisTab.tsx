@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { Card, Select, Button, Spin, Empty, Row, Col, Statistic, Tabs, message } from 'antd'
+import React, { useState, useEffect, useRef } from 'react'
+import { Card, Select, Button, Spin, Empty, Row, Col, Statistic, Tabs, App, Progress, Typography } from 'antd'
 import { DatabaseOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import {
   fileAnalysisService,
@@ -12,12 +12,26 @@ import SpaceDimensionTab from './SpaceDimensionTab'
 import ApplicationDimensionTab from './ApplicationDimensionTab'
 import FragmentationDimensionTab from './FragmentationDimensionTab'
 import CustomizeDimensionTab from './CustomizeDimensionTab'
+import FileContentAnalysisTab from './FileContentAnalysisTab'
+
+const { Text } = Typography
 
 const DataAnalysisTab: React.FC = () => {
+  const { message } = App.useApp()
   const { records } = useDatabaseList()
   const [loading, setLoading] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null)
+  const [progress, setProgress] = useState(0)
+  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (progressTimerRef.current) {
+        clearInterval(progressTimerRef.current)
+      }
+    }
+  }, [])
 
   const handleAnalyze = async () => {
     if (!selectedId) {
@@ -26,13 +40,46 @@ const DataAnalysisTab: React.FC = () => {
     }
 
     setLoading(true)
+    setProgress(0)
+    setAnalysisResult(null)
+    
     try {
-      const result = await fileAnalysisService.analyzeDatabase(selectedId)
-      setAnalysisResult(result)
-    } catch (error) {
-      message.error('分析失败，请确保数据库包含 files 表')
-    } finally {
+      const { taskId } = await fileAnalysisService.startAnalyzeDatabase(selectedId)
+      
+      progressTimerRef.current = setInterval(async () => {
+        try {
+          const task = await fileAnalysisService.getTaskStatus(taskId)
+          setProgress(task.progress)
+          
+          if (task.status === 'completed') {
+            if (progressTimerRef.current) {
+              clearInterval(progressTimerRef.current)
+              progressTimerRef.current = null
+            }
+            setAnalysisResult(task.result)
+            setLoading(false)
+            message.success('分析完成')
+          } else if (task.status === 'failed') {
+            if (progressTimerRef.current) {
+              clearInterval(progressTimerRef.current)
+              progressTimerRef.current = null
+            }
+            setLoading(false)
+            message.error(task.error || '分析失败')
+          }
+        } catch (error) {
+          if (progressTimerRef.current) {
+            clearInterval(progressTimerRef.current)
+            progressTimerRef.current = null
+          }
+          setLoading(false)
+          message.error('查询任务状态失败')
+        }
+      }, 2000)
+      
+    } catch (error: any) {
       setLoading(false)
+      message.error('启动分析任务失败')
     }
   }
 
@@ -75,9 +122,27 @@ const DataAnalysisTab: React.FC = () => {
       </Card>
 
       {loading && (
-        <div style={{ textAlign: 'center', padding: 100 }}>
-          <Spin size="large" description="正在分析数据库..." />
-        </div>
+        <Card style={{ marginTop: 16 }}>
+          <div style={{ textAlign: 'center', padding: '60px 20px' }}>
+            <Spin size="large" />
+            <div style={{ marginTop: 24, marginBottom: 16 }}>
+              <Text strong style={{ fontSize: 16 }}>正在分析数据库...</Text>
+            </div>
+            <div style={{ maxWidth: 400, margin: '0 auto' }}>
+              <Progress 
+                percent={Math.round(progress)} 
+                status="active"
+                strokeColor={{
+                  '0%': '#108ee9',
+                  '100%': '#87d068',
+                }}
+              />
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                分析大型数据库可能需要几分钟时间，请耐心等待
+              </Text>
+            </div>
+          </div>
+        </Card>
       )}
 
       {!loading && !analysisResult && (
@@ -139,10 +204,15 @@ const DataAnalysisTab: React.FC = () => {
                   children: <FragmentationDimensionTab data={analysisResult.fragmentationDimension} />,
                 },
                 {
+                  key: 'fileContent',
+                  label: '文件内容分析',
+                  children: <FileContentAnalysisTab recordId={selectedId!} />,
+                },
+                {
                   key: 'customize',
                   label: '自定义分析',
                   children: <CustomizeDimensionTab recordId={selectedId!} />,
-                },
+                }
               ]}
             />
           </Card>

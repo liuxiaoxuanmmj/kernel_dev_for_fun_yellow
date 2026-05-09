@@ -168,6 +168,44 @@ export interface QueryParams {
   endDate?: string
 }
 
+export interface FileContentAnalysisResult {
+  totalGroups: number
+  totalDuplicateFiles: number
+  wastedSpace: number
+  hashGroups: {
+    fileHash: string
+    count: number
+    fileSize: number
+    diskUsage: number
+    meetsCondition1: boolean
+    meetsCondition2: boolean
+    representativeFile: {
+      filename: string
+      filePath: string
+      fileSize: number
+      diskUsage: number
+      uid?: number
+      gid?: number
+      file_type: string
+      file_extension: string
+      owner?: string
+      vendor?: string
+    }
+    files: {
+      filename: string
+      filePath: string
+      fileSize: number
+      diskUsage: number
+      uid?: number
+      gid?: number
+      file_type: string
+      file_extension: string
+      owner?: string
+      vendor?: string
+    }[]
+  }[]
+}
+
 export const fileAnalysisService = {
   async uploadFile(file: File, description?: string): Promise<{ id: string; fileName: string; message: string }> {
     const formData = new FormData()
@@ -208,7 +246,49 @@ export const fileAnalysisService = {
   },
 
   async analyzeDatabase(id: string): Promise<AnalysisResult> {
-    const response = await api.post<AnalysisResult>(`/file-analysis/${id}/analyze`)
+    const response = await api.post<AnalysisResult>(`/file-analysis/${id}/analyze`, {}, {
+      timeout: 900000,
+    })
+    return response.data
+  },
+
+  async startAnalyzeDatabase(id: string): Promise<{ taskId: string; message: string }> {
+    const response = await api.post<{ taskId: string; message: string }>(
+      `/file-analysis/${id}/analyze`,
+    )
+    return response.data
+  },
+
+  async getTaskStatus(taskId: string): Promise<{
+    taskId: string
+    type: string
+    status: string
+    progress: number
+    result?: any
+    error?: string
+  }> {
+    const response = await api.get(`/file-analysis/task/${taskId}`, {
+      timeout: 100000
+    })
+    return response.data
+  },
+
+  async startAnalyzeByKeywords(
+    id: string,
+    keywords: string[],
+    searchField?: string,
+  ): Promise<{ taskId: string; message: string }> {
+    const response = await api.post<{ taskId: string; message: string }>(
+      `/file-analysis/${id}/analyze-by-keywords`,
+      { keywords, searchField },
+    )
+    return response.data
+  },
+
+  async startAnalyzeFileContent(id: string): Promise<{ taskId: string; message: string }> {
+    const response = await api.post<{ taskId: string; message: string }>(
+      `/file-analysis/${id}/analyze-file-content`,
+    )
     return response.data
   },
 
@@ -216,10 +296,11 @@ export const fileAnalysisService = {
     id: string,
     keywords: string[],
     signal?: AbortSignal,
+    searchField?: string,
   ): Promise<ApplicationAnalysisResult> {
     const response = await api.post<ApplicationAnalysisResult>(
       `/file-analysis/${id}/analyze-by-keywords`,
-      { keywords },
+      { keywords, searchField },
       { signal },
     )
     return response.data
@@ -248,5 +329,18 @@ export const fileAnalysisService = {
   async delete(id: string): Promise<{ message: string }> {
     const response = await api.delete<{ message: string }>(`/file-analysis/${id}`)
     return response.data
+  },
+
+  async analyzeFileContent(id: string): Promise<FileContentAnalysisResult> {
+    const response = await api.post<FileContentAnalysisResult>(
+      `/file-analysis/${id}/analyze-file-content`,
+      {},
+      { timeout: 600000 },
+    )
+    return response.data
+  },
+
+  exportFileContentAnalysisUrl(id: string): string {
+    return `/api/file-analysis/${id}/export-file-content`
   },
 }

@@ -1221,7 +1221,7 @@ const TestReport: React.FC = () => {
         itemName,
         level2: service.level2 || '未分类',
         sn: Array.from(snSet).join(', ') || '--',
-        testcase: itemName,
+        testcase: service.name || itemName,
         testTime: totalTestTime,
         panic: panicCount,
         fsck: fsckCount,
@@ -1458,6 +1458,11 @@ const TestReport: React.FC = () => {
               return false
             })
             
+            // 如果通过名称匹配找不到失败用例，但有统计数据显示有失败，则显示所有失败用例
+            if (failedCases.length === 0 && failedCount > 0) {
+              failedCases = report.testCases.filter(c => c.status === 'FAIL')
+            }
+            
             if (failedCases.length === 0) {
               return (
                 <div style={{ textAlign: 'center', padding: '20px 0', color: '#8c8c8c' }}>
@@ -1602,6 +1607,15 @@ const TestReport: React.FC = () => {
       // 根据状态筛选
       if (selectedStatus !== 'all') {
         filteredCases = filteredCases.filter(c => c.status === selectedStatus)
+      }
+
+      // 如果通过名称匹配找不到用例，但有统计数据，则返回所有用例（按状态筛选）
+      if (filteredCases.length === 0 && (passedCount > 0 || failedCount > 0)) {
+        if (selectedStatus === 'all') {
+          filteredCases = report.testCases
+        } else {
+          filteredCases = report.testCases.filter(c => c.status === selectedStatus)
+        }
       }
 
       return filteredCases

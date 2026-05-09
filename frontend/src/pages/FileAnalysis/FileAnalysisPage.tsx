@@ -226,63 +226,41 @@ const FileAnalysisPageContent: React.FC = () => {
   const exportTableToExcel = async () => {
     if (!selectedRecord || !currentTableData || exporting) return
     
-    const totalRecords = currentTableData.total
-    const batchSize = 1000
-    const totalBatches = Math.ceil(totalRecords / batchSize)
-    const allRows: Record<string, unknown>[] = []
-    
     setExporting(true)
     setExportProgress(0)
     
     try {
-      for (let batch = 0; batch < totalBatches; batch++) {
-        const page = batch + 1
-        const progress = Math.round(((batch + 1) / totalBatches) * 100)
-        setExportProgress(progress)
-        
-        const batchData = await fileAnalysisService.getTableData(
-          selectedRecord.id,
-          currentTableData.tableName,
-          page,
-          batchSize
-        )
-        
-        batchData.rows.forEach((row, index) => {
-          const rowData: Record<string, unknown> = { '序号': batch * batchSize + index + 1 }
-          batchData.columns.forEach((col) => {
-            const value = row[col]
-            if (value === null) {
-              rowData[col] = 'NULL'
-            } else if (value === undefined) {
-              rowData[col] = '-'
-            } else if (typeof value === 'object') {
-              rowData[col] = JSON.stringify(value)
-            } else {
-              rowData[col] = value
-            }
-          })
-          allRows.push(rowData)
-        })
+      const token = localStorage.getItem('token')
+      const response = await fetch(
+        `${apiUrl}/file-analysis/${selectedRecord.id}/export/${encodeURIComponent(currentTableData.tableName)}`,
+        {
+          headers: { 
+            Authorization: `Bearer ${token}`
+          }
+        }
+      )
+      
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData.message || '导出失败')
       }
       
+      const contentDisposition = response.headers.get('Content-Disposition')
+      let fileName = `export_${dayjs().format('YYYY-MM-DD_HH-mm-ss')}.xlsx`
+      if (contentDisposition) {
+        const fileNameMatch = contentDisposition.match(/filename="?(.+?)"?$/)
+        if (fileNameMatch) {
+          fileName = decodeURIComponent(fileNameMatch[1])
+        }
+      }
+      
+      const blob = await response.blob()
+      saveAs(blob, fileName)
+      
       setExportProgress(100)
-      
-      const worksheet = XLSX.utils.json_to_sheet(allRows)
-      const colWidths = [{ wch: 8 }, ...currentTableData.columns.map(() => ({ wch: 20 }))]
-      worksheet['!cols'] = colWidths
-      
-      const workbook = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(workbook, worksheet, currentTableData.tableName.slice(0, 31))
-      
-      const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' })
-      const data = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-      
-      const fileName = `${selectedRecord.fileName}_${currentTableData.tableName}_${dayjs().format('YYYY-MM-DD_HH-mm-ss')}.xlsx`
-      saveAs(data, fileName)
-      
-      message.success(`成功导出 ${allRows.length} 条记录`)
+      message.success('导出成功')
     } catch (error: any) {
-      message.error(error.response?.data?.message || '导出失败')
+      message.error(error.message || '导出失败')
     } finally {
       setExporting(false)
       setExportProgress(0)

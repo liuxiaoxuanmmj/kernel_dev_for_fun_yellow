@@ -24,6 +24,7 @@ import {
   LinkOutlined,
   EyeOutlined,
 } from '@ant-design/icons'
+import dayjs from 'dayjs'
 import personalTasksService from '../services/personal-tasks.service'
 import './PersonalTaskDetail.css'
 
@@ -61,6 +62,11 @@ interface PersonalTask {
   submittedAt?: string
   testCaseCount?: number
   testCases?: any[]
+  testCase?: {
+    name: string
+    suiteName: string
+    startTime?: string
+  }
   result?: {
     passed: number
     failed: number
@@ -170,9 +176,8 @@ const PersonalTaskDetailPage = () => {
   const [selectedService, setSelectedService] = useState<string>('')
   const [serviceLogs, setServiceLogs] = useState<Record<string, LogEntry[]>>({})
   
-  const [logModalVisible, setLogModalVisible] = useState(false)
-  const [logModalServiceName, setLogModalServiceName] = useState<string>('')
-  const [logModalLogPath, setLogModalLogPath] = useState<string>('')
+  const [selectedLogService, setSelectedLogService] = useState<string>('')
+  const [selectedLogPath, setSelectedLogPath] = useState<string>('')
   const [logContent, setLogContent] = useState<string>('')
   const [logLoading, setLogLoading] = useState(false)
   const [logAutoRefresh, setLogAutoRefresh] = useState(false)
@@ -343,6 +348,7 @@ const PersonalTaskDetailPage = () => {
         submittedAt: response.submittedAt,
         testCaseCount: response.testCaseCount,
         testCases: response.testCases,
+        testCase: response.testCase,
         result: response.result,
       }
       
@@ -380,6 +386,19 @@ const PersonalTaskDetailPage = () => {
         setLogs(allServiceLogs[firstExecutedService[0]] || mockLogs)
       } else if (Object.keys(testServices).length > 0) {
         setSelectedService(Object.keys(testServices)[0])
+      }
+
+      if (response.logLinks && Object.keys(response.logLinks).length > 0) {
+        const firstServiceName = Object.keys(testServices).find(
+          name => testServices[name].status !== 'NOT_EXECUTED'
+        ) || Object.keys(testServices)[0]
+        const logLinks = response.logLinks
+        let logPath = logLinks[firstServiceName] || logLinks.main || Object.values(logLinks)[0]
+        if (logPath) {
+          setSelectedLogService(firstServiceName)
+          setSelectedLogPath(logPath)
+          fetchLogContent(logPath)
+        }
       }
     } catch (error) {
       if (!isAutoRefresh) {
@@ -558,34 +577,32 @@ const PersonalTaskDetailPage = () => {
     }
   }
 
-  const handleOpenLogModal = (serviceName: string) => {
-    console.log('[handleOpenLogModal] 尝试打开日志弹窗, serviceName:', serviceName)
-    console.log('[handleOpenLogModal] task对象:', task ? '存在' : '不存在')
-    console.log('[handleOpenLogModal] task.logLinks:', JSON.stringify(task?.logLinks, null, 2))
+  const handleViewLog = (serviceName: string) => {
+    console.log('[handleViewLog] 尝试查看日志, serviceName:', serviceName)
+    console.log('[handleViewLog] task对象:', task ? '存在' : '不存在')
+    console.log('[handleViewLog] task.logLinks:', JSON.stringify(task?.logLinks, null, 2))
     const logLinks = task?.logLinks
     let logPath = logLinks?.[serviceName]
-    console.log('[handleOpenLogModal] logLinks[serviceName]:', logPath)
+    console.log('[handleViewLog] logLinks[serviceName]:', logPath)
     if (!logPath && logLinks) {
       logPath = logLinks.main || Object.values(logLinks)[0]
-      console.log('[handleOpenLogModal] 回退到main或第一个日志链接:', logPath)
+      console.log('[handleViewLog] 回退到main或第一个日志链接:', logPath)
     }
     if (!logPath) {
-      console.warn('[handleOpenLogModal] 没有可用的日志链接')
+      console.warn('[handleViewLog] 没有可用的日志链接')
       message.warning('该服务暂无日志链接')
       return
     }
-    console.log('[handleOpenLogModal] 最终使用的日志路径:', logPath)
-    setLogModalServiceName(serviceName)
-    setLogModalLogPath(logPath)
-    setLogModalVisible(true)
+    console.log('[handleViewLog] 最终使用的日志路径:', logPath)
+    setSelectedLogService(serviceName)
+    setSelectedLogPath(logPath)
     setLogAutoRefresh(false)
     fetchLogContent(logPath)
   }
 
-  const handleCloseLogModal = () => {
-    setLogModalVisible(false)
-    setLogModalServiceName('')
-    setLogModalLogPath('')
+  const handleClearLog = () => {
+    setSelectedLogService('')
+    setSelectedLogPath('')
     setLogContent('')
     setLogAutoRefresh(false)
     if (logRefreshIntervalRef.current) {
@@ -604,47 +621,111 @@ const PersonalTaskDetailPage = () => {
     } else {
       setLogAutoRefresh(true)
       logRefreshIntervalRef.current = setInterval(() => {
-        if (logModalLogPath) {
-          fetchLogContent(logModalLogPath)
+        if (selectedLogPath) {
+          fetchLogContent(selectedLogPath)
         }
       }, 5000)
     }
   }
 
   const handleRefreshLog = () => {
-    if (logModalLogPath) {
-      fetchLogContent(logModalLogPath)
+    if (selectedLogPath) {
+      fetchLogContent(selectedLogPath)
     }
   }
 
-  const renderLogModal = () => {
+  const renderLogPanel = () => {
     const logLinks = task?.logLinks
     const logLinkEntries = logLinks ? Object.entries(logLinks) : []
-    const currentLogKey = logLinkEntries.find(([_, path]) => path === logModalLogPath)?.[0] || 'main'
+    const currentLogKey = logLinkEntries.find(([_, path]) => path === selectedLogPath)?.[0] || 'main'
+
+    if (!selectedLogService) {
+      return (
+        <Card
+          title={
+            <Space>
+              <FileTextOutlined />
+              <span>执行日志</span>
+              {task?.testType?.startsWith('KERNEL_STABILITY') && task?.testCase?.name && (
+                <Tag color="blue">
+                  <FileTextOutlined style={{ marginRight: 4 }} />
+                  {task.testCase.name}
+                </Tag>
+              )}
+            </Space>
+          }
+          bordered={false}
+          className="log-panel-card"
+        >
+          <div 
+            style={{ 
+              backgroundColor: '#f5f5f5', 
+              color: '#999', 
+              padding: 32, 
+              borderRadius: 4, 
+              textAlign: 'center',
+            }}
+          >
+            该任务暂无日志
+          </div>
+        </Card>
+      )
+    }
+
+    const isConsistencyTest = task?.testType?.startsWith('KERNEL_STABILITY') && 
+                           selectedLogService?.includes('一致性')
+
+    const extractCurrentTestCase = (logText: string): string | null => {
+      if (!logText) return null
+      const patterns = [
+        /Executing test case:\s*([^\n]+)/,
+        /Running:\s*([^\n]+)/,
+        /Test:\s*([^\n]+)/,
+        /当前用例:\s*([^\n]+)/,
+        /case:\s*([^\n]+)/i
+      ]
+      for (const pattern of patterns) {
+        const match = logText.match(pattern)
+        if (match) return match[1].trim()
+      }
+      return null
+    }
 
     return (
-      <Modal
+      <Card
         title={
           <Space>
             <FileTextOutlined />
-            <span>日志查看 - {logModalServiceName}</span>
+            <span>执行日志 - {selectedLogService}</span>
+            {task?.testType?.startsWith('KERNEL_STABILITY') && task?.testCase?.name && (
+              <Tag color="blue">
+                <FileTextOutlined style={{ marginRight: 4 }} />
+                {task.testCase.name}
+              </Tag>
+            )}
           </Space>
         }
-        open={logModalVisible}
-        onCancel={handleCloseLogModal}
-        footer={[
-          <Button key="autoRefresh" onClick={handleToggleAutoRefresh} type={logAutoRefresh ? 'primary' : 'default'}>
-            {logAutoRefresh ? '停止自动刷新' : '自动刷新'}
-          </Button>,
-          <Button key="refresh" icon={<ReloadOutlined />} onClick={handleRefreshLog} loading={logLoading}>
-            刷新
-          </Button>,
-          <Button key="close" onClick={handleCloseLogModal}>
-            关闭
-          </Button>,
-        ]}
-        width={1000}
-        style={{ top: 20 }}
+        bordered={false}
+        className="log-panel-card"
+        extra={
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button 
+              size="small" 
+              onClick={handleToggleAutoRefresh} 
+              type={logAutoRefresh ? 'primary' : 'default'}
+            >
+              {logAutoRefresh ? '停止自动刷新' : '自动刷新'}
+            </Button>
+            <Button 
+              size="small" 
+              icon={<ReloadOutlined />} 
+              onClick={handleRefreshLog} 
+              loading={logLoading}
+            >
+              刷新
+            </Button>
+          </div>
+        }
       >
         {logLinkEntries.length > 1 && (
           <div style={{ marginBottom: 12 }}>
@@ -653,9 +734,9 @@ const PersonalTaskDetailPage = () => {
                 <Button
                   key={key}
                   size="small"
-                  type={path === logModalLogPath ? 'primary' : 'default'}
+                  type={path === selectedLogPath ? 'primary' : 'default'}
                   onClick={() => {
-                    setLogModalLogPath(path)
+                    setSelectedLogPath(path)
                     fetchLogContent(path)
                   }}
                 >
@@ -673,36 +754,65 @@ const PersonalTaskDetailPage = () => {
               copyable 
               style={{ margin: 0, maxWidth: 800, wordBreak: 'break-all' }}
             >
-              {logModalLogPath}
+              {selectedLogPath}
             </Paragraph>
           </Space>
         </div>
         <Divider style={{ margin: '12px 0' }} />
-        <Spin spinning={logLoading}>
-          <div 
-            style={{ 
-              backgroundColor: '#1e1e1e', 
-              color: '#d4d4d4', 
-              padding: 16, 
-              borderRadius: 4, 
-              maxHeight: 500, 
-              overflow: 'auto',
-              fontFamily: 'Consolas, Monaco, "Courier New", monospace',
-              fontSize: 13,
-              lineHeight: 1.5,
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-all',
-            }}
-          >
-            {logContent || '暂无日志内容'}
+        <div style={{ display: 'flex', gap: 16 }}>
+          <div style={{ flex: 1 }}>
+            <Spin spinning={logLoading}>
+              <div 
+                style={{ 
+                  backgroundColor: '#1e1e1e', 
+                  color: '#d4d4d4', 
+                  padding: 16, 
+                  borderRadius: 4, 
+                  maxHeight: 400, 
+                  overflow: 'auto',
+                  fontFamily: 'Consolas, Monaco, "Courier New", monospace',
+                  fontSize: 13,
+                  lineHeight: 1.5,
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-all',
+                }}
+              >
+                {logContent || '暂无日志内容'}
+              </div>
+            </Spin>
           </div>
-        </Spin>
-      </Modal>
+          {isConsistencyTest && (
+            <div style={{ width: 300 }}>
+              <Card 
+                title="当前执行用例" 
+                bordered={false}
+                style={{ height: '100%' }}
+              >
+                <div style={{ 
+                  backgroundColor: '#f5f5f5', 
+                  padding: 12, 
+                  borderRadius: 4, 
+                  minHeight: 80
+                }}>
+                  <div style={{ color: '#1890ff', fontWeight: 'bold', marginBottom: 8 }}>
+                    {extractCurrentTestCase(logContent) || '解析中...'}
+                  </div>
+                  <div style={{ color: '#999', fontSize: 12 }}>
+                    从日志中提取当前执行的用例名称
+                  </div>
+                </div>
+              </Card>
+            </div>
+          )}
+        </div>
+      </Card>
     )
   }
 
   const renderTaskInfo = () => {
     const stats = getAggregatedStats()
+    const isConsistencyTest = task?.testType?.startsWith('KERNEL_STABILITY')
+    
     return (
     <div className="task-info-container">
       <div className="info-block-item">
@@ -728,6 +838,21 @@ const PersonalTaskDetailPage = () => {
           <div className="info-block-sub">系统版本：{task?.ohosVersion || '--'}</div>
         </div>
       </div>
+      {isConsistencyTest && (
+        <>
+          <div className="info-block-divider"></div>
+          <div className="info-block-item">
+            <div className="info-block-icon">
+              <FileTextOutlined />
+            </div>
+            <div className="info-block-content">
+              <div className="info-block-label">测试用例：{task?.testCase?.name || '--'}</div>
+              <div className="info-block-sub">测试套件：{task?.testCase?.suiteName || '--'}</div>
+              <div className="info-block-sub">开始时间：{task?.testCase?.startTime ? dayjs(task.testCase.startTime).format('YYYY-MM-DD HH:mm:ss') : '--'}</div>
+            </div>
+          </div>
+        </>
+      )}
       <div className="info-block-divider"></div>
       <div className="info-block-item">
         <div className="info-block-icon">
@@ -829,11 +954,6 @@ const PersonalTaskDetailPage = () => {
                           if (serviceLog && serviceLog.length > 0) {
                             setLogs(serviceLog)
                           }
-                          if (hasLogLink) {
-                            handleOpenLogModal(serviceName)
-                          } else {
-                            console.warn('[test-item onClick] 没有日志链接, task.logLinks:', JSON.stringify(task?.logLinks))
-                          }
                         }
                       }}
                     >
@@ -842,19 +962,6 @@ const PersonalTaskDetailPage = () => {
                         <div className="test-item-icon-wrapper" title={getStatusText(serviceData.status)}>
                           {getStatusIcon(serviceData.status)}
                         </div>
-                        {hasLogLink && !isNotExecuted && (
-                          <Button
-                            type="link"
-                            size="small"
-                            icon={<EyeOutlined />}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleOpenLogModal(serviceName)
-                            }}
-                            style={{ padding: '0 4px', marginLeft: 4 }}
-                            title="查看日志"
-                          />
-                        )}
                       </div>
                     </div>
                   )
@@ -876,48 +983,6 @@ const PersonalTaskDetailPage = () => {
         </div>
       </div>
     </Card>
-    )
-  }
-
-  const renderExecutionSteps = () => {
-    const selectedServiceData = selectedService ? task?.testServices?.[selectedService] : null
-    
-    return (
-      <Card
-        title={
-          <Space>
-            <FileTextOutlined />
-            <span>执行步骤</span>
-            {selectedService && (
-              <span style={{ fontSize: 12, color: '#1890ff', fontWeight: 500 }}>
-                [{selectedService}]
-              </span>
-            )}
-            {logs.length > 0 && (
-              <span style={{ fontSize: 12, color: '#666' }}>
-                开始时间：{logs[0]?.timestamp}
-              </span>
-            )}
-          </Space>
-        }
-        bordered={false}
-        className="execution-steps-card"
-        extra={
-          <Button type="primary" icon={<ReloadOutlined />} onClick={() => fetchTaskDetail()}>
-            刷新
-          </Button>
-        }
-      >
-        <div className="execution-logs">
-          {logs.map((log, index) => (
-            <div key={index} className="log-entry">
-              <span className="log-timestamp">[{log.timestamp}]</span>
-              <span className="log-service">[{log.service}]</span>
-              <span className="log-message">{log.message}</span>
-            </div>
-          ))}
-        </div>
-      </Card>
     )
   }
 
@@ -956,15 +1021,16 @@ const PersonalTaskDetailPage = () => {
       </Row>
 
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col span={16}>
+        <Col span={24}>
           {renderTestTaskList()}
-        </Col>
-        <Col span={8}>
-          {renderExecutionSteps()}
         </Col>
       </Row>
 
-      {renderLogModal()}
+      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+        <Col span={24}>
+          {renderLogPanel()}
+        </Col>
+      </Row>
     </div>
   )
 }

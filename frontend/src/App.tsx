@@ -32,9 +32,11 @@ import AITestPage from './pages/AITest/AITestPage'
 import XFMEAPage from './pages/AITest/XFMEAPage'
 import TestDetailPage from './pages/TestDetail'
 import TestReportPage from './pages/TestReport'
+import TestCasesPage from './pages/TestCases'
 import { FeedbackModuleConfigPage } from './components/Feedback'
 import { FileAnalysisPage } from './pages/FileAnalysis'
 import VersionsPage from './pages/Versions'
+import PaperManagementPage from './pages/PaperManagement'
 
 function App() {
   // 清理已移除的深色模式localStorage残留
@@ -72,6 +74,7 @@ function App() {
                   <Route path="approvals" element={<ApprovalsPage />} />
                   <Route path="builds" element={<BuildsPage />} />
                   <Route path="tests" element={<TestsPage />} />
+                  <Route path="test-cases" element={<TestCasesPage />} />
                   <Route path="devices" element={<DevicesPage />} />
                   <Route path="task-dispatch" element={<TaskDispatchPage />} />
                   <Route path="tasks" element={<TaskListPage />} />
@@ -91,6 +94,7 @@ function App() {
                   <Route path="feedback-module-config" element={<FeedbackModuleConfigPage />} />
                   <Route path="file-analysis" element={<FileAnalysisPage />} />
                   <Route path="versions" element={<VersionsPage />} />
+                  <Route path="paper-management" element={<PaperManagementPage />} />
                 </Route>
               </Routes>
             </BrowserRouter>

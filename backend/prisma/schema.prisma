@@ -405,6 +405,7 @@ model User {
   FeedbackModuleOwners FeedbackModuleOwner[] // 关联的模块责任人列表
   FeedbackOperationLogs FeedbackOperationLog[] // 关联的操作日志列表
   FileAnalyses        FileAnalysis[] // 关联的文件分析记录列表
+  userDeniedMenus      UserDeniedMenu[] // 用户被禁用的菜单列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -412,6 +413,43 @@ model User {
   @@index([username])   // 按用户名索引，用于快速查询特定用户
   @@index([oauthProvider, oauthId]) // OAuth联合索引
   @@index([email])      // 按邮箱索引，用于快速查询特定邮箱用户
+}
+
+// 菜单配置表 - 存储系统菜单配置
+model MenuConfig {
+  id              BigInt    @id @default(autoincrement())
+  menuKey         String    @unique @map("menu_key") // 菜单键值（唯一）
+  label           String    // 菜单标签
+  parentKey       String?   @map("parent_key") // 父菜单键值（用于树形结构）
+  sortOrder       Int       @default(0) @map("sort_order") // 排序序号
+  icon            String?   // 图标名称或SVG路径
+  isActive        Boolean   @default(true) @map("is_active") // 是否激活
+  createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
+  updatedAt       DateTime  @updatedAt @map("updated_at") // 更新时间
+
+  @@index([parentKey])
+  @@index([sortOrder])
+  @@index([isActive])
+  @@map("menu_config")
+}
+
+// 用户禁用菜单表 - 只存储被禁用的菜单（反向权限，默认允许）
+model UserDeniedMenu {
+  id              BigInt    @id @default(autoincrement())
+  userEmail       String    @map("user_email") // 用户邮箱
+  menuKey         String    @map("menu_key") // 菜单键值
+  deniedAt        DateTime  @default(now()) @map("denied_at") // 禁用时间
+  deniedBy        String?   @map("denied_by") // 禁用操作人
+  reason          String?   // 禁用原因
+  createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
+
+  // 关联关系
+  user            User      @relation(fields: [userEmail], references: [email], onDelete: Cascade)
+
+  @@unique([userEmail, menuKey]) // 同一用户对同一菜单只能禁用一次
+  @@index([userEmail])
+  @@index([menuKey])
+  @@map("user_denied_menus")
 }
 
 // XM团队表 - 存储XM团队信息
@@ -1373,14 +1411,21 @@ enum IssueSourceType {
   DOWNSTREAM           // 下游单
 }
 
+// 覆盖范围枚举
+enum CoverageScope {
+  FULL_SCOPE           // 全域
+  SYSTEM_MEMBERS_ONLY  // 仅本系统成员相关
+}
+
 // 版本表 - 管理版本信息
 model Version {
-  id                Int       @id @unique
-  rVersion          String    @map("r_version")                      // R版本
-  isActive          Boolean   @default(true) @map("is_active")       // 是否激活
-  remark            String?   @db.Text @map("remark")                // 备注
-  createdAt         DateTime  @default(now()) @map("created_at")     // 创建时间
-  updatedAt         DateTime  @updatedAt @map("updated_at")           // 更新时间
+  id                Int            @id @unique
+  rVersion          String         @map("r_version")                      // R版本
+  coverageScope     CoverageScope  @default(SYSTEM_MEMBERS_ONLY) @map("coverage_scope")  // 覆盖范围
+  isActive          Boolean        @default(true) @map("is_active")       // 是否激活
+  remark            String?        @db.Text @map("remark")                // 备注
+  createdAt         DateTime       @default(now()) @map("created_at")     // 创建时间
+  updatedAt         DateTime       @updatedAt @map("updated_at")           // 更新时间
 
   @@unique([rVersion])
   @@index([isActive])
@@ -1398,7 +1443,8 @@ model Issue {
   status                  String                                                               // 状态
   rVersion                String             @map("r_version")                                 // R版本
   bVersion                String             @map("b_version")                                 // B版本
-  assigneeId              String             @map("assignee_id")                               // 责任人ID
+  assigneeId              String?            @map("assignee_id")                               // 责任人ID（User表的email，可为空）
+  assigneeName            String?            @map("assignee_name")                             // 责任人原始姓名（当assigneeId为空时显示）
   plId                    String?            @map("pl_id")                                     // PL ID
   xmId                    String?            @map("xm_id")                                     // XM ID
   plannedResolutionTime   DateTime?          @map("planned_resolution_time")                   // 计划解决时间
@@ -1412,7 +1458,7 @@ model Issue {
   updatedAt               DateTime           @updatedAt @map("updated_at")                     // 更新时间
 
   // 关联关系
-  assignee                User               @relation("IssueAssignee", fields: [assigneeId], references: [email], onDelete: Cascade)
+  assignee                User?              @relation("IssueAssignee", fields: [assigneeId], references: [email], onDelete: SetNull)
   pl                      User?              @relation("IssuePL", fields: [plId], references: [email], onDelete: SetNull)
   xm                      User?              @relation("IssueXM", fields: [xmId], references: [email], onDelete: SetNull)
   problemTags             ProblemTag[]       @relation("IssueProblemTags")
@@ -1490,4 +1536,72 @@ model FileAnalysis {
   @@index([createdAt])
   @@index([fileHash])
   @@map("file_analysis")
+}
+
+// 论文管理表 - 记录论文信息
+model Paper {
+  id              BigInt    @id @default(autoincrement()) // 论文ID，自增主键
+  paperName       String    @map("paper_name") @db.VarChar(100) // 论文名，最多100字符
+  conference      String?   @db.VarChar(20) // 所属会议，最多20字符
+  year            Int?      // 年份
+  paperUrl        String?   @map("paper_url") @db.VarChar(500) // 论文原始链接
+  remark          String?   @db.VarChar(500) // 备注
+  createdBy       String?   @map("created_by") // 创建人邮箱（可选）
+  createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
+  updatedAt       DateTime  @updatedAt @map("updated_at") // 更新时间
+  analyst         String?   @db.VarChar(50) // 分析人
+
+  attachments     PaperToAttachment[] // 关联的附件列表
+  paperTags       PaperToTag[]        // 关联的论文标签
+
+  // 索引定义
+  @@index([paperName])
+  @@index([conference])
+  @@index([year])
+  @@index([createdBy])
+  @@index([createdAt])
+  @@map("paper")
+}
+
+// 标签表 - 记录论文标签信息
+model PaperTag {
+  id              String      @id @default(uuid()) // 标签ID，UUID主键
+  name            String      @unique @db.VarChar(50) // 标签名称，唯一约束
+  color           String      @db.VarChar(20) // 标签颜色
+  createdAt       DateTime    @default(now()) @map("created_at") // 创建时间
+  updatedAt       DateTime    @updatedAt @map("updated_at") // 更新时间
+
+  paperToTags     PaperToTag[] // 关联的论文标签
+
+  // 索引定义
+  @@index([name])
+  @@map("papertag")
+}
+
+// 论文标签关联表 - 实现论文和标签的多对多关系
+model PaperToTag {
+  paperId         BigInt      @map("paper_id") // 关联的论文ID
+  tagId           String      @map("tag_id") // 关联的标签ID
+  createdAt       DateTime    @default(now()) @map("created_at") // 创建时间
+
+  paper           Paper       @relation(fields: [paperId], references: [id], onDelete: Cascade) // 关联的论文
+  tag             PaperTag    @relation(fields: [tagId], references: [id], onDelete: Cascade) // 关联的标签
+
+  @@id([paperId, tagId])
+  @@map("paper_to_tag")
+}
+
+// 论文附件表 - 记录论文的附件信息
+model PaperToAttachment {
+  id              BigInt      @id @default(autoincrement()) // 附件ID，自增主键
+  paperId         BigInt      @map("paper_id") // 关联的论文ID
+  attachmentPath  String      @map("attachment_path") @db.VarChar(500) // 附件存储路径
+  attachmentName  String      @map("attachment_name") @db.VarChar(255) // 附件原始文件名
+  createdAt       DateTime    @default(now()) @map("created_at") // 创建时间
+
+  paper           Paper       @relation(fields: [paperId], references: [id], onDelete: Cascade) // 关联的论文
+
+  @@index([paperId])
+  @@index([attachmentName])
+  @@map("paper_to_attachment")
 }

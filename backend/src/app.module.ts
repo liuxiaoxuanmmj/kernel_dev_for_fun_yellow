@@ -32,6 +32,10 @@ import { IssuesModule } from './issues/issues.module.js';
 import { FileAnalysisModule } from './file-analysis/file-analysis.module.js';
 import { DataComparisonModule } from './data-comparison/data-comparison.module.js';
 import { VersionsModule } from './versions/versions.module.js';
+import { RobotModule } from './robot/robot.module.js';
+import { UserPermissionsModule } from './user-permissions/user-permissions.module.js';
+import { PaperModule } from './paper/paper.module.js';
+import { PaperTagModule } from './paper-tag/paper-tag.module.js';
 
 @Module({
   imports: [
@@ -68,6 +72,10 @@ import { VersionsModule } from './versions/versions.module.js';
     FileAnalysisModule,
     DataComparisonModule,
     VersionsModule,
+    RobotModule,
+    UserPermissionsModule,
+    PaperModule,
+    PaperTagModule,
   ],
   controllers: [AppController],
   providers: [AppService],

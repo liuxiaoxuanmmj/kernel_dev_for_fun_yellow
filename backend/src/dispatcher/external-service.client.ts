@@ -11,7 +11,7 @@ export interface TaskSubmitRequest {
   callback_url: string;
   device_selection: {
     mode: 'specific' | 'pool';
-    device_ids?: number[];
+    device_ids?: (number | string)[];
     device_model?: string;
   };
   test_type: string;
@@ -23,6 +23,18 @@ export interface TaskSubmitRequest {
   device_type?: 'local' | 'remote';
   device_ip?: string;
   device_sn?: string;
+  robot_config?: {
+    taskType: string;
+    version: string;
+    deviceList: string[];
+    deviceType: 'local' | 'remote';
+    deviceModel?: string;
+    longestTime?: number;
+    imageResourceUrl?: string;
+    notFlash?: boolean;
+    isUserImage?: boolean;
+    monitorList?: string[];
+  };
 }
 
 export interface DeviceSelectRequest {
@@ -212,6 +224,7 @@ export class ExternalServiceClient {
     this.logger.log(`[submitTaskToMaster] ========== 提交任务到Master ==========`);
     this.logger.log(`[submitTaskToMaster] task_id: ${taskData.task_id}`);
     this.logger.log(`[submitTaskToMaster] test_type: ${taskData.test_type}`);
+    this.logger.log(`[submitTaskToMaster] device_type: ${taskData.device_type}`);
     this.logger.log(`[submitTaskToMaster] callback_url: ${taskData.callback_url}`);
     this.logger.log(`[submitTaskToMaster] device_selection: ${JSON.stringify(taskData.device_selection)}`);
     this.logger.log(`[submitTaskToMaster] test_cases count: ${taskData.test_cases?.length || 0}`);

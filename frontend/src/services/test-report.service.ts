@@ -65,6 +65,7 @@ export interface Issue {
 
 export interface TestServiceItem {
   itemName: string
+  name?: string
   status: string
   passed: number
   failed: number

@@ -166,7 +166,7 @@ class IssueService {
     return response.data;
   }
 
-  async getVersions(): Promise<{ id: number; name: string }[]> {
+  async getVersions(): Promise<{ id: number; name: string; isActive: boolean }[]> {
     const response = await api.get('/issues/versions');
     return response.data;
   }
