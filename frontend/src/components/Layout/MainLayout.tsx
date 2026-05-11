@@ -352,6 +352,10 @@ const hasMenuPermission = (menuKey: string): boolean => {
           key: 'compat-overview',
           label: '总览',
         },
+        {
+          key: 'syscall-detail',
+          label: 'syscall详情',
+        },
       ],
     },
     {

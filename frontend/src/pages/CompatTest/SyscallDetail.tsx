@@ -1,0 +1,2050 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Table, Button, Tag, message, Space, Modal, Select, Input, Tabs, Card, Row, Col, Statistic, Popconfirm } from 'antd';
+import { EditOutlined, UploadOutlined, SearchOutlined, CloseOutlined, SaveOutlined, DatabaseOutlined, BarChartOutlined, DownloadOutlined, RestOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import * as XLSX from 'xlsx';
+import { saveAs } from 'file-saver';
+import type { FilterDropdownProps } from 'antd/es/table/interface';
+import ReactECharts from 'echarts-for-react';
+import dayjs from 'dayjs';
+import { useAuth } from '../../contexts/AuthContext';
+import './SyscallDetail.css';
+
+interface SyscallSupport {
+  id: string;
+  version: string;
+  architecture: string;
+  supportLevel: 'FULL' | 'PARTIAL' | 'NONE';
+  remark: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+interface SyscallData {
+  id: string;
+  module: string;
+  syscallName: string;
+  parameter: string;
+  parameterDesc: string;
+  parameterOption: string;
+  moduleOwner: string;
+  testCases?: string[];
+  syscallSupport: SyscallSupport[];
+}
+
+const mockSyscallData: SyscallData[] = [
+  { id: '1', module: 'fs', syscallName: 'open', parameter: 'pathname', parameterDesc: '文件路径', parameterOption: 'const char *', moduleOwner: 'wangwu', syscallSupport: [] },
+  { id: '2', module: 'fs', syscallName: 'open', parameter: 'flags', parameterDesc: '打开标志', parameterOption: 'int', moduleOwner: 'wangwu', syscallSupport: [] },
+  { id: '3', module: 'fs', syscallName: 'open', parameter: 'mode', parameterDesc: '文件权限', parameterOption: 'mode_t', moduleOwner: 'wangwu', syscallSupport: [] },
+  { id: '4', module: 'fs', syscallName: 'close', parameter: 'fd', parameterDesc: '文件描述符', parameterOption: 'int', moduleOwner: 'wangwu', syscallSupport: [] },
+  { id: '5', module: 'fs', syscallName: 'read', parameter: 'fd', parameterDesc: '文件描述符', parameterOption: 'int', moduleOwner: 'zhangsan', syscallSupport: [] },
+  { id: '6', module: 'fs', syscallName: 'read', parameter: 'buf', parameterDesc: '缓冲区指针', parameterOption: 'void *', moduleOwner: 'zhangsan', syscallSupport: [] },
+  { id: '7', module: 'fs', syscallName: 'read', parameter: 'count', parameterDesc: '读取字节数', parameterOption: 'size_t', moduleOwner: 'zhangsan', syscallSupport: [] },
+  { id: '8', module: 'process', syscallName: 'fork', parameter: '-', parameterDesc: '无参数', parameterOption: 'void', moduleOwner: 'lisi', syscallSupport: [] },
+  { id: '9', module: 'ipc', syscallName: 'pipe', parameter: 'pipefd', parameterDesc: '管道描述符数组', parameterOption: 'int[2]', moduleOwner: 'zhaoliu', syscallSupport: [] },
+];
+
+export const SyscallDetailPage: React.FC = () => {
+  const { user: currentUser } = useAuth();
+  const [syscallData, setSyscallData] = useState<SyscallData[]>([]);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [pagination, setPagination] = useState({ current: 1, pageSize: 20, total: 0 });
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<any>(null);
+  const tableRef = useRef<any>(null);
+  const [searchText, setSearchText] = useState('');
+  const [searchedColumn, setSearchedColumn] = useState('');
+  const [batchFormData, setBatchFormData] = useState({
+    supportLevel: '',
+    remark: '',
+    module: '',
+    moduleOwner: '',
+  });
+  const [activeTabKey, setActiveTabKey] = useState('list');
+  const [filters, setFilters] = useState<any>({});
+  const [tableKey, setTableKey] = useState(0);
+  
+  const [versions, setVersions] = useState<string[]>(['linux-6.6', 'linux-5.10', 'linux-5.4']);
+  const [architectures, setArchitectures] = useState<string[]>(['aarch64', 'arm', 'x86_64']);
+  const [selectedVersion, setSelectedVersion] = useState<string>(() => {
+    return localStorage.getItem('syscall_selected_version') || '';
+  });
+  const [selectedArchitecture, setSelectedArchitecture] = useState<string>(() => {
+    return localStorage.getItem('syscall_selected_architecture') || '';
+  });
+
+  const handleSetVersion = (value: string) => {
+    setSelectedVersion(value);
+    localStorage.setItem('syscall_selected_version', value);
+  };
+
+  const handleSetArchitecture = (value: string) => {
+    setSelectedArchitecture(value);
+    localStorage.setItem('syscall_selected_architecture', value);
+  };
+
+  const filteredData = React.useMemo(() => {
+    let data = [...syscallData];
+    
+    Object.keys(filters).forEach(key => {
+      const filterValue = filters[key];
+      if (filterValue !== undefined && filterValue !== null && filterValue !== '') {
+        if (key === 'supportLevel') {
+          data = data.filter(item => {
+            if (!item.syscallSupport || item.syscallSupport.length === 0) {
+              return filterValue === 'NONE';
+            }
+            const support = item.syscallSupport.find(
+              s => s.version === selectedVersion && s.architecture === selectedArchitecture
+            );
+            return support ? support.supportLevel === filterValue : filterValue === 'NONE';
+          });
+        } else if (key === 'moduleOwner') {
+          data = data.filter(item => {
+            if (filterValue === '未知') {
+              return !item.moduleOwner || item.moduleOwner === '' || item.moduleOwner === '未知';
+            }
+            const itemValue = item.moduleOwner;
+            if (itemValue === undefined || itemValue === null) return false;
+            return String(itemValue).toLowerCase().includes(String(filterValue).toLowerCase());
+          });
+        } else {
+          data = data.filter(item => {
+            const itemValue = item[key as keyof SyscallData];
+            if (itemValue === undefined || itemValue === null) return false;
+            return String(itemValue).toLowerCase().includes(String(filterValue).toLowerCase());
+          });
+        }
+      }
+    });
+    
+    return data;
+  }, [syscallData, filters, selectedVersion, selectedArchitecture]);
+
+  useEffect(() => {
+    const totalPages = Math.ceil(filteredData.length / pagination.pageSize);
+    if (pagination.current > totalPages && totalPages > 0) {
+      setPagination(prev => ({ ...prev, current: 1 }));
+    }
+  }, [filteredData.length]);
+
+  useEffect(() => {
+    fetchData();
+    fetchVersions();
+    fetchArchitectures();
+  }, [selectedVersion, selectedArchitecture]);
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      let url = '/api/syscall-detail';
+      const params: string[] = [];
+      if (selectedVersion) params.push(`version=${encodeURIComponent(selectedVersion)}`);
+      if (selectedArchitecture) params.push(`architecture=${encodeURIComponent(selectedArchitecture)}`);
+      if (params.length > 0) url += `?${params.join('&')}`;
+      
+      const response = await fetch(url);
+      if (response.ok) {
+        const data = await response.json();
+        setSyscallData(data);
+        setPagination(prev => ({ ...prev, total: data.length }));
+      } else {
+        setSyscallData(mockSyscallData);
+        setPagination(prev => ({ ...prev, total: mockSyscallData.length }));
+      }
+    } catch {
+      setSyscallData(mockSyscallData);
+      setPagination(prev => ({ ...prev, total: mockSyscallData.length }));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchVersions = async () => {
+    try {
+      const response = await fetch('/api/syscall-detail/support/versions');
+      if (response.ok) {
+        const data = await response.json();
+        if (data.length > 0) {
+          setVersions(data);
+          setVersionList(data);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to fetch versions:', error);
+    }
+  };
+
+  const fetchArchitectures = async () => {
+    try {
+      const response = await fetch('/api/syscall-detail/support/architectures');
+      if (response.ok) {
+        const data = await response.json();
+        if (data.length > 0) {
+          setArchitectures(data);
+          setArchitectureList(data);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to fetch architectures:', error);
+    }
+  };
+
+  const fetchBaselineStatistics = async (version: string) => {
+    if (!version || !selectedArchitecture) return;
+    try {
+      const response = await fetch(`/api/syscall-detail/statistics?version=${encodeURIComponent(version)}&architecture=${encodeURIComponent(selectedArchitecture)}`);
+      if (response.ok) {
+        const data = await response.json();
+        setBaselineStatistics({
+          totalCount: data.totalCount || 0,
+          supportedCount: data.supportedCount || 0,
+          partiallySupportedCount: data.partialSupportedCount || 0,
+          notSupportedCount: data.notSupportedCount || 0,
+          moduleData: data.moduleStatistics || [],
+        });
+      }
+    } catch (error) {
+      console.error('Failed to fetch baseline statistics:', error);
+    }
+  };
+
+  const getSupportLevelText = (level: string) => {
+    const textMap: Record<string, string> = {
+      'FULL': '完全支持',
+      'PARTIAL': '部分支持',
+      'NONE': '不支持',
+    };
+    return textMap[level] || '';
+  };
+
+  const getSupportLevelColor = (level: string) => {
+    const colorMap: Record<string, string> = {
+      'FULL': 'green',
+      'PARTIAL': 'orange',
+      'NONE': 'red',
+    };
+    return colorMap[level] || '';
+  };
+
+  const getCurrentSupportInfo = (syscall: SyscallData) => {
+    if (!selectedVersion || !selectedArchitecture) {
+      return { supportLevel: 'NONE' as const, remark: '', updatedBy: '', updatedAt: '' };
+    }
+    
+    const support = syscall.syscallSupport?.find(
+      s => s.version === selectedVersion && s.architecture === selectedArchitecture
+    );
+    
+    return support || { supportLevel: 'NONE' as const, remark: '', updatedBy: '', updatedAt: '' };
+  };
+
+  const formatDateTime = (dateString: string) => {
+    if (!dateString) return '';
+    const date = new Date(dateString);
+    if (isNaN(date.getTime())) return dateString;
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}`;
+  };
+
+  const handleSearch = (selectedKeys: string[], confirm: () => void, dataIndex: string) => {
+    setFilters(prev => ({ ...prev, [dataIndex]: selectedKeys[0] || '' }));
+    confirm();
+  };
+
+  const handleReset = (clearFilters: () => void, dataIndex: string) => {
+    clearFilters();
+    setFilters(prev => {
+      const newFilters = { ...prev };
+      delete newFilters[dataIndex];
+      return newFilters;
+    });
+    setSearchText('');
+    setSearchedColumn('');
+  };
+
+  const getColumnSearchProps = (dataIndex: string) => ({
+    filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: FilterDropdownProps) => (
+      <div style={{ padding: 8 }} onKeyDown={(e) => e.stopPropagation()}>
+        <Input
+          ref={searchInput}
+          placeholder={`搜索 ${dataIndex}`}
+          value={selectedKeys[0]}
+          onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
+          onPressEnter={() => handleSearch(selectedKeys as string[], confirm, dataIndex)}
+          style={{ marginBottom: 8, display: 'block' }}
+        />
+        <Space>
+          <Button
+            type="primary"
+            onClick={() => handleSearch(selectedKeys as string[], confirm, dataIndex)}
+            icon={<SearchOutlined />}
+            size="small"
+            style={{ width: 90 }}
+          >
+            搜索
+          </Button>
+          <Button
+            onClick={() => clearFilters && handleReset(clearFilters, dataIndex)}
+            size="small"
+            style={{ width: 90 }}
+          >
+            重置
+          </Button>
+        </Space>
+      </div>
+    ),
+    filterIcon: (filtered: boolean) => (
+      <SearchOutlined style={{ color: filtered ? '#1677ff' : undefined }} />
+    ),
+    filterDropdownProps: {
+      onOpenChange(open: boolean) {
+        if (open) {
+          setTimeout(() => searchInput.current?.select(), 100);
+        }
+      },
+    },
+    onFilter: (value: string | number | boolean, record: SyscallData) => {
+      const recordValue = record[dataIndex as keyof SyscallData];
+      const searchValue = String(value).toLowerCase();
+      return String(recordValue).toLowerCase().includes(searchValue);
+    },
+  });
+
+  const handleImportClick = () => {
+    if (!selectedVersion || !selectedArchitecture) {
+      message.warning('请先选择版本和架构');
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setLoading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('version', selectedVersion);
+      formData.append('architecture', selectedArchitecture);
+      const updatedBy = currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown';
+      formData.append('updatedBy', updatedBy);
+
+      const response = await fetch('/api/syscall-detail/import', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        fetchData();
+        let msg = `成功导入 ${result.imported} 条数据`;
+        if (result.updated) msg += `，更新 ${result.updated} 条`;
+        if (result.skipped) msg += `，跳过 ${result.skipped} 条`;
+        message.success(msg);
+      } else {
+        message.error('导入失败');
+      }
+    } catch (error) {
+      console.error('Failed to import from excel:', error);
+      message.error('导入失败，请检查控制台');
+    } finally {
+      setLoading(false);
+      if (event.target) {
+        event.target.value = '';
+      }
+    }
+  };
+
+  const handleBatchEdit = () => {
+    if (selectedRowKeys.length === 0) {
+      message.warning('请先选择要修改的行');
+      return;
+    }
+    setBatchFormData({
+      supportLevel: '',
+      remark: '',
+      module: '',
+      moduleOwner: '',
+    });
+    setIsModalVisible(true);
+  };
+
+  const handleModalOk = async () => {
+    const hasSupportData = batchFormData.supportLevel;
+    const hasDetailData = batchFormData.module || batchFormData.moduleOwner;
+
+    if (!hasSupportData && !hasDetailData) {
+      message.warning('请至少填写一项修改内容');
+      return;
+    }
+
+    if (hasSupportData && (!selectedVersion || !selectedArchitecture)) {
+      message.warning('更新支持程度需要先选择版本和架构');
+      return;
+    }
+
+    let successCount = 0;
+
+    try {
+      if (hasSupportData) {
+        const supportResponse = await fetch('/api/syscall-detail/support/batch-update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            syscallDetailIds: selectedRowKeys,
+            version: selectedVersion,
+            architecture: selectedArchitecture,
+            supportLevel: batchFormData.supportLevel,
+            remark: batchFormData.remark,
+            updatedBy: currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown',
+          }),
+        });
+
+        if (supportResponse.ok) {
+          const result = await supportResponse.json();
+          successCount += result.results.filter((r: any) => r.success).length;
+        } else {
+          message.error('支持程度更新失败');
+        }
+      }
+
+      if (hasDetailData) {
+        const detailResponse = await fetch('/api/syscall-detail/batch-update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            syscallDetailIds: selectedRowKeys,
+            module: batchFormData.module || undefined,
+            moduleOwner: batchFormData.moduleOwner || undefined,
+          }),
+        });
+
+        if (detailResponse.ok) {
+          const result = await detailResponse.json();
+          successCount += result.updatedCount;
+        } else {
+          message.error('模块信息更新失败');
+        }
+      }
+
+      message.success(`成功更新 ${successCount} 条记录`);
+      fetchData();
+      setIsModalVisible(false);
+      setSelectedRowKeys([]);
+    } catch (error) {
+      console.error('Batch update failed:', error);
+      message.error('更新失败');
+    }
+  };
+
+  const handleModalCancel = () => {
+    setIsModalVisible(false);
+    setSelectedRowKeys([]);
+  };
+
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<SyscallData | null>(null);
+  const [editFormData, setEditFormData] = useState({
+    module: '',
+    syscallName: '',
+    parameter: '',
+    parameterDesc: '',
+    parameterOption: '',
+    moduleOwner: '',
+    testCases: '',
+    supportLevel: '',
+    remark: '',
+  });
+  const [showTestCasesModal, setShowTestCasesModal] = useState(false);
+  const [currentTestCases, setCurrentTestCases] = useState<string[]>([]);
+  const [addFormData, setAddFormData] = useState({
+    module: '',
+    syscallName: '',
+    parameter: '',
+    parameterDesc: '',
+    parameterOption: '',
+    moduleOwner: '',
+    testCases: '',
+    supportLevel: 'FULL' as 'FULL' | 'PARTIAL' | 'NONE',
+    remark: '',
+  });
+
+  const handleBatchDelete = () => {
+    if (selectedRowKeys.length === 0) {
+      message.warning('请先选择要删除的行');
+      return;
+    }
+    setShowDeleteConfirm(true);
+  };
+
+  const handleDeleteConfirmOk = async () => {
+    try {
+      const response = await fetch('/api/syscall-detail/batch-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          syscallDetailIds: selectedRowKeys,
+        }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        message.success(`成功删除 ${result.deletedCount} 条记录`);
+        fetchData();
+        setSelectedRowKeys([]);
+      } else {
+        message.error('删除失败');
+      }
+    } catch (error) {
+      console.error('Batch delete failed:', error);
+      message.error('删除失败');
+    } finally {
+      setShowDeleteConfirm(false);
+    }
+  };
+
+  const handleDeleteConfirmCancel = () => {
+    setShowDeleteConfirm(false);
+  };
+
+  const handleAddClick = () => {
+    setAddFormData({
+      module: '',
+      syscallName: '',
+      parameter: '',
+      parameterDesc: '',
+      parameterOption: '',
+      moduleOwner: '',
+      testCases: '',
+      supportLevel: 'FULL',
+      remark: '',
+    });
+    setShowAddModal(true);
+  };
+
+  const handleAddModalOk = async () => {
+    if (!addFormData.module || !addFormData.syscallName || !addFormData.parameter) {
+      message.warning('请填写必填字段（模块、系统调用、参数）');
+      return;
+    }
+
+    try {
+      const testCasesArray = addFormData.testCases
+        ?.split('\n')
+        .map(line => line.trim())
+        .filter(line => line.length > 0) || [];
+
+      const response = await fetch('/api/syscall-detail', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          module: addFormData.module,
+          syscallName: addFormData.syscallName,
+          parameter: addFormData.parameter,
+          parameterDesc: addFormData.parameterDesc || undefined,
+          parameterOption: addFormData.parameterOption || undefined,
+          moduleOwner: addFormData.moduleOwner || undefined,
+          testCases: testCasesArray.length > 0 ? testCasesArray : undefined,
+        }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        
+        if (selectedVersion && selectedArchitecture) {
+          await fetch('/api/syscall-detail/support', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              syscallDetailId: result.id.toString(),
+              version: selectedVersion,
+              architecture: selectedArchitecture,
+              supportLevel: addFormData.supportLevel,
+              remark: addFormData.remark || undefined,
+              updatedBy: currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown',
+            }),
+          });
+        }
+
+        message.success('添加成功');
+        fetchData();
+        setShowAddModal(false);
+      } else {
+        message.error('添加失败');
+      }
+    } catch (error) {
+      console.error('Add failed:', error);
+      message.error('添加失败');
+    }
+  };
+
+  const handleAddModalCancel = () => {
+    setShowAddModal(false);
+  };
+
+  const handleEditRecord = (record: SyscallData) => {
+    const supportInfo = getCurrentSupportInfo(record);
+    setEditingRecord(record);
+    setEditFormData({
+      module: record.module || '',
+      syscallName: record.syscallName || '',
+      parameter: record.parameter || '',
+      parameterDesc: record.parameterDesc || '',
+      parameterOption: record.parameterOption || '',
+      moduleOwner: record.moduleOwner || '',
+      testCases: record.testCases?.join('\n') || '',
+      supportLevel: supportInfo.supportLevel || '',
+      remark: supportInfo.remark || '',
+    });
+    setShowEditModal(true);
+  };
+
+  const handleEditModalOk = async () => {
+    if (!editingRecord) return;
+
+    try {
+      const promises: Promise<Response>[] = [];
+
+      const testCasesArray = editFormData.testCases
+        ?.split('\n')
+        .map(line => line.trim())
+        .filter(line => line.length > 0) || [];
+
+      const hasDetailChanges = editFormData.module || editFormData.syscallName || editFormData.parameter || 
+          editFormData.parameterDesc || editFormData.parameterOption || editFormData.moduleOwner || 
+          editFormData.testCases !== undefined;
+      
+      if (hasDetailChanges) {
+        promises.push(
+          fetch(`/api/syscall-detail/${editingRecord.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              module: editFormData.module || undefined,
+              syscallName: editFormData.syscallName || undefined,
+              parameter: editFormData.parameter || undefined,
+              parameterDesc: editFormData.parameterDesc || undefined,
+              parameterOption: editFormData.parameterOption || undefined,
+              moduleOwner: editFormData.moduleOwner || undefined,
+              testCases: testCasesArray,
+            }),
+          })
+        );
+      }
+
+      if (selectedVersion && selectedArchitecture && (editFormData.supportLevel || editFormData.remark)) {
+        promises.push(
+          fetch('/api/syscall-detail/support', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              syscallDetailId: editingRecord.id.toString(),
+              version: selectedVersion,
+              architecture: selectedArchitecture,
+              supportLevel: editFormData.supportLevel,
+              remark: editFormData.remark || undefined,
+              updatedBy: currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown',
+            }),
+          })
+        );
+      }
+
+      if (promises.length > 0) {
+        const results = await Promise.all(promises);
+        const failedResults = results.filter(r => !r.ok);
+        if (failedResults.length === 0) {
+          message.success('编辑成功');
+          fetchData();
+        } else {
+          const errorMessages = await Promise.all(
+            failedResults.map(async (r) => {
+              try {
+                const error = await r.json();
+                return error.message || r.statusText;
+              } catch {
+                return r.statusText;
+              }
+            })
+          );
+          message.error(`编辑失败: ${errorMessages.join(', ')}`);
+          console.error('Edit failed:', failedResults);
+        }
+      } else {
+        message.warning('请修改至少一个字段');
+        return;
+      }
+
+      setShowEditModal(false);
+      setEditingRecord(null);
+    } catch (error) {
+      console.error('Edit failed:', error);
+      message.error('编辑失败');
+    }
+  };
+
+  const handleEditModalCancel = () => {
+    setShowEditModal(false);
+    setEditingRecord(null);
+  };
+
+  const handleShowTestCases = (testCases: string[]) => {
+    setCurrentTestCases(testCases);
+    setShowTestCasesModal(true);
+  };
+
+  const handleTestCasesModalCancel = () => {
+    setShowTestCasesModal(false);
+    setCurrentTestCases([]);
+  };
+
+  const handleClearFilters = () => {
+    setFilters({});
+    setSearchText('');
+    setSearchedColumn('');
+    setPagination(prev => ({ ...prev, current: 1 }));
+    setTableKey(prev => prev + 1);
+  };
+
+  const handleExportData = () => {
+    if (filteredData.length === 0) {
+      message.warning('没有可导出的数据');
+      return;
+    }
+
+    const exportData = filteredData.map((item, index) => {
+      const supportInfo = getCurrentSupportInfo(item);
+      return {
+        '序号': index + 1,
+        '模块': item.module,
+        '系统调用': item.syscallName,
+        '参数': item.parameter,
+        '参数说明': item.parameterDesc,
+        '参数选项': item.parameterOption,
+        '模块Owner': item.moduleOwner,
+        '测试用例': item.testCases?.join('\n') || '',
+        '支持程度': getSupportLevelText(supportInfo.supportLevel),
+        '备注': supportInfo.remark,
+        '数据更新时间': formatDateTime(supportInfo.updatedAt),
+        '修改人': supportInfo.updatedBy,
+      };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+    const colWidths = [
+      { wch: 6 },
+      { wch: 10 },
+      { wch: 12 },
+      { wch: 10 },
+      { wch: 20 },
+      { wch: 15 },
+      { wch: 10 },
+      { wch: 12 },
+      { wch: 15 },
+      { wch: 20 },
+      { wch: 10 },
+    ];
+    worksheet['!cols'] = colWidths;
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'syscall详情');
+
+    const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+    const data = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+    const fileName = `syscall详情_${selectedVersion || 'all'}_${selectedArchitecture || 'all'}_${dayjs().format('YYYY-MM-DD_HH-mm-ss')}.xlsx`;
+    saveAs(data, fileName);
+    message.success(`成功导出 ${syscallData.length} 条记录`);
+  };
+
+  const handleJumpToDetail = (filterType: string, filterValue: string) => {
+    setFilters({ [filterType]: filterValue });
+    setActiveTabKey('list');
+    setPagination(prev => ({ ...prev, current: 1 }));
+  };
+
+  const getStatistics = () => {
+    const totalCount = syscallData.length;
+    const fullySupportedCount = syscallData.filter(item => {
+      const supportInfo = getCurrentSupportInfo(item);
+      return supportInfo.supportLevel === 'FULL';
+    }).length;
+    const partiallySupportedCount = syscallData.filter(item => {
+      const supportInfo = getCurrentSupportInfo(item);
+      return supportInfo.supportLevel === 'PARTIAL';
+    }).length;
+    const notSupportedCount = syscallData.filter(item => {
+      const supportInfo = getCurrentSupportInfo(item);
+      return supportInfo.supportLevel === 'NONE';
+    }).length;
+    
+    const withTestCasesCount = syscallData.filter(item => {
+      return item.testCases && item.testCases.length > 0;
+    }).length;
+    const withoutTestCasesCount = totalCount - withTestCasesCount;
+    
+    const moduleStats = syscallData.reduce((acc, item) => {
+      acc[item.module] = (acc[item.module] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+    
+    const syscallStats = syscallData.reduce((acc, item) => {
+      acc[item.syscallName] = (acc[item.syscallName] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+    
+    const supportLevelStats = syscallData.reduce((acc, item) => {
+      const supportInfo = getCurrentSupportInfo(item);
+      acc[supportInfo.supportLevel] = (acc[supportInfo.supportLevel] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+    
+    const ownerStats = syscallData.reduce((acc, item) => {
+      const owner = item.moduleOwner || '未知';
+      acc[owner] = (acc[owner] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+
+    return {
+      totalCount,
+      fullySupportedCount,
+      partiallySupportedCount,
+      notSupportedCount,
+      withTestCasesCount,
+      withoutTestCasesCount,
+      moduleStats,
+      syscallStats,
+      supportLevelStats,
+      ownerStats,
+    };
+  };
+
+  const handleTableChange = (paginationParams: any, filtersParams: any, sorter: any) => {
+    setPagination({
+      current: paginationParams.current,
+      pageSize: paginationParams.pageSize,
+      total: filteredData.length,
+    });
+  };
+
+  const columns = [
+    {
+      title: '模块',
+      dataIndex: 'module',
+      key: 'module',
+      width: 100,
+      align: 'center' as const,
+      ...getColumnSearchProps('module'),
+    },
+    {
+      title: '系统调用',
+      dataIndex: 'syscallName',
+      key: 'syscallName',
+      width: 120,
+      align: 'center' as const,
+      ...getColumnSearchProps('syscallName'),
+    },
+    {
+      title: '参数',
+      dataIndex: 'parameter',
+      key: 'parameter',
+      width: 100,
+      align: 'center' as const,
+      ...getColumnSearchProps('parameter'),
+    },
+    {
+      title: '参数说明',
+      dataIndex: 'parameterDesc',
+      key: 'parameterDesc',
+      width: 150,
+      align: 'left' as const,
+      ellipsis: true,
+      ...getColumnSearchProps('parameterDesc'),
+    },
+    {
+      title: '参数选项',
+      dataIndex: 'parameterOption',
+      key: 'parameterOption',
+      width: 160,
+      align: 'center' as const,
+      ...getColumnSearchProps('parameterOption'),
+    },
+    {
+      title: '模块Owner',
+      dataIndex: 'moduleOwner',
+      key: 'moduleOwner',
+      width: 100,
+      align: 'center' as const,
+      ...getColumnSearchProps('moduleOwner'),
+    },
+    {
+      title: '支持程度',
+      key: 'supportLevel',
+      width: 120,
+      align: 'center' as const,
+      render: (_, record: SyscallData) => {
+        const supportInfo = getCurrentSupportInfo(record);
+        const text = getSupportLevelText(supportInfo.supportLevel);
+        return (
+          <Tag color={getSupportLevelColor(supportInfo.supportLevel)}>
+            {text}
+          </Tag>
+        );
+      },
+    },
+    {
+      title: '备注',
+      key: 'remark',
+      width: 120,
+      align: 'left' as const,
+      ellipsis: true,
+      render: (_, record: SyscallData) => {
+        const supportInfo = getCurrentSupportInfo(record);
+        return supportInfo.remark || '-';
+      },
+    },
+    {
+      title: '测试用例',
+      key: 'testCases',
+      width: 100,
+      align: 'center' as const,
+      render: (_, record: SyscallData) => {
+        const count = record.testCases?.length || 0;
+        return count > 0 ? (
+          <Button
+            type="text"
+            onClick={() => handleShowTestCases(record.testCases || [])}
+            style={{ color: '#1890ff' }}
+          >
+            {count}
+          </Button>
+        ) : '-';
+      },
+    },
+    {
+      title: '数据更新时间',
+      key: 'updatedAt',
+      width: 160,
+      align: 'center' as const,
+      render: (_, record: SyscallData) => {
+        const supportInfo = getCurrentSupportInfo(record);
+        return formatDateTime(supportInfo.updatedAt);
+      },
+    },
+    {
+      title: '修改人',
+      key: 'updatedBy',
+      width: 100,
+      align: 'center' as const,
+      render: (_, record: SyscallData) => {
+        const supportInfo = getCurrentSupportInfo(record);
+        return supportInfo.updatedBy || '-';
+      },
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 80,
+      align: 'center' as const,
+      render: (_, record: SyscallData) => (
+        <Button
+          type="text"
+          icon={<EditOutlined />}
+          onClick={() => handleEditRecord(record)}
+        />
+      ),
+    },
+  ];
+
+  const statistics = getStatistics();
+
+  const moduleChartData = Object.entries(statistics.moduleStats).map(([name, value]) => ({ name, value }));
+  const syscallChartData = Object.entries(statistics.syscallStats).map(([name, value]) => ({ name, value }));
+  const supportLevelChartData = [
+    { name: '完全支持', value: statistics.supportLevelStats.FULL || 0 },
+    { name: '部分支持', value: statistics.supportLevelStats.PARTIAL || 0 },
+    { name: '不支持', value: statistics.supportLevelStats.NONE || 0 },
+  ];
+  const ownerChartData = Object.entries(statistics.ownerStats).map(([name, value]) => ({ name, value }));
+  const isSupportedChartData = [
+    { name: '支持', value: statistics.fullySupportedCount },
+    { name: '不支持', value: statistics.notSupportedCount },
+  ];
+
+  const moduleColors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16', '#f97316', '#6366f1'];
+
+  const getModuleColor = (index: number) => {
+    return moduleColors[index % moduleColors.length];
+  };
+
+  const renderDetailList = () => (
+    <>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".xlsx,.xls"
+        onChange={handleFileChange}
+        style={{ display: 'none' }}
+      />
+      <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
+        <Select
+          value={selectedVersion}
+          onChange={handleSetVersion}
+          placeholder="选择内核版本"
+          style={{ width: 200 }}
+          showSearch
+          dropdownRender={menu => (
+            <div>
+              {menu}
+              <div style={{ padding: 8, borderTop: '1px solid #f0f0f0' }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Input
+                    value={customVersion}
+                    onChange={(e) => setCustomVersion(e.target.value)}
+                    placeholder="新增版本..."
+                    onPressEnter={handleAddCustomVersion}
+                    style={{ flex: 1 }}
+                  />
+                  <Button type="primary" size="small" onClick={handleAddCustomVersion}>添加</Button>
+                </div>
+              </div>
+            </div>
+          )}
+        >
+          {versionList.map(v => (
+            <Select.Option key={v} value={v}>
+              {v}
+              <Button type="text" danger size="small" style={{ float: 'right' }} onClick={(e) => {
+                e.stopPropagation();
+                handleDeleteVersion(v);
+              }}>删除</Button>
+            </Select.Option>
+          ))}
+        </Select>
+        <Select
+          value={selectedArchitecture}
+          onChange={handleSetArchitecture}
+          placeholder="选择架构"
+          style={{ width: 200 }}
+          showSearch
+          showArrow
+          dropdownRender={menu => (
+            <div>
+              {menu}
+              <div style={{ padding: 8, borderTop: '1px solid #f0f0f0' }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Input
+                    value={customArchitecture}
+                    onChange={(e) => setCustomArchitecture(e.target.value)}
+                    placeholder="新增架构..."
+                    onPressEnter={handleAddCustomArchitecture}
+                    style={{ flex: 1 }}
+                  />
+                  <Button type="primary" size="small" onClick={handleAddCustomArchitecture}>添加</Button>
+                </div>
+              </div>
+            </div>
+          )}
+        >
+          {architectureList.map(a => (
+            <Select.Option key={a} value={a}>
+              {a}
+              <Button type="text" danger size="small" style={{ float: 'right' }} onClick={(e) => {
+                e.stopPropagation();
+                handleDeleteArchitecture(a);
+              }}>删除</Button>
+            </Select.Option>
+          ))}
+        </Select>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={handleAddClick}
+        >
+          添加数据
+        </Button>
+        <Button
+          icon={<UploadOutlined />}
+          onClick={handleImportClick}
+          loading={loading}
+          disabled={!selectedVersion || !selectedArchitecture}
+        >
+          导入数据
+        </Button>
+        <Button
+          icon={<DownloadOutlined />}
+          onClick={handleExportData}
+        >
+          导出数据
+        </Button>
+        <Button
+          icon={<SearchOutlined />}
+          onClick={handleClearFilters}
+          disabled={Object.keys(filters).length === 0}
+        >
+          清除过滤
+        </Button>
+        <Button
+          type="primary"
+          icon={<EditOutlined />}
+          onClick={handleBatchEdit}
+          disabled={selectedRowKeys.length === 0}
+        >
+          批量编辑 ({selectedRowKeys.length})
+        </Button>
+        <Button
+          danger
+          icon={<DeleteOutlined />}
+          onClick={handleBatchDelete}
+          disabled={selectedRowKeys.length === 0}
+        >
+          批量删除 ({selectedRowKeys.length})
+        </Button>
+        {(selectedVersion || selectedArchitecture) && (
+          <div style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: 8,
+            padding: '6px 12px',
+            backgroundColor: '#fff7e6',
+            border: '1px solid #ffd591',
+            borderRadius: 4
+          }}>
+            {selectedVersion && (
+              <span style={{ color: '#d46b08', fontWeight: 'bold' }}>
+                版本: {selectedVersion}
+              </span>
+            )}
+            {selectedVersion && selectedArchitecture && <span style={{ color: '#ccc' }}>|</span>}
+            {selectedArchitecture && (
+              <span style={{ color: '#d46b08', fontWeight: 'bold' }}>
+                架构: {selectedArchitecture}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      <Table
+        key={tableKey}
+        ref={tableRef}
+        columns={columns}
+        dataSource={filteredData}
+        rowKey="id"
+        rowSelection={{
+          selectedRowKeys,
+          onChange: setSelectedRowKeys,
+        }}
+        pagination={{
+          current: pagination.current,
+          pageSize: pagination.pageSize,
+          total: filteredData.length,
+          showSizeChanger: true,
+          showQuickJumper: true,
+          showTotal: (total) => `共 ${total} 条记录`,
+          pageSizeOptions: ['10', '20', '50', '100'],
+        }}
+        onChange={handleTableChange}
+        getPopupContainer={(triggerNode) => triggerNode.parentNode as HTMLElement}
+        bordered
+        loading={loading}
+      />
+    </>
+  );
+
+  const renderStatistics = () => (
+    <>
+      <Row gutter={[16, 16]}>
+        <Col xs={24}>
+          <Card>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ fontWeight: 'bold' }}>基线版本对比：</span>
+              <Select
+                value={baselineVersion}
+                onChange={(value) => {
+                  setBaselineVersion(value);
+                  fetchBaselineStatistics(value);
+                }}
+                placeholder="选择基线版本"
+                style={{ width: 200 }}
+                showSearch
+                showArrow
+              >
+                {versionList.filter(v => v !== selectedVersion).map(v => (
+                  <Select.Option key={v} value={v}>{v}</Select.Option>
+                ))}
+              </Select>
+              {baselineVersion && (
+                <>
+                  <span style={{ color: '#999' }}>对比</span>
+                  <Tag color="blue">{selectedVersion || '当前版本'}</Tag>
+                </>
+              )}
+            </div>
+          </Card>
+        </Col>
+      </Row>
+
+      {baselineVersion && (
+        <>
+          <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+            <Col xs={24} sm={12} md={6}>
+              <Card title="总数对比">
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    legend: { data: [selectedVersion, baselineVersion], top: 0 },
+                    grid: { left: '10%', right: '10%', bottom: '15%', top: '25%', containLabel: true },
+                    xAxis: { type: 'category', data: ['总数'] },
+                    yAxis: { type: 'value' },
+                    series: [
+                      { name: selectedVersion, type: 'bar', data: [statistics.totalCount], itemStyle: { color: '#52c41a' } },
+                      { name: baselineVersion, type: 'bar', data: [baselineStatistics.totalCount], itemStyle: { color: '#91d5ff' } },
+                    ],
+                  }}
+                  style={{ height: 220 }}
+                />
+              </Card>
+            </Col>
+            <Col xs={24} sm={12} md={6}>
+              <Card title="支持数量对比">
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    legend: { data: [selectedVersion, baselineVersion], top: 0 },
+                    grid: { left: '10%', right: '10%', bottom: '15%', top: '25%', containLabel: true },
+                    xAxis: { type: 'category', data: ['完全支持', '部分支持', '不支持'] },
+                    yAxis: { type: 'value' },
+                    series: [
+                      { name: selectedVersion, type: 'bar', data: [statistics.fullySupportedCount, statistics.partiallySupportedCount, statistics.notSupportedCount], itemStyle: { color: '#52c41a' } },
+                      { name: baselineVersion, type: 'bar', data: [baselineStatistics.supportedCount, baselineStatistics.partiallySupportedCount || 0, baselineStatistics.notSupportedCount], itemStyle: { color: '#91d5ff' } },
+                    ],
+                  }}
+                  style={{ height: 220 }}
+                />
+              </Card>
+            </Col>
+            <Col xs={24} sm={12} md={6}>
+              <Card title="支持率对比">
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    legend: { data: [selectedVersion, baselineVersion], top: 0 },
+                    grid: { left: '10%', right: '10%', bottom: '15%', top: '25%', containLabel: true },
+                    xAxis: { type: 'category', data: ['完全支持率', '部分支持率'] },
+                    yAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' } },
+                    series: [
+                      { name: selectedVersion, type: 'bar', data: [statistics.totalCount > 0 ? ((statistics.fullySupportedCount / statistics.totalCount) * 100).toFixed(1) : 0, statistics.totalCount > 0 ? ((statistics.partiallySupportedCount / statistics.totalCount) * 100).toFixed(1) : 0], itemStyle: { color: '#52c41a' } },
+                      { name: baselineVersion, type: 'bar', data: [baselineStatistics.totalCount > 0 ? ((baselineStatistics.supportedCount / baselineStatistics.totalCount) * 100).toFixed(1) : 0, baselineStatistics.totalCount > 0 ? ((baselineStatistics.partiallySupportedCount || 0) / baselineStatistics.totalCount * 100).toFixed(1) : 0], itemStyle: { color: '#91d5ff' } },
+                    ],
+                  }}
+                  style={{ height: 220 }}
+                />
+              </Card>
+            </Col>
+            <Col xs={24} sm={12} md={6}>
+              <Card title="版本对比">
+                <div style={{ padding: 16, height: 220, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <div style={{ marginBottom: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <span style={{ color: '#666' }}>总数对比</span>
+                      <span style={{ fontWeight: 'bold', color: statistics.totalCount >= baselineStatistics.totalCount ? '#52c41a' : '#ff4d4f' }}>
+                        {statistics.totalCount - baselineStatistics.totalCount > 0 ? '+' : ''}{statistics.totalCount - baselineStatistics.totalCount}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#999' }}>
+                      <span>{baselineVersion}: {baselineStatistics.totalCount}</span>
+                      <span>{selectedVersion}: {statistics.totalCount}</span>
+                    </div>
+                  </div>
+                  <div style={{ marginBottom: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <span style={{ color: '#666' }}>完全支持</span>
+                      <span style={{ fontWeight: 'bold', color: statistics.fullySupportedCount >= baselineStatistics.supportedCount ? '#52c41a' : '#ff4d4f' }}>
+                        {statistics.fullySupportedCount - baselineStatistics.supportedCount > 0 ? '+' : ''}{statistics.fullySupportedCount - baselineStatistics.supportedCount}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#999' }}>
+                      <span>{baselineVersion}: {baselineStatistics.supportedCount}</span>
+                      <span>{selectedVersion}: {statistics.fullySupportedCount}</span>
+                    </div>
+                  </div>
+                  <div style={{ marginBottom: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <span style={{ color: '#666' }}>部分支持</span>
+                      <span style={{ fontWeight: 'bold', color: statistics.partiallySupportedCount >= (baselineStatistics.partiallySupportedCount || 0) ? '#f59e0b' : '#ff4d4f' }}>
+                        {statistics.partiallySupportedCount - (baselineStatistics.partiallySupportedCount || 0) > 0 ? '+' : ''}{statistics.partiallySupportedCount - (baselineStatistics.partiallySupportedCount || 0)}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#999' }}>
+                      <span>{baselineVersion}: {baselineStatistics.partiallySupportedCount || 0}</span>
+                      <span>{selectedVersion}: {statistics.partiallySupportedCount}</span>
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <span style={{ color: '#666' }}>支持率</span>
+                      <span style={{ fontWeight: 'bold', color: ((statistics.fullySupportedCount / statistics.totalCount) * 100) >= ((baselineStatistics.supportedCount / baselineStatistics.totalCount) * 100) ? '#52c41a' : '#ff4d4f' }}>
+                        {(((statistics.fullySupportedCount / statistics.totalCount) * 100) - ((baselineStatistics.supportedCount / baselineStatistics.totalCount) * 100)).toFixed(1)}%
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#999' }}>
+                      <span>{baselineVersion}: {(baselineStatistics.totalCount > 0 ? ((baselineStatistics.supportedCount / baselineStatistics.totalCount) * 100).toFixed(1) : 0)}%</span>
+                      <span>{selectedVersion}: {(statistics.totalCount > 0 ? ((statistics.fullySupportedCount / statistics.totalCount) * 100).toFixed(1) : 0)}%</span>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            </Col>
+          </Row>
+
+          <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+            <Col xs={24}>
+              <Card title="模块数量对比">
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    legend: { data: [selectedVersion, baselineVersion] },
+                    grid: { left: '3%', right: '4%', bottom: '15%', top: '10%', containLabel: true },
+                    xAxis: {
+                      type: 'category',
+                      data: [...new Set([...moduleChartData.map(item => item.name), ...baselineStatistics.moduleData.map(item => item.name)])],
+                      axisLabel: { rotate: 0, fontSize: 12 },
+                    },
+                    yAxis: { type: 'value' },
+                    series: [
+                      {
+                        name: selectedVersion,
+                        type: 'bar',
+                        data: [...new Set([...moduleChartData.map(item => item.name), ...baselineStatistics.moduleData.map(item => item.name)])].map(name => {
+                          const item = moduleChartData.find(m => m.name === name);
+                          return item ? item.value : 0;
+                        }),
+                        itemStyle: { color: '#52c41a' },
+                      },
+                      {
+                        name: baselineVersion,
+                        type: 'bar',
+                        data: [...new Set([...moduleChartData.map(item => item.name), ...baselineStatistics.moduleData.map(item => item.name)])].map(name => {
+                          const item = baselineStatistics.moduleData.find(m => m.name === name);
+                          return item ? item.value : 0;
+                        }),
+                        itemStyle: { color: '#91d5ff' },
+                      },
+                    ],
+                  }}
+                  style={{ height: 300 }}
+                />
+              </Card>
+            </Col>
+          </Row>
+        </>
+      )}
+
+      <Row gutter={[8, 8]} style={{ marginTop: 16 }}>
+        <Col xs={8} sm={8} md={4}>
+          <Card size="small" bodyStyle={{ padding: '8px' }}>
+            <Statistic
+              title="总数"
+              value={statistics.totalCount}
+              prefix={<DatabaseOutlined />}
+            />
+          </Card>
+        </Col>
+        <Col xs={8} sm={8} md={4}>
+          <Card size="small" bodyStyle={{ padding: '8px' }}>
+            <Statistic
+              title="完全支持"
+              value={statistics.fullySupportedCount}
+              prefix={<Tag color="green" style={{ fontSize: 10, padding: '2px 6px' }}>完全支持</Tag>}
+            />
+          </Card>
+        </Col>
+        <Col xs={8} sm={8} md={4}>
+          <Card size="small" bodyStyle={{ padding: '8px' }}>
+            <Statistic
+              title="部分支持"
+              value={statistics.partiallySupportedCount}
+              prefix={<Tag color="orange" style={{ fontSize: 10, padding: '2px 6px' }}>部分支持</Tag>}
+            />
+          </Card>
+        </Col>
+        <Col xs={8} sm={8} md={4}>
+          <Card size="small" bodyStyle={{ padding: '8px' }}>
+            <Statistic
+              title="不支持"
+              value={statistics.notSupportedCount}
+              prefix={<Tag color="red" style={{ fontSize: 10, padding: '2px 6px' }}>不支持</Tag>}
+            />
+          </Card>
+        </Col>
+        <Col xs={8} sm={8} md={4}>
+          <Card size="small" bodyStyle={{ padding: '8px' }}>
+            <Statistic
+              title="支持率"
+              value={statistics.totalCount > 0 ? (((statistics.fullySupportedCount + statistics.partiallySupportedCount) / statistics.totalCount) * 100).toFixed(1) : 0}
+              suffix="%"
+              prefix={<BarChartOutlined />}
+            />
+          </Card>
+        </Col>
+        <Col xs={8} sm={8} md={4}>
+          <Card size="small" bodyStyle={{ padding: '8px' }}>
+            <Statistic
+              title="完全支持率"
+              value={statistics.totalCount > 0 ? ((statistics.fullySupportedCount / statistics.totalCount) * 100).toFixed(1) : 0}
+              suffix="%"
+              prefix={<BarChartOutlined />}
+            />
+          </Card>
+        </Col>
+        <Col xs={8} sm={8} md={4}>
+          <Card size="small" bodyStyle={{ padding: '8px' }}>
+            <Statistic
+              title="覆盖度"
+              value={statistics.totalCount > 0 ? ((statistics.withTestCasesCount / statistics.totalCount) * 100).toFixed(1) : 0}
+              suffix="%"
+              prefix={<BarChartOutlined />}
+              valueStyle={{ color: statistics.totalCount > 0 && ((statistics.withTestCasesCount / statistics.totalCount) * 100) < 50 ? '#ff4d4f' : '#52c41a' }}
+            />
+          </Card>
+        </Col>
+        <Col xs={8} sm={8} md={4}>
+          <Card size="small" bodyStyle={{ padding: '8px' }}>
+            <Statistic
+              title="无测试用例"
+              value={statistics.withoutTestCasesCount}
+              prefix={<DatabaseOutlined />}
+              valueStyle={{ color: statistics.withoutTestCasesCount > 0 ? '#ff4d4f' : '#52c41a' }}
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+        <Col xs={24} lg={12}>
+          <Card title="按模块分布（点击跳转）">
+            {moduleChartData.length > 0 ? (
+              <ReactECharts
+                option={{
+                  tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' },
+                  },
+                  grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '15%',
+                    top: '10%',
+                    containLabel: true,
+                  },
+                  xAxis: {
+                    type: 'category',
+                    data: moduleChartData.map(item => item.name),
+                    axisLabel: {
+                      rotate: 0,
+                      fontSize: 12,
+                    },
+                  },
+                  yAxis: {
+                    type: 'value',
+                  },
+                  series: [
+                    {
+                      name: '数量',
+                      type: 'bar',
+                      data: moduleChartData.map((item, index) => ({
+                        value: item.value,
+                        itemStyle: { color: getModuleColor(index) },
+                      })),
+                    },
+                  ],
+                }}
+                onEvents={{
+                  click: (params: any) => {
+                    if (params.name) {
+                      handleJumpToDetail('module', params.name);
+                    }
+                  },
+                }}
+                style={{ height: 300 }}
+              />
+            ) : (
+              <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999' }}>
+                暂无数据
+              </div>
+            )}
+          </Card>
+        </Col>
+        <Col xs={24} lg={12}>
+          <Card title="按系统调用分布（点击跳转）">
+            {syscallChartData.length > 0 ? (
+              <ReactECharts
+                option={{
+                  tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' },
+                  },
+                  grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '15%',
+                    top: '10%',
+                    containLabel: true,
+                  },
+                  xAxis: {
+                    type: 'category',
+                    data: syscallChartData.map(item => item.name),
+                    axisLabel: {
+                      rotate: 0,
+                      fontSize: 12,
+                    },
+                  },
+                  yAxis: {
+                    type: 'value',
+                  },
+                  series: [
+                    {
+                      name: '数量',
+                      type: 'bar',
+                      data: syscallChartData.map((item, index) => ({
+                        value: item.value,
+                        itemStyle: { color: getModuleColor(index) },
+                      })),
+                    },
+                  ],
+                }}
+                onEvents={{
+                  click: (params: any) => {
+                    if (params.name) {
+                      handleJumpToDetail('syscallName', params.name);
+                    }
+                  },
+                }}
+                style={{ height: 300 }}
+              />
+            ) : (
+              <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999' }}>
+                暂无数据
+              </div>
+            )}
+          </Card>
+        </Col>
+      </Row>
+
+      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+        <Col xs={24} lg={12}>
+          <Card title="按支持程度分布（点击跳转）">
+            {supportLevelChartData.length > 0 ? (
+              <ReactECharts
+                option={{
+                  tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' },
+                  },
+                  grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '15%',
+                    top: '10%',
+                    containLabel: true,
+                  },
+                  xAxis: {
+                    type: 'category',
+                    data: supportLevelChartData.map(item => item.name),
+                  },
+                  yAxis: {
+                    type: 'value',
+                  },
+                  series: [
+                    {
+                      name: '数量',
+                      type: 'bar',
+                      itemStyle: {
+                        color: (params: any) => {
+                          const colors = ['#52c41a', '#faad14', '#d9d9d9'];
+                          return colors[params.dataIndex] || '#3b82f6';
+                        },
+                      },
+                      data: supportLevelChartData.map(item => item.value),
+                    },
+                  ],
+                }}
+                onEvents={{
+                  click: (params: any) => {
+                    if (params.name) {
+                      const levelMap: Record<string, string> = {
+                        '完全支持': 'FULL',
+                        '部分支持': 'PARTIAL',
+                        '不支持': 'NONE',
+                      };
+                      handleJumpToDetail('supportLevel', levelMap[params.name]);
+                    }
+                  },
+                }}
+                style={{ height: 300 }}
+              />
+            ) : (
+              <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999' }}>
+                暂无数据
+              </div>
+            )}
+          </Card>
+        </Col>
+        <Col xs={24} lg={12}>
+          <Card title="按模块Owner分布（点击跳转）">
+            {ownerChartData.length > 0 ? (
+              <ReactECharts
+                option={{
+                  tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' },
+                  },
+                  grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '15%',
+                    top: '10%',
+                    containLabel: true,
+                  },
+                  xAxis: {
+                    type: 'category',
+                    data: ownerChartData.map(item => item.name),
+                    axisLabel: {
+                      rotate: 0,
+                      fontSize: 12,
+                    },
+                  },
+                  yAxis: {
+                    type: 'value',
+                  },
+                  series: [
+                    {
+                      name: '数量',
+                      type: 'bar',
+                      data: ownerChartData.map((item, index) => ({
+                        value: item.value,
+                        itemStyle: { color: getModuleColor(index) },
+                      })),
+                    },
+                  ],
+                }}
+                onEvents={{
+                  click: (params: any) => {
+                    if (params.name) {
+                      handleJumpToDetail('moduleOwner', params.name);
+                    }
+                  },
+                }}
+                style={{ height: 300 }}
+              />
+            ) : (
+              <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999' }}>
+                暂无数据
+              </div>
+            )}
+          </Card>
+        </Col>
+      </Row>
+    </>
+  );
+
+  const [versionList, setVersionList] = useState<string[]>([]);
+  const [architectureList, setArchitectureList] = useState<string[]>([]);
+  const [customVersion, setCustomVersion] = useState('');
+  const [customArchitecture, setCustomArchitecture] = useState('');
+  
+  const [baselineVersion, setBaselineVersion] = useState<string>('');
+  const [baselineStatistics, setBaselineStatistics] = useState({
+    totalCount: 0,
+    supportedCount: 0,
+    partiallySupportedCount: 0,
+    notSupportedCount: 0,
+    moduleData: [],
+  });
+
+  const handleAddCustomVersion = () => {
+    const trimmed = customVersion.trim();
+    if (trimmed && !versionList.includes(trimmed)) {
+      setVersionList([...versionList, trimmed]);
+      handleSetVersion(trimmed);
+      setCustomVersion('');
+      message.success(`版本 ${trimmed} 添加成功`);
+    } else if (!trimmed) {
+      message.warning('请输入版本名称');
+    } else {
+      message.warning('版本已存在');
+    }
+  };
+
+  const handleAddCustomArchitecture = () => {
+    const trimmed = customArchitecture.trim();
+    if (trimmed && !architectureList.includes(trimmed)) {
+      setArchitectureList([...architectureList, trimmed]);
+      handleSetArchitecture(trimmed);
+      setCustomArchitecture('');
+      message.success(`架构 ${trimmed} 添加成功`);
+    } else if (!trimmed) {
+      message.warning('请输入架构名称');
+    } else {
+      message.warning('架构已存在');
+    }
+  };
+
+  const handleDeleteVersion = (version: string) => {
+    if (selectedVersion === version) {
+      handleSetVersion('');
+    }
+    setVersionList(versionList.filter(v => v !== version));
+    message.success('版本删除成功');
+  };
+
+  const handleDeleteArchitecture = (architecture: string) => {
+    if (selectedArchitecture === architecture) {
+      handleSetArchitecture('');
+    }
+    setArchitectureList(architectureList.filter(a => a !== architecture));
+    message.success('架构删除成功');
+  };
+
+  const tabsItems = [
+    {
+      key: 'list',
+      label: '详细列表',
+      children: renderDetailList(),
+    },
+    {
+      key: 'statistics',
+      label: '统计概览',
+      children: renderStatistics(),
+    },
+  ];
+
+  return (
+    <div className="syscall-detail-page">
+      <Card>
+        <Tabs activeKey={activeTabKey} onChange={setActiveTabKey} items={tabsItems} />
+      </Card>
+
+      <Modal
+        title="批量编辑"
+        open={isModalVisible}
+        onOk={handleModalOk}
+        onCancel={handleModalCancel}
+        width={600}
+        footer={[
+          <Button key="back" onClick={handleModalCancel} icon={<CloseOutlined />}>取消</Button>,
+          <Button key="submit" type="primary" onClick={handleModalOk} icon={<SaveOutlined />}>保存</Button>,
+        ]}
+      >
+        <div style={{ padding: 8 }}>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块</label>
+            <Input
+              value={batchFormData.module}
+              onChange={(e) => setBatchFormData(prev => ({ ...prev, module: e.target.value }))}
+              placeholder="请输入模块名称（可选）"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块Owner</label>
+            <Input
+              value={batchFormData.moduleOwner}
+              onChange={(e) => setBatchFormData(prev => ({ ...prev, moduleOwner: e.target.value }))}
+              placeholder="请输入模块Owner（可选）"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>支持程度</label>
+            <Select
+              value={batchFormData.supportLevel}
+              onChange={(value) => setBatchFormData(prev => ({ ...prev, supportLevel: value }))}
+              placeholder="请选择支持程度（可选）"
+              style={{ width: '100%' }}
+            >
+              <Select.Option value="FULL">完全支持</Select.Option>
+              <Select.Option value="PARTIAL">部分支持</Select.Option>
+              <Select.Option value="NONE">不支持</Select.Option>
+            </Select>
+          </div>
+          <div>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>备注</label>
+            <Input.TextArea
+              value={batchFormData.remark}
+              onChange={(e) => setBatchFormData(prev => ({ ...prev, remark: e.target.value }))}
+              placeholder="请输入备注信息（可选）"
+              rows={3}
+            />
+          </div>
+        </div>
+      </Modal>
+      <Modal
+        title="确认删除"
+        open={showDeleteConfirm}
+        onOk={handleDeleteConfirmOk}
+        onCancel={handleDeleteConfirmCancel}
+        okText="删除"
+        okType="danger"
+        cancelText="取消"
+      >
+        <p>确定要删除选中的 {selectedRowKeys.length} 条记录吗？此操作不可撤销。</p>
+      </Modal>
+      <Modal
+        title="添加数据"
+        open={showAddModal}
+        onOk={handleAddModalOk}
+        onCancel={handleAddModalCancel}
+        width={600}
+        footer={[
+          <Button key="back" onClick={handleAddModalCancel} icon={<CloseOutlined />}>取消</Button>,
+          <Button key="submit" type="primary" onClick={handleAddModalOk} icon={<SaveOutlined />}>保存</Button>,
+        ]}
+      >
+        <div style={{ padding: 8 }}>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块 <span style={{ color: '#ff4d4f' }}>*</span></label>
+            <Input
+              value={addFormData.module}
+              onChange={(e) => setAddFormData(prev => ({ ...prev, module: e.target.value }))}
+              placeholder="请输入模块名称"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>系统调用 <span style={{ color: '#ff4d4f' }}>*</span></label>
+            <Input
+              value={addFormData.syscallName}
+              onChange={(e) => setAddFormData(prev => ({ ...prev, syscallName: e.target.value }))}
+              placeholder="请输入系统调用名称"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数 <span style={{ color: '#ff4d4f' }}>*</span></label>
+            <Input
+              value={addFormData.parameter}
+              onChange={(e) => setAddFormData(prev => ({ ...prev, parameter: e.target.value }))}
+              placeholder="请输入参数"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数说明</label>
+            <Input
+              value={addFormData.parameterDesc}
+              onChange={(e) => setAddFormData(prev => ({ ...prev, parameterDesc: e.target.value }))}
+              placeholder="请输入参数说明（可选）"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数选项</label>
+            <Input
+              value={addFormData.parameterOption}
+              onChange={(e) => setAddFormData(prev => ({ ...prev, parameterOption: e.target.value }))}
+              placeholder="请输入参数选项（可选）"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块Owner</label>
+            <Input
+              value={addFormData.moduleOwner}
+              onChange={(e) => setAddFormData(prev => ({ ...prev, moduleOwner: e.target.value }))}
+              placeholder="请输入模块Owner（可选）"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>测试用例</label>
+            <Input.TextArea
+              value={addFormData.testCases}
+              onChange={(e) => setAddFormData(prev => ({ ...prev, testCases: e.target.value }))}
+              placeholder="请输入测试用例，每行一个（可选）"
+              rows={3}
+            />
+          </div>
+          {selectedVersion && selectedArchitecture && (
+            <>
+              <div style={{ marginBottom: 16 }}>
+                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>支持程度</label>
+                <Select
+                  value={addFormData.supportLevel}
+                  onChange={(value) => setAddFormData(prev => ({ ...prev, supportLevel: value as 'FULL' | 'PARTIAL' | 'NONE' }))}
+                  placeholder="请选择支持程度"
+                  style={{ width: '100%' }}
+                >
+                  <Select.Option value="FULL">完全支持</Select.Option>
+                  <Select.Option value="PARTIAL">部分支持</Select.Option>
+                  <Select.Option value="NONE">不支持</Select.Option>
+                </Select>
+              </div>
+              <div>
+                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>备注</label>
+                <Input.TextArea
+                  value={addFormData.remark}
+                  onChange={(e) => setAddFormData(prev => ({ ...prev, remark: e.target.value }))}
+                  placeholder="请输入备注信息（可选）"
+                  rows={3}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
+      <Modal
+        title="编辑数据"
+        open={showEditModal}
+        onOk={handleEditModalOk}
+        onCancel={handleEditModalCancel}
+        width={600}
+        footer={[
+          <Button key="back" onClick={handleEditModalCancel} icon={<CloseOutlined />}>取消</Button>,
+          <Button key="submit" type="primary" onClick={handleEditModalOk} icon={<SaveOutlined />}>保存</Button>,
+        ]}
+      >
+        <div style={{ padding: 8 }}>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块</label>
+            <Input
+              value={editFormData.module}
+              onChange={(e) => setEditFormData(prev => ({ ...prev, module: e.target.value }))}
+              placeholder="请输入模块名称"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>系统调用</label>
+            <Input
+              value={editFormData.syscallName}
+              onChange={(e) => setEditFormData(prev => ({ ...prev, syscallName: e.target.value }))}
+              placeholder="请输入系统调用名称"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数</label>
+            <Input
+              value={editFormData.parameter}
+              onChange={(e) => setEditFormData(prev => ({ ...prev, parameter: e.target.value }))}
+              placeholder="请输入参数"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数说明</label>
+            <Input
+              value={editFormData.parameterDesc}
+              onChange={(e) => setEditFormData(prev => ({ ...prev, parameterDesc: e.target.value }))}
+              placeholder="请输入参数说明（可选）"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数选项</label>
+            <Input
+              value={editFormData.parameterOption}
+              onChange={(e) => setEditFormData(prev => ({ ...prev, parameterOption: e.target.value }))}
+              placeholder="请输入参数选项（可选）"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块Owner</label>
+            <Input
+              value={editFormData.moduleOwner}
+              onChange={(e) => setEditFormData(prev => ({ ...prev, moduleOwner: e.target.value }))}
+              placeholder="请输入模块Owner（可选）"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>测试用例</label>
+            <Input.TextArea
+              value={editFormData.testCases}
+              onChange={(e) => setEditFormData(prev => ({ ...prev, testCases: e.target.value }))}
+              placeholder="请输入测试用例，每行一个（可选）"
+              rows={3}
+            />
+          </div>
+          {selectedVersion && selectedArchitecture && (
+            <div>
+              <div style={{ marginBottom: 16 }}>
+                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>支持程度</label>
+                <Select
+                  value={editFormData.supportLevel}
+                  onChange={(value) => setEditFormData(prev => ({ ...prev, supportLevel: value as 'FULL' | 'PARTIAL' | 'NONE' }))}
+                  placeholder="请选择支持程度"
+                  style={{ width: '100%' }}
+                >
+                  <Select.Option value="FULL">完全支持</Select.Option>
+                  <Select.Option value="PARTIAL">部分支持</Select.Option>
+                  <Select.Option value="NONE">不支持</Select.Option>
+                </Select>
+              </div>
+              <div>
+                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>备注</label>
+                <Input.TextArea
+                  value={editFormData.remark}
+                  onChange={(e) => setEditFormData(prev => ({ ...prev, remark: e.target.value }))}
+                  placeholder="请输入备注信息（可选）"
+                  rows={3}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </Modal>
+      <Modal
+        title="测试用例详情"
+        open={showTestCasesModal}
+        onCancel={handleTestCasesModalCancel}
+        width={500}
+        footer={[
+          <Button key="close" onClick={handleTestCasesModalCancel} icon={<CloseOutlined />}>关闭</Button>,
+        ]}
+      >
+        <div style={{ padding: 8 }}>
+          {currentTestCases.length > 0 ? (
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              {currentTestCases.map((testCase, index) => (
+                <li
+                  key={index}
+                  style={{
+                    padding: '8px 12px',
+                    borderBottom: '1px solid #f0f0f0',
+                    fontSize: 14,
+                    color: '#666',
+                  }}
+                >
+                  <a
+                    href={`https://codehub-y.huawei.com/HongMengOS/Test/hm-kcts/files?ref=master&filePath=${testCase}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: '#1890ff', textDecoration: 'none' }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.textDecoration = 'underline';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.textDecoration = 'none';
+                    }}
+                  >
+                    {testCase}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p style={{ textAlign: 'center', color: '#999' }}>暂无测试用例</p>
+          )}
+        </div>
+      </Modal>
+    </div>
+  );
+};
