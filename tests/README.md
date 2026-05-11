@@ -1752,3 +1752,118 @@ npx ts-node database-paper-schema.ts
 - 索引验证通过
 - 外键关系验证通过
 - 主键约束验证通过
+
+#### Syscall详情CRUD功能测试 (api/api-syscall-crud.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建syscall详情记录（包含测试用例）
+- 查询单个syscall详情
+- 查询syscall详情列表
+- 更新syscall详情（基本信息）
+- 更新测试用例
+- 创建support记录
+- 更新support记录（测试upsert功能）
+- 删除syscall详情
+- 验证删除成功
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-syscall-crud.sh
+```
+
+**预期结果：**
+- 登录成功
+- 创建syscall详情成功
+- 查询功能正常
+- 更新基本信息成功
+- 更新测试用例成功
+- support记录创建和更新成功（upsert功能正常）
+- 删除功能正常
+- 测试数据清理成功
+
+#### Syscall统计功能测试 (api/api-syscall-statistics.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建测试数据（有测试用例）
+- 创建测试数据（无测试用例）
+- 创建support记录（不同支持程度）
+- 获取统计数据
+- 验证统计字段（totalCount、supportedCount、partialSupportedCount、notSupportedCount、moduleStatistics）
+- 验证测试用例覆盖度
+- 验证按模块统计
+- 获取版本列表
+- 获取架构列表
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-syscall-statistics.sh
+```
+
+**预期结果：**
+- 登录成功
+- 测试数据创建成功
+- 统计数据包含所有必要字段
+- 测试用例覆盖度计算正确
+- 按模块统计正确
+- 版本和架构列表获取成功
+- 测试数据清理成功
+
+#### Syscall导入导出功能测试 (api/api-syscall-import-export.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建测试数据
+- 创建测试Excel文件
+- 导入Excel文件
+- 验证导入数据
+- 测试空文件导入（应失败）
+- 测试缺少必填字段的导入（应跳过）
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-syscall-import-export.sh
+```
+
+**预期结果：**
+- 登录成功
+- 测试数据创建成功
+- Excel文件创建成功
+- 导入功能正常
+- 导入数据验证通过
+- 异常场景检测正确（空文件、缺少必填字段）
+- 测试数据清理成功
+
+#### Syscall筛选功能测试 (api/api-syscall-filter.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建不同模块的测试数据（fs、process、ipc）
+- 创建不同支持程度的support记录（FULL、PARTIAL、NONE）
+- 测试按版本和架构查询
+- 验证模块数据
+- 验证系统调用名称数据
+- 验证参数数据
+- 验证模块Owner数据
+- 测试批量更新
+- 验证批量更新结果
+- 测试批量删除
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-syscall-filter.sh
+```
+
+**预期结果：**
+- 登录成功
+- 测试数据创建成功
+- 按版本和架构查询成功
+- 各维度数据验证通过
+- 批量更新功能正常
+- 批量删除功能正常
+- 测试数据清理成功

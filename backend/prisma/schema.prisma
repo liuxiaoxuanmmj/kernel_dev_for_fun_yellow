@@ -1610,3 +1610,47 @@ model PaperToAttachment {
   @@index([attachmentName])
   @@map("paper_to_attachment")
 }
+
+enum SupportLevel {
+  FULL
+  PARTIAL
+  NONE
+}
+
+model SyscallDetail {
+  id              BigInt           @id @default(autoincrement())
+  module          String           @map("module")
+  syscallName     String           @map("syscall_name")
+  parameter       String
+  parameterDesc   String?          @map("parameter_desc")
+  parameterOption String?          @map("parameter_option")
+  moduleOwner     String?          @map("module_owner")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  testCases       String[]         @default([]) @map("test_cases")
+  syscallSupport  SyscallSupport[]
+
+  @@index([module])
+  @@index([syscallName])
+  @@map("syscall_detail")
+}
+
+model SyscallSupport {
+  id              BigInt        @id @default(autoincrement())
+  syscallDetailId BigInt        @map("syscall_detail_id")
+  version         String
+  architecture    String
+  supportLevel    SupportLevel  @default(NONE) @map("support_level")
+  remark          String?
+  updatedBy       String?       @map("updated_by")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  syscallDetail   SyscallDetail @relation(fields: [syscallDetailId], references: [id], onDelete: Cascade)
+
+  @@unique([syscallDetailId, version, architecture])
+  @@index([version])
+  @@index([architecture])
+  @@index([syscallDetailId])
+  @@map("syscall_support")
+}
+
