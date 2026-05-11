@@ -55,6 +55,8 @@ echo ""
 echo "2. 重复执行迁移文件..."
 MIGRATIONS=(
     "20260415000000_add_issue_tables"
+    "20260507102000_add_coverage_scope_to_version"
+    "20260511000000_modify_issue_version_field"
 )
 
 for migration in "${MIGRATIONS[@]}"; do
@@ -85,8 +87,8 @@ if ! echo "$ISSUES_STRUCTURE" | grep -q "IssueSeverityType"; then
     exit 1
 fi
 
-if ! echo "$ISSUES_STRUCTURE" | grep -q "r_version"; then
-    echo "✗ r_version 字段不存在"
+if ! echo "$ISSUES_STRUCTURE" | grep -q "version_id"; then
+    echo "✗ version_id 字段不存在"
     exit 1
 fi
 

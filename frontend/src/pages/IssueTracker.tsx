@@ -45,7 +45,12 @@ interface Issue {
   severity: string;
   tags: string[];
   status: string;
-  rVersion: string;
+  versionId: number;
+  version?: {
+    id: number;
+    version: string;
+    versionType: string;
+  };
   bVersion: string;
   assignee: {
     email: string;
@@ -100,7 +105,7 @@ const IssueTracker: React.FC = () => {
     tags: { show: false },
     status: { show: true },
     bVersion: { show: true },
-    rVersion: { show: false },
+    versionId: { show: false },
     assignee: { show: true },
     pl: { show: true },
     xm: { show: false },
@@ -202,9 +207,6 @@ const IssueTracker: React.FC = () => {
     const fetchFilterOptions = async () => {
       
       try {
-        // 获取selectedVersion对应的版本名称
-        const selectedVersionName = versions.find(v => v.id === selectedVersion)?.name;
-        
         // 从API获取领域列表
         const domains = await issueService.getDomains();
         const domainLabelMap: Record<string, string> = {
@@ -225,7 +227,7 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取用户列表
-        const users = await issueService.getUsers(selectedVersionName);
+        const users = await issueService.getUsers(selectedVersion);
         setAssigneeOptions(
           users.map(user => ({
             value: user.email,
@@ -234,7 +236,7 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取XM用户列表
-        const xmUsers = await issueService.getXMUsers(selectedVersionName);
+        const xmUsers = await issueService.getXMUsers(selectedVersion);
         setXMOptions(
           xmUsers.map(user => ({
             value: user.email,
@@ -259,7 +261,7 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取问题单号列表
-        const issueNumbers = await issueService.getIssueNumbers(selectedVersionName);
+        const issueNumbers = await issueService.getIssueNumbers(selectedVersion);
         setIssueNumberOptions(
           issueNumbers.map(number => ({
             value: number,
@@ -268,7 +270,7 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取状态列表
-        const statuses = await issueService.getStatuses(selectedVersionName);
+        const statuses = await issueService.getStatuses(selectedVersion);
         setStatusOptions(
           statuses.map(status => ({
             value: status,
@@ -277,7 +279,7 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取B版本列表
-        const bVersions = await issueService.getBVersions(selectedVersionName);
+        const bVersions = await issueService.getBVersions(selectedVersion);
         setBVersionOptions(
           bVersions.map(version => ({
             value: version,
@@ -286,7 +288,7 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取PL用户列表
-        const plUsers = await issueService.getPLUsers(selectedVersionName);
+        const plUsers = await issueService.getPLUsers(selectedVersion);
         setPlOptions(
           plUsers.map(user => ({
             value: user.email,
@@ -294,11 +296,11 @@ const IssueTracker: React.FC = () => {
           }))
         );
 
-        // 从API获取R版本列表（从Version表获取所有激活的版本）
-        const rVersions = await issueService.getVersions();
+        // 从API获取版本列表（从Version表获取所有激活的版本）
+        const versions = await issueService.getVersions();
         setVersionOptions(
-          rVersions.map(version => ({
-            value: version.name,
+          versions.map(version => ({
+            value: version.id.toString(),
             label: version.name,
           }))
         );
@@ -385,7 +387,7 @@ const IssueTracker: React.FC = () => {
       fixed: 'left',
       dataIndex: 'issueNumber',
       key: 'issueNumber',
-      width: '8%',
+      width: '9%',
       filteredValue: issueNumberFilter.length > 0 ? issueNumberFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -680,7 +682,7 @@ const IssueTracker: React.FC = () => {
       hideInTable: false,
       dataIndex: 'status',
       key: 'status',
-      width: '6%',
+      width: '7%',
       filteredValue: statusFilter.length > 0 ? statusFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
         <div style={{ padding: 8 }}>
@@ -787,9 +789,10 @@ const IssueTracker: React.FC = () => {
     {
       title: 'R版本',
       hideInTable: false,
-      dataIndex: 'rVersion',
-      key: 'rVersion',
+      dataIndex: 'versionId',
+      key: 'versionId',
       width: '8%',
+      render: (_: number, record: Issue) => record.version?.version || '-',
     },
     {
       title: '责任人',
@@ -883,7 +886,7 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'plannedResolutionTime',
       key: 'plannedResolutionTime',
       sorter: true,
-      width: '4%',
+      width: '6%',
       render: (time: string | null, record: Issue) => (
         <InlineDatePicker
           value={time}
@@ -1132,7 +1135,7 @@ const IssueTracker: React.FC = () => {
       severity: issue.severity,
       tags: issue.tags,
       status: issue.status,
-      rVersion: issue.rVersion,
+      versionId: issue.versionId,
       bVersion: issue.bVersion,
       plannedResolutionTime: issue.plannedResolutionTime ? dayjs(issue.plannedResolutionTime) : undefined,
       criticalType: issue.criticalType,
@@ -1286,7 +1289,7 @@ const IssueTracker: React.FC = () => {
       '严重程度': item.severity,
       '标签属性': item.tags?.join(', ') || '',
       '状态': item.status,
-      'R版本': item.rVersion,
+      'R版本': item.version?.version || '',
       'B版本': item.bVersion,
       '责任人': item.assignee?.displayName || item.assignee?.username || item.assignee?.email || '',
       'PL': item.pl?.displayName || item.pl?.username || item.pl?.email || '',
@@ -1562,7 +1565,7 @@ const IssueTracker: React.FC = () => {
             <Input value={editingIssue?.xm?.displayName || editingIssue?.xm?.username} disabled />
           </Form.Item>
           <Form.Item label="R版本">
-            <Input value={editingIssue?.rVersion} disabled />
+            <Input value={editingIssue?.version?.version} disabled />
           </Form.Item>
           <Form.Item label="B版本">
             <Input value={editingIssue?.bVersion} disabled />
@@ -1684,7 +1687,7 @@ const IssueTracker: React.FC = () => {
               options={domainOptions}
             />
           </Form.Item>
-          <Form.Item name="rVersion" label="R版本" rules={[{ required: true, message: '请选择R版本' }]}>
+          <Form.Item name="versionId" label="R版本" rules={[{ required: true, message: '请选择R版本' }]}>
             <Select
               showSearch
               allowClear
@@ -1692,7 +1695,7 @@ const IssueTracker: React.FC = () => {
               filterOption={(input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
               }
-              options={versionOptions}
+              options={versions.map(v => ({ label: v.name, value: v.id }))}
             />
           </Form.Item>
           <Form.Item name="bVersion" label="B版本" rules={[{ required: true, message: '请输入B版本' }]}>

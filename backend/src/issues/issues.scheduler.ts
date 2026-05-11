@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import dayjs from 'dayjs';
 import { IssueSeverityType, IssueCriticalType, IssueDomainType } from '../../generated/prisma';
 import { getStartTimeFromEnv } from '../utils/date-range.util.js';
+import { VersionMatchingService } from './version-matching.service.js';
 
 /**
  * 时间范围接口
@@ -26,6 +27,7 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     private prisma: PrismaService,
     private dtsService: DTSService,
     private configService: ConfigService,
+    private versionMatchingService: VersionMatchingService,
   ) {
     // 从环境变量读取是否启用定时任务,默认启用
     this.isSchedulerEnabled = this.configService.get<string>('ENABLE_ISSUE_SYNC') !== 'false';
@@ -222,15 +224,37 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
         // 解析DTS_COLUMN_MAP，根据keys动态构建更新数据
         const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
         const columnMap = JSON.parse(columnMapStr);
-        const dbFieldMap: Record<string, string> = { version: 'rVersion' };
+        const dbFieldMap: Record<string, string> = {}; // 移除version的硬编码映射
         
         const updateData: any = {};
         for (const key of Object.keys(columnMap)) {
           if (key === 'issueNumber') continue;
+          // 跳过version字段，使用动态匹配逻辑
+          if (key === 'version') continue;
+          
           const dbField = dbFieldMap[key] || key;
           if (issue[dbField as keyof typeof issue] !== undefined) {
             updateData[dbField] = issue[dbField as keyof typeof issue];
           }
+        }
+
+        // 动态匹配版本字段
+        try {
+          const dynamicVersion = await this.versionMatchingService.getDynamicVersionField(
+            issueData.rVersion,
+            issueData
+          );
+          
+          if (dynamicVersion) {
+            updateData.rVersion = dynamicVersion;
+            this.logger.debug(`  Dynamic version matched: ${dynamicVersion}`);
+          } else {
+            // 匹配失败，保持原有rVersion值
+            this.logger.debug(`  Version matching failed, keep original rVersion: ${issueData.rVersion}`);
+          }
+        } catch (error: any) {
+          // 版本匹配失败不中断整个更新流程
+          this.logger.error(`  Version matching error: ${error.message}`);
         }
 
         await this.prisma.issue.update({
@@ -274,7 +298,7 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
   }> {
     // 查询Version记录获取覆盖范围
     const version = await this.prisma.version.findFirst({
-      where: { rVersion },
+      where: { version: rVersion },
       select: { coverageScope: true }
     });
 
