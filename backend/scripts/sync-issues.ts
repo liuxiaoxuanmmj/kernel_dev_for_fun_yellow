@@ -223,15 +223,22 @@ class IssueSyncScript {
 
       // 提取用户ID
       const assigneeId = issueData.assigneeId || null;
-      const rVersion = issueData.rVersion || '';
+      const versionName = issueData.version || '';
 
       // 验证用户并获取PL/XM
-      const userValidation = await this.validateUsers(assigneeId, rVersion);
+      const userValidation = await this.validateUsers(assigneeId, versionName);
       
       if (!userValidation.isValid) {
         logger.warn(`[DTS_DATA_UPDATE] [SKIP] Issue ${issueData.issueNumber}: ${userValidation.reason}`);
         return false;
       }
+
+      // 查询Version表获取versionId
+      const versionRecord = await this.prisma.version.findFirst({
+        where: { version: versionName },
+        select: { id: true }
+      });
+      const versionId = versionRecord?.id || null;
 
       // 构建Issue数据
       const issue = {
@@ -241,7 +248,7 @@ class IssueSyncScript {
         severity: this.mapSeverity(issueData.severity),
         tags: issueData.tags || [],
         status: issueData.status,
-        rVersion: issueData.rVersion,
+        versionId,
         bVersion: issueData.bVersion,
         assigneeId: userValidation.assigneeId,
         assigneeName: userValidation.assigneeName,
@@ -262,7 +269,7 @@ class IssueSyncScript {
         // 解析DTS_COLUMN_MAP，根据keys动态构建更新数据
         const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
         const columnMap = JSON.parse(columnMapStr);
-        const dbFieldMap: Record<string, string> = { version: 'rVersion' };
+        const dbFieldMap: Record<string, string> = {};
         
         const updateData: any = {};
         for (const key of Object.keys(columnMap)) {
@@ -271,6 +278,11 @@ class IssueSyncScript {
           if (issue[dbField as keyof typeof issue] !== undefined) {
             updateData[dbField] = issue[dbField as keyof typeof issue];
           }
+        }
+
+        // 显式添加versionId到更新数据
+        if (versionId !== null) {
+          updateData.versionId = versionId;
         }
 
         await this.prisma.issue.update({
@@ -302,12 +314,12 @@ class IssueSyncScript {
   /**
    * 验证用户并获取用户email
    * @param assigneeId 责任人ID（User表的id字段）
-   * @param rVersion R版本
+   * @param versionName R版本名称
    * @returns 验证结果，包含assigneeId、plId、xmId（都是email）或assigneeName
    */
   private async validateUsers(
     assigneeId: string | null,
-    rVersion: string
+    versionName: string
   ): Promise<{
     isValid: boolean;
     assigneeId?: string | null;
@@ -318,7 +330,7 @@ class IssueSyncScript {
   }> {
     // 查询Version记录获取覆盖范围
     const version = await this.prisma.version.findFirst({
-      where: { rVersion },
+      where: { version: versionName },
       select: { coverageScope: true }
     });
 

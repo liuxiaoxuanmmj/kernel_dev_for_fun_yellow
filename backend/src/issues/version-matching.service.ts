@@ -12,28 +12,28 @@ export class VersionMatchingService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * 根据Issue的rVersion字段动态获取DTS API响应中的版本字段值
+   * 根据版本名称动态获取DTS API响应中的版本字段值
    * 
-   * @param issueRVersion Issue表的rVersion字段值（版本名称）
+   * @param versionName 版本名称（对应Version表的version字段）
    * @param apiResponse DTS API响应数据
    * @returns 匹配到的版本字段值，如果匹配失败返回null
    */
   async getDynamicVersionField(
-    issueRVersion: string,
+    versionName: string,
     apiResponse: any,
   ): Promise<string | null> {
     try {
       // 参数校验
-      if (!issueRVersion || issueRVersion.trim() === '') {
-        this.logger.warn('issueRVersion is empty, skip version matching');
+      if (!versionName || versionName.trim() === '') {
+        this.logger.warn('versionName is empty, skip version matching');
         return null;
       }
 
       // 查询Version表获取versionType
-      const versionType = await this.resolveVersionType(issueRVersion);
+      const versionType = await this.resolveVersionType(versionName);
       
       if (!versionType) {
-        this.logger.warn(`Version not found for rVersion: ${issueRVersion}`);
+        this.logger.warn(`Version not found for versionName: ${versionName}`);
         return null;
       }
 
@@ -42,7 +42,7 @@ export class VersionMatchingService {
       
       if (versionValue) {
         this.logger.log(
-          `Version matched successfully: rVersion=${issueRVersion}, versionType=${versionType}, value=${versionValue}`,
+          `Version matched successfully: versionName=${versionName}, versionType=${versionType}, value=${versionValue}`,
         );
       } else {
         this.logger.warn(
@@ -63,7 +63,7 @@ export class VersionMatchingService {
   /**
    * 根据版本名称查询Version表获取versionType
    * 
-   * @param versionName 版本名称（对应Issue.rVersion）
+   * @param versionName 版本名称（对应Version表的version字段）
    * @returns versionType枚举值，如果不存在返回null
    */
   private async resolveVersionType(
