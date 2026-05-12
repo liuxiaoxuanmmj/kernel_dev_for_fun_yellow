@@ -7,14 +7,18 @@ export class VersionsService {
 
   async create(data: {
     id: number;
-    rVersion: string;
+    version: string;
+    versionType?: string;
+    coverageScope?: string;
     isActive?: boolean;
     remark?: string;
   }) {
     const version = await this.prisma.version.create({
       data: {
         id: data.id,
-        rVersion: data.rVersion,
+        version: data.version,
+        versionType: data.versionType as any ?? 'sProdRNoName',
+        coverageScope: data.coverageScope as any ?? 'SYSTEM_MEMBERS_ONLY',
         isActive: data.isActive ?? true,
         remark: data.remark,
       },
@@ -40,7 +44,7 @@ export class VersionsService {
     if (filters?.keyword && filters.keyword.trim()) {
       const keyword = filters.keyword.trim();
       where.OR = [
-        { rVersion: { contains: keyword, mode: 'insensitive' } },
+        { version: { contains: keyword, mode: 'insensitive' } },
         { remark: { contains: keyword, mode: 'insensitive' } },
       ];
     }
@@ -88,7 +92,8 @@ export class VersionsService {
   async update(
     id: number,
     data: {
-      rVersion?: string;
+      version?: string;
+      versionType?: string;
       coverageScope?: string;
       isActive?: boolean;
       remark?: string;
@@ -102,7 +107,8 @@ export class VersionsService {
     const updatedVersion = await this.prisma.version.update({
       where: { id },
       data: {
-        rVersion: data.rVersion,
+        version: data.version,
+        versionType: data.versionType as any,
         coverageScope: data.coverageScope as any,
         isActive: data.isActive,
         remark: data.remark,

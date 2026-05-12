@@ -762,7 +762,10 @@ function CommercialReviewsPage() {
       width: 160,
       // 展开受控筛选项
       ...mrStatusColumnFilter,
-      render: (_: any, record: Review) => <Tag color={getStatusColor(record.MRRecord?.reviewStatus)}>{formatReviewStatus(record.MRRecord?.reviewStatus)}</Tag>,
+      render: (_: any, record: Review) => {
+        const status = record.MRRecord?.reviewStatus
+        return <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>
+      },
     },
     {
       title: '主干评审人',

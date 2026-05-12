@@ -598,9 +598,12 @@ export interface UserCandidate {
   }>
 }
 
+export type IssueVersionType = 'sProdRNoName' | 'sProdCNoName' | 'sProdBNoName'
+
 export interface Version {
   id: number
-  rVersion: string
+  version: string
+  versionType: IssueVersionType
   coverageScope: 'FULL_SCOPE' | 'SYSTEM_MEMBERS_ONLY'
   isActive: boolean
   remark?: string

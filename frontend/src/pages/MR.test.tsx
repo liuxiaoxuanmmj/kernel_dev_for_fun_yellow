@@ -536,7 +536,10 @@ describe('MR 编辑权限标志逻辑', () => {
   // 复现 MR.tsx 中的权限标志计算逻辑
   function computeEditFlags(mr: MR | null) {
     const editingMainBranchStatus = mr ? getMainBranchReviewStatus(mr) : undefined
-    const isLimitedEdit = editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED'
+    const isLimitedEdit =
+      editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED' ||
+      mr?.reviewStatus === 'MOUSE_RELEASE_APPROVED' ||
+      mr?.reviewStatus === 'COMMERCIAL_PENDING'
     const isReadOnlyEdit = editingMainBranchStatus === 'REVIEW_WITH_MOUSE_ONLY'
     const isCommercialLockedEdit = !!mr && (
       mr.reviewStatus === 'COMMERCIAL_REVIEW_APPROVED' ||
@@ -613,7 +616,10 @@ describe('MR 编辑权限标志逻辑', () => {
 
 describe('MR 表单字段禁用规则', () => {
   function getFieldDisabled(editingMainBranchStatus: ReviewStatus | undefined, mrReviewStatus: string) {
-    const isLimitedEdit = editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED'
+    const isLimitedEdit =
+      editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED' ||
+      mrReviewStatus === 'MOUSE_RELEASE_APPROVED' ||
+      mrReviewStatus === 'COMMERCIAL_PENDING'
     const isReadOnlyEdit = editingMainBranchStatus === 'REVIEW_WITH_MOUSE_ONLY'
     const isCommercialLockedEdit =
       mrReviewStatus === 'COMMERCIAL_REVIEW_APPROVED' || mrReviewStatus === 'COMMERCIAL_PENDING'
@@ -666,4 +672,10 @@ describe('MR 表单字段禁用规则', () => {
     expect(disabled.selfTestResult).toBe(false)
     expect(disabled.otherMrUrls).toBe(false)
   })
+
+  /**
+   * [已废弃] 原测试场景：补丁集校验失败（MOUSE_PATCHSET_CHECK_FAIL）状态下允许完整编辑。
+   * 由于 patchset 校验三态已回退，该状态不复存在，此用例删除。
+   * 主干评审通过后的受限编辑逻辑已由上方 "受限编辑模式下仅允许编辑白名单字段" 覆盖。
+   */
 })

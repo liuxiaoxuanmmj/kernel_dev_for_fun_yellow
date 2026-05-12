@@ -1,10 +1,14 @@
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/index.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { JenkinsService } from '../jenkins/jenkins.service.js';
 
 @Injectable()
 export class ReviewsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private jenkinsService: JenkinsService,
+  ) {}
 
   async create(data: {
     mrRecordId: bigint;
@@ -654,6 +658,7 @@ export class ReviewsService {
         throw new ConflictException('当前MR已进入后续流程，主干评审不允许撤回');
       }
 
+      // 主干评审允许撤回的状态
       const allowedMRStatuses = [
         'MOUSE_REVIEW_APPROVED',
         'MOUSE_REVIEW_REJECTED',
@@ -957,7 +962,12 @@ export class ReviewsService {
     }
 
     // 5. 主干首次评审：直接 update 原记录
-    return this.prisma.$transaction(async (tx) => {
+    // 评审结论为通过或仅带小白鼠时，触发 Jenkins 补丁集校验，但 MR 状态保持原结论不变
+    const shouldTriggerPatchsetCheck =
+      data.status === 'MOUSE_REVIEW_APPROVED' ||
+      data.status === 'REVIEW_WITH_MOUSE_ONLY';
+
+    const result = await this.prisma.$transaction(async (tx) => {
       const updatedReview = await tx.reviewRecord.update({
         where: { id },
         data: {
@@ -967,7 +977,7 @@ export class ReviewsService {
         },
       });
 
-      // 同步更新MR状态
+      // 同步更新 MR 状态为评审结论
       await tx.mRRecord.update({
         where: { id: review.mrRecordId },
         data: {
@@ -975,8 +985,22 @@ export class ReviewsService {
         },
       });
 
-      return updatedReview;
+      return { updatedReview, mrRecordId: review.mrRecordId };
     });
+
+    // 事务提交后异步触发 Jenkins 补丁集校验
+    if (shouldTriggerPatchsetCheck) {
+      const mr = await this.prisma.mRRecord.findUnique({
+        where: { id: result.mrRecordId },
+      });
+      if (mr) {
+        this.jenkinsService.triggerPatchsetCheck(mr).catch((err) => {
+          console.error('触发 Jenkins 补丁集校验失败:', err);
+        });
+      }
+    }
+
+    return result.updatedReview;
   }
 
   /**
@@ -1051,7 +1075,12 @@ export class ReviewsService {
     }
 
     // 6. 主干修改结论：不修改原记录，新建一条 ReviewRecord 承载新结论和评审意见
-    return this.prisma.$transaction(async (tx) => {
+    // 评审结论为通过或仅带小白鼠时，触发 Jenkins 补丁集校验，但 MR 状态保持原结论不变
+    const shouldTriggerPatchsetCheck =
+      data.status === 'MOUSE_REVIEW_APPROVED' ||
+      data.status === 'REVIEW_WITH_MOUSE_ONLY';
+
+    const result = await this.prisma.$transaction(async (tx) => {
       const updatedReview = await tx.reviewRecord.create({
         data: {
           mrRecordId: review.mrRecordId,
@@ -1068,6 +1097,8 @@ export class ReviewsService {
 
       // [2026-04-22] 同步更新MR状态
       // 主干评审改为通过时，已准出的MR或有商分评审历史的MR需要触发商分评审创建/评估
+      let finalMrStatus: string | undefined = undefined;
+
       if (data.status === 'MOUSE_REVIEW_APPROVED') {
         const mr = await tx.mRRecord.findUnique({ where: { id: review.mrRecordId } });
         if (!mr) {
@@ -1090,19 +1121,26 @@ export class ReviewsService {
           // MR已准出通过 或 有商分评审历史：触发商分评审同步创建/评估
           const newStatus = await this.syncCommercialReviewsOnMainApproved(tx, mr);
           if (newStatus) {
-            await tx.mRRecord.update({ where: { id: mr.id }, data: { reviewStatus: newStatus as any } });
+            finalMrStatus = newStatus;
           } else if (hasCommercialReviewHistory) {
             // [2026-04-23] 有商分历史但当前无活跃商分分支（如分支被删除），回退到主干通过状态
-            await tx.mRRecord.update({ where: { id: review.mrRecordId }, data: { reviewStatus: data.status as any } });
+            finalMrStatus = data.status;
           }
           // 无商分历史且无商分分支（BS-015-1场景）：保持原准出状态，不执行 update
         } else {
           // MR未准出且无商分历史：按原逻辑更新MR状态为通过
-          await tx.mRRecord.update({ where: { id: review.mrRecordId }, data: { reviewStatus: data.status as any } });
+          finalMrStatus = data.status;
         }
       } else {
-        // 非通过结论：按原逻辑更新MR状态
-        await tx.mRRecord.update({ where: { id: review.mrRecordId }, data: { reviewStatus: data.status as any } });
+        // 非通过/仅带小白鼠结论（拒绝）：按原逻辑更新MR状态
+        finalMrStatus = data.status;
+      }
+
+      if (finalMrStatus !== undefined) {
+        await tx.mRRecord.update({
+          where: { id: review.mrRecordId },
+          data: { reviewStatus: finalMrStatus as any },
+        });
       }
 
       // [2026-04-22] 主干评审结论改为拒绝/仅带小白鼠时，自动拒绝所有商分 ReviewRecord
@@ -1115,8 +1153,22 @@ export class ReviewsService {
         );
       }
 
-      return updatedReview;
+      return { updatedReview, mrRecordId: review.mrRecordId };
     });
+
+    // 事务提交后异步触发 Jenkins 补丁集校验
+    if (shouldTriggerPatchsetCheck) {
+      const mr = await this.prisma.mRRecord.findUnique({
+        where: { id: result.mrRecordId },
+      });
+      if (mr) {
+        this.jenkinsService.triggerPatchsetCheck(mr).catch((err) => {
+          console.error('触发 Jenkins 补丁集校验失败:', err);
+        });
+      }
+    }
+
+    return result.updatedReview;
   }
 
   /**

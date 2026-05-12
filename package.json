@@ -81,7 +81,8 @@
     "rxjs": "^7.8.1",
     "uuid": "^13.0.0",
     "xlsx": "^0.18.5",
-    "yaml": "^2.8.2"
+    "yaml": "^2.8.2",
+    "@nestjs/axios": "^4.0.1"
   },
   "devDependencies": {
     "@ant-design/charts": "^2.6.7",

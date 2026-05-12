@@ -79,7 +79,17 @@ submit_main_review() {
   api_request_with_status "PUT" "/reviews/${review_id}/review" "$SE_TOKEN" "{\"status\":\"${status}\",\"content\":\"测试提交\"}" > /dev/null 2>&1
 }
 
-# ========== 测试1: MOUSE_REVIEW_APPROVED 白名单模式，非白名单字段返回403 ==========
+# [2026-05-07] 辅助函数：mock Jenkins回调
+mock_jenkins_callback() {
+  local mr_id="$1"
+  local mr_url=$(api_request "GET" "/mr/$mr_id" "$TOKEN" | jq -r '.mrUrl // empty')
+  local change_id=$(echo "$mr_url" | sed 's/.*change_id=//')
+  local payload="{\"change_id\":\"$change_id\",\"result\":\"pass\"}"
+  api_request_with_status "POST" "/jenkins/patchset-check-result" "" "$payload" > /dev/null 2>&1
+}
+
+# ========== 测试1: CHECK_PASS 白名单模式，非白名单字段返回403 ==========
+# [2026-05-07] 评审通过后MR状态为CHECKING，mock Jenkins回调后变为CHECK_PASS
 print_step "1" "主线评审通过后进入白名单编辑模式..."
 MR_ID1=$(create_mr "01")
 if [ -z "$MR_ID1" ]; then
@@ -88,6 +98,8 @@ if [ -z "$MR_ID1" ]; then
 fi
 REVIEW_ID1=$(get_main_review_id "$MR_ID1")
 [ -n "$REVIEW_ID1" ] && submit_main_review "$REVIEW_ID1" "MOUSE_REVIEW_APPROVED"
+# [2026-05-07] mock Jenkins回调使MR进入CHECK_PASS状态
+mock_jenkins_callback "$MR_ID1"
 
 # 只提交白名单字段，应成功
 UPDATE1=$(api_request_with_status "PUT" "/mr/$MR_ID1" "$TOKEN" "{

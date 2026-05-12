@@ -43,6 +43,7 @@ import {
   modifyConclusionViaAPI,
   getMRDetail,
   updateMRViaAPI,
+  mockJenkinsCallback,
 } from './helpers/api-helper.js'
 
 // 串行执行：避免并发时排班创建冲突导致偶发失败
@@ -114,7 +115,7 @@ test.describe('修改评审结论分支场景', () => {
    * - 商分ReviewRecord的content包含"主干评审结论修改为仅带小白鼠"
    */
   test('BS-014: 修改结论-主干评审从通过改为仅带小白鼠', async () => {
-    const { mrId, commercialBranchIds, testuserToken, devToken } =
+    const { mrId, mrUrl, commercialBranchIds, testuserToken, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 2 })
 
     // 获取主干评审记录ID
@@ -129,7 +130,11 @@ test.describe('修改评审结论分支场景', () => {
       // 修改结论：从通过改为仅带小白鼠
       await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-修改结论为仅带小白鼠')
 
-      // 验证：MR状态=REVIEW_WITH_MOUSE_ONLY
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口保留但空转，不修改 MR 状态
+      // 如需验证回调接口可用性，可取消下面注释：
+      // await mockJenkinsCallback(mrUrl, 'pass')
+
+      // 验证：MR状态=REVIEW_WITH_MOUSE_ONLY（修改结论后状态直接同步为新结论）
       await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
       // 验证：主干ReviewRecord共2条（原MOUSE_REVIEW_APPROVED + 新REVIEW_WITH_MOUSE_ONLY）
       await verifyReviewRecords(mrId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'REVIEW_WITH_MOUSE_ONLY' })
@@ -163,14 +168,27 @@ test.describe('修改评审结论分支场景', () => {
    * - 每个关联商分分支自动创建COMMERCIAL_PENDING的ReviewRecord
    */
   test('BS-015: 修改结论-主干评审从仅带小白鼠改为通过', async () => {
-    const { mrId, mainReviewId, testuserToken, devToken, commercialBranchIds } =
+    const { mrId, mrUrl, mainReviewId, testuserToken, devToken, commercialBranchIds } =
       await prepareMRToMouseOnlyReleaseApproved()
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
+    const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
     try {
       // 修改结论：从仅带小白鼠改为通过
       await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-修改结论为通过')
+
+      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
+      await mockJenkinsCallback(mrUrl, 'pass')
+
+      // 主干准出通过（补丁集校验通过后再次准出，触发商分评审创建）
+      await createExportVersionViaAPI(archToken, {
+        branchType: 'HIONE_MAIN',
+        exportStatus: 'ALL_ALLOWED',
+        versionLink: generateVersionUrl('bs015'),
+        remark: generateTestUrl('bs015'),
+        allowedMrUrls: [mrUrl],
+      })
 
       // 验证：MR状态=COMMERCIAL_PENDING（已流转到商分待评审）
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
@@ -231,6 +249,9 @@ test.describe('修改评审结论分支场景', () => {
     if (!mainReview) throw new Error('找不到主干评审记录')
     await reviewViaAPI(String(mainReview.id), seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-仅带小白鼠')
 
+    // [2026-05-07] 模拟 Jenkins 补丁集校验通过
+    await mockJenkinsCallback(mrUrl, 'pass')
+
     // 3. 主干准出通过
     await createExportVersionViaAPI(archToken, {
       branchType: 'HIONE_MAIN',
@@ -246,6 +267,18 @@ test.describe('修改评审结论分支场景', () => {
     try {
       // 4. 修改主干结论为通过（此时MR已准出通过，无商分分支）
       await modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-改回通过')
+
+      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
+      await mockJenkinsCallback(mrUrl, 'pass')
+
+      // 再次准出（补丁集校验通过后）
+      await createExportVersionViaAPI(archToken, {
+        branchType: 'HIONE_MAIN',
+        exportStatus: 'ALL_ALLOWED',
+        versionLink: generateVersionUrl('bs015-1'),
+        remark: generateTestUrl('bs015-1'),
+        allowedMrUrls: [mrUrl],
+      })
 
       // 验证：MR状态保持MOUSE_RELEASE_APPROVED（准出状态不被覆盖）
       await verifyMRStatus(mrId, devToken, 'MOUSE_RELEASE_APPROVED')
@@ -398,7 +431,7 @@ test.describe('修改评审结论分支场景', () => {
    */
   test('BS-020: 修改结论-主干从仅带小白鼠改回通过（有商分历史）', async () => {
     // 1. 准备MR到商分待评审状态
-    const { mrId, commercialBranchIds, testuserToken, devToken } =
+    const { mrId, mrUrl, commercialBranchIds, testuserToken, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 2 })
 
     // 2. 获取主干评审记录ID
@@ -408,12 +441,14 @@ test.describe('修改评审结论分支场景', () => {
     let mainReviewId = String(mainReview.id)
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
+    const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
     try {
       // 3. 第一次修改结论：从通过改为仅带小白鼠
       await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-BS020-改为仅带小白鼠')
 
-      // 验证：MR状态=REVIEW_WITH_MOUSE_ONLY
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
+      // 修改结论后 MR 状态直接同步为新结论
       await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
 
       // 验证：商分评审被自动拒绝（每个分支最新为COMMERCIAL_REVIEW_REJECTED）
@@ -436,6 +471,16 @@ test.describe('修改评审结论分支场景', () => {
 
       // 5. 第二次修改结论：从仅带小白鼠改回通过
       await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS020-改回通过')
+
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
+      // 再次准出（主干评审通过后触发商分评审重建）
+      await createExportVersionViaAPI(archToken, {
+        branchType: 'HIONE_MAIN',
+        exportStatus: 'ALL_ALLOWED',
+        versionLink: generateVersionUrl('bs020'),
+        remark: generateTestUrl('bs020'),
+        allowedMrUrls: [mrUrl],
+      })
 
       // 6. 验证：MR状态=COMMERCIAL_PENDING（重新进入商分待评审）
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
@@ -466,7 +511,7 @@ test.describe('修改评审结论分支场景', () => {
    * 与BS-020类似，中间状态改为MOUSE_REVIEW_REJECTED，验证同样适用。
    */
   test('BS-021: 修改结论-主干从拒绝改回通过（有商分历史）', async () => {
-    const { mrId, commercialBranchIds, testuserToken, devToken } =
+    const { mrId, mrUrl, commercialBranchIds, testuserToken, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 2 })
 
     let reviews = await getReviewRecords(mrId, devToken)
@@ -475,6 +520,7 @@ test.describe('修改评审结论分支场景', () => {
     let mainReviewId = String(mainReview.id)
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
+    const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
     try {
       // 第一次修改结论：从通过改为拒绝
@@ -500,6 +546,18 @@ test.describe('修改评审结论分支场景', () => {
       // 第二次修改结论：从拒绝改回通过
       await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS021-改回通过')
 
+      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
+      await mockJenkinsCallback(mrUrl, 'pass')
+
+      // 再次准出（补丁集校验通过后，触发商分评审重建）
+      await createExportVersionViaAPI(archToken, {
+        branchType: 'HIONE_MAIN',
+        exportStatus: 'ALL_ALLOWED',
+        versionLink: generateVersionUrl('bs021'),
+        remark: generateTestUrl('bs021'),
+        allowedMrUrls: [mrUrl],
+      })
+
       // 验证：MR状态重新变为COMMERCIAL_PENDING
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
 
@@ -522,7 +580,7 @@ test.describe('修改评审结论分支场景', () => {
    * 验证：主干改回通过后重新创建的商分评审可以正常被提交。
    */
   test('BS-022: 修改结论-主干改回通过后商分评审可正常提交', async () => {
-    const { mrId, commercialBranchIds, commercialReviewIds, testuserToken, devToken } =
+    const { mrId, mrUrl, commercialBranchIds, commercialReviewIds, testuserToken, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 1 })
 
     let reviews = await getReviewRecords(mrId, devToken)
@@ -531,10 +589,13 @@ test.describe('修改评审结论分支场景', () => {
     let mainReviewId = String(mainReview.id)
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
+    const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
     try {
       // 先改为仅带小白鼠（商分评审被自动拒绝）
       await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-BS022-改为仅带小白鼠')
+
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
       await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
 
       // 重新获取最新主干评审记录
@@ -546,6 +607,17 @@ test.describe('修改评审结论分支场景', () => {
 
       // 改回通过（应重新创建商分评审）
       await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS022-改回通过')
+
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
+      // 再次准出（主干评审通过后触发商分评审重建）
+      await createExportVersionViaAPI(archToken, {
+        branchType: 'HIONE_MAIN',
+        exportStatus: 'ALL_ALLOWED',
+        versionLink: generateVersionUrl('bs022'),
+        remark: generateTestUrl('bs022'),
+        allowedMrUrls: [mrUrl],
+      })
+
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
 
       // 验证新创建的商分评审可以正常提交

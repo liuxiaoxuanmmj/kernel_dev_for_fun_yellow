@@ -73,6 +73,7 @@ import {
   updateMRViaAPI,
   getMRDetail,
   getSortedCommercialBranches,
+  mockJenkinsCallback,
 } from './helpers/api-helper.js'
 
 // ==================== 辅助函数 ====================
@@ -423,7 +424,7 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：成功，MR 状态更新
    */
   test('C2: 主干评审拒绝后，修改结论成功', async () => {
-    const { mrId, mainReviewId, testuserToken, devToken } =
+    const { mrId, mrUrl, mainReviewId, testuserToken, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 0 })
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
@@ -435,6 +436,9 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
       // 再改为仅带小白鼠（基于最新记录）
       const mainReview = await getMainReview(mrId, devToken)
       await modifyConclusionViaAPI(String(mainReview.id), seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E-改为仅带小白鼠')
+
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
+      // 修改结论为 REVIEW_WITH_MOUSE_ONLY 后，MR 状态直接同步为新结论
       await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
     } finally {
       await deleteMR(mrId, testuserToken)

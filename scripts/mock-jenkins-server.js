@@ -152,10 +152,15 @@ app.get('/', (req, res) => {
 
       <div class="form-group">
         <label for="result">校验结果</label>
-        <select id="result">
+        <select id="result" onchange="toggleReasonRequired()">
           <option value="pass">pass（通过）</option>
           <option value="fail">fail（失败）</option>
         </select>
+      </div>
+
+      <div class="form-group">
+        <label for="reason">失败原因 <span id="reasonRequiredTag" style="color:#999;font-size:12px;">（失败时必填）</span></label>
+        <textarea id="reason" rows="3" placeholder="校验失败时，请填写失败原因"></textarea>
       </div>
 
       <button id="submitBtn" onclick="submitCallback()">提交回调</button>
@@ -163,7 +168,7 @@ app.get('/', (req, res) => {
       <div id="resultBox" class="result"></div>
 
       <div class="note">
-        <strong>说明：</strong>点击提交后，会向 <code>POST /api/jenkins/patchset-check-result</code> 发送 JSON 请求。
+        <strong>说明：</strong>点击提交后，会向 <code>POST /api/jenkins/patchset-check-result</code> 发送 JSON 请求，内容格式为 <code>{change_id, result, reason}</code>（result=fail 时 reason 必填）。
       </div>
     </div>
 
@@ -196,15 +201,34 @@ app.get('/', (req, res) => {
   </div>
 
   <script>
+    function toggleReasonRequired() {
+      const result = document.getElementById('result').value;
+      const reasonLabel = document.querySelector('label[for="reason"]');
+      const reasonTag = document.getElementById('reasonRequiredTag');
+      if (result === 'fail') {
+        reasonTag.style.color = '#cf1322';
+        reasonTag.textContent = '（必填）';
+      } else {
+        reasonTag.style.color = '#999';
+        reasonTag.textContent = '（失败时必填）';
+      }
+    }
+
     async function submitCallback() {
       const changeId = document.getElementById('changeId').value.trim();
       const result = document.getElementById('result').value;
+      const reason = document.getElementById('reason').value.trim();
       const btn = document.getElementById('submitBtn');
       const resultBox = document.getElementById('resultBox');
 
       if (!changeId) {
         resultBox.className = 'result error';
         resultBox.textContent = '请输入 change_id';
+        return;
+      }
+      if (result === 'fail' && !reason) {
+        resultBox.className = 'result error';
+        resultBox.textContent = '校验失败时，失败原因（reason）不能为空';
         return;
       }
 
@@ -214,12 +238,16 @@ app.get('/', (req, res) => {
       resultBox.textContent = '';
 
       try {
+        const payload = { change_id: changeId, result: result };
+        if (result === 'fail') {
+          payload.reason = reason;
+        }
         const response = await fetch('http://localhost:3000/api/jenkins/patchset-check-result', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ change_id: changeId, result: result }),
+          body: JSON.stringify(payload),
         });
 
         const data = await response.json();
@@ -293,10 +321,15 @@ app.get('/callback-form', (req, res) => {
 
     <div class="form-group">
       <label for="result">校验结果</label>
-      <select id="result">
+      <select id="result" onchange="toggleReasonRequired()">
         <option value="pass">pass（通过）</option>
         <option value="fail">fail（失败）</option>
       </select>
+    </div>
+
+    <div class="form-group">
+      <label for="reason">失败原因 <span id="reasonRequiredTag" style="color:#999;font-size:12px;">（失败时必填）</span></label>
+      <textarea id="reason" rows="3" placeholder="校验失败时，请填写失败原因" style="width:100%;padding:10px 12px;border:1px solid #d9d9d9;border-radius:4px;font-size:14px;box-sizing:border-box;"></textarea>
     </div>
 
     <button id="submitBtn" onclick="submitCallback()">提交回调</button>
@@ -304,20 +337,38 @@ app.get('/callback-form', (req, res) => {
     <div id="resultBox" class="result"></div>
 
     <div class="note">
-      <strong>说明：</strong>点击提交后，会向 <code>POST http://localhost:3000/api/jenkins/patchset-check-result</code> 发送 JSON 请求，内容格式为 <code>{"change_id": "...", "result": "pass"}</code>。
+      <strong>说明：</strong>点击提交后，会向 <code>POST http://localhost:3000/api/jenkins/patchset-check-result</code> 发送 JSON 请求，内容格式为 <code>{change_id, result, reason}</code>（result=fail 时 reason 必填）。
     </div>
   </div>
 
   <script>
+    function toggleReasonRequired() {
+      const result = document.getElementById('result').value;
+      const reasonTag = document.getElementById('reasonRequiredTag');
+      if (result === 'fail') {
+        reasonTag.style.color = '#cf1322';
+        reasonTag.textContent = '（必填）';
+      } else {
+        reasonTag.style.color = '#999';
+        reasonTag.textContent = '（失败时必填）';
+      }
+    }
+
     async function submitCallback() {
       const changeId = document.getElementById('changeId').value.trim();
       const result = document.getElementById('result').value;
+      const reason = document.getElementById('reason').value.trim();
       const btn = document.getElementById('submitBtn');
       const resultBox = document.getElementById('resultBox');
 
       if (!changeId) {
         resultBox.className = 'result error';
         resultBox.textContent = '请输入 change_id';
+        return;
+      }
+      if (result === 'fail' && !reason) {
+        resultBox.className = 'result error';
+        resultBox.textContent = '校验失败时，失败原因（reason）不能为空';
         return;
       }
 
@@ -327,12 +378,16 @@ app.get('/callback-form', (req, res) => {
       resultBox.textContent = '';
 
       try {
+        const payload = { change_id: changeId, result: result };
+        if (result === 'fail') {
+          payload.reason = reason;
+        }
         const response = await fetch('http://localhost:3000/api/jenkins/patchset-check-result', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ change_id: changeId, result: result }),
+          body: JSON.stringify(payload),
         });
 
         const data = await response.json();

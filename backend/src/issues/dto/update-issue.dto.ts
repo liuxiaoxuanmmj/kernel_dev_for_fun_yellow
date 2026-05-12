@@ -24,8 +24,8 @@ export class UpdateIssueDto {
   status?: string;
 
   @IsOptional()
-  @IsString()
-  rVersion?: string;
+  @IsNumber()
+  versionId?: number;
 
   @IsOptional()
   @IsString()

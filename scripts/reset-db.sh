@@ -358,7 +358,7 @@ backup_full_database() {
 update_database() {
     print_step "3" "更新数据库结构 (Prisma migrate deploy)"
     
-    cd backend
+    cd $BACKEND_DIR
     
     # 清理Version表的重复数据（如果表存在）
     if parse_database_url; then
@@ -461,13 +461,36 @@ restore_database() {
         exit 1
     fi
     
-    print_msg "$YELLOW" "警告: 恢复操作将覆盖当前数据库!"
+    print_msg "$YELLOW" "警告: 恢复操作将清空并覆盖当前数据库!"
     if ! confirm_action "确认要恢复数据库吗?"; then
         print_msg "$CYAN" "操作已取消"
         exit 0
     fi
     
-    print_step "1" "从备份恢复数据库"
+    print_step "1" "清空目标数据库"
+    
+    if parse_database_url; then
+        log_command "清空数据库 public schema"
+        PGPASSWORD=$DB_PASS \
+        psql -h $DB_HOST \
+             -p $DB_PORT \
+             -U $DB_USER \
+             -d $DB_NAME \
+             -c "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO $DB_USER; GRANT ALL ON SCHEMA public TO public;" > /dev/null 2>&1
+        
+        if [ $? -eq 0 ]; then
+            print_success "数据库已清空"
+        else
+            print_error "清空数据库失败"
+            exit 1
+        fi
+    else
+        print_error "无法解析数据库连接信息"
+        exit 1
+    fi
+    echo ""
+    
+    print_step "2" "从备份恢复数据库"
     
     if parse_database_url; then
         log_command "psql -h $DB_HOST -p $DB_PORT -U $DB_USER -d $DB_NAME -f $backup_file"
@@ -478,10 +501,14 @@ restore_database() {
              -d $DB_NAME \
              -f $backup_file > /dev/null 2>&1
         
-        print_success "数据库已从备份恢复"
-        echo "  文件: $backup_file"
-        
-        log_backup "恢复备份" "$backup_file" "N/A"
+        if [ $? -eq 0 ]; then
+            print_success "数据库已从备份恢复"
+            echo "  文件: $backup_file"
+            log_backup "恢复备份" "$backup_file" "N/A"
+        else
+            print_error "恢复数据库失败"
+            exit 1
+        fi
     else
         print_error "无法解析数据库连接信息"
         exit 1
@@ -670,7 +697,7 @@ fi
 if [ "$SEED_MODE" = true ]; then
     reset_database_with_seed
 else
-    update_database_structure
+    update_database
 fi
 
 # 显示完成信息

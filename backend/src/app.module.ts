@@ -36,6 +36,7 @@ import { RobotModule } from './robot/robot.module.js';
 import { UserPermissionsModule } from './user-permissions/user-permissions.module.js';
 import { PaperModule } from './paper/paper.module.js';
 import { PaperTagModule } from './paper-tag/paper-tag.module.js';
+import { JenkinsModule } from './jenkins/jenkins.module.js';
 
 @Module({
   imports: [
@@ -76,6 +77,7 @@ import { PaperTagModule } from './paper-tag/paper-tag.module.js';
     UserPermissionsModule,
     PaperModule,
     PaperTagModule,
+    JenkinsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

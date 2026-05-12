@@ -191,7 +191,6 @@ model MRRecord {
   securityImpact   String?      // 安全性影响
   compatibilityImpact String?    // 兼容性影响
   consistencyImpact String?      // 一致性影响
-
   createdAt      DateTime        @default(now()) // 创建时间
   plannedCommercialReviewDate DateTime    // 规划商评日期（规划商分版本评审日期）
   plannedMainReviewDate DateTime          // 规划主干评审日期
@@ -1417,18 +1416,29 @@ enum CoverageScope {
   SYSTEM_MEMBERS_ONLY  // 仅本系统成员相关
 }
 
+// Issue版本类型枚举（新增）
+enum IssueVersionType {
+  sProdRNoName    // R版本（正式发布版本）
+  sProdCNoName    // C版本（候选版本）
+  sProdBNoName    // B版本（测试版本）
+}
+
 // 版本表 - 管理版本信息
 model Version {
-  id                Int            @id @unique
-  rVersion          String         @map("r_version")                      // R版本
-  coverageScope     CoverageScope  @default(SYSTEM_MEMBERS_ONLY) @map("coverage_scope")  // 覆盖范围
-  isActive          Boolean        @default(true) @map("is_active")       // 是否激活
-  remark            String?        @db.Text @map("remark")                // 备注
-  createdAt         DateTime       @default(now()) @map("created_at")     // 创建时间
-  updatedAt         DateTime       @updatedAt @map("updated_at")           // 更新时间
+  id                Int             @id @unique
+  version           String          @map("version")                        // 版本名
+  versionType       IssueVersionType @default(sProdRNoName) @map("version_type") // 版本类型
+  coverageScope     CoverageScope   @default(SYSTEM_MEMBERS_ONLY) @map("coverage_scope")  // 覆盖范围
+  isActive          Boolean         @default(true) @map("is_active")       // 是否激活
+  remark            String?         @db.Text @map("remark")                // 备注
+  createdAt         DateTime        @default(now()) @map("created_at")     // 创建时间
+  updatedAt         DateTime        @updatedAt @map("updated_at")           // 更新时间
 
-  @@unique([rVersion])
+  issues            Issue[]         // 关联的Issue列表
+
+  @@unique([version])
   @@index([isActive])
+  @@index([versionType])
 }
 
 // 问题单表 - 记录问题单详细信息
@@ -1441,7 +1451,7 @@ model Issue {
   severity                IssueSeverityType                                                    // 严重程度
   tags                    String[]                                                             // 标签属性
   status                  String                                                               // 状态
-  rVersion                String             @map("r_version")                                 // R版本
+  versionId               Int?              @map("version_id")                                 // 版本ID
   bVersion                String             @map("b_version")                                 // B版本
   assigneeId              String?            @map("assignee_id")                               // 责任人ID（User表的email，可为空）
   assigneeName            String?            @map("assignee_name")                             // 责任人原始姓名（当assigneeId为空时显示）
@@ -1458,6 +1468,7 @@ model Issue {
   updatedAt               DateTime           @updatedAt @map("updated_at")                     // 更新时间
 
   // 关联关系
+  version                 Version?           @relation(fields: [versionId], references: [id], onDelete: SetNull)
   assignee                User?              @relation("IssueAssignee", fields: [assigneeId], references: [email], onDelete: SetNull)
   pl                      User?              @relation("IssuePL", fields: [plId], references: [email], onDelete: SetNull)
   xm                      User?              @relation("IssueXM", fields: [xmId], references: [email], onDelete: SetNull)
@@ -1467,13 +1478,13 @@ model Issue {
   @@index([issueNumber])
   @@index([domain])
   @@index([severity])
-  @@index([rVersion])
+  @@index([versionId])
   @@index([bVersion])
   @@index([assigneeId])
   @@index([plId])
   @@index([xmId])
   @@index([plannedResolutionTime])
-  @@index([rVersion, plannedResolutionTime])
+  @@index([versionId, plannedResolutionTime])
   @@index([criticalType])
   @@map("issues")
 }
@@ -1605,3 +1616,47 @@ model PaperToAttachment {
   @@index([attachmentName])
   @@map("paper_to_attachment")
 }
+
+enum SupportLevel {
+  FULL
+  PARTIAL
+  NONE
+}
+
+model SyscallDetail {
+  id              BigInt           @id @default(autoincrement())
+  module          String           @map("module")
+  syscallName     String           @map("syscall_name")
+  parameter       String
+  parameterDesc   String?          @map("parameter_desc")
+  parameterOption String?          @map("parameter_option")
+  moduleOwner     String?          @map("module_owner")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  testCases       String[]         @default([]) @map("test_cases")
+  syscallSupport  SyscallSupport[]
+
+  @@index([module])
+  @@index([syscallName])
+  @@map("syscall_detail")
+}
+
+model SyscallSupport {
+  id              BigInt        @id @default(autoincrement())
+  syscallDetailId BigInt        @map("syscall_detail_id")
+  version         String
+  architecture    String
+  supportLevel    SupportLevel  @default(NONE) @map("support_level")
+  remark          String?
+  updatedBy       String?       @map("updated_by")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  syscallDetail   SyscallDetail @relation(fields: [syscallDetailId], references: [id], onDelete: Cascade)
+
+  @@unique([syscallDetailId, version, architecture])
+  @@index([version])
+  @@index([architecture])
+  @@index([syscallDetailId])
+  @@map("syscall_support")
+}
+

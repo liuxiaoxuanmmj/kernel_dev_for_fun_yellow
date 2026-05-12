@@ -111,7 +111,8 @@ fi
 
 # 提交主干评审为REVIEW_WITH_MOUSE_ONLY
 submit_main_review "$MR_ID_R1" "REVIEW_WITH_MOUSE_ONLY"
-update_mr_status "$MR_ID_R1" "REVIEW_WITH_MOUSE_ONLY"
+# [2026-05-07] 准出前置校验要求MR状态为CHECK_PASS
+update_mr_status "$MR_ID_R1" "MOUSE_REVIEW_APPROVED"
 
 # 创建准出版本（全部准出）
 EXPORT_DATA_R1=$(cat <<EOF
@@ -157,6 +158,7 @@ MR_ID_R2=$(create_mr "$MR_URL_R2" "ARREG${TEST_ID}02" "$COMMERCIAL_ID")
 
 # 提交主干评审为MOUSE_REVIEW_APPROVED
 submit_main_review "$MR_ID_R2" "MOUSE_REVIEW_APPROVED"
+# [2026-05-07] 准出前置校验要求MR状态为CHECK_PASS
 update_mr_status "$MR_ID_R2" "MOUSE_REVIEW_APPROVED"
 
 EXPORT_DATA_R2=$(cat <<EOF
@@ -203,6 +205,7 @@ MR_ID_R3=$(create_mr "$MR_URL_R3" "ARREG${TEST_ID}03" "")
 
 # 第一次提交主干评审并准出
 submit_main_review "$MR_ID_R3" "MOUSE_REVIEW_APPROVED"
+# [2026-05-07] 准出前置校验要求MR状态为CHECK_PASS
 update_mr_status "$MR_ID_R3" "MOUSE_REVIEW_APPROVED"
 
 # 第一次准出（全部准出）

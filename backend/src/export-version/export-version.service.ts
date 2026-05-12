@@ -418,7 +418,6 @@ export class ExportVersionService {
             `MR ${mr.mrUrl} 没有主干评审记录，无法加入准出`
           );
         }
-
         if (!validStatusValues.includes(mainReview.status)) {
           const currentStatusChinese = this.getChineseStatus(mainReview.status);
           throw new BadRequestException(

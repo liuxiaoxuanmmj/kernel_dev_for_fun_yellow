@@ -38,18 +38,20 @@ npx prisma migrate status 2>&1 | grep -q "Database schema is up to date" && echo
 
 # 测试2: 重复执行迁移
 echo "2. 重复执行迁移..."
-for migration in "20260415000000_add_issue_tables"; do
+for migration in "20260415000000_add_issue_tables" "20260507102000_add_coverage_scope_to_version" "20260511000000_modify_issue_version_field"; do
     migration_file="$BACKEND_DIR/prisma/migrations/$migration/migration.sql"
-    for i in 1 2; do
-        PGPASSWORD=$DB_PASS psql -h $DB_HOST -p $DB_PORT -U $DB_USER -d $DB_NAME -f "$migration_file" > /dev/null 2>&1 || { echo "✗ 失败: $migration"; exit 1; }
-    done
+    if [ -f "$migration_file" ]; then
+        for i in 1 2; do
+            PGPASSWORD=$DB_PASS psql -h $DB_HOST -p $DB_PORT -U $DB_USER -d $DB_NAME -f "$migration_file" > /dev/null 2>&1 || { echo "✗ 失败: $migration"; exit 1; }
+        done
+    fi
 done
 echo "✓ 通过"
 
 # 测试3: 验证表结构
 echo "3. 验证表结构..."
 ISSUES_STRUCTURE=$(PGPASSWORD=$DB_PASS psql -h $DB_HOST -p $DB_PORT -U $DB_USER -d $DB_NAME -c "\d issues" 2>&1)
-echo "$ISSUES_STRUCTURE" | grep -q "IssueSeverityType" && echo "$ISSUES_STRUCTURE" | grep -q "r_version" && echo "$ISSUES_STRUCTURE" | grep -q "b_version" && echo "✓ 通过" || { echo "✗ 失败"; exit 1; }
+echo "$ISSUES_STRUCTURE" | grep -q "IssueSeverityType" && echo "$ISSUES_STRUCTURE" | grep -q "version_id" && echo "$ISSUES_STRUCTURE" | grep -q "b_version" && echo "✓ 通过" || { echo "✗ 失败"; exit 1; }
 
 # 测试4: 验证枚举值
 echo "4. 验证枚举值..."

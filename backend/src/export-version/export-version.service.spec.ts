@@ -89,7 +89,20 @@ describe('ExportVersionService', () => {
 
       await expect(
         (service as any).validateMRReviewStatus(
-          [mockMR(BigInt(1), 'PENDING', 'http://example.com/mr/1')],
+          [mockMR(BigInt(1), ReviewStatus.MOUSE_REVIEW_APPROVED, 'http://example.com/mr/1')],
+          BranchType.HIONE_MAIN,
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it('主干准出：MR有REVIEW_WITH_MOUSE_ONLY主干评审时应通过', async () => {
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { mrRecordId: BigInt(1), status: ReviewStatus.REVIEW_WITH_MOUSE_ONLY, createdAt: new Date() },
+      ]);
+
+      await expect(
+        (service as any).validateMRReviewStatus(
+          [mockMR(BigInt(1), ReviewStatus.REVIEW_WITH_MOUSE_ONLY, 'http://example.com/mr/1')],
           BranchType.HIONE_MAIN,
         ),
       ).resolves.toBeUndefined();

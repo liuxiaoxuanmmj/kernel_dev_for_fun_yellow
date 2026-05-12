@@ -1,11 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ReviewsService } from './reviews.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { JenkinsService } from '../jenkins/jenkins.service.js';
 import { NotFoundException, BadRequestException, ForbiddenException, ConflictException } from '@nestjs/common';
 
 describe('ReviewsService', () => {
   let service: ReviewsService;
   let prismaService: PrismaService;
+
+  const mockJenkinsService = {
+    triggerPatchsetCheck: jest.fn().mockResolvedValue(undefined),
+  };
 
   const mockPrismaService = {
     reviewRecord: {
@@ -48,6 +53,10 @@ describe('ReviewsService', () => {
           provide: PrismaService,
           useValue: mockPrismaService,
         },
+        {
+          provide: JenkinsService,
+          useValue: mockJenkinsService,
+        },
       ],
     }).compile();
 
@@ -55,6 +64,8 @@ describe('ReviewsService', () => {
     prismaService = module.get<PrismaService>(PrismaService);
 
     jest.clearAllMocks();
+    // 防止 mockResolvedValueOnce 从上一个测试泄漏
+    mockPrismaService.reviewRecord.findFirst.mockReset();
   });
 
   describe('createCommercialReview', () => {
@@ -1623,7 +1634,8 @@ describe('ReviewsService', () => {
       const result = await service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED', content: '改通过' }, 'reviewer@example.com');
 
       expect(result.status).toBe('MOUSE_REVIEW_APPROVED');
-      // 验证MR状态未被更新（保持原准出状态）
+      // 无商分分支且无商分历史，MR已准出：syncCommercialReviewsOnMainApproved 返回 null，
+      // 且 hasCommercialReviewHistory 为 false，finalMrStatus 保持 undefined，不执行 update
       expect(mockPrismaService.mRRecord.update).not.toHaveBeenCalled();
     });
 
@@ -1671,7 +1683,7 @@ describe('ReviewsService', () => {
         (call: any) => call[0]?.data?.branchType === 'COMMERCIAL',
       );
       expect(commercialCreateCalls.length).toBe(0);
-      // 验证MR状态更新为COMMERCIAL_REVIEW_APPROVED
+      // 验证MR状态保持为COMMERCIAL_REVIEW_APPROVED
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
@@ -1705,7 +1717,7 @@ describe('ReviewsService', () => {
       const result = await service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED', content: '改通过' }, 'reviewer@example.com');
 
       expect(result.status).toBe('MOUSE_REVIEW_APPROVED');
-      // 验证按原逻辑更新MR状态
+      // 验证MR状态更新为MOUSE_REVIEW_APPROVED
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },
@@ -1866,7 +1878,7 @@ describe('ReviewsService', () => {
         (call: any) => call[0]?.data?.branchType === 'COMMERCIAL',
       );
       expect(commercialCreateCalls.length).toBe(0);
-      // 验证MR状态回退到MOUSE_REVIEW_APPROVED（不能停留在REVIEW_WITH_MOUSE_ONLY）
+      // 验证MR状态更新为MOUSE_REVIEW_APPROVED
       expect(mockPrismaService.mRRecord.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: BigInt(2) },

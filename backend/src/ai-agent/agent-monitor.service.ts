@@ -55,7 +55,6 @@ export class AgentMonitorService implements OnModuleInit {
         await this.updateAgentStatus(agentType);
       }
 
-      this.logger.debug('Agent status monitoring completed');
     } catch (error) {
       this.logger.error('Error monitoring agent status:', error);
     }
@@ -128,9 +127,6 @@ export class AgentMonitorService implements OnModuleInit {
       const cacheKey = `${this.CACHE_KEY_PREFIX}${agentType}`;
       await client.setex(cacheKey, this.CACHE_TTL, JSON.stringify(statusData));
 
-      this.logger.debug(
-        `Updated agent status: ${agentType} - status: ${status}, taskCount: ${taskCount}, lastActivityTime: ${statusData.lastActivityTime}`,
-      );
     } catch (error) {
       this.logger.error(`Error updating agent status for ${agentType}:`, error);
     }

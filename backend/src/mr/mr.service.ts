@@ -374,7 +374,7 @@ export class MRService {
       let createdMainReview = false;
       let createdCommercialCount = 0;
 
-      // 1. 检查主干评审：最新记录为拒绝状态时，新建主干待评审记录
+      // 1. 检查主干评审：最新记录为拒绝状态或补丁集校验失败时，新建主干待评审记录
       const latestMainReview = await tx.reviewRecord.findFirst({
         where: {
           mrRecordId,
@@ -385,7 +385,11 @@ export class MRService {
         },
       });
 
-      if (latestMainReview && latestMainReview.status === 'MOUSE_REVIEW_REJECTED') {
+      // 主干评审被拒绝时，重建待评审记录
+      const shouldRecreateMainReview = latestMainReview &&
+        latestMainReview.status === 'MOUSE_REVIEW_REJECTED';
+
+      if (shouldRecreateMainReview) {
         await tx.reviewRecord.create({
           data: {
             mrRecordId,

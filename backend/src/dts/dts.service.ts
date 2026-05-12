@@ -88,12 +88,12 @@ export class DTSService {
   async getAllProjects(): Promise<Array<{ name: string; id: number }>> {
     const versions = await this.prisma.version.findMany({
       where: { isActive: true },
-      select: { id: true, rVersion: true }
+      select: { id: true, version: true }
     });
     
     return versions.map(v => ({
       id: v.id,
-      name: v.rVersion
+      name: v.version
     }));
   }
 
@@ -104,7 +104,7 @@ export class DTSService {
    */
   async getProjectId(projectName: string): Promise<number | null> {
     const version = await this.prisma.version.findFirst({
-      where: { rVersion: projectName, isActive: true },
+      where: { version: projectName, isActive: true },
       select: { id: true }
     });
     

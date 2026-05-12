@@ -80,6 +80,12 @@ submit_review() {
   if [ -n "$review_id" ] && [ -n "$SE_TOKEN" ]; then
     api_request "POST" "/reviews/$review_id/reviewers" "$TOKEN" '{"reviewerId":"seuser@example.com"}' > /dev/null 2>&1
     api_request "PUT" "/reviews/$review_id/review" "$SE_TOKEN" '{"status":"MOUSE_REVIEW_APPROVED","content":"通过"}' > /dev/null 2>&1
+    # [2026-05-07] 评审通过后MR状态为CHECKING，需要mock Jenkins回调使其变为CHECK_PASS
+    local mr_detail=$(api_request "GET" "/mr/$mr_id" "$TOKEN")
+    local mr_url=$(echo "$mr_detail" | grep -o '"mrUrl":"[^"]*"' | cut -d'"' -f4)
+    local change_id=$(echo "$mr_url" | sed 's/.*change_id=//')
+    local jenkins_payload="{\"change_id\":\"$change_id\",\"result\":\"pass\"}"
+    api_request_with_status "POST" "/jenkins/patchset-check-result" "" "$jenkins_payload" > /dev/null 2>&1
   fi
 }
 
@@ -96,7 +102,6 @@ MR_ID_Q3=$(create_mr_for_query "$MR_URL_Q3" "ARQRY${TEST_ID}03")
 for mr_id in "$MR_ID_Q1" "$MR_ID_Q2" "$MR_ID_Q3"; do
   if [ -n "$mr_id" ]; then
     submit_review "$mr_id"
-    api_request "PATCH" "/mr/$mr_id" "$TOKEN" '{"reviewStatus":"MOUSE_REVIEW_APPROVED"}' > /dev/null 2>&1
   fi
 done
 

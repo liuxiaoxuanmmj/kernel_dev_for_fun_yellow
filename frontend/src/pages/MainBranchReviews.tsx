@@ -38,7 +38,7 @@ import '../components/ReviewDeadlineHint/ReviewDeadlineHint.css'
 const { TextArea } = Input
 const { RangePicker } = DatePicker
 
-// 允许撤回评审的 MR 状态列表：仅当 MR 处于这三种主干评审终态时才显示撤回按钮
+// 允许撤回评审的 MR 状态列表
 const ALLOWED_WITHDRAW_MR_STATUSES = [
   'MOUSE_REVIEW_APPROVED',
   'MOUSE_REVIEW_REJECTED',
@@ -306,6 +306,7 @@ function MainBranchReviewsPage() {
     if (!isCurrentUserReviewer(review)) {
       return false
     }
+    // 以下 MR 状态进入后续流程，完全冻结评审/修改结论操作
     const frozenMRStatuses = [
       'COMMERCIAL_REVIEW_APPROVED',
       'COMMERCIAL_REVIEW_REJECTED',
@@ -870,11 +871,14 @@ function MainBranchReviewsPage() {
       width: 160,
       // 展开受控筛选项
       ...mrStatusColumnFilter,
-      render: (_: any, record: Review) => (
-        <Tag color={getStatusColor(record.MRRecord?.reviewStatus)}>
-          {formatReviewStatus(record.MRRecord?.reviewStatus)}
-        </Tag>
-      ),
+      render: (_: any, record: Review) => {
+        const status = record.MRRecord?.reviewStatus
+        return (
+          <Tag color={getStatusColor(status)}>
+            {formatReviewStatus(status)}
+          </Tag>
+        )
+      },
     },
     {
       title: '创建人',

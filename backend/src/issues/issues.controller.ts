@@ -51,64 +51,40 @@ export class IssuesController {
     return await this.issuesService.getDomains();
   }
 
-  /**
-   * 获取所有用户列表
-   * @param rVersion R版本（可选）
-   * @returns 用户列表
-   */
   @Get('users')
-  async getUsers(@Query('rVersion') rVersion?: string) {
-    return await this.issuesService.getUsers(rVersion);
+  async getUsers(@Query('versionId') versionId?: string) {
+    const versionIdNum = versionId ? parseInt(versionId, 10) : undefined;
+    return await this.issuesService.getUsers(versionIdNum);
   }
 
-  /**
-   * 获取XM用户列表
-   * @param rVersion R版本（可选）
-   * @returns XM用户列表
-   */
   @Get('xm-users')
-  async getXMUsers(@Query('rVersion') rVersion?: string) {
-    return await this.issuesService.getXMUsers(rVersion);
+  async getXMUsers(@Query('versionId') versionId?: string) {
+    const versionIdNum = versionId ? parseInt(versionId, 10) : undefined;
+    return await this.issuesService.getXMUsers(versionIdNum);
   }
 
-  /**
-   * 获取PL用户列表
-   * @param rVersion R版本（可选）
-   * @returns PL用户列表
-   */
   @Get('pl-users')
-  async getPLUsers(@Query('rVersion') rVersion?: string) {
-    return await this.issuesService.getPLUsers(rVersion);
+  async getPLUsers(@Query('versionId') versionId?: string) {
+    const versionIdNum = versionId ? parseInt(versionId, 10) : undefined;
+    return await this.issuesService.getPLUsers(versionIdNum);
   }
 
-  /**
-   * 获取所有问题单号列表
-   * @param rVersion R版本（可选）
-   * @returns 问题单号列表
-   */
   @Get('issue-numbers')
-  async getIssueNumbers(@Query('rVersion') rVersion?: string) {
-    return await this.issuesService.getIssueNumbers(rVersion);
+  async getIssueNumbers(@Query('versionId') versionId?: string) {
+    const versionIdNum = versionId ? parseInt(versionId, 10) : undefined;
+    return await this.issuesService.getIssueNumbers(versionIdNum);
   }
 
-  /**
-   * 获取所有状态列表
-   * @param rVersion R版本（可选）
-   * @returns 状态列表
-   */
   @Get('statuses')
-  async getStatuses(@Query('rVersion') rVersion?: string) {
-    return await this.issuesService.getStatuses(rVersion);
+  async getStatuses(@Query('versionId') versionId?: string) {
+    const versionIdNum = versionId ? parseInt(versionId, 10) : undefined;
+    return await this.issuesService.getStatuses(versionIdNum);
   }
 
-  /**
-   * 获取所有B版本列表
-   * @param rVersion R版本（可选）
-   * @returns B版本列表
-   */
   @Get('b-versions')
-  async getBVersions(@Query('rVersion') rVersion?: string) {
-    return await this.issuesService.getBVersions(rVersion);
+  async getBVersions(@Query('versionId') versionId?: string) {
+    const versionIdNum = versionId ? parseInt(versionId, 10) : undefined;
+    return await this.issuesService.getBVersions(versionIdNum);
   }
 
   /**
