@@ -60,7 +60,8 @@ function VersionsPage() {
     setEditingVersion(version)
     form.setFieldsValue({
       id: version.id,
-      rVersion: version.rVersion,
+      version: version.version,
+      versionType: version.versionType,
       coverageScope: version.coverageScope,
       isActive: version.isActive,
       remark: version.remark,
@@ -87,7 +88,8 @@ function VersionsPage() {
       } else {
         await versionsService.create({
           id: parseInt(values.id, 10),
-          rVersion: values.rVersion,
+          version: values.version,
+          versionType: values.versionType,
           coverageScope: values.coverageScope,
           isActive: values.isActive,
           remark: values.remark,
@@ -104,21 +106,36 @@ function VersionsPage() {
 
   const columns: ProColumns<Version>[] = [
     {
-      title: 'R版本',
-      dataIndex: 'rVersion',
-      key: 'rVersion',
+      title: '版本名',
+      dataIndex: 'version',
+      key: 'version',
       width: '15%',
-      render: (rVersion: string) => (
+      render: (version: string) => (
         <Space>
-          <span style={{ fontWeight: 500 }}>{rVersion}</span>
+          <span style={{ fontWeight: 500 }}>{version}</span>
         </Space>
       ),
+    },
+    {
+      title: '版本类型',
+      dataIndex: 'versionType',
+      key: 'versionType',
+      width: '10%',
+      render: (versionType: string) => {
+        const typeMap: Record<string, { color: string; text: string }> = {
+          'sProdRNoName': { color: 'blue', text: 'R版本' },
+          'sProdCNoName': { color: 'orange', text: 'C版本' },
+          'sProdBNoName': { color: 'green', text: 'B版本' },
+        };
+        const config = typeMap[versionType] || { color: 'default', text: versionType };
+        return <Tag color={config.color}>{config.text}</Tag>;
+      },
     },
     {
       title: '覆盖范围',
       dataIndex: 'coverageScope',
       key: 'coverageScope',
-      width: '15%',
+      width: '12%',
       render: (coverageScope: string) => (
         <Tag color={coverageScope === 'FULL_SCOPE' ? 'blue' : 'green'}>
           {coverageScope === 'FULL_SCOPE' ? '全域' : '仅本系统成员相关'}
@@ -140,7 +157,7 @@ function VersionsPage() {
       title: '备注',
       dataIndex: 'remark',
       key: 'remark',
-      width: '40%',
+      width: '35%',
       ellipsis: true,
       render: (remark: string) => (
         <Tooltip title={remark}>
@@ -154,7 +171,7 @@ function VersionsPage() {
       title: '创建时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: '15%',
+      width: '13%',
       align: 'center',
       sorter: true,
       sortOrder: sortField === 'createdAt' ? sortOrder : undefined,
@@ -167,7 +184,7 @@ function VersionsPage() {
     {
       title: '操作',
       key: 'action',
-      width: '15%',
+      width: '5%',
       render: (_, record) => {
         const canDelete = currentUser?.role === 'XM' || currentUser?.role === 'ADMINISTRATOR'
         
@@ -383,20 +400,34 @@ function VersionsPage() {
             </Col>
             <Col span={12}>
               <Form.Item 
-                label="R版本" 
-                name="rVersion" 
+                label="版本名" 
+                name="version" 
                 rules={[
-                  { required: true, message: '请输入R版本' },
-                  { min: 1, message: 'R版本至少1个字符' },
-                  { max: 100, message: 'R版本最多100个字符' },
+                  { required: true, message: '请输入版本名' },
+                  { min: 1, message: '版本名至少1个字符' },
+                  { max: 100, message: '版本名最多100个字符' },
                 ]}
               >
-                <Input placeholder="请输入R版本..." />
+                <Input placeholder="请输入版本名..." />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={24}>
+            <Col span={12}>
+              <Form.Item 
+                label="版本类型" 
+                name="versionType" 
+                initialValue="sProdRNoName"
+                rules={[{ required: true, message: '请选择版本类型' }]}
+              >
+                <Select>
+                  <Select.Option value="sProdRNoName">R版本</Select.Option>
+                  <Select.Option value="sProdCNoName">C版本</Select.Option>
+                  <Select.Option value="sProdBNoName">B版本</Select.Option>
+                </Select>
+              </Form.Item>
+            </Col>
             <Col span={12}>
               <Form.Item 
                 label="覆盖范围" 
@@ -410,6 +441,9 @@ function VersionsPage() {
                 </Select>
               </Form.Item>
             </Col>
+          </Row>
+
+          <Row gutter={24}>
             <Col span={12}>
               <Form.Item 
                 label="是否激活" 

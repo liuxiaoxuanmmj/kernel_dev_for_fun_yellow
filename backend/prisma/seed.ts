@@ -3084,6 +3084,56 @@ async function main() {
 
   console.log(`✓ 已生成 ${exportVersions.length} 条准出版本数据`);
 
+  // ==================== 生成Version表数据 ====================
+  console.log('\n开始生成Version表数据...');
+
+  // 基于Issue表的R版本生成Version数据
+  const versionData = [
+    {
+      id: 1,
+      version: '版本demo1.0',
+      versionType: 'sProdRNoName' as const,
+      isActive: true,
+      remark: '第一个演示版本，用于功能验证和测试',
+    },
+    {
+      id: 2,
+      version: '版本demo2.0',
+      versionType: 'sProdRNoName' as const,
+      isActive: true,
+      remark: '第二个演示版本，新增性能优化功能',
+    },
+    {
+      id: 3,
+      version: '版本demo3.0',
+      versionType: 'sProdRNoName' as const,
+      isActive: false,
+      remark: '第三个演示版本，已归档',
+    },
+  ];
+
+  // 插入Version数据
+  for (const version of versionData) {
+    await prisma.version.upsert({
+      where: { id: version.id },
+      update: {
+        version: version.version,
+        versionType: version.versionType,
+        isActive: version.isActive,
+        remark: version.remark,
+      },
+      create: {
+        id: version.id,
+        version: version.version,
+        versionType: version.versionType,
+        isActive: version.isActive,
+        remark: version.remark,
+      },
+    });
+  }
+
+  console.log(`✓ 已生成 ${versionData.length} 条Version数据`);
+
   // ==================== 生成问题单数据 ====================
   console.log('\n开始生成问题单数据...');
 
@@ -3091,7 +3141,7 @@ async function main() {
   const issueDomains = ['STORAGE', 'PERFORMANCE', 'STABILITY', 'FUNCTION', 'COMPATIBILITY', 'RELIABILITY', 'SECURITY', 'OTHER'] as const;
   const issueSeverities = ['严重', '一般', '提示'];
   const issueStatuses = ['开发人员实施修改', '测试中', '已解决', '待验证'];
-  const issueVersions = ['版本demo1.0', '版本demo2.0', '版本demo3.0'];
+  const issueVersionIds = [1, 2, 3]; // Version表的ID
   const issueTagOptions = ['内存', '泄漏', '数据库', '连接池', '编译', '版本冲突', '网络', '超时', '升级', '数据丢失', '自提单', '功能', 'DFX', '覆盖率', '安全', '漏洞', '一致性', '校验', 'PC', '界面', '同步', '冲突', '花粉', '反馈', '快照', '红蓝', '对抗', '功耗', '发热', '东湖', '需求', '测试', '三方', '兼容性'];
   const issueDescriptions = [
     '系统在高并发场景下出现性能问题',
@@ -3171,7 +3221,6 @@ async function main() {
       severity: severity as any,
       tags: selectedTags,
       status: issueStatuses[Math.floor(Math.random() * issueStatuses.length)],
-      rVersion: issueVersions[Math.floor(Math.random() * issueVersions.length)],
       bVersion: '',
       assignee: {
         connect: { email: users[Math.floor(Math.random() * users.length)].email }
@@ -3186,6 +3235,9 @@ async function main() {
       criticalType: Math.random() < 0.2 ? 'PERFORMANCE_POWER' : Math.random() < 0.5 ? 'TWO_D' : 'STABILITY',
       impactScope: issueImpactScopes[Math.floor(Math.random() * issueImpactScopes.length)],
       rootCause: issueRootCauses[Math.floor(Math.random() * issueRootCauses.length)],
+      version: {
+        connect: { id: issueVersionIds[Math.floor(Math.random() * issueVersionIds.length)] }
+      },
     });
 
     issueIndex++;
@@ -3208,12 +3260,12 @@ async function main() {
 
   // 按版本统计问题单
   const issueVersionStats = await prisma.issue.groupBy({
-    by: ['rVersion'],
+    by: ['versionId'],
     _count: true,
   });
   console.log('\n按版本统计:');
   issueVersionStats.forEach((stat) => {
-    console.log(`  - ${stat.rVersion}: ${stat._count} 条`);
+    console.log(`  - 版本ID ${stat.versionId}: ${stat._count} 条`);
   });
 
   // 按严重程度统计问题单
@@ -3225,51 +3277,6 @@ async function main() {
   issueSeverityStats.forEach((stat) => {
     console.log(`  - ${stat.severity}: ${stat._count} 条`);
   });
-
-  // ==================== 生成Version表数据 ====================
-  console.log('\n开始生成Version表数据...');
-
-  // 基于Issue表的R版本生成Version数据
-  const versionData = [
-    {
-      id: 1,
-      rVersion: '版本demo1.0',
-      isActive: true,
-      remark: '第一个演示版本，用于功能验证和测试',
-    },
-    {
-      id: 2,
-      rVersion: '版本demo2.0',
-      isActive: true,
-      remark: '第二个演示版本，新增性能优化功能',
-    },
-    {
-      id: 3,
-      rVersion: '版本demo3.0',
-      isActive: false,
-      remark: '第三个演示版本，已归档',
-    },
-  ];
-
-  // 插入Version数据
-  for (const version of versionData) {
-    await prisma.version.upsert({
-      where: { id: version.id },
-      update: {
-        rVersion: version.rVersion,
-        isActive: version.isActive,
-        remark: version.remark,
-      },
-      create: {
-        id: version.id,
-        rVersion: version.rVersion,
-        isActive: version.isActive,
-        remark: version.remark,
-      },
-    });
-  }
-
-  console.log(`✓ 已生成 ${versionData.length} 条Version数据`);
 
   // 按激活状态统计Version
   const versionStats = await prisma.version.groupBy({

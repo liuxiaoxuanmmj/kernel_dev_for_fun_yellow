@@ -20,29 +20,25 @@ export class IssuesService {
    */
   async getVersions() {
     const versions = await this.prisma.version.findMany({
-      where: { isActive: true },  // 只查询激活的版本
-      select: { id: true, rVersion: true, isActive: true },
+      where: { isActive: true },
+      select: { id: true, version: true, versionType: true, isActive: true },
       orderBy: { id: 'asc' },
     });
     
     return versions.map(v => ({
       id: v.id,
-      name: v.rVersion,
+      name: v.version,
+      versionType: v.versionType,
       isActive: v.isActive,
     }));
   }
 
-  /**
-   * 根据版本ID获取版本名称（实时查询数据库）
-   * @param versionId 版本ID
-   * @returns 版本名称，如果不存在返回null
-   */
   private async getVersionName(versionId: number): Promise<string | null> {
     const version = await this.prisma.version.findUnique({
       where: { id: versionId },
-      select: { rVersion: true }
+      select: { version: true }
     });
-    return version?.rVersion || null;
+    return version?.version || null;
   }
 
   /**
@@ -74,12 +70,8 @@ export class IssuesService {
     // 构建where条件
     const where: any = {};
 
-    // 版本筛选（根据versionId转换为rVersion名称）
     if (versionId) {
-      const versionName = await this.getVersionName(versionId);
-      if (versionName) {
-        where.rVersion = versionName;
-      }
+      where.versionId = versionId;
     }
 
     // 时间范围筛选
@@ -113,9 +105,11 @@ export class IssuesService {
       where.severity = { in: severities };
     }
 
-    // 版本列表筛选（筛选rVersion）
     if (versions && versions.length > 0) {
-      where.rVersion = { in: versions };
+      const versionIds = versions.map(v => parseInt(v, 10)).filter(id => !isNaN(id));
+      if (versionIds.length > 0) {
+        where.versionId = { in: versionIds };
+      }
     }
 
     // B版本列表筛选
@@ -269,15 +263,10 @@ export class IssuesService {
     return Object.values(IssueDomainType);
   }
 
-  /**
-   * 获取所有用户列表
-   * @param rVersion R版本（可选）
-   * @returns 用户列表
-   */
-  async getUsers(rVersion?: string) {
+  async getUsers(versionId?: number) {
     const where: any = {};
-    if (rVersion) {
-      where.rVersion = rVersion;
+    if (versionId) {
+      where.versionId = versionId;
     }
     
     const issues = await this.prisma.issue.findMany({
@@ -305,15 +294,10 @@ export class IssuesService {
     });
   }
 
-  /**
-   * 获取所有状态列表
-   * @param rVersion R版本（可选）
-   * @returns 状态列表
-   */
-  async getStatuses(rVersion?: string) {
+  async getStatuses(versionId?: number) {
     const where: any = {};
-    if (rVersion) {
-      where.rVersion = rVersion;
+    if (versionId) {
+      where.versionId = versionId;
     }
     
     const statuses = await this.prisma.issue.findMany({
@@ -326,15 +310,10 @@ export class IssuesService {
     return statuses.map(item => item.status);
   }
 
-  /**
-   * 获取所有B版本列表
-   * @param rVersion R版本（可选）
-   * @returns B版本列表
-   */
-  async getBVersions(rVersion?: string) {
+  async getBVersions(versionId?: number) {
     const where: any = {};
-    if (rVersion) {
-      where.rVersion = rVersion;
+    if (versionId) {
+      where.versionId = versionId;
     }
     
     const versions = await this.prisma.issue.findMany({
@@ -349,15 +328,10 @@ export class IssuesService {
       .filter(version => version && version.trim() !== '');
   }
 
-  /**
-   * 获取所有XM用户列表
-   * @param rVersion R版本（可选）
-   * @returns XM用户列表
-   */
-  async getXMUsers(rVersion?: string) {
+  async getXMUsers(versionId?: number) {
     const where: any = {};
-    if (rVersion) {
-      where.rVersion = rVersion;
+    if (versionId) {
+      where.versionId = versionId;
     }
     
     const issues = await this.prisma.issue.findMany({
@@ -388,15 +362,10 @@ export class IssuesService {
     });
   }
 
-  /**
-   * 获取所有PL用户列表
-   * @param rVersion R版本（可选）
-   * @returns PL用户列表
-   */
-  async getPLUsers(rVersion?: string) {
+  async getPLUsers(versionId?: number) {
     const where: any = {};
-    if (rVersion) {
-      where.rVersion = rVersion;
+    if (versionId) {
+      where.versionId = versionId;
     }
     
     const issues = await this.prisma.issue.findMany({
@@ -427,15 +396,10 @@ export class IssuesService {
     });
   }
 
-  /**
-   * 获取所有问题单号列表
-   * @param rVersion R版本（可选）
-   * @returns 问题单号列表
-   */
-  async getIssueNumbers(rVersion?: string) {
+  async getIssueNumbers(versionId?: number) {
     const where: any = {};
-    if (rVersion) {
-      where.rVersion = rVersion;
+    if (versionId) {
+      where.versionId = versionId;
     }
     
     const issues = await this.prisma.issue.findMany({
@@ -492,8 +456,8 @@ export class IssuesService {
     if (updateIssueDto.status) {
       updateData.status = updateIssueDto.status;
     }
-    if (updateIssueDto.rVersion) {
-      updateData.rVersion = updateIssueDto.rVersion;
+    if (updateIssueDto.versionId !== undefined) {
+      updateData.versionId = updateIssueDto.versionId;
     }
     if (updateIssueDto.bVersion) {
       updateData.bVersion = updateIssueDto.bVersion;
@@ -677,7 +641,7 @@ export class IssuesService {
         issueNumber: dto.issueNumber,
         description: dto.description,
         domain: dto.domain,
-        rVersion: dto.rVersion,
+        versionId: dto.versionId,
         bVersion: dto.bVersion,
         assigneeId: dto.assigneeId,
         plId: plId,

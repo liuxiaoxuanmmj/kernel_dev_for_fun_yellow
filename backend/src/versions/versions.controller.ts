@@ -22,7 +22,8 @@ export class VersionsController {
     @Body()
     createVersionDto: {
       id: number;
-      rVersion: string;
+      version: string;
+      versionType?: string;
       isActive?: boolean;
       remark?: string;
     },
@@ -59,7 +60,8 @@ export class VersionsController {
     @Param('id') id: string,
     @Body()
     updateVersionDto: {
-      rVersion?: string;
+      version?: string;
+      versionType?: string;
       coverageScope?: string;
       isActive?: boolean;
       remark?: string;

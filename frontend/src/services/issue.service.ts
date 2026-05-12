@@ -1,5 +1,7 @@
 import api from './api';
 
+import type { Version } from '../types'
+
 export interface Issue {
   id: string; // BigInt序列化为字符串
   issueNumber: string;
@@ -9,7 +11,8 @@ export interface Issue {
   severity: string;
   tags: string[];
   status: string;
-  rVersion: string;
+  versionId: number;
+  version?: Version;
   bVersion: string;
   assignee: {
     email: string;
@@ -102,44 +105,44 @@ class IssueService {
     return response.data;
   }
 
-  async getUsers(rVersion?: string): Promise<{ email: string; username: string; displayName?: string }[]> {
+  async getUsers(versionId?: number): Promise<{ email: string; username: string; displayName?: string }[]> {
     const response = await api.get('/issues/users', {
-      params: rVersion ? { rVersion } : undefined,
+      params: versionId ? { versionId } : undefined,
     });
     return response.data;
   }
 
-  async getXMUsers(rVersion?: string): Promise<{ email: string; username: string; displayName?: string }[]> {
+  async getXMUsers(versionId?: number): Promise<{ email: string; username: string; displayName?: string }[]> {
     const response = await api.get('/issues/xm-users', {
-      params: rVersion ? { rVersion } : undefined,
+      params: versionId ? { versionId } : undefined,
     });
     return response.data;
   }
 
-  async getPLUsers(rVersion?: string): Promise<{ email: string; username: string; displayName?: string }[]> {
+  async getPLUsers(versionId?: number): Promise<{ email: string; username: string; displayName?: string }[]> {
     const response = await api.get('/issues/pl-users', {
-      params: rVersion ? { rVersion } : undefined,
+      params: versionId ? { versionId } : undefined,
     });
     return response.data;
   }
 
-  async getIssueNumbers(rVersion?: string): Promise<string[]> {
+  async getIssueNumbers(versionId?: number): Promise<string[]> {
     const response = await api.get('/issues/issue-numbers', {
-      params: rVersion ? { rVersion } : undefined,
+      params: versionId ? { versionId } : undefined,
     });
     return response.data;
   }
 
-  async getStatuses(rVersion?: string): Promise<string[]> {
+  async getStatuses(versionId?: number): Promise<string[]> {
     const response = await api.get('/issues/statuses', {
-      params: rVersion ? { rVersion } : undefined,
+      params: versionId ? { versionId } : undefined,
     });
     return response.data;
   }
 
-  async getBVersions(rVersion?: string): Promise<string[]> {
+  async getBVersions(versionId?: number): Promise<string[]> {
     const response = await api.get('/issues/b-versions', {
-      params: rVersion ? { rVersion } : undefined,
+      params: versionId ? { versionId } : undefined,
     });
     return response.data;
   }
@@ -180,7 +183,7 @@ class IssueService {
     issueNumber: string;
     description: string;
     domain: string;
-    rVersion: string;
+    versionId: number;
     bVersion: string;
     assigneeId: string;
   plannedResolutionTime: string | null;
