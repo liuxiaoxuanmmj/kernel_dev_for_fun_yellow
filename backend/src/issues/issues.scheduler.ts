@@ -185,16 +185,26 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
 
     // 提取用户ID
     const assigneeId = issueData.assigneeId || null;
-    const rVersion = issueData.rVersion || '';
+    const versionName = issueData.version || '';
 
     // 验证用户并获取PL/XM
-    const userValidation = await this.validateUsers(assigneeId, rVersion);
+    const userValidation = await this.validateUsers(assigneeId, versionName);
     
     if (!userValidation.isValid) {
       return false;
     }
 
     // 构建Issue数据
+    // 先查询Version表获取versionId
+    let versionId: number | null = null;
+    if (versionName) {
+      const versionRecord = await this.prisma.version.findFirst({
+        where: { version: versionName },
+        select: { id: true }
+      });
+      versionId = versionRecord?.id || null;
+    }
+
     const issue = {
       issueNumber: issueData.issueNumber,
       description: issueData.description || '',
@@ -202,7 +212,7 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       severity: this.mapSeverity(issueData.severity),
       tags: issueData.tags || [],
       status: issueData.status,
-      rVersion: issueData.rVersion,
+      versionId: versionId,
       bVersion: issueData.bVersion,
       assigneeId: userValidation.assigneeId,
       assigneeName: userValidation.assigneeName,
@@ -238,23 +248,43 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
           }
         }
 
-        // 动态匹配版本字段
+        // 更新版本字段逻辑
         try {
+          // 尝试动态匹配版本（根据Version.versionType匹配API字段）
           const dynamicVersion = await this.versionMatchingService.getDynamicVersionField(
-            issueData.rVersion,
+            versionName,
             issueData
           );
           
           if (dynamicVersion) {
-            updateData.rVersion = dynamicVersion;
-            this.logger.debug(`  Dynamic version matched: ${dynamicVersion}`);
+            // 动态匹配成功：根据匹配到的版本名称查询versionId
+            const matchedVersion = await this.prisma.version.findFirst({
+              where: { version: dynamicVersion },
+              select: { id: true }
+            });
+            
+            if (matchedVersion) {
+              updateData.versionId = matchedVersion.id;
+              this.logger.debug(`  Dynamic version matched: ${dynamicVersion}, versionId: ${matchedVersion.id}`);
+            } else {
+              this.logger.debug(`  Matched version not found in database: ${dynamicVersion}`);
+            }
           } else {
-            // 匹配失败，保持原有rVersion值
-            this.logger.debug(`  Version matching failed, keep original rVersion: ${issueData.rVersion}`);
+            // 动态匹配失败：使用versionName直接查询Version表
+            if (versionName && versionId) {
+              updateData.versionId = versionId;
+              this.logger.debug(`  Using versionName directly: ${versionName}, versionId: ${versionId}`);
+            } else {
+              this.logger.debug(`  No version information to update`);
+            }
           }
         } catch (error: any) {
           // 版本匹配失败不中断整个更新流程
           this.logger.error(`  Version matching error: ${error.message}`);
+          // 使用已有的versionId作为fallback
+          if (versionId) {
+            updateData.versionId = versionId;
+          }
         }
 
         await this.prisma.issue.update({
@@ -282,12 +312,12 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
   /**
    * 验证用户并获取用户email
    * @param assigneeId 责任人ID（User表的id字段）
-   * @param rVersion R版本
+   * @param versionName 版本名称
    * @returns 验证结果，包含assigneeId、plId、xmId（都是email）或assigneeName
    */
   private async validateUsers(
     assigneeId: string | null,
-    rVersion: string
+    versionName: string
   ): Promise<{
     isValid: boolean;
     assigneeId?: string | null;
@@ -298,7 +328,7 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
   }> {
     // 查询Version记录获取覆盖范围
     const version = await this.prisma.version.findFirst({
-      where: { version: rVersion },
+      where: { version: versionName },
       select: { coverageScope: true }
     });
 

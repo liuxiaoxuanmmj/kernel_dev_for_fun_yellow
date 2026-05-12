@@ -9,6 +9,7 @@ export class VersionsService {
     id: number;
     version: string;
     versionType?: string;
+    coverageScope?: string;
     isActive?: boolean;
     remark?: string;
   }) {
@@ -16,7 +17,8 @@ export class VersionsService {
       data: {
         id: data.id,
         version: data.version,
-        versionType: data.versionType as any ?? 'R_VERSION',
+        versionType: data.versionType as any ?? 'sProdRNoName',
+        coverageScope: data.coverageScope as any ?? 'SYSTEM_MEMBERS_ONLY',
         isActive: data.isActive ?? true,
         remark: data.remark,
       },

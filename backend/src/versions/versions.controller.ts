@@ -24,6 +24,7 @@ export class VersionsController {
       id: number;
       version: string;
       versionType?: string;
+      coverageScope?: string;
       isActive?: boolean;
       remark?: string;
     },
