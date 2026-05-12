@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { CallbackService } from './callback.service';
 import { TaskStatusService } from './task-status.service';
 import { DeviceSyncService } from './device-sync.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 describe('CallbackService', () => {
   let service: CallbackService;
@@ -19,6 +20,8 @@ describe('CallbackService', () => {
       syncDeviceFromCallback: jest.fn(),
     };
 
+    const mockPrismaService = {};
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CallbackService,
@@ -29,6 +32,10 @@ describe('CallbackService', () => {
         {
           provide: DeviceSyncService,
           useValue: mockDeviceSyncService,
+        },
+        {
+          provide: PrismaService,
+          useValue: mockPrismaService,
         },
       ],
     }).compile();

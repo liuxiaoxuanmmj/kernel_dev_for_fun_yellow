@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { TaskStatusService, TaskSyncData } from './task-status.service';
 import { DeviceSyncService } from './device-sync.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 export interface TestServiceItem {
   name: string;
@@ -84,6 +85,7 @@ export class CallbackService {
   constructor(
     private readonly taskStatusService: TaskStatusService,
     private readonly deviceSyncService: DeviceSyncService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async handleTaskCallback(taskId: string | number, data: TaskCallbackRequest) {
@@ -127,6 +129,11 @@ export class CallbackService {
     if (data.deviceInfo) {
       deviceUpdated = await this.deviceSyncService.syncDeviceFromCallback(data.deviceInfo);
     }
+
+    // 处理任务完成时更新 BaseTestResult 的状态
+    if (data.status === 'COMPLETED' || data.status === 'FAILED') {
+      await this.updateBaseTestResultsOnTaskComplete(task.id, data);
+    }
     
     this.logger.log(`[handleTaskCallback] 任务回调处理完成, taskId: ${taskId}`);
     return {
@@ -138,6 +145,108 @@ export class CallbackService {
         deviceUpdated,
       },
     };
+  }
+
+  private async updateBaseTestResultsOnTaskComplete(taskId: number, data: TaskCallbackRequest) {
+    this.logger.log(`[updateBaseTestResultsOnTaskComplete] 更新任务 ${taskId} 的 BaseTestResult 状态`);
+    
+    try {
+      // 查询该任务的所有 BaseTestResult 记录
+      const baseTestResults = await this.prisma.baseTestResult.findMany({
+        where: { task: BigInt(taskId) },
+        orderBy: { id: 'asc' },
+      });
+
+      if (baseTestResults.length === 0) {
+        this.logger.warn(`[updateBaseTestResultsOnTaskComplete] 任务 ${taskId} 没有 BaseTestResult 记录`);
+        return;
+      }
+
+      const testType = data.result?.testType || 'COMPAT_TEST';
+      
+      // 对于一致性压测（KERNEL_STABILITY）的特殊处理
+      if (testType.startsWith('KERNEL_STABILITY')) {
+        this.logger.log(`[updateBaseTestResultsOnTaskComplete] 处理一致性压测任务 ${taskId}`);
+        
+        const hasErrors = data.result?.failed && data.result.failed > 0;
+        
+        if (!hasErrors) {
+          // 没有发现问题，标记所有记录为 PASS
+          this.logger.log(`[updateBaseTestResultsOnTaskComplete] 一致性压测通过，更新所有 BaseTestResult 为 PASS`);
+          for (const result of baseTestResults) {
+            await this.prisma.baseTestResult.update({
+              where: { id: result.id },
+              data: {
+                result: 'PASS',
+                conclusion: '一致性压测通过，未发现问题',
+              },
+            });
+          }
+        } else {
+          // 有问题，第一个问题更新第一条记录，后续问题新增记录
+          this.logger.log(`[updateBaseTestResultsOnTaskComplete] 一致性压测发现问题，更新第一条记录为 FAIL`);
+          
+          // 更新第一条记录
+          if (baseTestResults[0]) {
+            await this.prisma.baseTestResult.update({
+              where: { id: baseTestResults[0].id },
+              data: {
+                result: 'FAIL',
+                conclusion: data.message || '一致性压测失败',
+                issueType: data.result?.issueType || 'OTHER',
+              },
+            });
+          }
+          
+          // 如果有更多问题，新增记录
+          const additionalErrors = data.result?.additionalErrors || [];
+          for (let i = 0; i < additionalErrors.length; i++) {
+            const error = additionalErrors[i];
+            await this.prisma.baseTestResult.create({
+              data: {
+                id: BigInt(Date.now() * 1000 + i + 1),
+                task: BigInt(taskId),
+                version: data.deviceInfo?.ohosVersion || 'unknown',
+                deviceType: data.deviceInfo?.deviceModel || 'unknown',
+                sn: data.deviceInfo?.deviceSn || 'UNKNOWN',
+                testcaseId: BigInt(0),
+                testsuite: 'KERNEL_STABILITY',
+                testcase: `Error_${i + 2}`,
+                log: null,
+                startTime: new Date(),
+                testTime: 0,
+                poweroffTimes: 0,
+                result: 'FAIL',
+                conclusion: error.message || '一致性压测发现问题',
+                issueType: error.issueType || 'OTHER',
+                dts: error.dts || null,
+                module: testType,
+              },
+            });
+          }
+        }
+      } else {
+        // 非一致性压测，根据测试结果更新状态
+        const passedCount = data.result?.passed || 0;
+        const failedCount = data.result?.failed || 0;
+        
+        this.logger.log(`[updateBaseTestResultsOnTaskComplete] 更新 ${baseTestResults.length} 条 BaseTestResult 记录, passed: ${passedCount}, failed: ${failedCount}`);
+        
+        // 按顺序更新记录状态
+        for (let i = 0; i < baseTestResults.length; i++) {
+          const isPassed = i < passedCount;
+          await this.prisma.baseTestResult.update({
+            where: { id: baseTestResults[i].id },
+            data: {
+              result: isPassed ? 'PASS' : 'FAIL',
+              conclusion: isPassed ? '测试通过' : data.message || '测试失败',
+            },
+          });
+        }
+      }
+    } catch (error) {
+      this.logger.error(`[updateBaseTestResultsOnTaskComplete] 更新 BaseTestResult 失败: ${error.message}`);
+    }
   }
 
   async handleDeviceCallback(data: DeviceCallbackRequest) {

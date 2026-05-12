@@ -277,8 +277,9 @@ export class DataSyncService {
     }
 
     let testCaseInfo: { name: string; suiteName: string; startTime: Date } | null = null;
-    if (includeTestCase && task.testType?.startsWith('KERNEL_STABILITY') && task.id) {
+    if (includeTestCase && task.id) {
       try {
+        // 直接从 BaseTestResult 表查询测试用例信息
         const baseTestResult = await this.prisma.baseTestResult.findFirst({
           where: { task: BigInt(task.id) },
           select: {
@@ -293,7 +294,7 @@ export class DataSyncService {
             suiteName: baseTestResult.testsuite,
             startTime: baseTestResult.startTime,
           };
-          this.logger.log(`[formatTaskForResponse] 获取到测试用例信息: ${JSON.stringify(testCaseInfo)}`);
+          this.logger.log(`[formatTaskForResponse] 从数据库获取到测试用例信息: ${JSON.stringify(testCaseInfo)}`);
         }
       } catch (error) {
         this.logger.error(`[formatTaskForResponse] 获取测试用例信息失败: ${error.message}`);

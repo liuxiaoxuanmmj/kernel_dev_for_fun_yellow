@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Tabs, Table, Tag, Progress, Button, Select, DatePicker, Input, message, Checkbox, Drawer, Descriptions, Spin, Alert, Dropdown } from 'antd'
+import { Tabs, Table, Tag, Progress, Button, Select, DatePicker, Input, message, Checkbox, Drawer, Descriptions, Spin, Alert, Dropdown, Pagination } from 'antd'
 import { ProTable, ProColumns } from '@ant-design/pro-components'
+import { formatDateTime } from '../utils/formatters'
 import {
   ReloadOutlined,
   EyeOutlined,
@@ -762,10 +763,9 @@ const TaskListPage = () => {
     }
   }
 
-  // 格式化时间
+  // 格式化时间（UTC+8）
   const formatTime = (time: string): string => {
-    if (!time) return '-'
-    return dayjs(time).format('YYYY-MM-DD HH:mm')
+    return formatDateTime(time)
   }
 
   // 渲染搜索弹框
@@ -1013,7 +1013,7 @@ const TaskListPage = () => {
       width: personalColumnWidths.createdAt,
       render: (time: string) => (
         <span className="time-cell" style={{ fontSize: '13px' }}>
-          {dayjs(time).format('YYYY-MM-DD HH:mm')}
+          {formatDateTime(time)}
         </span>
       ),
     },
@@ -1400,7 +1400,7 @@ const TaskListPage = () => {
       width: versionColumnWidths.createdAt,
       render: (time: string) => (
         <span className="time-cell" style={{ fontSize: '13px' }}>
-          {dayjs(time).format('YYYY-MM-DD HH:mm')}
+          {formatDateTime(time)}
         </span>
       ),
     },
@@ -1723,24 +1723,27 @@ const TaskListPage = () => {
             children: (
               <>
                 {/* 个人任务表格 */}
-                <ProTable
-                  columns={personalColumns}
-                  dataSource={personalTasks}
-                  rowKey="taskId"
-                  loading={personalLoading}
-                  search={false}
-                  options={false}
-                  pagination={{
-                    ...personalPagination,
-                    showSizeChanger: true,
-                    showQuickJumper: true,
-                    showTotal: (total) => `共 ${total} 条记录`,
-                    pageSizeOptions: ['10', '20', '50', '100'],
-                    onChange: (page, pageSize) => fetchPersonalTasks(page, pageSize),
-                  }}
-                  scroll={{ x: 1200 }}
-                  headerTitle={false}
-                />
+                <div className="task-list-table-wrapper">
+                  <ProTable
+                    columns={personalColumns}
+                    dataSource={personalTasks}
+                    rowKey="taskId"
+                    loading={personalLoading}
+                    search={false}
+                    options={false}
+                    pagination={false}
+                    scroll={{ x: 1200 }}
+                    headerTitle={false}
+                  />
+                  <Pagination
+                    {...personalPagination}
+                    showSizeChanger={true}
+                    showQuickJumper={true}
+                    showTotal={(total) => `共 ${total} 条记录`}
+                    pageSizeOptions={['10', '20', '50', '100']}
+                    onChange={(page, pageSize) => fetchPersonalTasks(page, pageSize)}
+                  />
+                </div>
               </>
             ),
           },
@@ -1750,24 +1753,27 @@ const TaskListPage = () => {
             children: (
               <>
                 {/* 版本任务表格 */}
-                <ProTable
-                  columns={versionColumns}
-                  dataSource={versionTasks}
-                  rowKey="taskId"
-                  loading={versionLoading}
-                  search={false}
-                  options={false}
-                  pagination={{
-                    ...versionPagination,
-                    showSizeChanger: true,
-                    showQuickJumper: true,
-                    showTotal: (total) => `共 ${total} 条记录`,
-                    pageSizeOptions: ['10', '20', '50', '100'],
-                    onChange: (page, pageSize) => fetchVersionTasks(page, pageSize),
-                  }}
-                  scroll={{ x: 1200 }}
-                  headerTitle={false}
-                />
+                <div className="task-list-table-wrapper">
+                  <ProTable
+                    columns={versionColumns}
+                    dataSource={versionTasks}
+                    rowKey="taskId"
+                    loading={versionLoading}
+                    search={false}
+                    options={false}
+                    pagination={false}
+                    scroll={{ x: 1200 }}
+                    headerTitle={false}
+                  />
+                  <Pagination
+                    {...versionPagination}
+                    showSizeChanger={true}
+                    showQuickJumper={true}
+                    showTotal={(total) => `共 ${total} 条记录`}
+                    pageSizeOptions={['10', '20', '50', '100']}
+                    onChange={(page, pageSize) => fetchVersionTasks(page, pageSize)}
+                  />
+                </div>
               </>
             ),
           },
@@ -1810,7 +1816,7 @@ const TaskListPage = () => {
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 600, marginBottom: 12 }}>执行步骤</div>
             <div style={{ background: '#f5f5f5', padding: 12, borderRadius: 4, fontFamily: 'monospace', fontSize: 12, minHeight: 200 }}>
-              <div>[{dayjs().format('YYYY-MM-DD HH:mm:ss')}][{testExecutionDrawer.serviceName}]初始化子任务...</div>
+              <div>[{dayjs.utc().utcOffset(8).format('YYYY-MM-DD HH:mm:ss')}][{testExecutionDrawer.serviceName}]初始化子任务...</div>
             </div>
           </div>
         </div>

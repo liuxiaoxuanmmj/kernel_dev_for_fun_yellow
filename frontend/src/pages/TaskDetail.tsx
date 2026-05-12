@@ -375,7 +375,8 @@ function TaskDetailPage() {
     const deviceIp = task?.forwarder?.deviceIp || task?.device_ip || '-'
     const logLinks = task?.log_links || task?.logLinks || {}
     const logLinkValues = Object.values(logLinks).filter(Boolean) as string[]
-    const testCases: string[] = task?.testResults?.testCases || task?.test_cases || []
+    // 从多个来源获取测试用例：taskResult、task.testResults、task.test_cases
+    const testCases: string[] = taskResult?.test_cases || task?.testResults?.testCases || task?.test_cases || []
 
     const handleCopyLink = (link: string) => {
       if (navigator.clipboard && navigator.clipboard.writeText) {

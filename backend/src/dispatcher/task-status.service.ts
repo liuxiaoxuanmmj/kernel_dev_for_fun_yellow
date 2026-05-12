@@ -406,6 +406,7 @@ export class TaskStatusService {
 
     const deviceInfo = syncData.deviceInfo || {};
     const args = syncData.args || {};
+    
     const mergedDeviceInfo = {
       deviceSn: deviceInfo.deviceSn || args.device_sn,
       deviceId: deviceInfo.deviceId || args.device_id,

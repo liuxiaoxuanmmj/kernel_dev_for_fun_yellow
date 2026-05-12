@@ -494,7 +494,7 @@ export class ExternalServiceClient {
   }
 
   async batchGetTaskStatusFromMaster(taskIds: bigint[]): Promise<Map<bigint, any>> {
-    this.logger.log(`[batchGetTaskStatusFromMaster] 批量查询Master任务状态, taskIds: ${JSON.stringify(taskIds)}`);
+    this.logger.log(`[batchGetTaskStatusFromMaster] 批量查询Master任务状态, taskIds: [${taskIds.map(id => id.toString()).join(', ')}]`);
     
     const results = new Map<bigint, any>();
     
