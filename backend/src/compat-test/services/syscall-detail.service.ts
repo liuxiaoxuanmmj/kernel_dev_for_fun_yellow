@@ -357,11 +357,19 @@ export class SyscallDetailService {
               testCases: testCases.length > 0 ? testCases : undefined,
             },
           });
-        } else if (testCases.length > 0) {
-          await this.prisma.syscallDetail.update({
-            where: { id: existingDetail.id },
-            data: { testCases },
-          });
+        } else {
+          const updateData: Record<string, any> = {};
+          if (module && module !== existingDetail.module) updateData.module = module;
+          if (parameterDesc !== existingDetail.parameterDesc) updateData.parameterDesc = parameterDesc;
+          if (moduleOwner !== existingDetail.moduleOwner) updateData.moduleOwner = moduleOwner;
+          if (testCases.length > 0) updateData.testCases = testCases;
+
+          if (Object.keys(updateData).length > 0) {
+            await this.prisma.syscallDetail.update({
+              where: { id: existingDetail.id },
+              data: updateData,
+            });
+          }
         }
 
         const existingSupport = await this.prisma.syscallSupport.findUnique({

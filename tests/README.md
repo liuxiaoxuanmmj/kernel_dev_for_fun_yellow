@@ -1838,6 +1838,30 @@ cd /home/huawei/kernel_dev_for_fun
 - 异常场景检测正确（空文件、缺少必填字段）
 - 测试数据清理成功
 
+#### Syscall详情重新导入更新功能测试 (api/api-syscall-reimport-update.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建初始Excel文件并首次导入
+- 查询首次导入的记录，记录原始值
+- 修改字段（module、parameterDesc、moduleOwner）后创建新Excel并重新导入
+- 验证字段是否已更新（module、parameterDesc、moduleOwner）
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-syscall-reimport-update.sh
+```
+
+**预期结果：**
+- 登录成功
+- 首次导入成功
+- 重新导入成功（updated计数增加）
+- module 字段已正确更新
+- parameterDesc 字段已正确更新
+- moduleOwner 字段已正确更新
+- 测试数据清理成功
+
 #### Syscall筛选功能测试 (api/api-syscall-filter.sh)
 
 **测试内容：**
