@@ -385,30 +385,11 @@ export class MRService {
         },
       });
 
-      // [2026-05-07] 主干评审被拒绝或补丁集校验失败时，均重建待评审记录
-      // [2026-05-09] 修复：补丁集校验失败是 MR 的状态，不是 ReviewRecord 的状态
+      // 主干评审被拒绝时，重建待评审记录
       const shouldRecreateMainReview = latestMainReview &&
-        (latestMainReview.status === 'MOUSE_REVIEW_REJECTED' ||
-         mr.reviewStatus === 'MOUSE_PATCHSET_CHECK_FAIL');
+        latestMainReview.status === 'MOUSE_REVIEW_REJECTED';
 
       if (shouldRecreateMainReview) {
-        // [2026-05-07] 若主干评审为补丁集校验失败，将失败原因追加到该评审记录的 content 中
-        if (mr.reviewStatus === 'MOUSE_PATCHSET_CHECK_FAIL' && mr.patchCheckFailReason) {
-          const existingContent = latestMainReview.content || '';
-          const appendedContent = existingContent
-            ? `${existingContent}\n\n上次补丁集校验失败原因：${mr.patchCheckFailReason}`
-            : `上次补丁集校验失败原因：${mr.patchCheckFailReason}`;
-          await tx.reviewRecord.update({
-            where: { id: latestMainReview.id },
-            data: { content: appendedContent },
-          });
-          // 清空 MR 的补丁集校验失败原因
-          await tx.mRRecord.update({
-            where: { id: mrRecordId },
-            data: { patchCheckFailReason: null },
-          });
-        }
-
         await tx.reviewRecord.create({
           data: {
             mrRecordId,
@@ -1091,7 +1072,7 @@ export class MRService {
       );
     }
 
-    // [2026-04-23] MR 编辑权限：以下状态完全禁止编辑（商分终态、商分准出、归档、补丁集校验中）
+    // [2026-04-23] MR 编辑权限：以下状态完全禁止编辑（商分终态、商分准出、归档）
     const lockedStatuses = [
       'COMMERCIAL_REVIEW_APPROVED',
       'COMMERCIAL_MOUSE_WAIT_RELEASE',
@@ -1099,10 +1080,9 @@ export class MRService {
       'COMMERCIAL_MOUSE_RELEASE_REJECTED',
       'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED',
       'ARCHIVED',
-      'MOUSE_PATCHSET_CHECKING',
     ];
     if (lockedStatuses.includes(mr.reviewStatus)) {
-      throw new ForbiddenException('当前MR已进入后续流程或补丁集校验中，禁止编辑');
+      throw new ForbiddenException('当前MR已进入后续流程，禁止编辑');
     }
 
     // 获取该 MR 最新的 HIONE_MAIN 评审记录，根据评审结论控制编辑权限
@@ -1122,16 +1102,12 @@ export class MRService {
     }
 
     // [2026-04-15] 字段白名单模式：以下状态仅允许编辑 plannedCommercialReviewDate 和 otherMrUrls
-    // [2026-05-07] 补丁集校验通过时也受限编辑，避免已通过校验的代码被修改
-    // [2026-05-09] 补丁集校验失败时允许完整编辑，方便用户修正问题后重新触发校验
     const limitedEditStatuses = [
       'MOUSE_RELEASE_APPROVED',
       'COMMERCIAL_PENDING',
-      'MOUSE_PATCHSET_CHECK_PASS',
     ];
-    const isPatchsetCheckFail = mr.reviewStatus === 'MOUSE_PATCHSET_CHECK_FAIL';
-    const isMouseReviewApproved = !isPatchsetCheckFail && mainBranchReview && mainBranchReview.status === 'MOUSE_REVIEW_APPROVED';
-    const isLimitedEdit = isMouseReviewApproved || (!isPatchsetCheckFail && limitedEditStatuses.includes(mr.reviewStatus));
+    const isMouseReviewApproved = mainBranchReview && mainBranchReview.status === 'MOUSE_REVIEW_APPROVED';
+    const isLimitedEdit = isMouseReviewApproved || limitedEditStatuses.includes(mr.reviewStatus);
 
     // 获取 hione_dev 分支（必须存在）
     const hioneDevBranch = await this.getHioneDevBranch();

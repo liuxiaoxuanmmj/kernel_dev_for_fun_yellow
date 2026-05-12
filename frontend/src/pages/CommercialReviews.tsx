@@ -764,16 +764,7 @@ function CommercialReviewsPage() {
       ...mrStatusColumnFilter,
       render: (_: any, record: Review) => {
         const status = record.MRRecord?.reviewStatus
-        const tag = <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>
-        // [2026-05-07] 补丁集校验失败时，Tooltip 显示失败原因
-        if (status === 'MOUSE_PATCHSET_CHECK_FAIL' && record.MRRecord?.patchCheckFailReason) {
-          return (
-            <Tooltip title={record.MRRecord.patchCheckFailReason}>
-              {tag}
-            </Tooltip>
-          )
-        }
-        return tag
+        return <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>
       },
     },
     {

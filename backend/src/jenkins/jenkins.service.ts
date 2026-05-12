@@ -10,52 +10,35 @@ import axios from 'axios';
 /**
  * Jenkins 服务
  *
- * 负责：
- * 1. 接收 Jenkins 回调，更新 MR 补丁集校验状态
- * 2. 主动调用 Jenkins 触发补丁集校验
+ * 职责分离（单一职责原则）：
+ * - 接收 Jenkins 回调结果（handlePatchsetCheckResult）
+ * - 主动触发 Jenkins 构建（triggerPatchsetCheck）
  *
- * 状态流转规则（补丁集校验相关）：
- * - 允许更新的前置状态：MOUSE_PATCHSET_CHECKING | MOUSE_PATCHSET_CHECK_PASS | MOUSE_PATCHSET_CHECK_FAIL
- * - 目标状态由 result 决定：pass → CHECK_PASS，fail → CHECK_FAIL
- * - 其他状态一律拒绝，防止误操作污染已归档/已撤回的 MR
+ * 当前策略：回调接口保留但暂时空转，不修改任何 MR 数据，
+ * 仅记录日志，为后续接入 Jenkins 结果处理预留扩展点（开闭原则）。
  */
 @Injectable()
 export class JenkinsService {
   private readonly logger = new Logger(JenkinsService.name);
-
-  /**
-   * 允许接收 Jenkins 补丁集校验结果的前置状态集合。
-   *
-   * 设计意图：
-   * - CHECKING → PASS/FAIL：正常首次回调
-   * - PASS → PASS/FAIL：允许重新校验后覆盖旧结果（幂等或反向流转）
-   * - FAIL → PASS/FAIL：允许重跑后修正结果
-   *
-   * 不在此集合中的状态（如 PENDING、ARCHIVED 等）收到回调时直接 400 拒绝，
-   * 避免已撤回评审或已归档的 MR 被意外修改。
-   */
-  private static readonly ALLOWED_PRECHECK_STATUSES: readonly string[] = [
-    'MOUSE_PATCHSET_CHECKING',
-    'MOUSE_PATCHSET_CHECK_PASS',
-    'MOUSE_PATCHSET_CHECK_FAIL',
-  ];
 
   constructor(private prisma: PrismaService) {}
 
   /**
    * 处理 Jenkins 补丁集校验结果回调
    *
-   * 前置校验：
-   * 1. MR 必须存在（按 change_id 查找）
-   * 2. MR 当前状态必须在 ALLOWED_PRECHECK_STATUSES 中
+   * 当前实现为空转模式：
+   * - 保留接口契约，外部 Mock Jenkins 或真实 Jenkins 均可正常调用
+   * - 仅校验 MR 存在性并记录日志，不修改 MR 状态
+   *
+   * 后续如需启用状态流转，可在此方法内补充状态机逻辑，
+   * 无需改动 Controller 层（开闭原则）。
    *
    * @param params.changeId - MR URL 中提取的 change_id
    * @param params.result   - 校验结果：pass 或 fail
-   * @param params.reason   - 失败原因（result=fail 时必填，由 Controller 前置校验）
+   * @param params.reason   - 失败原因（result=fail 时由 Controller 前置校验）
    *
-   * @returns 更新后的 MR 信息
-   * @throws NotFoundException  - 找不到对应 MR
-   * @throws BadRequestException - 当前状态不允许接收补丁集校验结果
+   * @returns 命中的 MR 信息
+   * @throws NotFoundException - 找不到对应 MR
    */
   async handlePatchsetCheckResult(params: {
     changeId: string;
@@ -79,48 +62,14 @@ export class JenkinsService {
       throw new NotFoundException(`找不到对应 change_id=${changeId} 的 MR`);
     }
 
-    // 前置状态校验：只允许在补丁集校验三态之间流转
-    if (
-      !JenkinsService.ALLOWED_PRECHECK_STATUSES.includes(mrRecord.reviewStatus)
-    ) {
-      this.logger.warn(
-        `MR ${mrRecord.id} 当前状态为 ${mrRecord.reviewStatus}，不允许接收补丁集校验结果`,
-      );
-      throw new BadRequestException(
-        `当前 MR 状态为 ${mrRecord.reviewStatus}，无法接收补丁集校验结果。允许的状态：${JenkinsService.ALLOWED_PRECHECK_STATUSES.join('、')}`,
-      );
-    }
-
-    // 根据 result 确定目标状态
-    let newStatus: string;
-    let patchCheckFailReason: string | null = null;
-
-    if (result === 'pass') {
-      newStatus = 'MOUSE_PATCHSET_CHECK_PASS';
-      patchCheckFailReason = null;
-      this.logger.log(
-        `MR ${mrRecord.id} 补丁集校验通过，状态更新为 MOUSE_PATCHSET_CHECK_PASS`,
-      );
-    } else {
-      newStatus = 'MOUSE_PATCHSET_CHECK_FAIL';
-      patchCheckFailReason = reason || null;
-      this.logger.log(
-        `MR ${mrRecord.id} 补丁集校验失败，状态更新为 MOUSE_PATCHSET_CHECK_FAIL，原因：${patchCheckFailReason}`,
-      );
-    }
-
-    // 更新 MRRecord 状态与失败原因
-    await this.prisma.mRRecord.update({
-      where: { id: mrRecord.id },
-      data: {
-        reviewStatus: newStatus as any,
-        patchCheckFailReason: patchCheckFailReason,
-      },
-    });
+    // 空转：记录日志，不修改任何数据
+    this.logger.log(
+      `收到 Jenkins 补丁集校验结果（当前空转不处理）：MR=${mrRecord.id}, changeId=${changeId}, result=${result}, reason=${reason || 'N/A'}`,
+    );
 
     return {
       mrId: mrRecord.id,
-      status: newStatus,
+      status: mrRecord.reviewStatus,
     };
   }
 
@@ -131,7 +80,7 @@ export class JenkinsService {
    * curl -X POST -u ${USER}:${TOKEN} "${JENKINS_URL}" \
    *   -d "branch={branch}&changeid=${changeId}"
    *
-   * @param mrRecord - 需要触发校验的 MR 记录
+   * @param mrRecord - 需要触发校验的 MR 记录（仅依赖 id 与 mrUrl，符合接口隔离原则）
    */
   async triggerPatchsetCheck(mrRecord: {
     id: bigint;
@@ -199,7 +148,7 @@ export class JenkinsService {
    * 从 MR URL 中提取 change_id
    *
    * mrUrl 格式：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx
-   * 其中 xxx 为 41 位数字字母混合字符串
+   * 其中 xxx 为数字字母混合字符串
    *
    * @param mrUrl - MR 的 URL
    * @returns change_id 字符串，解析失败返回 null

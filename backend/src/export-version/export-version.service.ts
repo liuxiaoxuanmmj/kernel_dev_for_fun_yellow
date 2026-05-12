@@ -386,28 +386,42 @@ export class ExportVersionService {
         }
       }
     } else {
-      // [2026-05-07] 主干准出：校验 MR 的补丁集校验状态
-      // 只有补丁集校验通过（CHECK_PASS）及后续阶段（准出、商分）的 MR 才能加入准出
+      // 【优化】主干准出：批量查询所有 MR 的最新主干评审记录，避免 N+1
+      const mrIds = mrRecords.map((mr) => mr.id);
+      const mainReviews = await this.prisma.reviewRecord.findMany({
+        where: {
+          mrRecordId: { in: mrIds },
+          branchType: BranchType.HIONE_MAIN,
+        },
+      });
+
+      // 按 mrRecordId 取 createdAt 最新的一条
+      const latestReviewMap = new Map<string, any>();
+      for (const review of mainReviews) {
+        const key = String(review.mrRecordId);
+        const existing = latestReviewMap.get(key);
+        if (!existing || review.createdAt > existing.createdAt) {
+          latestReviewMap.set(key, review);
+        }
+      }
+
+      // 只允许 MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY 状态的MR
       const validStatusValues = [
-        ReviewStatus.MOUSE_PATCHSET_CHECK_PASS,
-        ReviewStatus.MOUSE_RELEASE_APPROVED,
-        ReviewStatus.MOUSE_RELEASE_PARTIAL_APPROVED,
-        ReviewStatus.MOUSE_RELEASE_REJECTED,
-        ReviewStatus.COMMERCIAL_PENDING,
-        ReviewStatus.COMMERCIAL_REVIEW_APPROVED,
-        ReviewStatus.COMMERCIAL_REVIEW_PARTIAL_APPROVED,
-        ReviewStatus.COMMERCIAL_REVIEW_REJECTED,
-        ReviewStatus.COMMERCIAL_MOUSE_WAIT_RELEASE,
-        ReviewStatus.COMMERCIAL_MOUSE_RELEASE_APPROVED,
-        ReviewStatus.COMMERCIAL_MOUSE_RELEASE_REJECTED,
-        ReviewStatus.COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED,
+        ReviewStatus.MOUSE_REVIEW_APPROVED,
+        ReviewStatus.REVIEW_WITH_MOUSE_ONLY,
       ] as string[];
 
       for (const mr of mrRecords) {
-        if (!validStatusValues.includes(mr.reviewStatus)) {
-          const currentStatusChinese = this.getChineseStatus(mr.reviewStatus);
+        const mainReview = latestReviewMap.get(String(mr.id));
+        if (!mainReview) {
           throw new BadRequestException(
-            `MR ${mr.mrUrl} 的状态为"${currentStatusChinese}"，无法加入准出。仅允许补丁集校验通过的MR`
+            `MR ${mr.mrUrl} 没有主干评审记录，无法加入准出`
+          );
+        }
+        if (!validStatusValues.includes(mainReview.status)) {
+          const currentStatusChinese = this.getChineseStatus(mainReview.status);
+          throw new BadRequestException(
+            `MR ${mr.mrUrl} 的主干评审状态为"${currentStatusChinese}"，无法加入准出。仅允许状态为"小白鼠评审通过"或"评审仅带小白鼠"的MR`
           );
         }
       }
