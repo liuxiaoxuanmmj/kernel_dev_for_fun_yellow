@@ -141,26 +141,18 @@ if [ "$REVIEW_STATUS" != "MOUSE_REVIEW_APPROVED" ]; then
 fi
 print_success "首次评审通过成功，ReviewRecord状态: $REVIEW_STATUS"
 
-# [2026-05-07] 验证MR状态为 CHECKING（触发Jenkins校验）
+# 验证MR状态同步为 MOUSE_REVIEW_APPROVED
 MR_DETAIL=$(api_request "GET" "/mr/$MR_ID1" "$TESTER_TOKEN")
 MR_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
-if [ "$MR_STATUS" != "MOUSE_PATCHSET_CHECKING" ]; then
-  print_failure "步骤1失败: MR状态未变为CHECKING: $MR_STATUS"
+if [ "$MR_STATUS" != "MOUSE_REVIEW_APPROVED" ]; then
+  print_failure "步骤1失败: MR状态未正确更新: $MR_STATUS"
   exit 1
 fi
-print_success "MR状态同步更新为 CHECKING（触发Jenkins校验）"
+print_success "MR状态同步更新为 MOUSE_REVIEW_APPROVED"
 
-# [2026-05-07] Mock Jenkins 回调 pass，使 MR 进入 CHECK_PASS
+# Jenkins 补丁集校验回调接口保留但当前空转，调用不影响 MR 状态
 mock_jenkins_callback "$MR_ID1" "pass"
-
-# 验证MR状态变为CHECK_PASS
-MR_DETAIL=$(api_request "GET" "/mr/$MR_ID1" "$TESTER_TOKEN")
-MR_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
-if [ "$MR_STATUS" != "MOUSE_PATCHSET_CHECK_PASS" ]; then
-  print_failure "步骤1失败: Mock回调后MR状态未变为CHECK_PASS: $MR_STATUS"
-  exit 1
-fi
-print_success "Mock回调后MR状态变为CHECK_PASS"
+print_success "Jenkins回调接口调用成功（当前空转模式）"
 
 echo ""
 
@@ -200,26 +192,18 @@ if [ "$REVIEW_STATUS" != "REVIEW_WITH_MOUSE_ONLY" ]; then
 fi
 print_success "修改结论成功，状态: $REVIEW_STATUS"
 
-# [2026-05-07] 修改结论为 REVIEW_WITH_MOUSE_ONLY 会触发 Jenkins 校验，MR 状态变为 CHECKING
+# 验证修改结论后 MR 状态同步为 REVIEW_WITH_MOUSE_ONLY
 MR_DETAIL=$(api_request "GET" "/mr/$MR_ID1" "$TESTER_TOKEN")
 MR_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
-if [ "$MR_STATUS" != "MOUSE_PATCHSET_CHECKING" ]; then
-  print_failure "步骤3失败: 修改结论后MR状态未变为CHECKING: $MR_STATUS"
+if [ "$MR_STATUS" != "REVIEW_WITH_MOUSE_ONLY" ]; then
+  print_failure "步骤3失败: 修改结论后MR状态未正确更新: $MR_STATUS"
   exit 1
 fi
-print_success "修改结论成功，MR状态变为 CHECKING（触发Jenkins校验）"
+print_success "修改结论成功，MR状态更新为 REVIEW_WITH_MOUSE_ONLY"
 
-# [2026-05-07] Mock Jenkins 回调 pass
+# Jenkins 补丁集校验回调接口保留但当前空转，调用不影响 MR 状态
 mock_jenkins_callback "$MR_ID1" "pass"
-
-# 验证MR状态变为CHECK_PASS
-MR_DETAIL=$(api_request "GET" "/mr/$MR_ID1" "$TESTER_TOKEN")
-MR_STATUS=$(echo "$MR_DETAIL" | jq -r '.reviewStatus // empty')
-if [ "$MR_STATUS" != "MOUSE_PATCHSET_CHECK_PASS" ]; then
-  print_failure "步骤3失败: Mock回调后MR状态未变为CHECK_PASS: $MR_STATUS"
-  exit 1
-fi
-print_success "Mock回调后MR状态变为CHECK_PASS"
+print_success "Jenkins回调接口调用成功（当前空转模式）"
 
 echo ""
 

@@ -130,8 +130,8 @@ test.describe('MR全生命周期流程', () => {
       // [2026-05-07] 模拟 Jenkins 补丁集校验通过
       await mockJenkinsCallback(mrUrl, 'pass')
 
-      // 验证：MR状态=MOUSE_PATCHSET_CHECK_PASS 补丁集校验通过，仍无商分ReviewRecord
-      await verifyMRStatus(createdMRId, devToken, 'MOUSE_PATCHSET_CHECK_PASS')
+      // 验证：MR状态=MOUSE_REVIEW_APPROVED 补丁集校验通过，仍无商分ReviewRecord
+      await verifyMRStatus(createdMRId, devToken, 'MOUSE_REVIEW_APPROVED')
       await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 1, expectedLatestStatus: 'MOUSE_REVIEW_APPROVED' })
       const reviews2b = await getReviewRecords(createdMRId, devToken)
       expect(reviews2b.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
@@ -306,7 +306,7 @@ test.describe('MR全生命周期流程', () => {
       // [2026-05-07] 模拟 Jenkins 补丁集校验通过
       await mockJenkinsCallback(mrUrl, 'pass')
 
-      await verifyMRStatus(createdMRId, devToken, 'MOUSE_PATCHSET_CHECK_PASS')
+      await verifyMRStatus(createdMRId, devToken, 'MOUSE_REVIEW_APPROVED')
       await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'MOUSE_REVIEW_APPROVED' })
 
       // 阶段3-6: 同LC-001（主干准出→商分评审→商分准出→审批）

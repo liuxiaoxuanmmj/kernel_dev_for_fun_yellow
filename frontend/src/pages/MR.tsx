@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { Table, Button, Modal, Form, Input, Select, message, notification, Space, Tag, Popconfirm, DatePicker, Row, Col, Upload, Grid, Alert, Tooltip } from 'antd'
+import { Table, Button, Modal, Form, Input, Select, message, notification, Space, Tag, Popconfirm, DatePicker, Row, Col, Upload, Grid, Alert } from 'antd'
 import { PlusOutlined, DeleteOutlined, EyeOutlined, EditOutlined, SearchOutlined, UploadOutlined, FilterOutlined } from '@ant-design/icons'
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
@@ -565,18 +565,12 @@ function MRPage() {
 
   // 当前编辑 MR 的主线评审状态
   const editingMainBranchStatus = editingMR ? getMainBranchReviewStatus(editingMR) : undefined
-  // 是否为补丁集校验失败状态（允许完整编辑，以便用户修正后重新提交校验）
-  const isPatchsetCheckFail = editingMR?.reviewStatus === 'MOUSE_PATCHSET_CHECK_FAIL'
   // 是否为受限编辑模式（仅允许编辑商分评审时间和其他分支信息）
   // [2026-04-15] 扩展受限编辑场景：主干评审通过后、小白鼠准出通过后、商分待评审时均可编辑
-  // [2026-05-07] 补丁集校验通过时也受限编辑，避免已通过校验的代码被修改
-  // [2026-05-09] 补丁集校验失败时允许完整编辑，方便用户修正问题后重新触发校验
-  const isLimitedEdit = !isPatchsetCheckFail && (
+  const isLimitedEdit =
     editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED' ||
     editingMR?.reviewStatus === 'MOUSE_RELEASE_APPROVED' ||
-    editingMR?.reviewStatus === 'COMMERCIAL_PENDING' ||
-    editingMR?.reviewStatus === 'MOUSE_PATCHSET_CHECK_PASS'
-  )
+    editingMR?.reviewStatus === 'COMMERCIAL_PENDING'
   // 是否为只读模式（REVIEW_WITH_MOUSE_ONLY 状态下所有字段禁止编辑）
   const isReadOnlyEdit = editingMainBranchStatus === 'REVIEW_WITH_MOUSE_ONLY'
   // [2026-04-15] 商分评审锁定：仅已通过状态禁止编辑（商分拒绝/部分通过待后续处理）
@@ -882,18 +876,9 @@ function MRPage() {
       width: 160,
       // 展开受控筛选项
       ...statusColumnFilter,
-      render: (status: string, record: MR) => {
+      render: (status: string) => {
         const option = REVIEW_STATUS_OPTIONS.find(opt => opt.value === status);
-        const tag = <Tag color={getStatusColor(status)}>{option?.label || status}</Tag>;
-        // [2026-05-07] 补丁集校验失败时，Tooltip 显示失败原因
-        if (status === 'MOUSE_PATCHSET_CHECK_FAIL' && record.patchCheckFailReason) {
-          return (
-            <Tooltip title={record.patchCheckFailReason}>
-              {tag}
-            </Tooltip>
-          );
-        }
-        return tag;
+        return <Tag color={getStatusColor(status)}>{option?.label || status}</Tag>;
       },
     },
     {

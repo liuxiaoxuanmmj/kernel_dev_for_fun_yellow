@@ -237,7 +237,7 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
       const mainReview = await getMainReview(mrId, devToken)
       await expectApiRejected(
         () => modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-尝试修改'),
-        '当前MR已进入后续流程或补丁集校验中，主干评审结论不允许修改',
+        '当前MR已进入后续流程，主干评审结论不允许修改',
       )
 
       // 验证数据未变
@@ -272,7 +272,7 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
       const mainReview = await getMainReview(mrId, devToken)
       await expectApiRejected(
         () => modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-尝试修改'),
-        '当前MR已进入后续流程或补丁集校验中，主干评审结论不允许修改',
+        '当前MR已进入后续流程，主干评审结论不允许修改',
       )
     } finally {
       await deleteMR(mrId, testuserToken)
@@ -299,7 +299,7 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
       const mainReview = await getMainReview(mrId, devToken)
       await expectApiRejected(
         () => modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-尝试修改'),
-        '当前MR已进入后续流程或补丁集校验中，主干评审结论不允许修改',
+        '当前MR已进入后续流程，主干评审结论不允许修改',
       )
     } finally {
       await deleteMR(mrId, testuserToken)
@@ -324,7 +324,7 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
       const mainReview = await getMainReview(mrId, devToken)
       await expectApiRejected(
         () => modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-尝试修改'),
-        '当前MR已进入后续流程或补丁集校验中，主干评审结论不允许修改',
+        '当前MR已进入后续流程，主干评审结论不允许修改',
       )
     } finally {
       await deleteMR(mrId, testuserToken)
@@ -437,9 +437,9 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
       const mainReview = await getMainReview(mrId, devToken)
       await modifyConclusionViaAPI(String(mainReview.id), seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E-改为仅带小白鼠')
 
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
-      await verifyMRStatus(mrId, devToken, 'MOUSE_PATCHSET_CHECK_PASS')
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
+      // 修改结论为 REVIEW_WITH_MOUSE_ONLY 后，MR 状态直接同步为新结论
+      await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
     } finally {
       await deleteMR(mrId, testuserToken)
     }
@@ -780,7 +780,7 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
       await expectApiRejected(
         () => updateMRViaAPI(mrId, devToken, { description: 'E2E-尝试编辑' }),
-        '当前MR已进入后续流程或补丁集校验中，禁止编辑',
+        '当前MR已进入后续流程，禁止编辑',
       )
     } finally {
       await deleteMR(mrId, testuserToken)
@@ -800,7 +800,7 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_REJECTED')
       await expectApiRejected(
         () => updateMRViaAPI(mrId, devToken, { description: 'E2E-尝试编辑' }),
-        '当前MR已进入后续流程或补丁集校验中，禁止编辑',
+        '当前MR已进入后续流程，禁止编辑',
       )
     } finally {
       await deleteMR(mrId, testuserToken)
@@ -820,7 +820,7 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED')
       await expectApiRejected(
         () => updateMRViaAPI(mrId, devToken, { description: 'E2E-尝试编辑' }),
-        '当前MR已进入后续流程或补丁集校验中，禁止编辑',
+        '当前MR已进入后续流程，禁止编辑',
       )
     } finally {
       await deleteMR(mrId, testuserToken)
@@ -841,7 +841,7 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
       await expectApiRejected(
         () => updateMRViaAPI(mrId, devToken, { description: 'E2E-绕过前端编辑' }),
-        '当前MR已进入后续流程或补丁集校验中，禁止编辑',
+        '当前MR已进入后续流程，禁止编辑',
       )
     } finally {
       await deleteMR(mrId, testuserToken)

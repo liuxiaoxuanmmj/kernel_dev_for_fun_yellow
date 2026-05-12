@@ -130,11 +130,12 @@ test.describe('修改评审结论分支场景', () => {
       // 修改结论：从通过改为仅带小白鼠
       await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-修改结论为仅带小白鼠')
 
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口保留但空转，不修改 MR 状态
+      // 如需验证回调接口可用性，可取消下面注释：
+      // await mockJenkinsCallback(mrUrl, 'pass')
 
-      // 验证：MR状态=MOUSE_PATCHSET_CHECK_PASS
-      await verifyMRStatus(mrId, devToken, 'MOUSE_PATCHSET_CHECK_PASS')
+      // 验证：MR状态=REVIEW_WITH_MOUSE_ONLY（修改结论后状态直接同步为新结论）
+      await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
       // 验证：主干ReviewRecord共2条（原MOUSE_REVIEW_APPROVED + 新REVIEW_WITH_MOUSE_ONLY）
       await verifyReviewRecords(mrId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'REVIEW_WITH_MOUSE_ONLY' })
 
@@ -446,11 +447,9 @@ test.describe('修改评审结论分支场景', () => {
       // 3. 第一次修改结论：从通过改为仅带小白鼠
       await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-BS020-改为仅带小白鼠')
 
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
-
-      // 验证：MR状态=MOUSE_PATCHSET_CHECK_PASS
-      await verifyMRStatus(mrId, devToken, 'MOUSE_PATCHSET_CHECK_PASS')
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
+      // 修改结论后 MR 状态直接同步为新结论
+      await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
 
       // 验证：商分评审被自动拒绝（每个分支最新为COMMERCIAL_REVIEW_REJECTED）
       let allReviews = await getReviewRecords(mrId, devToken)
@@ -473,10 +472,8 @@ test.describe('修改评审结论分支场景', () => {
       // 5. 第二次修改结论：从仅带小白鼠改回通过
       await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS020-改回通过')
 
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
-
-      // 再次准出（补丁集校验通过后，触发商分评审重建）
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
+      // 再次准出（主干评审通过后触发商分评审重建）
       await createExportVersionViaAPI(archToken, {
         branchType: 'HIONE_MAIN',
         exportStatus: 'ALL_ALLOWED',
@@ -598,9 +595,8 @@ test.describe('修改评审结论分支场景', () => {
       // 先改为仅带小白鼠（商分评审被自动拒绝）
       await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-BS022-改为仅带小白鼠')
 
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
-      await verifyMRStatus(mrId, devToken, 'MOUSE_PATCHSET_CHECK_PASS')
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
+      await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
 
       // 重新获取最新主干评审记录
       reviews = await getReviewRecords(mrId, devToken)
@@ -612,10 +608,8 @@ test.describe('修改评审结论分支场景', () => {
       // 改回通过（应重新创建商分评审）
       await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS022-改回通过')
 
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
-
-      // 再次准出（补丁集校验通过后，触发商分评审重建）
+      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
+      // 再次准出（主干评审通过后触发商分评审重建）
       await createExportVersionViaAPI(archToken, {
         branchType: 'HIONE_MAIN',
         exportStatus: 'ALL_ALLOWED',
