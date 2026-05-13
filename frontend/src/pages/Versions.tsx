@@ -126,6 +126,7 @@ function VersionsPage() {
           'sProdRNoName': { color: 'blue', text: 'R版本' },
           'sProdCNoName': { color: 'orange', text: 'C版本' },
           'sProdBNoName': { color: 'green', text: 'B版本' },
+          'sProdLNoName': { color: 'purple', text: 'L版本' },
         };
         const config = typeMap[versionType] || { color: 'default', text: versionType };
         return <Tag color={config.color}>{config.text}</Tag>;
@@ -425,6 +426,7 @@ function VersionsPage() {
                   <Select.Option value="sProdRNoName">R版本</Select.Option>
                   <Select.Option value="sProdCNoName">C版本</Select.Option>
                   <Select.Option value="sProdBNoName">B版本</Select.Option>
+                  <Select.Option value="sProdLNoName">L版本</Select.Option>
                 </Select>
               </Form.Item>
             </Col>

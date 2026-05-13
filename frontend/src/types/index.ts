@@ -598,7 +598,7 @@ export interface UserCandidate {
   }>
 }
 
-export type IssueVersionType = 'sProdRNoName' | 'sProdCNoName' | 'sProdBNoName'
+export type IssueVersionType = 'sProdRNoName' | 'sProdCNoName' | 'sProdBNoName' | 'sProdLNoName'
 
 export interface Version {
   id: number

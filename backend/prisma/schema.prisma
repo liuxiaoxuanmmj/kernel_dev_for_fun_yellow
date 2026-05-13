@@ -1421,6 +1421,7 @@ enum IssueVersionType {
   sProdRNoName    // R版本（正式发布版本）
   sProdCNoName    // C版本（候选版本）
   sProdBNoName    // B版本（测试版本）
+  sProdLNoName    // L版本（实验室版本）
 }
 
 // 版本表 - 管理版本信息
