@@ -13,7 +13,9 @@ interface SyscallSupport {
   id: string;
   version: string;
   architecture: string;
-  supportLevel: 'FULL' | 'PARTIAL' | 'NONE';
+  isSupported?: boolean;
+  supportLevel: 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED';
+  differenceDesc?: string;
   remark: string;
   updatedBy: string;
   updatedAt: string;
@@ -22,6 +24,7 @@ interface SyscallSupport {
 interface SyscallData {
   id: string;
   module: string;
+  syscallId?: string;
   syscallName: string;
   parameter: string;
   parameterDesc: string;
@@ -93,12 +96,12 @@ export const SyscallDetailPage: React.FC = () => {
         if (key === 'supportLevel') {
           data = data.filter(item => {
             if (!item.syscallSupport || item.syscallSupport.length === 0) {
-              return filterValue === 'NONE';
+              return filterValue === 'UNSUPPORTED';
             }
             const support = item.syscallSupport.find(
               s => s.version === selectedVersion && s.architecture === selectedArchitecture
             );
-            return support ? support.supportLevel === filterValue : filterValue === 'NONE';
+            return support ? support.supportLevel === filterValue : filterValue === 'UNSUPPORTED';
           });
         } else if (key === 'moduleOwner') {
           data = data.filter(item => {
@@ -199,8 +202,9 @@ export const SyscallDetailPage: React.FC = () => {
         const data = await response.json();
         setBaselineStatistics({
           totalCount: data.totalCount || 0,
-          supportedCount: data.supportedCount || 0,
-          partiallySupportedCount: data.partialSupportedCount || 0,
+          consistentCount: data.consistentCount || 0,
+          differentCount: data.differentCount || 0,
+          unsupportedCount: data.unsupportedCount || 0,
           notSupportedCount: data.notSupportedCount || 0,
           moduleData: data.moduleStatistics || [],
         });
@@ -212,32 +216,32 @@ export const SyscallDetailPage: React.FC = () => {
 
   const getSupportLevelText = (level: string) => {
     const textMap: Record<string, string> = {
-      'FULL': '完全支持',
-      'PARTIAL': '部分支持',
-      'NONE': '不支持',
+      'CONSISTENT': '与linux一致',
+      'DIFFERENT': '与linux有差异',
+      'UNSUPPORTED': '不支持',
     };
     return textMap[level] || '';
   };
 
   const getSupportLevelColor = (level: string) => {
     const colorMap: Record<string, string> = {
-      'FULL': 'green',
-      'PARTIAL': 'orange',
-      'NONE': 'red',
+      'CONSISTENT': 'green',
+      'DIFFERENT': 'orange',
+      'UNSUPPORTED': 'red',
     };
     return colorMap[level] || '';
   };
 
   const getCurrentSupportInfo = (syscall: SyscallData) => {
     if (!selectedVersion || !selectedArchitecture) {
-      return { supportLevel: 'NONE' as const, remark: '', updatedBy: '', updatedAt: '' };
+      return { supportLevel: 'UNSUPPORTED' as const, isSupported: false, differenceDesc: '', remark: '', updatedBy: '', updatedAt: '' };
     }
     
     const support = syscall.syscallSupport?.find(
       s => s.version === selectedVersion && s.architecture === selectedArchitecture
     );
     
-    return support || { supportLevel: 'NONE' as const, remark: '', updatedBy: '', updatedAt: '' };
+    return support || { supportLevel: 'UNSUPPORTED' as const, isSupported: false, differenceDesc: '', remark: '', updatedBy: '', updatedAt: '' };
   };
 
   const formatDateTime = (dateString: string) => {
@@ -451,26 +455,32 @@ export const SyscallDetailPage: React.FC = () => {
   const [editingRecord, setEditingRecord] = useState<SyscallData | null>(null);
   const [editFormData, setEditFormData] = useState({
     module: '',
+    syscallId: '',
     syscallName: '',
     parameter: '',
     parameterDesc: '',
     parameterOption: '',
     moduleOwner: '',
     testCases: '',
+    isSupported: true,
     supportLevel: '',
+    differenceDesc: '',
     remark: '',
   });
   const [showTestCasesModal, setShowTestCasesModal] = useState(false);
   const [currentTestCases, setCurrentTestCases] = useState<string[]>([]);
   const [addFormData, setAddFormData] = useState({
     module: '',
+    syscallId: '',
     syscallName: '',
     parameter: '',
     parameterDesc: '',
     parameterOption: '',
     moduleOwner: '',
     testCases: '',
-    supportLevel: 'FULL' as 'FULL' | 'PARTIAL' | 'NONE',
+    isSupported: true as boolean,
+    supportLevel: 'CONSISTENT' as 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED',
+    differenceDesc: '',
     remark: '',
   });
 
@@ -515,13 +525,16 @@ export const SyscallDetailPage: React.FC = () => {
   const handleAddClick = () => {
     setAddFormData({
       module: '',
+      syscallId: '',
       syscallName: '',
       parameter: '',
       parameterDesc: '',
       parameterOption: '',
       moduleOwner: '',
       testCases: '',
-      supportLevel: 'FULL',
+      isSupported: true,
+      supportLevel: 'CONSISTENT',
+      differenceDesc: '',
       remark: '',
     });
     setShowAddModal(true);
@@ -544,6 +557,7 @@ export const SyscallDetailPage: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           module: addFormData.module,
+          syscallId: addFormData.syscallId || undefined,
           syscallName: addFormData.syscallName,
           parameter: addFormData.parameter,
           parameterDesc: addFormData.parameterDesc || undefined,
@@ -564,7 +578,9 @@ export const SyscallDetailPage: React.FC = () => {
               syscallDetailId: result.id.toString(),
               version: selectedVersion,
               architecture: selectedArchitecture,
+              isSupported: addFormData.isSupported,
               supportLevel: addFormData.supportLevel,
+              differenceDesc: addFormData.differenceDesc || undefined,
               remark: addFormData.remark || undefined,
               updatedBy: currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown',
             }),
@@ -592,13 +608,16 @@ export const SyscallDetailPage: React.FC = () => {
     setEditingRecord(record);
     setEditFormData({
       module: record.module || '',
+      syscallId: record.syscallId || '',
       syscallName: record.syscallName || '',
       parameter: record.parameter || '',
       parameterDesc: record.parameterDesc || '',
       parameterOption: record.parameterOption || '',
       moduleOwner: record.moduleOwner || '',
       testCases: record.testCases?.join('\n') || '',
+      isSupported: supportInfo.isSupported ?? true,
       supportLevel: supportInfo.supportLevel || '',
+      differenceDesc: supportInfo.differenceDesc || '',
       remark: supportInfo.remark || '',
     });
     setShowEditModal(true);
@@ -615,7 +634,7 @@ export const SyscallDetailPage: React.FC = () => {
         .map(line => line.trim())
         .filter(line => line.length > 0) || [];
 
-      const hasDetailChanges = editFormData.module || editFormData.syscallName || editFormData.parameter || 
+      const hasDetailChanges = editFormData.module || editFormData.syscallId || editFormData.syscallName || editFormData.parameter || 
           editFormData.parameterDesc || editFormData.parameterOption || editFormData.moduleOwner || 
           editFormData.testCases !== undefined;
       
@@ -626,6 +645,7 @@ export const SyscallDetailPage: React.FC = () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               module: editFormData.module || undefined,
+              syscallId: editFormData.syscallId || undefined,
               syscallName: editFormData.syscallName || undefined,
               parameter: editFormData.parameter || undefined,
               parameterDesc: editFormData.parameterDesc || undefined,
@@ -637,7 +657,7 @@ export const SyscallDetailPage: React.FC = () => {
         );
       }
 
-      if (selectedVersion && selectedArchitecture && (editFormData.supportLevel || editFormData.remark)) {
+      if (selectedVersion && selectedArchitecture && (editFormData.isSupported !== undefined || editFormData.supportLevel || editFormData.differenceDesc || editFormData.remark)) {
         promises.push(
           fetch('/api/syscall-detail/support', {
             method: 'POST',
@@ -646,7 +666,9 @@ export const SyscallDetailPage: React.FC = () => {
               syscallDetailId: editingRecord.id.toString(),
               version: selectedVersion,
               architecture: selectedArchitecture,
+              isSupported: editFormData.isSupported,
               supportLevel: editFormData.supportLevel,
+              differenceDesc: editFormData.differenceDesc || undefined,
               remark: editFormData.remark || undefined,
               updatedBy: currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown',
             }),
@@ -721,13 +743,16 @@ export const SyscallDetailPage: React.FC = () => {
       return {
         '序号': index + 1,
         '模块': item.module,
+        '系统调用号': item.syscallId,
         '系统调用': item.syscallName,
         '参数': item.parameter,
         '参数说明': item.parameterDesc,
         '参数选项': item.parameterOption,
         '模块Owner': item.moduleOwner,
         '测试用例': item.testCases?.join('\n') || '',
+        '是否支持': supportInfo.isSupported ? '是' : '否',
         '支持程度': getSupportLevelText(supportInfo.supportLevel),
+        '差异描述': supportInfo.differenceDesc,
         '备注': supportInfo.remark,
         '数据更新时间': formatDateTime(supportInfo.updatedAt),
         '修改人': supportInfo.updatedBy,
@@ -769,18 +794,23 @@ export const SyscallDetailPage: React.FC = () => {
 
   const getStatistics = () => {
     const totalCount = syscallData.length;
-    const fullySupportedCount = syscallData.filter(item => {
+    const consistentCount = syscallData.filter(item => {
       const supportInfo = getCurrentSupportInfo(item);
-      return supportInfo.supportLevel === 'FULL';
+      return supportInfo.supportLevel === 'CONSISTENT';
     }).length;
-    const partiallySupportedCount = syscallData.filter(item => {
+    const differentCount = syscallData.filter(item => {
       const supportInfo = getCurrentSupportInfo(item);
-      return supportInfo.supportLevel === 'PARTIAL';
+      return supportInfo.supportLevel === 'DIFFERENT';
     }).length;
-    const notSupportedCount = syscallData.filter(item => {
+    const unsupportedCount = syscallData.filter(item => {
       const supportInfo = getCurrentSupportInfo(item);
-      return supportInfo.supportLevel === 'NONE';
+      return supportInfo.supportLevel === 'UNSUPPORTED';
     }).length;
+    const isSupportedCount = syscallData.filter(item => {
+      const supportInfo = getCurrentSupportInfo(item);
+      return supportInfo.isSupported === true;
+    }).length;
+    const notIsSupportedCount = totalCount - isSupportedCount;
     
     const withTestCasesCount = syscallData.filter(item => {
       return item.testCases && item.testCases.length > 0;
@@ -811,9 +841,11 @@ export const SyscallDetailPage: React.FC = () => {
 
     return {
       totalCount,
-      fullySupportedCount,
-      partiallySupportedCount,
-      notSupportedCount,
+      consistentCount,
+      differentCount,
+      unsupportedCount,
+      isSupportedCount,
+      notIsSupportedCount,
       withTestCasesCount,
       withoutTestCasesCount,
       moduleStats,
@@ -839,6 +871,14 @@ export const SyscallDetailPage: React.FC = () => {
       width: 100,
       align: 'center' as const,
       ...getColumnSearchProps('module'),
+    },
+    {
+      title: '系统调用号',
+      dataIndex: 'syscallId',
+      key: 'syscallId',
+      width: 100,
+      align: 'center' as const,
+      ...getColumnSearchProps('syscallId'),
     },
     {
       title: '系统调用',
@@ -882,6 +922,20 @@ export const SyscallDetailPage: React.FC = () => {
       ...getColumnSearchProps('moduleOwner'),
     },
     {
+      title: '是否支持',
+      key: 'isSupported',
+      width: 100,
+      align: 'center' as const,
+      render: (_, record: SyscallData) => {
+        const supportInfo = getCurrentSupportInfo(record);
+        return (
+          <Tag color={supportInfo.isSupported ? 'green' : 'red'}>
+            {supportInfo.isSupported ? '是' : '否'}
+          </Tag>
+        );
+      },
+    },
+    {
       title: '支持程度',
       key: 'supportLevel',
       width: 120,
@@ -894,6 +948,17 @@ export const SyscallDetailPage: React.FC = () => {
             {text}
           </Tag>
         );
+      },
+    },
+    {
+      title: '差异描述',
+      key: 'differenceDesc',
+      width: 150,
+      align: 'left' as const,
+      ellipsis: true,
+      render: (_, record: SyscallData) => {
+        const supportInfo = getCurrentSupportInfo(record);
+        return supportInfo.differenceDesc || '-';
       },
     },
     {
@@ -965,14 +1030,14 @@ export const SyscallDetailPage: React.FC = () => {
   const moduleChartData = Object.entries(statistics.moduleStats).map(([name, value]) => ({ name, value }));
   const syscallChartData = Object.entries(statistics.syscallStats).map(([name, value]) => ({ name, value }));
   const supportLevelChartData = [
-    { name: '完全支持', value: statistics.supportLevelStats.FULL || 0 },
-    { name: '部分支持', value: statistics.supportLevelStats.PARTIAL || 0 },
-    { name: '不支持', value: statistics.supportLevelStats.NONE || 0 },
+    { name: '与linux一致', value: statistics.supportLevelStats.CONSISTENT || 0 },
+    { name: '与linux有差异', value: statistics.supportLevelStats.DIFFERENT || 0 },
+    { name: '不支持', value: statistics.supportLevelStats.UNSUPPORTED || 0 },
   ];
   const ownerChartData = Object.entries(statistics.ownerStats).map(([name, value]) => ({ name, value }));
   const isSupportedChartData = [
-    { name: '支持', value: statistics.fullySupportedCount },
-    { name: '不支持', value: statistics.notSupportedCount },
+    { name: '支持', value: statistics.isSupportedCount },
+    { name: '不支持', value: statistics.notIsSupportedCount },
   ];
 
   const moduleColors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16', '#f97316', '#6366f1'];
@@ -1220,8 +1285,8 @@ export const SyscallDetailPage: React.FC = () => {
                     xAxis: { type: 'category', data: ['完全支持', '部分支持', '不支持'] },
                     yAxis: { type: 'value' },
                     series: [
-                      { name: selectedVersion, type: 'bar', data: [statistics.fullySupportedCount, statistics.partiallySupportedCount, statistics.notSupportedCount], itemStyle: { color: '#52c41a' } },
-                      { name: baselineVersion, type: 'bar', data: [baselineStatistics.supportedCount, baselineStatistics.partiallySupportedCount || 0, baselineStatistics.notSupportedCount], itemStyle: { color: '#91d5ff' } },
+                      { name: selectedVersion, type: 'bar', data: [statistics.consistentCount, statistics.differentCount, statistics.unsupportedCount], itemStyle: { color: '#52c41a' } },
+                      { name: baselineVersion, type: 'bar', data: [baselineStatistics.consistentCount, baselineStatistics.differentCount || 0, baselineStatistics.notSupportedCount], itemStyle: { color: '#91d5ff' } },
                     ],
                   }}
                   style={{ height: 220 }}
@@ -1238,8 +1303,8 @@ export const SyscallDetailPage: React.FC = () => {
                     xAxis: { type: 'category', data: ['完全支持率', '部分支持率'] },
                     yAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' } },
                     series: [
-                      { name: selectedVersion, type: 'bar', data: [statistics.totalCount > 0 ? ((statistics.fullySupportedCount / statistics.totalCount) * 100).toFixed(1) : 0, statistics.totalCount > 0 ? ((statistics.partiallySupportedCount / statistics.totalCount) * 100).toFixed(1) : 0], itemStyle: { color: '#52c41a' } },
-                      { name: baselineVersion, type: 'bar', data: [baselineStatistics.totalCount > 0 ? ((baselineStatistics.supportedCount / baselineStatistics.totalCount) * 100).toFixed(1) : 0, baselineStatistics.totalCount > 0 ? ((baselineStatistics.partiallySupportedCount || 0) / baselineStatistics.totalCount * 100).toFixed(1) : 0], itemStyle: { color: '#91d5ff' } },
+                      { name: selectedVersion, type: 'bar', data: [statistics.totalCount > 0 ? ((statistics.consistentCount / statistics.totalCount) * 100).toFixed(1) : 0, statistics.totalCount > 0 ? ((statistics.differentCount / statistics.totalCount) * 100).toFixed(1) : 0], itemStyle: { color: '#52c41a' } },
+                      { name: baselineVersion, type: 'bar', data: [baselineStatistics.totalCount > 0 ? ((baselineStatistics.consistentCount / baselineStatistics.totalCount) * 100).toFixed(1) : 0, baselineStatistics.totalCount > 0 ? ((baselineStatistics.differentCount || 0) / baselineStatistics.totalCount * 100).toFixed(1) : 0], itemStyle: { color: '#91d5ff' } },
                     ],
                   }}
                   style={{ height: 220 }}
@@ -1264,37 +1329,37 @@ export const SyscallDetailPage: React.FC = () => {
                   <div style={{ marginBottom: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                       <span style={{ color: '#666' }}>完全支持</span>
-                      <span style={{ fontWeight: 'bold', color: statistics.fullySupportedCount >= baselineStatistics.supportedCount ? '#52c41a' : '#ff4d4f' }}>
-                        {statistics.fullySupportedCount - baselineStatistics.supportedCount > 0 ? '+' : ''}{statistics.fullySupportedCount - baselineStatistics.supportedCount}
+                      <span style={{ fontWeight: 'bold', color: statistics.consistentCount >= baselineStatistics.consistentCount ? '#52c41a' : '#ff4d4f' }}>
+                        {statistics.consistentCount - baselineStatistics.consistentCount > 0 ? '+' : ''}{statistics.consistentCount - baselineStatistics.consistentCount}
                       </span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#999' }}>
-                      <span>{baselineVersion}: {baselineStatistics.supportedCount}</span>
-                      <span>{selectedVersion}: {statistics.fullySupportedCount}</span>
+                      <span>{baselineVersion}: {baselineStatistics.consistentCount}</span>
+                      <span>{selectedVersion}: {statistics.consistentCount}</span>
                     </div>
                   </div>
                   <div style={{ marginBottom: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                       <span style={{ color: '#666' }}>部分支持</span>
-                      <span style={{ fontWeight: 'bold', color: statistics.partiallySupportedCount >= (baselineStatistics.partiallySupportedCount || 0) ? '#f59e0b' : '#ff4d4f' }}>
-                        {statistics.partiallySupportedCount - (baselineStatistics.partiallySupportedCount || 0) > 0 ? '+' : ''}{statistics.partiallySupportedCount - (baselineStatistics.partiallySupportedCount || 0)}
+                      <span style={{ fontWeight: 'bold', color: statistics.differentCount >= (baselineStatistics.differentCount || 0) ? '#f59e0b' : '#ff4d4f' }}>
+                        {statistics.differentCount - (baselineStatistics.differentCount || 0) > 0 ? '+' : ''}{statistics.differentCount - (baselineStatistics.differentCount || 0)}
                       </span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#999' }}>
-                      <span>{baselineVersion}: {baselineStatistics.partiallySupportedCount || 0}</span>
-                      <span>{selectedVersion}: {statistics.partiallySupportedCount}</span>
+                      <span>{baselineVersion}: {baselineStatistics.differentCount || 0}</span>
+                      <span>{selectedVersion}: {statistics.differentCount}</span>
                     </div>
                   </div>
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                       <span style={{ color: '#666' }}>支持率</span>
-                      <span style={{ fontWeight: 'bold', color: ((statistics.fullySupportedCount / statistics.totalCount) * 100) >= ((baselineStatistics.supportedCount / baselineStatistics.totalCount) * 100) ? '#52c41a' : '#ff4d4f' }}>
-                        {(((statistics.fullySupportedCount / statistics.totalCount) * 100) - ((baselineStatistics.supportedCount / baselineStatistics.totalCount) * 100)).toFixed(1)}%
+                      <span style={{ fontWeight: 'bold', color: ((statistics.consistentCount / statistics.totalCount) * 100) >= ((baselineStatistics.consistentCount / baselineStatistics.totalCount) * 100) ? '#52c41a' : '#ff4d4f' }}>
+                        {(((statistics.consistentCount / statistics.totalCount) * 100) - ((baselineStatistics.consistentCount / baselineStatistics.totalCount) * 100)).toFixed(1)}%
                       </span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#999' }}>
-                      <span>{baselineVersion}: {(baselineStatistics.totalCount > 0 ? ((baselineStatistics.supportedCount / baselineStatistics.totalCount) * 100).toFixed(1) : 0)}%</span>
-                      <span>{selectedVersion}: {(statistics.totalCount > 0 ? ((statistics.fullySupportedCount / statistics.totalCount) * 100).toFixed(1) : 0)}%</span>
+                      <span>{baselineVersion}: {(baselineStatistics.totalCount > 0 ? ((baselineStatistics.consistentCount / baselineStatistics.totalCount) * 100).toFixed(1) : 0)}%</span>
+                      <span>{selectedVersion}: {(statistics.totalCount > 0 ? ((statistics.consistentCount / statistics.totalCount) * 100).toFixed(1) : 0)}%</span>
                     </div>
                   </div>
                 </div>
@@ -1359,7 +1424,7 @@ export const SyscallDetailPage: React.FC = () => {
           <Card size="small" bodyStyle={{ padding: '8px' }}>
             <Statistic
               title="完全支持"
-              value={statistics.fullySupportedCount}
+              value={statistics.consistentCount}
               prefix={<Tag color="green" style={{ fontSize: 10, padding: '2px 6px' }}>完全支持</Tag>}
             />
           </Card>
@@ -1368,7 +1433,7 @@ export const SyscallDetailPage: React.FC = () => {
           <Card size="small" bodyStyle={{ padding: '8px' }}>
             <Statistic
               title="部分支持"
-              value={statistics.partiallySupportedCount}
+              value={statistics.differentCount}
               prefix={<Tag color="orange" style={{ fontSize: 10, padding: '2px 6px' }}>部分支持</Tag>}
             />
           </Card>
@@ -1377,7 +1442,7 @@ export const SyscallDetailPage: React.FC = () => {
           <Card size="small" bodyStyle={{ padding: '8px' }}>
             <Statistic
               title="不支持"
-              value={statistics.notSupportedCount}
+              value={statistics.unsupportedCount}
               prefix={<Tag color="red" style={{ fontSize: 10, padding: '2px 6px' }}>不支持</Tag>}
             />
           </Card>
@@ -1386,7 +1451,7 @@ export const SyscallDetailPage: React.FC = () => {
           <Card size="small" bodyStyle={{ padding: '8px' }}>
             <Statistic
               title="支持率"
-              value={statistics.totalCount > 0 ? (((statistics.fullySupportedCount + statistics.partiallySupportedCount) / statistics.totalCount) * 100).toFixed(1) : 0}
+              value={statistics.totalCount > 0 ? (((statistics.consistentCount + statistics.differentCount) / statistics.totalCount) * 100).toFixed(1) : 0}
               suffix="%"
               prefix={<BarChartOutlined />}
             />
@@ -1396,7 +1461,7 @@ export const SyscallDetailPage: React.FC = () => {
           <Card size="small" bodyStyle={{ padding: '8px' }}>
             <Statistic
               title="完全支持率"
-              value={statistics.totalCount > 0 ? ((statistics.fullySupportedCount / statistics.totalCount) * 100).toFixed(1) : 0}
+              value={statistics.totalCount > 0 ? ((statistics.consistentCount / statistics.totalCount) * 100).toFixed(1) : 0}
               suffix="%"
               prefix={<BarChartOutlined />}
             />
@@ -1578,9 +1643,9 @@ export const SyscallDetailPage: React.FC = () => {
                   click: (params: any) => {
                     if (params.name) {
                       const levelMap: Record<string, string> = {
-                        '完全支持': 'FULL',
-                        '部分支持': 'PARTIAL',
-                        '不支持': 'NONE',
+                        '与linux一致': 'CONSISTENT',
+                        '与linux有差异': 'DIFFERENT',
+                        '不支持': 'UNSUPPORTED',
                       };
                       handleJumpToDetail('supportLevel', levelMap[params.name]);
                     }
@@ -1661,8 +1726,9 @@ export const SyscallDetailPage: React.FC = () => {
   const [baselineVersion, setBaselineVersion] = useState<string>('');
   const [baselineStatistics, setBaselineStatistics] = useState({
     totalCount: 0,
-    supportedCount: 0,
-    partiallySupportedCount: 0,
+    consistentCount: 0,
+    differentCount: 0,
+    unsupportedCount: 0,
     notSupportedCount: 0,
     moduleData: [],
   });
@@ -1768,9 +1834,9 @@ export const SyscallDetailPage: React.FC = () => {
               placeholder="请选择支持程度（可选）"
               style={{ width: '100%' }}
             >
-              <Select.Option value="FULL">完全支持</Select.Option>
-              <Select.Option value="PARTIAL">部分支持</Select.Option>
-              <Select.Option value="NONE">不支持</Select.Option>
+              <Select.Option value="CONSISTENT">与linux一致</Select.Option>
+              <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
+              <Select.Option value="UNSUPPORTED">不支持</Select.Option>
             </Select>
           </div>
           <div>
@@ -1813,6 +1879,15 @@ export const SyscallDetailPage: React.FC = () => {
               value={addFormData.module}
               onChange={(e) => setAddFormData(prev => ({ ...prev, module: e.target.value }))}
               placeholder="请输入模块名称"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>系统调用号</label>
+            <Input
+              value={addFormData.syscallId}
+              onChange={(e) => setAddFormData(prev => ({ ...prev, syscallId: e.target.value }))}
+              placeholder="请输入系统调用号（可选）"
               style={{ width: '100%' }}
             />
           </div>
@@ -1873,17 +1948,38 @@ export const SyscallDetailPage: React.FC = () => {
           {selectedVersion && selectedArchitecture && (
             <>
               <div style={{ marginBottom: 16 }}>
+                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>是否支持</label>
+                <Select
+                  value={addFormData.isSupported ? '是' : '否'}
+                  onChange={(value) => setAddFormData(prev => ({ ...prev, isSupported: value === '是' }))}
+                  placeholder="请选择是否支持"
+                  style={{ width: '100%' }}
+                >
+                  <Select.Option value="是">是</Select.Option>
+                  <Select.Option value="否">否</Select.Option>
+                </Select>
+              </div>
+              <div style={{ marginBottom: 16 }}>
                 <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>支持程度</label>
                 <Select
                   value={addFormData.supportLevel}
-                  onChange={(value) => setAddFormData(prev => ({ ...prev, supportLevel: value as 'FULL' | 'PARTIAL' | 'NONE' }))}
+                  onChange={(value) => setAddFormData(prev => ({ ...prev, supportLevel: value as 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED' }))}
                   placeholder="请选择支持程度"
                   style={{ width: '100%' }}
                 >
-                  <Select.Option value="FULL">完全支持</Select.Option>
-                  <Select.Option value="PARTIAL">部分支持</Select.Option>
-                  <Select.Option value="NONE">不支持</Select.Option>
+                  <Select.Option value="CONSISTENT">与linux一致</Select.Option>
+                  <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
+                  <Select.Option value="UNSUPPORTED">不支持</Select.Option>
                 </Select>
+              </div>
+              <div style={{ marginBottom: 16 }}>
+                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>差异描述</label>
+                <Input.TextArea
+                  value={addFormData.differenceDesc}
+                  onChange={(e) => setAddFormData(prev => ({ ...prev, differenceDesc: e.target.value }))}
+                  placeholder="请输入差异描述（可选）"
+                  rows={2}
+                />
               </div>
               <div>
                 <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>备注</label>
@@ -1916,6 +2012,15 @@ export const SyscallDetailPage: React.FC = () => {
               value={editFormData.module}
               onChange={(e) => setEditFormData(prev => ({ ...prev, module: e.target.value }))}
               placeholder="请输入模块名称"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>系统调用号</label>
+            <Input
+              value={editFormData.syscallId}
+              onChange={(e) => setEditFormData(prev => ({ ...prev, syscallId: e.target.value }))}
+              placeholder="请输入系统调用号（可选）"
               style={{ width: '100%' }}
             />
           </div>
@@ -1976,17 +2081,38 @@ export const SyscallDetailPage: React.FC = () => {
           {selectedVersion && selectedArchitecture && (
             <div>
               <div style={{ marginBottom: 16 }}>
+                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>是否支持</label>
+                <Select
+                  value={editFormData.isSupported ? '是' : '否'}
+                  onChange={(value) => setEditFormData(prev => ({ ...prev, isSupported: value === '是' }))}
+                  placeholder="请选择是否支持"
+                  style={{ width: '100%' }}
+                >
+                  <Select.Option value="是">是</Select.Option>
+                  <Select.Option value="否">否</Select.Option>
+                </Select>
+              </div>
+              <div style={{ marginBottom: 16 }}>
                 <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>支持程度</label>
                 <Select
                   value={editFormData.supportLevel}
-                  onChange={(value) => setEditFormData(prev => ({ ...prev, supportLevel: value as 'FULL' | 'PARTIAL' | 'NONE' }))}
+                  onChange={(value) => setEditFormData(prev => ({ ...prev, supportLevel: value as 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED' }))}
                   placeholder="请选择支持程度"
                   style={{ width: '100%' }}
                 >
-                  <Select.Option value="FULL">完全支持</Select.Option>
-                  <Select.Option value="PARTIAL">部分支持</Select.Option>
-                  <Select.Option value="NONE">不支持</Select.Option>
+                  <Select.Option value="CONSISTENT">与linux一致</Select.Option>
+                  <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
+                  <Select.Option value="UNSUPPORTED">不支持</Select.Option>
                 </Select>
+              </div>
+              <div style={{ marginBottom: 16 }}>
+                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>差异描述</label>
+                <Input.TextArea
+                  value={editFormData.differenceDesc}
+                  onChange={(e) => setEditFormData(prev => ({ ...prev, differenceDesc: e.target.value }))}
+                  placeholder="请输入差异描述（可选）"
+                  rows={2}
+                />
               </div>
               <div>
                 <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>备注</label>

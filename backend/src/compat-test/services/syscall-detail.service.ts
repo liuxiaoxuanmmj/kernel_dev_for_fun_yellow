@@ -43,6 +43,7 @@ export class SyscallDetailService {
 
   async create(data: {
     module: string;
+    syscallId?: string;
     syscallName: string;
     parameter: string;
     parameterDesc?: string;
@@ -53,6 +54,7 @@ export class SyscallDetailService {
     return this.prisma.syscallDetail.create({
       data: {
         module: data.module,
+        syscallId: data.syscallId,
         syscallName: data.syscallName,
         parameter: data.parameter,
         parameterDesc: data.parameterDesc,
@@ -65,6 +67,7 @@ export class SyscallDetailService {
 
   async update(id: bigint, data: {
     module?: string;
+    syscallId?: string;
     syscallName?: string;
     parameter?: string;
     parameterDesc?: string;
@@ -75,6 +78,7 @@ export class SyscallDetailService {
     const updateData: any = {};
     
     if (data.module !== undefined) updateData.module = data.module;
+    if (data.syscallId !== undefined) updateData.syscallId = data.syscallId;
     if (data.syscallName !== undefined) updateData.syscallName = data.syscallName;
     if (data.parameter !== undefined) updateData.parameter = data.parameter;
     if (data.parameterDesc !== undefined) updateData.parameterDesc = data.parameterDesc;
@@ -155,17 +159,24 @@ export class SyscallDetailService {
 
     const notSupportedCount = totalCount - supportCountInVersion;
 
-    const supportedCount = await this.prisma.syscallSupport.count({
+    const consistentCount = await this.prisma.syscallSupport.count({
       where: {
         ...(version && architecture ? { version, architecture } : {}),
-        supportLevel: 'FULL',
+        supportLevel: 'CONSISTENT',
       },
     });
 
-    const partialSupportedCount = await this.prisma.syscallSupport.count({
+    const differentCount = await this.prisma.syscallSupport.count({
       where: {
         ...(version && architecture ? { version, architecture } : {}),
-        supportLevel: 'PARTIAL',
+        supportLevel: 'DIFFERENT',
+      },
+    });
+
+    const unsupportedCount = await this.prisma.syscallSupport.count({
+      where: {
+        ...(version && architecture ? { version, architecture } : {}),
+        supportLevel: 'UNSUPPORTED',
       },
     });
 
@@ -189,9 +200,10 @@ export class SyscallDetailService {
 
     return {
       totalCount,
-      supportedCount,
+      consistentCount,
+      differentCount,
+      unsupportedCount,
       notSupportedCount,
-      partialSupportedCount,
       moduleStatistics: formattedModuleStats,
     };
   }
@@ -218,14 +230,14 @@ export class SyscallDetailService {
       targetVersion,
       architecture,
       baseStats: {
-        full: 0,
-        partial: 0,
-        none: 0,
+        consistent: 0,
+        different: 0,
+        unsupported: 0,
       },
       targetStats: {
-        full: 0,
-        partial: 0,
-        none: 0,
+        consistent: 0,
+        different: 0,
+        unsupported: 0,
       },
       diff: {
         improved: 0,
@@ -241,14 +253,14 @@ export class SyscallDetailService {
     };
 
     for (const id of allDetailIds) {
-      const baseLevel = baseMap.get(id) || 'NONE';
-      const targetLevel = targetMap.get(id) || 'NONE';
+      const baseLevel = baseMap.get(id) || 'UNSUPPORTED';
+      const targetLevel = targetMap.get(id) || 'UNSUPPORTED';
 
       comparisonResult.baseStats[baseLevel.toLowerCase() as keyof typeof comparisonResult.baseStats]++;
       comparisonResult.targetStats[targetLevel.toLowerCase() as keyof typeof comparisonResult.targetStats]++;
 
       let change: 'improved' | 'regressed' | 'same' = 'same';
-      const levelOrder = { NONE: 0, PARTIAL: 1, FULL: 2 };
+      const levelOrder = { UNSUPPORTED: 0, DIFFERENT: 1, CONSISTENT: 2 };
       
       if (levelOrder[targetLevel as keyof typeof levelOrder] > levelOrder[baseLevel as keyof typeof levelOrder]) {
         change = 'improved';
@@ -316,6 +328,7 @@ export class SyscallDetailService {
         continue;
       }
 
+      const syscallId = getCellValue(row, ['系统调用号', 'syscallId', 'syscall_id'])?.toString().trim() || undefined;
       const parameterDesc = getCellValue(row, ['参数说明', 'parameterDesc'])?.toString().trim() || undefined;
       const parameterOption = getCellValue(row, ['参数选项', 'parameterOption'])?.toString().trim() || undefined;
       const moduleOwner = getCellValue(row, ['模块Owner', 'moduleOwner', '负责人'])?.toString().trim() || undefined;
@@ -326,14 +339,21 @@ export class SyscallDetailService {
         testCases = testCasesStr.split('\n').map(line => line.trim()).filter(line => line.length > 0);
       }
 
-      const supportLevelText = getCellValue(row, ['支持程度', 'supportLevel'])?.toString().trim();
-      let supportLevel = 'NONE';
-      if (supportLevelText && (supportLevelText === '完全支持' || supportLevelText.includes('完全一致') || supportLevelText.includes('linux完全一致'))) {
-        supportLevel = 'FULL';
-      } else if (supportLevelText && (supportLevelText === '部分支持' || supportLevelText === '有差异' || supportLevelText.includes('linux支持有差异'))) {
-        supportLevel = 'PARTIAL';
+      const isSupportedText = getCellValue(row, ['是否支持', 'isSupported'])?.toString().trim();
+      let isSupported = true;
+      if (isSupportedText === '否' || isSupportedText === 'no' || isSupportedText === 'false' || isSupportedText === '0') {
+        isSupported = false;
       }
 
+      const supportLevelText = getCellValue(row, ['支持程度', 'supportLevel'])?.toString().trim();
+      let supportLevel = 'UNSUPPORTED';
+      if (supportLevelText && (supportLevelText === '与linux一致' || supportLevelText.includes('一致'))) {
+        supportLevel = 'CONSISTENT';
+      } else if (supportLevelText && (supportLevelText === '与linux有差异' || supportLevelText.includes('差异'))) {
+        supportLevel = 'DIFFERENT';
+      }
+
+      const differenceDesc = getCellValue(row, ['差异描述', 'differenceDesc'])?.toString().trim() || undefined;
       const remark = getCellValue(row, ['备注', 'remark'])?.toString().trim() || undefined;
 
       try {
@@ -349,6 +369,7 @@ export class SyscallDetailService {
           existingDetail = await this.prisma.syscallDetail.create({
             data: {
               module,
+              syscallId,
               syscallName,
               parameter,
               parameterDesc,
@@ -360,6 +381,7 @@ export class SyscallDetailService {
         } else {
           const updateData: Record<string, any> = {};
           if (module && module !== existingDetail.module) updateData.module = module;
+          if (syscallId !== undefined && syscallId !== existingDetail.syscallId) updateData.syscallId = syscallId;
           if (parameterDesc !== existingDetail.parameterDesc) updateData.parameterDesc = parameterDesc;
           if (moduleOwner !== existingDetail.moduleOwner) updateData.moduleOwner = moduleOwner;
           if (testCases.length > 0) updateData.testCases = testCases;
@@ -392,7 +414,9 @@ export class SyscallDetailService {
               },
             },
             data: {
+              isSupported,
               supportLevel: supportLevel as any,
+              differenceDesc,
               remark,
               updatedBy,
               updatedAt: new Date(),
@@ -405,7 +429,9 @@ export class SyscallDetailService {
               syscallDetailId: existingDetail.id,
               version,
               architecture,
+              isSupported,
               supportLevel: supportLevel as any,
+              differenceDesc,
               remark,
               updatedBy,
             },

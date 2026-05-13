@@ -1637,14 +1637,15 @@ model PaperToAttachment {
 }
 
 enum SupportLevel {
-  FULL
-  PARTIAL
-  NONE
+  CONSISTENT
+  DIFFERENT
+  UNSUPPORTED
 }
 
 model SyscallDetail {
   id              BigInt           @id @default(autoincrement())
   module          String           @map("module")
+  syscallId       String?          @map("syscall_id")
   syscallName     String           @map("syscall_name")
   parameter       String
   parameterDesc   String?          @map("parameter_desc")
@@ -1665,7 +1666,9 @@ model SyscallSupport {
   syscallDetailId BigInt        @map("syscall_detail_id")
   version         String
   architecture    String
-  supportLevel    SupportLevel  @default(NONE) @map("support_level")
+  isSupported     Boolean       @default(true) @map("is_supported")
+  supportLevel    SupportLevel  @default(UNSUPPORTED) @map("support_level")
+  differenceDesc  String?       @map("difference_desc")
   remark          String?
   updatedBy       String?       @map("updated_by")
   createdAt       DateTime      @default(now()) @map("created_at")

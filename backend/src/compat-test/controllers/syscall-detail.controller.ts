@@ -39,6 +39,7 @@ export class SyscallDetailController {
   @Post()
   async create(@Body() body: {
     module: string;
+    syscallId?: string;
     syscallName: string;
     parameter: string;
     parameterDesc?: string;
@@ -51,6 +52,7 @@ export class SyscallDetailController {
   @Put(':id')
   async update(@Param('id') id: string, @Body() body: {
     module?: string;
+    syscallId?: string;
     syscallName?: string;
     parameter?: string;
     parameterDesc?: string;
@@ -128,7 +130,9 @@ export class SyscallDetailController {
     syscallDetailId: string;
     version: string;
     architecture: string;
+    isSupported?: boolean;
     supportLevel?: string;
+    differenceDesc?: string;
     remark?: string;
     updatedBy?: string;
   }) {
@@ -136,7 +140,9 @@ export class SyscallDetailController {
       syscallDetailId: BigInt(body.syscallDetailId),
       version: body.version,
       architecture: body.architecture,
+      isSupported: body.isSupported,
       supportLevel: body.supportLevel,
+      differenceDesc: body.differenceDesc,
       remark: body.remark,
       updatedBy: body.updatedBy,
     });
@@ -147,7 +153,9 @@ export class SyscallDetailController {
     syscallDetailId: string;
     version: string;
     architecture: string;
+    isSupported?: boolean;
     supportLevel?: string;
+    differenceDesc?: string;
     remark?: string;
     updatedBy?: string;
   }) {
@@ -156,7 +164,9 @@ export class SyscallDetailController {
       body.version,
       body.architecture,
       {
+        isSupported: body.isSupported,
         supportLevel: body.supportLevel,
+        differenceDesc: body.differenceDesc,
         remark: body.remark,
         updatedBy: body.updatedBy,
       },
@@ -181,7 +191,9 @@ export class SyscallDetailController {
     syscallDetailIds: string[];
     version: string;
     architecture: string;
+    isSupported?: boolean;
     supportLevel: string;
+    differenceDesc?: string;
     remark?: string;
     updatedBy?: string;
   }) {
@@ -199,7 +211,9 @@ export class SyscallDetailController {
             body.version,
             body.architecture,
             {
+              isSupported: body.isSupported,
               supportLevel: body.supportLevel,
+              differenceDesc: body.differenceDesc,
               remark: body.remark,
               updatedBy: body.updatedBy,
             },
@@ -209,7 +223,9 @@ export class SyscallDetailController {
             syscallDetailId: BigInt(id),
             version: body.version,
             architecture: body.architecture,
+            isSupported: body.isSupported,
             supportLevel: body.supportLevel,
+            differenceDesc: body.differenceDesc,
             remark: body.remark,
             updatedBy: body.updatedBy,
           });
