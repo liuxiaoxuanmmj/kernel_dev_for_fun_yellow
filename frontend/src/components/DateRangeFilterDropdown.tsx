@@ -39,6 +39,9 @@ export interface DateRangeFilterDropdownProps extends FilterDropdownProps {
 
   /** 是否仅使用日期字符串（YYYY-MM-DD），不转换为 ISO 格式 */
   dateOnly?: boolean
+
+  /** 自定义弹窗挂载容器，默认挂载到触发元素父节点（解决表格内截断问题） */
+  getPopupContainer?: (trigger: HTMLElement) => HTMLElement
 }
 
 export function DateRangeFilterDropdown({
@@ -54,6 +57,7 @@ export function DateRangeFilterDropdown({
   showTime,
   format = 'YYYY-MM-DD',
   dateOnly = false,
+  getPopupContainer = (trigger: HTMLElement) => trigger.parentElement as HTMLElement,
 }: DateRangeFilterDropdownProps) {
   /** 处理确定：confirm -> 外部回调 -> 关闭面板 */
   const handleConfirm = () => {
@@ -98,6 +102,7 @@ export function DateRangeFilterDropdown({
         placeholder={placeholder}
         showTime={showTime}
         format={format}
+        getPopupContainer={getPopupContainer}
       />
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
         <Button onClick={handleReset} size="small" style={{ width: 90 }}>

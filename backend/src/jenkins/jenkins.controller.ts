@@ -1,7 +1,10 @@
 import {
   Controller,
   Post,
+  Get,
   Body,
+  Param,
+  Query,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
@@ -10,8 +13,12 @@ import { JenkinsService } from './jenkins.service.js';
 /**
  * Jenkins 回调控制器
  *
- * 提供接收 Jenkins 补丁集校验结果的接口。
- * 当前暂不鉴权（后续如需可补充 Token/IP 白名单）。
+ * 提供接收 Jenkins 补丁集校验结果的接口，以及补丁集校验记录的查询接口。
+ * 当前回调接口暂不鉴权（后续如需可补充 Token/IP 白名单）。
+ *
+ * 设计原则：
+ * - 依赖倒置原则（DIP）：Controller 依赖 JenkinsService 抽象，而非具体实现
+ * - 开闭原则（OCP）：回调接口契约不变，内部实现可独立演进
  */
 @Controller('jenkins')
 export class JenkinsController {
@@ -30,7 +37,10 @@ export class JenkinsController {
    * 处理流程：
    * 1. 校验参数（result=fail 时 reason 必填）
    * 2. 通过 change_id 查找对应的 MRRecord
-   * 3. 更新 MR 的 reviewStatus 和 patchCheckFailReason
+   * 3. 创建 PatchsetCheckRecord 记录（success = true/false）
+   *
+   * @param body - Jenkins 上传的校验结果
+   * @returns { success: true, mrId: string }
    */
   @Post('patchset-check-result')
   async handlePatchsetCheckResult(
@@ -62,7 +72,93 @@ export class JenkinsController {
     return {
       success: true,
       mrId: result.mrId,
-      status: result.status,
     };
+  }
+
+  /**
+   * 查询补丁集校验记录列表（分页）
+   *
+   * 支持按 MR、结果、时间范围、关键词筛选，默认按创建时间倒序。
+   *
+   * @param page - 页码，默认 1
+   * @param pageSize - 每页条数，默认 20
+   * @param mrRecordId - 按 MR ID 精确过滤
+   * @param success - 按结果过滤："true" / "false"
+   * @param startDate - 创建时间起始（ISO 日期）
+   * @param endDate - 创建时间截止（ISO 日期）
+   * @param keyword - 按 MR 描述模糊搜索
+   * @param sortField - 排序字段
+   * @param sortOrder - 排序方向：asc / desc
+   * @returns 分页结果 { data, total, page, pageSize }
+   */
+  @Get('patchset-checks')
+  async findPatchsetChecks(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('mrRecordId') mrRecordId?: string,
+    @Query('success') success?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('keyword') keyword?: string,
+    @Query('sortField') sortField?: string,
+    @Query('sortOrder') sortOrder?: string,
+  ) {
+    // 解析分页参数
+    const parsedPage = page ? parseInt(page, 10) : 1;
+    const parsedPageSize = pageSize ? parseInt(pageSize, 10) : 20;
+
+    // 解析 success 参数（字符串转 Boolean）
+    let parsedSuccess: boolean | undefined;
+    if (success !== undefined) {
+      if (success === 'true') {
+        parsedSuccess = true;
+      } else if (success === 'false') {
+        parsedSuccess = false;
+      }
+      // 其他值忽略，不加入筛选条件
+    }
+
+    // 解析 mrRecordId
+    let parsedMrRecordId: bigint | undefined;
+    if (mrRecordId) {
+      parsedMrRecordId = BigInt(mrRecordId);
+    }
+
+    // 解析日期参数
+    let parsedStartDate: Date | undefined;
+    let parsedEndDate: Date | undefined;
+    if (startDate) {
+      parsedStartDate = new Date(startDate);
+    }
+    if (endDate) {
+      parsedEndDate = new Date(endDate);
+    }
+
+    return this.jenkinsService.findPatchsetChecks({
+      page: parsedPage,
+      pageSize: parsedPageSize,
+      mrRecordId: parsedMrRecordId,
+      success: parsedSuccess,
+      startDate: parsedStartDate,
+      endDate: parsedEndDate,
+      keyword: keyword,
+      sortField,
+      sortOrder,
+    });
+  }
+
+  /**
+   * 查询指定 MR 的所有补丁集校验记录（不分页）
+   *
+   * 按创建时间倒序返回。
+   *
+   * @param mrId - MR 记录 ID
+   * @returns 补丁集校验记录列表
+   */
+  @Get('patchset-checks/mr/:mrId')
+  async findPatchsetChecksByMR(
+    @Param('mrId') mrId: string,
+  ) {
+    return this.jenkinsService.findPatchsetChecksByMR(BigInt(mrId));
   }
 }
