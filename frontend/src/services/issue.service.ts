@@ -38,6 +38,8 @@ export interface Issue {
   parentNo?: string;
   createdAt: string;
   updatedAt: string;
+  affectedVersions: string[]; // 新增：影响版本数组
+  family?: number; // 新增：群组ID
 }
 
 export interface IssueQueryParams {

@@ -37,6 +37,7 @@ import { UserPermissionsModule } from './user-permissions/user-permissions.modul
 import { PaperModule } from './paper/paper.module.js';
 import { PaperTagModule } from './paper-tag/paper-tag.module.js';
 import { JenkinsModule } from './jenkins/jenkins.module.js';
+import { IssueGroupModule } from './issue-group/issue-group.module.js';
 
 @Module({
   imports: [
@@ -78,6 +79,7 @@ import { JenkinsModule } from './jenkins/jenkins.module.js';
     PaperModule,
     PaperTagModule,
     JenkinsModule,
+    IssueGroupModule,
   ],
   controllers: [AppController],
   providers: [AppService],

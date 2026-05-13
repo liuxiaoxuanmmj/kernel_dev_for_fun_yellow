@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker, Tooltip, Checkbox } from 'antd';
-import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
+import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns, ActionType } from '@ant-design/pro-components';
 import dayjs, { Dayjs } from 'dayjs';
@@ -10,6 +10,7 @@ import ProgressTooltip from '../components/ProgressTooltip';
 import ProgressEditor from '../components/ProgressEditor';
 import InlineDatePicker from '../components/InlineDatePicker';
 import InlineDomainSelect from '../components/InlineDomainSelect';
+import IssueGroupExpandContent from '../components/IssueGroupExpandContent';
 import { useAuth } from '../contexts/AuthContext';
 import Sider from 'antd/es/layout/Sider';
 
@@ -76,6 +77,8 @@ interface Issue {
   createdAt?: string;
   updatedAt?: string;
   parentNo?: string;
+  affectedVersions: string[]; // 修改：影响版本数组（空数组表示未设置）
+  family?: number; // 新增：群组ID（修改为number类型）
 }
 
 interface Version {
@@ -118,6 +121,7 @@ const IssueTracker: React.FC = () => {
     parentNo: { show: false },
     createdAt: { show: false },
     updatedAt: { show: false },
+    affectedVersions: { show: false }, // 新增：影响版本列，默认不展示
     action: { show: true, fixed: 'right' },
   });
 
@@ -181,6 +185,9 @@ const IssueTracker: React.FC = () => {
 
   // 进展刷新key,用于触发ProgressTooltip重新加载
   const [progressRefreshKey, setProgressRefreshKey] = useState(0);
+  
+  // 自定义展开状态管理
+  const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>([]);
 
   // 获取版本列表
   useEffect(() => {
@@ -787,7 +794,7 @@ const IssueTracker: React.FC = () => {
       ),
     },
     {
-      title: 'R版本',
+      title: '上层版本ID',
       hideInTable: false,
       dataIndex: 'versionId',
       key: 'versionId',
@@ -953,6 +960,46 @@ const IssueTracker: React.FC = () => {
           >
             <span style={{ cursor: 'pointer' }}>{text}</span>
           </Tooltip>
+        );
+      },
+    },
+    {
+      title: '影响版本',
+      hideInTable: false,
+      dataIndex: 'affectedVersions',
+      key: 'affectedVersions',
+      width: '10%',
+      render: (versions: string[], record: Issue) => {
+        const canExpand = versions && versions.length >= 2;
+        const isExpanded = expandedRowKeys.includes(record.id);
+        
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ flex: 1 }}>
+              {!versions || versions.length === 0 ? '-' : (
+                <Space size={4} wrap>
+                  {versions.map((v, index) => (
+                    <Tag key={index} color="blue">{v}</Tag>
+                  ))}
+                </Space>
+              )}
+            </div>
+            {canExpand && (
+              <Button
+                type="text"
+                size="small"
+                icon={isExpanded ? <DownOutlined /> : <RightOutlined />}
+                onClick={() => {
+                  if (isExpanded) {
+                    setExpandedRowKeys(expandedRowKeys.filter(key => key !== record.id));
+                  } else {
+                    setExpandedRowKeys([...expandedRowKeys, record.id]);
+                  }
+                }}
+                style={{ padding: '0 4px' }}
+              />
+            )}
+          </div>
         );
       },
     },
@@ -1375,6 +1422,18 @@ const IssueTracker: React.FC = () => {
         columnsState={{
           value: columnsStateMap,
           onChange: handleColumnsStateChange,
+        }}
+        expandable={{
+          expandedRowKeys,
+          onExpandedRowsChange: (keys) => setExpandedRowKeys(keys as React.Key[]),
+          rowExpandable: (record: Issue) => 
+            record.affectedVersions && record.affectedVersions.length >= 2,
+          expandedRowRender: (record: Issue) => (
+            <div style={{ padding: '12px 24px' }}>
+              <IssueGroupExpandContent familyId={record.family} />
+            </div>
+          ),
+          showExpandColumn: false, // 隐藏左侧默认展开列
         }}
         headerTitle={
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
