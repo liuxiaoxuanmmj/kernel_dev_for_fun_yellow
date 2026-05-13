@@ -1,4 +1,4 @@
-import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
+import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog, PatchsetCheckRecord } from '../generated/prisma';
 import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus, TestType, DeviceStatus } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
@@ -1544,6 +1544,72 @@ async function main() {
   }
 
   console.log(`✓ 评审结果数据生成完成，总计 ${reviewRecords.length} 条 ReviewRecord`);
+
+  // ============================================================
+  // 8.x 创建补丁集校验记录（PatchsetCheckRecord）
+  // ============================================================
+  // 业务规则：
+  // - 主干评审通过（MOUSE_REVIEW_APPROVED）或仅带小白鼠（REVIEW_WITH_MOUSE_ONLY）的 MR
+  //   会触发 Jenkins 补丁集校验
+  // - 每次校验产生一条记录，success=true/false
+  // - 为模拟真实场景，约 60% 的符合条件的 MR 生成校验记录
+  // - 部分 MR 生成多条记录（模拟重跑场景）
+  // ============================================================
+  console.log('📝 生成补丁集校验记录数据...');
+  const patchsetCheckRecords: PatchsetCheckRecord[] = [];
+
+  // 获取所有主干评审通过或仅带小白鼠的 MR
+  const mrRecordsForPatchsetCheck = await prisma.mRRecord.findMany({
+    where: {
+      reviewStatus: {
+        in: [ReviewStatus.MOUSE_REVIEW_APPROVED, ReviewStatus.REVIEW_WITH_MOUSE_ONLY],
+      },
+    },
+  });
+
+  // 校验失败原因池（用于模拟 fail 场景）
+  const failReasons = [
+    '编译错误：缺少头文件 kernel.h',
+    '编译错误：未定义的引用 symbol_xyz',
+    '回归测试失败：test_memory_leak 用例超时',
+    '回归测试失败：test_scheduling 断言失败',
+    '静态检查失败：Coccinelle 检测到潜在空指针解引用',
+    '代码格式检查失败：不符合项目编码规范',
+    '构建产物校验失败：ko 文件大小异常',
+    '依赖检查失败：引用了已废弃的 API 接口',
+  ];
+
+  for (const mrRecord of mrRecordsForPatchsetCheck) {
+    // 70% 概率生成至少一条校验记录
+    if (Math.random() > 0.3) {
+      // 随机生成 1-3 条记录（模拟首次跑、重跑等场景）
+      const recordCount = Math.floor(Math.random() * 3) + 1;
+
+      for (let i = 0; i < recordCount; i++) {
+        // 80% 概率通过，20% 概率失败（整体偏向通过）
+        const success = Math.random() > 0.2;
+        const reason = success ? null : failReasons[Math.floor(Math.random() * failReasons.length)];
+
+        // 生成时间：在 MR 创建时间之后，最近 7 天内
+        const mrCreatedAt = mrRecord.createdAt || new Date();
+        const now = new Date();
+        const checkTime = generateRandomDate(mrCreatedAt, now);
+
+        const patchsetCheckRecord = await prisma.patchsetCheckRecord.create({
+          data: {
+            mrRecordId: mrRecord.id,
+            success,
+            reason,
+            createdAt: checkTime,
+          },
+        });
+
+        patchsetCheckRecords.push(patchsetCheckRecord);
+      }
+    }
+  }
+
+  console.log(`✓ 已生成 ${patchsetCheckRecords.length} 条补丁集校验记录数据`);
 
   // ===================================================================
   // 8.1 为 developuser 创建20条主干待评审的 MRRecord 和 ReviewRecord

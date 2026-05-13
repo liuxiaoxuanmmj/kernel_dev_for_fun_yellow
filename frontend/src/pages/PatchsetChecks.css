@@ -1,0 +1,98 @@
+/* 补丁集校验页面样式 */
+
+.patchset-checks-container {
+  padding: 24px;
+  height: calc(100vh - 160px);
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.patchset-checks-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  flex-shrink: 0;
+}
+
+.patchset-checks-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.patchset-checks-header-icon {
+  width: 24px;
+  height: 24px;
+  color: #2563eb;
+}
+
+.patchset-checks-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: #1f2937;
+  margin: 0;
+}
+
+.patchset-checks-table-wrapper {
+  flex: 1;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.patchset-checks-table {
+  height: 100%;
+}
+
+.patchset-checks-table .ant-table {
+  background: transparent;
+}
+
+.patchset-checks-table .ant-table-thead > tr > th {
+  background: #f8fafc;
+  font-weight: 600;
+  color: #374151;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.patchset-checks-table .ant-table-tbody > tr > td {
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.patchset-checks-table .ant-table-tbody > tr:hover > td {
+  background: #f0f5ff;
+}
+
+/* 空状态 */
+.patchset-checks-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  color: #9ca3af;
+}
+
+.patchset-checks-empty-icon {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  color: #d1d5db;
+}
+
+.patchset-checks-empty-title {
+  font-size: 16px;
+  font-weight: 500;
+  color: #6b7280;
+  margin: 0 0 8px;
+}
+
+.patchset-checks-empty-desc {
+  font-size: 14px;
+  color: #9ca3af;
+  margin: 0;
+}
