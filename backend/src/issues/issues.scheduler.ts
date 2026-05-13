@@ -5,7 +5,6 @@ import { ConfigService } from '@nestjs/config';
 import dayjs from 'dayjs';
 import { IssueSeverityType, IssueCriticalType, IssueDomainType } from '../../generated/prisma';
 import { getStartTimeFromEnv } from '../utils/date-range.util.js';
-import { VersionMatchingService } from './version-matching.service.js';
 
 /**
  * 时间范围接口
@@ -27,7 +26,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     private prisma: PrismaService,
     private dtsService: DTSService,
     private configService: ConfigService,
-    private versionMatchingService: VersionMatchingService,
   ) {
     // 从环境变量读取是否启用定时任务,默认启用
     this.isSchedulerEnabled = this.configService.get<string>('ENABLE_ISSUE_SYNC') !== 'false';
@@ -185,6 +183,7 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
 
     // 提取用户ID
     const assigneeId = issueData.assigneeId || null;
+    // version字段已由DTSService.applyColumnMapping动态映射（根据sProdRNoName/sProdCNoName/sProdBNoName字段）
     const versionName = issueData.version || '';
 
     // 验证用户并获取PL/XM
@@ -234,13 +233,11 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
         // 解析DTS_COLUMN_MAP，根据keys动态构建更新数据
         const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
         const columnMap = JSON.parse(columnMapStr);
-        const dbFieldMap: Record<string, string> = {}; // 移除version的硬编码映射
+        const dbFieldMap: Record<string, string> = {};
         
         const updateData: any = {};
         for (const key of Object.keys(columnMap)) {
           if (key === 'issueNumber') continue;
-          // 跳过version字段，使用动态匹配逻辑
-          if (key === 'version') continue;
           
           const dbField = dbFieldMap[key] || key;
           if (issue[dbField as keyof typeof issue] !== undefined) {
@@ -248,43 +245,10 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
           }
         }
 
-        // 更新版本字段逻辑
-        try {
-          // 尝试动态匹配版本（根据Version.versionType匹配API字段）
-          const dynamicVersion = await this.versionMatchingService.getDynamicVersionField(
-            versionName,
-            issueData
-          );
-          
-          if (dynamicVersion) {
-            // 动态匹配成功：根据匹配到的版本名称查询versionId
-            const matchedVersion = await this.prisma.version.findFirst({
-              where: { version: dynamicVersion },
-              select: { id: true }
-            });
-            
-            if (matchedVersion) {
-              updateData.versionId = matchedVersion.id;
-              this.logger.debug(`  Dynamic version matched: ${dynamicVersion}, versionId: ${matchedVersion.id}`);
-            } else {
-              this.logger.debug(`  Matched version not found in database: ${dynamicVersion}`);
-            }
-          } else {
-            // 动态匹配失败：使用versionName直接查询Version表
-            if (versionName && versionId) {
-              updateData.versionId = versionId;
-              this.logger.debug(`  Using versionName directly: ${versionName}, versionId: ${versionId}`);
-            } else {
-              this.logger.debug(`  No version information to update`);
-            }
-          }
-        } catch (error: any) {
-          // 版本匹配失败不中断整个更新流程
-          this.logger.error(`  Version matching error: ${error.message}`);
-          // 使用已有的versionId作为fallback
-          if (versionId) {
-            updateData.versionId = versionId;
-          }
+        // version字段已在DTSService.applyColumnMapping中根据versionType动态映射
+        // 使用已在构建issue对象时查询到的versionId
+        if (versionId !== null) {
+          updateData.versionId = versionId;
         }
 
         await this.prisma.issue.update({
