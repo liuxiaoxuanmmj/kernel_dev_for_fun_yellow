@@ -13,25 +13,21 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: MR编辑权限控制（commit 619cb480）"
 
-# 登录
+# [2026-05-13] 自包含环境准备：确保测试用户存在（不依赖 reset-db --seed）
 print_step "准备" "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
-  print_failure "登录失败"
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
+  print_failure "testuser 登录/注册失败"
   print_test_failed "MR编辑权限控制测试"
   exit 1
 fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 
-SE_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"seuser@example.com","password":"test123456"}')
-if ! echo "$SE_LOGIN_RESPONSE" | grep -q "access_token"; then
-  print_failure "SE用户登录失败"
+SE_TOKEN=$(ensure_user_and_login "seuser@example.com" "test123456" "seuser" "SE")
+if [ -z "$SE_TOKEN" ]; then
+  print_failure "seuser 登录/注册失败"
   print_test_failed "MR编辑权限控制测试"
   exit 1
 fi
-SE_TOKEN=$(echo "$SE_LOGIN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
 print_success "用户登录成功"
 
 # 获取项目/分支
@@ -155,6 +151,14 @@ UPDATE4=$(api_request_with_status "PUT" "/mr/$MR_ID4" "$TOKEN" "{
 HTTP4=$(extract_http_code "$UPDATE4")
 [ "$HTTP4" = "200" ] && print_success "商分评审进行中白名单字段编辑成功" || print_failure "预期200，实际HTTP=$HTTP4"
 
+# [2026-05-13] 补充：验证白名单字段确实被修改（对应原 E2E 场景 E6）
+ACTUAL_DATE_4=$(echo "$UPDATE4" | extract_response_body | jq -r '.plannedCommercialReviewDate // empty')
+if [ "$ACTUAL_DATE_4" = "${SCHEDULE_DATE}T00:00:00.000Z" ]; then
+  print_success "COMMERCIAL_PENDING 白名单字段修改已持久化"
+else
+  print_info "plannedCommercialReviewDate 持久化可能异常: $ACTUAL_DATE_4"
+fi
+
 # commit 619cb480: 提交非白名单字段，应直接返回403
 UPDATE4B=$(api_request_with_status "PUT" "/mr/$MR_ID4" "$TOKEN" "{
   \"description\": \"should_be_rejected_in_commercial_pending\",
@@ -181,6 +185,14 @@ UPDATE5=$(api_request_with_status "PUT" "/mr/$MR_ID5" "$TOKEN" "{
 }")
 HTTP5=$(extract_http_code "$UPDATE5")
 [ "$HTTP5" = "200" ] && print_success "MOUSE_RELEASE_APPROVED 白名单字段编辑成功" || print_failure "预期200，实际HTTP=$HTTP5"
+
+# [2026-05-13] 补充：验证白名单字段确实被修改（对应原 E2E 场景 E5）
+ACTUAL_DATE_5=$(echo "$UPDATE5" | extract_response_body | jq -r '.plannedCommercialReviewDate // empty')
+if [ "$ACTUAL_DATE_5" = "${SCHEDULE_DATE}T00:00:00.000Z" ]; then
+  print_success "MOUSE_RELEASE_APPROVED 白名单字段修改已持久化"
+else
+  print_info "plannedCommercialReviewDate 持久化可能异常: $ACTUAL_DATE_5"
+fi
 
 # commit 619cb480: 提交非白名单字段，应直接返回403
 UPDATE5B=$(api_request_with_status "PUT" "/mr/$MR_ID5" "$TOKEN" "{

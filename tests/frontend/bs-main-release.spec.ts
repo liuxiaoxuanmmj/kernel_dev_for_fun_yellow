@@ -1,18 +1,15 @@
 /**
  * E2E 测试: 主干小白鼠准出分支场景
  *
- * 6个用例：
- * - BS-002: 全部准出（有商分分支）→ COMMERCIAL_PENDING
+ * 4个用例：
  * - BS-003: 部分准出（有商分分支）→ COMMERCIAL_PENDING（PARTIAL_ALLOWED也创建商分ReviewRecord）
  * - BS-004: 全部拒绝 → MOUSE_RELEASE_REJECTED，无商分ReviewRecord
  * - BS-005: 一个MR被多个准出记录关联
- * - BS-006: 全部准出（无商分分支）→ MOUSE_RELEASE_APPROVED
  * - BS-007: 全部准出（REVIEW_WITH_MOUSE_ONLY）→ MOUSE_RELEASE_APPROVED，无商分ReviewRecord
  *
  * 核心业务规则：
- * - ALL_ALLOWED/PARTIAL_ALLOWED + MR在准出列表 + 主干评审MOUSE_REVIEW_APPROVED → 创建商分ReviewRecord
+ * - PARTIAL_ALLOWED + MR在准出列表 + 主干评审MOUSE_REVIEW_APPROVED → 创建商分ReviewRecord
  * - ALL_REJECTED → MR状态=MOUSE_RELEASE_REJECTED，不创建商分ReviewRecord
- * - 无商分分支 + ALL_ALLOWED → MR状态=MOUSE_RELEASE_APPROVED
  * - REVIEW_WITH_MOUSE_ONLY + ALL_ALLOWED → MR状态=MOUSE_RELEASE_APPROVED，不创建商分ReviewRecord
  * - rejectedMrUrls 中的链接必须是系统中已存在的MR链接
  *
@@ -44,39 +41,10 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('主干小白鼠准出分支场景', () => {
-  test.use({ timeout: 60000 })
-
-  /**
-   * BS-002: 主干准出-全部准出（有商分分支）
-   *
-   * 操作：architect创建准出记录（全部准出）
-   * 预期：
-   * - MRRecord.reviewStatus = COMMERCIAL_PENDING 商分待评审
-   * - 2条商分ReviewRecord，status = COMMERCIAL_PENDING
-   */
-  test('BS-002: 主干准出-全部准出（有商分分支）', async () => {
-    const { mrId, mrUrl, testuserToken, devToken } =
-      await prepareMRToMainReviewApproved({ commercialBranchCount: 2 })
-
-    const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
-
-    try {
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl('bs002'),
-        remark: generateTestUrl('bs002'),
-        allowedMrUrls: [mrUrl],
-      })
-
-      // 验证：MR状态=COMMERCIAL_PENDING，2条商分ReviewRecord
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
-      await verifyReviewRecords(mrId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_PENDING' })
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.setTimeout(60000)
   })
+
 
   /**
    * BS-003: 主干准出-部分准出（有商分分支）
@@ -203,38 +171,6 @@ test.describe('主干小白鼠准出分支场景', () => {
     }
   })
 
-  /**
-   * BS-006: 主干准出-全部准出（无商分分支）
-   *
-   * 操作：architect创建准出记录（全部准出），MR无商分分支
-   * 预期：
-   * - MRRecord.reviewStatus = MOUSE_RELEASE_APPROVED 主干小白鼠准出通过
-   * - 无商分ReviewRecord
-   */
-  test('BS-006: 主干准出-全部准出（无商分分支）', async () => {
-    const { mrId, mrUrl, testuserToken, devToken } =
-      await prepareMRToMainReleaseApprovedNoCommercial()
-
-    const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
-
-    try {
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl('bs006'),
-        remark: generateTestUrl('bs006'),
-        allowedMrUrls: [mrUrl],
-      })
-
-      // 验证：MR状态=MOUSE_RELEASE_APPROVED（无商分分支）
-      await verifyMRStatus(mrId, devToken, 'MOUSE_RELEASE_APPROVED')
-      const reviews = await getReviewRecords(mrId, devToken)
-      expect(reviews.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
-  })
 
   /**
    * BS-007: 主干准出-全部准出（REVIEW_WITH_MOUSE_ONLY）

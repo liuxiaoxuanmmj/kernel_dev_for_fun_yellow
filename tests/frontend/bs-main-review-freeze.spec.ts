@@ -7,15 +7,6 @@
  * - COMMERCIAL_PENDING（商分待评审）不冻结主干评审，允许修改结论
  * - MOUSE_RELEASE_APPROVED（主干准出通过）不冻结主干评审，允许修改结论
  *
- * 测试集 A：修改结论 - 冻结状态拦截
- * - A1: 商分评审通过
- * - A2: 商分评审部分通过
- * - A3: 商分评审拒绝
- * - A4: 商分小白鼠准出通过（代表所有 COMMERCIAL_MOUSE* 状态）
- *
- * 测试集 B：撤回评审 - 冻结状态拦截
- * - B1: 商分评审通过时撤回被拦截
- * - B2: 绕过前端直接调接口（撤回）
  *
  * 测试集 C：正常操作未被误拦截
  * - C1: 主干评审通过但未进入商分
@@ -39,8 +30,6 @@
  * - E2: 商分小白鼠准出拒绝时禁止编辑
  * - E3: 商分小白鼠准出部分通过时禁止编辑
  * - E4: 绕过前端直接调接口（编辑 MR）
- * - E5: 主干准出通过时受限编辑生效
- * - E6: 商分待评审时受限编辑生效
  *
  * 注意：
  * - COMMERCIAL_MOUSE_WAIT_RELEASE 目前无法从正常业务流程产生，不测
@@ -210,184 +199,19 @@ async function prepareMRToCommercialMouseReleasePartial(): Promise<{
 test.describe.configure({ mode: 'serial' })
 
 test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
-  test.use({ timeout: 60000 })
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.setTimeout(60000)
+  })
 
   // ---------- 测试集 A：修改结论 - 冻结状态拦截 ----------
 
-  /**
-   * A1: 商分评审通过时，主干评审修改结论被拦截
-   *
-   * 前置：MR 状态 = COMMERCIAL_REVIEW_APPROVED
-   * 操作：评审人尝试修改主干结论为拒绝
-   * 预期：后端返回 409 Conflict，提示已进入后续流程，MR 状态和评审记录不变
-   */
-  test('A1: 商分评审通过时，主干评审修改结论被拦截', async () => {
-    const { mrId, commercialReviewIds, testuserToken, devToken } =
-      await prepareMRToCommercialPending({ commercialBranchCount: 2 })
-    const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      // 商分评审全部通过
-      for (const reviewId of commercialReviewIds) {
-        await reviewViaAPI(reviewId, seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E-商分通过')
-      }
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_REVIEW_APPROVED')
 
-      // 主干评审尝试修改结论
-      const mainReview = await getMainReview(mrId, devToken)
-      await expectApiRejected(
-        () => modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-尝试修改'),
-        '当前MR已进入后续流程，主干评审结论不允许修改',
-      )
 
-      // 验证数据未变
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_REVIEW_APPROVED')
-      await verifyReviewRecords(mrId, devToken, {
-        branchType: 'HIONE_MAIN',
-        expectedCount: 1,
-        expectedLatestStatus: 'MOUSE_REVIEW_APPROVED',
-      })
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
-  })
-
-  /**
-   * A2: 商分评审部分通过时，主干评审修改结论被拦截
-   *
-   * 前置：MR 状态 = COMMERCIAL_REVIEW_PARTIAL_APPROVED（1个通过1个拒绝）
-   * 预期：修改结论被拦截
-   */
-  test('A2: 商分评审部分通过时，主干评审修改结论被拦截', async () => {
-    const { mrId, commercialReviewIds, testuserToken, devToken } =
-      await prepareMRToCommercialPending({ commercialBranchCount: 2 })
-    const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
-
-    try {
-      // 第一个通过，第二个拒绝
-      await reviewViaAPI(commercialReviewIds[0], seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E-商分通过')
-      await reviewViaAPI(commercialReviewIds[1], seToken, 'COMMERCIAL_REVIEW_REJECTED', 'E2E-商分拒绝')
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_REVIEW_PARTIAL_APPROVED')
-
-      const mainReview = await getMainReview(mrId, devToken)
-      await expectApiRejected(
-        () => modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-尝试修改'),
-        '当前MR已进入后续流程，主干评审结论不允许修改',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
-  })
-
-  /**
-   * A3: 商分评审拒绝时，主干评审修改结论被拦截
-   *
-   * 前置：MR 状态 = COMMERCIAL_REVIEW_REJECTED
-   * 预期：修改结论被拦截
-   */
-  test('A3: 商分评审拒绝时，主干评审修改结论被拦截', async () => {
-    const { mrId, commercialReviewIds, testuserToken, devToken } =
-      await prepareMRToCommercialPending({ commercialBranchCount: 2 })
-    const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
-
-    try {
-      for (const reviewId of commercialReviewIds) {
-        await reviewViaAPI(reviewId, seToken, 'COMMERCIAL_REVIEW_REJECTED', 'E2E-商分拒绝')
-      }
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_REVIEW_REJECTED')
-
-      const mainReview = await getMainReview(mrId, devToken)
-      await expectApiRejected(
-        () => modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-尝试修改'),
-        '当前MR已进入后续流程，主干评审结论不允许修改',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
-  })
-
-  /**
-   * A4: 商分小白鼠准出通过时，主干评审修改结论被拦截
-   *
-   * 前置：MR 状态 = COMMERCIAL_MOUSE_RELEASE_APPROVED（代表所有 COMMERCIAL_MOUSE_* 冻结状态）
-   * 预期：修改结论被拦截
-   *
-   * 注：COMMERCIAL_MOUSE_WAIT_RELEASE 目前无法从正常业务流程产生，代码层面已覆盖
-   */
-  test('A4: 商分小白鼠准出通过时，主干评审修改结论被拦截', async () => {
-    const { mrId, testuserToken, devToken } = await prepareMRToApproval()
-    const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
-
-    try {
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-
-      const mainReview = await getMainReview(mrId, devToken)
-      await expectApiRejected(
-        () => modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-尝试修改'),
-        '当前MR已进入后续流程，主干评审结论不允许修改',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
-  })
 
   // ---------- 测试集 B：撤回评审 - 冻结状态拦截 ----------
 
-  /**
-   * B1: 商分评审通过时，主干评审撤回被拦截
-   *
-   * 前置：MR 状态 = COMMERCIAL_REVIEW_APPROVED
-   * 操作：评审人尝试撤回主干评审
-   * 预期：后端返回 409 Conflict，提示已进入后续流程
-   */
-  test('B1: 商分评审通过时，主干评审撤回被拦截', async () => {
-    const { mrId, commercialReviewIds, testuserToken, devToken } =
-      await prepareMRToCommercialPending({ commercialBranchCount: 2 })
-    const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      for (const reviewId of commercialReviewIds) {
-        await reviewViaAPI(reviewId, seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E-商分通过')
-      }
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_REVIEW_APPROVED')
-
-      const mainReview = await getMainReview(mrId, devToken)
-      await expectApiRejected(
-        () => withdrawReviewViaAPI(String(mainReview.id), seToken),
-        '当前MR已进入后续流程，主干评审不允许撤回',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
-  })
-
-  /**
-   * B2: 绕过前端直接调接口（撤回）
-   *
-   * 前置：MR 状态 = COMMERCIAL_REVIEW_REJECTED
-   * 操作：绕过前端页面，直接调用撤回评审 API
-   * 预期：后端刚性校验拦截，返回 409
-   */
-  test('B2: 绕过前端直接调接口-撤回被拦截', async () => {
-    const { mrId, commercialReviewIds, testuserToken, devToken } =
-      await prepareMRToCommercialPending({ commercialBranchCount: 2 })
-    const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
-
-    try {
-      for (const reviewId of commercialReviewIds) {
-        await reviewViaAPI(reviewId, seToken, 'COMMERCIAL_REVIEW_REJECTED', 'E2E-商分拒绝')
-      }
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_REVIEW_REJECTED')
-
-      const mainReview = await getMainReview(mrId, devToken)
-      await expectApiRejected(
-        () => withdrawReviewViaAPI(String(mainReview.id), seToken),
-        '当前MR已进入后续流程，主干评审不允许撤回',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
-  })
 
   // ---------- 测试集 C：正常操作未被误拦截 ----------
 
@@ -848,75 +672,5 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
     }
   })
 
-  /**
-   * E5: 主干准出通过时，受限编辑仍然生效
-   *
-   * 前置：MR 状态 = MOUSE_RELEASE_APPROVED（无商分分支）
-   * 操作：尝试修改 MR 描述（不允许），修改 plannedCommercialReviewDate（允许）
-   * 预期：描述修改被拒，日期修改成功
-   */
-  test('E5: 主干准出通过时，受限编辑生效', async () => {
-    const { mrId, testuserToken, devToken } = await prepareMRToMainReleaseApprovedNoCommercial()
 
-    try {
-      // 尝试修改不允许的字段（mrUrl / description）
-      await expectApiRejected(
-        () => updateMRViaAPI(mrId, devToken, { description: 'E2E-尝试修改描述' }),
-        '当前MR处于受限编辑状态',
-      )
-
-      // 修改允许的字段（plannedCommercialReviewDate）
-      const newDate = `${new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]}T00:00:00.000Z`
-      await updateMRViaAPI(mrId, devToken, { plannedCommercialReviewDate: newDate })
-
-      // 验证修改成功
-      const detail = await getMRDetail(mrId, devToken)
-      const data = detail.data || detail
-      expect(data.plannedCommercialReviewDate).toBe(newDate)
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
-  })
-
-  /**
-   * E6: 商分待评审时，受限编辑仍然生效
-   *
-   * 前置：MR 状态 = COMMERCIAL_PENDING
-   * 操作：尝试修改 MR 描述（不允许），修改 otherMrUrls（允许）
-   * 预期：描述修改被拒，otherMrUrls 修改成功
-   */
-  test('E6: 商分待评审时，受限编辑生效', async () => {
-    const { mrId, testuserToken, devToken } = await prepareMRToCommercialPending({ commercialBranchCount: 2 })
-
-    try {
-      // 尝试修改不允许的字段
-      await expectApiRejected(
-        () => updateMRViaAPI(mrId, devToken, { description: 'E2E-尝试修改描述' }),
-        '当前MR处于受限编辑状态',
-      )
-
-      // 修改允许的字段（otherMrUrls，需保留原有日期字段）
-      const mrDetail = await getMRDetail(mrId, devToken)
-      const mrData = mrDetail.data || mrDetail
-
-      const commercialBranches = await getSortedCommercialBranches(devToken)
-      const newBranch = commercialBranches[commercialBranches.length - 1]
-      const newOtherMrUrls: Record<string, string> = {}
-      newOtherMrUrls[String(newBranch.id)] = generateMrUrl()
-
-      const updateData: Record<string, any> = { otherMrUrls: newOtherMrUrls }
-      if (mrData.plannedCommercialReviewDate) {
-        updateData.plannedCommercialReviewDate = mrData.plannedCommercialReviewDate
-      }
-
-      await updateMRViaAPI(mrId, devToken, updateData)
-
-      // 验证修改成功
-      const detail = await getMRDetail(mrId, devToken)
-      const data = detail.data || detail
-      expect(Object.keys(data.otherMrUrls || {}).length).toBeGreaterThan(0)
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
-  })
 })

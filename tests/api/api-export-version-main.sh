@@ -7,12 +7,12 @@ print_header "测试用例: 主干小白鼠准出功能测试"
 TEST_USER_EMAIL="testuser@example.com"
 TEST_ID=$(date +%s%N | tail -c 6)
 
+# [2026-05-13] 自包含环境准备：确保测试用户存在（不依赖 reset-db --seed）
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
-if check_login_success "$LOGIN_RESPONSE"; then
+if [ -n "$TOKEN" ]; then
   print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
 else
   print_failure "步骤1失败: 登录失败！"
   print_test_failed "主干小白鼠准出功能测试"
@@ -132,14 +132,11 @@ print_success "创建MR成功: MR1=$MR_ID_1, MR2=$MR_ID_2, MR3=$MR_ID_3, MR4=$MR
 # 提交主干评审并通过（MOUSE_REVIEW_APPROVED）
 print_step 4 "提交主干评审并设置为通过状态..."
 
-# 获取SE用户Token
-SE_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"seuser@example.com","password":"test123456"}')
-SE_TOKEN=$(echo "$SE_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+# [2026-05-13] 自包含环境准备：确保 SE 用户存在
+SE_TOKEN=$(ensure_user_and_login "seuser@example.com" "test123456" "seuser" "SE")
 
 if [ -z "$SE_TOKEN" ]; then
-  print_failure "步骤4失败: SE用户登录失败！"
+  print_failure "步骤4失败: SE用户登录/注册失败！"
   print_test_failed "主干小白鼠准出功能测试"
   exit 1
 fi
@@ -229,12 +226,12 @@ if [ "$HTTP_CODE_1" = "200" ] || [ "$HTTP_CODE_1" = "201" ]; then
   EXPORT_ID_1=$(echo "$BODY_1" | grep -o '"id":"[0-9]*"' | grep -o '[0-9]*' | head -1)
   echo "准出版本ID: $EXPORT_ID_1"
   
-  # 验证MR状态已更新
+  # [2026-05-13] 精确断言 BS-002：带商分分支的 MR 全部准出后应为 COMMERCIAL_PENDING
   MR1_STATUS=$(api_request "GET" "/mr/$MR_ID_1" "$TOKEN" | grep -o '"reviewStatus":"[^"]*"' | cut -d'"' -f4)
-  if [ "$MR1_STATUS" = "MOUSE_RELEASE_APPROVED" ] || [ "$MR1_STATUS" = "COMMERCIAL_PENDING" ]; then
-    print_success "MR1状态正确: $MR1_STATUS"
+  if [ "$MR1_STATUS" = "COMMERCIAL_PENDING" ]; then
+    print_success "MR1状态正确: COMMERCIAL_PENDING（带商分分支全部准出）"
   else
-    print_info "MR1状态: $MR1_STATUS (预期MOUSE_RELEASE_APPROVED或COMMERCIAL_PENDING)"
+    print_failure "MR1状态预期 COMMERCIAL_PENDING，实际: $MR1_STATUS"
   fi
   
   # 验证带商分分支的MR创建了商分评审
@@ -403,6 +400,41 @@ if [ "$HTTP_CODE_4" = "200" ] || [ "$HTTP_CODE_4" = "201" ]; then
   fi
 else
   print_failure "边界场景失败: HTTP $HTTP_CODE_4"
+fi
+
+# [2026-05-13] 补充 BS-006：无商分分支的 MR 全部准出后应为 MOUSE_RELEASE_APPROVED
+print_step "BS-006" "无商分分支的MR全部准出后应为 MOUSE_RELEASE_APPROVED..."
+
+MR_URL_6=$(generate_valid_mr_url "mainexp6" "$TEST_ID")
+MR_ID_6=$(create_mr_with_status "$MR_URL_6" "AREXP${TEST_ID}06" "")
+submit_main_review "$MR_ID_6" "MOUSE_REVIEW_APPROVED"
+
+VERSION_LINK_6="https://kirin-ci.hisi.huawei.com/#/report/version?build_id=build${TEST_ID}06"
+REMARK_LINK_6="https://xts.hisi.huawei.com/test_result?id=test${TEST_ID}06"
+
+EXPORT_DATA_6=$(cat <<EOF
+{
+  "branchType": "HIONE_MAIN",
+  "exportStatus": "ALL_ALLOWED",
+  "versionLink": "$VERSION_LINK_6",
+  "remark": "$REMARK_LINK_6",
+  "allowedMrUrls": ["$MR_URL_6"]
+}
+EOF
+)
+
+EXPORT_RESPONSE_6=$(api_request_with_status "POST" "/export-versions" "$TOKEN" "$EXPORT_DATA_6")
+HTTP_CODE_6=$(extract_http_code "$EXPORT_RESPONSE_6")
+
+if [ "$HTTP_CODE_6" = "200" ] || [ "$HTTP_CODE_6" = "201" ]; then
+  MR6_STATUS=$(api_request "GET" "/mr/$MR_ID_6" "$TOKEN" | grep -o '"reviewStatus":"[^"]*"' | cut -d'"' -f4)
+  if [ "$MR6_STATUS" = "MOUSE_RELEASE_APPROVED" ]; then
+    print_success "BS-006通过: 无商分分支全部准出后 MR 状态为 MOUSE_RELEASE_APPROVED"
+  else
+    print_failure "BS-006失败: 预期 MOUSE_RELEASE_APPROVED，实际: $MR6_STATUS"
+  fi
+else
+  print_failure "BS-006失败: HTTP $HTTP_CODE_6"
 fi
 
 print_step 10 "边界场景: 无效的MR链接..."

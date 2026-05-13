@@ -221,3 +221,35 @@ function generate_valid_mr_url() {
   
   echo "https://kirin-ci.hisi.huawei.com/#/report/report?change_id=${random_part}"
 }
+
+# [2026-05-13] API 测试自包含环境准备（不依赖 reset-db --seed）
+# 尝试登录指定用户，若用户不存在则自动注册后再登录
+# 返回值：access_token（若失败返回空字符串）
+ensure_user_and_login() {
+  local email="$1"
+  local password="$2"
+  local username="$3"
+  local role="$4"
+  
+  # 先尝试登录
+  local login_resp=$(curl -s -X POST "$API_BASE_URL/auth/login" \
+    -H "Content-Type: application/json" \
+    -d "{\"username\":\"$email\",\"password\":\"$password\"}")
+  
+  if echo "$login_resp" | grep -q "access_token"; then
+    echo "$login_resp" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
+    return 0
+  fi
+  
+  # 登录失败，尝试注册（幂等：若用户已存在后端通常返回 409，忽略即可）
+  curl -s -X POST "$API_BASE_URL/auth/register" \
+    -H "Content-Type: application/json" \
+    -d "{\"username\":\"$username\",\"email\":\"$email\",\"password\":\"$password\",\"role\":\"$role\"}" > /dev/null 2>&1
+  
+  # 注册后再尝试登录
+  login_resp=$(curl -s -X POST "$API_BASE_URL/auth/login" \
+    -H "Content-Type: application/json" \
+    -d "{\"username\":\"$email\",\"password\":\"$password\"}")
+  
+  echo "$login_resp" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
+}

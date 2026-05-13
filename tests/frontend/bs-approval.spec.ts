@@ -32,7 +32,9 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('审批分支场景', () => {
-  test.use({ timeout: 60000 })
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.setTimeout(60000)
+  })
 
   /**
    * BS-016: 审批-架构师拒绝

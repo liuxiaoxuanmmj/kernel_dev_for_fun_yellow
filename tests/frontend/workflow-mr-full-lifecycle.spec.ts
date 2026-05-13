@@ -56,7 +56,9 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('MR全生命周期流程', () => {
-  test.use({ timeout: 120000 })
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.setTimeout(120000)
+  })
 
   /**
    * LC-001: 全流程-全部通过
