@@ -189,7 +189,8 @@ test.describe('受控模式列筛选 E2E 测试', () => {
   test.describe('审批记录页面', () => {
     test.beforeEach(async ({ page }) => {
       await page.goto(`${BASE_URL}/approvals`, { timeout: 30000 })
-      await page.waitForSelector('.ant-table-row', { timeout: 30000 })
+      // [2026-05-12] 审批页面可能没有数据，只要表头渲染即可测试筛选图标
+      await page.waitForSelector('.ant-table-thead th', { timeout: 30000 })
     })
 
     test.afterEach(async ({ page }) => {

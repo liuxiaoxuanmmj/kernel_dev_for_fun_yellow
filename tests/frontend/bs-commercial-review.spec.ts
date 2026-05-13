@@ -42,7 +42,9 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('商分评审分支场景', () => {
-  test.use({ timeout: 60000 })
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.setTimeout(60000)
+  })
 
   /**
    * BS-008: 主干准出通过后编辑MR添加商分分支

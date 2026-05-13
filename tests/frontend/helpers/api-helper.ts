@@ -28,6 +28,271 @@ import { apiLogin, API_URL, USERS } from './login.js'
 
 export { apiLogin }
 
+// ==================== 测试环境自包含准备 ====================
+
+let isEnvironmentReady = false
+let envSetupPromise: Promise<void> | null = null
+
+/**
+ * [2026-05-12] 确保测试环境已准备（自包含，不依赖 seed 数据）
+ *
+ * 在空数据库上运行时自动创建：
+ * 1. 5 个测试用户（固定邮箱/密码/角色）
+ * 2. 测试项目
+ * 3. 测试分支（HIONE_MAIN + 2个 COMMERCIAL，含 PM Owner）
+ * 4. 测试 XM 团队
+ * 5. 测试组并分配用户（确保属地 SE 关系）
+ *
+ * 幂等设计：如果 seed 已运行或数据已存在，则跳过创建。
+ */
+export async function setupTestEnvironment(): Promise<void> {
+  if (isEnvironmentReady) return
+  if (envSetupPromise) return envSetupPromise
+
+  envSetupPromise = (async () => {
+    await ensureTestUsers()
+    const testuserToken = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+    await ensureTestProject(testuserToken)
+    await ensureTestBranches(testuserToken)
+    const xmteamId = await ensureTestXmTeam(testuserToken)
+    await ensureTestGroups(testuserToken, xmteamId)
+    isEnvironmentReady = true
+    console.log('[TestEnv] 测试环境准备完成')
+  })()
+
+  return envSetupPromise
+}
+
+async function ensureTestUsers(): Promise<void> {
+  const usersToCreate = [
+    { email: 'testuser@example.com', password: 'test123456', username: 'testuser', role: 'ADMINISTRATOR', id: 'testuser' },
+    { email: 'developer@example.com', password: 'test123456', username: 'developer', role: 'DEVELOPER', id: 'DEVELOPER001' },
+    { email: 'localchiefse@example.com', password: 'test123456', username: 'localchiefse', role: 'LOCAL_CHIEF_SE', id: 'LOCALCHIEFSE001' },
+    { email: 'architect@example.com', password: 'test123456', username: 'architect', role: 'CHIEF_ARCHITECT', id: 'CHIEF_ARCHITECT001' },
+    { email: 'branchowner@example.com', password: 'test123456', username: 'branchowner', role: 'PRODUCT_PM', id: 'BRANCH_OWNER001' },
+  ]
+
+  for (const user of usersToCreate) {
+    try {
+      await apiLogin(user.email, user.password)
+      continue
+    } catch {
+      // 用户不存在，尝试注册
+    }
+
+    try {
+      const resp = await fetch(`${API_URL}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(user),
+      })
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}))
+        // 忽略唯一约束冲突（并发注册或 seed 已创建）
+        if (resp.status === 409 || data.message?.includes('Unique constraint') || data.message?.includes('already exists')) {
+          await apiLogin(user.email, user.password)
+          continue
+        }
+        throw new Error(`注册测试用户 ${user.email} 失败: ${JSON.stringify(data)}`)
+      }
+      console.log(`[TestEnv] 注册用户: ${user.email}`)
+    } catch (regErr: any) {
+      // 可能是并发冲突，最后再试一次登录
+      await apiLogin(user.email, user.password)
+    }
+  }
+}
+
+async function ensureTestProject(token: string): Promise<void> {
+  const resp = await fetchWithRetry(`${API_URL}/projects`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const data = await resp.json()
+  if (data.data?.length > 0) return
+
+  const createResp = await fetchWithRetry(`${API_URL}/projects`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: 'E2E-Test-Project',
+      description: 'Auto-created by E2E test setup',
+    }),
+  })
+
+  if (createResp.ok) {
+    console.log('[TestEnv] 创建测试项目')
+    return
+  }
+
+  // 并发冲突（409）时重新检查
+  if (createResp.status === 409 || createResp.status === 400) {
+    const recheck = await fetchWithRetry(`${API_URL}/projects`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const recheckData = await recheck.json()
+    if (recheckData.data?.length > 0) {
+      console.log('[TestEnv] 项目已被其他 worker 创建')
+      return
+    }
+  }
+
+  const errData = await createResp.json().catch(() => ({}))
+  throw new Error(`创建项目失败: ${createResp.status} - ${JSON.stringify(errData)}`)
+}
+
+async function ensureTestBranches(token: string): Promise<void> {
+  const allBranches = await getBranches(token)
+
+  const mainBranch = allBranches.find((b: any) => b.type === 'HIONE_MAIN')
+  if (!mainBranch) {
+    const createResp = await fetchWithRetry(`${API_URL}/branches`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: 'hione_main',
+        branchName: 'master',
+        type: 'HIONE_MAIN',
+        description: 'HIONE主线分支',
+        pmOwnerIds: ['branchowner@example.com'],
+      }),
+    })
+    if (createResp.ok) {
+      console.log('[TestEnv] 创建 HIONE_MAIN 分支')
+    } else if (createResp.status !== 409 && createResp.status !== 400) {
+      const errData = await createResp.json().catch(() => ({}))
+      throw new Error(`创建 HIONE_MAIN 失败: ${createResp.status} - ${JSON.stringify(errData)}`)
+    }
+  }
+
+  const commercialBranches = allBranches.filter((b: any) => b.type === 'COMMERCIAL')
+  const needed = 2 - commercialBranches.length
+  for (let i = 0; i < needed; i++) {
+    const idx = commercialBranches.length + i + 1
+    const createResp = await fetchWithRetry(`${API_URL}/branches`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: `e2e_commercial_${idx}`,
+        branchName: `release/v${idx}`,
+        type: 'COMMERCIAL',
+        description: `E2E测试商分分支${idx}`,
+        pmOwnerIds: ['branchowner@example.com'],
+      }),
+    })
+    if (createResp.ok) {
+      console.log(`[TestEnv] 创建 COMMERCIAL 分支: e2e_commercial_${idx}`)
+    } else if (createResp.status === 409 || createResp.status === 400) {
+      console.log(`[TestEnv] COMMERCIAL 分支 e2e_commercial_${idx} 已存在`)
+    } else {
+      const errData = await createResp.json().catch(() => ({}))
+      throw new Error(`创建 COMMERCIAL 分支失败: ${createResp.status} - ${JSON.stringify(errData)}`)
+    }
+  }
+}
+
+async function ensureTestXmTeam(token: string): Promise<number> {
+  const resp = await fetchWithRetry(`${API_URL}/xmteams?pageSize=10`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const data = await resp.json()
+  if (data.data?.length > 0) {
+    return data.data[0].id
+  }
+
+  const createResp = await fetchWithRetry(`${API_URL}/xmteams`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: 'E2E-Test-Team',
+      description: 'Auto-created by E2E test setup',
+    }),
+  })
+
+  if (createResp.ok) {
+    const createData = await createResp.json()
+    const xmteamId = createData.id || createData.data?.id
+    console.log(`[TestEnv] 创建 XM 团队: ${xmteamId}`)
+    return xmteamId
+  }
+
+  // 并发冲突时重新查询
+  if (createResp.status === 409 || createResp.status === 400) {
+    const recheck = await fetchWithRetry(`${API_URL}/xmteams?pageSize=10`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const recheckData = await recheck.json()
+    if (recheckData.data?.length > 0) {
+      console.log('[TestEnv] XM 团队已被其他 worker 创建')
+      return recheckData.data[0].id
+    }
+  }
+
+  const errData = await createResp.json().catch(() => ({}))
+  throw new Error(`创建 XM 团队失败: ${createResp.status} - ${JSON.stringify(errData)}`)
+}
+
+async function ensureTestGroups(token: string, xmteamId: number): Promise<void> {
+  const resp = await fetchWithRetry(`${API_URL}/groups?pageSize=10`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const data = await resp.json()
+  if (data.data?.length > 0) return
+
+  const createResp = await fetchWithRetry(`${API_URL}/groups`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: 'E2E-Test-Group',
+      plId: 'testuser@example.com',
+      seId: 'developer@example.com',
+      localChiefSeId: 'localchiefse@example.com',
+      xmteamId,
+      memberIds: [
+        'testuser@example.com',
+        'developer@example.com',
+        'localchiefse@example.com',
+        'architect@example.com',
+        'branchowner@example.com',
+      ],
+      description: 'Auto-created by E2E test setup',
+    }),
+  })
+
+  if (createResp.ok) {
+    console.log('[TestEnv] 创建测试组')
+    return
+  }
+
+  if (createResp.status === 409 || createResp.status === 400) {
+    const recheck = await fetchWithRetry(`${API_URL}/groups?pageSize=10`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const recheckData = await recheck.json()
+    if (recheckData.data?.length > 0) {
+      console.log('[TestEnv] 测试组已被其他 worker 创建')
+      return
+    }
+  }
+
+  const errData = await createResp.json().catch(() => ({}))
+  throw new Error(`创建测试组失败: ${createResp.status} - ${JSON.stringify(errData)}`)
+}
+
 /**
  * [2026-05-07] Mock Jenkins 补丁集校验回调
  *
@@ -276,6 +541,9 @@ export function generateTestUrl(prefix: string): string {
  * 获取项目列表中的第一个项目ID
  */
 export async function getFirstProjectId(token: string): Promise<string> {
+  // [2026-05-12] 空数据库时自动准备测试环境
+  await setupTestEnvironment()
+
   const resp = await fetchWithRetry(`${API_URL}/projects`, {
     headers: { Authorization: `Bearer ${token}` },
   })
@@ -313,6 +581,9 @@ export async function getBranchesByType(token: string, type: string): Promise<an
  * 如果选择了不包含 branchowner 的分支，Owner 审批会失败。
  */
 export async function getSortedCommercialBranches(token: string): Promise<any[]> {
+  // [2026-05-12] 空数据库时自动准备测试环境
+  await setupTestEnvironment()
+
   const allBranches = await getBranchesByType(token, 'COMMERCIAL')
   const withOwner = allBranches.filter((b: any) =>
     b.pmOwners?.some((pmo: any) => pmo.pmOwnerId === 'branchowner@example.com'),

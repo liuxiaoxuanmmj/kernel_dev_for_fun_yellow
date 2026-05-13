@@ -1490,6 +1490,68 @@ describe('ReviewsService', () => {
       await expect(service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_APPROVED' }, 'reviewer@example.com')).rejects.toThrow(ConflictException);
     });
 
+    // [2026-05-13] 补充：主干评审修改结论的冻结状态拦截测试
+    // 对应被删除的 E2E 场景 A1-A4，确保后端业务规则有单元测试兜底
+    it('商分全部通过后，主干修改结论应抛出 ConflictException（冻结状态拦截）', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'MOUSE_REVIEW_APPROVED',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'COMMERCIAL_REVIEW_APPROVED',
+      });
+
+      await expect(
+        service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_REJECTED', content: '尝试修改' }, 'reviewer@example.com'),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('商分全部拒绝后，主干修改结论应抛出 ConflictException（冻结状态拦截）', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'MOUSE_REVIEW_APPROVED',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'COMMERCIAL_REVIEW_REJECTED',
+      });
+
+      await expect(
+        service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_REJECTED', content: '尝试修改' }, 'reviewer@example.com'),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('商分小白鼠准出通过后，主干修改结论应抛出 ConflictException（冻结状态拦截）', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'MOUSE_REVIEW_APPROVED',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+      });
+
+      await expect(
+        service.modifyConclusion(BigInt(1), { status: 'MOUSE_REVIEW_REJECTED', content: '尝试修改' }, 'reviewer@example.com'),
+      ).rejects.toThrow(ConflictException);
+    });
+
     it('商分修改结论通过应调用 handleCommercialReviewApproved', async () => {
       mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
         id: BigInt(1),
@@ -1951,6 +2013,62 @@ describe('ReviewsService', () => {
       mockPrismaService.mRRecord.findUnique.mockResolvedValue({ id: BigInt(2), reviewStatus: 'PENDING' });
 
       await expect(service.withdrawReview(BigInt(1), 'reviewer@example.com')).rejects.toThrow(BadRequestException);
+    });
+
+    // [2026-05-13] 补充：主干评审撤回的冻结状态拦截测试
+    // 对应被删除的 E2E 场景 B1-B2，确保后端业务规则有单元测试兜底
+    it('商分全部通过后，主干撤回应抛出 ConflictException（冻结状态拦截）', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'MOUSE_REVIEW_APPROVED',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'COMMERCIAL_REVIEW_APPROVED',
+      });
+
+      await expect(service.withdrawReview(BigInt(1), 'reviewer@example.com')).rejects.toThrow(ConflictException);
+    });
+
+    it('商分全部拒绝后，主干撤回应抛出 ConflictException（冻结状态拦截）', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'MOUSE_REVIEW_APPROVED',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'COMMERCIAL_REVIEW_REJECTED',
+      });
+
+      await expect(service.withdrawReview(BigInt(1), 'reviewer@example.com')).rejects.toThrow(ConflictException);
+    });
+
+    it('商分小白鼠准出通过后，主干撤回应抛出 ConflictException（冻结状态拦截）', async () => {
+      mockPrismaService.reviewRecord.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        mrRecordId: BigInt(2),
+        branchType: 'HIONE_MAIN',
+        status: 'MOUSE_REVIEW_APPROVED',
+        branchId: BigInt(200),
+        reviewers: [{ reviewerId: 'reviewer@example.com' }],
+      });
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue({ id: BigInt(1) });
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue({
+        id: BigInt(2),
+        reviewStatus: 'COMMERCIAL_MOUSE_RELEASE_APPROVED',
+      });
+
+      await expect(service.withdrawReview(BigInt(1), 'reviewer@example.com')).rejects.toThrow(ConflictException);
     });
 
     it('商分撤回：非终态记录应由评审人成功撤回', async () => {
