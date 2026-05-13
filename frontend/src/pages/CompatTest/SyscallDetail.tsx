@@ -523,6 +523,28 @@ export const SyscallDetailPage: React.FC = () => {
   };
 
   const handleAddClick = () => {
+    if (selectedRowKeys.length > 0) {
+      const selectedRecord = filteredData.find(item => item.id === selectedRowKeys[0]);
+      if (selectedRecord) {
+        const supportInfo = getCurrentSupportInfo(selectedRecord);
+        setAddFormData({
+          module: selectedRecord.module || '',
+          syscallId: selectedRecord.syscallId || '',
+          syscallName: selectedRecord.syscallName || '',
+          parameter: '',
+          parameterDesc: selectedRecord.parameterDesc || '',
+          parameterOption: selectedRecord.parameterOption || '',
+          moduleOwner: selectedRecord.moduleOwner || '',
+          testCases: '',
+          isSupported: supportInfo.isSupported ?? true,
+          supportLevel: supportInfo.supportLevel || 'CONSISTENT',
+          differenceDesc: supportInfo.differenceDesc || '',
+          remark: '',
+        });
+        setShowAddModal(true);
+        return;
+      }
+    }
     setAddFormData({
       module: '',
       syscallId: '',
