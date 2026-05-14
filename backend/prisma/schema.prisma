@@ -1651,6 +1651,7 @@ model SyscallDetail {
   parameterDesc   String?          @map("parameter_desc")
   parameterOption String?          @map("parameter_option")
   moduleOwner     String?          @map("module_owner")
+  updatedBy       String?          @map("updated_by")
   createdAt       DateTime         @default(now()) @map("created_at")
   updatedAt       DateTime         @updatedAt @map("updated_at")
   testCases       String[]         @default([]) @map("test_cases")
@@ -1666,8 +1667,8 @@ model SyscallSupport {
   syscallDetailId BigInt        @map("syscall_detail_id")
   version         String
   architecture    String
-  isSupported     Boolean       @default(true) @map("is_supported")
-  supportLevel    SupportLevel  @default(UNSUPPORTED) @map("support_level")
+  isSupported     Boolean?      @map("is_supported")
+  supportLevel    SupportLevel? @map("support_level")
   differenceDesc  String?       @map("difference_desc")
   remark          String?
   updatedBy       String?       @map("updated_by")

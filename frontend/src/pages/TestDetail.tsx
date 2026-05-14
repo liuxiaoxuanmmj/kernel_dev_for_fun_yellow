@@ -913,7 +913,7 @@ const TestDetailPage = () => {
                     <Table
                       columns={domainColumns}
                       dataSource={[...domainSummaries, calculateTotal()]}
-                      rowKey={(record, index) => `${record.domain}-${record.responsibility}-${index}`}
+                      rowKey={(record) => `${record.domain}-${record.responsibility}`}
                       pagination={false}
                       scroll={{ x: 1200 }}
                       size="middle"
