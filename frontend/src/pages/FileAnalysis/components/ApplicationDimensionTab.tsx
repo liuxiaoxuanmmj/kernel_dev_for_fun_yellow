@@ -524,7 +524,7 @@ const ApplicationDimensionTab: React.FC<ApplicationDimensionTabProps> = ({ recor
                 <Table
                   columns={fileColumns}
                   dataSource={ownerFiles}
-                  rowKey={(record, index) => `${record.filePath}-${index}`}
+                  rowKey="filePath"
                   loading={ownerFilesLoading}
                   size="small"
                   scroll={{ x: '100%' }}

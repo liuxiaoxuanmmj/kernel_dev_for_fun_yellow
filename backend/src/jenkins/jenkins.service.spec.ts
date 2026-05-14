@@ -17,6 +17,11 @@ describe('JenkinsService', () => {
       findFirst: jest.fn(),
       update: jest.fn(),
     },
+    patchsetCheckRecord: {
+      create: jest.fn(),
+      findMany: jest.fn(),
+      count: jest.fn(),
+    },
   };
 
   beforeEach(async () => {
@@ -36,11 +41,8 @@ describe('JenkinsService', () => {
 
   /**
    * ============================================================
-   * handlePatchsetCheckResult - 空转模式
+   * handlePatchsetCheckResult - 写入 PatchsetCheckRecord
    * ============================================================
-   *
-   * 当前策略：回调接口保留，但仅记录日志并返回命中 MR 的当前状态，
-   * 不修改任何数据库记录。为后续接入真实 Jenkins 结果处理预留扩展点。
    */
   describe('handlePatchsetCheckResult', () => {
     const createMockMR = (status: string) => ({
@@ -49,35 +51,108 @@ describe('JenkinsService', () => {
       reviewStatus: status,
     });
 
-    it('MR 存在时应返回当前状态，且不调用 update', async () => {
+    it('result=pass 时应创建 success=true 的记录，不保存 reason', async () => {
       mockPrismaService.mRRecord.findFirst.mockResolvedValue(
         createMockMR('MOUSE_REVIEW_APPROVED'),
       );
+      mockPrismaService.patchsetCheckRecord.create.mockResolvedValue({
+        id: BigInt(100),
+      });
 
       const result = await service.handlePatchsetCheckResult({
         changeId: 'abc123',
         result: 'pass',
       });
 
+      // 验证返回值仅含 mrId，不含 status
       expect(result.mrId).toBe(BigInt(1));
-      expect(result.status).toBe('MOUSE_REVIEW_APPROVED');
-      // 关键断言：空转模式下数据库绝对不能被更新
+      expect(result).not.toHaveProperty('status');
+
+      // 验证创建了记录，success=true，reason=null
+      expect(mockPrismaService.patchsetCheckRecord.create).toHaveBeenCalledWith({
+        data: {
+          mrRecordId: BigInt(1),
+          success: true,
+          reason: null,
+        },
+      });
+
+      // 关键断言：绝不修改 MRRecord
       expect(mockPrismaService.mRRecord.update).not.toHaveBeenCalled();
     });
 
-    it('MR 存在且 result=fail 时也应返回当前状态，不修改数据', async () => {
+    it('result=fail 时应创建 success=false 的记录，并保存失败原因', async () => {
       mockPrismaService.mRRecord.findFirst.mockResolvedValue(
         createMockMR('MOUSE_REVIEW_APPROVED'),
       );
+      mockPrismaService.patchsetCheckRecord.create.mockResolvedValue({
+        id: BigInt(101),
+      });
 
       const result = await service.handlePatchsetCheckResult({
         changeId: 'abc123',
         result: 'fail',
-        reason: '编译错误',
+        reason: '编译错误：缺少头文件',
       });
 
-      expect(result.status).toBe('MOUSE_REVIEW_APPROVED');
+      expect(result.mrId).toBe(BigInt(1));
+      expect(result).not.toHaveProperty('status');
+
+      expect(mockPrismaService.patchsetCheckRecord.create).toHaveBeenCalledWith({
+        data: {
+          mrRecordId: BigInt(1),
+          success: false,
+          reason: '编译错误：缺少头文件',
+        },
+      });
+
       expect(mockPrismaService.mRRecord.update).not.toHaveBeenCalled();
+    });
+
+    it('result=fail 且未提供 reason 时应保存 null', async () => {
+      mockPrismaService.mRRecord.findFirst.mockResolvedValue(
+        createMockMR('MOUSE_REVIEW_APPROVED'),
+      );
+      mockPrismaService.patchsetCheckRecord.create.mockResolvedValue({
+        id: BigInt(102),
+      });
+
+      const result = await service.handlePatchsetCheckResult({
+        changeId: 'abc123',
+        result: 'fail',
+      });
+
+      expect(result.mrId).toBe(BigInt(1));
+      expect(mockPrismaService.patchsetCheckRecord.create).toHaveBeenCalledWith({
+        data: {
+          mrRecordId: BigInt(1),
+          success: false,
+          reason: null,
+        },
+      });
+    });
+
+    it('同一 MR 多次回调应产生多条记录（追加式）', async () => {
+      mockPrismaService.mRRecord.findFirst.mockResolvedValue(
+        createMockMR('MOUSE_REVIEW_APPROVED'),
+      );
+      mockPrismaService.patchsetCheckRecord.create.mockResolvedValue({});
+
+      // 第一次回调：fail
+      await service.handlePatchsetCheckResult({
+        changeId: 'abc123',
+        result: 'fail',
+        reason: '第一次失败',
+      });
+
+      // 第二次回调：pass（重跑后通过）
+      await service.handlePatchsetCheckResult({
+        changeId: 'abc123',
+        result: 'pass',
+      });
+
+      // 验证创建了两条记录
+      expect(mockPrismaService.patchsetCheckRecord.create).toHaveBeenCalledTimes(2);
     });
 
     it('change_id 找不到对应 MR 时应抛出 NotFoundException', async () => {
@@ -89,58 +164,162 @@ describe('JenkinsService', () => {
           result: 'pass',
         }),
       ).rejects.toThrow(NotFoundException);
+
+      expect(mockPrismaService.patchsetCheckRecord.create).not.toHaveBeenCalled();
+      expect(mockPrismaService.mRRecord.update).not.toHaveBeenCalled();
     });
 
-    /**
-     * 参数化测试：验证任意合法状态下回调均被接受（空转不拒绝）。
-     *
-     * 由于已废弃补丁集校验三态的状态机管控，所有状态的 MR 收到回调
-     * 均应正常返回，不抛出异常，也不修改数据。
-     */
-    it.each([
-      { status: 'PENDING', label: 'PENDING（待评审）' },
-      { status: 'ARCHIVED', label: 'ARCHIVED（已归档）' },
-      { status: 'COMMERCIAL_REVIEW_APPROVED', label: 'COMMERCIAL_REVIEW_APPROVED（商分通过）' },
-      { status: 'MOUSE_REVIEW_APPROVED', label: 'MOUSE_REVIEW_APPROVED（主干通过）' },
-      { status: 'MOUSE_WAIT_RELEASE', label: 'MOUSE_WAIT_RELEASE（准出中）' },
-      { status: 'MOUSE_REVIEW_REJECTED', label: 'MOUSE_REVIEW_REJECTED（主干评审拒绝）' },
-      { status: 'REVIEW_WITH_MOUSE_ONLY', label: 'REVIEW_WITH_MOUSE_ONLY（仅带小白鼠）' },
-      { status: 'MOUSE_RELEASE_APPROVED', label: 'MOUSE_RELEASE_APPROVED（主干准出通过）' },
-      { status: 'MOUSE_RELEASE_PARTIAL_APPROVED', label: 'MOUSE_RELEASE_PARTIAL_APPROVED（主干准出部分通过）' },
-      { status: 'MOUSE_RELEASE_REJECTED', label: 'MOUSE_RELEASE_REJECTED（主干准出拒绝）' },
-      { status: 'COMMERCIAL_PENDING', label: 'COMMERCIAL_PENDING（商分待评审）' },
-      { status: 'COMMERCIAL_REVIEW_REJECTED', label: 'COMMERCIAL_REVIEW_REJECTED（商分评审拒绝）' },
-      { status: 'COMMERCIAL_REVIEW_PARTIAL_APPROVED', label: 'COMMERCIAL_REVIEW_PARTIAL_APPROVED（商分评审部分通过）' },
-    ])(
-      '当前状态为 $label 时，回调应正常返回且不修改数据',
-      async ({ status }) => {
-        mockPrismaService.mRRecord.findFirst.mockResolvedValue(
-          createMockMR(status),
-        );
+    it('任意 MR 状态下回调均应正常写入记录（不阻塞）', async () => {
+      mockPrismaService.mRRecord.findFirst.mockResolvedValue(
+        createMockMR('PENDING'),
+      );
+      mockPrismaService.patchsetCheckRecord.create.mockResolvedValue({});
 
-        const result = await service.handlePatchsetCheckResult({
-          changeId: 'abc123',
-          result: 'pass',
-        });
+      const result = await service.handlePatchsetCheckResult({
+        changeId: 'abc123',
+        result: 'pass',
+      });
 
-        expect(result.mrId).toBe(BigInt(1));
-        expect(result.status).toBe(status);
-        expect(mockPrismaService.mRRecord.update).not.toHaveBeenCalled();
-      },
-    );
+      expect(result.mrId).toBe(BigInt(1));
+      expect(mockPrismaService.patchsetCheckRecord.create).toHaveBeenCalled();
+      expect(mockPrismaService.mRRecord.update).not.toHaveBeenCalled();
+    });
   });
 
   /**
    * ============================================================
-   * triggerPatchsetCheck - 触发校验
+   * findPatchsetChecks - 分页查询
+   * ============================================================
+   */
+  describe('findPatchsetChecks', () => {
+    it('应返回分页结果，默认按 createdAt 倒序', async () => {
+      const mockData = [
+        {
+          id: BigInt(2),
+          mrRecordId: BigInt(1),
+          success: false,
+          reason: '编译错误',
+          createdAt: new Date('2026-05-12T10:00:00Z'),
+          MRRecord: {
+            id: BigInt(1),
+            description: '修复问题',
+            mrUrl: 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=abc123',
+            reviewStatus: 'MOUSE_REVIEW_APPROVED',
+            User: { username: '张三', id: '12345' },
+            Project: { id: BigInt(1), name: '内核基线' },
+          },
+        },
+      ];
+
+      mockPrismaService.patchsetCheckRecord.count.mockResolvedValue(1);
+      mockPrismaService.patchsetCheckRecord.findMany.mockResolvedValue(mockData);
+
+      const result = await service.findPatchsetChecks({ page: 1, pageSize: 20 });
+
+      expect(result.total).toBe(1);
+      expect(result.page).toBe(1);
+      expect(result.pageSize).toBe(20);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].success).toBe(false);
+
+      // 验证排序和分页参数
+      expect(mockPrismaService.patchsetCheckRecord.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: { createdAt: 'desc' },
+          skip: 0,
+          take: 20,
+        }),
+      );
+    });
+
+    it('应按 success 参数筛选', async () => {
+      mockPrismaService.patchsetCheckRecord.count.mockResolvedValue(0);
+      mockPrismaService.patchsetCheckRecord.findMany.mockResolvedValue([]);
+
+      await service.findPatchsetChecks({ success: true });
+
+      expect(mockPrismaService.patchsetCheckRecord.count).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ success: true }),
+        }),
+      );
+    });
+
+    it('应按 keyword 模糊匹配 MR 描述', async () => {
+      mockPrismaService.patchsetCheckRecord.count.mockResolvedValue(0);
+      mockPrismaService.patchsetCheckRecord.findMany.mockResolvedValue([]);
+
+      await service.findPatchsetChecks({ keyword: '修复' });
+
+      expect(mockPrismaService.patchsetCheckRecord.count).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            MRRecord: {
+              description: {
+                contains: '修复',
+                mode: 'insensitive',
+              },
+            },
+          }),
+        }),
+      );
+    });
+  });
+
+  /**
+   * ============================================================
+   * findPatchsetChecksByMR - 按 MR 查历史
+   * ============================================================
+   */
+  describe('findPatchsetChecksByMR', () => {
+    it('应返回指定 MR 的所有校验记录，按 createdAt 倒序', async () => {
+      const mockData = [
+        {
+          id: BigInt(3),
+          mrRecordId: BigInt(1),
+          success: true,
+          reason: null,
+          createdAt: new Date('2026-05-12T12:00:00Z'),
+        },
+        {
+          id: BigInt(2),
+          mrRecordId: BigInt(1),
+          success: false,
+          reason: '编译错误',
+          createdAt: new Date('2026-05-12T10:00:00Z'),
+        },
+      ];
+
+      mockPrismaService.patchsetCheckRecord.findMany.mockResolvedValue(mockData);
+
+      const result = await service.findPatchsetChecksByMR(BigInt(1));
+
+      expect(result).toHaveLength(2);
+      expect(result[0].success).toBe(true);
+      expect(result[1].success).toBe(false);
+      expect(mockPrismaService.patchsetCheckRecord.findMany).toHaveBeenCalledWith({
+        where: { mrRecordId: BigInt(1) },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+  });
+
+  /**
+   * ============================================================
+   * triggerPatchsetCheck
    * ============================================================
    */
   describe('triggerPatchsetCheck', () => {
     const originalEnv = process.env;
 
     beforeEach(() => {
-      // 隔离环境变量，避免测试间相互污染
-      process.env = { ...originalEnv };
+      process.env = {
+        ...originalEnv,
+        JENKINS_TRIGGER_URL: 'http://jenkins.example.com/job/test/build',
+        JENKINS_TRIGGER_USER: 'admin',
+        JENKINS_TRIGGER_USER_TOKEN: 'token123',
+        JENKINS_TRIGGER_BRANCH: 'main',
+      };
     });
 
     afterEach(() => {

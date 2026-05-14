@@ -12,6 +12,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test'
+import { setupTestEnvironment } from './helpers/api-helper.js'
 
 const BASE_URL = 'http://localhost:3001'
 const API_URL = 'http://localhost:3000/api'
@@ -194,10 +195,12 @@ async function findTableRowByDescription(page: Page, description: string) {
 }
 
 test.describe('转他人评审完整业务流程', () => {
-  test.use({ timeout: 120000 })
-
   test('developer创建MR → localchiefse转移主干评审 → architect评审 → architect版本准出 → localchiefse转移商分评审', async ({ browser }) => {
     test.setTimeout(120000)
+
+    // [2026-05-12] 空数据库时自动准备测试环境
+    await setupTestEnvironment()
+
     // ==================== 测试数据准备 ====================
     const timestamp = Date.now()
     const testDescription = `E2E-TRANSFER-${timestamp}`

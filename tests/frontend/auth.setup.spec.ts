@@ -13,12 +13,33 @@
  */
 
 import { test as setup } from '@playwright/test'
+import {
+  setupTestEnvironment,
+  apiLogin,
+  createMRViaAPI,
+  getFirstProjectId,
+  generateMrUrl,
+} from './helpers/api-helper.js'
 
 const BASE_URL = 'http://localhost:3001'
 const AUTH_FILE = '.auth/user.json'
 
 setup('authenticate', async ({ page }) => {
-  // 1. 访问登录页
+  // [2026-05-12] 1. 确保测试环境已准备（不依赖 seed 数据）
+  await setupTestEnvironment()
+
+  // 2. 为页面测试准备基础数据（创建几个 MR，使 /mr 等页面有表格行）
+  const devToken = await apiLogin('developer@example.com', 'test123456')
+  const projectId = await getFirstProjectId(devToken)
+  for (let i = 0; i < 3; i++) {
+    await createMRViaAPI(devToken, {
+      projectId,
+      description: `E2E-Setup-MR-${i}`,
+      mrUrl: generateMrUrl(),
+    })
+  }
+
+  // 3. 访问登录页
   await page.goto(`${BASE_URL}/login`, { timeout: 30000 })
   await page.waitForLoadState('domcontentloaded')
 

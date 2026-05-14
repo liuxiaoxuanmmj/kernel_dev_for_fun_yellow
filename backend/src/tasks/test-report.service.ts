@@ -517,20 +517,20 @@ export class TestReportService {
   }
 
   private rateToScore(rate: number): number {
-    if (rate >= 95) return 95;
-    if (rate >= 90) return 85;
-    if (rate >= 80) return 75;
-    if (rate >= 70) return 65;
-    if (rate >= 60) return 55;
+    if (rate >= 95) return 100;
+    if (rate >= 90) return 90;
+    if (rate >= 80) return 80;
+    if (rate >= 70) return 70;
+    if (rate >= 60) return 60;
     return 30;
   }
 
   private issueCountToScore(count: number): number {
-    if (count === 0) return 95;
-    if (count <= 1) return 85;
-    if (count <= 3) return 75;
-    if (count <= 6) return 65;
-    if (count <= 10) return 55;
+    if (count === 0) return 100;
+    if (count <= 1) return 90;
+    if (count <= 3) return 80;
+    if (count <= 6) return 70;
+    if (count <= 10) return 60;
     return 30;
   }
 

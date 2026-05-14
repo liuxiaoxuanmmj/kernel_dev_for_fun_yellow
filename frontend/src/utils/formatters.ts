@@ -1,26 +1,34 @@
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 
-// 启用 UTC 插件，用于纯日期字段的格式化，避免本地时区转换导致日期错位
-// 例：后端返回 2024-02-15T23:19:54Z，若用本地时区(+8)会显示为 2024-02-16
 dayjs.extend(utc)
 import { STATUS_COLORS, BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, APPROVAL_STATUS_OPTIONS, BUILD_STATUS_OPTIONS, TEST_STATUS_OPTIONS, MR_TYPE_OPTIONS } from './constants'
 import { ROLE_OPTIONS } from './roleMapping'
 
+/**
+ * 将时间戳转换为 UTC+8 时间格式（YYYY-MM-DD HH:mm:ss）
+ * 后端返回的时间通常是 UTC 时间（如 2026-04-24T16:00:00.000Z），
+ * 需要转换为 UTC+8 时区显示，确保所有用户看到一致的时间。
+ */
 export function formatDate(date: string | Date | undefined): string {
   if (!date) return '-'
-  return dayjs(date).format('YYYY-MM-DD HH:mm:ss')
+  return dayjs.utc(date).utcOffset(8).format('YYYY-MM-DD HH:mm:ss')
 }
 
 /**
- * 仅显示日期部分（YYYY-MM-DD）。
- * 使用本地时间格式化，确保与用户感知一致。
- * 对于后端返回的 UTC ISO 字符串（如 2026-04-24T16:00:00.000Z），
- * 会按本地时区转换为对应日期，避免 UTC/本地时区错位导致的跨天显示错误。
+ * 将时间戳转换为 UTC+8 时间格式（YYYY-MM-DD HH:mm）
+ */
+export function formatDateTime(date: string | Date | undefined): string {
+  if (!date) return '-'
+  return dayjs.utc(date).utcOffset(8).format('YYYY-MM-DD HH:mm')
+}
+
+/**
+ * 仅显示日期部分（YYYY-MM-DD），使用 UTC+8 时区。
  */
 export function formatDateOnly(date: string | Date | undefined): string {
   if (!date) return '-'
-  return dayjs(date).format('YYYY-MM-DD')
+  return dayjs.utc(date).utcOffset(8).format('YYYY-MM-DD')
 }
 
 export function getStatusColor(status: string): string {

@@ -1,4 +1,4 @@
-import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog } from '../generated/prisma';
+import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog, PatchsetCheckRecord } from '../generated/prisma';
 import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus, TestType, DeviceStatus } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
@@ -1544,6 +1544,72 @@ async function main() {
   }
 
   console.log(`✓ 评审结果数据生成完成，总计 ${reviewRecords.length} 条 ReviewRecord`);
+
+  // ============================================================
+  // 8.x 创建补丁集校验记录（PatchsetCheckRecord）
+  // ============================================================
+  // 业务规则：
+  // - 主干评审通过（MOUSE_REVIEW_APPROVED）或仅带小白鼠（REVIEW_WITH_MOUSE_ONLY）的 MR
+  //   会触发 Jenkins 补丁集校验
+  // - 每次校验产生一条记录，success=true/false
+  // - 为模拟真实场景，约 60% 的符合条件的 MR 生成校验记录
+  // - 部分 MR 生成多条记录（模拟重跑场景）
+  // ============================================================
+  console.log('📝 生成补丁集校验记录数据...');
+  const patchsetCheckRecords: PatchsetCheckRecord[] = [];
+
+  // 获取所有主干评审通过或仅带小白鼠的 MR
+  const mrRecordsForPatchsetCheck = await prisma.mRRecord.findMany({
+    where: {
+      reviewStatus: {
+        in: [ReviewStatus.MOUSE_REVIEW_APPROVED, ReviewStatus.REVIEW_WITH_MOUSE_ONLY],
+      },
+    },
+  });
+
+  // 校验失败原因池（用于模拟 fail 场景）
+  const failReasons = [
+    '编译错误：缺少头文件 kernel.h',
+    '编译错误：未定义的引用 symbol_xyz',
+    '回归测试失败：test_memory_leak 用例超时',
+    '回归测试失败：test_scheduling 断言失败',
+    '静态检查失败：Coccinelle 检测到潜在空指针解引用',
+    '代码格式检查失败：不符合项目编码规范',
+    '构建产物校验失败：ko 文件大小异常',
+    '依赖检查失败：引用了已废弃的 API 接口',
+  ];
+
+  for (const mrRecord of mrRecordsForPatchsetCheck) {
+    // 70% 概率生成至少一条校验记录
+    if (Math.random() > 0.3) {
+      // 随机生成 1-3 条记录（模拟首次跑、重跑等场景）
+      const recordCount = Math.floor(Math.random() * 3) + 1;
+
+      for (let i = 0; i < recordCount; i++) {
+        // 80% 概率通过，20% 概率失败（整体偏向通过）
+        const success = Math.random() > 0.2;
+        const reason = success ? null : failReasons[Math.floor(Math.random() * failReasons.length)];
+
+        // 生成时间：在 MR 创建时间之后，最近 7 天内
+        const mrCreatedAt = mrRecord.createdAt || new Date();
+        const now = new Date();
+        const checkTime = generateRandomDate(mrCreatedAt, now);
+
+        const patchsetCheckRecord = await prisma.patchsetCheckRecord.create({
+          data: {
+            mrRecordId: mrRecord.id,
+            success,
+            reason,
+            createdAt: checkTime,
+          },
+        });
+
+        patchsetCheckRecords.push(patchsetCheckRecord);
+      }
+    }
+  }
+
+  console.log(`✓ 已生成 ${patchsetCheckRecords.length} 条补丁集校验记录数据`);
 
   // ===================================================================
   // 8.1 为 developuser 创建20条主干待评审的 MRRecord 和 ReviewRecord
@@ -3238,6 +3304,9 @@ async function main() {
       version: {
         connect: { id: issueVersionIds[Math.floor(Math.random() * issueVersionIds.length)] }
       },
+      // 新增字段：影响版本和群组关联
+      affectedVersions: [], // 空数组表示未设置影响版本
+      // family字段可选，暂不设置（后续可通过Mock接口生成）
     });
 
     issueIndex++;
@@ -3257,6 +3326,154 @@ async function main() {
   }
 
   console.log(`✓ 已生成 ${issues.length} 条问题单数据`);
+
+  // ============================================
+  // 生成IssueGroup Mock数据
+  // ============================================
+  console.log('📝 生成IssueGroup Mock数据...');
+  
+  // 获取已创建的Issue列表
+  const createdIssues = await prisma.issue.findMany({
+    select: { id: true, issueNumber: true },
+  });
+  
+  // 获取Version列表用于problemVersion
+  const allVersions = await prisma.version.findMany({
+    where: { isActive: true },
+    select: { version: true },
+  });
+  
+  if (allVersions.length === 0) {
+    console.log('⚠️  未找到激活的Version，跳过IssueGroup生成');
+  } else if (createdIssues.length < 20) {
+    console.log('⚠️  Issue数量不足20条，跳过IssueGroup生成');
+  } else {
+    const versionStrings = allVersions.map(v => v.version);
+    
+    // 检查是否已有IssueGroup，获取最大familyId
+    const maxFamilyIdResult = await prisma.issueGroup.aggregate({
+      _max: { familyId: true },
+    });
+    let nextFamilyId = (maxFamilyIdResult._max.familyId || 0) + 1;
+    
+    // ============================================
+    // 新逻辑：按影响版本组合分组，确保相同影响版本的问题单分配到同一familyId
+    // ============================================
+    
+    // 1. 创建几组不同的影响版本组合（每组2-3个版本）
+    const affectedVersionsGroups: string[][] = [];
+    const groupCount = 10; // 创建10个不同的版本组合
+    
+    for (let i = 0; i < groupCount; i++) {
+      // 随机选择2-3个版本组成一个组合
+      const count = Math.floor(Math.random() * 2) + 2; // 2-3个版本
+      const shuffled = [...versionStrings].sort(() => 0.5 - Math.random());
+      const groupVersions = shuffled.slice(0, count).sort(); // 排序确保一致性
+      affectedVersionsGroups.push(groupVersions);
+    }
+    
+    console.log(`✓ 已创建 ${affectedVersionsGroups.length} 个影响版本组合`);
+    
+    // 2. 为每个影响版本组合创建IssueGroup，并分配familyId
+    const createdIssueGroups: any[] = [];
+    const issueIndexMap = new Map<string, number>(); // 记录每个版本组合对应的Issue索引
+    let usedIssueCount = 0; // 已使用的Issue数量
+    
+    for (let groupIndex = 0; groupIndex < affectedVersionsGroups.length; groupIndex++) {
+      const versionsGroup = affectedVersionsGroups[groupIndex];
+      const versionsKey = versionsGroup.join(','); // 用逗号连接作为唯一标识
+      
+      // 为这个版本组合创建2-3个IssueGroup记录（对应2-3个问题单）
+      const issueCountForGroup = Math.floor(Math.random() * 2) + 2; // 2-3个问题单
+      
+      for (let j = 0; j < issueCountForGroup; j++) {
+        const issueIndex = usedIssueCount + j; // 使用累加的Issue索引
+        if (issueIndex >= createdIssues.length) break;
+        
+        const issue = createdIssues[issueIndex];
+        const problemVersion = versionsGroup[Math.floor(Math.random() * versionsGroup.length)];
+        
+        // 随机决定是否设置可选字段（30%概率设为null）
+        const reviewConclusion = Math.random() > 0.3 
+          ? ['通过', '不通过', '待定'][Math.floor(Math.random() * 3)] 
+          : null;
+        const reviewTime = Math.random() > 0.3 ? new Date() : null;
+        const isWarning = Math.random() > 0.5 ? Math.random() > 0.5 : null;
+        const legacyIssue = Math.random() > 0.5 ? '遗留问题描述示例' : null;
+        
+        const issueGroup = await prisma.issueGroup.create({
+          data: {
+            familyId: nextFamilyId,
+            issueNumber: issue.issueNumber,
+            problemVersion,
+            reviewConclusion,
+            reviewTime,
+            isWarning,
+            legacyIssue,
+            operationRecords: [], // 初始为空数组
+          },
+        });
+        
+        createdIssueGroups.push(issueGroup);
+      }
+      
+      // 更新已使用的Issue数量
+      usedIssueCount += issueCountForGroup;
+      
+      // 记录这个版本组合对应的familyId
+      issueIndexMap.set(versionsKey, nextFamilyId);
+      nextFamilyId++; // 下一个版本组合使用新的familyId
+    }
+    
+    console.log(`✓ 已生成 ${createdIssueGroups.length} 条IssueGroup数据`);
+    
+    // 3. 更新Issue表：设置affectedVersions和family字段
+    console.log('📝 更新Issue表的affectedVersions和family字段...');
+    let updatedIssueCount = 0;
+    
+    for (let groupIndex = 0; groupIndex < affectedVersionsGroups.length; groupIndex++) {
+      const versionsGroup = affectedVersionsGroups[groupIndex];
+      const versionsKey = versionsGroup.join(',');
+      const familyId = issueIndexMap.get(versionsKey);
+      
+      if (!familyId) continue;
+      
+      // 找到属于这个版本组合的所有IssueGroup
+      const groupsForThisVersion = createdIssueGroups.filter(g => g.familyId === familyId);
+      
+      for (const issueGroup of groupsForThisVersion) {
+        const issue = createdIssues.find(i => i.issueNumber === issueGroup.issueNumber);
+        if (!issue) continue;
+        
+        await prisma.issue.update({
+          where: { id: issue.id },
+          data: {
+            affectedVersions: versionsGroup,
+            family: familyId,
+          },
+        });
+        
+        updatedIssueCount++;
+      }
+    }
+    
+    console.log(`✓ 已更新 ${updatedIssueCount} 条Issue的affectedVersions和family字段`);
+    
+    // 统计信息
+    const issuesWithAffectedVersions = await prisma.issue.count({
+      where: {
+        affectedVersions: { isEmpty: false },
+      },
+    });
+    const issuesWithFamily = await prisma.issue.count({
+      where: { family: { not: null } },
+    });
+    
+    console.log('\nIssueGroup统计:');
+    console.log(`  - 总IssueGroup数: ${createdIssueGroups.length}`);
+    console.log(`  - 有影响版本的Issue数: ${issuesWithAffectedVersions}`);
+    console.log(`  - 有群组关联的Issue数: ${issuesWithFamily}`);
+  }
 
   // 按版本统计问题单
   const issueVersionStats = await prisma.issue.groupBy({

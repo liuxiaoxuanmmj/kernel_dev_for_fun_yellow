@@ -64,7 +64,7 @@ SUPPORT_DATA=$(cat <<EOF
     "syscallDetailId": "${SYSCALL_IDS[0]}",
     "version": "linux-6.6",
     "architecture": "aarch64",
-    "supportLevel": "FULL",
+    "supportLevel": "CONSISTENT",
     "remark": "测试备注"
 }
 EOF
@@ -84,12 +84,12 @@ wb = openpyxl.Workbook()
 ws = wb.active
 
 # 表头
-headers = ['模块', '系统调用', '参数', '参数说明', '参数选项', '模块Owner', '测试用例', '支持程度', '备注']
+headers = ['模块', '系统调用号', '系统调用', '参数', '参数说明', '参数选项', '模块Owner', '测试用例', '是否支持', '支持程度', '差异描述', '备注']
 ws.append(headers)
 
 # 测试数据
-ws.append(['import_module', 'import_syscall', 'import_param', '导入测试', 'char *', 'import_owner', 'import_test.c', '完全支持', '导入备注'])
-ws.append(['import_module2', 'import_syscall2', 'import_param2', '导入测试2', 'int', 'import_owner2', '', '部分支持', ''])
+ws.append(['import_module', '1', 'import_syscall', 'import_param', '导入测试', 'char *', 'import_owner', 'import_test.c', '是', '与linux一致', '', '导入备注'])
+ws.append(['import_module2', '2', 'import_syscall2', 'import_param2', '导入测试2', 'int', 'import_owner2', '', '否', '与linux有差异', '行为差异', ''])
 
 wb.save(sys.argv[1])
 PYTHON_EOF

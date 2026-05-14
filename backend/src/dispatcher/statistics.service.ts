@@ -139,57 +139,163 @@ export class StatisticsService {
   }
 
   private async writeIssuesToDatabase(task: any, statistics: ConsistStatistics): Promise<void> {
-    const issues: IssueType[] = [];
+    const cacheKey = `${this.CACHE_PREFIX}lastCounts:${task.id}`;
     
-    if (statistics.panicCount > 0) {
-      issues.push(IssueType.PANIC);
+    let lastCounts: { panicCount: number; fsckCount: number; consistencyCount: number; anomalyCount: number } | null = null;
+    
+    try {
+      const cachedData = await this.redisService.getClient().get(cacheKey);
+      if (cachedData) {
+        lastCounts = JSON.parse(cachedData);
+      }
+    } catch (error) {
+      this.logger.warn(`Failed to get last counts cache for task ${task.id}: ${error.message}`);
     }
-    if (statistics.fsckCount > 0) {
-      issues.push(IssueType.FSCK);
-    }
-    if (statistics.consistencyCount > 0) {
-      issues.push(IssueType.CONSISTENCY);
+
+    const currentCounts = {
+      panicCount: statistics.panicCount,
+      fsckCount: statistics.fsckCount,
+      consistencyCount: statistics.consistencyCount,
+      anomalyCount: statistics.anomalyCount,
+    };
+
+    const issues: { type: IssueType; count: number; increment: number }[] = [];
+
+    if (lastCounts) {
+      if (statistics.panicCount > lastCounts.panicCount) {
+        issues.push({ type: IssueType.PANIC, count: statistics.panicCount, increment: statistics.panicCount - lastCounts.panicCount });
+      }
+      if (statistics.fsckCount > lastCounts.fsckCount) {
+        issues.push({ type: IssueType.FSCK, count: statistics.fsckCount, increment: statistics.fsckCount - lastCounts.fsckCount });
+      }
+      if (statistics.consistencyCount > lastCounts.consistencyCount) {
+        issues.push({ type: IssueType.CONSISTENCY, count: statistics.consistencyCount, increment: statistics.consistencyCount - lastCounts.consistencyCount });
+      }
+      if (statistics.anomalyCount > lastCounts.anomalyCount) {
+        issues.push({ type: IssueType.TESTCASE, count: statistics.anomalyCount, increment: statistics.anomalyCount - lastCounts.anomalyCount });
+      }
+    } else {
+      if (statistics.panicCount > 0) {
+        issues.push({ type: IssueType.PANIC, count: statistics.panicCount, increment: statistics.panicCount });
+      }
+      if (statistics.fsckCount > 0) {
+        issues.push({ type: IssueType.FSCK, count: statistics.fsckCount, increment: statistics.fsckCount });
+      }
+      if (statistics.consistencyCount > 0) {
+        issues.push({ type: IssueType.CONSISTENCY, count: statistics.consistencyCount, increment: statistics.consistencyCount });
+      }
+      if (statistics.anomalyCount > 0) {
+        issues.push({ type: IssueType.TESTCASE, count: statistics.anomalyCount, increment: statistics.anomalyCount });
+      }
     }
 
     if (issues.length === 0) {
-      this.logger.log(`No issues found in statistics for task ${task.id}`);
+      this.logger.log(`No new issues found in statistics for task ${task.id}`);
       return;
     }
 
-    this.logger.log(`Found ${issues.length} issues for task ${task.id}: ${issues.join(', ')}`);
+    this.logger.log(`Found ${issues.length} types of new issues for task ${task.id}`);
 
-    for (const issueType of issues) {
-      try {
-        const resultType = this.mapIssueTypeToResultType(issueType);
-        const recordId = BigInt(Date.now() * 1000 + Math.floor(Math.random() * 1000));
-        
-        await this.prisma.baseTestResult.create({
-          data: {
-            id: recordId,
-            task: BigInt(task.id),
-            version: task.flashVersion || task.flash_version || task.ohosVersion || task.ohos_version || 'Unknown',
-            deviceType: task.deviceType || task.device_type || 'Unknown',
-            sn: task.deviceSn,
-            testcaseId: BigInt(0),
-            testsuite: task.test_type || 'STABILITY',
-            testcase: task.test_type || 'Stability Test',
-            log: task.logLink || task.log_link || null,
-            startTime: task.created_at ? new Date(task.created_at) : new Date(),
-            testTime: statistics.runningTime,
-            poweroffTimes: statistics.powerOffCount,
-            result: resultType,
-            conclusion: this.generateConclusion(statistics, issueType),
-            issueType: issueType,
-            dts: null,
-            module: ModuleType.LONGSTRESS,
-          },
-        });
+    const testcaseId = await this.getTestcaseIdForStabilityTask(task);
 
-        this.logger.log(`Successfully wrote issue ${issueType} to BaseTestResult for task ${task.id} with id ${recordId}`);
-      } catch (error) {
-        this.logger.error(`Failed to write issue ${issueType} to database: ${error.message}`);
+    const panicLogLink = await this.findLatestPanicLog(task);
+
+    for (const issue of issues) {
+      for (let i = 0; i < issue.increment; i++) {
+        try {
+          const resultType = this.mapIssueTypeToResultType(issue.type);
+          const recordId = BigInt(Date.now() * 1000 + Math.floor(Math.random() * 1000));
+          
+          await this.prisma.baseTestResult.create({
+            data: {
+              id: recordId,
+              task: BigInt(task.id),
+              version: task.flashVersion || task.flash_version || task.ohosVersion || task.ohos_version || 'Unknown',
+              deviceType: task.deviceType || task.device_type || 'Unknown',
+              sn: task.deviceSn,
+              testcaseId: BigInt(testcaseId),
+              testsuite: task.test_type || 'STABILITY',
+              testcase: task.test_type || 'Stability Test',
+              log: panicLogLink || task.logLink || task.log_link || null,
+              startTime: task.created_at ? new Date(task.created_at) : new Date(),
+              testTime: statistics.runningTime,
+              poweroffTimes: statistics.powerOffCount,
+              result: resultType,
+              conclusion: this.generateConclusion(statistics, issue.type),
+              issueType: issue.type,
+              dts: null,
+              module: ModuleType.LONGSTRESS,
+            },
+          });
+
+          this.logger.log(`Successfully wrote issue ${issue.type} (increment ${i+1}/${issue.increment}) to BaseTestResult for task ${task.id} with id ${recordId}`);
+        } catch (error) {
+          this.logger.error(`Failed to write issue ${issue.type} to database: ${error.message}`);
+        }
       }
     }
+
+    try {
+      await this.redisService.getClient().set(cacheKey, JSON.stringify(currentCounts), 'EX', this.CACHE_TTL);
+    } catch (error) {
+      this.logger.warn(`Failed to cache last counts for task ${task.id}: ${error.message}`);
+    }
+  }
+
+  private async getTestcaseIdForStabilityTask(task: any): Promise<number> {
+    const testType = task.test_type || task.testType;
+    
+    try {
+      const testcase = await this.prisma.testCase.findFirst({
+        where: {
+          testType: testType as any,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (testcase) {
+        this.logger.log(`Found testcase ${testcase.id} for test type ${testType}`);
+        return Number(testcase.id);
+      }
+    } catch (error) {
+      this.logger.warn(`Failed to find testcase for test type ${testType}: ${error.message}`);
+    }
+
+    const stabilityTestTypes = [
+      'KERNEL_STABILITY',
+      'KERNEL_STABILITY_STORAGE',
+      'KERNEL_STABILITY_WHITEBOX',
+      'KERNEL_STABILITY_MEMORY',
+      'KERNEL_STABILITY_NETWORK',
+      'KERNEL_STABILITY_DRIVER',
+      'KERNEL_STABILITY_SCHEDULE',
+      'KERNEL_STABILITY_FILESYSTEM',
+      'SYSTEM_STABILITY',
+      'SYSTEM_STABILITY_KINGKONG',
+      'SYSTEM_STABILITY_MTBF',
+      'SYSTEM_STABILITY_REBOOT',
+      'SYSTEM_STABILITY_SLEEP_WAKE',
+    ];
+    
+    const fallbackTestCase = await this.prisma.testCase.findFirst({
+      where: {
+        testType: {
+          in: stabilityTestTypes as any,
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (fallbackTestCase) {
+      this.logger.log(`Using fallback testcase ${fallbackTestCase.id} for stability task`);
+      return Number(fallbackTestCase.id);
+    }
+
+    return 1;
   }
 
   private mapIssueTypeToResultType(issueType: IssueType): TestResultType {
@@ -210,6 +316,9 @@ export class StatisticsService {
     
     if (statistics.panicCount > 0) {
       parts.push(`panic次数: ${statistics.panicCount}`);
+    }
+    if (statistics.anomalyCount > 0) {
+      parts.push(`异常次数: ${statistics.anomalyCount}`);
     }
     if (statistics.fsckCount > 0) {
       parts.push(`fsck次数: ${statistics.fsckCount}`);
@@ -387,5 +496,65 @@ export class StatisticsService {
     } catch (error) {
       this.logger.warn(`Failed to clear cache for task ${taskId}: ${error.message}`);
     }
+  }
+
+  private getBaseLogPath(task: any): string | null {
+    const logLink = task.logLink || task.log_link;
+    if (!logLink) {
+      return null;
+    }
+
+    if (logLink.startsWith('file://')) {
+      return logLink.replace(/\/main\.log$/, '/');
+    }
+    
+    if (logLink.includes('main.log')) {
+      return logLink.replace(/main\.log$/, '');
+    }
+
+    return null;
+  }
+
+  private buildPanicLogLink(basePath: string | null, deviceSn: string, issueNumber: number): string | null {
+    if (!basePath || !deviceSn) {
+      return null;
+    }
+
+    const issueNumberStr = String(issueNumber).padStart(8, '0');
+    const timestamp = new Date().toISOString().slice(0, 14).replace(/[-T]/g, '');
+    
+    const panicLogName = `${timestamp}-${issueNumberStr}_${deviceSn}_hisi_logs`;
+    
+    if (basePath.startsWith('file://')) {
+      return `${basePath}${panicLogName}`;
+    }
+    
+    return `${basePath}${panicLogName}`;
+  }
+
+  private async findLatestPanicLog(task: any): Promise<string | null> {
+    const baseLogPath = this.getBaseLogPath(task);
+    if (!baseLogPath) {
+      this.logger.warn(`[findLatestPanicLog] 无法获取基础日志路径`);
+      return null;
+    }
+
+    const listResult = await this.logReaderService.listFiles(baseLogPath, '_hisi_logs$');
+    
+    if (!listResult.success || !listResult.files || listResult.files.length === 0) {
+      this.logger.warn(`[findLatestPanicLog] 未找到hisi_logs文件: ${listResult.error}`);
+      return null;
+    }
+
+    const sortedFiles = listResult.files.sort((a, b) => {
+      return b.localeCompare(a);
+    });
+
+    const latestFile = sortedFiles[0];
+    const normalizedBasePath = baseLogPath.endsWith('/') ? baseLogPath : `${baseLogPath}/`;
+    const fullPath = `${normalizedBasePath}${latestFile}`;
+
+    this.logger.log(`[findLatestPanicLog] 找到最新的hisi_logs文件: ${fullPath}`);
+    return fullPath;
   }
 }

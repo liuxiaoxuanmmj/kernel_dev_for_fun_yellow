@@ -208,4 +208,55 @@ export class LogReaderService {
       };
     }
   }
+
+  async listFiles(dirPath: string, pattern?: string): Promise<{
+    success: boolean;
+    files?: string[];
+    error?: string;
+  }> {
+    this.logger.log(`[listFiles] 列出目录文件: ${dirPath}`);
+
+    try {
+      let filePath = dirPath;
+
+      if (dirPath.startsWith('file://10.175.114.160')) {
+        filePath = dirPath.replace('file://10.175.114.160', '');
+        if (process.platform === 'win32') {
+          filePath = filePath.replace(/\//g, '\\');
+        }
+      }
+
+      if (dirPath.startsWith('file://')) {
+        filePath = dirPath.replace('file://', '');
+      }
+
+      if (!fs.existsSync(filePath)) {
+        this.logger.error(`[listFiles] 目录不存在: ${filePath}`);
+        return {
+          success: false,
+          error: `目录不存在: ${filePath}`,
+        };
+      }
+
+      const files = fs.readdirSync(filePath);
+      
+      let filteredFiles = files;
+      if (pattern) {
+        const regex = new RegExp(pattern);
+        filteredFiles = files.filter(file => regex.test(file));
+      }
+
+      this.logger.log(`[listFiles] 找到 ${filteredFiles.length} 个匹配文件`);
+      return {
+        success: true,
+        files: filteredFiles,
+      };
+    } catch (error) {
+      this.logger.error(`[listFiles] 列出目录失败: ${error.message}`);
+      return {
+        success: false,
+        error: `列出目录失败: ${error.message}`,
+      };
+    }
+  }
 }

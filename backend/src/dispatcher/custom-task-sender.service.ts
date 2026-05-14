@@ -203,6 +203,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
 
   private async submitTaskToMaster(taskData: any, testType: string): Promise<any> {
     this.logger.log(`[submitTaskToMaster] 开始提交任务到Master, testType: ${testType}`);
+    this.logger.log(`[submitTaskToMaster] 完整的 taskData: ${JSON.stringify(taskData, null, 2)}`);
     
     try {
       const deviceSn = taskData.getDeviceSn?.() || taskData.deviceSn || taskData.device_sn;
@@ -213,6 +214,11 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       const isLocal = !isRemote;
       const deviceType = taskData.getDeviceType?.() ?? taskData.deviceType ?? taskData.device_type ?? (isLocal ? 'local' : 'remote');
       const testCases = taskData.getTestCases?.() || taskData.testCases || taskData.test_cases;
+      
+      this.logger.log(`[submitTaskToMaster] 提取的 testCases: ${JSON.stringify(testCases)}`);
+      this.logger.log(`[submitTaskToMaster] testCases 类型: ${typeof testCases}`);
+      this.logger.log(`[submitTaskToMaster] testCases 是否为数组: ${Array.isArray(testCases)}`);
+      this.logger.log(`[submitTaskToMaster] testCases 长度: ${testCases?.length || 0}`);
       const commands = taskData.getCommands?.() || taskData.commands || taskData.test_commands || [];
       const flashOptions = taskData.getFlashOptions?.() || taskData.flashOptions || taskData.flash_options;
       const runDuration = taskData.getRunDuration?.() || taskData.runDuration || taskData.run_duration || 3600;
@@ -281,6 +287,155 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       
       await this.taskStatusService.update(createdTaskId, { taskId: uniqueTaskId });
       this.logger.log(`[submitTaskToMaster] taskId更新成功: ${uniqueTaskId}`);
+
+      // 为每个测试用例创建对应的 BaseTestResult 记录
+      // 查询最新的 BaseTestResult id
+      let nextId = BigInt(Date.now() * 1000);
+      try {
+        const lastResult = await this.prisma.baseTestResult.findFirst({
+          orderBy: { id: 'desc' },
+        });
+        if (lastResult) {
+          nextId = lastResult.id + BigInt(1);
+        }
+      } catch (error) {
+        this.logger.error(`[submitTaskToMaster] 查询最新 BaseTestResult id 失败: ${error.message}`);
+      }
+      
+      // 处理测试用例 - 支持多种格式
+      let casesToCreate: string[] = [];
+      
+      if (testCases && Array.isArray(testCases) && testCases.length > 0) {
+        // 前端传了测试用例列表
+        casesToCreate = testCases;
+        this.logger.log(`[submitTaskToMaster] 从前端获取到 ${casesToCreate.length} 个测试用例`);
+      } else if (testType.startsWith('KERNEL_STABILITY')) {
+        // 一致性压测任务，如果没有测试用例，创建一个默认的
+        casesToCreate = ['STABILITY_TEST/CONSISTENCY_CHECK'];
+        this.logger.log(`[submitTaskToMaster] 一致性压测任务无测试用例，使用默认用例`);
+      }
+      
+      this.logger.log(`[submitTaskToMaster] 为任务 ${createdTaskId} 创建 ${casesToCreate.length} 个 BaseTestResult 记录`);
+      
+      // 确保设备SN存在于Device表中
+      let deviceSnToUse = deviceSn;
+      
+      if (!deviceSnToUse) {
+        // 如果没有设备SN，生成一个临时SN
+        deviceSnToUse = `TEMP_${createdTaskId}_${Date.now()}`;
+        this.logger.warn(`[submitTaskToMaster] 设备SN为空，使用临时SN: ${deviceSnToUse}`);
+      }
+      
+      // 检查Device表中是否存在该SN
+      const existingDevice = await this.prisma.device.findUnique({
+        where: { sn: deviceSnToUse },
+      });
+      
+      if (!existingDevice) {
+        // 如果设备不存在，创建一条新记录
+        this.logger.warn(`[submitTaskToMaster] 设备SN ${deviceSnToUse} 不存在于Device表，尝试创建`);
+        try {
+          await this.prisma.device.create({
+            data: {
+              sn: deviceSnToUse,
+              deviceModel: deviceModel || 'Unknown',
+              deviceName: deviceModel ? `Device_${deviceModel}_${createdTaskId}` : `TempDevice_${createdTaskId}`,
+              executor: 'unknown',
+              assetCode: deviceSnToUse,
+              cpu: 'unknown',
+              ram: 'unknown',
+              rom: 'unknown',
+              status: 'NORMAL',
+            },
+          });
+          this.logger.log(`[submitTaskToMaster] 创建设备成功: ${deviceSnToUse}`);
+        } catch (error) {
+          this.logger.error(`[submitTaskToMaster] 创建设备失败: ${error.message}`);
+          this.logger.warn(`[submitTaskToMaster] 无法创建 BaseTestResult 记录，因为设备创建失败`);
+          return;
+        }
+      } else {
+        this.logger.log(`[submitTaskToMaster] 设备SN ${deviceSnToUse} 已存在于Device表`);
+      }
+      
+      for (const testCase of casesToCreate) {
+        const parts = testCase.split('/');
+        const caseName = parts.pop() || testCase;
+        const suiteName = parts.join('/') || 'UNKNOWN';
+        
+        let testcaseId = BigInt(0);
+        try {
+          const foundTestCase = await this.prisma.testCase.findFirst({
+            where: { name: caseName, suiteName: suiteName },
+          });
+          if (foundTestCase) {
+            testcaseId = foundTestCase.id;
+          } else {
+            // 如果测试用例不存在，尝试创建一个
+            this.logger.warn(`[submitTaskToMaster] 测试用例不存在: ${suiteName}/${caseName}，尝试创建`);
+            
+            // 确定有效的 testType 枚举值
+            let testTypeEnumValue: string;
+            if (testType.startsWith('KERNEL_STABILITY')) {
+              // 对于一致性压测，使用存储一致性压测作为默认值
+              testTypeEnumValue = 'KERNEL_STABILITY_STORAGE';
+            } else {
+              // 使用默认值
+              testTypeEnumValue = 'KERNEL_FUNC_MEMORY';
+            }
+            
+            const newTestCase = await this.prisma.testCase.create({
+              data: {
+                name: caseName,
+                suiteName: suiteName,
+                testType: testTypeEnumValue as any,
+                command: '',
+              },
+            });
+            testcaseId = newTestCase.id;
+            this.logger.log(`[submitTaskToMaster] 创建测试用例成功: ${suiteName}/${caseName}, id=${testcaseId}`);
+          }
+        } catch (error) {
+          this.logger.error(`[submitTaskToMaster] 查询或创建测试用例失败: ${suiteName}/${caseName}, error: ${error.message}`);
+          // 如果无法创建测试用例，跳过这个测试用例
+          continue;
+        }
+        
+        try {
+          const moduleValue: 'LONGSTRESS' | 'COMPAT_TEST' = testType.startsWith('KERNEL_STABILITY') ? 'LONGSTRESS' : 'COMPAT_TEST';
+          const baseTestResultData: any = {
+            id: nextId,
+            task: BigInt(createdTaskId),
+            version: 'unknown',
+            deviceType: deviceModel || 'unknown',
+            sn: deviceSnToUse,
+            testcaseId: testcaseId,
+            testsuite: suiteName,
+            testcase: caseName,
+            log: null,
+            startTime: new Date(),
+            testTime: 0,
+            poweroffTimes: 0,
+            result: null,
+            conclusion: null,
+            issueType: null,
+            dts: null,
+            module: moduleValue,
+          };
+          
+          this.logger.log(`[submitTaskToMaster] 准备创建 BaseTestResult: ${JSON.stringify(baseTestResultData, null, 2)}`);
+          
+          await this.prisma.baseTestResult.create({
+            data: baseTestResultData,
+          });
+          this.logger.log(`[submitTaskToMaster] 创建 BaseTestResult 成功: id=${nextId}, task=${createdTaskId}, case=${suiteName}/${caseName}`);
+          nextId = nextId + BigInt(1);
+        } catch (error) {
+          this.logger.error(`[submitTaskToMaster] 创建 BaseTestResult 失败: ${testCase}, error: ${error.message}`);
+        }
+      }
+      
+      this.logger.log(`[submitTaskToMaster] BaseTestResult 记录创建完成，共 ${casesToCreate.length} 条`);
 
       this.logger.log(`[submitTaskToMaster] 步骤2: 构建Master请求`);
 

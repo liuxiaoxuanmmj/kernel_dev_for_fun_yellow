@@ -223,6 +223,7 @@ class IssueSyncScript {
 
       // 提取用户ID
       const assigneeId = issueData.assigneeId || null;
+      // version字段已由DTSService.applyColumnMapping动态映射（根据sProdRNoName/sProdCNoName/sProdBNoName字段）
       const versionName = issueData.version || '';
 
       // 验证用户并获取PL/XM
@@ -280,7 +281,8 @@ class IssueSyncScript {
           }
         }
 
-        // 显式添加versionId到更新数据
+        // version字段已在DTSService.applyColumnMapping中根据versionType动态映射
+        // 使用已在构建issue对象时查询到的versionId
         if (versionId !== null) {
           updateData.versionId = versionId;
         }

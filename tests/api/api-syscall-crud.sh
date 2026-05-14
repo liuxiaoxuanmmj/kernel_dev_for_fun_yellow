@@ -144,7 +144,7 @@ SUPPORT_DATA=$(cat <<EOF
     "syscallDetailId": "$SYSCALL_ID",
     "version": "linux-6.6",
     "architecture": "aarch64",
-    "supportLevel": "FULL",
+    "supportLevel": "CONSISTENT",
     "remark": "完全支持",
     "updatedBy": "testuser"
 }
@@ -167,7 +167,7 @@ UPDATE_SUPPORT_DATA=$(cat <<EOF
     "syscallDetailId": "$SYSCALL_ID",
     "version": "linux-6.6",
     "architecture": "aarch64",
-    "supportLevel": "PARTIAL",
+    "supportLevel": "DIFFERENT",
     "remark": "部分支持",
     "updatedBy": "testuser"
 }

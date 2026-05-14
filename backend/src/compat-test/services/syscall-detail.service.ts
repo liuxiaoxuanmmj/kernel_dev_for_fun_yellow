@@ -43,6 +43,7 @@ export class SyscallDetailService {
 
   async create(data: {
     module: string;
+    syscallId?: string;
     syscallName: string;
     parameter: string;
     parameterDesc?: string;
@@ -53,6 +54,7 @@ export class SyscallDetailService {
     return this.prisma.syscallDetail.create({
       data: {
         module: data.module,
+        syscallId: data.syscallId,
         syscallName: data.syscallName,
         parameter: data.parameter,
         parameterDesc: data.parameterDesc,
@@ -65,22 +67,26 @@ export class SyscallDetailService {
 
   async update(id: bigint, data: {
     module?: string;
+    syscallId?: string;
     syscallName?: string;
     parameter?: string;
     parameterDesc?: string;
     parameterOption?: string;
     moduleOwner?: string;
     testCases?: string[];
+    updatedBy?: string;
   }) {
     const updateData: any = {};
     
     if (data.module !== undefined) updateData.module = data.module;
+    if (data.syscallId !== undefined) updateData.syscallId = data.syscallId;
     if (data.syscallName !== undefined) updateData.syscallName = data.syscallName;
     if (data.parameter !== undefined) updateData.parameter = data.parameter;
     if (data.parameterDesc !== undefined) updateData.parameterDesc = data.parameterDesc;
     if (data.parameterOption !== undefined) updateData.parameterOption = data.parameterOption;
     if (data.moduleOwner !== undefined) updateData.moduleOwner = data.moduleOwner;
     if (data.testCases !== undefined) updateData.testCases = data.testCases;
+    if (data.updatedBy !== undefined) updateData.updatedBy = data.updatedBy;
 
     return this.prisma.syscallDetail.update({
       where: { id },
@@ -98,18 +104,21 @@ export class SyscallDetailService {
     module?: string;
     moduleOwner?: string;
     testCases?: string[];
+    updatedBy?: string;
   }) {
+    const updateData: any = {};
+    if (data.module !== undefined) updateData.module = data.module;
+    if (data.moduleOwner !== undefined) updateData.moduleOwner = data.moduleOwner;
+    if (data.testCases !== undefined) updateData.testCases = data.testCases;
+    if (data.updatedBy !== undefined) updateData.updatedBy = data.updatedBy;
+
     const result = await this.prisma.syscallDetail.updateMany({
       where: {
         id: {
           in: ids,
         },
       },
-      data: {
-        module: data.module,
-        moduleOwner: data.moduleOwner,
-        testCases: data.testCases,
-      },
+      data: updateData,
     });
     return { updatedCount: result.count };
   }
@@ -155,17 +164,24 @@ export class SyscallDetailService {
 
     const notSupportedCount = totalCount - supportCountInVersion;
 
-    const supportedCount = await this.prisma.syscallSupport.count({
+    const consistentCount = await this.prisma.syscallSupport.count({
       where: {
         ...(version && architecture ? { version, architecture } : {}),
-        supportLevel: 'FULL',
+        supportLevel: 'CONSISTENT',
       },
     });
 
-    const partialSupportedCount = await this.prisma.syscallSupport.count({
+    const differentCount = await this.prisma.syscallSupport.count({
       where: {
         ...(version && architecture ? { version, architecture } : {}),
-        supportLevel: 'PARTIAL',
+        supportLevel: 'DIFFERENT',
+      },
+    });
+
+    const unsupportedCount = await this.prisma.syscallSupport.count({
+      where: {
+        ...(version && architecture ? { version, architecture } : {}),
+        supportLevel: 'UNSUPPORTED',
       },
     });
 
@@ -174,7 +190,6 @@ export class SyscallDetailService {
       _count: {
         id: true,
       },
-      where: whereClause,
       orderBy: {
         _count: {
           id: 'desc',
@@ -189,9 +204,10 @@ export class SyscallDetailService {
 
     return {
       totalCount,
-      supportedCount,
+      consistentCount,
+      differentCount,
+      unsupportedCount,
       notSupportedCount,
-      partialSupportedCount,
       moduleStatistics: formattedModuleStats,
     };
   }
@@ -218,14 +234,14 @@ export class SyscallDetailService {
       targetVersion,
       architecture,
       baseStats: {
-        full: 0,
-        partial: 0,
-        none: 0,
+        consistent: 0,
+        different: 0,
+        unsupported: 0,
       },
       targetStats: {
-        full: 0,
-        partial: 0,
-        none: 0,
+        consistent: 0,
+        different: 0,
+        unsupported: 0,
       },
       diff: {
         improved: 0,
@@ -241,14 +257,14 @@ export class SyscallDetailService {
     };
 
     for (const id of allDetailIds) {
-      const baseLevel = baseMap.get(id) || 'NONE';
-      const targetLevel = targetMap.get(id) || 'NONE';
+      const baseLevel = baseMap.get(id) || 'UNSUPPORTED';
+      const targetLevel = targetMap.get(id) || 'UNSUPPORTED';
 
       comparisonResult.baseStats[baseLevel.toLowerCase() as keyof typeof comparisonResult.baseStats]++;
       comparisonResult.targetStats[targetLevel.toLowerCase() as keyof typeof comparisonResult.targetStats]++;
 
       let change: 'improved' | 'regressed' | 'same' = 'same';
-      const levelOrder = { NONE: 0, PARTIAL: 1, FULL: 2 };
+      const levelOrder = { UNSUPPORTED: 0, DIFFERENT: 1, CONSISTENT: 2 };
       
       if (levelOrder[targetLevel as keyof typeof levelOrder] > levelOrder[baseLevel as keyof typeof levelOrder]) {
         change = 'improved';
@@ -303,19 +319,38 @@ export class SyscallDetailService {
     let imported = 0;
     let skipped = 0;
     let updated = 0;
+    const skippedRows: Array<{ rowNumber: number; reason: string; data: Record<string, any> }> = [];
 
     for (let i = 1; i < jsonData.length; i++) {
       const row = jsonData[i];
+      const rowNumber = i + 1;
       
       const module = getCellValue(row, ['模块', 'module'])?.toString().trim();
       const syscallName = getCellValue(row, ['系统调用', 'syscall', 'syscallName'])?.toString().trim();
       const parameter = getCellValue(row, ['参数', 'parameter'])?.toString().trim();
 
       if (!module || !syscallName || !parameter) {
+        const reasonParts: string[] = [];
+        if (!module) reasonParts.push('模块为空');
+        if (!syscallName) reasonParts.push('系统调用为空');
+        if (!parameter) reasonParts.push('参数为空');
+        
+        skippedRows.push({
+          rowNumber,
+          reason: reasonParts.join('；'),
+          data: {
+            module: module || '',
+            syscallName: syscallName || '',
+            parameter: parameter || '',
+            syscallId: getCellValue(row, ['系统调用号', 'syscallId', 'syscall_id'])?.toString().trim() || '',
+            moduleOwner: getCellValue(row, ['模块Owner', 'moduleOwner', '负责人'])?.toString().trim() || '',
+          },
+        });
         skipped++;
         continue;
       }
 
+      const syscallId = getCellValue(row, ['系统调用号', 'syscallId', 'syscall_id'])?.toString().trim() || undefined;
       const parameterDesc = getCellValue(row, ['参数说明', 'parameterDesc'])?.toString().trim() || undefined;
       const parameterOption = getCellValue(row, ['参数选项', 'parameterOption'])?.toString().trim() || undefined;
       const moduleOwner = getCellValue(row, ['模块Owner', 'moduleOwner', '负责人'])?.toString().trim() || undefined;
@@ -326,14 +361,25 @@ export class SyscallDetailService {
         testCases = testCasesStr.split('\n').map(line => line.trim()).filter(line => line.length > 0);
       }
 
-      const supportLevelText = getCellValue(row, ['支持程度', 'supportLevel'])?.toString().trim();
-      let supportLevel = 'NONE';
-      if (supportLevelText && (supportLevelText === '完全支持' || supportLevelText.includes('完全一致') || supportLevelText.includes('linux完全一致'))) {
-        supportLevel = 'FULL';
-      } else if (supportLevelText && (supportLevelText === '部分支持' || supportLevelText === '有差异' || supportLevelText.includes('linux支持有差异'))) {
-        supportLevel = 'PARTIAL';
+      const isSupportedText = getCellValue(row, ['是否支持', 'isSupported'])?.toString().trim();
+      let isSupported: boolean | undefined = undefined;
+      if (isSupportedText === '是' || isSupportedText === 'yes' || isSupportedText === 'true' || isSupportedText === '1') {
+        isSupported = true;
+      } else if (isSupportedText === '否' || isSupportedText === 'no' || isSupportedText === 'false' || isSupportedText === '0') {
+        isSupported = false;
       }
 
+      const supportLevelText = getCellValue(row, ['支持程度', 'supportLevel'])?.toString().trim();
+      let supportLevel: string | undefined = undefined;
+      if (supportLevelText && (supportLevelText === '与linux一致' || supportLevelText.includes('一致'))) {
+        supportLevel = 'CONSISTENT';
+      } else if (supportLevelText && (supportLevelText === '与linux有差异' || supportLevelText.includes('差异'))) {
+        supportLevel = 'DIFFERENT';
+      } else if (supportLevelText && (supportLevelText === '不支持')) {
+        supportLevel = 'UNSUPPORTED';
+      }
+
+      const differenceDesc = getCellValue(row, ['差异描述', 'differenceDesc'])?.toString().trim() || undefined;
       const remark = getCellValue(row, ['备注', 'remark'])?.toString().trim() || undefined;
 
       try {
@@ -349,6 +395,7 @@ export class SyscallDetailService {
           existingDetail = await this.prisma.syscallDetail.create({
             data: {
               module,
+              syscallId,
               syscallName,
               parameter,
               parameterDesc,
@@ -360,6 +407,7 @@ export class SyscallDetailService {
         } else {
           const updateData: Record<string, any> = {};
           if (module && module !== existingDetail.module) updateData.module = module;
+          if (syscallId !== undefined && syscallId !== existingDetail.syscallId) updateData.syscallId = syscallId;
           if (parameterDesc !== existingDetail.parameterDesc) updateData.parameterDesc = parameterDesc;
           if (moduleOwner !== existingDetail.moduleOwner) updateData.moduleOwner = moduleOwner;
           if (testCases.length > 0) updateData.testCases = testCases;
@@ -372,18 +420,10 @@ export class SyscallDetailService {
           }
         }
 
-        const existingSupport = await this.prisma.syscallSupport.findUnique({
-          where: {
-            syscallDetailId_version_architecture: {
-              syscallDetailId: existingDetail.id,
-              version,
-              architecture,
-            },
-          },
-        });
+        const hasSupportData = isSupported !== undefined || supportLevel !== undefined || differenceDesc !== undefined || remark !== undefined;
 
-        if (existingSupport) {
-          await this.prisma.syscallSupport.update({
+        if (hasSupportData) {
+          const existingSupport = await this.prisma.syscallSupport.findUnique({
             where: {
               syscallDetailId_version_architecture: {
                 syscallDetailId: existingDetail.id,
@@ -391,32 +431,58 @@ export class SyscallDetailService {
                 architecture,
               },
             },
-            data: {
-              supportLevel: supportLevel as any,
-              remark,
-              updatedBy,
-              updatedAt: new Date(),
-            },
           });
-          updated++;
-        } else {
-          await this.prisma.syscallSupport.create({
-            data: {
-              syscallDetailId: existingDetail.id,
-              version,
-              architecture,
-              supportLevel: supportLevel as any,
-              remark,
-              updatedBy,
-            },
-          });
+
+          if (existingSupport) {
+            const updateData: Record<string, any> = { updatedBy, updatedAt: new Date() };
+            if (isSupported !== undefined) updateData.isSupported = isSupported;
+            if (supportLevel !== undefined) updateData.supportLevel = supportLevel;
+            if (differenceDesc !== undefined) updateData.differenceDesc = differenceDesc;
+            if (remark !== undefined) updateData.remark = remark;
+            
+            await this.prisma.syscallSupport.update({
+              where: {
+                syscallDetailId_version_architecture: {
+                  syscallDetailId: existingDetail.id,
+                  version,
+                  architecture,
+                },
+              },
+              data: updateData,
+            });
+            updated++;
+          } else {
+            await this.prisma.syscallSupport.create({
+              data: {
+                syscallDetailId: existingDetail.id,
+                version,
+                architecture,
+                isSupported,
+                supportLevel: supportLevel as any,
+                differenceDesc,
+                remark,
+                updatedBy,
+              },
+            });
+          }
         }
         imported++;
-      } catch {
+      } catch (error) {
+        skippedRows.push({
+          rowNumber,
+          reason: `导入失败: ${error instanceof Error ? error.message : '未知错误'}`,
+          data: {
+            module,
+            syscallName,
+            parameter,
+            syscallId: syscallId || '',
+            moduleOwner: moduleOwner || '',
+          },
+        });
         skipped++;
       }
     }
 
-    return { imported, skipped, updated };
+    return { imported, skipped, updated, skippedRows };
   }
 }

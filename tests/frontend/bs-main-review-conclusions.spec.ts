@@ -29,7 +29,9 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('主干评审结论分支场景', () => {
-  test.use({ timeout: 60000 })
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.setTimeout(60000)
+  })
 
   /**
    * BS-001: 主干评审-仅带小白鼠

@@ -42,7 +42,9 @@ export class SyscallSupportService {
     syscallDetailId: bigint;
     version: string;
     architecture: string;
+    isSupported?: boolean;
     supportLevel?: string;
+    differenceDesc?: string;
     remark?: string;
     updatedBy?: string;
   }) {
@@ -51,7 +53,9 @@ export class SyscallSupportService {
         syscallDetailId: data.syscallDetailId,
         version: data.version,
         architecture: data.architecture,
-        supportLevel: (data.supportLevel ?? 'NONE') as any,
+        isSupported: data.isSupported,
+        supportLevel: data.supportLevel as any,
+        differenceDesc: data.differenceDesc,
         remark: data.remark,
         updatedBy: data.updatedBy || 'admin',
       },
@@ -62,7 +66,9 @@ export class SyscallSupportService {
     syscallDetailId: bigint;
     version: string;
     architecture: string;
+    isSupported?: boolean;
     supportLevel?: string;
+    differenceDesc?: string;
     remark?: string;
     updatedBy?: string;
   }) {
@@ -75,7 +81,9 @@ export class SyscallSupportService {
         },
       },
       update: {
+        isSupported: data.isSupported,
         supportLevel: data.supportLevel as any,
+        differenceDesc: data.differenceDesc,
         remark: data.remark,
         updatedBy: data.updatedBy || 'admin',
         updatedAt: new Date(),
@@ -84,7 +92,9 @@ export class SyscallSupportService {
         syscallDetailId: data.syscallDetailId,
         version: data.version,
         architecture: data.architecture,
-        supportLevel: (data.supportLevel ?? 'NONE') as any,
+        isSupported: data.isSupported,
+        supportLevel: data.supportLevel as any,
+        differenceDesc: data.differenceDesc,
         remark: data.remark,
         updatedBy: data.updatedBy || 'admin',
       },
@@ -92,7 +102,9 @@ export class SyscallSupportService {
   }
 
   async update(syscallDetailId: bigint, version: string, architecture: string, data: {
+    isSupported?: boolean;
     supportLevel?: string;
+    differenceDesc?: string;
     remark?: string;
     updatedBy?: string;
   }) {
@@ -105,7 +117,9 @@ export class SyscallSupportService {
         },
       },
       data: {
+        isSupported: data.isSupported,
         supportLevel: data.supportLevel as any,
+        differenceDesc: data.differenceDesc,
         remark: data.remark,
         updatedBy: data.updatedBy || 'admin',
         updatedAt: new Date(),
@@ -126,14 +140,18 @@ export class SyscallSupportService {
   }
 
   async batchUpdateByDetailId(syscallDetailId: bigint, data: {
+    isSupported?: boolean;
     supportLevel?: string;
+    differenceDesc?: string;
     remark?: string;
     updatedBy?: string;
   }) {
     const result = await this.prisma.syscallSupport.updateMany({
       where: { syscallDetailId },
       data: {
+        isSupported: data.isSupported,
         supportLevel: data.supportLevel as any,
+        differenceDesc: data.differenceDesc,
         remark: data.remark,
         updatedBy: data.updatedBy || 'admin',
         updatedAt: new Date(),

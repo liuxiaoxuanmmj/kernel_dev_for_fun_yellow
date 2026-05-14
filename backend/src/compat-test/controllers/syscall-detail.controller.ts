@@ -39,6 +39,7 @@ export class SyscallDetailController {
   @Post()
   async create(@Body() body: {
     module: string;
+    syscallId?: string;
     syscallName: string;
     parameter: string;
     parameterDesc?: string;
@@ -51,12 +52,14 @@ export class SyscallDetailController {
   @Put(':id')
   async update(@Param('id') id: string, @Body() body: {
     module?: string;
+    syscallId?: string;
     syscallName?: string;
     parameter?: string;
     parameterDesc?: string;
     parameterOption?: string;
     moduleOwner?: string;
     testCases?: string[];
+    updatedBy?: string;
   }) {
     return this.syscallDetailService.update(BigInt(id), body);
   }
@@ -71,11 +74,13 @@ export class SyscallDetailController {
     syscallDetailIds: string[];
     module?: string;
     moduleOwner?: string;
+    updatedBy?: string;
   }) {
     const ids = body.syscallDetailIds.map(id => BigInt(id));
     return this.syscallDetailService.batchUpdateDetail(ids, {
       module: body.module,
       moduleOwner: body.moduleOwner,
+      updatedBy: body.updatedBy,
     });
   }
 
@@ -128,7 +133,9 @@ export class SyscallDetailController {
     syscallDetailId: string;
     version: string;
     architecture: string;
+    isSupported?: boolean;
     supportLevel?: string;
+    differenceDesc?: string;
     remark?: string;
     updatedBy?: string;
   }) {
@@ -136,7 +143,9 @@ export class SyscallDetailController {
       syscallDetailId: BigInt(body.syscallDetailId),
       version: body.version,
       architecture: body.architecture,
+      isSupported: body.isSupported,
       supportLevel: body.supportLevel,
+      differenceDesc: body.differenceDesc,
       remark: body.remark,
       updatedBy: body.updatedBy,
     });
@@ -147,7 +156,9 @@ export class SyscallDetailController {
     syscallDetailId: string;
     version: string;
     architecture: string;
+    isSupported?: boolean;
     supportLevel?: string;
+    differenceDesc?: string;
     remark?: string;
     updatedBy?: string;
   }) {
@@ -156,7 +167,9 @@ export class SyscallDetailController {
       body.version,
       body.architecture,
       {
+        isSupported: body.isSupported,
         supportLevel: body.supportLevel,
+        differenceDesc: body.differenceDesc,
         remark: body.remark,
         updatedBy: body.updatedBy,
       },
@@ -181,7 +194,9 @@ export class SyscallDetailController {
     syscallDetailIds: string[];
     version: string;
     architecture: string;
-    supportLevel: string;
+    isSupported?: boolean;
+    supportLevel?: string;
+    differenceDesc?: string;
     remark?: string;
     updatedBy?: string;
   }) {
@@ -194,25 +209,31 @@ export class SyscallDetailController {
           body.architecture,
         );
         if (existing) {
+          const updateData: any = { updatedBy: body.updatedBy };
+          if (body.isSupported !== undefined) updateData.isSupported = body.isSupported;
+          if (body.supportLevel !== undefined) updateData.supportLevel = body.supportLevel;
+          if (body.differenceDesc !== undefined) updateData.differenceDesc = body.differenceDesc;
+          if (body.remark !== undefined) updateData.remark = body.remark;
+          
           await this.syscallSupportService.update(
             BigInt(id),
             body.version,
             body.architecture,
-            {
-              supportLevel: body.supportLevel,
-              remark: body.remark,
-              updatedBy: body.updatedBy,
-            },
+            updateData,
           );
         } else {
-          await this.syscallSupportService.create({
+          const createData: any = {
             syscallDetailId: BigInt(id),
             version: body.version,
             architecture: body.architecture,
-            supportLevel: body.supportLevel,
-            remark: body.remark,
             updatedBy: body.updatedBy,
-          });
+          };
+          if (body.isSupported !== undefined) createData.isSupported = body.isSupported;
+          if (body.supportLevel !== undefined) createData.supportLevel = body.supportLevel;
+          if (body.differenceDesc !== undefined) createData.differenceDesc = body.differenceDesc;
+          if (body.remark !== undefined) createData.remark = body.remark;
+          
+          await this.syscallSupportService.create(createData);
         }
         results.push({ id, success: true });
       } catch (error) {

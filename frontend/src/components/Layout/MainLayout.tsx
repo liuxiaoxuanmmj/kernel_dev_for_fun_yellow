@@ -258,6 +258,10 @@ const hasMenuPermission = (menuKey: string): boolean => {
           key: 'commercial-reviews',
           label: '商分评审',
         },
+        {
+          key: 'patchset-checks',
+          label: '补丁集校验',
+        },
       ],
     },
     {

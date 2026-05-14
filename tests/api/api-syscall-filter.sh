@@ -67,7 +67,7 @@ SUPPORT_DATA_1=$(cat <<EOF
     "syscallDetailId": "${SYSCALL_IDS[0]}",
     "version": "linux-6.6",
     "architecture": "aarch64",
-    "supportLevel": "FULL",
+    "supportLevel": "CONSISTENT",
     "remark": "完全支持"
 }
 EOF
@@ -80,7 +80,7 @@ SUPPORT_DATA_2=$(cat <<EOF
     "syscallDetailId": "${SYSCALL_IDS[1]}",
     "version": "linux-6.6",
     "architecture": "aarch64",
-    "supportLevel": "PARTIAL",
+    "supportLevel": "DIFFERENT",
     "remark": "部分支持"
 }
 EOF
@@ -93,7 +93,7 @@ SUPPORT_DATA_3=$(cat <<EOF
     "syscallDetailId": "${SYSCALL_IDS[2]}",
     "version": "linux-6.6",
     "architecture": "aarch64",
-    "supportLevel": "NONE",
+    "supportLevel": "UNSUPPORTED",
     "remark": "不支持"
 }
 EOF

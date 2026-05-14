@@ -70,7 +70,11 @@ describe('StatisticsService', () => {
       formatTaskForResponse: jest.fn().mockReturnValue({}),
     };
 
-    const mockPrismaService = {};
+    const mockPrismaService = {
+      testCase: {
+        findFirst: jest.fn().mockResolvedValue({ id: 1 }),
+      },
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

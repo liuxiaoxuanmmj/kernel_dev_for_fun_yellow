@@ -50,6 +50,7 @@ import {
   RightOutlined,
 } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
+import { formatDate } from '../utils/formatters'
 import testReportService from '../services/test-report.service'
 import type {
   TestReport as TestReportData,
@@ -164,7 +165,7 @@ const TestReport: React.FC = () => {
   const statisticsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const formatDuration = (duration?: number) => {
-    if (!duration) return '--'
+    if (!duration || duration <= 0) return '--'
     const hours = Math.floor(duration / 3600)
     const minutes = Math.floor((duration % 3600) / 60)
     const seconds = Math.floor(duration % 60)
@@ -175,6 +176,33 @@ const TestReport: React.FC = () => {
     } else {
       return `${seconds}秒`
     }
+  }
+
+  // 根据开始时间和结束时间计算测试时长（秒）
+  const calculateDuration = (createdAt?: string, completedAt?: string): number => {
+    if (!createdAt) return 0
+    const start = new Date(createdAt).getTime()
+    const end = completedAt ? new Date(completedAt).getTime() : Date.now()
+    const durationMs = end - start
+    return Math.max(0, Math.floor(durationMs / 1000))
+  }
+
+  // 计算执行总时长（小时），优先使用后端返回的值，否则根据开始和结束时间计算
+  const calculateExecutionDuration = (executionDuration?: number): number => {
+    if (executionDuration && executionDuration > 0) {
+      return executionDuration
+    }
+    if (report?.createdAt && report?.completedAt) {
+      const start = new Date(report.createdAt).getTime()
+      const end = new Date(report.completedAt).getTime()
+      return Math.round(((end - start) / 1000 / 3600) * 100) / 100
+    }
+    if (report?.createdAt) {
+      const start = new Date(report.createdAt).getTime()
+      const now = Date.now()
+      return Math.round(((now - start) / 1000 / 3600) * 100) / 100
+    }
+    return 0
   }
 
   useEffect(() => {
@@ -216,8 +244,14 @@ const TestReport: React.FC = () => {
 
   useEffect(() => {
     if (report && report.category === 'STABILITY') {
-      fetchStabilityStatistics()
-      statisticsIntervalRef.current = setInterval(fetchStabilityStatistics, 30000)
+      // 检查任务是否已完成（有完成时间说明已完成）
+      const isCompleted = !!report.completedAt
+      
+      if (!isCompleted) {
+        fetchStabilityStatistics()
+        statisticsIntervalRef.current = setInterval(fetchStabilityStatistics, 30000)
+      }
+      
       return () => {
         if (statisticsIntervalRef.current) {
           clearInterval(statisticsIntervalRef.current)
@@ -225,7 +259,7 @@ const TestReport: React.FC = () => {
         }
       }
     }
-  }, [report?.category, fetchStabilityStatistics])
+  }, [report?.category, report?.completedAt, fetchStabilityStatistics])
 
   // 当 report 加载后，默认展开有失败用例的测试项
   useEffect(() => {
@@ -545,6 +579,7 @@ const TestReport: React.FC = () => {
     
     const total = totalPassed + totalFailed
     const passRate = total > 0 ? Math.round((totalPassed / total) * 10000) / 100 : 0
+    const executionDuration = calculateExecutionDuration(overview.executionDuration)
 
     return (
       <div className="test-data-overview">
@@ -553,7 +588,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="执行总时长"
-                value={overview.executionDuration}
+                value={executionDuration}
                 suffix="小时"
                 prefix={<ClockCircleOutlined />}
               />
@@ -625,6 +660,7 @@ const TestReport: React.FC = () => {
     
     const total = totalPassed + totalFailed
     const passRate = total > 0 ? Math.round((totalPassed / total) * 10000) / 100 : 0
+    const executionDuration = calculateExecutionDuration(overview.executionDuration)
 
     return (
       <div className="test-data-overview">
@@ -633,7 +669,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="执行总时长"
-                value={overview.executionDuration}
+                value={executionDuration}
                 suffix="小时"
                 prefix={<ClockCircleOutlined />}
               />
@@ -690,15 +726,23 @@ const TestReport: React.FC = () => {
   const renderStabilityDataOverview = () => {
     if (!report) return null
     const overview = report.testDataOverview
+    const isCompleted = !!report.completedAt
 
     const panicCount = stabilityStatistics?.panicCount ?? overview.panicCount
     const fsckFailures = stabilityStatistics?.fsckCount ?? overview.fsckFailures
     const consistencyCount = stabilityStatistics?.consistencyCount ?? overview.consistencyCount
     const powerOffCount = stabilityStatistics?.powerOffCount ?? overview.powerOffCount
     const totalFailures = stabilityStatistics?.totalFailures ?? overview.totalFailures
-    const executionDuration = stabilityStatistics?.runningTime
-      ? Math.round((stabilityStatistics.runningTime / 3600) * 100) / 100
-      : overview.executionDuration
+    
+    // 计算执行总时长（小时），稳定性测试优先使用实时运行时间
+    let executionDuration: number
+    if (stabilityStatistics?.runningTime && stabilityStatistics.runningTime > 0) {
+      // 优先使用实时运行时间（转换为小时）
+      executionDuration = Math.round((stabilityStatistics.runningTime / 3600) * 100) / 100
+    } else {
+      // 否则使用通用计算函数
+      executionDuration = calculateExecutionDuration(overview.executionDuration)
+    }
 
     return (
       <div className="test-data-overview">
@@ -769,7 +813,7 @@ const TestReport: React.FC = () => {
             </Card>
           </Col>
         </Row>
-        {stabilityStatistics?.lastUpdated && (
+        {!isCompleted && stabilityStatistics?.lastUpdated && (
           <div style={{ textAlign: 'right', marginTop: 8, fontSize: 12, color: '#999' }}>
             数据实时更新 · 最后更新: {new Date(stabilityStatistics.lastUpdated).toLocaleString()}
           </div>
@@ -796,6 +840,7 @@ const TestReport: React.FC = () => {
     
     const total = totalPassed + totalFailed
     const passRate = total > 0 ? Math.round((totalPassed / total) * 10000) / 100 : 0
+    const executionDuration = calculateExecutionDuration(overview.executionDuration)
 
     return (
       <div className="test-data-overview">
@@ -804,7 +849,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="执行总时长"
-                value={overview.executionDuration}
+                value={executionDuration}
                 suffix="小时"
                 prefix={<ClockCircleOutlined />}
               />
@@ -876,6 +921,7 @@ const TestReport: React.FC = () => {
     
     const total = totalPassed + totalFailed
     const passRate = total > 0 ? Math.round((totalPassed / total) * 10000) / 100 : 0
+    const executionDuration = calculateExecutionDuration(overview.executionDuration)
 
     return (
       <div className="test-data-overview">
@@ -884,7 +930,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="执行总时长"
-                value={overview.executionDuration}
+                value={executionDuration}
                 suffix="小时"
                 prefix={<ClockCircleOutlined />}
               />
@@ -956,6 +1002,7 @@ const TestReport: React.FC = () => {
     
     const total = totalPassed + totalFailed
     const passRate = total > 0 ? Math.round((totalPassed / total) * 10000) / 100 : 0
+    const executionDuration = calculateExecutionDuration(overview.executionDuration)
 
     return (
       <div className="test-data-overview">
@@ -964,7 +1011,7 @@ const TestReport: React.FC = () => {
             <Card size="small">
               <Statistic
                 title="执行总时长"
-                value={overview.executionDuration}
+                value={executionDuration}
                 suffix="小时"
                 prefix={<ClockCircleOutlined />}
               />
@@ -1753,7 +1800,7 @@ const TestReport: React.FC = () => {
                           结果: ${data.result}<br/>
                           ${hasValue ? `数值: ${data.value} ${data.unit || ''}<br/>` : ''}
                           执行时长: ${data.testTime || 0}s<br/>
-                          时间: ${new Date(data.createdAt).toLocaleString()}
+                          时间: ${formatDate(data.createdAt)}
                         `
                       },
                     },
@@ -2161,9 +2208,9 @@ const TestReport: React.FC = () => {
                 <CalendarOutlined />
               </div>
               <div className="info-block-content">
-                <div className="info-block-label">开始时间：{report.createdAt}</div>
-                <div className="info-block-sub">结束时间：{report.completedAt || '--'}</div>
-                <div className="info-block-sub">测试时长：{formatDuration(report.currentDuration)}</div>
+                <div className="info-block-label">开始时间：{formatDate(report.createdAt)}</div>
+                <div className="info-block-sub">结束时间：{report.completedAt ? formatDate(report.completedAt) : '--'}</div>
+                <div className="info-block-sub">测试时长：{formatDuration(report.currentDuration || calculateDuration(report.createdAt, report.completedAt))}</div>
               </div>
             </div>
             <div className="info-block-divider"></div>

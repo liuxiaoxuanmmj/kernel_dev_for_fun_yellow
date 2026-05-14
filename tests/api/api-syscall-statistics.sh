@@ -83,7 +83,7 @@ SUPPORT_DATA_1=$(cat <<EOF
     "syscallDetailId": "${SYSCALL_IDS[0]}",
     "version": "linux-6.6",
     "architecture": "aarch64",
-    "supportLevel": "FULL",
+    "supportLevel": "CONSISTENT",
     "remark": "完全支持"
 }
 EOF
@@ -96,7 +96,7 @@ SUPPORT_DATA_2=$(cat <<EOF
     "syscallDetailId": "${SYSCALL_IDS[1]}",
     "version": "linux-6.6",
     "architecture": "aarch64",
-    "supportLevel": "PARTIAL",
+    "supportLevel": "DIFFERENT",
     "remark": "部分支持"
 }
 EOF
@@ -109,7 +109,7 @@ SUPPORT_DATA_3=$(cat <<EOF
     "syscallDetailId": "${SYSCALL_IDS[2]}",
     "version": "linux-6.6",
     "architecture": "aarch64",
-    "supportLevel": "NONE",
+    "supportLevel": "UNSUPPORTED",
     "remark": "不支持"
 }
 EOF
@@ -134,24 +134,24 @@ if [ "$HTTP_CODE" -eq 200 ]; then
         exit 1
     fi
     
-    if echo "$RESPONSE_BODY" | grep -q '"supportedCount"'; then
-        print_success "统计数据包含supportedCount字段"
+    if echo "$RESPONSE_BODY" | grep -q '"consistentCount"'; then
+        print_success "统计数据包含consistentCount字段"
     else
-        print_failure "统计数据缺少supportedCount字段"
+        print_failure "统计数据缺少consistentCount字段"
         exit 1
     fi
     
-    if echo "$RESPONSE_BODY" | grep -q '"partialSupportedCount"'; then
-        print_success "统计数据包含partialSupportedCount字段"
+    if echo "$RESPONSE_BODY" | grep -q '"differentCount"'; then
+        print_success "统计数据包含differentCount字段"
     else
-        print_failure "统计数据缺少partialSupportedCount字段"
+        print_failure "统计数据缺少differentCount字段"
         exit 1
     fi
     
-    if echo "$RESPONSE_BODY" | grep -q '"notSupportedCount"'; then
-        print_success "统计数据包含notSupportedCount字段"
+    if echo "$RESPONSE_BODY" | grep -q '"unsupportedCount"'; then
+        print_success "统计数据包含unsupportedCount字段"
     else
-        print_failure "统计数据缺少notSupportedCount字段"
+        print_failure "统计数据缺少unsupportedCount字段"
         exit 1
     fi
     

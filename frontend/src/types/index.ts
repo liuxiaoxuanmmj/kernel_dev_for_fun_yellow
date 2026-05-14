@@ -225,6 +225,8 @@ export interface MR {
   updatedAt?: string
   /** 关联的评审记录，用于前端判断主线评审状态 */
   ReviewRecord?: Review[]
+  /** 关联的补丁集校验记录 */
+  patchsetChecks?: PatchsetCheckRecord[]
 }
 
 export interface ReviewRecordReviewer {
@@ -252,6 +254,21 @@ export interface Review {
     reviewers?: ReviewRecordReviewer[]
     content?: string
   }
+}
+
+/**
+ * 补丁集校验记录接口
+ *
+ * Jenkins 跑完任务后通过接口上传结果，每次回调产生一条记录。
+ * 与 MR 状态机完全解耦，仅作为参考信息展示。
+ */
+export interface PatchsetCheckRecord {
+  id: string
+  mrRecordId: string
+  success: boolean
+  reason: string | null
+  createdAt: string
+  MRRecord?: MR
 }
 
 /**
@@ -598,7 +615,7 @@ export interface UserCandidate {
   }>
 }
 
-export type IssueVersionType = 'sProdRNoName' | 'sProdCNoName' | 'sProdBNoName'
+export type IssueVersionType = 'sProdRNoName' | 'sProdCNoName' | 'sProdBNoName' | 'sProdLNoName'
 
 export interface Version {
   id: number

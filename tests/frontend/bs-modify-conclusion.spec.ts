@@ -50,7 +50,9 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('修改评审结论分支场景', () => {
-  test.use({ timeout: 60000 })
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.setTimeout(60000)
+  })
 
   /**
    * BS-013: 修改结论-主干评审从通过改为拒绝

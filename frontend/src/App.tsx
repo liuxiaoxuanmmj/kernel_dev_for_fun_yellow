@@ -13,6 +13,7 @@ import BranchesPage from './pages/Branches'
 import MRPage from './pages/MR'
 import MainBranchReviewsPage from './pages/MainBranchReviews'
 import CommercialReviewsPage from './pages/CommercialReviews'
+import PatchsetChecksPage from './pages/PatchsetChecks'
 import ApprovalsPage from './pages/Approvals'
 import BuildsPage from './pages/Builds'
 import TestsPage from './pages/Tests'
@@ -72,6 +73,7 @@ function App() {
                   <Route path="mr" element={<MRPage />} />
                   <Route path="mainbranch-reviews" element={<MainBranchReviewsPage />} />
                   <Route path="commercial-reviews" element={<CommercialReviewsPage />} />
+                  <Route path="patchset-checks" element={<PatchsetChecksPage />} />
                   <Route path="approvals" element={<ApprovalsPage />} />
                   <Route path="builds" element={<BuildsPage />} />
                   <Route path="tests" element={<TestsPage />} />

@@ -47,18 +47,21 @@ import sys
 wb = openpyxl.Workbook()
 ws = wb.active
 
-headers = ['模块', '系统调用', '参数', '参数说明', '参数选项', '模块Owner', '测试用例', '支持程度', '备注']
+headers = ['模块', '系统调用号', '系统调用', '参数', '参数说明', '参数选项', '模块Owner', '测试用例', '是否支持', '支持程度', '差异描述', '备注']
 ws.append(headers)
 
 ws.append([
     'original_module',
+    '1',
     sys.argv[2],
     sys.argv[3],
     '原始参数说明',
     'char *',
     'original_owner',
     'test_original.c',
-    '完全支持',
+    '是',
+    '与linux一致',
+    '',
     '原始备注'
 ])
 
@@ -157,18 +160,21 @@ import sys
 wb = openpyxl.Workbook()
 ws = wb.active
 
-headers = ['模块', '系统调用', '参数', '参数说明', '参数选项', '模块Owner', '测试用例', '支持程度', '备注']
+headers = ['模块', '系统调用号', '系统调用', '参数', '参数说明', '参数选项', '模块Owner', '测试用例', '是否支持', '支持程度', '差异描述', '备注']
 ws.append(headers)
 
 ws.append([
     'updated_module',
+    '1',
     sys.argv[2],
     sys.argv[3],
     '更新后的参数说明',
     'char *',
     'updated_owner',
     'test_updated.c\ntest_updated2.c',
-    '部分支持',
+    '否',
+    '与linux有差异',
+    '参数行为差异',
     '更新后的备注'
 ])
 

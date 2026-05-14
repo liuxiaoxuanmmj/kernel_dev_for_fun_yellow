@@ -126,9 +126,10 @@ export class DTSService {
   /**
    * 应用字段映射
    * @param data 原始数据
+   * @param versionType 版本类型（决定提取哪个API字段作为version）
    * @returns 映射后的数据
    */
-  private applyColumnMapping(data: any): any {
+  private applyColumnMapping(data: any, versionType?: string | null): any {
     if (!data || typeof data !== 'object') {
       return data;
     }
@@ -141,6 +142,29 @@ export class DTSService {
         mappedData[targetField] = data[sourceField];
       }
     });
+
+    // 根据versionType动态添加version字段
+    // versionType决定提取哪个API字段：sProdRNoName/sProdCNoName/sProdBNoName
+    if (!mappedData.version && versionType) {
+      // versionType本身就是字段名
+      if (data.hasOwnProperty(versionType) && data[versionType] && data[versionType].trim() !== '') {
+        mappedData.version = data[versionType];
+        this.logger.debug(`Mapped version from ${versionType}: ${mappedData.version}`);
+      }
+    }
+
+    // 提取影响版本字段：从bizLog.businessLog中查找"影响产品"字段
+    if (data.bizLog && data.bizLog.businessLog && Array.isArray(data.bizLog.businessLog)) {
+      for (const logItem of data.bizLog.businessLog) {
+        if (logItem.fieldNameCn === '影响产品') {
+          const newVal = logItem.newVal;
+          if (newVal && newVal.trim() !== '') {
+            mappedData.affectedVersion = newVal.trim();
+          }
+          break;
+        }
+      }
+    }
 
     return mappedData;
   }
@@ -218,8 +242,14 @@ export class DTSService {
     // 通过flowLog过滤数据
     const filteredData = await this.filterByFlowLog(rawData);
 
-    // 应用字段映射
-    const data = filteredData.map(item => this.applyColumnMapping(item));
+    // 查询Version表获取versionType（productId对应Version.id）
+    const version = await this.prisma.version.findUnique({
+      where: { id: productId },
+      select: { versionType: true }
+    });
+
+    // 应用字段映射（传入versionType）
+    const data = filteredData.map(item => this.applyColumnMapping(item, version?.versionType));
 
     return { total, data };
   }

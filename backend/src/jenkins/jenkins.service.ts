@@ -10,12 +10,15 @@ import axios from 'axios';
 /**
  * Jenkins 服务
  *
- * 职责分离（单一职责原则）：
- * - 接收 Jenkins 回调结果（handlePatchsetCheckResult）
+ * 职责分离（单一职责原则 SRP）：
+ * - 接收 Jenkins 回调结果，写入 PatchsetCheckRecord（handlePatchsetCheckResult）
  * - 主动触发 Jenkins 构建（triggerPatchsetCheck）
+ * - 查询补丁集校验记录（findPatchsetChecks / findPatchsetChecksByMR）
  *
- * 当前策略：回调接口保留但暂时空转，不修改任何 MR 数据，
- * 仅记录日志，为后续接入 Jenkins 结果处理预留扩展点（开闭原则）。
+ * 设计原则：
+ * - 补丁集校验记录与 MR 状态机完全解耦，不修改 MRRecord 的任何字段
+ * - 每次 Jenkins 回调产生一条新记录（追加式），保留完整历史
+ * - 开闭原则（OCP）：回调接口契约不变，内部实现可独立演进
  */
 @Injectable()
 export class JenkinsService {
@@ -26,25 +29,25 @@ export class JenkinsService {
   /**
    * 处理 Jenkins 补丁集校验结果回调
    *
-   * 当前实现为空转模式：
-   * - 保留接口契约，外部 Mock Jenkins 或真实 Jenkins 均可正常调用
-   * - 仅校验 MR 存在性并记录日志，不修改 MR 状态
+   * 流程：
+   * 1. 通过 change_id 查找 MRRecord
+   * 2. 创建 PatchsetCheckRecord 记录（success = true/false）
+   * 3. 返回命中的 MR ID
    *
-   * 后续如需启用状态流转，可在此方法内补充状态机逻辑，
-   * 无需改动 Controller 层（开闭原则）。
+   * 注意：本方法不修改 MRRecord 的任何字段，仅创建独立的校验记录。
    *
    * @param params.changeId - MR URL 中提取的 change_id
    * @param params.result   - 校验结果：pass 或 fail
    * @param params.reason   - 失败原因（result=fail 时由 Controller 前置校验）
    *
-   * @returns 命中的 MR 信息
+   * @returns 命中的 MR ID
    * @throws NotFoundException - 找不到对应 MR
    */
   async handlePatchsetCheckResult(params: {
     changeId: string;
     result: 'pass' | 'fail';
     reason?: string;
-  }): Promise<{ mrId: bigint; status: string }> {
+  }): Promise<{ mrId: bigint }> {
     const { changeId, result, reason } = params;
 
     // 通过 change_id 查找 MRRecord
@@ -62,15 +65,144 @@ export class JenkinsService {
       throw new NotFoundException(`找不到对应 change_id=${changeId} 的 MR`);
     }
 
-    // 空转：记录日志，不修改任何数据
+    // 将 pass/fail 映射为 Boolean
+    const success = result === 'pass';
+
+    // 创建补丁集校验记录（追加式，每次回调产生一条新记录）
+    await this.prisma.patchsetCheckRecord.create({
+      data: {
+        mrRecordId: mrRecord.id,
+        success,
+        reason: success ? null : reason || null,
+      },
+    });
+
     this.logger.log(
-      `收到 Jenkins 补丁集校验结果（当前空转不处理）：MR=${mrRecord.id}, changeId=${changeId}, result=${result}, reason=${reason || 'N/A'}`,
+      `Jenkins 补丁集校验结果已记录：MR=${mrRecord.id}, changeId=${changeId}, success=${success}${reason ? ', reason=' + reason : ''}`,
     );
 
     return {
       mrId: mrRecord.id,
-      status: mrRecord.reviewStatus,
     };
+  }
+
+  /**
+   * 查询补丁集校验记录列表（分页）
+   *
+   * 支持按 MR、结果、时间范围、关键词筛选，默认按创建时间倒序。
+   *
+   * @param params - 查询参数
+   * @returns 分页结果 { data, total, page, pageSize }
+   */
+  async findPatchsetChecks(params: {
+    page?: number;
+    pageSize?: number;
+    mrRecordId?: bigint;
+    success?: boolean;
+    startDate?: Date;
+    endDate?: Date;
+    keyword?: string;
+    sortField?: string;
+    sortOrder?: string;
+  }): Promise<{
+    data: any[];
+    total: number;
+    page: number;
+    pageSize: number;
+  }> {
+    const {
+      page = 1,
+      pageSize = 20,
+      mrRecordId,
+      success,
+      startDate,
+      endDate,
+      keyword,
+      sortField,
+      sortOrder,
+    } = params;
+
+    // 构建 where 条件
+    const where: any = {};
+
+    if (mrRecordId !== undefined) {
+      where.mrRecordId = mrRecordId;
+    }
+
+    if (success !== undefined) {
+      where.success = success;
+    }
+
+    if (startDate || endDate) {
+      where.createdAt = {};
+      if (startDate) {
+        where.createdAt.gte = startDate;
+      }
+      if (endDate) {
+        where.createdAt.lte = endDate;
+      }
+    }
+
+    // 关键词模糊匹配 MR 描述
+    if (keyword && keyword.trim()) {
+      where.MRRecord = {
+        description: {
+          contains: keyword.trim(),
+          mode: 'insensitive',
+        },
+      };
+    }
+
+    // 查询总数
+    const total = await this.prisma.patchsetCheckRecord.count({ where });
+
+    // 构建排序条件
+    let orderBy: any = { createdAt: 'desc' };
+    if (sortField === 'createdAt' && sortOrder) {
+      orderBy = { createdAt: sortOrder === 'asc' ? 'asc' : 'desc' };
+    }
+
+    // 查询分页数据
+    const data = await this.prisma.patchsetCheckRecord.findMany({
+      where,
+      orderBy,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: {
+        MRRecord: {
+          include: {
+            User: true,
+            Project: true,
+          },
+        },
+      },
+    });
+
+    return {
+      data,
+      total,
+      page,
+      pageSize,
+    };
+  }
+
+  /**
+   * 查询指定 MR 的所有补丁集校验记录（不分页）
+   *
+   * 按创建时间倒序返回，用于展示单个 MR 的校验历史。
+   *
+   * @param mrId - MR 记录 ID
+   * @returns 补丁集校验记录列表
+   */
+  async findPatchsetChecksByMR(mrId: bigint): Promise<any[]> {
+    return this.prisma.patchsetCheckRecord.findMany({
+      where: {
+        mrRecordId: mrId,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
   }
 
   /**
@@ -80,7 +212,7 @@ export class JenkinsService {
    * curl -X POST -u ${USER}:${TOKEN} "${JENKINS_URL}" \
    *   -d "branch={branch}&changeid=${changeId}"
    *
-   * @param mrRecord - 需要触发校验的 MR 记录（仅依赖 id 与 mrUrl，符合接口隔离原则）
+   * @param mrRecord - 需要触发校验的 MR 记录（仅依赖 id 与 mrUrl，符合接口隔离原则 ISP）
    */
   async triggerPatchsetCheck(mrRecord: {
     id: bigint;
