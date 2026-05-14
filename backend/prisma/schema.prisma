@@ -1487,7 +1487,7 @@ model Issue {
   updatedAt               DateTime           @updatedAt @map("updated_at")                     // 更新时间
 
   // 新增字段：影响版本和群组关联
-  affectedVersions        String[]          @map("affected_versions")      // 影响版本数组，长度0-5，空数组表示未设置
+  affectedVersions        String[]          @default([]) @map("affected_versions")      // 影响版本数组，空数组表示未设置
   family                  Int?               @map("family")                 // 群组ID，外键关联IssueGroup.familyId
 
   // 关联关系
