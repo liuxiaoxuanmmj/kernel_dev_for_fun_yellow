@@ -683,6 +683,12 @@ export class DispatcherController {
       this.logger.log(`[runTask] 提取的 testCases: ${JSON.stringify(testCases)}`);
       this.logger.log(`[runTask] testCases 长度: ${testCases.length}`);
       
+      // 新增：追踪 device_type 参数
+      this.logger.log(`[runTask] 前端原始 deviceType: "${taskData.deviceType}"`);
+      this.logger.log(`[runTask] 前端原始 device_type: "${taskData.device_type}"`);
+      this.logger.log(`[runTask] 前端原始 isRemote: "${taskData.isRemote}"`);
+      this.logger.log(`[runTask] 前端原始 is_remote: "${taskData.is_remote}"`);
+      
       let commands: string[] = [];
       
       if (testType?.startsWith('KERNEL_STABILITY') && testCases.length > 0) {
@@ -738,6 +744,8 @@ export class DispatcherController {
         taskSource: taskData.taskSource || taskData.task_source || 'PERSONAL',
         testServices: taskData.testServices || taskData.test_services,
         taskName: taskData.taskName || taskData.task_name,
+        device_type: taskData.device_type,
+        is_remote: taskData.is_remote,
         getDeviceId: () => taskData.deviceId || taskData.device_id || '',
         getDeviceSn: () => taskData.deviceSn || taskData.device_sn || '',
         getDeviceIp: () => taskData.deviceIp || taskData.device_ip || '',

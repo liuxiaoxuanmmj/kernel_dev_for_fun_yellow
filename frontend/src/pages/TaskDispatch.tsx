@@ -430,9 +430,16 @@ const TaskDispatchPage = () => {
       
       message.destroy('loadingCases')
       
-      const isRemote = 'forwarder_id' in selectedDevice! && !!selectedDevice!.forwarder_id
-      const isVirtual = selectedDevice!.ip_address === 'virtual'
-      const deviceType: 'local' | 'remote' = (isRemote || isVirtual) ? 'remote' : 'local'
+      // 根据用户选择的页签判断设备类型
+      const isRemote = deviceType === 'remote' || deviceType === 'virtual'
+      const isVirtual = deviceType === 'virtual'
+      const finalDeviceType: 'local' | 'remote' = isRemote ? 'remote' : 'local'
+
+      console.log('[TaskDispatch submitTask] selectedDevice:', selectedDevice);
+      console.log('[TaskDispatch submitTask] page deviceType (tabs):', deviceType);
+      console.log('[TaskDispatch submitTask] isRemote:', isRemote);
+      console.log('[TaskDispatch submitTask] isVirtual:', isVirtual);
+      console.log('[TaskDispatch submitTask] finalDeviceType:', finalDeviceType);
 
       const taskData: TaskSubmitRequest = {
         device_id: selectedDevice!.device_id,
@@ -441,8 +448,8 @@ const TaskDispatchPage = () => {
         device_ip: selectedDevice!.ip_address,
         test_cases: formattedTestCases,
         test_type: selectedTestCaseType,
-        is_remote: isRemote || isVirtual,
-        device_type: deviceType,
+        is_remote: isRemote,
+        device_type: finalDeviceType,
         created_by: user?.email || user?.username || 'unknown'
       }
 
@@ -613,7 +620,7 @@ const TaskDispatchPage = () => {
       return
     }
 
-    const isRemote = deviceType === 'remote'
+    const isRemote = 'forwarder_id' in selectedDevice && !!selectedDevice.forwarder_id
 
     const config: {
       taskType: string
@@ -733,31 +740,17 @@ const TaskDispatchPage = () => {
 
   const getSelectedDeviceInfo = () => {
     if (!selectedDevice) return null
-    if ('forwarder_id' in selectedDevice && selectedDevice.forwarder_id) {
-      return {
-        name: selectedDevice.device_id,
-        sn: selectedDevice.device_sn,
-        model: selectedDevice.device_model,
-        ip: selectedDevice.ip_address,
-        type: '远程设备'
-      }
-    }
-    // 检查是否为虚拟设备
-    if (selectedDevice.ip_address === 'virtual') {
-      return {
-        name: selectedDevice.device_name || selectedDevice.device_id,
-        sn: selectedDevice.device_id,
-        model: selectedDevice.device_model,
-        ip: '虚拟设备',
-        type: '虚拟设备'
-      }
-    }
+    
+    // 根据页签选择判断设备类型
+    const deviceTypeName = deviceType === 'remote' ? '远程设备' : 
+                          deviceType === 'virtual' ? '虚拟设备' : '本地设备'
+    
     return {
-      name: selectedDevice.device_sn,
-      sn: selectedDevice.device_sn,
-      model: selectedDevice.device_model,
-      ip: selectedDevice.ip_address,
-      type: '本地设备'
+      name: selectedDevice.device_name || selectedDevice.device_sn || selectedDevice.device_id,
+      sn: selectedDevice.device_sn || selectedDevice.device_id,
+      model: selectedDevice.device_model || 'Unknown',
+      ip: deviceType === 'virtual' ? '虚拟设备' : (selectedDevice.ip_address || '-'),
+      type: deviceTypeName
     }
   }
 

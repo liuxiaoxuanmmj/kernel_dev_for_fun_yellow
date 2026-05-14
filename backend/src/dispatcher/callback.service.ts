@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { TaskStatusService, TaskSyncData } from './task-status.service';
 import { DeviceSyncService } from './device-sync.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { StatisticsService } from './statistics.service';
 
 export interface TestServiceItem {
   name: string;
@@ -86,6 +87,7 @@ export class CallbackService {
     private readonly taskStatusService: TaskStatusService,
     private readonly deviceSyncService: DeviceSyncService,
     private readonly prisma: PrismaService,
+    private readonly statisticsService: StatisticsService,
   ) {}
 
   async handleTaskCallback(taskId: string | number, data: TaskCallbackRequest) {
@@ -131,8 +133,25 @@ export class CallbackService {
     }
 
     // 处理任务完成时更新 BaseTestResult 的状态
-    if (data.status === 'COMPLETED' || data.status === 'FAILED') {
+    const status = data.status?.toUpperCase();
+    if (status === 'COMPLETED' || status === 'FAILED') {
       await this.updateBaseTestResultsOnTaskComplete(task.id, data);
+      
+      // 任务完成后自动更新统计信息（错误次数等）
+      try {
+        this.logger.log(`[handleTaskCallback] 任务完成，开始更新统计信息, taskId: ${task.id}`);
+        
+        // 先清除缓存，确保重新计算统计信息
+        this.logger.log(`[handleTaskCallback] 清除缓存, taskId: ${task.id}`);
+        await this.statisticsService.clearStatisticsCache(task.id);
+        this.logger.log(`[handleTaskCallback] 缓存已清除，获取统计信息, taskId: ${task.id}`);
+        
+        // 获取并更新统计信息（统计服务内部有重试机制处理日志文件延迟）
+        const statistics = await this.statisticsService.getConsistStatistics(task.id);
+        this.logger.log(`[handleTaskCallback] 统计信息获取完成, taskId: ${task.id}, statistics: ${JSON.stringify(statistics)}`);
+      } catch (error) {
+        this.logger.warn(`[handleTaskCallback] 更新统计信息失败: ${error.message}, stack: ${error.stack}`);
+      }
     }
     
     this.logger.log(`[handleTaskCallback] 任务回调处理完成, taskId: ${taskId}`);

@@ -117,6 +117,15 @@ export class RunTaskDto {
   @IsString({ each: true })
   command_args?: string[];
 
+  // 设备类型
+  @IsOptional()
+  @IsEnum(['local', 'remote'])
+  deviceType?: 'local' | 'remote';
+
+  @IsOptional()
+  @IsEnum(['local', 'remote'])
+  device_type?: 'local' | 'remote';
+
   // 处理字段映射
   public getDeviceId(): string {
     return this.deviceId || this.device_id || '';
@@ -152,5 +161,9 @@ export class RunTaskDto {
 
   public getCommandArgs(): string[] {
     return this.command_args || [];
+  }
+
+  public getDeviceType(): 'local' | 'remote' {
+    return this.deviceType || this.device_type || (this.getIsRemote() ? 'remote' : 'local');
   }
 }

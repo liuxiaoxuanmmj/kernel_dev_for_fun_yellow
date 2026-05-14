@@ -3,11 +3,13 @@ import { CallbackService } from './callback.service';
 import { TaskStatusService } from './task-status.service';
 import { DeviceSyncService } from './device-sync.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { StatisticsService } from './statistics.service';
 
 describe('CallbackService', () => {
   let service: CallbackService;
   let taskStatusService: jest.Mocked<TaskStatusService>;
   let deviceSyncService: jest.Mocked<DeviceSyncService>;
+  let statisticsService: jest.Mocked<StatisticsService>;
 
   beforeEach(async () => {
     const mockTaskStatusService = {
@@ -21,6 +23,11 @@ describe('CallbackService', () => {
     };
 
     const mockPrismaService = {};
+
+    const mockStatisticsService = {
+      getConsistStatistics: jest.fn(),
+      clearStatisticsCache: jest.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -37,12 +44,17 @@ describe('CallbackService', () => {
           provide: PrismaService,
           useValue: mockPrismaService,
         },
+        {
+          provide: StatisticsService,
+          useValue: mockStatisticsService,
+        },
       ],
     }).compile();
 
     service = module.get<CallbackService>(CallbackService);
     taskStatusService = module.get<TaskStatusService>(TaskStatusService) as jest.Mocked<TaskStatusService>;
     deviceSyncService = module.get<DeviceSyncService>(DeviceSyncService) as jest.Mocked<DeviceSyncService>;
+    statisticsService = module.get<StatisticsService>(StatisticsService) as jest.Mocked<StatisticsService>;
   });
 
   describe('handleTaskCallback', () => {
@@ -212,6 +224,63 @@ describe('CallbackService', () => {
 
       expect(result.success).toBe(true);
       expect(deviceSyncService.syncDeviceFromCallback).toHaveBeenCalledWith(callbackData.deviceInfo);
+    });
+
+    it('should call statistics service when task is completed', async () => {
+      const taskId = 'task_1';
+      const callbackData = {
+        taskId: 'task_1',
+        status: 'completed',
+        progress: 100,
+        message: 'Task completed',
+        result: { passed: 5, failed: 0, total: 5 },
+        logLink: 'http://log.example.com/task_1',
+      };
+
+      const mockTask = {
+        id: 1,
+        taskId,
+        status: 'RUNNING',
+      };
+
+      taskStatusService.findByTaskId.mockResolvedValue(mockTask);
+      taskStatusService.syncTaskStatus.mockResolvedValue({ ...mockTask, status: 'COMPLETED' });
+      statisticsService.clearStatisticsCache.mockResolvedValue();
+      statisticsService.getConsistStatistics.mockResolvedValue(null);
+
+      const result = await service.handleTaskCallback(taskId, callbackData);
+
+      expect(result.success).toBe(true);
+      expect(statisticsService.clearStatisticsCache).toHaveBeenCalledWith(mockTask.id);
+      expect(statisticsService.getConsistStatistics).toHaveBeenCalledWith(mockTask.id);
+    });
+
+    it('should call statistics service when task is failed', async () => {
+      const taskId = 'task_1';
+      const callbackData = {
+        taskId: 'task_1',
+        status: 'failed',
+        progress: 60,
+        message: 'Task failed',
+        result: { passed: 3, failed: 2, total: 5 },
+      };
+
+      const mockTask = {
+        id: 1,
+        taskId,
+        status: 'RUNNING',
+      };
+
+      taskStatusService.findByTaskId.mockResolvedValue(mockTask);
+      taskStatusService.syncTaskStatus.mockResolvedValue({ ...mockTask, status: 'FAILED' });
+      statisticsService.clearStatisticsCache.mockResolvedValue();
+      statisticsService.getConsistStatistics.mockResolvedValue(null);
+
+      const result = await service.handleTaskCallback(taskId, callbackData);
+
+      expect(result.success).toBe(true);
+      expect(statisticsService.clearStatisticsCache).toHaveBeenCalledWith(mockTask.id);
+      expect(statisticsService.getConsistStatistics).toHaveBeenCalledWith(mockTask.id);
     });
   });
 

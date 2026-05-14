@@ -47,27 +47,31 @@ export class StatisticsService {
   ) {}
 
   async getConsistStatistics(taskId: number): Promise<ConsistStatistics | null> {
-    this.logger.log(`Getting consist statistics for task: ${taskId}`);
+    this.logger.log(`[getConsistStatistics] 开始获取统计信息, taskId: ${taskId}`);
 
     const cacheKey = `${this.CACHE_PREFIX}${taskId}`;
     try {
       const cachedData = await this.redisService.getClient().get(cacheKey);
       if (cachedData) {
-        this.logger.log(`Cache hit for task ${taskId}`);
+        this.logger.log(`[getConsistStatistics] 缓存命中，直接返回缓存数据, taskId: ${taskId}`);
         return JSON.parse(cachedData);
       }
+      this.logger.log(`[getConsistStatistics] 缓存未命中，继续获取新数据, taskId: ${taskId}`);
     } catch (error) {
-      this.logger.warn(`Failed to get cache for task ${taskId}: ${error.message}`);
+      this.logger.warn(`[getConsistStatistics] 获取缓存失败: ${error.message}, taskId: ${taskId}`);
     }
 
+    this.logger.log(`[getConsistStatistics] 从数据库获取任务信息, taskId: ${taskId}`);
     const task = await this.taskStatusService.findOne(taskId);
     if (!task) {
-      this.logger.warn(`Task ${taskId} not found`);
+      this.logger.warn(`[getConsistStatistics] 任务不存在, taskId: ${taskId}`);
       return null;
     }
+    this.logger.log(`[getConsistStatistics] 任务信息获取成功, taskId: ${taskId}, test_type: ${task.test_type}`);
 
     const statistics = await this.getStatisticsFromTask(task);
     if (statistics) {
+      this.logger.log(`[getConsistStatistics] 统计信息获取成功，开始缓存, taskId: ${taskId}, panicCount: ${statistics.panicCount}`);
       await this.cacheStatistics(cacheKey, statistics);
     }
 
@@ -103,6 +107,8 @@ export class StatisticsService {
   }
 
   private async getStatisticsFromTask(task: any): Promise<ConsistStatistics | null> {
+    this.logger.log(`[getStatisticsFromTask] 开始处理任务统计, task.id: ${task.id}, task.task_id: ${task.task_id}, test_type: ${task.test_type}, deviceSn: ${task.deviceSn}`);
+    
     const stabilityTestTypes = [
       'KERNEL_STABILITY',
       'KERNEL_STABILITY_STORAGE',
@@ -120,19 +126,23 @@ export class StatisticsService {
     ];
 
     if (!stabilityTestTypes.includes(task.test_type)) {
-      this.logger.warn(`Task is not a stability test, test_type: ${task.test_type}`);
+      this.logger.warn(`[getStatisticsFromTask] Task is not a stability test, test_type: ${task.test_type}`);
       return null;
     }
 
     if (!task.deviceSn) {
-      this.logger.warn(`Task missing device_sn`);
+      this.logger.warn(`[getStatisticsFromTask] Task missing device_sn`);
       return null;
     }
 
+    this.logger.log(`[getStatisticsFromTask] 开始解析统计日志`);
     const statistics = await this.parseStatisticsLog(task);
     
     if (statistics) {
+      this.logger.log(`[getStatisticsFromTask] 统计数据解析成功, panicCount: ${statistics.panicCount}, fsckCount: ${statistics.fsckCount}`);
       await this.writeIssuesToDatabase(task, statistics);
+    } else {
+      this.logger.warn(`[getStatisticsFromTask] 统计数据解析失败或为空`);
     }
 
     return statistics;
@@ -196,42 +206,47 @@ export class StatisticsService {
 
     this.logger.log(`Found ${issues.length} types of new issues for task ${task.id}`);
 
-    const testcaseId = await this.getTestcaseIdForStabilityTask(task);
-
+    const deviceType = await this.getDeviceTypeFromDevice(task.deviceSn);
+    const testcaseInfo = await this.getTestCaseInfoForStabilityTask(task);
     const panicLogLink = await this.findLatestPanicLog(task);
+    
+    let nextId = await this.getNextBaseTestResultId();
 
     for (const issue of issues) {
-      for (let i = 0; i < issue.increment; i++) {
-        try {
-          const resultType = this.mapIssueTypeToResultType(issue.type);
-          const recordId = BigInt(Date.now() * 1000 + Math.floor(Math.random() * 1000));
-          
-          await this.prisma.baseTestResult.create({
-            data: {
-              id: recordId,
-              task: BigInt(task.id),
-              version: task.flashVersion || task.flash_version || task.ohosVersion || task.ohos_version || 'Unknown',
-              deviceType: task.deviceType || task.device_type || 'Unknown',
-              sn: task.deviceSn,
-              testcaseId: BigInt(testcaseId),
-              testsuite: task.test_type || 'STABILITY',
-              testcase: task.test_type || 'Stability Test',
-              log: panicLogLink || task.logLink || task.log_link || null,
-              startTime: task.created_at ? new Date(task.created_at) : new Date(),
-              testTime: statistics.runningTime,
-              poweroffTimes: statistics.powerOffCount,
-              result: resultType,
-              conclusion: this.generateConclusion(statistics, issue.type),
-              issueType: issue.type,
-              dts: null,
-              module: ModuleType.LONGSTRESS,
-            },
-          });
+      if (await this.hasDuplicateIssue(task.id, issue.type, issue.count)) {
+        this.logger.log(`Duplicate issue detected for task ${task.id}, issue type ${issue.type}, count ${issue.count}. Skipping...`);
+        continue;
+      }
 
-          this.logger.log(`Successfully wrote issue ${issue.type} (increment ${i+1}/${issue.increment}) to BaseTestResult for task ${task.id} with id ${recordId}`);
-        } catch (error) {
-          this.logger.error(`Failed to write issue ${issue.type} to database: ${error.message}`);
-        }
+      try {
+        const resultType = this.mapIssueTypeToResultType(issue.type);
+        
+        const createdRecord = await this.prisma.baseTestResult.create({
+          data: {
+            id: nextId,
+            task: BigInt(task.id),
+            version: task.flashVersion || task.flash_version || task.ohosVersion || task.ohos_version || 'Unknown',
+            deviceType: deviceType,
+            sn: task.deviceSn,
+            testcaseId: BigInt(testcaseInfo.id),
+            testsuite: testcaseInfo.suiteName || task.test_type || 'STABILITY',
+            testcase: testcaseInfo.name || task.test_type || 'Stability Test',
+            log: panicLogLink || task.logLink || task.log_link || null,
+            startTime: task.created_at ? new Date(task.created_at) : new Date(),
+            testTime: statistics.runningTime,
+            poweroffTimes: statistics.powerOffCount,
+            result: resultType,
+            conclusion: this.generateConclusion(statistics, issue.type),
+            issueType: issue.type,
+            dts: null,
+            module: ModuleType.LONGSTRESS,
+          },
+        });
+
+        this.logger.log(`Successfully wrote issue ${issue.type} to BaseTestResult for task ${task.id} with id ${createdRecord.id}`);
+        nextId = nextId + BigInt(1);
+      } catch (error) {
+        this.logger.error(`Failed to write issue ${issue.type} to database: ${error.message}`);
       }
     }
 
@@ -242,7 +257,48 @@ export class StatisticsService {
     }
   }
 
-  private async getTestcaseIdForStabilityTask(task: any): Promise<number> {
+  private async getNextBaseTestResultId(): Promise<bigint> {
+    try {
+      const maxIdRecord = await this.prisma.baseTestResult.aggregate({
+        _max: {
+          id: true,
+        },
+      });
+
+      const maxId = maxIdRecord._max.id;
+      if (maxId !== null) {
+        return maxId + BigInt(1);
+      }
+    } catch (error) {
+      this.logger.warn(`[getNextBaseTestResultId] Failed to get max id: ${error.message}`);
+    }
+
+    return BigInt(1);
+  }
+
+  private async getDeviceTypeFromDevice(deviceSn: string): Promise<string> {
+    if (!deviceSn) {
+      return 'Unknown';
+    }
+
+    try {
+      const device = await this.prisma.device.findUnique({
+        where: { sn: deviceSn },
+        select: { deviceModel: true },
+      });
+
+      if (device && device.deviceModel) {
+        this.logger.log(`[getDeviceTypeFromDevice] Found device model ${device.deviceModel} for sn ${deviceSn}`);
+        return device.deviceModel;
+      }
+    } catch (error) {
+      this.logger.warn(`[getDeviceTypeFromDevice] Failed to find device for sn ${deviceSn}: ${error.message}`);
+    }
+
+    return 'Unknown';
+  }
+
+  private async getTestCaseInfoForStabilityTask(task: any): Promise<{ id: number; name: string; suiteName: string }> {
     const testType = task.test_type || task.testType;
     
     try {
@@ -252,15 +308,21 @@ export class StatisticsService {
         },
         select: {
           id: true,
+          name: true,
+          suiteName: true,
         },
       });
 
       if (testcase) {
-        this.logger.log(`Found testcase ${testcase.id} for test type ${testType}`);
-        return Number(testcase.id);
+        this.logger.log(`[getTestCaseInfoForStabilityTask] Found testcase ${testcase.id} (${testcase.name}) for test type ${testType}`);
+        return {
+          id: Number(testcase.id),
+          name: testcase.name,
+          suiteName: testcase.suiteName,
+        };
       }
     } catch (error) {
-      this.logger.warn(`Failed to find testcase for test type ${testType}: ${error.message}`);
+      this.logger.warn(`[getTestCaseInfoForStabilityTask] Failed to find testcase for test type ${testType}: ${error.message}`);
     }
 
     const stabilityTestTypes = [
@@ -287,15 +349,44 @@ export class StatisticsService {
       },
       select: {
         id: true,
+        name: true,
+        suiteName: true,
       },
     });
 
     if (fallbackTestCase) {
-      this.logger.log(`Using fallback testcase ${fallbackTestCase.id} for stability task`);
-      return Number(fallbackTestCase.id);
+      this.logger.log(`[getTestCaseInfoForStabilityTask] Using fallback testcase ${fallbackTestCase.id} (${fallbackTestCase.name}) for stability task`);
+      return {
+        id: Number(fallbackTestCase.id),
+        name: fallbackTestCase.name,
+        suiteName: fallbackTestCase.suiteName,
+      };
     }
 
-    return 1;
+    return {
+      id: 1,
+      name: 'Stability Test',
+      suiteName: 'STABILITY',
+    };
+  }
+
+  private async hasDuplicateIssue(taskId: number, issueType: IssueType, count: number): Promise<boolean> {
+    try {
+      const existingCount = await this.prisma.baseTestResult.count({
+        where: {
+          task: BigInt(taskId),
+          issueType: issueType,
+        },
+      });
+
+      if (existingCount >= count) {
+        return true;
+      }
+    } catch (error) {
+      this.logger.warn(`[hasDuplicateIssue] Failed to check for duplicates: ${error.message}`);
+    }
+
+    return false;
   }
 
   private mapIssueTypeToResultType(issueType: IssueType): TestResultType {
@@ -353,7 +444,7 @@ export class StatisticsService {
   private async parseStatisticsLog(task: any): Promise<ConsistStatistics | null> {
     const { deviceSn, created_at: createdAt } = task;
     
-    this.logger.log(`Parsing statistics log for device ${deviceSn}`);
+    this.logger.log(`[parseStatisticsLog] 开始解析统计日志, deviceSn: ${deviceSn}, createdAt: ${createdAt}`);
 
     const formattedTask = await this.dataSyncService.formatTaskForResponse(task);
     const allLogLinks = formattedTask.log_links || formattedTask.logLinks || {};
@@ -378,30 +469,66 @@ export class StatisticsService {
     }
 
     if (!logPath) {
+      this.logger.log(`[parseStatisticsLog] 未找到日志链接，使用默认路径`);
       const pullTime = this.formatPullTime(createdAt);
       logPath = `/shared2/device_test_log/log/${deviceSn}/${pullTime}/monitor/statistics.log`;
     }
 
-    this.logger.log(`Statistics log path: ${logPath}`);
+    this.logger.log(`[parseStatisticsLog] 统计日志路径: ${logPath}`);
 
     try {
-      const readResult = await this.logReaderService.readLogFile(logPath);
+      this.logger.log(`[parseStatisticsLog] 开始读取日志文件`);
+      const readResult = await this.readLogFileWithRetry(logPath);
       
       if (!readResult.success) {
-        this.logger.warn(`Statistics log file not found or read failed: ${readResult.error}`);
+        this.logger.warn(`[parseStatisticsLog] 统计日志文件读取失败: ${readResult.error}`);
         return this.getDefaultStatistics(createdAt);
       }
 
       const logContent = readResult.content || '';
-      this.logger.log(`Read statistics log, length: ${logContent.length}`);
+      this.logger.log(`[parseStatisticsLog] 日志文件读取成功, 内容长度: ${logContent.length}`);
+      
+      if (logContent.length === 0) {
+        this.logger.warn(`[parseStatisticsLog] 日志文件内容为空`);
+      }
 
       const statistics = this.parseLogContent(logContent, createdAt);
 
+      this.logger.log(`[parseStatisticsLog] 日志解析完成, panicCount: ${statistics.panicCount}, fsckCount: ${statistics.fsckCount}`);
       return statistics;
     } catch (error) {
-      this.logger.error(`Failed to parse statistics log: ${error.message}`);
+      this.logger.error(`[parseStatisticsLog] 解析统计日志失败: ${error.message}`);
       return this.getDefaultStatistics(createdAt);
     }
+  }
+
+  private async readLogFileWithRetry(logPath: string, maxRetries: number = 0, delayMs: number = 3000): Promise<{
+    success: boolean;
+    content?: string;
+    error?: string;
+  }> {
+    let readResult = await this.logReaderService.readLogFile(logPath);
+    
+    if (readResult.success) {
+      return readResult;
+    }
+
+    if (maxRetries <= 0) {
+      return readResult;
+    }
+
+    for (let i = 1; i <= maxRetries; i++) {
+      this.logger.log(`[readLogFileWithRetry] 日志文件读取失败，第 ${i} 次重试, 等待 ${delayMs}ms`);
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+      readResult = await this.logReaderService.readLogFile(logPath);
+      
+      if (readResult.success) {
+        this.logger.log(`[readLogFileWithRetry] 第 ${i} 次重试成功`);
+        return readResult;
+      }
+    }
+
+    return readResult;
   }
 
   private formatPullTime(createdAt: string | Date): string {
@@ -489,12 +616,15 @@ export class StatisticsService {
   }
 
   async clearStatisticsCache(taskId: number): Promise<void> {
-    const cacheKey = `${this.CACHE_PREFIX}${taskId}`;
+    const statisticsCacheKey = `${this.CACHE_PREFIX}${taskId}`;
+    const lastCountsCacheKey = `${this.CACHE_PREFIX}lastCounts:${taskId}`;
+    this.logger.log(`[clearStatisticsCache] 开始清除缓存, taskId: ${taskId}, statisticsCacheKey: ${statisticsCacheKey}, lastCountsCacheKey: ${lastCountsCacheKey}`);
     try {
-      await this.redisService.getClient().del(cacheKey);
-      this.logger.log(`Cleared statistics cache for task ${taskId}`);
+      await this.redisService.getClient().del(statisticsCacheKey);
+      await this.redisService.getClient().del(lastCountsCacheKey);
+      this.logger.log(`[clearStatisticsCache] 缓存清除成功, taskId: ${taskId}`);
     } catch (error) {
-      this.logger.warn(`Failed to clear cache for task ${taskId}: ${error.message}`);
+      this.logger.warn(`[clearStatisticsCache] 缓存清除失败: ${error.message}, taskId: ${taskId}`);
     }
   }
 
