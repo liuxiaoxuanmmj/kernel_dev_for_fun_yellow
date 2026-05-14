@@ -81,7 +81,7 @@ export class AffectedVersionExtractor {
 
   /**
    * 分割版本字符串
-   * 支持多种分隔符：逗号（中英文）、空格、制表符、换行符
+   * 支持多种分隔符：逗号（中英文）、分号（中英文）、空格、制表符、换行符
    * @param versionStr 版本字符串
    * @returns 分割后的版本数组
    */
@@ -91,12 +91,12 @@ export class AffectedVersionExtractor {
       return [];
     }
 
-    // 使用正则表达式分割：匹配中文逗号、英文逗号、空格、制表符、换行符
-    // 分割后过滤空字符串并trim每个元素
+    // 使用正则表达式分割：匹配中文逗号、英文逗号、中文分号、英文分号、空格、制表符、换行符
+    // 分割后过滤空字符串和NA值，并trim每个元素
     const parts = trimmed
-      .split(/[,，\s\t\n\r]+/)
+      .split(/[,，;；\s\t\n\r]+/)
       .map(part => part.trim())
-      .filter(part => part !== '');
+      .filter(part => part !== '' && part.toUpperCase() !== 'NA');
 
     return parts;
   }

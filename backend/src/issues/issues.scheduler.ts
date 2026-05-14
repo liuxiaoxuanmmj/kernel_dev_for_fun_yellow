@@ -266,6 +266,10 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
         });
 
         this.logger.debug(`  Updated fields: ${Object.keys(updateData).join(', ')}`);
+
+        // 维护IssueGroup分组关系（更新时也检查）
+        await this.maintainIssueGroup(issue.issueNumber, issue.parentNo || null, versionId);
+
         return true;
       }
 
