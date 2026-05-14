@@ -1486,6 +1486,10 @@ model Issue {
   createdAt               DateTime           @default(now()) @map("created_at")                // 创建时间
   updatedAt               DateTime           @updatedAt @map("updated_at")                     // 更新时间
 
+  // 新增字段：影响版本和群组关联
+  affectedVersions        String[]          @map("affected_versions")      // 影响版本数组，长度0-5，空数组表示未设置
+  family                  Int?               @map("family")                 // 群组ID，外键关联IssueGroup.familyId
+
   // 关联关系
   version                 Version?           @relation(fields: [versionId], references: [id], onDelete: SetNull)
   assignee                User?              @relation("IssueAssignee", fields: [assigneeId], references: [email], onDelete: SetNull)
@@ -1493,6 +1497,8 @@ model Issue {
   xm                      User?              @relation("IssueXM", fields: [xmId], references: [email], onDelete: SetNull)
   problemTags             ProblemTag[]       @relation("IssueProblemTags")
   progressRecords         IssueProgress[]    // 关联的问题进展记录列表
+  issueGroup              IssueGroup?        @relation("IssueGroupRelation") // 关联群组评审记录（通过issueNumber）
+  // family字段不使用外键约束，通过应用层逻辑关联IssueGroup.familyId
 
   @@index([issueNumber])
   @@index([domain])
@@ -1505,7 +1511,35 @@ model Issue {
   @@index([plannedResolutionTime])
   @@index([versionId, plannedResolutionTime])
   @@index([criticalType])
+  @@index([family])         // 新增：按群组查询优化
   @@map("issues")
+}
+
+// 群组评审记录表 - 记录问题单的群组评审信息
+model IssueGroup {
+  id                BigInt    @id @default(autoincrement()) // 主键ID，自增
+  familyId          Int       @map("family_id") // 群组标识ID（多个问题单可以共享同一个familyId）
+  issueNumber       String    @unique @map("issue_number") // 问题单号，唯一约束
+  problemVersion    String    @map("problem_version") // 问题版本
+  reviewConclusion  String?   @map("review_conclusion") // 评审结论（通过/不通过/待定）
+  reviewTime        DateTime? @map("review_time") // 评审时间
+  isWarning         Boolean?  @map("is_warning") // 是否预警
+  legacyIssue       String?   @map("legacy_issue") @db.Text // 遗留问题
+  operationRecords  Json?     @map("operation_records") // 操作记录数组
+  createdAt         DateTime  @default(now()) @map("created_at") // 创建时间
+  updatedAt         DateTime  @updatedAt @map("updated_at") // 更新时间
+
+  // 关联关系
+  issue             Issue     @relation("IssueGroupRelation", fields: [issueNumber], references: [issueNumber], onDelete: Cascade) // 关联问题单（通过issueNumber）
+  // familyIssues通过应用层逻辑关联，不使用Prisma关系
+
+  // 索引定义
+  @@index([issueNumber])       // 按问题单号查询
+  @@index([problemVersion])    // 按问题版本查询
+  @@index([reviewTime])        // 按评审时间查询
+  @@index([createdAt])         // 按创建时间查询
+  @@index([familyId])          // 按群组标识ID查询
+  @@map("issue_group")
 }
 
 // 问题进展表 - 记录问题单的进展历史
