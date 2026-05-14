@@ -316,6 +316,12 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   border: 1px solid #e8e8e8;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.task-list-table-wrapper > .ant-table {
+  flex: 1;
 }
 
 .task-list-table {
@@ -627,14 +633,15 @@
   border-radius: 3px;
 }
 
-/* 分页样式优化 */
+/* 分页样式优化 - 与表格容器合并 */
 .extended-task-list-container .ant-pagination {
-  margin-top: 24px;
-  padding: 16px 24px;
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  border: 1px solid #e8e8e8;
+  margin: 16px 24px !important;
+  padding: 12px 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  border: none;
+  border-top: 1px solid #f0f0f0;
 }
 
 .extended-task-list-container .ant-pagination-item {

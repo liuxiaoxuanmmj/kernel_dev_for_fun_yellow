@@ -48,9 +48,21 @@ describe('CustomTaskSenderService', () => {
         delete: jest.fn(),
       },
       device: {
+        findUnique: jest.fn(),
         findFirst: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+      },
+      user: {
+        findUnique: jest.fn(),
+      },
+      baseTestResult: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn(),
+      },
+      testCase: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn(),
       },
     };
 
@@ -401,11 +413,12 @@ describe('CustomTaskSenderService', () => {
   });
 
   describe('submitTaskToMaster - Device Auto Creation', () => {
-    it('should call device.findFirst when submitting task', async () => {
+    it('should call device.findUnique when submitting task', async () => {
       const taskData = {
         deviceModel: 'Model-A',
         testType: 'KERNEL_FUNC',
         isRemote: true,
+        deviceSn: 'SN123456',
       };
 
       const masterResponse = {
@@ -413,7 +426,7 @@ describe('CustomTaskSenderService', () => {
         device_id: 'hdc:SN123456',
       };
       
-      prismaService.device.findFirst.mockResolvedValue({
+      prismaService.device.findUnique.mockResolvedValue({
         id: BigInt(1),
         sn: 'SN123456',
       });
@@ -423,8 +436,8 @@ describe('CustomTaskSenderService', () => {
 
       await service.submitCustomTask(taskData);
 
-      // Verify that device.findFirst was called with correct SN
-      expect(prismaService.device.findFirst).toHaveBeenCalled();
+      // Verify that device.findUnique was called with correct SN
+      expect(prismaService.device.findUnique).toHaveBeenCalled();
     });
 
     it('should create device when device not found', async () => {
@@ -432,6 +445,7 @@ describe('CustomTaskSenderService', () => {
         deviceModel: 'Model-A',
         testType: 'KERNEL_FUNC',
         isRemote: true,
+        deviceSn: 'SN123456',
       };
 
       const masterResponse = {
@@ -440,7 +454,7 @@ describe('CustomTaskSenderService', () => {
       };
       
       // Mock device not found
-      prismaService.device.findFirst.mockResolvedValue(null);
+      prismaService.device.findUnique.mockResolvedValue(null);
       
       // Mock device creation
       prismaService.device.create.mockResolvedValue({
@@ -463,6 +477,7 @@ describe('CustomTaskSenderService', () => {
       const taskData = {
         testType: 'KERNEL_FUNC',
         isRemote: true,
+        deviceSn: 'SN789012',
       };
 
       const masterResponse = {
@@ -470,7 +485,7 @@ describe('CustomTaskSenderService', () => {
         device_id: 'hdc:SN789012',
       };
       
-      prismaService.device.findFirst.mockResolvedValue(null);
+      prismaService.device.findUnique.mockResolvedValue(null);
       prismaService.device.create.mockResolvedValue({
         id: BigInt(1),
         sn: 'SN789012',
@@ -482,7 +497,7 @@ describe('CustomTaskSenderService', () => {
       await service.submitCustomTask(taskData);
 
       // Verify SN extraction
-      expect(prismaService.device.findFirst).toHaveBeenCalledWith(
+      expect(prismaService.device.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { sn: 'SN789012' },
         })
@@ -494,6 +509,7 @@ describe('CustomTaskSenderService', () => {
         deviceModel: 'Model-A',
         testType: 'KERNEL_FUNC',
         isRemote: true,
+        deviceSn: 'SN123456',
       };
 
       const masterResponse = {
@@ -501,15 +517,15 @@ describe('CustomTaskSenderService', () => {
         device_id: 'hdc:SN123456',
       };
       
-      prismaService.device.findFirst.mockResolvedValue(null);
+      prismaService.device.findUnique.mockResolvedValue(null);
       prismaService.device.create.mockRejectedValue(new Error('Database error'));
 
       taskStatusService.create.mockResolvedValue({ id: 1 });
       externalServiceClient.submitTaskToMaster.mockResolvedValue(masterResponse);
 
-      // Should not throw error
+      // Should not throw error, returns undefined when device creation fails
       const result = await service.submitCustomTask(taskData);
-      expect(result).toBeDefined();
+      expect(result).toBeUndefined();
     });
   });
 });

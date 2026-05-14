@@ -25,6 +25,7 @@ import {
   EyeOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
+import { formatDate, formatDateTime } from '../utils/formatters'
 import personalTasksService from '../services/personal-tasks.service'
 import './PersonalTaskDetail.css'
 
@@ -463,6 +464,23 @@ const PersonalTaskDetailPage = () => {
     }
   }
 
+  const calculateFinalDuration = (): string => {
+    if (!task) return '-'
+    
+    const completedStatuses = ['FINISHED', 'COMPLETED', 'TERMINATED', 'CANCELLED', 'ERROR', 'FAILED']
+    
+    if (completedStatuses.includes(task.status) && task.submittedAt && task.completedAt) {
+      const startTime = dayjs.utc(task.submittedAt).utcOffset(8)
+      const endTime = dayjs.utc(task.completedAt).utcOffset(8)
+      const diffSeconds = endTime.diff(startTime, 'second')
+      if (diffSeconds > 0) {
+        return formatDuration(diffSeconds)
+      }
+    }
+    
+    return formatDuration(task.currentDuration)
+  }
+
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'FINISHED':
@@ -838,7 +856,7 @@ const PersonalTaskDetailPage = () => {
           <div className="info-block-sub">系统版本：{task?.ohosVersion || '--'}</div>
         </div>
       </div>
-      {isConsistencyTest && (
+      {(task?.testCase?.name || task?.testCase?.suiteName) && (
         <>
           <div className="info-block-divider"></div>
           <div className="info-block-item">
@@ -848,7 +866,7 @@ const PersonalTaskDetailPage = () => {
             <div className="info-block-content">
               <div className="info-block-label">测试用例：{task?.testCase?.name || '--'}</div>
               <div className="info-block-sub">测试套件：{task?.testCase?.suiteName || '--'}</div>
-              <div className="info-block-sub">开始时间：{task?.testCase?.startTime ? dayjs(task.testCase.startTime).format('YYYY-MM-DD HH:mm:ss') : '--'}</div>
+              <div className="info-block-sub">开始时间：{task?.testCase?.startTime ? formatDate(task.testCase.startTime) : '--'}</div>
             </div>
           </div>
         </>
@@ -870,9 +888,9 @@ const PersonalTaskDetailPage = () => {
           <CalendarOutlined />
         </div>
         <div className="info-block-content">
-          <div className="info-block-label">开始时间：{task?.submittedAt || task?.createdAt || '--'}</div>
-          <div className="info-block-sub">结束时间：{task?.completedAt || '--'}</div>
-          <div className="info-block-sub">测试时长：{formatDuration(task?.currentDuration)}</div>
+          <div className="info-block-label">开始时间：{task?.submittedAt ? formatDate(task.submittedAt) : task?.createdAt ? formatDate(task.createdAt) : '--'}</div>
+          <div className="info-block-sub">结束时间：{task?.completedAt ? formatDate(task.completedAt) : '--'}</div>
+          <div className="info-block-sub">测试时长：{calculateFinalDuration()}</div>
         </div>
       </div>
       <div className="info-block-divider"></div>

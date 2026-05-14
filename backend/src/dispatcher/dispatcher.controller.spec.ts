@@ -93,6 +93,7 @@ class MockDevicePoolService {
 class MockExternalServiceClient {
   forwardToDeviceService = jest.fn().mockResolvedValue({});
   getDevicePoolFromMaster = jest.fn().mockResolvedValue([{ total_devices: 0, total_available: 0, device_pools: [] }]);
+  getAllDevicesFromDevicePool = jest.fn().mockResolvedValue([]);
   getTaskStatusFromMaster = jest.fn().mockResolvedValue({ status: 'RUNNING' });
   submitTaskToMaster = jest.fn().mockResolvedValue({ success: true, taskId: 'test-task-1' });
 }
@@ -130,6 +131,12 @@ class MockPrismaService {
   };
   user = {
     findUnique: jest.fn(),
+  };
+  baseTestResult = {
+    findMany: jest.fn().mockResolvedValue([]),
+  };
+  testCase = {
+    findFirst: jest.fn().mockResolvedValue(null),
   };
 }
 
@@ -652,13 +659,20 @@ describe('DispatcherController', () => {
         ],
       }];
 
+      const mockAllDevices = [
+        { device_sn: 'SN001', device_model: 'Model-A', status: 'available' },
+        { device_sn: 'SN002', device_model: 'Model-B', status: 'available' },
+      ];
+
       externalServiceClient.getDevicePoolFromMaster.mockResolvedValueOnce(mockDevicePool);
-      deviceSyncService.syncDevicesFromPool.mockResolvedValue(undefined);
+      externalServiceClient.getAllDevicesFromDevicePool.mockResolvedValueOnce(mockAllDevices);
+      deviceSyncService.syncDeviceFromMaster.mockResolvedValue(BigInt(1));
 
       const result = await controller.getDevicePool();
 
       expect(externalServiceClient.getDevicePoolFromMaster).toHaveBeenCalled();
-      expect(deviceSyncService.syncDevicesFromPool).toHaveBeenCalledWith(mockDevicePool[0]);
+      expect(externalServiceClient.getAllDevicesFromDevicePool).toHaveBeenCalled();
+      expect(deviceSyncService.syncDeviceFromMaster).toHaveBeenCalledTimes(2);
       expect(result).toEqual({
         device_pools: [],
         total_devices: 2,
@@ -681,12 +695,12 @@ describe('DispatcherController', () => {
       }];
 
       externalServiceClient.getDevicePoolFromMaster.mockResolvedValueOnce(mockDevicePool);
-      deviceSyncService.syncDevicesFromPool.mockRejectedValue(new Error('Sync failed'));
+      externalServiceClient.getAllDevicesFromDevicePool.mockRejectedValueOnce(new Error('Sync failed'));
 
       const result = await controller.getDevicePool();
 
       expect(externalServiceClient.getDevicePoolFromMaster).toHaveBeenCalled();
-      expect(deviceSyncService.syncDevicesFromPool).toHaveBeenCalled();
+      expect(externalServiceClient.getAllDevicesFromDevicePool).toHaveBeenCalled();
       expect(result).toEqual({
         device_pools: [],
         total_devices: 1,

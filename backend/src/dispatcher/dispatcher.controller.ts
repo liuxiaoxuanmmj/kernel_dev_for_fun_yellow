@@ -258,6 +258,166 @@ export class DispatcherController {
     
     const result = await this.taskStatusService.create(data);
     this.logger.log(`[createTask] 任务创建成功, id: ${result.id}`);
+
+    // 为每个测试用例创建对应的 BaseTestResult 记录
+    const testCases = data.testCases || data.test_cases || [];
+    const testType = data.testType || data.test_type || '';
+    
+    // 查询最新的 BaseTestResult id
+    let nextId = BigInt(Date.now() * 1000);
+    try {
+      const lastResult = await this.prisma.baseTestResult.findFirst({
+        orderBy: { id: 'desc' },
+      });
+      if (lastResult) {
+        nextId = lastResult.id + BigInt(1);
+        this.logger.log(`[createTask] 最新 BaseTestResult id: ${lastResult.id}, 下一个 id: ${nextId}`);
+      }
+    } catch (error) {
+      this.logger.error(`[createTask] 查询最新 BaseTestResult id 失败: ${error.message}`);
+    }
+    
+    // 处理测试用例 - 支持多种格式
+    let casesToCreate: string[] = [];
+    
+    if (testCases && Array.isArray(testCases) && testCases.length > 0) {
+      // 前端传了测试用例列表
+      casesToCreate = testCases;
+      this.logger.log(`[createTask] 从前端获取到 ${casesToCreate.length} 个测试用例`);
+    } else if (testType.startsWith('KERNEL_STABILITY')) {
+      // 一致性压测任务，如果没有测试用例，创建一个默认的
+      casesToCreate = ['STABILITY_TEST/CONSISTENCY_CHECK'];
+      this.logger.log(`[createTask] 一致性压测任务无测试用例，使用默认用例`);
+    }
+    
+    this.logger.log(`[createTask] 为任务 ${result.id} 创建 ${casesToCreate.length} 个 BaseTestResult 记录`);
+    
+    // 确保设备SN存在于Device表中
+    let deviceSnToUse = data.deviceSn || data.device_sn;
+    
+    if (!deviceSnToUse) {
+      // 如果没有设备SN，生成一个临时SN
+      deviceSnToUse = `TEMP_${result.id}_${Date.now()}`;
+      this.logger.warn(`[createTask] 设备SN为空，使用临时SN: ${deviceSnToUse}`);
+    }
+    
+    // 检查Device表中是否存在该SN
+    const existingDevice = await this.prisma.device.findUnique({
+      where: { sn: deviceSnToUse },
+    });
+    
+    if (!existingDevice) {
+      // 如果设备不存在，创建一条新记录
+      this.logger.warn(`[createTask] 设备SN ${deviceSnToUse} 不存在于Device表，尝试创建`);
+      try {
+        await this.prisma.device.create({
+          data: {
+            sn: deviceSnToUse,
+            deviceModel: data.deviceModel || data.device_model || 'Unknown',
+            deviceName: (data.deviceModel || data.device_model) ? `Device_${data.deviceModel || data.device_model}_${result.id}` : `TempDevice_${result.id}`,
+            executor: 'unknown',
+            assetCode: deviceSnToUse,
+            cpu: 'unknown',
+            ram: 'unknown',
+            rom: 'unknown',
+            status: 'NORMAL',
+          },
+        });
+        this.logger.log(`[createTask] 创建设备成功: ${deviceSnToUse}`);
+      } catch (error) {
+        this.logger.error(`[createTask] 创建设备失败: ${error.message}`);
+        this.logger.warn(`[createTask] 无法创建 BaseTestResult 记录，因为设备创建失败`);
+        return result;
+      }
+    } else {
+      this.logger.log(`[createTask] 设备SN ${deviceSnToUse} 已存在于Device表`);
+    }
+    
+    for (const testCase of casesToCreate) {
+      // 解析测试用例格式：suite_name/case_name
+      const parts = testCase.split('/');
+      const caseName = parts.pop() || testCase;
+      const suiteName = parts.join('/') || 'UNKNOWN';
+      
+      // 从测试用例表查询 testcaseId
+      let testcaseId = BigInt(0);
+      try {
+        const foundTestCase = await this.prisma.testCase.findFirst({
+          where: {
+            name: caseName,
+            suiteName: suiteName,
+          },
+        });
+        if (foundTestCase) {
+          testcaseId = foundTestCase.id;
+          this.logger.log(`[createTask] 找到测试用例: ${suiteName}/${caseName}, id: ${testcaseId}`);
+        } else {
+          // 如果测试用例不存在，尝试创建一个
+          this.logger.warn(`[createTask] 测试用例不存在: ${suiteName}/${caseName}，尝试创建`);
+          
+          // 确定有效的 testType 枚举值
+          let testTypeEnumValue: string;
+          if (testType.startsWith('KERNEL_STABILITY')) {
+            // 对于一致性压测，使用存储一致性压测作为默认值
+            testTypeEnumValue = 'KERNEL_STABILITY_STORAGE';
+          } else {
+            // 使用默认值
+            testTypeEnumValue = 'KERNEL_FUNC_MEMORY';
+          }
+          
+          const newTestCase = await this.prisma.testCase.create({
+            data: {
+              name: caseName,
+              suiteName: suiteName,
+              testType: testTypeEnumValue as any,
+              command: '',
+            },
+          });
+          testcaseId = newTestCase.id;
+          this.logger.log(`[createTask] 创建测试用例成功: ${suiteName}/${caseName}, id=${testcaseId}`);
+        }
+      } catch (error) {
+        this.logger.error(`[createTask] 查询或创建测试用例失败: ${suiteName}/${caseName}, error: ${error.message}`);
+        // 如果无法创建测试用例，跳过这个测试用例
+        continue;
+      }
+      
+      try {
+          const moduleValue: 'LONGSTRESS' | 'COMPAT_TEST' = testType.startsWith('KERNEL_STABILITY') ? 'LONGSTRESS' : 'COMPAT_TEST';
+          const baseTestResultData: any = {
+            id: nextId,
+            task: result.id,
+            version: data.version || 'unknown',
+            deviceType: data.deviceModel || data.device_model || 'unknown',
+            sn: deviceSnToUse,
+            testcaseId: testcaseId,
+            testsuite: suiteName,
+            testcase: caseName,
+            log: null,
+            startTime: new Date(),
+            testTime: 0,
+            poweroffTimes: 0,
+            result: null, // 初始状态为 null，待测试完成后更新
+            conclusion: null,
+            issueType: null,
+            dts: null,
+            module: moduleValue,
+          };
+          
+          this.logger.log(`[createTask] 准备创建 BaseTestResult: ${JSON.stringify(baseTestResultData, null, 2)}`);
+          
+          await this.prisma.baseTestResult.create({
+            data: baseTestResultData,
+          });
+        this.logger.log(`[createTask] 创建 BaseTestResult 成功: id=${nextId}, task=${result.id}, case=${suiteName}/${caseName}`);
+        nextId = nextId + BigInt(1);
+      } catch (error) {
+        this.logger.error(`[createTask] 创建 BaseTestResult 失败, testCase: ${testCase}, error: ${error.message}`);
+      }
+    }
+    
+    this.logger.log(`[createTask] BaseTestResult 记录创建完成，共 ${casesToCreate.length} 条`);
+    
     return result;
   }
 
@@ -323,14 +483,38 @@ export class DispatcherController {
       return { test_cases: [], log_link: null };
     }
 
+    // 从 BaseTestResult 表查询测试用例数据
+    const baseTestResults = await this.prisma.baseTestResult.findMany({
+      where: { task: BigInt(taskId) },
+      select: {
+        testsuite: true,
+        testcase: true,
+        result: true,
+        conclusion: true,
+      },
+    });
+
+    // 提取测试用例列表（格式：testsuite/testcase）
+    const testCasesFromBaseResult = baseTestResults.map(result => {
+      return result.testsuite && result.testsuite !== 'UNKNOWN' 
+        ? `${result.testsuite}/${result.testcase}` 
+        : result.testcase;
+    }).filter(Boolean);
+
+    // 优先使用 BaseTestResult 中的测试用例，其次使用 task 中的测试用例
+    const testCases = testCasesFromBaseResult.length > 0 
+      ? testCasesFromBaseResult 
+      : task.test_cases || [];
+
     this.logger.log(`Task result for taskId ${taskId}:`, {
-      test_cases: task.test_cases || [],
+      test_cases: testCases,
       log_link: task.log_link || task.logLink,
       result: task.result,
+      baseTestResultCount: baseTestResults.length,
     });
 
     return {
-      test_cases: task.test_cases || [],
+      test_cases: testCases,
       log_link: task.log_link || task.logLink,
       result: task.result,
     };
@@ -381,6 +565,72 @@ export class DispatcherController {
       return { test_cases: testCases };
     }
 
+    // 从 BaseTestResult 表查询测试用例数据（包含 testcaseId）
+    const baseTestResults = await this.prisma.baseTestResult.findMany({
+      where: { task: BigInt(taskId) },
+      select: {
+        id: true,
+        testcaseId: true,
+        testsuite: true,
+        testcase: true,
+        result: true,
+        conclusion: true,
+      },
+    });
+
+    if (baseTestResults && baseTestResults.length > 0) {
+      this.logger.log(`Using BaseTestResult data for task ${taskId}, found ${baseTestResults.length} records`);
+      
+      // 提取所有 testcaseId
+      const testcaseIds = baseTestResults
+        .filter(record => record.testcaseId && record.testcaseId > BigInt(0))
+        .map(record => record.testcaseId);
+      
+      // 使用 testcaseId 关联查询 TestCase 表
+      let testCaseMap = new Map<bigint, any>();
+      if (testcaseIds.length > 0) {
+        const testCases = await this.prisma.testCase.findMany({
+          where: {
+            id: {
+              in: testcaseIds,
+            },
+          },
+          select: {
+            id: true,
+            name: true,
+            suiteName: true,
+          },
+        });
+        
+        // 构建测试用例映射
+        testCases.forEach(tc => {
+          testCaseMap.set(tc.id, tc);
+        });
+        this.logger.log(`查询到 ${testCases.length} 个测试用例详情`);
+      }
+      
+      // 整合结果
+      const testCases = baseTestResults.map((record) => {
+        // 尝试从 TestCase 表获取详细信息
+        const testCaseDetail = record.testcaseId ? testCaseMap.get(record.testcaseId) : null;
+        
+        // 优先使用 TestCase 表的信息，其次使用 BaseTestResult 的信息
+        const testCaseName = testCaseDetail?.name || record.testcase || '未知测试用例';
+        const suiteName = testCaseDetail?.suiteName || record.testsuite || '未知测试套';
+        
+        return {
+          id: record.id?.toString() || undefined,
+          name: testCaseName,
+          suiteName: suiteName,
+          fullName: `${suiteName}/${testCaseName}`,
+          status: record.result === 'PASS' ? 'passed' : record.result === 'FAIL' ? 'failed' : 'pending',
+          message: record.conclusion || (record.result === 'PASS' ? '执行成功' : record.result === 'FAIL' ? '执行失败' : ''),
+        };
+      });
+      
+      return { test_cases: testCases };
+    }
+
     this.logger.log(`Using default test case statuses for task ${taskId}`);
     const testCases = (task.test_cases || []).map((testCase, index) => ({
       name: testCase,
@@ -428,6 +678,10 @@ export class DispatcherController {
     try {
       const testType = taskData.testType || taskData.test_type;
       const testCases = taskData.testCases || taskData.test_cases || [];
+      
+      this.logger.log(`[runTask] 提取的 testType: "${testType}"`);
+      this.logger.log(`[runTask] 提取的 testCases: ${JSON.stringify(testCases)}`);
+      this.logger.log(`[runTask] testCases 长度: ${testCases.length}`);
       
       let commands: string[] = [];
       
@@ -598,9 +852,7 @@ export class DispatcherController {
 
       try {
         this.logger.log(`[getDevicePool] 开始同步设备数据到数据库`);
-        for (const pool of pools) {
-          await this.deviceSyncService.syncDevicesFromPool(pool);
-        }
+        await this.syncAllDevicesToDatabase();
         this.logger.log(`[getDevicePool] 设备数据同步成功`);
       } catch (syncError) {
         this.logger.error(`[getDevicePool] 设备数据同步失败: ${syncError.message}`);
@@ -616,6 +868,28 @@ export class DispatcherController {
     } catch (error) {
       this.logger.error(`[getDevicePool] 获取设备池失败: ${error.message}`);
       throw error;
+    }
+  }
+
+  private async syncAllDevicesToDatabase(): Promise<void> {
+    this.logger.log(`[syncAllDevicesToDatabase] 获取所有设备详细信息`);
+    
+    const allDevices = await this.externalServiceClient.getAllDevicesFromDevicePool();
+    this.logger.log(`[syncAllDevicesToDatabase] 获取到 ${allDevices.length} 个设备`);
+
+    for (const device of allDevices) {
+      try {
+        const deviceData = {
+          device_id: device.device_sn || `hdc:${device.device_sn}`,
+          device_sn: device.device_sn,
+          device_model: device.device_model,
+          status: device.status,
+        };
+        
+        await this.deviceSyncService.syncDeviceFromMaster(deviceData);
+      } catch (error) {
+        this.logger.error(`[syncAllDevicesToDatabase] 同步设备 ${device.device_sn} 失败: ${error.message}`);
+      }
     }
   }
 
@@ -966,8 +1240,13 @@ export class DispatcherController {
 
   @Post('run/stress')
   async runStressTask(@Body() taskData: any) {
+    this.logger.log(`[runStressTask] ========== 收到一致性压测任务请求 ==========`);
+    this.logger.log(`[runStressTask] 原始 taskData: ${JSON.stringify(taskData, null, 2)}`);
     taskData.testType = 'KERNEL_STABILITY';
-    return this.customTaskSenderService.submitCustomTask(taskData);
+    this.logger.log(`[runStressTask] 设置 testType 后: ${JSON.stringify(taskData, null, 2)}`);
+    const result = await this.customTaskSenderService.submitCustomTask(taskData);
+    this.logger.log(`[runStressTask] 任务提交结果: ${JSON.stringify(result, null, 2)}`);
+    return result;
   }
 
   @Post('stress/:task_id/stop')
