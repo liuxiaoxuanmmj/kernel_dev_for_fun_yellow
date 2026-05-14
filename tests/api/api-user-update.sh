@@ -1,81 +1,140 @@
 #!/bin/bash
+#
+# =============================================================================
+# 用户更新功能测试（自带数据、可重复执行、不依赖 seed）
+#
+# 职责：验证 PATCH /users 各种更新场景：
+#   - 不传密码字段
+#   - 传空密码
+#   - 传有效新密码
+#   - 修改角色
+#   - 修改域账号（domainAccount）
+#   - 清空域账号
+#
+# SOLID 原则：
+#   - SRP：聚焦"用户更新"各场景
+#   - 自包含：自带管理员和测试用户
+# =============================================================================
 
 source "$(dirname "$0")/../common.sh"
 
-print_header "用户更新功能测试"
-
-print_test_info
+print_header "用户更新功能测试（含域账号）"
 
 API_BASE_URL="http://localhost:3000/api"
-# 使用时间戳+随机数确保唯一性，避免多次执行冲突
-TIMESTAMP=$(date +%s)
-TEST_USER_ID="test_${TIMESTAMP}"
-TEST_USERNAME="test_${TIMESTAMP}"
-TEST_EMAIL="testupdate_${TIMESTAMP}@example.com"
-TEST_PASSWORD="original_password"
-NEW_PASSWORD="new_password_123"
-NEW_ROLE="TESTER"
+TIMESTAMP=$(date +%s%N)
+RAND=$(($RANDOM % 10000))
 
-# 后端 auth/login 接口只支持 email 或 id（工号）登录，不支持 username
-# 详见 backend/src/auth/auth.service.ts validateUser 方法：
-#   - 包含@ → 按 email 查询
-#   - 否则 → 按 id 查询
-# 因此登录请求必须使用 email 而非 username
+# ============================================================================
+# 步骤1：注册唯一管理员
+# ============================================================================
+ADMIN_ID="admin_update_${TIMESTAMP}_${RAND}"
+ADMIN_EMAIL="admin_update_${TIMESTAMP}_${RAND}@example.com"
+ADMIN_PASSWORD="admin_pass_123"
+ADMIN_USERNAME="管理员更新测试"
 
-print_step 1 "登录并获取Token"
-# 使用 email 登录（后端不支持 username 登录）
-LOGIN_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
+print_step 1 "注册测试管理员"
+REGISTER_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/register" \
   -H "Content-Type: application/json" \
-  -d "{\"username\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\"}")
+  -d "{\"id\":\"${ADMIN_ID}\",\"username\":\"${ADMIN_USERNAME}\",\"email\":\"${ADMIN_EMAIL}\",\"password\":\"${ADMIN_PASSWORD}\",\"role\":\"ADMINISTRATOR\"}")
 
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "登录成功"
+if echo "$REGISTER_RESPONSE" | grep -q "\"id\""; then
+  print_success "管理员注册成功"
 else
-  print_failure "登录失败，请先创建测试用户"
-  print_step 1.1 "创建测试用户"
-  CREATE_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/register" \
-    -H "Content-Type: application/json" \
-    -d "{\"id\":\"${TEST_USER_ID}\",\"username\":\"${TEST_USERNAME}\",\"email\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\",\"role\":\"ADMINISTRATOR\"}")
-  
-  if echo "$CREATE_RESPONSE" | grep -q "\"id\""; then
-    print_success "测试用户创建成功"
-    print_step 1.2 "重新登录获取Token"
-    # 使用 email 登录（后端不支持 username 登录）
-    LOGIN_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
-      -H "Content-Type: application/json" \
-      -d "{\"username\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\"}")
-    TOKEN=$(extract_token "$LOGIN_RESPONSE")
-    
-    if check_login_success "$LOGIN_RESPONSE"; then
-      print_success "登录成功"
-    else
-      print_failure "登录失败"
-      print_test_failed "用户更新测试"
-      exit 1
-    fi
-  else
-    print_failure "测试用户创建失败"
-    print_test_failed "用户更新测试"
-    exit 1
-  fi
-fi
-
-print_step 2 "修改用户密码"
-UPDATE_PASSWORD_RESPONSE=$(api_request_with_status "PATCH" "/users/${TEST_USER_ID}" "$TOKEN" "{\"password\":\"${NEW_PASSWORD}\"}")
-HTTP_CODE=$(extract_http_code "$UPDATE_PASSWORD_RESPONSE")
-
-if [ "$HTTP_CODE" = "200" ]; then
-  print_success "密码修改成功"
-else
-  print_failure "密码修改失败，HTTP状态码: $HTTP_CODE"
+  print_failure "管理员注册失败: $REGISTER_RESPONSE"
   print_test_failed "用户更新测试"
   exit 1
 fi
 
-print_step 3 "使用新密码登录验证"
-# 使用 email 登录验证新密码（后端不支持 username 登录）
+# ============================================================================
+# 步骤2：管理员登录
+# ============================================================================
+print_step 2 "管理员登录"
+LOGIN_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
+  -H "Content-Type: application/json" \
+  -d "{\"username\":\"${ADMIN_EMAIL}\",\"password\":\"${ADMIN_PASSWORD}\"}")
+
+TOKEN=$(extract_token "$LOGIN_RESPONSE")
+
+if check_login_success "$LOGIN_RESPONSE"; then
+  print_success "管理员登录成功"
+else
+  print_failure "管理员登录失败"
+  print_test_failed "用户更新测试"
+  exit 1
+fi
+
+# ============================================================================
+# 步骤3：创建测试用户（带初始 domainAccount）
+# ============================================================================
+TEST_USER_ID="test_update_${TIMESTAMP}_${RAND}"
+TEST_USERNAME="testupdateuser_${TIMESTAMP}"
+TEST_EMAIL="testupdate_${TIMESTAMP}_${RAND}@example.com"
+TEST_PASSWORD="original_password"
+TEST_ROLE="DEVELOPER"
+TEST_DOMAIN_ACCOUNT="domain_original_${TIMESTAMP}_${RAND}"
+
+print_step 3 "创建测试用户"
+CREATE_RESPONSE=$(api_request_with_status "POST" "/users" "$TOKEN" "{\"id\":\"${TEST_USER_ID}\",\"username\":\"${TEST_USERNAME}\",\"email\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\",\"role\":\"${TEST_ROLE}\",\"domainAccount\":\"${TEST_DOMAIN_ACCOUNT}\"}")
+HTTP_CODE=$(extract_http_code "$CREATE_RESPONSE")
+
+if [ "$HTTP_CODE" = "201" ] || [ "$HTTP_CODE" = "200" ]; then
+  print_success "测试用户创建成功"
+else
+  print_failure "测试用户创建失败，HTTP: $HTTP_CODE"
+  print_test_failed "用户更新测试"
+  exit 1
+fi
+
+# ============================================================================
+# 步骤4：编辑用户（不传 password 字段）——模拟前端留空不修改密码
+# ============================================================================
+print_step 4 "编辑用户（不传密码字段）"
+UPDATE_RESPONSE=$(api_request_with_status "PATCH" "/users/${TEST_USER_ID}" "$TOKEN" "{\"username\":\"${TEST_USERNAME}_updated1\"}")
+HTTP_CODE=$(extract_http_code "$UPDATE_RESPONSE")
+
+if [ "$HTTP_CODE" = "200" ]; then
+  print_success "编辑成功（不传密码）"
+else
+  print_failure "编辑失败（不传密码），HTTP: $HTTP_CODE"
+  print_test_failed "用户更新测试"
+  exit 1
+fi
+
+# ============================================================================
+# 步骤5：编辑用户（传空密码）——模拟前端清空密码框
+# ============================================================================
+print_step 5 "编辑用户（传空密码）"
+UPDATE_RESPONSE=$(api_request_with_status "PATCH" "/users/${TEST_USER_ID}" "$TOKEN" "{\"username\":\"${TEST_USERNAME}_updated2\",\"password\":\"\"}")
+HTTP_CODE=$(extract_http_code "$UPDATE_RESPONSE")
+
+if [ "$HTTP_CODE" = "200" ]; then
+  print_success "编辑成功（空密码）"
+else
+  print_failure "编辑失败（空密码），HTTP: $HTTP_CODE"
+  print_test_failed "用户更新测试"
+  exit 1
+fi
+
+# ============================================================================
+# 步骤6：编辑用户（传有效新密码）
+# ============================================================================
+NEW_PASSWORD="new_password_123"
+print_step 6 "编辑用户（传有效新密码）"
+UPDATE_RESPONSE=$(api_request_with_status "PATCH" "/users/${TEST_USER_ID}" "$TOKEN" "{\"password\":\"${NEW_PASSWORD}\"}")
+HTTP_CODE=$(extract_http_code "$UPDATE_RESPONSE")
+
+if [ "$HTTP_CODE" = "200" ]; then
+  print_success "密码修改成功"
+else
+  print_failure "密码修改失败，HTTP: $HTTP_CODE"
+  print_test_failed "用户更新测试"
+  exit 1
+fi
+
+# ============================================================================
+# 步骤7：使用新密码登录验证
+# ============================================================================
+print_step 7 "使用新密码登录验证"
 NEW_LOGIN_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
   -H "Content-Type: application/json" \
   -d "{\"username\":\"${TEST_EMAIL}\",\"password\":\"${NEW_PASSWORD}\"}")
@@ -88,41 +147,119 @@ else
   exit 1
 fi
 
-print_step 4 "修改用户角色"
+# ============================================================================
+# 步骤8：修改用户角色
+# ============================================================================
+NEW_ROLE="TESTER"
+print_step 8 "修改用户角色"
 UPDATE_ROLE_RESPONSE=$(api_request_with_status "PATCH" "/users/${TEST_USER_ID}" "$TOKEN" "{\"role\":\"${NEW_ROLE}\"}")
 HTTP_CODE=$(extract_http_code "$UPDATE_ROLE_RESPONSE")
 
 if [ "$HTTP_CODE" = "200" ]; then
   print_success "角色修改成功"
 else
-  print_failure "角色修改失败，HTTP状态码: $HTTP_CODE"
+  print_failure "角色修改失败，HTTP: $HTTP_CODE"
   print_test_failed "用户更新测试"
   exit 1
 fi
 
-print_step 5 "验证角色修改成功"
+# ============================================================================
+# 步骤9：验证角色修改
+# ============================================================================
+print_step 9 "验证角色修改"
 GET_USER_RESPONSE=$(api_request "GET" "/users/${TEST_USER_ID}" "$TOKEN")
-USER_ROLE=$(echo "$GET_USER_RESPONSE" | grep -o '"role":"[^"]*"' | cut -d'"' -f4)
+USER_ROLE=$(echo "$GET_USER_RESPONSE" | grep -o '"role":"[^"]*"' | head -n1 | cut -d'"' -f4)
 
 if [ "$USER_ROLE" = "$NEW_ROLE" ]; then
-  print_success "角色验证成功，当前角色: $USER_ROLE"
+  print_success "角色验证成功: ${USER_ROLE}"
 else
-  print_failure "角色验证失败，期望: $NEW_ROLE，实际: $USER_ROLE"
+  print_failure "角色验证失败，期望: ${NEW_ROLE}, 实际: ${USER_ROLE}"
   print_test_failed "用户更新测试"
   exit 1
 fi
 
-# 清理测试数据：删除测试用户，确保多次执行不残留
-print_step 6 "清理测试数据"
-DELETE_RESPONSE=$(api_request_with_status "DELETE" "/users/${TEST_USER_ID}" "$TOKEN")
-HTTP_CODE=$(extract_http_code "$DELETE_RESPONSE")
+# ============================================================================
+# 步骤10：修改用户域账号
+# ============================================================================
+NEW_DOMAIN_ACCOUNT="domain_updated_${TIMESTAMP}_${RAND}"
+print_step 10 "修改用户域账号"
+UPDATE_DA_RESPONSE=$(api_request_with_status "PATCH" "/users/${TEST_USER_ID}" "$TOKEN" "{\"domainAccount\":\"${NEW_DOMAIN_ACCOUNT}\"}")
+HTTP_CODE=$(extract_http_code "$UPDATE_DA_RESPONSE")
 
-if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "204" ]; then
-  print_success "测试数据清理成功"
+if [ "$HTTP_CODE" = "200" ]; then
+  print_success "域账号修改成功"
 else
-  print_failure "测试数据清理失败，HTTP状态码: $HTTP_CODE"
+  print_failure "域账号修改失败，HTTP: $HTTP_CODE"
+  print_test_failed "用户更新测试"
+  exit 1
+fi
+
+# ============================================================================
+# 步骤11：验证域账号修改
+# ============================================================================
+print_step 11 "验证域账号修改"
+GET_USER_RESPONSE=$(api_request "GET" "/users/${TEST_USER_ID}" "$TOKEN")
+USER_DOMAIN_ACCOUNT=$(echo "$GET_USER_RESPONSE" | grep -o '"domainAccount":"[^"]*"' | head -n1 | cut -d'"' -f4)
+
+if [ "$USER_DOMAIN_ACCOUNT" = "$NEW_DOMAIN_ACCOUNT" ]; then
+  print_success "域账号验证成功: ${USER_DOMAIN_ACCOUNT}"
+else
+  print_failure "域账号验证失败，期望: ${NEW_DOMAIN_ACCOUNT}, 实际: ${USER_DOMAIN_ACCOUNT}"
+  print_test_failed "用户更新测试"
+  exit 1
+fi
+
+# ============================================================================
+# 步骤12：清空域账号
+# ============================================================================
+print_step 12 "清空域账号"
+UPDATE_CLEAR_DA_RESPONSE=$(api_request_with_status "PATCH" "/users/${TEST_USER_ID}" "$TOKEN" "{\"domainAccount\":\"\"}")
+HTTP_CODE=$(extract_http_code "$UPDATE_CLEAR_DA_RESPONSE")
+
+if [ "$HTTP_CODE" = "200" ]; then
+  print_success "清空域账号成功"
+else
+  print_failure "清空域账号失败，HTTP: $HTTP_CODE"
+  print_test_failed "用户更新测试"
+  exit 1
+fi
+
+# ============================================================================
+# 步骤13：验证域账号已清空
+# ============================================================================
+print_step 13 "验证域账号已清空"
+GET_USER_RESPONSE=$(api_request "GET" "/users/${TEST_USER_ID}" "$TOKEN")
+if echo "$GET_USER_RESPONSE" | grep -q '"domainAccount":null'; then
+  print_success "域账号已清空（null）"
+else
+  USER_DOMAIN_ACCOUNT=$(echo "$GET_USER_RESPONSE" | grep -o '"domainAccount":"[^"]*"' | head -n1 | cut -d'"' -f4)
+  if [ -z "$USER_DOMAIN_ACCOUNT" ]; then
+    print_success "域账号已清空"
+  else
+    print_failure "域账号未清空，实际: ${USER_DOMAIN_ACCOUNT}"
+    print_test_failed "用户更新测试"
+    exit 1
+  fi
+fi
+
+# ============================================================================
+# 步骤14：清理测试数据（测试用户 + 管理员）
+# ============================================================================
+print_step 14 "清理测试数据"
+DELETE_USER_RESPONSE=$(api_request_with_status "DELETE" "/users/${TEST_USER_ID}" "$TOKEN")
+DELETE_ADMIN_RESPONSE=$(api_request_with_status "DELETE" "/users/${ADMIN_ID}" "$TOKEN")
+
+if [ "$(extract_http_code "$DELETE_USER_RESPONSE")" = "200" ] || [ "$(extract_http_code "$DELETE_USER_RESPONSE")" = "204" ]; then
+  print_success "测试用户清理成功"
+else
+  print_info "测试用户清理返回非200，可能已被删除或存在关联数据"
+fi
+
+if [ "$(extract_http_code "$DELETE_ADMIN_RESPONSE")" = "200" ] || [ "$(extract_http_code "$DELETE_ADMIN_RESPONSE")" = "204" ]; then
+  print_success "管理员清理成功"
+else
+  print_info "管理员清理返回非200，可能已被删除或存在关联数据"
 fi
 
 print_test_passed "用户更新测试"
-
 exit 0

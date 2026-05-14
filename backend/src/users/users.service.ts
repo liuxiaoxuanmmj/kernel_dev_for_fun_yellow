@@ -19,6 +19,7 @@ export class UsersService {
         username: data.username,
         email: data.email,
         password: hashedPassword,
+        domainAccount: data.domainAccount || null, // 域账号：手动创建用户时传入
         role: data.role || 'DEVELOPER',
         updatedAt: new Date(),
       },
@@ -61,6 +62,7 @@ export class UsersService {
         { id: { contains: filters.keyword, mode: 'insensitive' } },
         { username: { contains: filters.keyword, mode: 'insensitive' } },
         { email: { contains: filters.keyword, mode: 'insensitive' } },
+        { domainAccount: { contains: filters.keyword, mode: 'insensitive' } },
       ];
     }
     
@@ -99,6 +101,7 @@ export class UsersService {
         id: true,
         username: true,
         email: true,
+        domainAccount: true, // 域账号
         role: true,
         createdAt: true,
       },
@@ -142,24 +145,25 @@ export class UsersService {
     const countQuery = `
       SELECT COUNT(*) as count 
       FROM "User" 
-      WHERE ("id" ILIKE $1 ESCAPE '\\' OR "username" ILIKE $2 ESCAPE '\\' OR "email" ILIKE $3 ESCAPE '\\')
+      WHERE ("id" ILIKE $1 ESCAPE '\\' OR "username" ILIKE $2 ESCAPE '\\' OR "email" ILIKE $3 ESCAPE '\\' OR "domainAccount" ILIKE $4 ESCAPE '\\')
       ${roleCondition}
     `;
     
     const likePattern = `%${escapedKeyword}%`;
     const countResult = await this.prisma.$queryRawUnsafe<{ count: bigint }[]>(
       countQuery,
-      likePattern, likePattern, likePattern,
+      likePattern, likePattern, likePattern, likePattern,
       ...roleParams
     );
     const total = Number(countResult[0].count);
     
     // 查询分页数据
-    const offset = roleParams.length + 3;
+    // offset = 角色参数个数 + 4（id/username/email/domainAccount 各一个 likePattern）
+    const offset = roleParams.length + 4;
     const dataQuery = `
-      SELECT "id", "username", "email", "role", "createdAt"
+      SELECT "id", "username", "email", "domainAccount", "role", "createdAt"
       FROM "User" 
-      WHERE ("id" ILIKE $1 ESCAPE '\\' OR "username" ILIKE $2 ESCAPE '\\' OR "email" ILIKE $3 ESCAPE '\\')
+      WHERE ("id" ILIKE $1 ESCAPE '\\' OR "username" ILIKE $2 ESCAPE '\\' OR "email" ILIKE $3 ESCAPE '\\' OR "domainAccount" ILIKE $4 ESCAPE '\\')
       ${roleCondition}
       ORDER BY "createdAt" DESC
       LIMIT $${offset + 1} OFFSET $${offset + 2}
@@ -169,11 +173,12 @@ export class UsersService {
       id: string;
       username: string;
       email: string;
+      domainAccount: string | null;
       role: string;
       createdAt: Date;
     }[]>(
       dataQuery,
-      likePattern, likePattern, likePattern,
+      likePattern, likePattern, likePattern, likePattern,
       ...roleParams,
       pageSize, skip
     );
@@ -217,6 +222,9 @@ export class UsersService {
     }
     if (data.role !== undefined) {
       updateData.role = data.role;
+    }
+    if (data.domainAccount !== undefined) {
+      updateData.domainAccount = data.domainAccount || null;
     }
 
     return this.prisma.user.update({

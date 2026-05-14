@@ -383,6 +383,7 @@ model User {
   displayName       String?         // 显示名称
   avatar            String?         // 头像URL
   department        String?         // 部门
+  domainAccount     String?         // 域账号（OAuth userinfo返回的uid）
   
   createdAt         DateTime        @default(now()) // 创建时间
   updatedAt         DateTime        @updatedAt // 更新时间

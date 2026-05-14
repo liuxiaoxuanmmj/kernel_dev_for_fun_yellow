@@ -290,6 +290,7 @@ export class AuthService {
             : null,
           avatar: userInfo.picture || userInfo.avatar,
           department: userInfo.department || userInfo.org,
+          domainAccount: userInfo.uid || null, // 域账号：OAuth userinfo返回的uid
           role: userInfo.role || 'DEVELOPER',
           password: null, // OAuth用户初始无密码
         },
@@ -317,6 +318,7 @@ export class AuthService {
             userInfo.name || userInfo.display_name || userInfo.nickname,
           avatar: userInfo.picture || userInfo.avatar,
           department: userInfo.department || userInfo.org,
+          domainAccount: userInfo.uid || user.domainAccount, // 域账号：OAuth userinfo返回的uid
           role: userInfo.role || user.role,
         },
       });
