@@ -159,12 +159,12 @@ export class DTSService {
         if (logItem.fieldNameCn === '影响产品') {
           const newVal = logItem.newVal;
           if (newVal && newVal.trim() !== '' && newVal.trim().toUpperCase() !== 'NA') {
-            // 分割版本字符串，支持多种分隔符：逗号（中英文）、空格、制表符、换行符
+            // 分割版本字符串，支持多种分隔符：逗号（中英文）、分号（中英文）、空格、制表符、换行符
             const versions = newVal
               .trim()
-              .split(/[,，\s\t\n\r]+/)
+              .split(/[,，;；\s\t\n\r]+/)
               .map((part: string) => part.trim())
-              .filter((part: string) => part !== '');
+              .filter((part: string) => part !== '' && part.toUpperCase() !== 'NA');
             if (versions.length > 0) {
               mappedData.affectedVersions = versions;
               this.logger.debug(`Extracted affected versions from business log: ${versions.join(', ')}`);
