@@ -204,9 +204,8 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       versionId = versionRecord?.id || null;
     }
 
-    // 提取影响版本（从applyColumnMapping映射后的字段）
-    const affectedVersion = issueData.affectedVersion || null;
-    const affectedVersions = affectedVersion ? [affectedVersion] : [];
+    // 提取影响版本（从applyColumnMapping映射后的字段，已是数组）
+    const affectedVersions = issueData.affectedVersions || [];
 
     const issue = {
       issueNumber: issueData.issueNumber,
