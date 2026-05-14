@@ -153,6 +153,19 @@ export class DTSService {
       }
     }
 
+    // 提取影响版本字段：从bizLog.businessLog中查找"影响产品"字段
+    if (data.bizLog && data.bizLog.businessLog && Array.isArray(data.bizLog.businessLog)) {
+      for (const logItem of data.bizLog.businessLog) {
+        if (logItem.fieldNameCn === '影响产品') {
+          const newVal = logItem.newVal;
+          if (newVal && newVal.trim() !== '') {
+            mappedData.affectedVersion = newVal.trim();
+          }
+          break;
+        }
+      }
+    }
+
     return mappedData;
   }
 
