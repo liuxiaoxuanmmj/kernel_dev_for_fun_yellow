@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Table, Button, Tag, message, Space, Modal, Select, Input, Tabs, Card, Row, Col, Statistic, Popconfirm } from 'antd';
+import { Table, Button, Tag, Space, Modal, Select, Input, Tabs, Card, Row, Col, Statistic, Popconfirm, message } from 'antd';
+import type { ColumnType } from 'antd/es/table';
 import { EditOutlined, UploadOutlined, SearchOutlined, CloseOutlined, SaveOutlined, DatabaseOutlined, BarChartOutlined, DownloadOutlined, RestOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
@@ -48,6 +49,7 @@ const mockSyscallData: SyscallData[] = [
 
 export const SyscallDetailPage: React.FC = () => {
   const { user: currentUser } = useAuth();
+  const [messageApi, contextHolder] = message.useMessage();
   const [syscallData, setSyscallData] = useState<SyscallData[]>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [isModalVisible, setIsModalVisible] = useState(false);
@@ -63,6 +65,8 @@ export const SyscallDetailPage: React.FC = () => {
     remark: '',
     module: '',
     moduleOwner: '',
+    isSupported: '',
+    differenceDesc: '',
   });
   const [activeTabKey, setActiveTabKey] = useState('list');
   const [filters, setFilters] = useState<any>({});
@@ -120,6 +124,15 @@ export const SyscallDetailPage: React.FC = () => {
           });
         }
       }
+    });
+    
+    data.sort((a, b) => {
+      const aNum = parseInt(a.syscallId || '0');
+      const bNum = parseInt(b.syscallId || '0');
+      if (aNum !== bNum) {
+        return aNum - bNum;
+      }
+      return (a.syscallName || '').localeCompare(b.syscallName || '');
     });
     
     return data;
@@ -234,14 +247,25 @@ export const SyscallDetailPage: React.FC = () => {
 
   const getCurrentSupportInfo = (syscall: SyscallData) => {
     if (!selectedVersion || !selectedArchitecture) {
-      return { supportLevel: 'UNSUPPORTED' as const, isSupported: false, differenceDesc: '', remark: '', updatedBy: '', updatedAt: '' };
+      return { supportLevel: '' as '', isSupported: '' as '', differenceDesc: '', remark: '', updatedBy: '', updatedAt: '' };
     }
     
     const support = syscall.syscallSupport?.find(
       s => s.version === selectedVersion && s.architecture === selectedArchitecture
     );
     
-    return support || { supportLevel: 'UNSUPPORTED' as const, isSupported: false, differenceDesc: '', remark: '', updatedBy: '', updatedAt: '' };
+    if (!support) {
+      return { supportLevel: '' as '', isSupported: '' as '', differenceDesc: '', remark: '', updatedBy: '', updatedAt: '' };
+    }
+    
+    return {
+      supportLevel: support.supportLevel || '',
+      isSupported: support.isSupported === true ? true : support.isSupported === false ? false : '',
+      differenceDesc: support.differenceDesc || '',
+      remark: support.remark || '',
+      updatedBy: support.updatedBy || '',
+      updatedAt: support.updatedAt || '',
+    };
   };
 
   const formatDateTime = (dateString: string) => {
@@ -317,7 +341,7 @@ export const SyscallDetailPage: React.FC = () => {
 
   const handleImportClick = () => {
     if (!selectedVersion || !selectedArchitecture) {
-      message.warning('请先选择版本和架构');
+      messageApi.warning('请先选择版本和架构');
       return;
     }
     fileInputRef.current?.click();
@@ -347,13 +371,18 @@ export const SyscallDetailPage: React.FC = () => {
         let msg = `成功导入 ${result.imported} 条数据`;
         if (result.updated) msg += `，更新 ${result.updated} 条`;
         if (result.skipped) msg += `，跳过 ${result.skipped} 条`;
-        message.success(msg);
+        messageApi.success(msg);
+        
+        if (result.skippedRows && result.skippedRows.length > 0) {
+          setSkippedRows(result.skippedRows);
+          setShowSkippedModal(true);
+        }
       } else {
-        message.error('导入失败');
+        messageApi.error('导入失败');
       }
     } catch (error) {
       console.error('Failed to import from excel:', error);
-      message.error('导入失败，请检查控制台');
+      messageApi.error('导入失败，请检查控制台');
     } finally {
       setLoading(false);
       if (event.target) {
@@ -364,7 +393,7 @@ export const SyscallDetailPage: React.FC = () => {
 
   const handleBatchEdit = () => {
     if (selectedRowKeys.length === 0) {
-      message.warning('请先选择要修改的行');
+      messageApi.warning('请先选择要修改的行');
       return;
     }
     setBatchFormData({
@@ -372,21 +401,33 @@ export const SyscallDetailPage: React.FC = () => {
       remark: '',
       module: '',
       moduleOwner: '',
+      isSupported: '',
+      differenceDesc: '',
     });
     setIsModalVisible(true);
   };
 
   const handleModalOk = async () => {
-    const hasSupportData = batchFormData.supportLevel;
+    const hasSupportData = batchFormData.supportLevel || batchFormData.isSupported || batchFormData.differenceDesc || batchFormData.remark;
     const hasDetailData = batchFormData.module || batchFormData.moduleOwner;
 
     if (!hasSupportData && !hasDetailData) {
-      message.warning('请至少填写一项修改内容');
+      messageApi.warning('请至少填写一项修改内容');
+      return;
+    }
+
+    if (batchFormData.isSupported && !batchFormData.supportLevel) {
+      messageApi.warning('请选择支持程度');
+      return;
+    }
+
+    if (batchFormData.supportLevel === 'DIFFERENT' && !batchFormData.differenceDesc) {
+      messageApi.warning('请填写差异描述');
       return;
     }
 
     if (hasSupportData && (!selectedVersion || !selectedArchitecture)) {
-      message.warning('更新支持程度需要先选择版本和架构');
+      messageApi.warning('更新支持信息需要先选择版本和架构');
       return;
     }
 
@@ -401,8 +442,10 @@ export const SyscallDetailPage: React.FC = () => {
             syscallDetailIds: selectedRowKeys,
             version: selectedVersion,
             architecture: selectedArchitecture,
-            supportLevel: batchFormData.supportLevel,
-            remark: batchFormData.remark,
+            supportLevel: batchFormData.supportLevel || undefined,
+            isSupported: batchFormData.isSupported === '是' ? true : batchFormData.isSupported === '否' ? false : undefined,
+            differenceDesc: batchFormData.differenceDesc || undefined,
+            remark: batchFormData.remark || undefined,
             updatedBy: currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown',
           }),
         });
@@ -411,7 +454,7 @@ export const SyscallDetailPage: React.FC = () => {
           const result = await supportResponse.json();
           successCount += result.results.filter((r: any) => r.success).length;
         } else {
-          message.error('支持程度更新失败');
+          messageApi.error('支持信息更新失败');
         }
       }
 
@@ -423,6 +466,7 @@ export const SyscallDetailPage: React.FC = () => {
             syscallDetailIds: selectedRowKeys,
             module: batchFormData.module || undefined,
             moduleOwner: batchFormData.moduleOwner || undefined,
+            updatedBy: currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown',
           }),
         });
 
@@ -430,17 +474,20 @@ export const SyscallDetailPage: React.FC = () => {
           const result = await detailResponse.json();
           successCount += result.updatedCount;
         } else {
-          message.error('模块信息更新失败');
+          messageApi.error('模块信息更新失败');
         }
       }
 
-      message.success(`成功更新 ${successCount} 条记录`);
+      messageApi.success(`成功更新 ${successCount} 条记录`);
+      if (hasSupportData) {
+        setFilters(prev => ({ ...prev, supportLevel: '' }));
+      }
       fetchData();
       setIsModalVisible(false);
       setSelectedRowKeys([]);
     } catch (error) {
       console.error('Batch update failed:', error);
-      message.error('更新失败');
+      messageApi.error('更新失败');
     }
   };
 
@@ -453,6 +500,9 @@ export const SyscallDetailPage: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingRecord, setEditingRecord] = useState<SyscallData | null>(null);
+  const [isDataCopied, setIsDataCopied] = useState(false);
+  const [showSkippedModal, setShowSkippedModal] = useState(false);
+  const [skippedRows, setSkippedRows] = useState<Array<{ rowNumber: number; reason: string; data: Record<string, any> }>>([]);
   const [editFormData, setEditFormData] = useState({
     module: '',
     syscallId: '',
@@ -462,8 +512,8 @@ export const SyscallDetailPage: React.FC = () => {
     parameterOption: '',
     moduleOwner: '',
     testCases: '',
-    isSupported: true,
-    supportLevel: '',
+    isSupported: undefined as boolean | undefined,
+    supportLevel: '' as '' | 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED',
     differenceDesc: '',
     remark: '',
   });
@@ -478,15 +528,15 @@ export const SyscallDetailPage: React.FC = () => {
     parameterOption: '',
     moduleOwner: '',
     testCases: '',
-    isSupported: true as boolean,
-    supportLevel: 'CONSISTENT' as 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED',
+    isSupported: '' as '' | boolean,
+    supportLevel: '' as '' | 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED',
     differenceDesc: '',
     remark: '',
   });
 
   const handleBatchDelete = () => {
     if (selectedRowKeys.length === 0) {
-      message.warning('请先选择要删除的行');
+      messageApi.warning('请先选择要删除的行');
       return;
     }
     setShowDeleteConfirm(true);
@@ -504,15 +554,15 @@ export const SyscallDetailPage: React.FC = () => {
 
       if (response.ok) {
         const result = await response.json();
-        message.success(`成功删除 ${result.deletedCount} 条记录`);
+        messageApi.success(`成功删除 ${result.deletedCount} 条记录`);
         fetchData();
         setSelectedRowKeys([]);
       } else {
-        message.error('删除失败');
+        messageApi.error('删除失败');
       }
     } catch (error) {
       console.error('Batch delete failed:', error);
-      message.error('删除失败');
+      messageApi.error('删除失败');
     } finally {
       setShowDeleteConfirm(false);
     }
@@ -531,16 +581,17 @@ export const SyscallDetailPage: React.FC = () => {
           module: selectedRecord.module || '',
           syscallId: selectedRecord.syscallId || '',
           syscallName: selectedRecord.syscallName || '',
-          parameter: '',
+          parameter: selectedRecord.parameter || '',
           parameterDesc: selectedRecord.parameterDesc || '',
           parameterOption: selectedRecord.parameterOption || '',
           moduleOwner: selectedRecord.moduleOwner || '',
           testCases: '',
-          isSupported: supportInfo.isSupported ?? true,
-          supportLevel: supportInfo.supportLevel || 'CONSISTENT',
+          isSupported: supportInfo.isSupported === true ? true : supportInfo.isSupported === false ? false : '',
+          supportLevel: (supportInfo.supportLevel || '') as '' | 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED',
           differenceDesc: supportInfo.differenceDesc || '',
           remark: '',
         });
+        setIsDataCopied(true);
         setShowAddModal(true);
         return;
       }
@@ -554,17 +605,38 @@ export const SyscallDetailPage: React.FC = () => {
       parameterOption: '',
       moduleOwner: '',
       testCases: '',
-      isSupported: true,
-      supportLevel: 'CONSISTENT',
+      isSupported: '',
+      supportLevel: '',
       differenceDesc: '',
       remark: '',
     });
+    setIsDataCopied(false);
     setShowAddModal(true);
   };
 
   const handleAddModalOk = async () => {
-    if (!addFormData.module || !addFormData.syscallName || !addFormData.parameter) {
-      message.warning('请填写必填字段（模块、系统调用、参数）');
+    if (!addFormData.module) {
+      messageApi.warning('请填写模块');
+      return;
+    }
+    if (!addFormData.syscallId) {
+      messageApi.warning('请填写系统调用号');
+      return;
+    }
+    if (!addFormData.syscallName) {
+      messageApi.warning('请填写系统调用');
+      return;
+    }
+    if (!addFormData.parameter) {
+      messageApi.warning('请填写参数');
+      return;
+    }
+    if (addFormData.isSupported !== '' && !addFormData.supportLevel) {
+      messageApi.warning('请选择支持程度');
+      return;
+    }
+    if (addFormData.supportLevel === 'DIFFERENT' && !addFormData.differenceDesc) {
+      messageApi.warning('请填写差异描述');
       return;
     }
 
@@ -592,7 +664,7 @@ export const SyscallDetailPage: React.FC = () => {
       if (response.ok) {
         const result = await response.json();
         
-        if (selectedVersion && selectedArchitecture) {
+        if (selectedVersion && selectedArchitecture && (addFormData.isSupported !== '' || addFormData.supportLevel !== '' || addFormData.differenceDesc || addFormData.remark)) {
           await fetch('/api/syscall-detail/support', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -600,8 +672,8 @@ export const SyscallDetailPage: React.FC = () => {
               syscallDetailId: result.id.toString(),
               version: selectedVersion,
               architecture: selectedArchitecture,
-              isSupported: addFormData.isSupported,
-              supportLevel: addFormData.supportLevel,
+              isSupported: addFormData.isSupported || undefined,
+              supportLevel: addFormData.supportLevel || undefined,
               differenceDesc: addFormData.differenceDesc || undefined,
               remark: addFormData.remark || undefined,
               updatedBy: currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown',
@@ -609,15 +681,15 @@ export const SyscallDetailPage: React.FC = () => {
           });
         }
 
-        message.success('添加成功');
+        messageApi.success('添加成功');
         fetchData();
         setShowAddModal(false);
       } else {
-        message.error('添加失败');
+        messageApi.error('添加失败');
       }
     } catch (error) {
       console.error('Add failed:', error);
-      message.error('添加失败');
+      messageApi.error('添加失败');
     }
   };
 
@@ -637,8 +709,8 @@ export const SyscallDetailPage: React.FC = () => {
       parameterOption: record.parameterOption || '',
       moduleOwner: record.moduleOwner || '',
       testCases: record.testCases?.join('\n') || '',
-      isSupported: supportInfo.isSupported ?? true,
-      supportLevel: supportInfo.supportLevel || '',
+      isSupported: supportInfo.isSupported === true ? true : supportInfo.isSupported === false ? false : undefined,
+      supportLevel: (supportInfo.supportLevel || '') as '' | 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED',
       differenceDesc: supportInfo.differenceDesc || '',
       remark: supportInfo.remark || '',
     });
@@ -647,6 +719,15 @@ export const SyscallDetailPage: React.FC = () => {
 
   const handleEditModalOk = async () => {
     if (!editingRecord) return;
+
+    if (editFormData.isSupported !== undefined && !editFormData.supportLevel) {
+      messageApi.warning('请选择支持程度');
+      return;
+    }
+    if (editFormData.supportLevel === 'DIFFERENT' && !editFormData.differenceDesc) {
+      messageApi.warning('请填写差异描述');
+      return;
+    }
 
     try {
       const promises: Promise<Response>[] = [];
@@ -674,6 +755,7 @@ export const SyscallDetailPage: React.FC = () => {
               parameterOption: editFormData.parameterOption || undefined,
               moduleOwner: editFormData.moduleOwner || undefined,
               testCases: testCasesArray,
+              updatedBy: currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown',
             }),
           })
         );
@@ -702,7 +784,7 @@ export const SyscallDetailPage: React.FC = () => {
         const results = await Promise.all(promises);
         const failedResults = results.filter(r => !r.ok);
         if (failedResults.length === 0) {
-          message.success('编辑成功');
+          messageApi.success('编辑成功');
           fetchData();
         } else {
           const errorMessages = await Promise.all(
@@ -715,11 +797,11 @@ export const SyscallDetailPage: React.FC = () => {
               }
             })
           );
-          message.error(`编辑失败: ${errorMessages.join(', ')}`);
+          messageApi.error(`编辑失败: ${errorMessages.join(', ')}`);
           console.error('Edit failed:', failedResults);
         }
       } else {
-        message.warning('请修改至少一个字段');
+        messageApi.warning('请修改至少一个字段');
         return;
       }
 
@@ -727,7 +809,7 @@ export const SyscallDetailPage: React.FC = () => {
       setEditingRecord(null);
     } catch (error) {
       console.error('Edit failed:', error);
-      message.error('编辑失败');
+      messageApi.error('编辑失败');
     }
   };
 
@@ -756,7 +838,7 @@ export const SyscallDetailPage: React.FC = () => {
 
   const handleExportData = () => {
     if (filteredData.length === 0) {
-      message.warning('没有可导出的数据');
+      messageApi.warning('没有可导出的数据');
       return;
     }
 
@@ -772,7 +854,7 @@ export const SyscallDetailPage: React.FC = () => {
         '参数选项': item.parameterOption,
         '模块Owner': item.moduleOwner,
         '测试用例': item.testCases?.join('\n') || '',
-        '是否支持': supportInfo.isSupported ? '是' : '否',
+        '是否支持': supportInfo.isSupported === true ? '是' : supportInfo.isSupported === false ? '否' : '',
         '支持程度': getSupportLevelText(supportInfo.supportLevel),
         '差异描述': supportInfo.differenceDesc,
         '备注': supportInfo.remark,
@@ -805,7 +887,7 @@ export const SyscallDetailPage: React.FC = () => {
 
     const fileName = `syscall详情_${selectedVersion || 'all'}_${selectedArchitecture || 'all'}_${dayjs().format('YYYY-MM-DD_HH-mm-ss')}.xlsx`;
     saveAs(data, fileName);
-    message.success(`成功导出 ${syscallData.length} 条记录`);
+    messageApi.success(`成功导出 ${syscallData.length} 条记录`);
   };
 
   const handleJumpToDetail = (filterType: string, filterValue: string) => {
@@ -950,6 +1032,9 @@ export const SyscallDetailPage: React.FC = () => {
       align: 'center' as const,
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
+        if (supportInfo.isSupported === '') {
+          return '-';
+        }
         return (
           <Tag color={supportInfo.isSupported ? 'green' : 'red'}>
             {supportInfo.isSupported ? '是' : '否'}
@@ -965,6 +1050,9 @@ export const SyscallDetailPage: React.FC = () => {
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         const text = getSupportLevelText(supportInfo.supportLevel);
+        if (!text) {
+          return '-';
+        }
         return (
           <Tag color={getSupportLevelColor(supportInfo.supportLevel)}>
             {text}
@@ -1084,7 +1172,7 @@ export const SyscallDetailPage: React.FC = () => {
           placeholder="选择内核版本"
           style={{ width: 200 }}
           showSearch
-          dropdownRender={menu => (
+          popupRender={menu => (
             <div>
               {menu}
               <div style={{ padding: 8, borderTop: '1px solid #f0f0f0' }}>
@@ -1105,10 +1193,6 @@ export const SyscallDetailPage: React.FC = () => {
           {versionList.map(v => (
             <Select.Option key={v} value={v}>
               {v}
-              <Button type="text" danger size="small" style={{ float: 'right' }} onClick={(e) => {
-                e.stopPropagation();
-                handleDeleteVersion(v);
-              }}>删除</Button>
             </Select.Option>
           ))}
         </Select>
@@ -1118,8 +1202,7 @@ export const SyscallDetailPage: React.FC = () => {
           placeholder="选择架构"
           style={{ width: 200 }}
           showSearch
-          showArrow
-          dropdownRender={menu => (
+          popupRender={menu => (
             <div>
               {menu}
               <div style={{ padding: 8, borderTop: '1px solid #f0f0f0' }}>
@@ -1140,10 +1223,6 @@ export const SyscallDetailPage: React.FC = () => {
           {architectureList.map(a => (
             <Select.Option key={a} value={a}>
               {a}
-              <Button type="text" danger size="small" style={{ float: 'right' }} onClick={(e) => {
-                e.stopPropagation();
-                handleDeleteArchitecture(a);
-              }}>删除</Button>
             </Select.Option>
           ))}
         </Select>
@@ -1259,7 +1338,6 @@ export const SyscallDetailPage: React.FC = () => {
                 placeholder="选择基线版本"
                 style={{ width: 200 }}
                 showSearch
-                showArrow
               >
                 {versionList.filter(v => v !== selectedVersion).map(v => (
                   <Select.Option key={v} value={v}>{v}</Select.Option>
@@ -1308,7 +1386,7 @@ export const SyscallDetailPage: React.FC = () => {
                     yAxis: { type: 'value' },
                     series: [
                       { name: selectedVersion, type: 'bar', data: [statistics.consistentCount, statistics.differentCount, statistics.unsupportedCount], itemStyle: { color: '#52c41a' } },
-                      { name: baselineVersion, type: 'bar', data: [baselineStatistics.consistentCount, baselineStatistics.differentCount || 0, baselineStatistics.notSupportedCount], itemStyle: { color: '#91d5ff' } },
+                      { name: baselineVersion, type: 'bar', data: [baselineStatistics.consistentCount, baselineStatistics.differentCount || 0, baselineStatistics.unsupportedCount || 0], itemStyle: { color: '#91d5ff' } },
                     ],
                   }}
                   style={{ height: 220 }}
@@ -1396,11 +1474,11 @@ export const SyscallDetailPage: React.FC = () => {
                   option={{
                     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
                     legend: { data: [selectedVersion, baselineVersion] },
-                    grid: { left: '3%', right: '4%', bottom: '15%', top: '10%', containLabel: true },
+                    grid: { left: '3%', right: '4%', bottom: '25%', top: '10%', containLabel: true },
                     xAxis: {
                       type: 'category',
                       data: [...new Set([...moduleChartData.map(item => item.name), ...baselineStatistics.moduleData.map(item => item.name)])],
-                      axisLabel: { rotate: 0, fontSize: 12 },
+                      axisLabel: { rotate: 45, fontSize: 11, interval: 0 },
                     },
                     yAxis: { type: 'value' },
                     series: [
@@ -1424,7 +1502,7 @@ export const SyscallDetailPage: React.FC = () => {
                       },
                     ],
                   }}
-                  style={{ height: 300 }}
+                  style={{ height: 350 }}
                 />
               </Card>
             </Col>
@@ -1434,7 +1512,7 @@ export const SyscallDetailPage: React.FC = () => {
 
       <Row gutter={[8, 8]} style={{ marginTop: 16 }}>
         <Col xs={8} sm={8} md={4}>
-          <Card size="small" bodyStyle={{ padding: '8px' }}>
+          <Card size="small" styles={{ body: { padding: '8px' } }}>
             <Statistic
               title="总数"
               value={statistics.totalCount}
@@ -1443,7 +1521,7 @@ export const SyscallDetailPage: React.FC = () => {
           </Card>
         </Col>
         <Col xs={8} sm={8} md={4}>
-          <Card size="small" bodyStyle={{ padding: '8px' }}>
+          <Card size="small" styles={{ body: { padding: '8px' } }}>
             <Statistic
               title="完全支持"
               value={statistics.consistentCount}
@@ -1452,7 +1530,7 @@ export const SyscallDetailPage: React.FC = () => {
           </Card>
         </Col>
         <Col xs={8} sm={8} md={4}>
-          <Card size="small" bodyStyle={{ padding: '8px' }}>
+          <Card size="small" styles={{ body: { padding: '8px' } }}>
             <Statistic
               title="部分支持"
               value={statistics.differentCount}
@@ -1461,7 +1539,7 @@ export const SyscallDetailPage: React.FC = () => {
           </Card>
         </Col>
         <Col xs={8} sm={8} md={4}>
-          <Card size="small" bodyStyle={{ padding: '8px' }}>
+          <Card size="small" styles={{ body: { padding: '8px' } }}>
             <Statistic
               title="不支持"
               value={statistics.unsupportedCount}
@@ -1470,7 +1548,7 @@ export const SyscallDetailPage: React.FC = () => {
           </Card>
         </Col>
         <Col xs={8} sm={8} md={4}>
-          <Card size="small" bodyStyle={{ padding: '8px' }}>
+          <Card size="small" styles={{ body: { padding: '8px' } }}>
             <Statistic
               title="支持率"
               value={statistics.totalCount > 0 ? (((statistics.consistentCount + statistics.differentCount) / statistics.totalCount) * 100).toFixed(1) : 0}
@@ -1480,7 +1558,7 @@ export const SyscallDetailPage: React.FC = () => {
           </Card>
         </Col>
         <Col xs={8} sm={8} md={4}>
-          <Card size="small" bodyStyle={{ padding: '8px' }}>
+          <Card size="small" styles={{ body: { padding: '8px' } }}>
             <Statistic
               title="完全支持率"
               value={statistics.totalCount > 0 ? ((statistics.consistentCount / statistics.totalCount) * 100).toFixed(1) : 0}
@@ -1490,23 +1568,23 @@ export const SyscallDetailPage: React.FC = () => {
           </Card>
         </Col>
         <Col xs={8} sm={8} md={4}>
-          <Card size="small" bodyStyle={{ padding: '8px' }}>
+          <Card size="small" styles={{ body: { padding: '8px' } }}>
             <Statistic
               title="覆盖度"
               value={statistics.totalCount > 0 ? ((statistics.withTestCasesCount / statistics.totalCount) * 100).toFixed(1) : 0}
               suffix="%"
               prefix={<BarChartOutlined />}
-              valueStyle={{ color: statistics.totalCount > 0 && ((statistics.withTestCasesCount / statistics.totalCount) * 100) < 50 ? '#ff4d4f' : '#52c41a' }}
+              styles={{ content: { color: statistics.totalCount > 0 && ((statistics.withTestCasesCount / statistics.totalCount) * 100) < 50 ? '#ff4d4f' : '#52c41a' } }}
             />
           </Card>
         </Col>
         <Col xs={8} sm={8} md={4}>
-          <Card size="small" bodyStyle={{ padding: '8px' }}>
+          <Card size="small" styles={{ body: { padding: '8px' } }}>
             <Statistic
               title="无测试用例"
               value={statistics.withoutTestCasesCount}
               prefix={<DatabaseOutlined />}
-              valueStyle={{ color: statistics.withoutTestCasesCount > 0 ? '#ff4d4f' : '#52c41a' }}
+              styles={{ content: { color: statistics.withoutTestCasesCount > 0 ? '#ff4d4f' : '#52c41a' } }}
             />
           </Card>
         </Col>
@@ -1525,7 +1603,7 @@ export const SyscallDetailPage: React.FC = () => {
                   grid: {
                     left: '3%',
                     right: '4%',
-                    bottom: '15%',
+                    bottom: '25%',
                     top: '10%',
                     containLabel: true,
                   },
@@ -1533,8 +1611,9 @@ export const SyscallDetailPage: React.FC = () => {
                     type: 'category',
                     data: moduleChartData.map(item => item.name),
                     axisLabel: {
-                      rotate: 0,
-                      fontSize: 12,
+                      rotate: 45,
+                      fontSize: 11,
+                      interval: 0,
                     },
                   },
                   yAxis: {
@@ -1558,7 +1637,7 @@ export const SyscallDetailPage: React.FC = () => {
                     }
                   },
                 }}
-                style={{ height: 300 }}
+                style={{ height: 350 }}
               />
             ) : (
               <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999' }}>
@@ -1761,11 +1840,11 @@ export const SyscallDetailPage: React.FC = () => {
       setVersionList([...versionList, trimmed]);
       handleSetVersion(trimmed);
       setCustomVersion('');
-      message.success(`版本 ${trimmed} 添加成功`);
+      messageApi.success(`版本 ${trimmed} 添加成功`);
     } else if (!trimmed) {
-      message.warning('请输入版本名称');
+      messageApi.warning('请输入版本名称');
     } else {
-      message.warning('版本已存在');
+      messageApi.warning('版本已存在');
     }
   };
 
@@ -1775,11 +1854,11 @@ export const SyscallDetailPage: React.FC = () => {
       setArchitectureList([...architectureList, trimmed]);
       handleSetArchitecture(trimmed);
       setCustomArchitecture('');
-      message.success(`架构 ${trimmed} 添加成功`);
+      messageApi.success(`架构 ${trimmed} 添加成功`);
     } else if (!trimmed) {
-      message.warning('请输入架构名称');
+      messageApi.warning('请输入架构名称');
     } else {
-      message.warning('架构已存在');
+      messageApi.warning('架构已存在');
     }
   };
 
@@ -1788,7 +1867,7 @@ export const SyscallDetailPage: React.FC = () => {
       handleSetVersion('');
     }
     setVersionList(versionList.filter(v => v !== version));
-    message.success('版本删除成功');
+    messageApi.success('版本删除成功');
   };
 
   const handleDeleteArchitecture = (architecture: string) => {
@@ -1796,7 +1875,7 @@ export const SyscallDetailPage: React.FC = () => {
       handleSetArchitecture('');
     }
     setArchitectureList(architectureList.filter(a => a !== architecture));
-    message.success('架构删除成功');
+    messageApi.success('架构删除成功');
   };
 
   const tabsItems = [
@@ -1814,6 +1893,7 @@ export const SyscallDetailPage: React.FC = () => {
 
   return (
     <div className="syscall-detail-page">
+      {contextHolder}
       <Card>
         <Tabs activeKey={activeTabKey} onChange={setActiveTabKey} items={tabsItems} />
       </Card>
@@ -1830,44 +1910,67 @@ export const SyscallDetailPage: React.FC = () => {
         ]}
       >
         <div style={{ padding: 8 }}>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块</label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>模块</label>
             <Input
               value={batchFormData.module}
               onChange={(e) => setBatchFormData(prev => ({ ...prev, module: e.target.value }))}
               placeholder="请输入模块名称（可选）"
-              style={{ width: '100%' }}
+              style={{ flex: 1 }}
             />
           </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块Owner</label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>模块Owner</label>
             <Input
               value={batchFormData.moduleOwner}
               onChange={(e) => setBatchFormData(prev => ({ ...prev, moduleOwner: e.target.value }))}
               placeholder="请输入模块Owner（可选）"
-              style={{ width: '100%' }}
+              style={{ flex: 1 }}
             />
           </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>支持程度</label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>是否支持</label>
+            <Select
+              value={batchFormData.isSupported}
+              onChange={(value) => setBatchFormData(prev => ({ ...prev, isSupported: value }))}
+              placeholder="请选择是否支持（可选）"
+              style={{ flex: 1 }}
+            >
+              <Select.Option value="是">是</Select.Option>
+              <Select.Option value="否">否</Select.Option>
+            </Select>
+          </div>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>支持程度</label>
             <Select
               value={batchFormData.supportLevel}
               onChange={(value) => setBatchFormData(prev => ({ ...prev, supportLevel: value }))}
               placeholder="请选择支持程度（可选）"
-              style={{ width: '100%' }}
+              style={{ flex: 1 }}
             >
               <Select.Option value="CONSISTENT">与linux一致</Select.Option>
               <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
               <Select.Option value="UNSUPPORTED">不支持</Select.Option>
             </Select>
           </div>
-          <div>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>备注</label>
+          <div style={{ marginBottom: 12, display: 'flex' }}>
+            <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>差异描述{batchFormData.supportLevel === 'DIFFERENT' && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
+            <Input.TextArea
+              value={batchFormData.differenceDesc}
+              onChange={(e) => setBatchFormData(prev => ({ ...prev, differenceDesc: e.target.value }))}
+              placeholder={batchFormData.supportLevel === 'DIFFERENT' ? '请输入差异描述' : '请输入差异描述（可选）'}
+              rows={2}
+              style={{ flex: 1 }}
+            />
+          </div>
+          <div style={{ display: 'flex' }}>
+            <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>备注</label>
             <Input.TextArea
               value={batchFormData.remark}
               onChange={(e) => setBatchFormData(prev => ({ ...prev, remark: e.target.value }))}
               placeholder="请输入备注信息（可选）"
               rows={3}
+              style={{ flex: 1 }}
             />
           </div>
         </div>
@@ -1884,7 +1987,16 @@ export const SyscallDetailPage: React.FC = () => {
         <p>确定要删除选中的 {selectedRowKeys.length} 条记录吗？此操作不可撤销。</p>
       </Modal>
       <Modal
-        title="添加数据"
+        title={
+          <span>
+            添加数据
+            {isDataCopied && (
+              <span style={{ marginLeft: 12, color: '#ff4d4f', fontWeight: 500, fontSize: 14 }}>
+                已自动将勾选的数据带入，请逐个确认字段内容！
+              </span>
+            )}
+          </span>
+        }
         open={showAddModal}
         onOk={handleAddModalOk}
         onCancel={handleAddModalCancel}
@@ -1895,121 +2007,124 @@ export const SyscallDetailPage: React.FC = () => {
         ]}
       >
         <div style={{ padding: 8 }}>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块 <span style={{ color: '#ff4d4f' }}>*</span></label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>模块 <span style={{ color: '#ff4d4f' }}>*</span></label>
             <Input
               value={addFormData.module}
               onChange={(e) => setAddFormData(prev => ({ ...prev, module: e.target.value }))}
               placeholder="请输入模块名称"
-              style={{ width: '100%' }}
+              style={{ flex: 1 }}
             />
           </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>系统调用号</label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>系统调用号 <span style={{ color: '#ff4d4f' }}>*</span></label>
             <Input
               value={addFormData.syscallId}
               onChange={(e) => setAddFormData(prev => ({ ...prev, syscallId: e.target.value }))}
-              placeholder="请输入系统调用号（可选）"
-              style={{ width: '100%' }}
+              placeholder="请输入系统调用号"
+              style={{ flex: 1 }}
             />
           </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>系统调用 <span style={{ color: '#ff4d4f' }}>*</span></label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>系统调用 <span style={{ color: '#ff4d4f' }}>*</span></label>
             <Input
               value={addFormData.syscallName}
               onChange={(e) => setAddFormData(prev => ({ ...prev, syscallName: e.target.value }))}
               placeholder="请输入系统调用名称"
-              style={{ width: '100%' }}
+              style={{ flex: 1 }}
             />
           </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数 <span style={{ color: '#ff4d4f' }}>*</span></label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>参数 <span style={{ color: '#ff4d4f' }}>*</span></label>
             <Input
               value={addFormData.parameter}
               onChange={(e) => setAddFormData(prev => ({ ...prev, parameter: e.target.value }))}
               placeholder="请输入参数"
-              style={{ width: '100%' }}
+              style={{ flex: 1 }}
             />
           </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数说明</label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>参数说明</label>
             <Input
               value={addFormData.parameterDesc}
               onChange={(e) => setAddFormData(prev => ({ ...prev, parameterDesc: e.target.value }))}
               placeholder="请输入参数说明（可选）"
-              style={{ width: '100%' }}
+              style={{ flex: 1 }}
             />
           </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数选项</label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>参数选项</label>
             <Input
               value={addFormData.parameterOption}
               onChange={(e) => setAddFormData(prev => ({ ...prev, parameterOption: e.target.value }))}
               placeholder="请输入参数选项（可选）"
-              style={{ width: '100%' }}
+              style={{ flex: 1 }}
             />
           </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块Owner</label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>模块Owner</label>
             <Input
               value={addFormData.moduleOwner}
               onChange={(e) => setAddFormData(prev => ({ ...prev, moduleOwner: e.target.value }))}
               placeholder="请输入模块Owner（可选）"
-              style={{ width: '100%' }}
+              style={{ flex: 1 }}
             />
           </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>测试用例</label>
+          <div style={{ marginBottom: 12, display: 'flex' }}>
+            <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>测试用例</label>
             <Input.TextArea
               value={addFormData.testCases}
               onChange={(e) => setAddFormData(prev => ({ ...prev, testCases: e.target.value }))}
               placeholder="请输入测试用例，每行一个（可选）"
               rows={3}
+              style={{ flex: 1 }}
             />
           </div>
           {selectedVersion && selectedArchitecture && (
             <>
-              <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>是否支持</label>
+              <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+                <label style={{ width: 100, fontWeight: 500 }}>是否支持</label>
                 <Select
-                  value={addFormData.isSupported ? '是' : '否'}
-                  onChange={(value) => setAddFormData(prev => ({ ...prev, isSupported: value === '是' }))}
-                  placeholder="请选择是否支持"
-                  style={{ width: '100%' }}
+                  value={addFormData.isSupported === true ? '是' : addFormData.isSupported === false ? '否' : ''}
+                  onChange={(value) => setAddFormData(prev => ({ ...prev, isSupported: value === '是' ? true : value === '否' ? false : '' }))}
+                  placeholder="请选择是否支持（可选）"
+                  style={{ flex: 1 }}
                 >
                   <Select.Option value="是">是</Select.Option>
                   <Select.Option value="否">否</Select.Option>
                 </Select>
               </div>
-              <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>支持程度</label>
+              <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+                <label style={{ width: 100, fontWeight: 500 }}>支持程度{addFormData.isSupported !== '' && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
                 <Select
                   value={addFormData.supportLevel}
                   onChange={(value) => setAddFormData(prev => ({ ...prev, supportLevel: value as 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED' }))}
-                  placeholder="请选择支持程度"
-                  style={{ width: '100%' }}
+                  placeholder={addFormData.isSupported !== '' ? '请选择支持程度' : '请选择支持程度（可选）'}
+                  style={{ flex: 1 }}
                 >
                   <Select.Option value="CONSISTENT">与linux一致</Select.Option>
                   <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
                   <Select.Option value="UNSUPPORTED">不支持</Select.Option>
                 </Select>
               </div>
-              <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>差异描述</label>
+              <div style={{ marginBottom: 12, display: 'flex' }}>
+                <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>差异描述{addFormData.supportLevel === 'DIFFERENT' && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
                 <Input.TextArea
                   value={addFormData.differenceDesc}
                   onChange={(e) => setAddFormData(prev => ({ ...prev, differenceDesc: e.target.value }))}
-                  placeholder="请输入差异描述（可选）"
+                  placeholder={addFormData.supportLevel === 'DIFFERENT' ? '请输入差异描述' : '请输入差异描述（可选）'}
                   rows={2}
+                  style={{ flex: 1 }}
                 />
               </div>
-              <div>
-                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>备注</label>
+              <div style={{ display: 'flex' }}>
+                <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>备注</label>
                 <Input.TextArea
                   value={addFormData.remark}
                   onChange={(e) => setAddFormData(prev => ({ ...prev, remark: e.target.value }))}
                   placeholder="请输入备注信息（可选）"
                   rows={3}
+                  style={{ flex: 1 }}
                 />
               </div>
             </>
@@ -2028,121 +2143,79 @@ export const SyscallDetailPage: React.FC = () => {
         ]}
       >
         <div style={{ padding: 8 }}>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块</label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>模块</label>
             <Input
               value={editFormData.module}
               onChange={(e) => setEditFormData(prev => ({ ...prev, module: e.target.value }))}
               placeholder="请输入模块名称"
-              style={{ width: '100%' }}
+              style={{ flex: 1 }}
             />
           </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>系统调用号</label>
-            <Input
-              value={editFormData.syscallId}
-              onChange={(e) => setEditFormData(prev => ({ ...prev, syscallId: e.target.value }))}
-              placeholder="请输入系统调用号（可选）"
-              style={{ width: '100%' }}
-            />
-          </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>系统调用</label>
-            <Input
-              value={editFormData.syscallName}
-              onChange={(e) => setEditFormData(prev => ({ ...prev, syscallName: e.target.value }))}
-              placeholder="请输入系统调用名称"
-              style={{ width: '100%' }}
-            />
-          </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数</label>
-            <Input
-              value={editFormData.parameter}
-              onChange={(e) => setEditFormData(prev => ({ ...prev, parameter: e.target.value }))}
-              placeholder="请输入参数"
-              style={{ width: '100%' }}
-            />
-          </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数说明</label>
-            <Input
-              value={editFormData.parameterDesc}
-              onChange={(e) => setEditFormData(prev => ({ ...prev, parameterDesc: e.target.value }))}
-              placeholder="请输入参数说明（可选）"
-              style={{ width: '100%' }}
-            />
-          </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>参数选项</label>
-            <Input
-              value={editFormData.parameterOption}
-              onChange={(e) => setEditFormData(prev => ({ ...prev, parameterOption: e.target.value }))}
-              placeholder="请输入参数选项（可选）"
-              style={{ width: '100%' }}
-            />
-          </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>模块Owner</label>
+          <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+            <label style={{ width: 100, fontWeight: 500 }}>模块Owner</label>
             <Input
               value={editFormData.moduleOwner}
               onChange={(e) => setEditFormData(prev => ({ ...prev, moduleOwner: e.target.value }))}
               placeholder="请输入模块Owner（可选）"
-              style={{ width: '100%' }}
+              style={{ flex: 1 }}
             />
           </div>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>测试用例</label>
+          <div style={{ marginBottom: 12, display: 'flex' }}>
+            <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>测试用例</label>
             <Input.TextArea
               value={editFormData.testCases}
               onChange={(e) => setEditFormData(prev => ({ ...prev, testCases: e.target.value }))}
               placeholder="请输入测试用例，每行一个（可选）"
               rows={3}
+              style={{ flex: 1 }}
             />
           </div>
           {selectedVersion && selectedArchitecture && (
             <div>
-              <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>是否支持</label>
+              <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+                <label style={{ width: 100, fontWeight: 500 }}>是否支持</label>
                 <Select
-                  value={editFormData.isSupported ? '是' : '否'}
-                  onChange={(value) => setEditFormData(prev => ({ ...prev, isSupported: value === '是' }))}
-                  placeholder="请选择是否支持"
-                  style={{ width: '100%' }}
+                  value={editFormData.isSupported === true ? '是' : editFormData.isSupported === false ? '否' : ''}
+                  onChange={(value) => setEditFormData(prev => ({ ...prev, isSupported: value === '是' ? true : value === '否' ? false : undefined }))}
+                  placeholder="请选择是否支持（可选）"
+                  style={{ flex: 1 }}
                 >
                   <Select.Option value="是">是</Select.Option>
                   <Select.Option value="否">否</Select.Option>
                 </Select>
               </div>
-              <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>支持程度</label>
+              <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+                <label style={{ width: 100, fontWeight: 500 }}>支持程度{editFormData.isSupported !== undefined && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
                 <Select
                   value={editFormData.supportLevel}
                   onChange={(value) => setEditFormData(prev => ({ ...prev, supportLevel: value as 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED' }))}
-                  placeholder="请选择支持程度"
-                  style={{ width: '100%' }}
+                  placeholder={editFormData.isSupported !== undefined ? '请选择支持程度' : '请选择支持程度（可选）'}
+                  style={{ flex: 1 }}
                 >
                   <Select.Option value="CONSISTENT">与linux一致</Select.Option>
                   <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
                   <Select.Option value="UNSUPPORTED">不支持</Select.Option>
                 </Select>
               </div>
-              <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>差异描述</label>
+              <div style={{ marginBottom: 12, display: 'flex' }}>
+                <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>差异描述{editFormData.supportLevel === 'DIFFERENT' && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
                 <Input.TextArea
                   value={editFormData.differenceDesc}
                   onChange={(e) => setEditFormData(prev => ({ ...prev, differenceDesc: e.target.value }))}
-                  placeholder="请输入差异描述（可选）"
+                  placeholder={editFormData.supportLevel === 'DIFFERENT' ? '请输入差异描述' : '请输入差异描述（可选）'}
                   rows={2}
+                  style={{ flex: 1 }}
                 />
               </div>
-              <div>
-                <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>备注</label>
+              <div style={{ display: 'flex' }}>
+                <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>备注</label>
                 <Input.TextArea
                   value={editFormData.remark}
                   onChange={(e) => setEditFormData(prev => ({ ...prev, remark: e.target.value }))}
                   placeholder="请输入备注信息（可选）"
                   rows={3}
+                  style={{ flex: 1 }}
                 />
               </div>
             </div>
@@ -2191,6 +2264,69 @@ export const SyscallDetailPage: React.FC = () => {
           ) : (
             <p style={{ textAlign: 'center', color: '#999' }}>暂无测试用例</p>
           )}
+        </div>
+      </Modal>
+
+      <Modal
+        title="跳过的数据详情"
+        open={showSkippedModal}
+        onCancel={() => setShowSkippedModal(false)}
+        width={700}
+        footer={[
+          <Button key="close" onClick={() => setShowSkippedModal(false)} icon={<CloseOutlined />}>关闭</Button>,
+        ]}
+      >
+        <div style={{ padding: 8 }}>
+          <Table
+            dataSource={skippedRows}
+            rowKey="rowNumber"
+            pagination={false}
+            bordered
+            columns={[
+              {
+                title: '行号',
+                dataIndex: 'rowNumber',
+                key: 'rowNumber',
+                width: 80,
+                align: 'center' as const,
+              },
+              {
+                title: '跳过原因',
+                dataIndex: 'reason',
+                key: 'reason',
+                width: 200,
+                render: (text: string) => <span style={{ color: '#ff4d4f' }}>{text}</span>,
+              },
+              {
+                title: '模块',
+                dataIndex: ['data', 'module'],
+                key: 'module',
+                width: 120,
+                render: (text: string) => text || '-',
+              },
+              {
+                title: '系统调用号',
+                dataIndex: ['data', 'syscallId'],
+                key: 'syscallId',
+                width: 120,
+                render: (text: string) => text || '-',
+              },
+              {
+                title: '系统调用',
+                dataIndex: ['data', 'syscallName'],
+                key: 'syscallName',
+                width: 120,
+                render: (text: string) => text || '-',
+              },
+              {
+                title: '参数',
+                dataIndex: ['data', 'parameter'],
+                key: 'parameter',
+                width: 120,
+                render: (text: string) => text || '-',
+              },
+            ]}
+          />
         </div>
       </Modal>
     </div>
