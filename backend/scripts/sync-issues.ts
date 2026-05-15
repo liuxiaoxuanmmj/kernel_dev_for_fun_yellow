@@ -241,6 +241,11 @@ class IssueSyncScript {
       });
       const versionId = versionRecord?.id || null;
 
+      // 提取影响版本（从applyColumnMapping映射后的字段，已是数组）
+      // 再次过滤NA值，防止外部直接传入["NA"]
+      const affectedVersions = (issueData.affectedVersions || [])
+        .filter((v: string) => v && v.trim() !== '' && v.trim().toUpperCase() !== 'NA');
+
       // 构建Issue数据
       const issue = {
         issueNumber: issueData.issueNumber,
@@ -261,6 +266,7 @@ class IssueSyncScript {
         rootCause: issueData.rootCause || '',
         progress: issueData.progress || '',
         parentNo: issueData.parentNo || '',
+        affectedVersions: affectedVersions,
       };
 
       if (existingIssue) {
@@ -287,6 +293,11 @@ class IssueSyncScript {
           updateData.versionId = versionId;
         }
 
+        // 更新affectedVersions字段
+        if (affectedVersions.length > 0) {
+          updateData.affectedVersions = affectedVersions;
+        }
+
         await this.prisma.issue.update({
           where: { issueNumber: issue.issueNumber },
           data: updateData,
@@ -294,6 +305,10 @@ class IssueSyncScript {
 
         logger.debug(`[DTS_DATA_UPDATE] Successfully updated issue: ${issue.issueNumber}`);
         logger.debug(`  Updated fields: ${Object.keys(updateData).join(', ')}`);
+
+        // 维护IssueGroup分组关系（更新时也检查）
+        await this.maintainIssueGroup(issue.issueNumber, issue.parentNo || null, versionId);
+
         return true;
       }
 
@@ -304,11 +319,89 @@ class IssueSyncScript {
         data: issue,
       });
 
+      // 维护IssueGroup分组关系
+      await this.maintainIssueGroup(issue.issueNumber, issue.parentNo || null, versionId);
+
       logger.debug(`[DTS_DATA_UPDATE] Successfully inserted issue: ${issue.issueNumber}`);
       return true;
     } catch (error: any) {
       logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Issue ${issueData.issueNumber || 'UNKNOWN'}: ${error.message}`);
       logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Data: ${JSON.stringify(issueData, null, 2)}`);
+      throw error;
+    }
+  }
+
+  /**
+   * 维护IssueGroup分组关系
+   * @param issueNumber 问题单编号
+   * @param parentNo 父问题单编号
+   * @param versionId 版本ID
+   */
+  private async maintainIssueGroup(issueNumber: string, parentNo: string | null, versionId: number | null): Promise<void> {
+    try {
+      // 检查issueNumber是否已存在分组记录
+      const existingGroup = await this.prisma.issueGroup.findUnique({
+        where: { issueNumber }
+      });
+
+      if (existingGroup) { return; }
+
+      let familyId: number;
+
+      // 查询Version表获取problemVersion（版本名称）
+      let problemVersion = '';
+      if (versionId !== null) {
+        const versionRecord = await this.prisma.version.findUnique({
+          where: { id: versionId },
+          select: { version: true }
+        });
+        problemVersion = versionRecord?.version || '';
+      }
+
+      if (!parentNo || parentNo.trim() === '') {
+        // 无父单，生成新的familyId
+        const maxFamilyId = await this.prisma.issueGroup.aggregate({
+          _max: { familyId: true }
+        });
+        familyId = (maxFamilyId._max.familyId || 0) + 1;
+      } else {
+        // 有父单，查询父单的familyId
+        const parentGroup = await this.prisma.issueGroup.findUnique({
+          where: { issueNumber: parentNo }
+        });
+
+        if (!parentGroup) {
+          // 父单不存在，生成新familyId并记录警告
+          const maxFamilyId = await this.prisma.issueGroup.aggregate({
+            _max: { familyId: true }
+          });
+          familyId = (maxFamilyId._max.familyId || 0) + 1;
+        } else {
+          // 继承父单familyId
+          familyId = parentGroup.familyId;
+        }
+      }
+
+      // 插入分组记录
+      await this.prisma.issueGroup.create({
+        data: {
+          familyId,
+          issueNumber,
+          problemVersion,
+        }
+      });
+
+      // 更新Issue表的family字段
+      await this.prisma.issue.update({
+        where: { issueNumber },
+        data: { family: familyId }
+      });
+
+    } catch (error: any) {
+      // 捕获唯一约束冲突（并发场景），视为成功
+      if (error.code === 'P2002') {
+        return;
+      }
       throw error;
     }
   }
