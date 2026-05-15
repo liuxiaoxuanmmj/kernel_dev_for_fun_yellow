@@ -275,6 +275,53 @@ export const reviewsService = {
   },
 
   /**
+   * 导出商分评审列表（commercial-reviews 页面专用）
+   * 携带当前页面所有过滤条件，后端不分页返回完整数组，前端用 xlsx 组装并触发下载
+   *
+   * [2026-05-15] 新增导出接口
+   */
+  async exportCommercialReviews(filters?: {
+    mrRecordIds?: string[]
+    mrTypes?: string[]
+    reviewStatuses?: string[]
+    createdByIds?: string[]
+    startDate?: string
+    endDate?: string
+    branchIds?: string[]
+    status?: string
+    reviewerIds?: string[]
+    reviewTimeStart?: string
+    reviewTimeEnd?: string
+    sortField?: string
+    sortOrder?: string
+  }) {
+    const params: Record<string, any> = { ...filters }
+    if (params.mrRecordIds && Array.isArray(params.mrRecordIds)) {
+      params.mrRecordIds = params.mrRecordIds.join(',')
+    }
+    if (params.mrTypes && Array.isArray(params.mrTypes)) {
+      params.mrTypes = params.mrTypes.join(',')
+    }
+    if (params.reviewStatuses && Array.isArray(params.reviewStatuses)) {
+      params.reviewStatuses = params.reviewStatuses.join(',')
+    }
+    if (params.createdByIds && Array.isArray(params.createdByIds)) {
+      params.createdByIds = params.createdByIds.join(',')
+    }
+    if (params.branchIds && Array.isArray(params.branchIds)) {
+      params.branchIds = params.branchIds.join(',')
+    }
+    if (params.reviewerIds && Array.isArray(params.reviewerIds)) {
+      params.reviewerIds = params.reviewerIds.join(',')
+    }
+    const response = await api.get<(Review & { historyCount?: number })[]>(
+      '/reviews/commercial-reviews/export',
+      { params },
+    )
+    return response.data
+  },
+
+  /**
    * 获取指定 MR + 分支的商分评审历史记录
    * @param mrRecordId MR ID
    * @param branchId 分支 ID

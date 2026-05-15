@@ -238,6 +238,25 @@
   border-radius: 10px;
 }
 
+/* ========== 表格骨架屏遮罩层 ========== */
+/**
+ * Table 始终挂载在 DOM 中，loading 时用此遮罩覆盖在上方显示骨架屏，
+ * 避免 Table 卸载/重新挂载导致横向滚动位置丢失。
+ */
+.table-skeleton-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #ffffff;
+  z-index: 10;
+  border-radius: 16px;
+  padding: 24px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
 /* ========== 骨架屏样式 ========== */
 .skeleton-wrapper {
   padding: 16px 0;

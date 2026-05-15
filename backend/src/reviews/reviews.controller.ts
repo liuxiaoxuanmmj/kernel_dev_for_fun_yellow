@@ -240,6 +240,52 @@ export class ReviewsController {
     );
   }
 
+  /**
+   * 导出商分评审列表（commercial-reviews 页面专用）
+   * 按 (MR, 分支) 维度聚合，返回每个组合下最新的评审记录
+   * 后端只负责查询并返回完整 JSON 数组，由前端组装 Excel，避免阻塞服务
+   *
+   * [2026-05-15] 新增导出接口
+   */
+  @Get('commercial-reviews/export')
+  exportCommercialReviews(
+    @Query('mrRecordId') mrRecordId?: string,
+    @Query('mrRecordIds') mrRecordIds?: string,
+    @Query('status') status?: string,
+    @Query('mrType') mrType?: string,
+    @Query('impactFactor') impactFactor?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('mrTypes') mrTypes?: string,
+    @Query('reviewStatuses') reviewStatuses?: string,
+    @Query('createdByIds') createdByIds?: string,
+    @Query('branchIds') branchIds?: string,
+    @Query('reviewerIds') reviewerIds?: string,
+    @Query('reviewTimeStart') reviewTimeStart?: string,
+    @Query('reviewTimeEnd') reviewTimeEnd?: string,
+    @Query('sortField') sortField?: string,
+    @Query('sortOrder') sortOrder?: string,
+  ) {
+    return this.reviewsService.exportCommercialReviews({
+      mrRecordId: mrRecordId ? BigInt(mrRecordId) : undefined,
+      mrRecordIds: mrRecordIds ? mrRecordIds.split(',').map((id) => BigInt(id.trim())) : undefined,
+      status: status ? status.split(',') : undefined,
+      mrType,
+      impactFactor,
+      startDate: startDate ? new Date(startDate) : undefined,
+      endDate: endDate ? new Date(endDate) : undefined,
+      mrTypes: mrTypes ? mrTypes.split(',') : undefined,
+      reviewStatuses: reviewStatuses ? reviewStatuses.split(',') : undefined,
+      createdByIds: createdByIds ? createdByIds.split(',') : undefined,
+      branchIds: branchIds ? branchIds.split(',').map((id) => Number(id.trim())) : undefined,
+      reviewerIds: reviewerIds ? reviewerIds.split(',') : undefined,
+      reviewTimeStart: reviewTimeStart ? new Date(reviewTimeStart) : undefined,
+      reviewTimeEnd: reviewTimeEnd ? new Date(reviewTimeEnd) : undefined,
+      sortField,
+      sortOrder,
+    });
+  }
+
   // ========== 参数路由（必须放在最后，避免覆盖具体路由） ==========
 
   @Get(':id')

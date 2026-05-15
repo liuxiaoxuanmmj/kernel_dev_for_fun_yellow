@@ -3053,12 +3053,19 @@ async function main() {
           });
 
           if (schedule && mr.branchIds && mr.branchIds.length > 0) {
-            for (const branchId of mr.branchIds.slice(0, 1)) {
+            // 【修复】只筛选出 COMMERCIAL 类型的分支来创建商分评审记录
+            // 避免将 hione_dev、hione_main 等非商业版分支的 branchType 硬编码为 'COMMERCIAL'
+            const commercialBranchIds = mr.branchIds.filter((branchId: bigint) => {
+              const branch = branches.find((b: ReviewBranch) => b.id === branchId);
+              return branch?.type === BranchType.COMMERCIAL;
+            });
+
+            for (const branchId of commercialBranchIds.slice(0, 1)) {
               const reviewRecord = await prisma.reviewRecord.create({
                 data: {
                   mrRecordId: mr.id,
                   branchId: branchId,
-                  branchType: 'COMMERCIAL',
+                  branchType: BranchType.COMMERCIAL,
                   status: 'COMMERCIAL_PENDING',
                   reviewTime: mr.plannedCommercialReviewDate,
                 },

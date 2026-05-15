@@ -52,6 +52,14 @@ const REVIEW_CONCLUSION_OPTIONS = [
   { label: '评审仅带小白鼠', value: 'REVIEW_WITH_MOUSE_ONLY' },
 ]
 
+// 主干评审页面-评审状态筛选项
+const MAIN_BRANCH_REVIEW_STATUS_FILTER_OPTIONS = [
+  { label: '主干待评审', value: 'PENDING' },
+  { label: '小白鼠评审通过', value: 'MOUSE_REVIEW_APPROVED' },
+  { label: '小白鼠评审拒绝', value: 'MOUSE_REVIEW_REJECTED' },
+  { label: '评审仅带小白鼠', value: 'REVIEW_WITH_MOUSE_ONLY' },
+]
+
 // [2026-04-08] 移除项目筛选功能：删除 projectIds 字段
 // 表头筛选状态类型
 interface ColumnFilters {
@@ -786,7 +794,7 @@ function MainBranchReviewsPage() {
         {...props}
         placeholder="选择评审状态"
         width={260}
-        options={REVIEW_STATUS_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+        options={MAIN_BRANCH_REVIEW_STATUS_FILTER_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
         onConfirm={(values) => {
           setFilters(prev => ({ ...prev, reviewStatuses2: values }))
           setCurrentPage(1)
@@ -1111,81 +1119,85 @@ function MainBranchReviewsPage() {
 
       {/* 表格包装器，绑定 ref 用于辅助定位固定列相关问题 */}
       <div className="reviews-table-wrapper" style={{ marginTop: 0 }} ref={tableRef}>
-        {loading ? (
-          renderSkeleton()
-        ) : (
-          <Table
-            // 利用 tableKey 在窗口缩放等场景下强制重渲染，修复固定列对齐
-            key={tableKey}
-            className="reviews-table"
-            columns={columns}
-            dataSource={reviews}
-            rowKey="id"
-            loading={false}
-            size="small"
-            // 统一处理排序与分页变化
-            onChange={handleTableChange}
-            expandable={{
-              expandedRowKeys,
-              onExpand: () => {},
-              rowExpandable: () => true,
-              // 使用 showExpandColumn: false 隐藏默认展开图标列，改用 MR 列的自定义箭头
-              showExpandColumn: false,
-              expandedRowRender: (record: any) => {
-                const key = record.id as string
-                const history = historyMap[key] || []
-                const loading = historyLoadingMap[key]
-                return (
+        {/* Table 始终挂载，避免 skeleton ↔ Table 条件切换导致卸载/重新挂载，
+         * 从而保持横向滚动位置不丢失。 */}
+        <Table
+          // 利用 tableKey 在窗口缩放等场景下强制重渲染，修复固定列对齐
+          key={tableKey}
+          className="reviews-table"
+          columns={columns}
+          dataSource={reviews}
+          rowKey="id"
+          loading={false}
+          size="small"
+          // 统一处理排序与分页变化
+          onChange={handleTableChange}
+          expandable={{
+            expandedRowKeys,
+            onExpand: () => {},
+            rowExpandable: () => true,
+            // 使用 showExpandColumn: false 隐藏默认展开图标列，改用 MR 列的自定义箭头
+            showExpandColumn: false,
+            expandedRowRender: (record: any) => {
+              const key = record.id as string
+              const history = historyMap[key] || []
+              const loading = historyLoadingMap[key]
+              return (
+                <div style={{ 
+                  padding: '12px 16px', 
+                  background: '#f0f5ff', 
+                  borderRadius: '8px',
+                  margin: '8px 0',
+                  overflow: 'hidden',
+                  width: '100%',
+                  boxSizing: 'border-box'
+                }}>
                   <div style={{ 
-                    padding: '12px 16px', 
-                    background: '#f0f5ff', 
-                    borderRadius: '8px',
-                    margin: '8px 0',
-                    overflow: 'hidden',
-                    width: '100%',
-                    boxSizing: 'border-box'
+                    fontWeight: 600, 
+                    fontSize: '14px', 
+                    marginBottom: '12px', 
+                    color: '#1d39c4'
                   }}>
-                    <div style={{ 
-                      fontWeight: 600, 
-                      fontSize: '14px', 
-                      marginBottom: '12px', 
-                      color: '#1d39c4'
-                    }}>
-                      历史评审记录 ({history.length}条)
-                    </div>
-                    <Table
-                      columns={historyColumns}
-                      dataSource={history}
-                      rowKey="id"
-                      loading={loading}
-                      pagination={false}
-                      size="small"
-                      bordered={false}
-                      style={{ background: 'transparent' }}
-                      scroll={{ x: 'max-content' }}
-                    />
+                    历史评审记录 ({history.length}条)
                   </div>
-                )
-              },
-            }}
-            pagination={{
-              current: currentPage,
-              pageSize: pageSize,
-              total: total,
-              showSizeChanger: true,
-              pageSizeOptions: ['10', '20', '50', '100'],
-              showTotal: (total) => `共 ${total} 条`,
-              // 分页变化现在由 Table 的 onChange 统一处理（handleTableChange）
-            }}
-            scroll={{
-              // x 必须设置为固定数值（而非 max-content），
-              // 否则 AntD 固定列无法正确计算偏移量，会导致表头与内容错位
-              x: 1900,
-              // y 根据容器剩余高度动态计算，保证页面本身不出现滚动条
-              y: scrollY,
-            }}
-            locale={{ emptyText: renderEmptyState() }}
-          />
+                  <Table
+                    columns={historyColumns}
+                    dataSource={history}
+                    rowKey="id"
+                    loading={loading}
+                    pagination={false}
+                    size="small"
+                    bordered={false}
+                    style={{ background: 'transparent' }}
+                    scroll={{ x: 'max-content' }}
+                  />
+                </div>
+              )
+            },
+          }}
+          pagination={{
+            current: currentPage,
+            pageSize: pageSize,
+            total: total,
+            showSizeChanger: true,
+            pageSizeOptions: ['10', '20', '50', '100'],
+            showTotal: (total) => `共 ${total} 条`,
+            // 分页变化现在由 Table 的 onChange 统一处理（handleTableChange）
+          }}
+          scroll={{
+            // x 必须设置为固定数值（而非 max-content），
+            // 否则 AntD 固定列无法正确计算偏移量，会导致表头与内容错位
+            x: 1900,
+            // y 根据容器剩余高度动态计算，保证页面本身不出现滚动条
+            y: scrollY,
+          }}
+          locale={{ emptyText: renderEmptyState() }}
+        />
+        {/* loading 时用绝对定位遮罩层显示骨架屏，Table 保持挂载状态。 */}
+        {loading && (
+          <div className="table-skeleton-overlay">
+            {renderSkeleton()}
+          </div>
         )}
       </div>
 
