@@ -169,12 +169,8 @@ class IssueSyncScript {
         }
       }
 
-      // 去重数据
-      const uniqueIssues = this.deduplicateIssues(allProjectIssues);
-      logger.log(`After deduplication: ${uniqueIssues.length} unique issues`);
-      
       // 按createdAt从小到大排序
-      const sortedIssues = uniqueIssues.sort((a, b) => {
+      const sortedIssues = allProjectIssues.sort((a, b) => {
         const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
         const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
         return aTime - bTime;
@@ -661,29 +657,6 @@ class IssueSyncScript {
    * @param issues 问题单数组
    * @returns 去重后的问题单数组
    */
-  private deduplicateIssues(issues: any[]): any[] {
-    const seen = new Set<string>();
-    return issues.filter(issue => {
-      // 检查 issue 是否有效
-      if (!issue || !issue.issueNumber) {
-        try {
-          const issueStr = issue ? JSON.stringify(issue).substring(0, 100) : 'null/undefined';
-          logger.warn(`[DEDUP] Invalid issue found: ${issueStr}`);
-        } catch (e) {
-          logger.warn(`[DEDUP] Invalid issue found (cannot stringify)`);
-        }
-        return false;
-      }
-
-      const key = issue.issueNumber as string;
-      if (seen.has(key)) {
-        logger.debug(`Duplicate issue found: ${key}`);
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-  }
 }
 
 // 执行同步
