@@ -118,6 +118,7 @@ app.post('/userinfo', (req, res) => {
 
   // 返回用户信息 - 管理员权限
   const userInfo = {
+    uid: 'mMOCK_ADMIN_001',
     employeeNumber: 'MOCK_ADMIN_001',
     displayNameCn: 'Mock_管理员',
     email: 'mock-admin@example.com',

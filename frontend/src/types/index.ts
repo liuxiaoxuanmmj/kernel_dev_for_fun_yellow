@@ -145,6 +145,7 @@ export interface User {
   id: string
   username: string
   email?: string
+  domainAccount?: string // 域账号（OAuth userinfo返回的uid）
   role: Role
   createdAt?: string
   updatedAt?: string

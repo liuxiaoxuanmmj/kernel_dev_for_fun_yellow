@@ -42,6 +42,7 @@ export const usersService = {
     email: string
     password: string
     role: string
+    domainAccount?: string // 域账号：手动创建用户时必填
   }) {
     const response = await api.post<User>('/users', data)
     return response.data
