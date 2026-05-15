@@ -6,7 +6,7 @@
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   width: 100%;
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow-x: auto;
   box-sizing: border-box;
   padding-bottom: 60px;
   color: #0f172a;
@@ -106,23 +106,23 @@
   height: 48px !important;
 }
 
-.syscall-detail-page .ant-table-tbody > tr {
+.syscall-detail-page .ant-table-tbody > tr:not(.ant-table-measure-row) {
   height: 48px !important;
 }
 
-.syscall-detail-page .ant-table-tbody > tr > td {
+.syscall-detail-page .ant-table-tbody > tr:not(.ant-table-measure-row) > td {
   text-align: center;
   padding: 8px 8px !important;
   height: 48px !important;
   vertical-align: middle !important;
 }
 
-.syscall-detail-page .ant-table-tbody > tr > td:nth-child(4),
-.syscall-detail-page .ant-table-tbody > tr > td:nth-child(10) {
+.syscall-detail-page .ant-table-tbody > tr:not(.ant-table-measure-row) > td:nth-child(4),
+.syscall-detail-page .ant-table-tbody > tr:not(.ant-table-measure-row) > td:nth-child(10) {
   text-align: left;
 }
 
-.syscall-detail-page .ant-table-tbody > tr > td .ant-tag {
+.syscall-detail-page .ant-table-tbody > tr:not(.ant-table-measure-row) > td .ant-tag {
   min-width: 80px !important;
   width: 80px !important;
   text-align: center !important;
