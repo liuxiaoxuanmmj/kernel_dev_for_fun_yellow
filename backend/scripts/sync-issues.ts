@@ -311,10 +311,8 @@ class IssueSyncScript {
           updateData.versionId = versionId;
         }
 
-        // 更新affectedVersions字段
-        if (affectedVersions.length > 0) {
-          updateData.affectedVersions = affectedVersions;
-        }
+        // 更新affectedVersions字段（无论是否为空数组都要更新，清空旧的无效数据）
+        updateData.affectedVersions = affectedVersions;
 
         await this.prisma.issue.update({
           where: { issueNumber: issue.issueNumber },
