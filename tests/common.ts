@@ -1,3 +1,8 @@
+import { config } from 'dotenv';
+import { resolve } from 'path';
+
+config({ path: resolve(__dirname, '../backend/.env') });
+
 import { PrismaClient } from '../backend/generated/prisma';
 
 export const TEST_USERNAME = 'testuser';
