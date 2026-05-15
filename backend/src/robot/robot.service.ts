@@ -27,9 +27,59 @@ export interface RobotTaskResponse {
   task_id?: string;  // 数据库任务ID，用于前端查询
 }
 
+export interface FuncTestDto {
+  taskType: 'SYSTEM_FUNC_GENERAL';
+  version: string;
+  versionSystem: 'ohos' | 'hongmeng';
+  buildType: 'debug' | 'release';
+  versionBranch: 'hmcc' | 'hmdev';
+  coderepoUrl: string;
+  coderepoBranch: string;
+  ulistMode: 'all' | 'url' | 'custom';
+  ulistUrl?: string;
+  ulistCustomCases?: string[];
+  backlist?: string[];
+  imageResourceUrl?: string;
+  notFlash: boolean;
+  longestTime: number;
+  deviceList: string[];
+  deviceType: 'local' | 'remote';
+  deviceModel?: string;
+  ipPort?: string;
+  clientIp?: string;
+  testcaseId?: number;
+}
+
+export interface FuncTaskResponse {
+  success: boolean;
+  message: string;
+  task_id?: string;
+  invalid_cases?: string[];
+}
+
 @Injectable()
 export class RobotService {
   private readonly logger = new Logger(RobotService.name);
+
+  /**
+   * 根据 testType 前缀推断一级分类（level1）。
+   *
+   * Robot 服务仅处理以下类型（参见 isRobotTestType）：
+   *   - SYSTEM_STABILITY_*  → 稳定性测试
+   *   - KERNEL_STABILITY_*  → 稳定性测试（当前仅 MEMORY）
+   *   - SYSTEM_FUNC_GENERAL → 功能测试
+   *
+   * 若后续新增 Robot 类型，需在此方法补充对应前缀判断。
+   */
+  private getLevel1FromTestType(testType: string): string {
+    if (testType.startsWith('SYSTEM_STABILITY_') || testType.startsWith('KERNEL_STABILITY_')) {
+      return '稳定性测试';
+    }
+    if (testType === 'SYSTEM_FUNC_GENERAL') {
+      return '功能测试';
+    }
+    return '功能测试';
+  }
 
   constructor(
     private readonly taskStatusService: TaskStatusService,
@@ -65,8 +115,7 @@ export class RobotService {
       const userId = currentUser?.userId || currentUser?.email || 'unknown';
       const userName = currentUser?.username || currentUser?.displayName || userId;
       const creatorId = `${userId}_${clientIp}`;
-      const creatorName = `${userName}_${clientIp}`;
-      // 直接使用前端传来的完整测试类型（如 SYSTEM_STABILITY_KINGKONG）
+      const creatorName = userName;
       const testType = dto.taskType;
 
       // ========== 3. 创建任务记录（status=CREATED）获取数据库 ID ==========
@@ -81,6 +130,15 @@ export class RobotService {
         creatorName: creatorName,
         taskName: `${dto.taskType} 压测 - ${dto.version}`,
         submittedAt: new Date(),
+        testServices: {
+          [testType]: {
+            status: 'PENDING',
+            passed: 0,
+            failed: 0,
+            level1: this.getLevel1FromTestType(testType),
+            level2: testType,
+          }
+        },
       });
 
       dbTaskId = Number(createResult.id);
@@ -186,6 +244,152 @@ export class RobotService {
     if (taskType === 'KERNEL_STABILITY_MEMORY') {
       return true;
     }
+    // 整机功能测试使用 Robot
+    if (taskType === 'SYSTEM_FUNC_GENERAL') {
+      return true;
+    }
     return false;
+  }
+
+  /**
+   * 提交整机功能测试任务
+   * @param dto 功能测试配置参数
+   * @param currentUser 当前登录用户信息
+   */
+  async submitFuncTask(dto: FuncTestDto, currentUser?: any): Promise<FuncTaskResponse> {
+    let dbTaskId: number = 0;
+
+    this.logger.log(`[submitFuncTask] 接收到功能测试请求, version: ${dto.version}, versionSystem: ${dto.versionSystem}`);
+
+    try {
+      const clientIp = dto.clientIp || 'unknown';
+      const userId = currentUser?.userId || currentUser?.email || 'unknown';
+      const userName = currentUser?.username || currentUser?.displayName || userId;
+      const creatorId = `${userId}_${clientIp}`;
+      const creatorName = userName;
+
+      // ========== 1. 创建任务记录 ==========
+      const tempTaskId = `func_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      const createResult = await this.taskStatusService.create({
+        taskId: tempTaskId,
+        status: 'CREATED',
+        testType: 'SYSTEM_FUNC_GENERAL',
+        isLocal: dto.deviceType === 'local',
+        createdBy: userId,
+        creatorId: creatorId,
+        creatorName: creatorName,
+        taskName: `整机功能测试 - ${dto.version}`,
+        submittedAt: new Date(),
+        testServices: {
+          'SYSTEM_FUNC_GENERAL': {
+            status: 'PENDING',
+            passed: 0,
+            failed: 0,
+            level1: '功能测试',
+            level2: 'SYSTEM_FUNC_GENERAL',
+          }
+        },
+      });
+
+      dbTaskId = Number(createResult.id);
+      this.logger.log(`[submitFuncTask] 任务记录创建成功, dbTaskId=${dbTaskId}`);
+
+      // ========== 2. 更新任务的其他字段 ==========
+      await this.taskStatusService.update(dbTaskId, {
+        flashVersion: dto.imageResourceUrl || null,
+        currentTest: {
+          subType: 'SYSTEM_FUNC_GENERAL',
+          version: dto.version,
+          versionSystem: dto.versionSystem,
+          buildType: dto.buildType,
+          versionBranch: dto.versionBranch,
+          ulistMode: dto.ulistMode,
+          ulistUrl: dto.ulistUrl,
+          ulistCustomCases: dto.ulistCustomCases,
+          backlist: dto.backlist,
+          coderepoUrl: dto.coderepoUrl,
+          coderepoBranch: dto.coderepoBranch,
+          deviceList: dto.deviceList,
+          runDuration: dto.longestTime,
+          notFlash: dto.notFlash,
+          imageResourceUrl: dto.imageResourceUrl,
+        },
+      });
+
+      // ========== 3. 构建 Master 请求并发送 ==========
+      const callbackUrl = `${process.env.BACKEND_URL || 'http://localhost:3000'}/api/dispatcher/callback/result`;
+
+      const funcConfig = {
+        taskType: dto.taskType,
+        version: dto.version,
+        versionSystem: dto.versionSystem,
+        buildType: dto.buildType,
+        versionBranch: dto.versionBranch,
+        coderepoUrl: dto.coderepoUrl,
+        coderepoBranch: dto.coderepoBranch,
+        ulistMode: dto.ulistMode,
+        ulistUrl: dto.ulistUrl,
+        ulistCustomCases: dto.ulistCustomCases,
+        backlist: dto.backlist,
+        deviceList: dto.deviceList,
+        deviceType: dto.deviceType,
+        deviceModel: dto.deviceModel || 'HED-AL00',
+        longestTime: dto.longestTime || 12,
+        imageResourceUrl: dto.imageResourceUrl,
+        notFlash: dto.notFlash,
+        testcaseId: dto.testcaseId,
+      };
+
+      const masterRequest: TaskSubmitRequest = {
+        task_id: tempTaskId,
+        callback_url: callbackUrl,
+        device_selection: {
+          mode: 'specific',
+          device_ids: dto.deviceList,
+        },
+        test_type: 'ROBOT_FUNC',
+        test_cases: [],
+        test_commands: [],
+        run_duration: (dto.longestTime || 12) * 3600,
+        device_type: dto.deviceType,
+        robot_config: funcConfig,
+      };
+
+      this.logger.log(`[submitFuncTask] 发送功能测试任务到 Master: tempTaskId=${tempTaskId}`);
+
+      const masterResult = await this.externalServiceClient.submitTaskToMaster(masterRequest);
+
+      this.logger.log(`[submitFuncTask] Master 返回: ${JSON.stringify(masterResult)}`);
+
+      // ========== 4. 更新任务状态为 PENDING ==========
+      await this.taskStatusService.update(dbTaskId, {
+        status: 'PENDING',
+        message: '功能测试任务已提交到 Master，等待 Worker 执行',
+      });
+
+      return {
+        success: true,
+        message: '功能测试任务提交成功，等待 Worker 执行',
+        task_id: dbTaskId.toString(),
+      };
+    } catch (error: any) {
+      this.logger.error(`[submitFuncTask] 任务提交异常: ${error.message}`, error.stack);
+
+      if (dbTaskId) {
+        try {
+          await this.taskStatusService.update(dbTaskId, {
+            status: 'ERROR',
+            message: `功能测试任务提交异常: ${error.message}`,
+          });
+        } catch (rollbackError: any) {
+          this.logger.error(`[submitFuncTask] 回滚失败: ${rollbackError.message}`);
+        }
+      }
+
+      return {
+        success: false,
+        message: `功能测试任务提交异常: ${error.message}`,
+      };
+    }
   }
 }

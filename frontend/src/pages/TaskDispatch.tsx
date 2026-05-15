@@ -8,9 +8,11 @@ import { useAuth } from '../contexts/AuthContext'
 import devicesService, { LocalDevice, RemoteDevice, DevicePoolInfo, DevicePoolDetail, Device } from '../services/devices.service'
 import testCasesService, { SelectionScope } from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
-import robotService, { STABILITY_TEST_TYPES, LONGRUN_TEST_TYPES, STRESS_TEST_TYPES, MONITORS, getDefaultMonitors, RobotTaskSubmitRequest } from '../services/robot.service'
+import robotService, { STABILITY_TEST_TYPES, LONGRUN_TEST_TYPES, STRESS_TEST_TYPES, MONITORS, getDefaultMonitors, RobotTaskSubmitRequest, FuncTestConfig, FuncUlistMode } from '../services/robot.service'
 import DevicePoolList from '../components/DevicePoolList'
 import DeviceDetailModal from '../components/DeviceDetailModal'
+import FuncTestcaseSelectModal, { FuncTestcaseSelectData } from '../components/FuncTestcaseSelectModal'
+import FuncTestConfigModal from '../components/FuncTestConfigModal'
 import './TaskDispatch.css'
 
 const { useForm } = Form
@@ -87,6 +89,17 @@ const TaskDispatchPage = () => {
   const refreshAbortControllerRef = useRef<AbortController | null>(null)
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tasksPollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  // ============ 整机功能测试相关状态 ============
+  const [funcTestConfig, setFuncTestConfig] = useState<FuncTestConfig | null>(null)
+  const [funcTestcaseModalVisible, setFuncTestcaseModalVisible] = useState<boolean>(false)
+  const [funcConfigModalVisible, setFuncConfigModalVisible] = useState<boolean>(false)
+  const [funcUlistMode, setFuncUlistMode] = useState<FuncUlistMode>('all')
+  const [funcUlistUrl, setFuncUlistUrl] = useState<string>('')
+  const [funcUlistCustomCases, setFuncUlistCustomCases] = useState<string[]>([])
+  const [funcBacklist, setFuncBacklist] = useState<string[]>([])
+  const [funcSubmitting, setFuncSubmitting] = useState<boolean>(false)
+  const [funcTestcaseId, setFuncTestcaseId] = useState<number | null>(null)
 
   // 虚拟设备列表
   const virtualDevices = [
@@ -691,6 +704,68 @@ const TaskDispatchPage = () => {
     }
   }
 
+  const openFuncTestcaseModal = () => {
+    if (!selectedDevice) {
+      message.warning('请先选择设备')
+      return
+    }
+    setFuncTestcaseModalVisible(true)
+  }
+
+  const handleFuncTestcaseSelect = async (data: FuncTestcaseSelectData) => {
+    setFuncTestcaseModalVisible(false)
+    setFuncUlistMode(data.ulistMode)
+    setFuncUlistUrl(data.ulistUrl)
+    setFuncUlistCustomCases(data.ulistCustomCases)
+    setFuncBacklist(data.backlist || [])
+
+    try {
+      const testcaseInfo = robotService.getTestcaseInfo('SYSTEM_FUNC_GENERAL')
+      if (testcaseInfo) {
+        const result = await testCasesService.getTestcaseIdByName(
+          testcaseInfo.name,
+          testcaseInfo.suiteName,
+          testcaseInfo.prefix
+        )
+        setFuncTestcaseId(result.id)
+      }
+    } catch {
+      setFuncTestcaseId(null)
+    }
+
+    setFuncConfigModalVisible(true)
+  }
+
+  const handleFuncConfigSave = (config: FuncTestConfig) => {
+    setFuncTestConfig(config)
+    setFuncConfigModalVisible(false)
+    message.success('配置已保存')
+  }
+
+  const handleFuncTestSubmit = async () => {
+    if (!funcTestConfig) {
+      message.warning('请先保存配置')
+      return
+    }
+    setFuncSubmitting(true)
+    try {
+      const result = await robotService.submitFuncTask(funcTestConfig)
+      if (result.success) {
+        message.success(`整机功能测试任务已提交（任务ID: ${result.task_id || '-'}）`)
+        setFuncTestConfig(null)
+        setSelectedDevice(null)
+        fetchTasks()
+        fetchDevices()
+      } else {
+        message.error(result.message || '任务提交失败')
+      }
+    } catch {
+      message.error('任务提交失败')
+    } finally {
+      setFuncSubmitting(false)
+    }
+  }
+
   const openDeviceModal = (ip: string) => {
     setSelectedIpGroup(ip)
     setDeviceModalVisible(true)
@@ -1097,7 +1172,7 @@ const TaskDispatchPage = () => {
                     {!unsupportedLevel1 && expandedLevel1Keys.includes(level1.key) && (
                       <div className="level1-content">
                         {level1.children.map((level2) => {
-                          const unsupportedLevel2 = level2.key === 'SYSTEM_FUNC'
+                          const unsupportedLevel2 = false
                           return (
                             <div key={level2.key} className={`testcase-level2 ${unsupportedLevel2 ? 'unsupported' : ''}`}>
                               <div
@@ -1127,7 +1202,13 @@ const TaskDispatchPage = () => {
                                     <div
                                       key={level3.key}
                                       className={`testcase-card ${selectedTestCaseType === level3.key ? 'selected' : ''}`}
-                                      onClick={() => openTestCaseModal(level3.key)}
+                                      onClick={() => {
+                                        if (level3.key === 'SYSTEM_FUNC_GENERAL') {
+                                          openFuncTestcaseModal()
+                                        } else {
+                                          openTestCaseModal(level3.key)
+                                        }
+                                      }}
                                     >
                                       <h3 className="testcase-card-title">{level3.title}</h3>
                                       <p className="testcase-card-desc">{level3.desc}</p>
@@ -1189,6 +1270,38 @@ const TaskDispatchPage = () => {
               {(() => {
                 // 分流显示不同任务类型的内容
                 switch (true) {
+                  // 整机功能测试配置
+                  case funcTestConfig !== null:
+                    return (
+                      <div className="selected-device-info">
+                        <div className="selected-device-name">整机功能测试</div>
+                        <div className="selected-device-detail">版本: {funcTestConfig.version}</div>
+                        <div className="selected-device-detail">体系: {funcTestConfig.versionSystem} / {funcTestConfig.buildType} / {funcTestConfig.versionBranch}</div>
+                        <div className="selected-device-detail">清单: {funcTestConfig.ulistMode === 'all' ? '全量' : funcTestConfig.ulistMode === 'url' ? 'URL清单' : `自选(${funcTestConfig.ulistCustomCases?.length || 0}个)`}</div>
+                        <div className="selected-device-detail">设备: {funcTestConfig.deviceList[0]}</div>
+                        {funcTestConfig.notFlash && (
+                          <div className="selected-device-detail" style={{ color: '#1890ff' }}>不刷机</div>
+                        )}
+                        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                          <button
+                            className="cancel-select-btn"
+                            onClick={() => setFuncConfigModalVisible(true)}
+                          >
+                            编辑配置
+                          </button>
+                          <button
+                            className="testcase-item-delete"
+                            onClick={() => {
+                              setFuncTestConfig(null)
+                              message.info('已清除配置')
+                            }}
+                          >
+                            清除
+                          </button>
+                        </div>
+                      </div>
+                    )
+
                   // 压测任务配置
                   case savedStressConfig !== null:
                     return (
@@ -1278,8 +1391,9 @@ const TaskDispatchPage = () => {
             <button
               className="submit-btn"
               onClick={async () => {
-                // 分流提交不同类型的任务
                 switch (true) {
+                  case funcTestConfig !== null:
+                    return handleFuncTestSubmit()
                   case savedStressConfig !== null:
                     return handleStressTestSubmit()
                   // 后续可扩展其他任务类型
@@ -1289,6 +1403,8 @@ const TaskDispatchPage = () => {
               }}
               disabled={(() => {
                 switch (true) {
+                  case funcTestConfig !== null:
+                    return funcSubmitting
                   case savedStressConfig !== null:
                     return stressSubmitting
                   default:
@@ -1297,8 +1413,9 @@ const TaskDispatchPage = () => {
               })()}
             >
               {(() => {
-                // 根据提交状态显示不同内容
                 switch (true) {
+                  case funcTestConfig !== null && funcSubmitting:
+                    return <><LoadingOutlined spin /><span>提交中...</span></>
                   case savedStressConfig !== null && stressSubmitting:
                     return <><LoadingOutlined spin /><span>提交中...</span></>
                   default:
@@ -1899,6 +2016,27 @@ const TaskDispatchPage = () => {
           </pre>
         </div>
       </Modal>
+
+      {/* 整机功能测试 - 用例清单选择 Modal */}
+      <FuncTestcaseSelectModal
+        visible={funcTestcaseModalVisible}
+        onCancel={() => setFuncTestcaseModalVisible(false)}
+        onConfirm={handleFuncTestcaseSelect}
+        selectedTestCaseType="SYSTEM_FUNC_GENERAL"
+      />
+
+      {/* 整机功能测试 - 配置 Modal */}
+      <FuncTestConfigModal
+        visible={funcConfigModalVisible}
+        onCancel={() => setFuncConfigModalVisible(false)}
+        onSave={handleFuncConfigSave}
+        selectedDevice={selectedDevice}
+        ulistMode={funcUlistMode}
+        ulistUrl={funcUlistUrl}
+        ulistCustomCases={funcUlistCustomCases}
+        backlist={funcBacklist}
+        testcaseId={funcTestcaseId}
+      />
     </div>
   )
 }

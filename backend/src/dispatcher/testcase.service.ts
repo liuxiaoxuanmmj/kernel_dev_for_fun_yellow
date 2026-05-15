@@ -476,4 +476,24 @@ export class TestcaseService {
       return { id: null };
     }
   }
+
+  async validateTestcaseList(testcaseNames: string[]): Promise<{ valid_cases: string[]; invalid_cases: string[] }> {
+    if (!testcaseNames || testcaseNames.length === 0) {
+      return { valid_cases: [], invalid_cases: [] };
+    }
+
+    const testcases = await this.prisma.testCase.findMany({
+      where: {
+        name: { in: testcaseNames },
+      },
+      select: { name: true },
+    });
+
+    const validNames = new Set(testcases.map(tc => tc.name));
+    const valid_cases = testcaseNames.filter(name => validNames.has(name));
+    const invalid_cases = testcaseNames.filter(name => !validNames.has(name));
+
+    this.logger.log(`[validateTestcaseList] 总计 ${testcaseNames.length}, 有效 ${valid_cases.length}, 无效 ${invalid_cases.length}`);
+    return { valid_cases, invalid_cases };
+  }
 }
