@@ -105,6 +105,9 @@ class IssueSyncScript {
       let totalSynced = 0;
       const errors: string[] = [];
 
+      // 收集所有项目的issue数据
+      const allProjectIssues: any[] = [];
+
       // 遍历所有项目进行同步
       for (const project of projects) {
         try {
@@ -152,34 +155,48 @@ class IssueSyncScript {
           totalQueried += allIssues.length;
           logger.log(`Total fetched ${allIssues.length} issues from project ${project.name}`);
           
-          // 去重数据
-          const uniqueIssues = this.deduplicateIssues(allIssues);
-          logger.log(`After deduplication: ${uniqueIssues.length} unique issues`);
+          // 为每个issue添加projectName
+          const issuesWithProject = allIssues.map(issue => ({
+            ...issue,
+            projectName: project.name
+          }));
+          allProjectIssues.push(...issuesWithProject);
           
-          // 筛选并插入数据
-          for (const issueData of uniqueIssues) {
-            try {
-              const success = await this.upsertIssue(issueData, project.name);
-              if (success) {
-                totalSynced++;
-              } else {
-                totalFiltered++;
-              }
-            } catch (error: any) {
-              // 增强数据库操作错误处理
-              logger.error(`[DB_ERROR] Failed to upsert issue`);
-              logger.error(`  IssueNumber: ${issueData.issueNumber}`);
-              logger.error(`  Error: ${error.message}`);
-              logger.error(`  Stack: ${error.stack}`);
-              errors.push(`Issue upsert failed: ${error.message}`);
-            }
-          }
-
-          // 添加项目同步完成统计
-          logger.log(`[STATS] Project ${project.name} completed: queried=${allIssues.length}, unique=${uniqueIssues.length}, filtered=${totalFiltered}, synced=${totalSynced}`);
+          logger.log(`[STATS] Project ${project.name} completed: total issues collected`);
         } catch (error: any) {
           logger.error(`Failed to sync project ${project.name}: ${error.message}`);
           errors.push(`Project ${project.name} sync failed: ${error.message}`);
+        }
+      }
+
+      // 去重数据
+      const uniqueIssues = this.deduplicateIssues(allProjectIssues);
+      logger.log(`After deduplication: ${uniqueIssues.length} unique issues`);
+      
+      // 按createdAt从小到大排序
+      const sortedIssues = uniqueIssues.sort((a, b) => {
+        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return aTime - bTime;
+      });
+      logger.log(`Sorted ${sortedIssues.length} issues by createdAt (ascending)`);
+      
+      // 筛选并插入数据
+      for (const issueData of sortedIssues) {
+        try {
+          const success = await this.upsertIssue(issueData, issueData.projectName);
+          if (success) {
+            totalSynced++;
+          } else {
+            totalFiltered++;
+          }
+        } catch (error: any) {
+          // 增强数据库操作错误处理
+          logger.error(`[DB_ERROR] Failed to upsert issue`);
+          logger.error(`  IssueNumber: ${issueData.issueNumber}`);
+          logger.error(`  Error: ${error.message}`);
+          logger.error(`  Stack: ${error.stack}`);
+          errors.push(`Issue upsert failed: ${error.message}`);
         }
       }
 
@@ -267,6 +284,7 @@ class IssueSyncScript {
         progress: issueData.progress || '',
         parentNo: issueData.parentNo || '',
         affectedVersions: affectedVersions,
+        createdAt: issueData.createdAt ? new Date(issueData.createdAt) : new Date(),
       };
 
       if (existingIssue) {
