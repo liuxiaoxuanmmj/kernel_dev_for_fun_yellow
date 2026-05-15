@@ -993,29 +993,33 @@ function MRPage() {
       </div>
 
       <div className="mr-table-wrapper" ref={tableRef}>
-        {loading ? (
-          renderSkeleton()
-        ) : (
-          <Table
-            key={tableKey}
-            className="mr-table"
-            columns={columns}
-            dataSource={mrs}
-            rowKey="id"
-            loading={false}
-            size="small"
-            pagination={{
-              current: currentPage,
-              pageSize: pageSize,
-              total: total,
-              showSizeChanger: true,
-              pageSizeOptions: ['10', '20', '50', '100'],
-              showTotal: (total) => `共 ${total} 条`,
-              onChange: handlePaginationChange,
-            }}
-            scroll={{ x: 1800, y: 'calc(100vh - 380px)' }}
-            locale={{ emptyText: renderEmptyState() }}
-          />
+        {/* Table 始终挂载，避免 skeleton ↔ Table 条件切换导致卸载/重新挂载，
+         * 从而保持横向滚动位置不丢失。 */}
+        <Table
+          key={tableKey}
+          className="mr-table"
+          columns={columns}
+          dataSource={mrs}
+          rowKey="id"
+          loading={false}
+          size="small"
+          pagination={{
+            current: currentPage,
+            pageSize: pageSize,
+            total: total,
+            showSizeChanger: true,
+            pageSizeOptions: ['10', '20', '50', '100'],
+            showTotal: (total) => `共 ${total} 条`,
+            onChange: handlePaginationChange,
+          }}
+          scroll={{ x: 1800, y: 'calc(100vh - 380px)' }}
+          locale={{ emptyText: renderEmptyState() }}
+        />
+        {/* loading 时用绝对定位遮罩层显示骨架屏，Table 保持挂载状态。 */}
+        {loading && (
+          <div className="table-skeleton-overlay">
+            {renderSkeleton()}
+          </div>
         )}
       </div>
 

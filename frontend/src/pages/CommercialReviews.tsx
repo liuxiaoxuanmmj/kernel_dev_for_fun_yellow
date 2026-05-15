@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio, DatePicker, Spin, type TableColumnsType } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
-import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined, UserSwitchOutlined } from '@ant-design/icons'
+import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined, UserSwitchOutlined, DownloadOutlined } from '@ant-design/icons'
+import * as XLSX from 'xlsx'
 import dayjs from 'dayjs'
 import { reviewsService } from '../services/reviews.service'
 // [2026-04-20] 导入用户服务，用于转他人功能搜索用户
@@ -18,6 +19,7 @@ import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdow
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
 import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
+import { buildCommercialReviewExportSheets } from './commercialReviews.utils'
 import './CommercialReviews.css'
 
 const { TextArea } = Input
@@ -38,6 +40,13 @@ const ALLOWED_WITHDRAW_MR_STATUSES = [
 
 // 商分评审结论选项
 const COMMERCIAL_REVIEW_OPTIONS = [
+  { label: '商分评审通过', value: 'COMMERCIAL_REVIEW_APPROVED' },
+  { label: '商分评审拒绝', value: 'COMMERCIAL_REVIEW_REJECTED' },
+]
+
+// 商分评审页面-评审状态筛选项
+const COMMERCIAL_REVIEW_STATUS_FILTER_OPTIONS = [
+  { label: '商分待评审', value: 'COMMERCIAL_PENDING' },
   { label: '商分评审通过', value: 'COMMERCIAL_REVIEW_APPROVED' },
   { label: '商分评审拒绝', value: 'COMMERCIAL_REVIEW_REJECTED' },
 ]
@@ -127,6 +136,10 @@ function CommercialReviewsPage() {
   const tableRef = useRef<HTMLDivElement>(null)
   const [tableKey, setTableKey] = useState(0)
   const [scrollY, setScrollY] = useState<number | string>('calc(100vh - 380px)')
+  // Excel 导出按钮的 loading 状态
+  const [exporting, setExporting] = useState(false)
+
+  // [2026-05-15] 导出商分评审列表
 
   /**
    * 根据表格包装器的实际高度动态计算 Table 的 scroll.y
@@ -434,6 +447,59 @@ function CommercialReviewsPage() {
   }
 
   /**
+   * 导出商分评审列表为 Excel
+   * 携带当前页面所有表头过滤条件，后端不分页返回完整数据
+   * 按分支（ReviewBranch.name）分 sheet，每个分支一个 sheet 页
+   *
+   * [2026-05-15] 新增导出功能
+   */
+  const handleExportExcel = async () => {
+    setExporting(true)
+    try {
+      // 调用导出接口，携带与列表查询完全一致的过滤条件
+      const data = await reviewsService.exportCommercialReviews({
+        mrRecordIds: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : undefined,
+        mrTypes: filters.mrTypes.length > 0 ? filters.mrTypes : undefined,
+        reviewStatuses: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : undefined,
+        createdByIds: filters.createdByIds.length > 0 ? filters.createdByIds : undefined,
+        startDate: filters.plannedCommercialReviewDateRange?.[0]?.toISOString(),
+        endDate: filters.plannedCommercialReviewDateRange?.[1]?.toISOString(),
+        branchIds: filters.branchIds.length > 0 ? filters.branchIds : undefined,
+        status: filters.reviewStatuses2.length > 0 ? filters.reviewStatuses2.join(',') : undefined,
+        reviewerIds: filters.reviewerIds.length > 0 ? filters.reviewerIds : undefined,
+        // 评审时间筛选：只发送日期部分（YYYY-MM-DD），后端按日期比较
+        reviewTimeStart: filters.reviewTimeRange?.[0] ? formatDateToString(filters.reviewTimeRange[0]) : undefined,
+        reviewTimeEnd: filters.reviewTimeRange?.[1] ? formatDateToString(filters.reviewTimeRange[1]) : undefined,
+        sortField: sortField || undefined,
+        sortOrder: sortOrder ? (sortOrder === 'ascend' ? 'asc' : 'desc') : undefined,
+      })
+
+      if (!data || data.length === 0) {
+        message.warning('暂无数据可导出')
+        return
+      }
+
+      // 使用工具函数按分支分组组装 AOA 数据
+      const sheets = buildCommercialReviewExportSheets(data)
+      const workbook = XLSX.utils.book_new()
+
+      // 每个分支一个 sheet
+      for (const [sheetName, aoa] of Object.entries(sheets)) {
+        const worksheet = XLSX.utils.aoa_to_sheet(aoa)
+        XLSX.utils.book_append_sheet(workbook, worksheet, sheetName)
+      }
+
+      const fileName = `商分评审_${dayjs().format('YYYYMMDD')}.xlsx`
+      XLSX.writeFile(workbook, fileName)
+      message.success('导出成功')
+    } catch (error) {
+      message.error('导出失败')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  /**
    * 处理表格变化（排序、分页、筛选）
    */
   const handleTableChange = (pagination: any, _filters: any, sorter: any, extra: any) => {
@@ -677,7 +743,7 @@ function CommercialReviewsPage() {
         {...props}
         placeholder="选择评审状态"
         width={260}
-        options={REVIEW_STATUS_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+        options={COMMERCIAL_REVIEW_STATUS_FILTER_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
         onConfirm={(values) => {
           setFilters(prev => ({ ...prev, reviewStatuses2: values }))
           setCurrentPage(1)
@@ -946,44 +1012,59 @@ function CommercialReviewsPage() {
           </svg>
           <h1 className="reviews-title">商分评审</h1>
         </div>
-
+        <div className="reviews-header-actions">
+          <Button
+            type="primary"
+            icon={<DownloadOutlined />}
+            loading={exporting}
+            onClick={handleExportExcel}
+          >
+            导出 Excel
+          </Button>
+        </div>
       </div>
 
       {/* [2026-04-08] 移除项目筛选功能：删除项目筛选区域 */}
 
       <div className="reviews-table-wrapper" style={{ marginTop: 0 }} ref={tableRef}>
-        {loading ? renderSkeleton() : (
-          <Table
-            key={tableKey}
-            className="reviews-table"
-            columns={columns}
-            dataSource={reviews}
-            rowKey="id"
-            loading={false}
-            size="small"
-            onChange={handleTableChange}
-            expandable={{
-              expandedRowKeys,
-              onExpand: () => {},
-              rowExpandable: () => true,
-              // 使用 showExpandColumn: false 隐藏默认展开图标列，改用 MR 列的自定义箭头
-              showExpandColumn: false,
-              expandedRowRender: (record: any) => {
-                const key = record.id as string
-                const history = historyMap[key] || []
-                const loading = historyLoadingMap[key]
-                return (
-                  <div style={{ padding: '12px 16px', background: '#f0f5ff', borderRadius: '8px', margin: '8px 0', overflow: 'hidden', width: '100%', boxSizing: 'border-box' }}>
-                    <div style={{ fontWeight: 600, fontSize: '14px', marginBottom: '12px', color: '#1d39c4' }}>历史评审记录 ({history.length}条)</div>
-                    <Table columns={historyColumns} dataSource={history} rowKey="id" loading={loading} pagination={false} size="small" bordered={false} style={{ background: 'transparent' }} scroll={{ x: 'max-content' }} />
-                  </div>
-                )
-              },
-            }}
-            pagination={{ current: currentPage, pageSize: pageSize, total: total, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'], showTotal: (total) => `共 ${total} 条` }}
-            scroll={{ x: 2260, y: scrollY }}
-            locale={{ emptyText: renderEmptyState() }}
-          />
+        {/* Table 始终挂载，避免 skeleton ↔ Table 条件切换导致卸载/重新挂载，
+         * 从而保持横向滚动位置不丢失。 */}
+        <Table
+          key={tableKey}
+          className="reviews-table"
+          columns={columns}
+          dataSource={reviews}
+          rowKey="id"
+          loading={false}
+          size="small"
+          onChange={handleTableChange}
+          expandable={{
+            expandedRowKeys,
+            onExpand: () => {},
+            rowExpandable: () => true,
+            // 使用 showExpandColumn: false 隐藏默认展开图标列，改用 MR 列的自定义箭头
+            showExpandColumn: false,
+            expandedRowRender: (record: any) => {
+              const key = record.id as string
+              const history = historyMap[key] || []
+              const loading = historyLoadingMap[key]
+              return (
+                <div style={{ padding: '12px 16px', background: '#f0f5ff', borderRadius: '8px', margin: '8px 0', overflow: 'hidden', width: '100%', boxSizing: 'border-box' }}>
+                  <div style={{ fontWeight: 600, fontSize: '14px', marginBottom: '12px', color: '#1d39c4' }}>历史评审记录 ({history.length}条)</div>
+                  <Table columns={historyColumns} dataSource={history} rowKey="id" loading={loading} pagination={false} size="small" bordered={false} style={{ background: 'transparent' }} scroll={{ x: 'max-content' }} />
+                </div>
+              )
+            },
+          }}
+          pagination={{ current: currentPage, pageSize: pageSize, total: total, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'], showTotal: (total) => `共 ${total} 条` }}
+          scroll={{ x: 2260, y: scrollY }}
+          locale={{ emptyText: renderEmptyState() }}
+        />
+        {/* loading 时用绝对定位遮罩层显示骨架屏，Table 保持挂载状态。 */}
+        {loading && (
+          <div className="table-skeleton-overlay">
+            {renderSkeleton()}
+          </div>
         )}
       </div>
 
