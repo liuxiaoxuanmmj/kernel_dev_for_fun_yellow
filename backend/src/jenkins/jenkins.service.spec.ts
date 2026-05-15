@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JenkinsService } from './jenkins.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { NotificationService } from '../notification/notification.service.js';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 
 describe('JenkinsService', () => {
@@ -31,6 +32,12 @@ describe('JenkinsService', () => {
         {
           provide: PrismaService,
           useValue: mockPrismaService,
+        },
+        {
+          provide: NotificationService,
+          useValue: {
+            sendNotification: jest.fn().mockResolvedValue(undefined),
+          },
         },
       ],
     }).compile();

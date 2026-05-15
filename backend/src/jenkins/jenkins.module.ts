@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { JenkinsController } from './jenkins.controller.js';
 import { JenkinsService } from './jenkins.service.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
+import { NotificationService } from '../notification/notification.service.js';
 
 /**
  * Jenkins 模块
@@ -15,7 +16,7 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 @Module({
   imports: [PrismaModule],
   controllers: [JenkinsController],
-  providers: [JenkinsService],
+  providers: [JenkinsService, NotificationService],
   exports: [JenkinsService],
 })
 export class JenkinsModule {}
