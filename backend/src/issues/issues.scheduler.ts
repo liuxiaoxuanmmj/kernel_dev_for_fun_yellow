@@ -205,7 +205,9 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     }
 
     // 提取影响版本（从applyColumnMapping映射后的字段，已是数组）
-    const affectedVersions = issueData.affectedVersions || [];
+    // 再次过滤NA值，防止外部直接传入["NA"]
+    const affectedVersions = (issueData.affectedVersions || [])
+      .filter((v: string) => v && v.trim() !== '' && v.trim().toUpperCase() !== 'NA');
 
     const issue = {
       issueNumber: issueData.issueNumber,
