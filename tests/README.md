@@ -221,6 +221,39 @@ cd /home/chen/kernel_dev_for_fun
 - 边界值测试通过
 - 测试数据清理成功
 
+#### Syscall支持字段过滤功能测试 (api/api-syscall-support-filter.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建isSupported=true, supportLevel=CONSISTENT的记录
+- 创建isSupported=true, supportLevel=DIFFERENT的记录
+- 创建isSupported=false, supportLevel=UNSUPPORTED的记录
+- 创建无support记录的数据（空白状态）
+- 按版本和架构查询，验证support数据正确返回
+- 验证isSupported字段正确存储（true/false）
+- 验证differenceDesc字段正确存储
+- 验证remark字段正确存储
+- 测试isSupported=false时supportLevel联动为UNSUPPORTED
+- 测试批量更新support字段（support/batch-update接口）
+- 验证无support记录的数据状态（前端过滤时显示为空白）
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-syscall-support-filter.sh
+```
+
+**预期结果：**
+- 登录成功
+- 各类型support记录创建成功
+- isSupported字段true/false正确存储和返回
+- supportLevel字段CONSISTENT/DIFFERENT/UNSUPPORTED正确存储
+- differenceDesc和remark字段正确存储
+- isSupported=false联动supportLevel=UNSUPPORTED验证通过
+- 批量更新support字段功能正常
+- 无support记录的数据正确显示为空白状态
+- 测试数据清理成功
+
 #### MR创建时属地SE分配专项测试 (api/api-mr-local-chief-se.sh)
 
 **测试内容：**
@@ -1474,6 +1507,7 @@ cd /home/chen/kernel_dev_for_fun
 - **v3.7** (2026-04-12): 新增意见数量统计功能测试用例,验证模块意见数量的自动更新机制
 - **v3.8** (2026-04-28): 新增文件分析功能测试用例，验证SQLite数据库文件上传、解析、查询、删除等功能
 - **v3.9** (2026-04-30): 新增文件类型分析功能测试用例，验证空间维度分析中文件类别和扩展名容量分布功能
+- **v3.10** (2026-05-15): 新增Syscall支持字段过滤功能测试用例，验证isSupported、supportLevel、differenceDesc、remark字段的存储和查询，以及批量更新support字段功能
 
 #### 文件分析功能测试 (test-file-analysis.sh)
 

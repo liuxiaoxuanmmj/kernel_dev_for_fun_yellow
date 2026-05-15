@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Table, Button, Tag, Space, Modal, Select, Input, Tabs, Card, Row, Col, Statistic, Popconfirm, message } from 'antd';
+import { Table, Button, Tag, Space, Modal, Select, Input, Tabs, Card, Row, Col, Statistic, Popconfirm, message, Popover, Checkbox } from 'antd';
 import type { ColumnType } from 'antd/es/table';
-import { EditOutlined, UploadOutlined, SearchOutlined, CloseOutlined, SaveOutlined, DatabaseOutlined, BarChartOutlined, DownloadOutlined, RestOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { EditOutlined, UploadOutlined, SearchOutlined, CloseOutlined, SaveOutlined, DatabaseOutlined, BarChartOutlined, DownloadOutlined, RestOutlined, DeleteOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import type { FilterDropdownProps } from 'antd/es/table/interface';
@@ -70,7 +70,13 @@ export const SyscallDetailPage: React.FC = () => {
   });
   const [activeTabKey, setActiveTabKey] = useState('list');
   const [filters, setFilters] = useState<any>({});
+  const [tableFilters, setTableFilters] = useState<any>({});
   const [tableKey, setTableKey] = useState(0);
+  
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>(() => {
+    const saved = localStorage.getItem('syscall_hidden_columns');
+    return saved ? JSON.parse(saved) : ['testCases', 'updatedAt', 'updatedBy'];
+  });
   
   const [versions, setVersions] = useState<string[]>(['linux-6.6', 'linux-5.10', 'linux-5.4']);
   const [architectures, setArchitectures] = useState<string[]>(['aarch64', 'arm', 'x86_64']);
@@ -82,13 +88,36 @@ export const SyscallDetailPage: React.FC = () => {
   });
 
   const handleSetVersion = (value: string) => {
-    setSelectedVersion(value);
-    localStorage.setItem('syscall_selected_version', value);
+    setSelectedVersion(value || '');
+    localStorage.setItem('syscall_selected_version', value || '');
   };
 
   const handleSetArchitecture = (value: string) => {
-    setSelectedArchitecture(value);
-    localStorage.setItem('syscall_selected_architecture', value);
+    setSelectedArchitecture(value || '');
+    localStorage.setItem('syscall_selected_architecture', value || '');
+  };
+
+  const getCurrentSupportInfo = (syscall: SyscallData) => {
+    if (!selectedVersion || !selectedArchitecture) {
+      return { supportLevel: '' as '', isSupported: '' as '', differenceDesc: '', remark: '', updatedBy: '', updatedAt: '' };
+    }
+    
+    const support = syscall.syscallSupport?.find(
+      s => s.version === selectedVersion && s.architecture === selectedArchitecture
+    );
+    
+    if (!support) {
+      return { supportLevel: '' as '', isSupported: '' as '', differenceDesc: '', remark: '', updatedBy: '', updatedAt: '' };
+    }
+    
+    return {
+      supportLevel: support.supportLevel || '',
+      isSupported: support.isSupported === true ? true : support.isSupported === false ? false : '',
+      differenceDesc: support.differenceDesc || '',
+      remark: support.remark || '',
+      updatedBy: support.updatedBy || '',
+      updatedAt: support.updatedAt || '',
+    };
   };
 
   const filteredData = React.useMemo(() => {
@@ -106,6 +135,24 @@ export const SyscallDetailPage: React.FC = () => {
               s => s.version === selectedVersion && s.architecture === selectedArchitecture
             );
             return support ? support.supportLevel === filterValue : filterValue === 'UNSUPPORTED';
+          });
+        } else if (key === 'isSupported') {
+          data = data.filter(item => {
+            const support = item.syscallSupport?.find(
+              s => s.version === selectedVersion && s.architecture === selectedArchitecture
+            );
+            const value = support?.isSupported;
+            const searchLower = String(filterValue).toLowerCase();
+            const displayText = value === true ? '是' : value === false ? '否' : '';
+            return displayText.toLowerCase().includes(searchLower);
+          });
+        } else if (key === 'differenceDesc' || key === 'remark') {
+          data = data.filter(item => {
+            const support = item.syscallSupport?.find(
+              s => s.version === selectedVersion && s.architecture === selectedArchitecture
+            );
+            const value = support ? (support as any)[key] || '' : '';
+            return String(value).toLowerCase().includes(String(filterValue).toLowerCase());
           });
         } else if (key === 'moduleOwner') {
           data = data.filter(item => {
@@ -125,6 +172,48 @@ export const SyscallDetailPage: React.FC = () => {
         }
       }
     });
+
+    Object.keys(tableFilters).forEach(key => {
+      const filterValues = tableFilters[key];
+      if (filterValues && filterValues.length > 0) {
+        if (key === 'isSupported') {
+          data = data.filter(item => {
+            const supportInfo = getCurrentSupportInfo(item);
+            const displayText = supportInfo.isSupported === true ? '是' : supportInfo.isSupported === false ? '否' : '';
+            return filterValues.some((v: string | number | boolean) => {
+              if (String(v) === '__blank__') return displayText === '';
+              return displayText === String(v);
+            });
+          });
+        } else if (key === 'supportLevel') {
+          data = data.filter(item => {
+            const supportInfo = getCurrentSupportInfo(item);
+            const level = supportInfo.supportLevel;
+            const displayText = level === 'CONSISTENT' ? '与linux一致' : level === 'DIFFERENT' ? '与linux有差异' : level === 'UNSUPPORTED' ? '不支持' : '';
+            return filterValues.some((v: string | number | boolean) => {
+              if (String(v) === '__blank__') return displayText === '';
+              return displayText === String(v);
+            });
+          });
+        } else if (key === 'differenceDesc' || key === 'remark') {
+          data = data.filter(item => {
+            const supportInfo = getCurrentSupportInfo(item);
+            const fieldValue = supportInfo[key] || '';
+            return filterValues.some((v: string | number | boolean) => {
+              return fieldValue.toLowerCase().includes(String(v).toLowerCase());
+            });
+          });
+        } else {
+          data = data.filter(item => {
+            const itemValue = item[key as keyof SyscallData];
+            if (itemValue === undefined || itemValue === null) return false;
+            return filterValues.some((v: string | number | boolean) => {
+              return String(itemValue).toLowerCase().includes(String(v).toLowerCase());
+            });
+          });
+        }
+      }
+    });
     
     data.sort((a, b) => {
       const aNum = parseInt(a.syscallId || '0');
@@ -136,7 +225,7 @@ export const SyscallDetailPage: React.FC = () => {
     });
     
     return data;
-  }, [syscallData, filters, selectedVersion, selectedArchitecture]);
+  }, [syscallData, filters, tableFilters, selectedVersion, selectedArchitecture]);
 
   useEffect(() => {
     const totalPages = Math.ceil(filteredData.length / pagination.pageSize);
@@ -245,29 +334,6 @@ export const SyscallDetailPage: React.FC = () => {
     return colorMap[level] || '';
   };
 
-  const getCurrentSupportInfo = (syscall: SyscallData) => {
-    if (!selectedVersion || !selectedArchitecture) {
-      return { supportLevel: '' as '', isSupported: '' as '', differenceDesc: '', remark: '', updatedBy: '', updatedAt: '' };
-    }
-    
-    const support = syscall.syscallSupport?.find(
-      s => s.version === selectedVersion && s.architecture === selectedArchitecture
-    );
-    
-    if (!support) {
-      return { supportLevel: '' as '', isSupported: '' as '', differenceDesc: '', remark: '', updatedBy: '', updatedAt: '' };
-    }
-    
-    return {
-      supportLevel: support.supportLevel || '',
-      isSupported: support.isSupported === true ? true : support.isSupported === false ? false : '',
-      differenceDesc: support.differenceDesc || '',
-      remark: support.remark || '',
-      updatedBy: support.updatedBy || '',
-      updatedAt: support.updatedAt || '',
-    };
-  };
-
   const formatDateTime = (dateString: string) => {
     if (!dateString) return '';
     const date = new Date(dateString);
@@ -289,6 +355,102 @@ export const SyscallDetailPage: React.FC = () => {
     });
     setSearchText('');
     setSearchedColumn('');
+  };
+
+  const getSupportFieldSearchProps = (field: 'isSupported' | 'supportLevel' | 'differenceDesc' | 'remark') => {
+    if (field === 'isSupported') {
+      const options = [
+        { label: '是', value: '是' },
+        { label: '否', value: '否' },
+        { label: '（空白）', value: '__blank__' },
+      ];
+      return {
+        filterDropdown: ({ setSelectedKeys, selectedKeys, confirm }: FilterDropdownProps) => (
+          <div style={{ padding: 8, minWidth: 120 }} onKeyDown={(e) => e.stopPropagation()}>
+            <Checkbox.Group
+              options={options}
+              value={selectedKeys as string[]}
+              onChange={(values) => {
+                setSelectedKeys(values as string[]);
+                confirm({ closeDropdown: false });
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+            />
+          </div>
+        ),
+        filterIcon: (filtered: boolean) => (
+          <SearchOutlined style={{ color: filtered ? '#1677ff' : undefined }} />
+        ),
+      };
+    }
+    if (field === 'supportLevel') {
+      const options = [
+        { label: '与linux一致', value: '与linux一致' },
+        { label: '与linux有差异', value: '与linux有差异' },
+        { label: '不支持', value: '不支持' },
+        { label: '（空白）', value: '__blank__' },
+      ];
+      return {
+        filterDropdown: ({ setSelectedKeys, selectedKeys, confirm }: FilterDropdownProps) => (
+          <div style={{ padding: 8, minWidth: 140 }} onKeyDown={(e) => e.stopPropagation()}>
+            <Checkbox.Group
+              options={options}
+              value={selectedKeys as string[]}
+              onChange={(values) => {
+                setSelectedKeys(values as string[]);
+                confirm({ closeDropdown: false });
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+            />
+          </div>
+        ),
+        filterIcon: (filtered: boolean) => (
+          <SearchOutlined style={{ color: filtered ? '#1677ff' : undefined }} />
+        ),
+      };
+    }
+    return {
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: FilterDropdownProps) => (
+        <div style={{ padding: 8 }} onKeyDown={(e) => e.stopPropagation()}>
+          <Input
+            ref={searchInput}
+            placeholder={`搜索 ${field === 'differenceDesc' ? '差异描述' : '备注'}`}
+            value={selectedKeys[0]}
+            onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
+            onPressEnter={() => handleSearch(selectedKeys as string[], confirm, field)}
+            style={{ marginBottom: 8, display: 'block' }}
+          />
+          <Space>
+            <Button
+              type="primary"
+              onClick={() => handleSearch(selectedKeys as string[], confirm, field)}
+              icon={<SearchOutlined />}
+              size="small"
+              style={{ width: 90 }}
+            >
+              搜索
+            </Button>
+            <Button
+              onClick={() => clearFilters && handleReset(clearFilters, field)}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+          </Space>
+        </div>
+      ),
+      filterIcon: (filtered: boolean) => (
+        <SearchOutlined style={{ color: filtered ? '#1677ff' : undefined }} />
+      ),
+      filterDropdownProps: {
+        onOpenChange(open: boolean) {
+          if (open) {
+            setTimeout(() => searchInput.current?.select(), 100);
+          }
+        },
+      },
+    };
   };
 
   const getColumnSearchProps = (dataIndex: string) => ({
@@ -331,11 +493,6 @@ export const SyscallDetailPage: React.FC = () => {
           setTimeout(() => searchInput.current?.select(), 100);
         }
       },
-    },
-    onFilter: (value: string | number | boolean, record: SyscallData) => {
-      const recordValue = record[dataIndex as keyof SyscallData];
-      const searchValue = String(value).toLowerCase();
-      return String(recordValue).toLowerCase().includes(searchValue);
     },
   });
 
@@ -426,12 +583,17 @@ export const SyscallDetailPage: React.FC = () => {
       return;
     }
 
+    if (batchFormData.isSupported === '否' && !batchFormData.differenceDesc) {
+      messageApi.warning('不支持时差异描述为必填项');
+      return;
+    }
+
     if (hasSupportData && (!selectedVersion || !selectedArchitecture)) {
       messageApi.warning('更新支持信息需要先选择版本和架构');
       return;
     }
 
-    let successCount = 0;
+    let hasError = false;
 
     try {
       if (hasSupportData) {
@@ -452,8 +614,10 @@ export const SyscallDetailPage: React.FC = () => {
 
         if (supportResponse.ok) {
           const result = await supportResponse.json();
-          successCount += result.results.filter((r: any) => r.success).length;
+          const failCount = result.results.filter((r: any) => !r.success).length;
+          if (failCount > 0) hasError = true;
         } else {
+          hasError = true;
           messageApi.error('支持信息更新失败');
         }
       }
@@ -472,13 +636,18 @@ export const SyscallDetailPage: React.FC = () => {
 
         if (detailResponse.ok) {
           const result = await detailResponse.json();
-          successCount += result.updatedCount;
+          if (result.updatedCount < selectedRowKeys.length) hasError = true;
         } else {
+          hasError = true;
           messageApi.error('模块信息更新失败');
         }
       }
 
-      messageApi.success(`成功更新 ${successCount} 条记录`);
+      if (hasError) {
+        messageApi.warning(`部分记录更新失败，请检查数据`);
+      } else {
+        messageApi.success(`成功更新 ${selectedRowKeys.length} 条记录`);
+      }
       if (hasSupportData) {
         setFilters(prev => ({ ...prev, supportLevel: '' }));
       }
@@ -639,6 +808,10 @@ export const SyscallDetailPage: React.FC = () => {
       messageApi.warning('请填写差异描述');
       return;
     }
+    if (addFormData.isSupported === false && !addFormData.differenceDesc) {
+      messageApi.warning('不支持时差异描述为必填项');
+      return;
+    }
 
     try {
       const testCasesArray = addFormData.testCases
@@ -672,7 +845,7 @@ export const SyscallDetailPage: React.FC = () => {
               syscallDetailId: result.id.toString(),
               version: selectedVersion,
               architecture: selectedArchitecture,
-              isSupported: addFormData.isSupported || undefined,
+              isSupported: addFormData.isSupported !== '' ? addFormData.isSupported : undefined,
               supportLevel: addFormData.supportLevel || undefined,
               differenceDesc: addFormData.differenceDesc || undefined,
               remark: addFormData.remark || undefined,
@@ -726,6 +899,10 @@ export const SyscallDetailPage: React.FC = () => {
     }
     if (editFormData.supportLevel === 'DIFFERENT' && !editFormData.differenceDesc) {
       messageApi.warning('请填写差异描述');
+      return;
+    }
+    if (editFormData.isSupported === false && !editFormData.differenceDesc) {
+      messageApi.warning('不支持时差异描述为必填项');
       return;
     }
 
@@ -828,10 +1005,13 @@ export const SyscallDetailPage: React.FC = () => {
     setCurrentTestCases([]);
   };
 
+  const hasActiveFilters = Object.keys(filters).length > 0 || Object.values(tableFilters).some((v: any) => v && v.length > 0);
+
   const handleClearFilters = () => {
     setFilters({});
     setSearchText('');
     setSearchedColumn('');
+    setTableFilters({});
     setPagination(prev => ({ ...prev, current: 1 }));
     setTableKey(prev => prev + 1);
   };
@@ -960,6 +1140,7 @@ export const SyscallDetailPage: React.FC = () => {
   };
 
   const handleTableChange = (paginationParams: any, filtersParams: any, sorter: any) => {
+    setTableFilters(filtersParams);
     setPagination({
       current: paginationParams.current,
       pageSize: paginationParams.pageSize,
@@ -972,15 +1153,16 @@ export const SyscallDetailPage: React.FC = () => {
       title: '模块',
       dataIndex: 'module',
       key: 'module',
-      width: 100,
+      width: 80,
+      ellipsis: true,
       align: 'center' as const,
       ...getColumnSearchProps('module'),
     },
     {
-      title: '系统调用号',
+      title: '调用号',
       dataIndex: 'syscallId',
       key: 'syscallId',
-      width: 100,
+      width: 70,
       align: 'center' as const,
       ...getColumnSearchProps('syscallId'),
     },
@@ -988,7 +1170,8 @@ export const SyscallDetailPage: React.FC = () => {
       title: '系统调用',
       dataIndex: 'syscallName',
       key: 'syscallName',
-      width: 120,
+      width: 100,
+      ellipsis: true,
       align: 'center' as const,
       ...getColumnSearchProps('syscallName'),
     },
@@ -996,7 +1179,8 @@ export const SyscallDetailPage: React.FC = () => {
       title: '参数',
       dataIndex: 'parameter',
       key: 'parameter',
-      width: 100,
+      width: 80,
+      ellipsis: true,
       align: 'center' as const,
       ...getColumnSearchProps('parameter'),
     },
@@ -1004,7 +1188,7 @@ export const SyscallDetailPage: React.FC = () => {
       title: '参数说明',
       dataIndex: 'parameterDesc',
       key: 'parameterDesc',
-      width: 150,
+      width: 120,
       align: 'left' as const,
       ellipsis: true,
       ...getColumnSearchProps('parameterDesc'),
@@ -1013,23 +1197,26 @@ export const SyscallDetailPage: React.FC = () => {
       title: '参数选项',
       dataIndex: 'parameterOption',
       key: 'parameterOption',
-      width: 160,
+      width: 100,
       align: 'center' as const,
+      ellipsis: true,
       ...getColumnSearchProps('parameterOption'),
     },
     {
-      title: '模块Owner',
+      title: 'Owner',
       dataIndex: 'moduleOwner',
       key: 'moduleOwner',
-      width: 100,
+      width: 70,
+      ellipsis: true,
       align: 'center' as const,
       ...getColumnSearchProps('moduleOwner'),
     },
     {
       title: '是否支持',
       key: 'isSupported',
-      width: 100,
+      width: 80,
       align: 'center' as const,
+      ...getSupportFieldSearchProps('isSupported'),
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         if (supportInfo.isSupported === '') {
@@ -1045,8 +1232,9 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '支持程度',
       key: 'supportLevel',
-      width: 120,
+      width: 90,
       align: 'center' as const,
+      ...getSupportFieldSearchProps('supportLevel'),
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         const text = getSupportLevelText(supportInfo.supportLevel);
@@ -1063,9 +1251,10 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '差异描述',
       key: 'differenceDesc',
-      width: 150,
+      width: 120,
       align: 'left' as const,
       ellipsis: true,
+      ...getSupportFieldSearchProps('differenceDesc'),
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         return supportInfo.differenceDesc || '-';
@@ -1074,18 +1263,19 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '备注',
       key: 'remark',
-      width: 120,
+      width: 90,
       align: 'left' as const,
       ellipsis: true,
+      ...getSupportFieldSearchProps('remark'),
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         return supportInfo.remark || '-';
       },
     },
     {
-      title: '测试用例',
+      title: '用例',
       key: 'testCases',
-      width: 100,
+      width: 60,
       align: 'center' as const,
       render: (_, record: SyscallData) => {
         const count = record.testCases?.length || 0;
@@ -1101,10 +1291,11 @@ export const SyscallDetailPage: React.FC = () => {
       },
     },
     {
-      title: '数据更新时间',
+      title: '更新时间',
       key: 'updatedAt',
-      width: 160,
+      width: 100,
       align: 'center' as const,
+      ellipsis: true,
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         return formatDateTime(supportInfo.updatedAt);
@@ -1113,7 +1304,8 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '修改人',
       key: 'updatedBy',
-      width: 100,
+      width: 70,
+      ellipsis: true,
       align: 'center' as const,
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
@@ -1123,7 +1315,7 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '操作',
       key: 'action',
-      width: 80,
+      width: 60,
       align: 'center' as const,
       render: (_, record: SyscallData) => (
         <Button
@@ -1134,6 +1326,39 @@ export const SyscallDetailPage: React.FC = () => {
       ),
     },
   ];
+
+  const columnConfigOptions = columns
+    .filter(col => col.key !== 'action')
+    .map(col => ({
+      key: col.key as string,
+      label: typeof col.title === 'string' ? col.title : (col.key as string),
+    }));
+
+  const toggleColumnVisibility = (key: string) => {
+    setHiddenColumns(prev => {
+      const next = prev.includes(key)
+        ? prev.filter(k => k !== key)
+        : [...prev, key];
+      localStorage.setItem('syscall_hidden_columns', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const visibleColumns = columns.filter(col => !hiddenColumns.includes(col.key as string));
+
+  const columnConfigContent = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 140 }}>
+      {columnConfigOptions.map(opt => (
+        <Checkbox
+          key={opt.key}
+          checked={!hiddenColumns.includes(opt.key)}
+          onChange={() => toggleColumnVisibility(opt.key)}
+        >
+          {opt.label}
+        </Checkbox>
+      ))}
+    </div>
+  );
 
   const statistics = getStatistics();
 
@@ -1167,11 +1392,12 @@ export const SyscallDetailPage: React.FC = () => {
       />
       <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
         <Select
-          value={selectedVersion}
+          value={selectedVersion || undefined}
           onChange={handleSetVersion}
-          placeholder="选择内核版本"
+          placeholder={<span style={{ color: '#ff4d4f' }}>请选择版本</span>}
           style={{ width: 200 }}
           showSearch
+          allowClear
           popupRender={menu => (
             <div>
               {menu}
@@ -1197,11 +1423,12 @@ export const SyscallDetailPage: React.FC = () => {
           ))}
         </Select>
         <Select
-          value={selectedArchitecture}
+          value={selectedArchitecture || undefined}
           onChange={handleSetArchitecture}
-          placeholder="选择架构"
+          placeholder={<span style={{ color: '#ff4d4f' }}>请选择架构</span>}
           style={{ width: 200 }}
           showSearch
+          allowClear
           popupRender={menu => (
             <div>
               {menu}
@@ -1250,10 +1477,20 @@ export const SyscallDetailPage: React.FC = () => {
         <Button
           icon={<SearchOutlined />}
           onClick={handleClearFilters}
-          disabled={Object.keys(filters).length === 0}
+          disabled={!hasActiveFilters}
         >
           清除过滤
         </Button>
+        <Popover
+          title="列配置"
+          trigger="click"
+          placement="bottomRight"
+          content={columnConfigContent}
+        >
+          <Button icon={<SettingOutlined />}>
+            列配置
+          </Button>
+        </Popover>
         <Button
           type="primary"
           icon={<EditOutlined />}
@@ -1295,16 +1532,36 @@ export const SyscallDetailPage: React.FC = () => {
         )}
       </div>
 
+      {!selectedVersion || !selectedArchitecture ? (
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '60px 0',
+          color: '#999',
+        }}>
+          <DatabaseOutlined style={{ fontSize: 48, marginBottom: 16, color: '#d9d9d9' }} />
+          <p style={{ fontSize: 16, margin: 0 }}>
+            请先选择
+            {!selectedVersion && <span style={{ color: '#ff4d4f', fontWeight: 'bold' }}>版本</span>}
+            {!selectedVersion && !selectedArchitecture && ' 和 '}
+            {!selectedArchitecture && <span style={{ color: '#ff4d4f', fontWeight: 'bold' }}>架构</span>}
+            ，以查看详细数据
+          </p>
+        </div>
+      ) : (
       <Table
         key={tableKey}
         ref={tableRef}
-        columns={columns}
+        columns={visibleColumns}
         dataSource={filteredData}
         rowKey="id"
         rowSelection={{
           selectedRowKeys,
           onChange: setSelectedRowKeys,
         }}
+        scroll={{ x: 1200 }}
         pagination={{
           current: pagination.current,
           pageSize: pagination.pageSize,
@@ -1315,10 +1572,10 @@ export const SyscallDetailPage: React.FC = () => {
           pageSizeOptions: ['10', '20', '50', '100'],
         }}
         onChange={handleTableChange}
-        getPopupContainer={(triggerNode) => triggerNode.parentNode as HTMLElement}
         bordered
         loading={loading}
       />
+      )}
     </>
   );
 
@@ -1931,34 +2188,53 @@ export const SyscallDetailPage: React.FC = () => {
           <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
             <label style={{ width: 100, fontWeight: 500 }}>是否支持</label>
             <Select
-              value={batchFormData.isSupported}
-              onChange={(value) => setBatchFormData(prev => ({ ...prev, isSupported: value }))}
+              value={batchFormData.isSupported || undefined}
+              onChange={(value) => {
+                setBatchFormData(prev => ({
+                  ...prev,
+                  isSupported: value || '',
+                  supportLevel: value === '否' ? 'UNSUPPORTED' : (value === '是' && prev.supportLevel === 'UNSUPPORTED' ? '' : prev.supportLevel),
+                }));
+              }}
               placeholder="请选择是否支持（可选）"
               style={{ flex: 1 }}
+              allowClear
             >
               <Select.Option value="是">是</Select.Option>
               <Select.Option value="否">否</Select.Option>
             </Select>
           </div>
           <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
-            <label style={{ width: 100, fontWeight: 500 }}>支持程度</label>
+            <label style={{ width: 100, fontWeight: 500 }}>支持程度{batchFormData.isSupported && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
             <Select
               value={batchFormData.supportLevel}
               onChange={(value) => setBatchFormData(prev => ({ ...prev, supportLevel: value }))}
-              placeholder="请选择支持程度（可选）"
+              placeholder={batchFormData.isSupported ? '请选择支持程度' : '请选择支持程度（可选）'}
               style={{ flex: 1 }}
+              disabled={batchFormData.isSupported === '否'}
             >
-              <Select.Option value="CONSISTENT">与linux一致</Select.Option>
-              <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
-              <Select.Option value="UNSUPPORTED">不支持</Select.Option>
+              {batchFormData.isSupported === '否' ? (
+                <Select.Option value="UNSUPPORTED">不支持</Select.Option>
+              ) : batchFormData.isSupported === '是' ? (
+                <>
+                  <Select.Option value="CONSISTENT">与linux一致</Select.Option>
+                  <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
+                </>
+              ) : (
+                <>
+                  <Select.Option value="CONSISTENT">与linux一致</Select.Option>
+                  <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
+                  <Select.Option value="UNSUPPORTED">不支持</Select.Option>
+                </>
+              )}
             </Select>
           </div>
           <div style={{ marginBottom: 12, display: 'flex' }}>
-            <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>差异描述{batchFormData.supportLevel === 'DIFFERENT' && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
+            <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>差异描述{(batchFormData.supportLevel === 'DIFFERENT' || batchFormData.isSupported === '否') && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
             <Input.TextArea
               value={batchFormData.differenceDesc}
               onChange={(e) => setBatchFormData(prev => ({ ...prev, differenceDesc: e.target.value }))}
-              placeholder={batchFormData.supportLevel === 'DIFFERENT' ? '请输入差异描述' : '请输入差异描述（可选）'}
+              placeholder={(batchFormData.supportLevel === 'DIFFERENT' || batchFormData.isSupported === '否') ? '请输入差异描述' : '请输入差异描述（可选）'}
               rows={2}
               style={{ flex: 1 }}
             />
@@ -2086,7 +2362,15 @@ export const SyscallDetailPage: React.FC = () => {
                 <label style={{ width: 100, fontWeight: 500 }}>是否支持</label>
                 <Select
                   value={addFormData.isSupported === true ? '是' : addFormData.isSupported === false ? '否' : ''}
-                  onChange={(value) => setAddFormData(prev => ({ ...prev, isSupported: value === '是' ? true : value === '否' ? false : '' }))}
+                  onChange={(value) => {
+                    const isSupported = value === '是' ? true : value === '否' ? false : '';
+                    setAddFormData(prev => ({
+                      ...prev,
+                      isSupported,
+                      supportLevel: isSupported === false ? 'UNSUPPORTED' : (isSupported === true ? (prev.supportLevel === 'UNSUPPORTED' ? '' : prev.supportLevel) : ''),
+                      differenceDesc: isSupported === false ? prev.differenceDesc : prev.differenceDesc,
+                    }));
+                  }}
                   placeholder="请选择是否支持（可选）"
                   style={{ flex: 1 }}
                 >
@@ -2101,18 +2385,30 @@ export const SyscallDetailPage: React.FC = () => {
                   onChange={(value) => setAddFormData(prev => ({ ...prev, supportLevel: value as 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED' }))}
                   placeholder={addFormData.isSupported !== '' ? '请选择支持程度' : '请选择支持程度（可选）'}
                   style={{ flex: 1 }}
+                  disabled={addFormData.isSupported === false}
                 >
-                  <Select.Option value="CONSISTENT">与linux一致</Select.Option>
-                  <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
-                  <Select.Option value="UNSUPPORTED">不支持</Select.Option>
+                  {addFormData.isSupported === false ? (
+                    <Select.Option value="UNSUPPORTED">不支持</Select.Option>
+                  ) : addFormData.isSupported === true ? (
+                    <>
+                      <Select.Option value="CONSISTENT">与linux一致</Select.Option>
+                      <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
+                    </>
+                  ) : (
+                    <>
+                      <Select.Option value="CONSISTENT">与linux一致</Select.Option>
+                      <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
+                      <Select.Option value="UNSUPPORTED">不支持</Select.Option>
+                    </>
+                  )}
                 </Select>
               </div>
               <div style={{ marginBottom: 12, display: 'flex' }}>
-                <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>差异描述{addFormData.supportLevel === 'DIFFERENT' && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
+                <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>差异描述{(addFormData.supportLevel === 'DIFFERENT' || addFormData.isSupported === false) && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
                 <Input.TextArea
                   value={addFormData.differenceDesc}
                   onChange={(e) => setAddFormData(prev => ({ ...prev, differenceDesc: e.target.value }))}
-                  placeholder={addFormData.supportLevel === 'DIFFERENT' ? '请输入差异描述' : '请输入差异描述（可选）'}
+                  placeholder={(addFormData.supportLevel === 'DIFFERENT' || addFormData.isSupported === false) ? '请输入差异描述' : '请输入差异描述（可选）'}
                   rows={2}
                   style={{ flex: 1 }}
                 />
@@ -2177,7 +2473,14 @@ export const SyscallDetailPage: React.FC = () => {
                 <label style={{ width: 100, fontWeight: 500 }}>是否支持</label>
                 <Select
                   value={editFormData.isSupported === true ? '是' : editFormData.isSupported === false ? '否' : ''}
-                  onChange={(value) => setEditFormData(prev => ({ ...prev, isSupported: value === '是' ? true : value === '否' ? false : undefined }))}
+                  onChange={(value) => {
+                    const isSupported = value === '是' ? true : value === '否' ? false : undefined;
+                    setEditFormData(prev => ({
+                      ...prev,
+                      isSupported,
+                      supportLevel: isSupported === false ? 'UNSUPPORTED' : (isSupported === true ? (prev.supportLevel === 'UNSUPPORTED' ? undefined : prev.supportLevel) : undefined),
+                    }));
+                  }}
                   placeholder="请选择是否支持（可选）"
                   style={{ flex: 1 }}
                 >
@@ -2192,18 +2495,30 @@ export const SyscallDetailPage: React.FC = () => {
                   onChange={(value) => setEditFormData(prev => ({ ...prev, supportLevel: value as 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED' }))}
                   placeholder={editFormData.isSupported !== undefined ? '请选择支持程度' : '请选择支持程度（可选）'}
                   style={{ flex: 1 }}
+                  disabled={editFormData.isSupported === false}
                 >
-                  <Select.Option value="CONSISTENT">与linux一致</Select.Option>
-                  <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
-                  <Select.Option value="UNSUPPORTED">不支持</Select.Option>
+                  {editFormData.isSupported === false ? (
+                    <Select.Option value="UNSUPPORTED">不支持</Select.Option>
+                  ) : editFormData.isSupported === true ? (
+                    <>
+                      <Select.Option value="CONSISTENT">与linux一致</Select.Option>
+                      <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
+                    </>
+                  ) : (
+                    <>
+                      <Select.Option value="CONSISTENT">与linux一致</Select.Option>
+                      <Select.Option value="DIFFERENT">与linux有差异</Select.Option>
+                      <Select.Option value="UNSUPPORTED">不支持</Select.Option>
+                    </>
+                  )}
                 </Select>
               </div>
               <div style={{ marginBottom: 12, display: 'flex' }}>
-                <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>差异描述{editFormData.supportLevel === 'DIFFERENT' && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
+                <label style={{ width: 100, fontWeight: 500, alignSelf: 'flex-start', paddingTop: 4 }}>差异描述{(editFormData.supportLevel === 'DIFFERENT' || editFormData.isSupported === false) && <span style={{ color: '#ff4d4f' }}>*</span>}</label>
                 <Input.TextArea
                   value={editFormData.differenceDesc}
                   onChange={(e) => setEditFormData(prev => ({ ...prev, differenceDesc: e.target.value }))}
-                  placeholder={editFormData.supportLevel === 'DIFFERENT' ? '请输入差异描述' : '请输入差异描述（可选）'}
+                  placeholder={(editFormData.supportLevel === 'DIFFERENT' || editFormData.isSupported === false) ? '请输入差异描述' : '请输入差异描述（可选）'}
                   rows={2}
                   style={{ flex: 1 }}
                 />
