@@ -99,6 +99,9 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       let totalSynced = 0;
       const errors: string[] = [];
 
+      // 收集所有项目的issue数据
+      const allProjectIssues: any[] = [];
+
       // 遍历所有项目进行同步
       for (const project of projects) {
         try {
@@ -128,26 +131,41 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
           
           totalQueried += allIssues.length;
           
-          // 去重数据
-          const uniqueIssues = this.deduplicateIssues(allIssues);
+          // 为每个issue添加projectName
+          const issuesWithProject = allIssues.map(issue => ({
+            ...issue,
+            projectName: project.name
+          }));
+          allProjectIssues.push(...issuesWithProject);
           
-          // 筛选并插入数据
-          for (const issueData of uniqueIssues) {
-            try {
-              const success = await this.upsertIssue(issueData, project.name);
-              if (success) {
-                totalSynced++;
-              } else {
-                totalFiltered++;
-              }
-            } catch (error) {
-              this.logger.error(`[DTS_DATA_UPDATE] Failed to upsert issue: ${error.message}`, error.stack);
-              errors.push(`Issue upsert failed: ${error.message}`);
-            }
-          }
         } catch (error) {
           this.logger.error(`[DTS_DATA_UPDATE] Failed to sync project ${project.name}: ${error.message}`, error.stack);
           errors.push(`Project ${project.name} sync failed: ${error.message}`);
+        }
+      }
+
+      // 去重数据
+      const uniqueIssues = this.deduplicateIssues(allProjectIssues);
+      
+      // 按createdAt从小到大排序
+      const sortedIssues = uniqueIssues.sort((a, b) => {
+        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return aTime - bTime;
+      });
+      
+      // 筛选并插入数据
+      for (const issueData of sortedIssues) {
+        try {
+          const success = await this.upsertIssue(issueData, issueData.projectName);
+          if (success) {
+            totalSynced++;
+          } else {
+            totalFiltered++;
+          }
+        } catch (error) {
+          this.logger.error(`[DTS_DATA_UPDATE] Failed to upsert issue: ${error.message}`, error.stack);
+          errors.push(`Issue upsert failed: ${error.message}`);
         }
       }
 
@@ -229,6 +247,7 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       progress: issueData.progress || '',
       parentNo: issueData.parentNo || '',
       affectedVersions: affectedVersions,
+      createdAt: issueData.createdAt ? new Date(issueData.createdAt) : new Date(),
     };
 
     try {
