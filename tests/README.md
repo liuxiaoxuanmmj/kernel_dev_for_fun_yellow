@@ -1508,6 +1508,7 @@ cd /home/chen/kernel_dev_for_fun
 - **v3.8** (2026-04-28): 新增文件分析功能测试用例，验证SQLite数据库文件上传、解析、查询、删除等功能
 - **v3.9** (2026-04-30): 新增文件类型分析功能测试用例，验证空间维度分析中文件类别和扩展名容量分布功能
 - **v3.10** (2026-05-15): 新增Syscall支持字段过滤功能测试用例，验证isSupported、supportLevel、differenceDesc、remark字段的存储和查询，以及批量更新support字段功能
+- **v3.11** (2026-05-18): 新增Syscall详情重复数据检测功能测试用例，验证添加和导入时对重复数据（系统调用、参数、参数选项三者一致）的检测和跳过处理；更新重新导入测试用例，验证重复数据被跳过而非更新
 
 #### 文件分析功能测试 (test-file-analysis.sh)
 
@@ -1872,14 +1873,14 @@ cd /home/huawei/kernel_dev_for_fun
 - 异常场景检测正确（空文件、缺少必填字段）
 - 测试数据清理成功
 
-#### Syscall详情重新导入更新功能测试 (api/api-syscall-reimport-update.sh)
+#### Syscall详情重新导入重复数据跳过功能测试 (api/api-syscall-reimport-update.sh)
 
 **测试内容：**
 - 登录获取Token
 - 创建初始Excel文件并首次导入
 - 查询首次导入的记录，记录原始值
-- 修改字段（module、parameterDesc、moduleOwner）后创建新Excel并重新导入
-- 验证字段是否已更新（module、parameterDesc、moduleOwner）
+- 创建相同syscallName+parameter+parameterOption的Excel并重新导入
+- 验证重复数据被跳过而非更新（原始记录保持不变）
 
 **使用方法：**
 ```bash
@@ -1890,10 +1891,38 @@ cd /home/huawei/kernel_dev_for_fun
 **预期结果：**
 - 登录成功
 - 首次导入成功
-- 重新导入成功（updated计数增加）
-- module 字段已正确更新
-- parameterDesc 字段已正确更新
-- moduleOwner 字段已正确更新
+- 重新导入时重复数据被跳过（skipped计数增加）
+- 原始记录未被修改（module、parameterDesc、moduleOwner保持原值）
+- 测试数据清理成功
+
+#### Syscall详情重复数据检测功能测试 (api/api-syscall-duplicate-check.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建初始syscall详情记录
+- 尝试创建重复记录（系统调用、参数、参数选项三者一致，应返回409）
+- 创建不同参数选项的记录（应成功）
+- 创建不同参数的记录（应成功）
+- 创建不同系统调用的记录（应成功）
+- 导入包含重复数据的Excel文件（应跳过，提示重复数据）
+- 导入包含新数据的Excel文件（不同参数选项，应成功导入）
+- 导入混合Excel文件（包含重复和新数据）
+- 验证原始记录未被重复导入修改
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-syscall-duplicate-check.sh
+```
+
+**预期结果：**
+- 登录成功
+- 重复数据创建被正确拒绝（HTTP 409）
+- 不同参数选项/参数/系统调用的记录创建成功
+- 导入时重复数据被正确跳过
+- 导入时新数据正常导入
+- 混合导入正确处理（导入新数据、跳过重复数据）
+- 原始记录未被修改
 - 测试数据清理成功
 
 #### Syscall筛选功能测试 (api/api-syscall-filter.sh)

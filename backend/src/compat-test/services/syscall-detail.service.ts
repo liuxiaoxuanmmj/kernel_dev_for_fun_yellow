@@ -41,6 +41,16 @@ export class SyscallDetailService {
     });
   }
 
+  async checkDuplicate(syscallName: string, parameter: string, parameterOption?: string) {
+    return this.prisma.syscallDetail.findFirst({
+      where: {
+        syscallName,
+        parameter,
+        ...(parameterOption ? { parameterOption } : { parameterOption: null }),
+      },
+    });
+  }
+
   async create(data: {
     module: string;
     syscallId?: string;
@@ -51,6 +61,15 @@ export class SyscallDetailService {
     moduleOwner?: string;
     testCases?: string[];
   }) {
+    const existing = await this.checkDuplicate(data.syscallName, data.parameter, data.parameterOption);
+    if (existing) {
+      const error: any = new Error('重复数据');
+      error.statusCode = 409;
+      error.code = 'DUPLICATE_DATA';
+      error.existingId = existing.id.toString();
+      throw error;
+    }
+
     return this.prisma.syscallDetail.create({
       data: {
         module: data.module,
@@ -383,91 +402,59 @@ export class SyscallDetailService {
       const remark = getCellValue(row, ['备注', 'remark'])?.toString().trim() || undefined;
 
       try {
-        let existingDetail = await this.prisma.syscallDetail.findFirst({
-          where: {
-            syscallName,
-            parameter,
-            ...(parameterOption ? { parameterOption } : { parameterOption: null }),
-          },
-        });
+        const existingDetail = await this.checkDuplicate(syscallName, parameter, parameterOption);
 
-        if (!existingDetail) {
-          existingDetail = await this.prisma.syscallDetail.create({
+        if (existingDetail) {
+          skippedRows.push({
+            rowNumber,
+            reason: '重复数据：系统调用、参数、参数选项三者一致',
             data: {
               module,
-              syscallId,
               syscallName,
               parameter,
-              parameterDesc,
-              parameterOption,
-              moduleOwner,
-              testCases: testCases.length > 0 ? testCases : undefined,
+              parameterOption: parameterOption || '',
+              syscallId: syscallId || '',
+              moduleOwner: moduleOwner || '',
             },
           });
-        } else {
-          const updateData: Record<string, any> = {};
-          if (module && module !== existingDetail.module) updateData.module = module;
-          if (syscallId !== undefined && syscallId !== existingDetail.syscallId) updateData.syscallId = syscallId;
-          if (parameterDesc !== existingDetail.parameterDesc) updateData.parameterDesc = parameterDesc;
-          if (moduleOwner !== existingDetail.moduleOwner) updateData.moduleOwner = moduleOwner;
-          if (testCases.length > 0) updateData.testCases = testCases;
-
-          if (Object.keys(updateData).length > 0) {
-            await this.prisma.syscallDetail.update({
-              where: { id: existingDetail.id },
-              data: updateData,
-            });
-          }
+          skipped++;
+          continue;
         }
+
+        const newDetail = await this.prisma.syscallDetail.create({
+          data: {
+            module,
+            syscallId,
+            syscallName,
+            parameter,
+            parameterDesc,
+            parameterOption,
+            moduleOwner,
+            testCases: testCases.length > 0 ? testCases : undefined,
+          },
+        });
 
         const hasSupportData = isSupported !== undefined || supportLevel !== undefined || differenceDesc !== undefined || remark !== undefined;
 
         if (hasSupportData) {
-          const existingSupport = await this.prisma.syscallSupport.findUnique({
-            where: {
-              syscallDetailId_version_architecture: {
-                syscallDetailId: existingDetail.id,
-                version,
-                architecture,
-              },
+          await this.prisma.syscallSupport.create({
+            data: {
+              syscallDetailId: newDetail.id,
+              version,
+              architecture,
+              isSupported,
+              supportLevel: supportLevel as any,
+              differenceDesc,
+              remark,
+              updatedBy,
             },
           });
-
-          if (existingSupport) {
-            const updateData: Record<string, any> = { updatedBy, updatedAt: new Date() };
-            if (isSupported !== undefined) updateData.isSupported = isSupported;
-            if (supportLevel !== undefined) updateData.supportLevel = supportLevel;
-            if (differenceDesc !== undefined) updateData.differenceDesc = differenceDesc;
-            if (remark !== undefined) updateData.remark = remark;
-            
-            await this.prisma.syscallSupport.update({
-              where: {
-                syscallDetailId_version_architecture: {
-                  syscallDetailId: existingDetail.id,
-                  version,
-                  architecture,
-                },
-              },
-              data: updateData,
-            });
-            updated++;
-          } else {
-            await this.prisma.syscallSupport.create({
-              data: {
-                syscallDetailId: existingDetail.id,
-                version,
-                architecture,
-                isSupported,
-                supportLevel: supportLevel as any,
-                differenceDesc,
-                remark,
-                updatedBy,
-              },
-            });
-          }
         }
         imported++;
       } catch (error) {
+        if (error instanceof Error && error.message.startsWith('重复数据')) {
+          throw error;
+        }
         skippedRows.push({
           rowNumber,
           reason: `导入失败: ${error instanceof Error ? error.message : '未知错误'}`,
