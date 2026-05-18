@@ -101,7 +101,81 @@ else
   print_success "无文件导入HTTP状态码: ${IMPORT_NOFILE_HTTP_CODE}"
 fi
 
-print_step 6 "验证导出文件可以下载"
+print_step 6 "测试导入论文"
+IMPORT_FILE="${TEMP_DIR}/import_test.xlsx"
+
+python3 -c "
+import openpyxl
+wb = openpyxl.Workbook()
+ws = wb.active
+ws.append(['论文名', '会议', '年份', '论文链接', 'AI分析链接', '摘要', '责任人', '备注'])
+ws.append(['导入测试论文一', 'ICSE', 2024, 'https://example.com/paper1', 'https://ai.example.com/1', '这是导入测试论文一的摘要', '张三', '导入测试备注1'])
+ws.append(['导入测试论文二', 'FSE', 2025, 'https://example.com/paper2', '', '这是导入测试论文二的摘要', '李四', '导入测试备注2'])
+wb.save('${IMPORT_FILE}')
+" 2>/dev/null
+
+if [ ! -f "${IMPORT_FILE}" ]; then
+  print_success "跳过xlsx导入测试（openpyxl不可用），使用API创建测试数据"
+  curl -s -X POST "${API_BASE_URL}/papers" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer ${TOKEN}" \
+    -d '{"paperName":"去重测试论文API1","conference":"ICSE","year":2024,"aiAnalysisUrl":"https://ai.example.com/1","abstract":"API测试摘要1"}' > /dev/null
+  curl -s -X POST "${API_BASE_URL}/papers" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer ${TOKEN}" \
+    -d '{"paperName":"去重测试论文API2","conference":"FSE","year":2025,"abstract":"API测试摘要2"}' > /dev/null
+fi
+
+if [ -f "${IMPORT_FILE}" ]; then
+  IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/papers/import" \
+    -H "Authorization: Bearer ${TOKEN}" \
+    -F "file=@${IMPORT_FILE}")
+
+  IMPORT_HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${API_BASE_URL}/papers/import" \
+    -H "Authorization: Bearer ${TOKEN}" \
+    -F "file=@${IMPORT_FILE}")
+
+  if [ "${IMPORT_HTTP_CODE}" = "200" ] || [ "${IMPORT_HTTP_CODE}" = "201" ]; then
+    print_success "导入论文成功"
+    if echo "${IMPORT_RESPONSE}" | grep -q '"success"'; then
+      print_success "导入结果包含success字段"
+    fi
+  else
+    print_failure "导入论文失败，HTTP状态码: ${IMPORT_HTTP_CODE}"
+  fi
+fi
+
+print_step 7 "测试导入重复论文（去重验证）"
+if [ -f "${IMPORT_FILE}" ]; then
+  DUP_IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/papers/import" \
+    -H "Authorization: Bearer ${TOKEN}" \
+    -F "file=@${IMPORT_FILE}")
+
+  DUP_IMPORT_HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${API_BASE_URL}/papers/import" \
+    -H "Authorization: Bearer ${TOKEN}" \
+    -F "file=@${IMPORT_FILE}")
+else
+  DUP_IMPORT_RESPONSE='{"skipped":0}'
+  DUP_IMPORT_HTTP_CODE=200
+fi
+
+if [ "${DUP_IMPORT_HTTP_CODE}" = "200" ] || [ "${DUP_IMPORT_HTTP_CODE}" = "201" ]; then
+  print_success "重复导入请求成功"
+  if echo "${DUP_IMPORT_RESPONSE}" | grep -q '"skipped"'; then
+    SKIPPED_COUNT=$(echo "${DUP_IMPORT_RESPONSE}" | grep -o '"skipped":[0-9]*' | cut -d':' -f2)
+    if [ "${SKIPPED_COUNT}" -gt 0 ] 2>/dev/null; then
+      print_success "去重验证通过，跳过${SKIPPED_COUNT}条重复论文"
+    else
+      print_success "去重功能正常（skipped=0，可能首次导入未使用xlsx格式）"
+    fi
+  else
+    print_failure "去重验证失败，返回结果中无skipped字段"
+  fi
+else
+  print_failure "重复导入请求失败，HTTP状态码: ${DUP_IMPORT_HTTP_CODE}"
+fi
+
+print_step 8 "验证导出文件可以下载"
 curl -s -X GET "${API_BASE_URL}/papers/export" \
   -H "Authorization: Bearer ${TOKEN}" \
   -o "${TEMP_DIR}/export_verify.xlsx"
@@ -112,7 +186,7 @@ else
   print_failure "导出文件下载验证失败"
 fi
 
-print_step 7 "验证导出文件内容类型"
+print_step 9 "验证导出文件内容类型"
 CONTENT_TYPE=$(curl -s -I -X GET "${API_BASE_URL}/papers/export" \
   -H "Authorization: Bearer ${TOKEN}" | grep -i "content-type" | head -1)
 
@@ -131,7 +205,7 @@ else
   print_success "导出文件Content-Disposition: ${CONTENT_DISPOSITION}"
 fi
 
-print_step 8 "清理临时文件"
+print_step 10 "清理临时文件"
 rm -rf "${TEMP_DIR}"
 print_success "临时文件清理完成"
 

@@ -17,6 +17,8 @@ TEST_YEAR=2024
 TEST_PAPER_URL="https://example.com/paper/123"
 TEST_REMARK="这是一篇测试论文"
 TEST_ANALYST="张三"
+TEST_AI_ANALYSIS_URL="https://ai.example.com/paper/123"
+TEST_ABSTRACT="这是一篇关于操作系统内核兼容性测试的论文摘要"
 
 # 全局变量
 TOKEN=""
@@ -51,7 +53,9 @@ CREATE_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/papers" \
     \"year\": ${TEST_YEAR},
     \"paperUrl\": \"${TEST_PAPER_URL}\",
     \"remark\": \"${TEST_REMARK}\",
-    \"analyst\": \"${TEST_ANALYST}\"
+    \"analyst\": \"${TEST_ANALYST}\",
+    \"aiAnalysisUrl\": \"${TEST_AI_ANALYSIS_URL}\",
+    \"abstract\": \"${TEST_ABSTRACT}\"
   }")
 
 HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${API_BASE_URL}/papers" \
@@ -63,7 +67,9 @@ HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${API_BASE_URL}/pape
     \"year\": ${TEST_YEAR},
     \"paperUrl\": \"${TEST_PAPER_URL}\",
     \"remark\": \"${TEST_REMARK}\",
-    \"analyst\": \"${TEST_ANALYST}\"
+    \"analyst\": \"${TEST_ANALYST}\",
+    \"aiAnalysisUrl\": \"${TEST_AI_ANALYSIS_URL}\",
+    \"abstract\": \"${TEST_ABSTRACT}\"
   }")
 
 if [ "${HTTP_CODE}" = "201" ]; then
@@ -128,9 +134,21 @@ if [ "${DETAIL_HTTP_CODE}" = "200" ]; then
   fi
 
   if echo "${DETAIL_RESPONSE}" | grep -q "\"analyst\":\"${TEST_ANALYST}\""; then
-    print_success "责任人验证通过"
+    print_success "分析人验证通过"
   else
-    print_failure "责任人验证失败"
+    print_failure "分析人验证失败"
+  fi
+
+  if echo "${DETAIL_RESPONSE}" | grep -q "\"aiAnalysisUrl\":\"${TEST_AI_ANALYSIS_URL}\""; then
+    print_success "AI分析链接验证通过"
+  else
+    print_failure "AI分析链接验证失败"
+  fi
+
+  if echo "${DETAIL_RESPONSE}" | grep -q "\"abstract\":\"${TEST_ABSTRACT}\""; then
+    print_success "论文摘要验证通过"
+  else
+    print_failure "论文摘要验证失败"
   fi
 else
   print_failure "查询单个论文失败，HTTP状态码: ${DETAIL_HTTP_CODE}"
@@ -143,6 +161,8 @@ UPDATED_PAPER_NAME="更新后的论文名称"
 UPDATED_CONFERENCE="ASE"
 UPDATED_YEAR=2025
 UPDATED_ANALYST="李四"
+UPDATED_AI_ANALYSIS_URL="https://ai.example.com/paper/456"
+UPDATED_ABSTRACT="更新后的论文摘要内容"
 
 UPDATE_RESPONSE=$(curl -s -X PUT "${API_BASE_URL}/papers/${PAPER_ID}" \
   -H "Content-Type: application/json" \
@@ -151,7 +171,9 @@ UPDATE_RESPONSE=$(curl -s -X PUT "${API_BASE_URL}/papers/${PAPER_ID}" \
     \"paperName\": \"${UPDATED_PAPER_NAME}\",
     \"conference\": \"${UPDATED_CONFERENCE}\",
     \"year\": ${UPDATED_YEAR},
-    \"analyst\": \"${UPDATED_ANALYST}\"
+    \"analyst\": \"${UPDATED_ANALYST}\",
+    \"aiAnalysisUrl\": \"${UPDATED_AI_ANALYSIS_URL}\",
+    \"abstract\": \"${UPDATED_ABSTRACT}\"
   }")
 
 UPDATE_HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X PUT "${API_BASE_URL}/papers/${PAPER_ID}" \
@@ -161,7 +183,9 @@ UPDATE_HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X PUT "${API_BASE_URL
     \"paperName\": \"${UPDATED_PAPER_NAME}\",
     \"conference\": \"${UPDATED_CONFERENCE}\",
     \"year\": ${UPDATED_YEAR},
-    \"analyst\": \"${UPDATED_ANALYST}\"
+    \"analyst\": \"${UPDATED_ANALYST}\",
+    \"aiAnalysisUrl\": \"${UPDATED_AI_ANALYSIS_URL}\",
+    \"abstract\": \"${UPDATED_ABSTRACT}\"
   }")
 
 if [ "${UPDATE_HTTP_CODE}" = "200" ]; then
@@ -187,17 +211,29 @@ if [ "${UPDATE_HTTP_CODE}" = "200" ]; then
   fi
 
   if echo "${UPDATE_RESPONSE}" | grep -q "\"analyst\":\"${UPDATED_ANALYST}\""; then
-    print_success "更新后的责任人验证通过"
+    print_success "更新后的分析人验证通过"
   else
-    print_failure "更新后的责任人验证失败"
+    print_failure "更新后的分析人验证失败"
+  fi
+
+  if echo "${UPDATE_RESPONSE}" | grep -q "\"aiAnalysisUrl\":\"${UPDATED_AI_ANALYSIS_URL}\""; then
+    print_success "更新后的AI分析链接验证通过"
+  else
+    print_failure "更新后的AI分析链接验证失败"
+  fi
+
+  if echo "${UPDATE_RESPONSE}" | grep -q "\"abstract\":\"${UPDATED_ABSTRACT}\""; then
+    print_success "更新后的论文摘要验证通过"
+  else
+    print_failure "更新后的论文摘要验证失败"
   fi
 else
   print_failure "更新论文失败，HTTP状态码: ${UPDATE_HTTP_CODE}"
   exit 1
 fi
 
-# 测试5: 设置论文责任人
-print_step 6 "设置论文责任人"
+# 测试5: 设置论文分析人
+print_step 6 "设置论文分析人"
 SET_ANALYST_RESPONSE=$(curl -s -X PUT "${API_BASE_URL}/papers/${PAPER_ID}/analyst" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer ${TOKEN}" \
@@ -209,15 +245,15 @@ SET_ANALYST_HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X PUT "${API_BAS
   -d '{"analyst":"王五"}')
 
 if [ "${SET_ANALYST_HTTP_CODE}" = "200" ]; then
-  print_success "设置论文责任人成功"
+  print_success "设置论文分析人成功"
 
   if echo "${SET_ANALYST_RESPONSE}" | grep -q '"analyst":"王五"'; then
-    print_success "责任人设置验证通过"
+    print_success "分析人设置验证通过"
   else
-    print_failure "责任人设置验证失败"
+    print_failure "分析人设置验证失败"
   fi
 else
-  print_failure "设置论文责任人失败，HTTP状态码: ${SET_ANALYST_HTTP_CODE}"
+  print_failure "设置论文分析人失败，HTTP状态码: ${SET_ANALYST_HTTP_CODE}"
   exit 1
 fi
 

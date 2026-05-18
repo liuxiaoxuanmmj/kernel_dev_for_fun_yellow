@@ -1615,6 +1615,8 @@ model Paper {
   createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
   updatedAt       DateTime  @updatedAt @map("updated_at") // 更新时间
   analyst         String?   @db.VarChar(50) // 分析人
+  aiAnalysisUrl   String?   @map("ai_analysis_url") @db.VarChar(500) // AI分析链接
+  abstract        String?   @db.VarChar(2000) // 论文摘要
 
   attachments     PaperToAttachment[] // 关联的附件列表
   paperTags       PaperToTag[]        // 关联的论文标签
