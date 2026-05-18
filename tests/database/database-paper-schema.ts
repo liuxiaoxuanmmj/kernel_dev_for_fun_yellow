@@ -49,7 +49,9 @@ async function main() {
       'created_by',
       'created_at',
       'updated_at',
-      'analyst'
+      'analyst',
+      'ai_analysis_url',
+      'abstract'
     ];
 
     for (const field of requiredFields) {

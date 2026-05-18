@@ -168,6 +168,7 @@ async function main() {
       create: {
         email: email, // email是主键
         id: `user_${i + 1}`,   // 使用更简单的ID格式避免冲突
+        domainAccount: `user_${i + 1}`,
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         role: role,
@@ -189,6 +190,7 @@ async function main() {
     create: {
       email: 'testuser@example.com', // email是主键
       id: 'testuser',                 // id是普通唯一字段
+      domainAccount: 'testuser',
       username: 'TEST001',
       password: hashedPassword,
       role: Role.ADMINISTRATOR,
@@ -214,6 +216,7 @@ async function main() {
       update: {},
       create: {
         id: userId,
+        domainAccount: userId,
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         email: `manage_user${i + 1}@example.com`,
@@ -232,6 +235,7 @@ async function main() {
     },
     create: {
       id: 'XMUSER001',
+      domainAccount: 'XMUSER001',
       username: 'xmuser',
       password: hashedPasswordForXM,
       email: 'xmuser@example.com',
@@ -255,6 +259,7 @@ async function main() {
     },
     create: {
       id: 'DEVELOPER001',
+      domainAccount: 'DEVELOPER001',
       username: 'developuser',
       password: hashedPasswordForDeveloper,
       email: 'developer@example.com',
@@ -277,6 +282,7 @@ async function main() {
     },
     create: {
       id: 'CHIEF_ARCHITECT001',
+      domainAccount: 'CHIEF_ARCHITECT001',
       username: '首席架构师',
       password: hashedPasswordForArchitect,
       email: 'architect@example.com',
@@ -300,6 +306,7 @@ async function main() {
     },
     create: {
       id: 'BRANCH_OWNER001',
+      domainAccount: 'BRANCH_OWNER001',
       username: '分支Owner',
       password: hashedPasswordForBranchOwner,
       email: 'branchowner@example.com',
@@ -348,6 +355,7 @@ async function main() {
     },
     create: {
       id: 'PRODUCTPM001',
+      domainAccount: 'PRODUCTPM001',
       username: 'productpm',
       password: hashedPasswordForProductPM,
       email: 'productpm@example.com',
@@ -368,6 +376,7 @@ async function main() {
     update: { password: hashedPasswordForProjectManager },
     create: {
       id: 'PROJECTMANAGER001',
+      domainAccount: 'PROJECTMANAGER001',
       username: 'projectmanager',
       password: hashedPasswordForProjectManager,
       email: 'projectmanager@example.com',
@@ -389,6 +398,7 @@ async function main() {
     update: { password: hashedPasswordForCommercialReviewSE },
     create: {
       id: 'COMMERCIALREVIEWSE001',
+      domainAccount: 'COMMERCIALREVIEWSE001',
       username: 'commercialreviewse',
       password: hashedPasswordForCommercialReviewSE,
       email: 'commercialreviewse@example.com',
@@ -410,6 +420,7 @@ async function main() {
     update: { password: hashedPasswordForPlatformPM },
     create: {
       id: 'PLATFORMPM001',
+      domainAccount: 'PLATFORMPM001',
       username: 'platformpm',
       password: hashedPasswordForPlatformPM,
       email: 'platformpm@example.com',
@@ -430,6 +441,7 @@ async function main() {
     update: { password: hashedPasswordForSecuritySE },
     create: {
       id: 'SECURITYSE001',
+      domainAccount: 'SECURITYSE001',
       username: 'securityse',
       password: hashedPasswordForSecuritySE,
       email: 'securityse@example.com',
@@ -450,6 +462,7 @@ async function main() {
     update: { password: hashedPasswordForTSE },
     create: {
       id: 'TSE001',
+      domainAccount: 'TSE001',
       username: 'tse',
       password: hashedPasswordForTSE,
       email: 'tse@example.com',
@@ -470,6 +483,7 @@ async function main() {
     update: { password: hashedPasswordForSE },
     create: {
       id: 'SEUSER001',
+      domainAccount: 'SEUSER001',
       username: 'seuser',
       password: hashedPasswordForSE,
       email: 'seuser@example.com',
@@ -493,6 +507,7 @@ async function main() {
     update: { password: hashedPasswordForLocalChiefSE },
     create: {
       id: 'LOCALCHIEFSE001',
+      domainAccount: 'LOCALCHIEFSE001',
       username: 'localchiefse',
       password: hashedPasswordForLocalChiefSE,
       email: 'localchiefse@example.com',
@@ -515,6 +530,7 @@ async function main() {
       update: {},
       create: {
         id: userId,
+        domainAccount: userId,
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         email: `localchiefse${i + 1}@example.com`,
@@ -534,6 +550,7 @@ async function main() {
     update: { password: hashedPasswordForTest },
     create: {
       id: 'PLATFORMPM002',
+      domainAccount: 'PLATFORMPM002',
       username: 'platformpm2',
       password: hashedPasswordForTest,
       email: 'platformpm002@example.com',
@@ -547,6 +564,7 @@ async function main() {
     update: { password: hashedPasswordForTest },
     create: {
       id: 'SECURITYSE002',
+      domainAccount: 'SECURITYSE002',
       username: 'securityse2',
       password: hashedPasswordForTest,
       email: 'securityse002@example.com',
@@ -566,6 +584,7 @@ async function main() {
       update: {},
       create: {
         id: userId,
+        domainAccount: userId,
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         email: `pluser${i + 1}@example.com`,
@@ -584,6 +603,7 @@ async function main() {
     },
     create: {
       id: 'PLUSER001',
+      domainAccount: 'PLUSER001',
       username: 'pluser',
       password: hashedPasswordForPL,
       email: 'pluser@example.com',
@@ -608,6 +628,7 @@ async function main() {
       update: {},
       create: {
         id: userId,
+        domainAccount: userId,
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         email: `seuser${i + 1}@example.com`,
@@ -3053,12 +3074,19 @@ async function main() {
           });
 
           if (schedule && mr.branchIds && mr.branchIds.length > 0) {
-            for (const branchId of mr.branchIds.slice(0, 1)) {
+            // 【修复】只筛选出 COMMERCIAL 类型的分支来创建商分评审记录
+            // 避免将 hione_dev、hione_main 等非商业版分支的 branchType 硬编码为 'COMMERCIAL'
+            const commercialBranchIds = mr.branchIds.filter((branchId: bigint) => {
+              const branch = branches.find((b: ReviewBranch) => b.id === branchId);
+              return branch?.type === BranchType.COMMERCIAL;
+            });
+
+            for (const branchId of commercialBranchIds.slice(0, 1)) {
               const reviewRecord = await prisma.reviewRecord.create({
                 data: {
                   mrRecordId: mr.id,
                   branchId: branchId,
-                  branchType: 'COMMERCIAL',
+                  branchType: BranchType.COMMERCIAL,
                   status: 'COMMERCIAL_PENDING',
                   reviewTime: mr.plannedCommercialReviewDate,
                 },
@@ -3350,14 +3378,10 @@ async function main() {
   } else {
     const versionStrings = allVersions.map(v => v.version);
     
-    // 检查是否已有IssueGroup，获取最大familyId
-    const maxFamilyIdResult = await prisma.issueGroup.aggregate({
-      _max: { familyId: true },
-    });
-    let nextFamilyId = (maxFamilyIdResult._max.familyId || 0) + 1;
-    
     // ============================================
     // 新逻辑：按影响版本组合分组，确保相同影响版本的问题单分配到同一familyId
+    // familyId为String类型，使用父单issueNumber或自身issueNumber
+    // Issue.family关联到IssueGroup.id（BigInt主键）
     // ============================================
     
     // 1. 创建几组不同的影响版本组合（每组2-3个版本）
@@ -3376,7 +3400,7 @@ async function main() {
     
     // 2. 为每个影响版本组合创建IssueGroup，并分配familyId
     const createdIssueGroups: any[] = [];
-    const issueIndexMap = new Map<string, number>(); // 记录每个版本组合对应的Issue索引
+    const issueIndexMap = new Map<string, string>(); // 记录每个版本组合对应的familyId（String）
     let usedIssueCount = 0; // 已使用的Issue数量
     
     for (let groupIndex = 0; groupIndex < affectedVersionsGroups.length; groupIndex++) {
@@ -3385,6 +3409,11 @@ async function main() {
       
       // 为这个版本组合创建2-3个IssueGroup记录（对应2-3个问题单）
       const issueCountForGroup = Math.floor(Math.random() * 2) + 2; // 2-3个问题单
+      
+      // 使用第一个issue作为该组的"父单"，其familyId使用自身的issueNumber
+      const firstIssueIndex = usedIssueCount;
+      const firstIssue = createdIssues[firstIssueIndex];
+      const familyIdForGroup = firstIssue.issueNumber; // familyId为String类型
       
       for (let j = 0; j < issueCountForGroup; j++) {
         const issueIndex = usedIssueCount + j; // 使用累加的Issue索引
@@ -3403,7 +3432,7 @@ async function main() {
         
         const issueGroup = await prisma.issueGroup.create({
           data: {
-            familyId: nextFamilyId,
+            familyId: familyIdForGroup, // String类型：使用第一个issue的issueNumber
             issueNumber: issue.issueNumber,
             problemVersion,
             reviewConclusion,
@@ -3421,8 +3450,7 @@ async function main() {
       usedIssueCount += issueCountForGroup;
       
       // 记录这个版本组合对应的familyId
-      issueIndexMap.set(versionsKey, nextFamilyId);
-      nextFamilyId++; // 下一个版本组合使用新的familyId
+      issueIndexMap.set(versionsKey, familyIdForGroup);
     }
     
     console.log(`✓ 已生成 ${createdIssueGroups.length} 条IssueGroup数据`);
@@ -3449,7 +3477,7 @@ async function main() {
           where: { id: issue.id },
           data: {
             affectedVersions: versionsGroup,
-            family: familyId,
+            family: issueGroup.id, // 关联到IssueGroup.id（BigInt主键）
           },
         });
         

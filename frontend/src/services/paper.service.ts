@@ -6,6 +6,8 @@ export interface Paper {
   conference: string | null
   year: number | null
   paperUrl: string | null
+  aiAnalysisUrl: string | null
+  abstract: string | null
   attachments: Array<{ path: string; name: string }> | null
   remark: string | null
   createdBy: string | null
@@ -28,6 +30,8 @@ export interface CreatePaperDto {
   paperUrl?: string
   analyst?: string
   remark?: string
+  aiAnalysisUrl?: string
+  abstract?: string
 }
 
 export interface UpdatePaperDto {
@@ -37,6 +41,8 @@ export interface UpdatePaperDto {
   paperUrl?: string
   remark?: string
   analyst?: string
+  aiAnalysisUrl?: string
+  abstract?: string
 }
 
 export interface QueryPaperDto {

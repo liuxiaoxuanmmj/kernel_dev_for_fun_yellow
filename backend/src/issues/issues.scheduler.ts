@@ -99,6 +99,9 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       let totalSynced = 0;
       const errors: string[] = [];
 
+      // 收集所有项目的issue数据
+      const allProjectIssues: any[] = [];
+
       // 遍历所有项目进行同步
       for (const project of projects) {
         try {
@@ -128,26 +131,38 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
           
           totalQueried += allIssues.length;
           
-          // 去重数据
-          const uniqueIssues = this.deduplicateIssues(allIssues);
+          // 为每个issue添加projectName
+          const issuesWithProject = allIssues.map(issue => ({
+            ...issue,
+            projectName: project.name
+          }));
+          allProjectIssues.push(...issuesWithProject);
           
-          // 筛选并插入数据
-          for (const issueData of uniqueIssues) {
-            try {
-              const success = await this.upsertIssue(issueData, project.name);
-              if (success) {
-                totalSynced++;
-              } else {
-                totalFiltered++;
-              }
-            } catch (error) {
-              this.logger.error(`[DTS_DATA_UPDATE] Failed to upsert issue: ${error.message}`, error.stack);
-              errors.push(`Issue upsert failed: ${error.message}`);
-            }
-          }
         } catch (error) {
           this.logger.error(`[DTS_DATA_UPDATE] Failed to sync project ${project.name}: ${error.message}`, error.stack);
           errors.push(`Project ${project.name} sync failed: ${error.message}`);
+        }
+      }
+
+      // 按createdAt从小到大排序
+      const sortedIssues = allProjectIssues.sort((a, b) => {
+        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return aTime - bTime;
+      });
+      
+      // 筛选并插入数据
+      for (const issueData of sortedIssues) {
+        try {
+          const success = await this.upsertIssue(issueData, issueData.projectName);
+          if (success) {
+            totalSynced++;
+          } else {
+            totalFiltered++;
+          }
+        } catch (error) {
+          this.logger.error(`[DTS_DATA_UPDATE] Failed to upsert issue: ${error.message}`, error.stack);
+          errors.push(`Issue upsert failed: ${error.message}`);
         }
       }
 
@@ -204,9 +219,10 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       versionId = versionRecord?.id || null;
     }
 
-    // 提取影响版本（从applyColumnMapping映射后的字段）
-    const affectedVersion = issueData.affectedVersion || null;
-    const affectedVersions = affectedVersion ? [affectedVersion] : [];
+    // 提取影响版本（从applyColumnMapping映射后的字段，已是数组）
+    // 再次过滤NA值，防止外部直接传入["NA"]
+    const affectedVersions = (issueData.affectedVersions || [])
+      .filter((v: string) => v && v.trim() !== '' && v.trim().toUpperCase() !== 'NA');
 
     const issue = {
       issueNumber: issueData.issueNumber,
@@ -228,6 +244,7 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       progress: issueData.progress || '',
       parentNo: issueData.parentNo || '',
       affectedVersions: affectedVersions,
+      createdAt: issueData.createdAt ? new Date(issueData.createdAt) : new Date(),
     };
 
     try {
@@ -256,10 +273,8 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
           updateData.versionId = versionId;
         }
 
-        // 更新affectedVersions字段
-        if (affectedVersions.length > 0) {
-          updateData.affectedVersions = affectedVersions;
-        }
+        // 更新affectedVersions字段（无论是否为空数组都要更新，清空旧的无效数据）
+        updateData.affectedVersions = affectedVersions;
 
         await this.prisma.issue.update({
           where: { issueNumber: issue.issueNumber },
@@ -267,6 +282,10 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
         });
 
         this.logger.debug(`  Updated fields: ${Object.keys(updateData).join(', ')}`);
+
+        // 维护IssueGroup分组关系（更新时也检查）
+        await this.maintainIssueGroup(issue.issueNumber, issue.parentNo || null, versionId);
+
         return true;
       }
 
@@ -301,8 +320,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
 
       if (existingGroup) { return; }
 
-      let familyId: number;
-
       // 查询Version表获取problemVersion（版本名称）
       let problemVersion = '';
       if (versionId !== null) {
@@ -313,32 +330,13 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
         problemVersion = versionRecord?.version || '';
       }
 
-      if (!parentNo || parentNo.trim() === '') {
-        // 无父单，生成新的familyId
-        const maxFamilyId = await this.prisma.issueGroup.aggregate({
-          _max: { familyId: true }
-        });
-        familyId = (maxFamilyId._max.familyId || 0) + 1;
-      } else {
-        // 有父单，查询父单的familyId
-        const parentGroup = await this.prisma.issueGroup.findUnique({
-          where: { issueNumber: parentNo }
-        });
-
-        if (!parentGroup) {
-          // 父单不存在，生成新familyId并记录警告
-          const maxFamilyId = await this.prisma.issueGroup.aggregate({
-            _max: { familyId: true }
-          });
-          familyId = (maxFamilyId._max.familyId || 0) + 1;
-        } else {
-          // 继承父单familyId
-          familyId = parentGroup.familyId;
-        }
-      }
+      // 确定familyId：
+      // - 若parentNo为空，录入自身issueNumber
+      // - 若parentNo不为空，录入parentNo
+      const familyId = (!parentNo || parentNo.trim() === '') ? issueNumber : parentNo;
 
       // 插入分组记录
-      await this.prisma.issueGroup.create({
+      const issueGroupRecord = await this.prisma.issueGroup.create({
         data: {
           familyId,
           issueNumber,
@@ -346,10 +344,10 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
         }
       });
 
-      // 更新Issue表的family字段
+      // 更新Issue表的family字段（关联到IssueGroup的id）
       await this.prisma.issue.update({
         where: { issueNumber },
-        data: { family: familyId }
+        data: { family: issueGroupRecord.id }
       });
 
     } catch (error: any) {
@@ -573,32 +571,4 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     return domainMap[domain] || IssueDomainType.OTHER;
   }
 
-  /**
-   * 去重问题单数据
-   * @param issues 问题单数组
-   * @returns 去重后的问题单数组
-   */
-  private deduplicateIssues(issues: any[]): any[] {
-    const seen = new Set<string>();
-    return issues.filter(issue => {
-      // 检查 issue 是否有效
-      if (!issue || !issue.issueNumber) {
-        try {
-          const issueStr = issue ? JSON.stringify(issue).substring(0, 100) : 'null/undefined';
-          this.logger.warn(`[DEDUP] Invalid issue found: ${issueStr}`);
-        } catch (e) {
-          this.logger.warn(`[DEDUP] Invalid issue found (cannot stringify)`);
-        }
-        return false;
-      }
-
-      const key = issue.issueNumber as string;
-      if (seen.has(key)) {
-        this.logger.debug(`Duplicate issue found: ${key}`);
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-  }
 }

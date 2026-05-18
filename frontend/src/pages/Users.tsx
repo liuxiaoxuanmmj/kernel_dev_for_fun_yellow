@@ -364,6 +364,12 @@ function UsersPage() {
       ellipsis: true,
     },
     {
+      title: '域账号',
+      dataIndex: 'domainAccount',
+      key: 'domainAccount',
+      ellipsis: true,
+    },
+    {
       title: '角色',
       dataIndex: 'role',
       key: 'role',
@@ -569,6 +575,13 @@ function UsersPage() {
             { required: true, message: '请输入邮箱' },
             { type: 'email', message: '请输入有效的邮箱地址' }
           ]}
+          disabled={!!editingUser}
+        />
+        <ProFormText
+          name="domainAccount"
+          label="域账号"
+          placeholder="请输入域账号"
+          rules={editingUser ? [] : [{ required: true, message: '请输入域账号' }]}
           disabled={!!editingUser}
         />
         <ProFormText

@@ -105,6 +105,9 @@ class IssueSyncScript {
       let totalSynced = 0;
       const errors: string[] = [];
 
+      // 收集所有项目的issue数据
+      const allProjectIssues: any[] = [];
+
       // 遍历所有项目进行同步
       for (const project of projects) {
         try {
@@ -152,34 +155,44 @@ class IssueSyncScript {
           totalQueried += allIssues.length;
           logger.log(`Total fetched ${allIssues.length} issues from project ${project.name}`);
           
-          // 去重数据
-          const uniqueIssues = this.deduplicateIssues(allIssues);
-          logger.log(`After deduplication: ${uniqueIssues.length} unique issues`);
+          // 为每个issue添加projectName
+          const issuesWithProject = allIssues.map(issue => ({
+            ...issue,
+            projectName: project.name
+          }));
+          allProjectIssues.push(...issuesWithProject);
           
-          // 筛选并插入数据
-          for (const issueData of uniqueIssues) {
-            try {
-              const success = await this.upsertIssue(issueData, project.name);
-              if (success) {
-                totalSynced++;
-              } else {
-                totalFiltered++;
-              }
-            } catch (error: any) {
-              // 增强数据库操作错误处理
-              logger.error(`[DB_ERROR] Failed to upsert issue`);
-              logger.error(`  IssueNumber: ${issueData.issueNumber}`);
-              logger.error(`  Error: ${error.message}`);
-              logger.error(`  Stack: ${error.stack}`);
-              errors.push(`Issue upsert failed: ${error.message}`);
-            }
-          }
-
-          // 添加项目同步完成统计
-          logger.log(`[STATS] Project ${project.name} completed: queried=${allIssues.length}, unique=${uniqueIssues.length}, filtered=${totalFiltered}, synced=${totalSynced}`);
+          logger.log(`[STATS] Project ${project.name} completed: total issues collected`);
         } catch (error: any) {
           logger.error(`Failed to sync project ${project.name}: ${error.message}`);
           errors.push(`Project ${project.name} sync failed: ${error.message}`);
+        }
+      }
+
+      // 按createdAt从小到大排序
+      const sortedIssues = allProjectIssues.sort((a, b) => {
+        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return aTime - bTime;
+      });
+      logger.log(`Sorted ${sortedIssues.length} issues by createdAt (ascending)`);
+      
+      // 筛选并插入数据
+      for (const issueData of sortedIssues) {
+        try {
+          const success = await this.upsertIssue(issueData, issueData.projectName);
+          if (success) {
+            totalSynced++;
+          } else {
+            totalFiltered++;
+          }
+        } catch (error: any) {
+          // 增强数据库操作错误处理
+          logger.error(`[DB_ERROR] Failed to upsert issue`);
+          logger.error(`  IssueNumber: ${issueData.issueNumber}`);
+          logger.error(`  Error: ${error.message}`);
+          logger.error(`  Stack: ${error.stack}`);
+          errors.push(`Issue upsert failed: ${error.message}`);
         }
       }
 
@@ -241,6 +254,11 @@ class IssueSyncScript {
       });
       const versionId = versionRecord?.id || null;
 
+      // 提取影响版本（从applyColumnMapping映射后的字段，已是数组）
+      // 再次过滤NA值，防止外部直接传入["NA"]
+      const affectedVersions = (issueData.affectedVersions || [])
+        .filter((v: string) => v && v.trim() !== '' && v.trim().toUpperCase() !== 'NA');
+
       // 构建Issue数据
       const issue = {
         issueNumber: issueData.issueNumber,
@@ -261,6 +279,8 @@ class IssueSyncScript {
         rootCause: issueData.rootCause || '',
         progress: issueData.progress || '',
         parentNo: issueData.parentNo || '',
+        affectedVersions: affectedVersions,
+        createdAt: issueData.createdAt ? new Date(issueData.createdAt) : new Date(),
       };
 
       if (existingIssue) {
@@ -287,6 +307,9 @@ class IssueSyncScript {
           updateData.versionId = versionId;
         }
 
+        // 更新affectedVersions字段（无论是否为空数组都要更新，清空旧的无效数据）
+        updateData.affectedVersions = affectedVersions;
+
         await this.prisma.issue.update({
           where: { issueNumber: issue.issueNumber },
           data: updateData,
@@ -294,6 +317,10 @@ class IssueSyncScript {
 
         logger.debug(`[DTS_DATA_UPDATE] Successfully updated issue: ${issue.issueNumber}`);
         logger.debug(`  Updated fields: ${Object.keys(updateData).join(', ')}`);
+
+        // 维护IssueGroup分组关系（更新时也检查）
+        await this.maintainIssueGroup(issue.issueNumber, issue.parentNo || null, versionId);
+
         return true;
       }
 
@@ -304,11 +331,68 @@ class IssueSyncScript {
         data: issue,
       });
 
+      // 维护IssueGroup分组关系
+      await this.maintainIssueGroup(issue.issueNumber, issue.parentNo || null, versionId);
+
       logger.debug(`[DTS_DATA_UPDATE] Successfully inserted issue: ${issue.issueNumber}`);
       return true;
     } catch (error: any) {
       logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Issue ${issueData.issueNumber || 'UNKNOWN'}: ${error.message}`);
       logger.error(`[DTS_DATA_UPDATE] [INSERT FAILED] Data: ${JSON.stringify(issueData, null, 2)}`);
+      throw error;
+    }
+  }
+
+  /**
+   * 维护IssueGroup分组关系
+   * @param issueNumber 问题单编号
+   * @param parentNo 父问题单编号
+   * @param versionId 版本ID
+   */
+  private async maintainIssueGroup(issueNumber: string, parentNo: string | null, versionId: number | null): Promise<void> {
+    try {
+      // 检查issueNumber是否已存在分组记录
+      const existingGroup = await this.prisma.issueGroup.findUnique({
+        where: { issueNumber }
+      });
+
+      if (existingGroup) { return; }
+
+      // 查询Version表获取problemVersion（版本名称）
+      let problemVersion = '';
+      if (versionId !== null) {
+        const versionRecord = await this.prisma.version.findUnique({
+          where: { id: versionId },
+          select: { version: true }
+        });
+        problemVersion = versionRecord?.version || '';
+      }
+
+      // 确定familyId：
+      // - 若parentNo为空，录入自身issueNumber
+      // - 若parentNo不为空，录入parentNo
+      const familyId = (!parentNo || parentNo.trim() === '') ? issueNumber : parentNo;
+
+      // 插入分组记录
+      const issueGroupRecord = await this.prisma.issueGroup.create({
+        data: {
+          familyId,
+          issueNumber,
+          problemVersion,
+        }
+      });
+
+      // 更新Issue表的family字段（关联到IssueGroup的id）
+      await this.prisma.issue.update({
+        where: { issueNumber },
+        data: { family: issueGroupRecord.id }
+      });
+
+    } catch (error: any) {
+      // 捕获唯一约束冲突（并发场景），视为成功
+      if (error.code === 'P2002') {
+        return;
+      }
       throw error;
     }
   }
@@ -552,29 +636,6 @@ class IssueSyncScript {
    * @param issues 问题单数组
    * @returns 去重后的问题单数组
    */
-  private deduplicateIssues(issues: any[]): any[] {
-    const seen = new Set<string>();
-    return issues.filter(issue => {
-      // 检查 issue 是否有效
-      if (!issue || !issue.issueNumber) {
-        try {
-          const issueStr = issue ? JSON.stringify(issue).substring(0, 100) : 'null/undefined';
-          logger.warn(`[DEDUP] Invalid issue found: ${issueStr}`);
-        } catch (e) {
-          logger.warn(`[DEDUP] Invalid issue found (cannot stringify)`);
-        }
-        return false;
-      }
-
-      const key = issue.issueNumber as string;
-      if (seen.has(key)) {
-        logger.debug(`Duplicate issue found: ${key}`);
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-  }
 }
 
 // 执行同步

@@ -10,6 +10,8 @@ export interface CreatePaperDto {
   paperUrl?: string
   analyst?: string
   remark?: string
+  aiAnalysisUrl?: string
+  abstract?: string
 }
 
 export interface UpdatePaperDto {
@@ -19,6 +21,8 @@ export interface UpdatePaperDto {
   paperUrl?: string
   remark?: string
   analyst?: string
+  aiAnalysisUrl?: string
+  abstract?: string
 }
 
 export interface QueryPaperDto {
@@ -54,6 +58,8 @@ export class PaperService {
       paperUrl: dto.paperUrl,
       analyst: dto.analyst,
       remark: dto.remark,
+      aiAnalysisUrl: dto.aiAnalysisUrl,
+      abstract: dto.abstract,
     }
 
     if (userEmail && userEmail !== 'test@example.com') {
@@ -127,6 +133,8 @@ export class PaperService {
       createdAt: paper.createdAt.toISOString(),
       updatedAt: paper.updatedAt.toISOString(),
       analyst: paper.analyst,
+      aiAnalysisUrl: paper.aiAnalysisUrl,
+      abstract: paper.abstract,
       tags: paper.paperTags.map(pt => ({
         id: pt.tag.id,
         name: pt.tag.name,
@@ -355,6 +363,8 @@ export class PaperService {
       会议: paper.conference || '',
       年份: paper.year || '',
       论文链接: paper.paperUrl || '',
+      AI分析链接: paper.aiAnalysisUrl || '',
+      摘要: paper.abstract || '',
       责任人: paper.analyst || '',
       备注: paper.remark || '',
       标签: paper.paperTags.map(pt => pt.tag.name).join(', '),
@@ -378,25 +388,47 @@ export class PaperService {
     const results = {
       success: 0,
       failed: 0,
+      skipped: 0,
       errors: [] as string[],
     }
+
+    const existingPapers = await this.prisma.paper.findMany({
+      select: { paperName: true },
+    })
+    const existingNames = new Set(existingPapers.map(p => p.paperName))
 
     for (let i = 0; i < jsonData.length; i++) {
       try {
         const row = jsonData[i]
+        const paperName = row['论文名']
+
+        if (!paperName) {
+          results.failed++
+          results.errors.push(`第${i + 2}行导入失败: 论文名为空`)
+          continue
+        }
+
+        if (existingNames.has(paperName)) {
+          results.skipped++
+          continue
+        }
+
         const paperData: any = {
-          paperName: row['论文名'],
+          paperName,
         }
 
         if (row['会议']) paperData.conference = row['会议']
         if (row['年份']) paperData.year = Number(row['年份'])
         if (row['论文链接']) paperData.paperUrl = row['论文链接']
+        if (row['AI分析链接']) paperData.aiAnalysisUrl = row['AI分析链接']
+        if (row['摘要']) paperData.abstract = row['摘要']
         if (row['责任人']) paperData.analyst = row['责任人']
         if (row['备注']) paperData.remark = row['备注']
 
         await this.prisma.paper.create({
           data: paperData,
         })
+        existingNames.add(paperName)
         results.success++
       } catch (error: any) {
         results.failed++

@@ -383,6 +383,7 @@ model User {
   displayName       String?         // 显示名称
   avatar            String?         // 头像URL
   department        String?         // 部门
+  domainAccount     String?         // 域账号（OAuth userinfo返回的uid）
   
   createdAt         DateTime        @default(now()) // 创建时间
   updatedAt         DateTime        @updatedAt // 更新时间
@@ -1487,8 +1488,8 @@ model Issue {
   updatedAt               DateTime           @updatedAt @map("updated_at")                     // 更新时间
 
   // 新增字段：影响版本和群组关联
-  affectedVersions        String[]          @map("affected_versions")      // 影响版本数组，长度0-5，空数组表示未设置
-  family                  Int?               @map("family")                 // 群组ID，外键关联IssueGroup.familyId
+  affectedVersions        String[]          @default([]) @map("affected_versions")      // 影响版本数组，空数组表示未设置
+  family                  BigInt?           @map("family")                 // 群组ID，外键关联IssueGroup.id
 
   // 关联关系
   version                 Version?           @relation(fields: [versionId], references: [id], onDelete: SetNull)
@@ -1498,7 +1499,7 @@ model Issue {
   problemTags             ProblemTag[]       @relation("IssueProblemTags")
   progressRecords         IssueProgress[]    // 关联的问题进展记录列表
   issueGroup              IssueGroup?        @relation("IssueGroupRelation") // 关联群组评审记录（通过issueNumber）
-  // family字段不使用外键约束，通过应用层逻辑关联IssueGroup.familyId
+  issueGroupByFamily      IssueGroup?        @relation("IssueFamilyRelation", fields: [family], references: [id], onDelete: SetNull) // 关联群组（通过family）
 
   @@index([issueNumber])
   @@index([domain])
@@ -1518,7 +1519,7 @@ model Issue {
 // 群组评审记录表 - 记录问题单的群组评审信息
 model IssueGroup {
   id                BigInt    @id @default(autoincrement()) // 主键ID，自增
-  familyId          Int       @map("family_id") // 群组标识ID（多个问题单可以共享同一个familyId）
+  familyId          String?   @map("family_id") // 群组标识（父单issueNumber或自身issueNumber）
   issueNumber       String    @unique @map("issue_number") // 问题单号，唯一约束
   problemVersion    String    @map("problem_version") // 问题版本
   reviewConclusion  String?   @map("review_conclusion") // 评审结论（通过/不通过/待定）
@@ -1531,14 +1532,14 @@ model IssueGroup {
 
   // 关联关系
   issue             Issue     @relation("IssueGroupRelation", fields: [issueNumber], references: [issueNumber], onDelete: Cascade) // 关联问题单（通过issueNumber）
-  // familyIssues通过应用层逻辑关联，不使用Prisma关系
+  familyIssues      Issue[]   @relation("IssueFamilyRelation") // 关联的所有问题单（通过family字段）
 
   // 索引定义
   @@index([issueNumber])       // 按问题单号查询
   @@index([problemVersion])    // 按问题版本查询
   @@index([reviewTime])        // 按评审时间查询
   @@index([createdAt])         // 按创建时间查询
-  @@index([familyId])          // 按群组标识ID查询
+  @@index([familyId])          // 按群组标识查询
   @@map("issue_group")
 }
 
@@ -1614,6 +1615,8 @@ model Paper {
   createdAt       DateTime  @default(now()) @map("created_at") // 创建时间
   updatedAt       DateTime  @updatedAt @map("updated_at") // 更新时间
   analyst         String?   @db.VarChar(50) // 分析人
+  aiAnalysisUrl   String?   @map("ai_analysis_url") @db.VarChar(500) // AI分析链接
+  abstract        String?   @db.VarChar(2000) // 论文摘要
 
   attachments     PaperToAttachment[] // 关联的附件列表
   paperTags       PaperToTag[]        // 关联的论文标签

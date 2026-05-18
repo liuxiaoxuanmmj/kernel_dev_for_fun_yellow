@@ -15,6 +15,7 @@ describe('AuthService', () => {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
       create: jest.fn(),
+      update: jest.fn(),
     },
   };
 
@@ -174,5 +175,127 @@ describe('AuthService', () => {
     // it('应只返回有效的责任组', async () => {
     //   该测试已废弃,因为Group模型不再有active字段
     // });
+  });
+
+  /**
+   * findOrCreateOAuthUser 测试套件
+   * 职责：验证 OAuth 登录时 domainAccount（uid）的正确处理
+   * 遵循 SRP：与 getCurrentUser 的职责分离，独立测试 OAuth 用户创建/更新逻辑
+   */
+  describe('findOrCreateOAuthUser', () => {
+    /**
+     * 测试场景：OAuth 首次登录，用户不存在
+     * 验证：创建新用户时 userInfo.uid 被写入 domainAccount
+     */
+    it('应创建新OAuth用户并将uid写入domainAccount', async () => {
+      const userInfo = {
+        employeeNumber: 'EMP001',
+        email: 'oauth@example.com',
+        displayNameCn: 'OAuth用户',
+        uid: 'oauth_uid_123',
+      };
+
+      // 模拟用户不存在
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      mockPrismaService.user.create.mockResolvedValue({
+        email: userInfo.email,
+        id: userInfo.employeeNumber,
+        username: userInfo.displayNameCn,
+        domainAccount: userInfo.uid,
+        role: 'DEVELOPER',
+        password: null,
+      });
+
+      const result = await service.findOrCreateOAuthUser(userInfo, 'mock-access-token');
+
+      // 验证创建调用包含 domainAccount
+      expect(mockPrismaService.user.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            domainAccount: userInfo.uid,
+          }),
+        }),
+      );
+      // 验证返回结果包含 domainAccount
+      expect(result).toHaveProperty('domainAccount', userInfo.uid);
+    });
+
+    /**
+     * 测试场景：OAuth 重复登录，用户已存在
+     * 验证：更新用户信息时 domainAccount 被同步更新为最新的 uid
+     */
+    it('应更新已有OAuth用户并同步domainAccount', async () => {
+      const userInfo = {
+        employeeNumber: 'EMP001',
+        email: 'oauth@example.com',
+        displayNameCn: 'OAuth用户新名字',
+        uid: 'oauth_uid_new_456',
+      };
+
+      const existingUser = {
+        email: userInfo.email,
+        id: userInfo.employeeNumber,
+        username: 'OAuth用户旧名字',
+        domainAccount: 'oauth_uid_old_123',
+        role: 'DEVELOPER',
+        password: null,
+      };
+
+      // 模拟用户已存在
+      mockPrismaService.user.findUnique.mockResolvedValue(existingUser);
+      mockPrismaService.user.update.mockResolvedValue({
+        ...existingUser,
+        username: userInfo.displayNameCn,
+        domainAccount: userInfo.uid,
+      });
+
+      const result = await service.findOrCreateOAuthUser(userInfo, 'mock-access-token');
+
+      // 验证更新调用包含新的 domainAccount
+      expect(mockPrismaService.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            domainAccount: userInfo.uid,
+          }),
+        }),
+      );
+      // 验证返回结果 domainAccount 已更新
+      expect(result).toHaveProperty('domainAccount', userInfo.uid);
+    });
+
+    /**
+     * 测试场景：OAuth userInfo 中缺少 uid 字段
+     * 验证：创建新用户时 domainAccount 应设为 null（避免 undefined 入库）
+     */
+    it('userInfo缺少uid时domainAccount应为null', async () => {
+      const userInfo = {
+        employeeNumber: 'EMP001',
+        email: 'oauth@example.com',
+        displayNameCn: 'OAuth用户',
+        // 注意：没有 uid 字段
+      };
+
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      mockPrismaService.user.create.mockResolvedValue({
+        email: userInfo.email,
+        id: userInfo.employeeNumber,
+        username: userInfo.displayNameCn,
+        domainAccount: null,
+        role: 'DEVELOPER',
+        password: null,
+      });
+
+      const result = await service.findOrCreateOAuthUser(userInfo, 'mock-access-token');
+
+      // 验证创建时 domainAccount 为 null
+      expect(mockPrismaService.user.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            domainAccount: null,
+          }),
+        }),
+      );
+      expect(result).toHaveProperty('domainAccount', null);
+    });
   });
 });
