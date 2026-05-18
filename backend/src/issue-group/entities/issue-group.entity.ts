@@ -1,6 +1,6 @@
 export interface IssueGroup {
   id: string;
-  familyId: number;  // 新增：群组标识ID
+  familyId: string | null;  // 群组标识（父单issueNumber或自身issueNumber）
   issueNumber: string;
   problemVersion: string;
   reviewConclusion?: string;
