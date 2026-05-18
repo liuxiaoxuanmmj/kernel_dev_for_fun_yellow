@@ -3378,14 +3378,10 @@ async function main() {
   } else {
     const versionStrings = allVersions.map(v => v.version);
     
-    // 检查是否已有IssueGroup，获取最大familyId
-    const maxFamilyIdResult = await prisma.issueGroup.aggregate({
-      _max: { familyId: true },
-    });
-    let nextFamilyId = (maxFamilyIdResult._max.familyId || 0) + 1;
-    
     // ============================================
     // 新逻辑：按影响版本组合分组，确保相同影响版本的问题单分配到同一familyId
+    // familyId为String类型，使用父单issueNumber或自身issueNumber
+    // Issue.family关联到IssueGroup.id（BigInt主键）
     // ============================================
     
     // 1. 创建几组不同的影响版本组合（每组2-3个版本）
@@ -3404,7 +3400,7 @@ async function main() {
     
     // 2. 为每个影响版本组合创建IssueGroup，并分配familyId
     const createdIssueGroups: any[] = [];
-    const issueIndexMap = new Map<string, number>(); // 记录每个版本组合对应的Issue索引
+    const issueIndexMap = new Map<string, string>(); // 记录每个版本组合对应的familyId（String）
     let usedIssueCount = 0; // 已使用的Issue数量
     
     for (let groupIndex = 0; groupIndex < affectedVersionsGroups.length; groupIndex++) {
@@ -3413,6 +3409,11 @@ async function main() {
       
       // 为这个版本组合创建2-3个IssueGroup记录（对应2-3个问题单）
       const issueCountForGroup = Math.floor(Math.random() * 2) + 2; // 2-3个问题单
+      
+      // 使用第一个issue作为该组的"父单"，其familyId使用自身的issueNumber
+      const firstIssueIndex = usedIssueCount;
+      const firstIssue = createdIssues[firstIssueIndex];
+      const familyIdForGroup = firstIssue.issueNumber; // familyId为String类型
       
       for (let j = 0; j < issueCountForGroup; j++) {
         const issueIndex = usedIssueCount + j; // 使用累加的Issue索引
@@ -3431,7 +3432,7 @@ async function main() {
         
         const issueGroup = await prisma.issueGroup.create({
           data: {
-            familyId: nextFamilyId,
+            familyId: familyIdForGroup, // String类型：使用第一个issue的issueNumber
             issueNumber: issue.issueNumber,
             problemVersion,
             reviewConclusion,
@@ -3449,8 +3450,7 @@ async function main() {
       usedIssueCount += issueCountForGroup;
       
       // 记录这个版本组合对应的familyId
-      issueIndexMap.set(versionsKey, nextFamilyId);
-      nextFamilyId++; // 下一个版本组合使用新的familyId
+      issueIndexMap.set(versionsKey, familyIdForGroup);
     }
     
     console.log(`✓ 已生成 ${createdIssueGroups.length} 条IssueGroup数据`);
@@ -3477,7 +3477,7 @@ async function main() {
           where: { id: issue.id },
           data: {
             affectedVersions: versionsGroup,
-            family: familyId,
+            family: issueGroup.id, // 关联到IssueGroup.id（BigInt主键）
           },
         });
         

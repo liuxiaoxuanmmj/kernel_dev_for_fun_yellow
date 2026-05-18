@@ -41,7 +41,7 @@ export class IssueGroupController {
 
   @Get()
   async query(@Query() dto: QueryIssueGroupDto) {
-    return await this.issueGroupService.findByFamily(Number(dto.family));
+    return await this.issueGroupService.findByFamily(dto.family);
   }
 
   @Post('mock')

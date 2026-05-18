@@ -358,8 +358,6 @@ class IssueSyncScript {
 
       if (existingGroup) { return; }
 
-      let familyId: number;
-
       // 查询Version表获取problemVersion（版本名称）
       let problemVersion = '';
       if (versionId !== null) {
@@ -370,32 +368,13 @@ class IssueSyncScript {
         problemVersion = versionRecord?.version || '';
       }
 
-      if (!parentNo || parentNo.trim() === '') {
-        // 无父单，生成新的familyId
-        const maxFamilyId = await this.prisma.issueGroup.aggregate({
-          _max: { familyId: true }
-        });
-        familyId = (maxFamilyId._max.familyId || 0) + 1;
-      } else {
-        // 有父单，查询父单的familyId
-        const parentGroup = await this.prisma.issueGroup.findUnique({
-          where: { issueNumber: parentNo }
-        });
-
-        if (!parentGroup) {
-          // 父单不存在，生成新familyId并记录警告
-          const maxFamilyId = await this.prisma.issueGroup.aggregate({
-            _max: { familyId: true }
-          });
-          familyId = (maxFamilyId._max.familyId || 0) + 1;
-        } else {
-          // 继承父单familyId
-          familyId = parentGroup.familyId;
-        }
-      }
+      // 确定familyId：
+      // - 若parentNo为空，录入自身issueNumber
+      // - 若parentNo不为空，录入parentNo
+      const familyId = (!parentNo || parentNo.trim() === '') ? issueNumber : parentNo;
 
       // 插入分组记录
-      await this.prisma.issueGroup.create({
+      const issueGroupRecord = await this.prisma.issueGroup.create({
         data: {
           familyId,
           issueNumber,
@@ -403,10 +382,10 @@ class IssueSyncScript {
         }
       });
 
-      // 更新Issue表的family字段
+      // 更新Issue表的family字段（关联到IssueGroup的id）
       await this.prisma.issue.update({
         where: { issueNumber },
-        data: { family: familyId }
+        data: { family: issueGroupRecord.id }
       });
 
     } catch (error: any) {

@@ -37,15 +37,9 @@ export class IssueGroupService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
-      const maxFamilyId = await tx.issueGroup.aggregate({
-        _max: { familyId: true },
-      });
-      
-      const nextFamilyId = (maxFamilyId._max.familyId || 0) + 1;
-
       const issueGroup = await tx.issueGroup.create({
         data: {
-          familyId: nextFamilyId,
+          familyId: dto.issueNumber,
           issueNumber: dto.issueNumber,
           problemVersion: dto.problemVersion,
           reviewConclusion: dto.reviewConclusion || null,
@@ -107,7 +101,7 @@ export class IssueGroupService {
     return result;
   }
 
-  async findByFamily(familyId: number) {
+  async findByFamily(familyId: string) {
     const records = await this.prisma.issueGroup.findMany({
       where: { familyId },
       orderBy: { problemVersion: 'asc' },
@@ -139,7 +133,7 @@ export class IssueGroupService {
     }
 
     await this.prisma.issue.updateMany({
-      where: { family: existing.familyId },
+      where: { family: existing.id },
       data: { family: null },
     });
 
@@ -171,11 +165,7 @@ export class IssueGroupService {
     }
 
     const versionStrings = versions.map((v) => v.version);
-    const maxFamilyId = await this.prisma.issueGroup.aggregate({
-      _max: { familyId: true },
-    });
-    
-    let nextFamilyId = (maxFamilyId._max.familyId || 0) + 1;
+    let currentFamilyId = 1;
 
     const createdRecords: any[] = [];
     for (let i = 0; i < Math.min(groupCount, issues.length); i++) {
@@ -191,9 +181,10 @@ export class IssueGroupService {
       const isWarning = Math.random() > 0.5 ? Math.random() > 0.5 : null;
       const legacyIssue = Math.random() > 0.5 ? '遗留问题描述' : null;
 
+      const familyIdStr = `family_${currentFamilyId++}`;
       const record = await this.prisma.issueGroup.create({
         data: {
-          familyId: nextFamilyId++,
+          familyId: familyIdStr,
           issueNumber: issue.issueNumber,
           problemVersion,
           reviewConclusion,
@@ -218,7 +209,7 @@ export class IssueGroupService {
           where: { issueNumber: record.issueNumber },
           data: {
             affectedVersions,
-            family: record.familyId,
+            family: record.id,
           },
         }),
       );
