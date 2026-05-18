@@ -5,6 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { NotificationService } from '../notification/notification.service.js';
 import axios from 'axios';
 
 /**
@@ -24,7 +25,10 @@ import axios from 'axios';
 export class JenkinsService {
   private readonly logger = new Logger(JenkinsService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationService: NotificationService,
+  ) {}
 
   /**
    * 处理 Jenkins 补丁集校验结果回调
@@ -50,13 +54,16 @@ export class JenkinsService {
   }): Promise<{ mrId: bigint }> {
     const { changeId, result, reason } = params;
 
-    // 通过 change_id 查找 MRRecord
+    // 通过 change_id 查找 MRRecord（携带创建人信息，用于后续通知）
     // mrUrl 格式：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx
     const mrRecord = await this.prisma.mRRecord.findFirst({
       where: {
         mrUrl: {
           endsWith: `change_id=${changeId}`,
         },
+      },
+      include: {
+        User: true,
       },
     });
 
@@ -79,6 +86,15 @@ export class JenkinsService {
 
     this.logger.log(
       `Jenkins 补丁集校验结果已记录：MR=${mrRecord.id}, changeId=${changeId}, success=${success}${reason ? ', reason=' + reason : ''}`,
+    );
+
+    // 异步发送通知，不阻塞主流程
+    this.sendPatchsetCheckNotification(mrRecord, success, reason).catch(
+      (err) => {
+        this.logger.error(
+          `发送补丁集校验通知失败：MR=${mrRecord.id}, error=${err.message}`,
+        );
+      },
     );
 
     return {
@@ -291,5 +307,42 @@ export class JenkinsService {
     }
     const match = mrUrl.match(/change_id=([a-zA-Z0-9]+)/);
     return match ? match[1] : null;
+  }
+
+  /**
+   * 发送补丁集校验结果通知给 MR 创建人
+   *
+   * 使用创建人的 domainAccount 作为 receiver，采用 fire-and-forget 策略，
+   * 失败时不影响主流程。
+   *
+   * @param mrRecord - MR 记录（需携带 User 关联）
+   * @param success - 校验是否成功
+   * @param reason - 失败原因（success=false 时）
+   */
+  private async sendPatchsetCheckNotification(
+    mrRecord: any,
+    success: boolean,
+    reason?: string,
+  ): Promise<void> {
+    const domainAccount = mrRecord.User?.domainAccount;
+    if (!domainAccount) {
+      this.logger.warn(
+        `MR=${mrRecord.id} 的创建人 domainAccount 为空，跳过通知`,
+      );
+      return;
+    }
+
+    const title = `补丁集校验结果 - ${success ? '成功' : '失败'}`;
+    const content = `您的 MR 补丁集校验结果：\n\nMR 描述：${mrRecord.description}\nMR 链接：${mrRecord.mrUrl}\n\n校验结果：${success ? '成功' : '失败'}${!success && reason ? '\n失败原因：' + reason : ''}`;
+
+    await this.notificationService.sendNotification({
+      receiver: domainAccount,
+      title,
+      content,
+    });
+
+    this.logger.log(
+      `补丁集校验通知已发送：MR=${mrRecord.id}, receiver=${domainAccount}, success=${success}`,
+    );
   }
 }

@@ -14,6 +14,7 @@ import { useAuth } from '../contexts/AuthContext'
 import type { Review, MR, ReviewStatus, Project, Branch, User } from '../types'
 import { REVIEW_STATUS_OPTIONS, MR_TYPE_OPTIONS } from '../utils/constants'
 import { formatDate, getStatusColor, formatReviewStatus, formatMRTypes, formatDateOnly } from '../utils/formatters'
+import { getRoleLabel } from '../utils/roleMapping'
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
 import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdown'
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
@@ -915,19 +916,31 @@ function CommercialReviewsPage() {
     {
       title: '评审人',
       key: 'reviewers',
-      width: 160,
+      width: 280,
       // 展开受控筛选项
       ...reviewerColumnFilter,
       render: (_: any, record: Review) => {
         if (!record.reviewers || record.reviewers.length === 0) return '-'
-        return <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>{record.reviewers.map((r, index) => { const reviewer = r.reviewer; const text = reviewer ? `${reviewer.username} ${reviewer.id}` : r.reviewerId; return <div key={index} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</div> })}</div>
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            {record.reviewers.map((r, index) => {
+              const reviewer = r.reviewer
+              const text = reviewer ? `${reviewer.username} ${reviewer.id}（${getRoleLabel(reviewer.role)}）` : r.reviewerId
+              return (
+                <div key={index} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {text}
+                </div>
+              )
+            })}
+          </div>
+        )
       },
     },
     {
       title: '评审时间',
       dataIndex: 'reviewTime',
       key: 'reviewTime',
-      width: 180,
+      width: 220,
       sorter: true,
       sortDirections: ['ascend', 'descend', null] as SortOrder[],
       sortOrder: sortField === 'reviewTime' ? sortOrder : undefined,
@@ -966,7 +979,17 @@ function CommercialReviewsPage() {
   // 历史记录表格列配置
   const historyColumns: TableColumnsType<Review> = [
     { title: '评审状态', dataIndex: 'status', key: 'status', width: 120, render: (status: string) => <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag> },
-    { title: '评审人', key: 'reviewers', width: 150, render: (_: any, record: Review) => record.reviewers?.map(r => r.reviewer?.username || r.reviewerId).join(', ') || '-' },
+    { title: '评审人', key: 'reviewers', width: 180, render: (_: any, record: Review) => {
+      if (!record.reviewers || record.reviewers.length === 0) return '-'
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          {record.reviewers.map((r, index) => {
+            const text = r.reviewer ? `${r.reviewer.username}（${getRoleLabel(r.reviewer.role)}）` : r.reviewerId
+            return <div key={index}>{text}</div>
+          })}
+        </div>
+      )
+    } },
     { title: '评审时间', dataIndex: 'reviewTime', key: 'reviewTime', width: 150, render: (date: string) => formatDateOnly(date) },
     { title: '评审意见', dataIndex: 'content', key: 'content', width: 300, ellipsis: true, render: (content: string) => content || '-' },
     { title: '操作', key: 'action', width: 80, render: (_: any, record: Review) => <Button type="link" icon={<EyeOutlined />} onClick={() => handleView(record)}>查看</Button> },
@@ -1057,7 +1080,7 @@ function CommercialReviewsPage() {
             },
           }}
           pagination={{ current: currentPage, pageSize: pageSize, total: total, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'], showTotal: (total) => `共 ${total} 条` }}
-          scroll={{ x: 2260, y: scrollY }}
+          scroll={{ x: 2440, y: scrollY }}
           locale={{ emptyText: renderEmptyState() }}
         />
         {/* loading 时用绝对定位遮罩层显示骨架屏，Table 保持挂载状态。 */}
@@ -1078,7 +1101,7 @@ function CommercialReviewsPage() {
             <div className="review-detail-item"><div className="review-detail-label">MR状态</div><div className="review-detail-value"><Tag color={getStatusColor(viewingReview.MRRecord?.reviewStatus)}>{formatReviewStatus(viewingReview.MRRecord?.reviewStatus)}</Tag></div></div>
             <div className="review-detail-item"><div className="review-detail-label">评审分支</div><div className="review-detail-value">{viewingReview.ReviewBranch?.name || '-'}</div></div>
             <div className="review-detail-item"><div className="review-detail-label">创建人</div><div className="review-detail-value">{viewingReview.MRRecord?.User ? `${viewingReview.MRRecord.User.username} ${viewingReview.MRRecord.User.id}` : viewingReview.MRRecord?.createdBy || '-'}</div></div>
-            <div className="review-detail-item"><div className="review-detail-label">评审人</div><div className="review-detail-value">{viewingReview.reviewers?.map(r => r.reviewer ? `${r.reviewer.username} ${r.reviewer.id}` : r.reviewerId).join(', ') || '-'}</div></div>
+            <div className="review-detail-item"><div className="review-detail-label">评审人</div><div className="review-detail-value">{viewingReview.reviewers?.map(r => r.reviewer ? `${r.reviewer.username} ${r.reviewer.id}（${getRoleLabel(r.reviewer.role)}）` : r.reviewerId).join(', ') || '-'}</div></div>
             <div className="review-detail-item"><div className="review-detail-label">评审状态</div><div className="review-detail-value"><Tag color={getStatusColor(viewingReview.status)}>{formatReviewStatus(viewingReview.status)}</Tag></div></div>
             <div className="review-detail-item"><div className="review-detail-label">评审意见</div><div className="review-detail-value">{viewingReview.content || '-'}</div></div>
             <div className="review-detail-item"><div className="review-detail-label">评审时间</div><div className="review-detail-value">{formatDateOnly(viewingReview.reviewTime)}</div></div>

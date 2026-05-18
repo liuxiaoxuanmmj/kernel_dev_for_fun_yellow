@@ -168,6 +168,7 @@ async function main() {
       create: {
         email: email, // email是主键
         id: `user_${i + 1}`,   // 使用更简单的ID格式避免冲突
+        domainAccount: `user_${i + 1}`,
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         role: role,
@@ -189,6 +190,7 @@ async function main() {
     create: {
       email: 'testuser@example.com', // email是主键
       id: 'testuser',                 // id是普通唯一字段
+      domainAccount: 'testuser',
       username: 'TEST001',
       password: hashedPassword,
       role: Role.ADMINISTRATOR,
@@ -214,6 +216,7 @@ async function main() {
       update: {},
       create: {
         id: userId,
+        domainAccount: userId,
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         email: `manage_user${i + 1}@example.com`,
@@ -232,6 +235,7 @@ async function main() {
     },
     create: {
       id: 'XMUSER001',
+      domainAccount: 'XMUSER001',
       username: 'xmuser',
       password: hashedPasswordForXM,
       email: 'xmuser@example.com',
@@ -255,6 +259,7 @@ async function main() {
     },
     create: {
       id: 'DEVELOPER001',
+      domainAccount: 'DEVELOPER001',
       username: 'developuser',
       password: hashedPasswordForDeveloper,
       email: 'developer@example.com',
@@ -277,6 +282,7 @@ async function main() {
     },
     create: {
       id: 'CHIEF_ARCHITECT001',
+      domainAccount: 'CHIEF_ARCHITECT001',
       username: '首席架构师',
       password: hashedPasswordForArchitect,
       email: 'architect@example.com',
@@ -300,6 +306,7 @@ async function main() {
     },
     create: {
       id: 'BRANCH_OWNER001',
+      domainAccount: 'BRANCH_OWNER001',
       username: '分支Owner',
       password: hashedPasswordForBranchOwner,
       email: 'branchowner@example.com',
@@ -348,6 +355,7 @@ async function main() {
     },
     create: {
       id: 'PRODUCTPM001',
+      domainAccount: 'PRODUCTPM001',
       username: 'productpm',
       password: hashedPasswordForProductPM,
       email: 'productpm@example.com',
@@ -368,6 +376,7 @@ async function main() {
     update: { password: hashedPasswordForProjectManager },
     create: {
       id: 'PROJECTMANAGER001',
+      domainAccount: 'PROJECTMANAGER001',
       username: 'projectmanager',
       password: hashedPasswordForProjectManager,
       email: 'projectmanager@example.com',
@@ -389,6 +398,7 @@ async function main() {
     update: { password: hashedPasswordForCommercialReviewSE },
     create: {
       id: 'COMMERCIALREVIEWSE001',
+      domainAccount: 'COMMERCIALREVIEWSE001',
       username: 'commercialreviewse',
       password: hashedPasswordForCommercialReviewSE,
       email: 'commercialreviewse@example.com',
@@ -410,6 +420,7 @@ async function main() {
     update: { password: hashedPasswordForPlatformPM },
     create: {
       id: 'PLATFORMPM001',
+      domainAccount: 'PLATFORMPM001',
       username: 'platformpm',
       password: hashedPasswordForPlatformPM,
       email: 'platformpm@example.com',
@@ -430,6 +441,7 @@ async function main() {
     update: { password: hashedPasswordForSecuritySE },
     create: {
       id: 'SECURITYSE001',
+      domainAccount: 'SECURITYSE001',
       username: 'securityse',
       password: hashedPasswordForSecuritySE,
       email: 'securityse@example.com',
@@ -450,6 +462,7 @@ async function main() {
     update: { password: hashedPasswordForTSE },
     create: {
       id: 'TSE001',
+      domainAccount: 'TSE001',
       username: 'tse',
       password: hashedPasswordForTSE,
       email: 'tse@example.com',
@@ -470,6 +483,7 @@ async function main() {
     update: { password: hashedPasswordForSE },
     create: {
       id: 'SEUSER001',
+      domainAccount: 'SEUSER001',
       username: 'seuser',
       password: hashedPasswordForSE,
       email: 'seuser@example.com',
@@ -493,6 +507,7 @@ async function main() {
     update: { password: hashedPasswordForLocalChiefSE },
     create: {
       id: 'LOCALCHIEFSE001',
+      domainAccount: 'LOCALCHIEFSE001',
       username: 'localchiefse',
       password: hashedPasswordForLocalChiefSE,
       email: 'localchiefse@example.com',
@@ -515,6 +530,7 @@ async function main() {
       update: {},
       create: {
         id: userId,
+        domainAccount: userId,
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         email: `localchiefse${i + 1}@example.com`,
@@ -534,6 +550,7 @@ async function main() {
     update: { password: hashedPasswordForTest },
     create: {
       id: 'PLATFORMPM002',
+      domainAccount: 'PLATFORMPM002',
       username: 'platformpm2',
       password: hashedPasswordForTest,
       email: 'platformpm002@example.com',
@@ -547,6 +564,7 @@ async function main() {
     update: { password: hashedPasswordForTest },
     create: {
       id: 'SECURITYSE002',
+      domainAccount: 'SECURITYSE002',
       username: 'securityse2',
       password: hashedPasswordForTest,
       email: 'securityse002@example.com',
@@ -566,6 +584,7 @@ async function main() {
       update: {},
       create: {
         id: userId,
+        domainAccount: userId,
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         email: `pluser${i + 1}@example.com`,
@@ -584,6 +603,7 @@ async function main() {
     },
     create: {
       id: 'PLUSER001',
+      domainAccount: 'PLUSER001',
       username: 'pluser',
       password: hashedPasswordForPL,
       email: 'pluser@example.com',
@@ -608,6 +628,7 @@ async function main() {
       update: {},
       create: {
         id: userId,
+        domainAccount: userId,
         username: randomChineseName(),
         password: `password_${generateRandomString(10)}`,
         email: `seuser${i + 1}@example.com`,
