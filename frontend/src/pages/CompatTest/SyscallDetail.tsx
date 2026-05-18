@@ -857,6 +857,9 @@ export const SyscallDetailPage: React.FC = () => {
         messageApi.success('添加成功');
         fetchData();
         setShowAddModal(false);
+      } else if (response.status === 409) {
+        const errorData = await response.json();
+        messageApi.warning(errorData.message || '重复数据');
       } else {
         messageApi.error('添加失败');
       }

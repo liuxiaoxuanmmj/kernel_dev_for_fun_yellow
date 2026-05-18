@@ -1,12 +1,12 @@
 #!/bin/bash
 
-# Syscall详情重新导入更新功能测试
-# 测试内容：修改字段后重新导入，验证数据是否正确更新
+# Syscall详情重新导入重复数据跳过功能测试
+# 测试内容：导入相同syscallName+parameter+parameterOption的数据时，验证重复数据被跳过而非更新
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../common.sh"
 
-print_header "Syscall详情重新导入更新功能测试"
+print_header "Syscall详情重新导入重复数据跳过功能测试"
 
 TEMP_FILE1="/tmp/syscall_reimport_test1_$$.xlsx"
 TEMP_FILE2="/tmp/syscall_reimport_test2_$$.xlsx"
@@ -151,8 +151,8 @@ for item in items:
 
 print_step "原始值" "module=$ORIG_MODULE, parameterDesc=$ORIG_PARAMETER_DESC, moduleOwner=$ORIG_MODULE_OWNER"
 
-# 步骤4: 创建修改后的Excel文件并重新导入
-print_step 4 "修改字段后创建新Excel并重新导入"
+# 步骤4: 创建相同数据的Excel文件并重新导入（应被跳过为重复数据）
+print_step 4 "创建相同数据的Excel文件并重新导入（应被跳过为重复数据）"
 python3 - "$TEMP_FILE2" "$TEST_SYSCALL" "$TEST_PARAM" << 'PYTHON_EOF' > /dev/null 2>&1
 import openpyxl
 import sys
@@ -198,16 +198,17 @@ HTTP_CODE=$(echo "$REIMPORT_RESPONSE" | tail -1)
 RESPONSE_BODY=$(echo "$REIMPORT_RESPONSE" | sed '$d')
 
 if [ "$HTTP_CODE" -eq 200 ] || [ "$HTTP_CODE" -eq 201 ]; then
-    UPDATED=$(echo "$RESPONSE_BODY" | grep -o '"updated":[0-9]*' | grep -o '[0-9]*')
-    print_success "重新导入成功 (updated: $UPDATED)"
+    SKIPPED=$(echo "$RESPONSE_BODY" | grep -o '"skipped":[0-9]*' | grep -o '[0-9]*')
+    IMPORTED=$(echo "$RESPONSE_BODY" | grep -o '"imported":[0-9]*' | grep -o '[0-9]*')
+    print_success "重新导入完成 (imported: $IMPORTED, skipped: $SKIPPED)"
 else
     print_failure "重新导入失败 (HTTP $HTTP_CODE)"
     echo "$RESPONSE_BODY"
     exit 1
 fi
 
-# 步骤5: 验证字段是否已更新
-print_step 5 "验证字段是否已更新"
+# 步骤5: 验证原始记录未被修改（重复数据应被跳过而非更新）
+print_step 5 "验证原始记录未被修改（重复数据应被跳过而非更新）"
 LIST_RESPONSE=$(api_request_with_status "GET" "/syscall-detail?version=$TEST_VERSION&architecture=$TEST_ARCH" "$TOKEN")
 HTTP_CODE=$(extract_http_code "$LIST_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$LIST_RESPONSE")
@@ -247,35 +248,35 @@ for item in items:
         break
 " 2>/dev/null)
 
-print_step "更新后的值" "module=$UPDATED_MODULE, parameterDesc=$UPDATED_PARAMETER_DESC, moduleOwner=$UPDATED_MODULE_OWNER"
+print_step "当前值" "module=$UPDATED_MODULE, parameterDesc=$UPDATED_PARAMETER_DESC, moduleOwner=$UPDATED_MODULE_OWNER"
 
 TEST_PASSED=true
 
-if [ "$UPDATED_MODULE" != "updated_module" ]; then
-    print_failure "module 字段未更新: 期望 'updated_module', 实际 '$UPDATED_MODULE'"
-    TEST_PASSED=false
+if [ "$UPDATED_MODULE" = "original_module" ]; then
+    print_success "module 字段未被修改（保持原值: $UPDATED_MODULE）"
 else
-    print_success "module 字段已正确更新: $UPDATED_MODULE"
+    print_failure "module 字段被意外修改: 期望 'original_module', 实际 '$UPDATED_MODULE'"
+    TEST_PASSED=false
 fi
 
-if [ "$UPDATED_PARAMETER_DESC" != "更新后的参数说明" ]; then
-    print_failure "parameterDesc 字段未更新: 期望 '更新后的参数说明', 实际 '$UPDATED_PARAMETER_DESC'"
-    TEST_PASSED=false
+if [ "$UPDATED_PARAMETER_DESC" = "原始参数说明" ]; then
+    print_success "parameterDesc 字段未被修改（保持原值: $UPDATED_PARAMETER_DESC）"
 else
-    print_success "parameterDesc 字段已正确更新: $UPDATED_PARAMETER_DESC"
+    print_failure "parameterDesc 字段被意外修改: 期望 '原始参数说明', 实际 '$UPDATED_PARAMETER_DESC'"
+    TEST_PASSED=false
 fi
 
-if [ "$UPDATED_MODULE_OWNER" != "updated_owner" ]; then
-    print_failure "moduleOwner 字段未更新: 期望 'updated_owner', 实际 '$UPDATED_MODULE_OWNER'"
-    TEST_PASSED=false
+if [ "$UPDATED_MODULE_OWNER" = "original_owner" ]; then
+    print_success "moduleOwner 字段未被修改（保持原值: $UPDATED_MODULE_OWNER）"
 else
-    print_success "moduleOwner 字段已正确更新: $UPDATED_MODULE_OWNER"
+    print_failure "moduleOwner 字段被意外修改: 期望 'original_owner', 实际 '$UPDATED_MODULE_OWNER'"
+    TEST_PASSED=false
 fi
 
 if [ "$TEST_PASSED" = true ]; then
-    print_test_passed "Syscall详情重新导入更新功能测试"
+    print_test_passed "Syscall详情重新导入重复数据跳过功能测试"
     exit 0
 else
-    print_failure "重新导入更新功能测试失败"
+    print_failure "重新导入重复数据跳过功能测试失败"
     exit 1
 fi

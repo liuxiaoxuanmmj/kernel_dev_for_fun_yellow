@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, UploadedFile, UseInterceptors, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, UploadedFile, UseInterceptors, Query, ConflictException } from '@nestjs/common';
 import { SyscallDetailService } from '../services/syscall-detail.service.js';
 import { SyscallSupportService } from '../services/syscall-support.service.js';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -46,7 +46,14 @@ export class SyscallDetailController {
     parameterOption?: string;
     moduleOwner?: string;
   }) {
-    return this.syscallDetailService.create(body);
+    try {
+      return await this.syscallDetailService.create(body);
+    } catch (error) {
+      if (error.code === 'DUPLICATE_DATA') {
+        throw new ConflictException({ message: error.message, code: 'DUPLICATE_DATA', existingId: error.existingId });
+      }
+      throw error;
+    }
   }
 
   @Put(':id')
