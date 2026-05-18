@@ -40,6 +40,8 @@ import {
   CalendarOutlined,
   ClockCircleOutlined,
   TagOutlined,
+  RobotOutlined,
+  ProfileOutlined,
 } from '@ant-design/icons'
 import type { FilterDropdownProps } from 'antd/es/table/interface'
 import ReactECharts from 'echarts-for-react'
@@ -101,6 +103,7 @@ const PaperManagementPage: React.FC = () => {
   const [activeTabKey, setActiveTabKey] = useState('list')
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [importLoading, setImportLoading] = useState(false)
+  const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
   
   const handleJumpToPaperList = (conference?: string, year?: number, tagId?: string) => {
     const newFilters: any = {}
@@ -294,13 +297,22 @@ const PaperManagementPage: React.FC = () => {
     try {
       setImportLoading(true)
       const result = await paperService.importPapers(file)
+      const parts = [`成功${result.success}条`]
+      if ((result as any).skipped > 0) {
+        parts.push(`跳过${(result as any).skipped}条(已存在)`)
+      }
       if (result.failed > 0) {
-        message.warning(`导入完成: 成功${result.success}条, 失败${result.failed}条`)
+        parts.push(`失败${result.failed}条`)
+      }
+      if (result.failed > 0) {
+        message.warning(`导入完成: ${parts.join(', ')}`)
         if (result.errors.length > 0) {
           console.error('导入错误:', result.errors)
         }
+      } else if ((result as any).skipped > 0) {
+        message.info(`导入完成: ${parts.join(', ')}`)
       } else {
-        message.success(`导入成功: ${result.success}条`)
+        message.success(`导入成功: ${parts.join(', ')}`)
       }
       setImportModalVisible(false)
       fetchData()
@@ -367,6 +379,8 @@ const PaperManagementPage: React.FC = () => {
       paperUrl: paper.paperUrl,
       analyst: paper.analyst,
       remark: paper.remark,
+      aiAnalysisUrl: paper.aiAnalysisUrl,
+      abstract: paper.abstract,
     })
     setEditModalVisible(true)
   }
@@ -526,18 +540,44 @@ const PaperManagementPage: React.FC = () => {
         ) : (
           <span style={{ fontWeight: 500 }}>{text}</span>
         )
-        
+
+        const abstractIcon = record.abstract ? (
+          <ProfileOutlined
+            style={{ fontSize: 12, color: '#1890ff', cursor: 'pointer' }}
+            title="双击查看摘要"
+          />
+        ) : null
+
+        const aiIcon = record.aiAnalysisUrl ? (
+          <RobotOutlined
+            style={{ fontSize: 12, color: '#722ed1', cursor: 'pointer' }}
+            title="AI分析"
+            onClick={(e) => {
+              e.stopPropagation()
+              window.open(record.aiAnalysisUrl!, '_blank')
+            }}
+          />
+        ) : null
+
         if (record.tags && record.tags.length > 0) {
           return (
             <Space size={4}>
               {nameElement}
+              {abstractIcon}
+              {aiIcon}
               {record.tags.map(tag => (
                 <AntTag key={tag.id} color={tag.color}>{tag.name}</AntTag>
               ))}
             </Space>
           )
         }
-        return nameElement
+        return (
+          <Space size={4}>
+            {nameElement}
+            {abstractIcon}
+            {aiIcon}
+          </Space>
+        )
       },
     },
     {
@@ -708,6 +748,20 @@ const PaperManagementPage: React.FC = () => {
           onClick: () => handleOpenPaperTagModal(record),
         });
 
+        if (record.aiAnalysisUrl) {
+          menuItems.push({ type: 'divider' as const });
+          menuItems.push({
+            key: 'aiAnalysis',
+            label: (
+              <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <RobotOutlined />
+                <span>AI分析</span>
+              </span>
+            ),
+            onClick: () => window.open(record.aiAnalysisUrl!, '_blank'),
+          });
+        }
+
         return (
           <Dropdown 
             menu={{ items: menuItems, style: { minWidth: 140 } }}
@@ -749,9 +803,6 @@ const PaperManagementPage: React.FC = () => {
           <Button icon={<DownloadOutlined />} onClick={handleExportPapers}>
             导出
           </Button>
-          <Button icon={<BarChartOutlined />} onClick={() => window.open('https://linstar.huawei.com/scholar/#/resource/literature', '_blank')}>
-            论文分析
-          </Button>
         </Space>
       </div>
       <Table
@@ -759,6 +810,35 @@ const PaperManagementPage: React.FC = () => {
         dataSource={papers}
         rowKey="id"
         loading={loading}
+        expandable={{
+          rowExpandable: (record) => !!record.abstract,
+          expandedRowKeys,
+          onExpandedRowsChange: (keys) => setExpandedRowKeys(keys as string[]),
+          showExpandColumn: false,
+          expandedRowRender: (record) => (
+            <div style={{ padding: '8px 0' }}>
+              <div style={{
+                fontSize: 13,
+                color: '#555',
+                lineHeight: 1.8,
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}>
+                {record.abstract}
+              </div>
+            </div>
+          ),
+        }}
+        onRow={(record) => ({
+          onDoubleClick: () => {
+            if (!record.abstract) return
+            setExpandedRowKeys(prev =>
+              prev.includes(record.id)
+                ? prev.filter(key => key !== record.id)
+                : [...prev, record.id]
+            )
+          },
+        })}
         pagination={{
           current: pagination.current,
           pageSize: pagination.pageSize,
@@ -1048,7 +1128,7 @@ const PaperManagementPage: React.FC = () => {
         footer={null}
         width={600}
       >
-        <Form form={form} layout="vertical" onFinish={handleCreatePaper}>
+        <Form form={form} labelCol={{ span: 5 }} wrapperCol={{ span: 19 }} onFinish={handleCreatePaper}>
           <Form.Item
             name="paperName"
             label="论文名"
@@ -1069,8 +1149,14 @@ const PaperManagementPage: React.FC = () => {
           <Form.Item name="paperUrl" label="论文原始链接">
             <Input placeholder="请输入论文原始链接" />
           </Form.Item>
-          <Form.Item name="analyst" label="责任人">
-            <Input placeholder="请输入责任人" />
+          <Form.Item name="aiAnalysisUrl" label="AI分析链接">
+            <Input placeholder="请输入AI分析链接" />
+          </Form.Item>
+          <Form.Item name="abstract" label="论文摘要" rules={[{ max: 2000, message: '论文摘要不能超过2000个字符' }]}>
+            <Input.TextArea placeholder="请输入论文摘要" rows={4} />
+          </Form.Item>
+          <Form.Item name="analyst" label="分析人">
+            <Input placeholder="请输入分析人" />
           </Form.Item>
           <Form.Item name="remark" label="备注">
             <Input.TextArea placeholder="请输入备注" rows={3} />
@@ -1102,7 +1188,7 @@ const PaperManagementPage: React.FC = () => {
         footer={null}
         width={600}
       >
-        <Form form={editForm} layout="vertical" onFinish={handleUpdatePaper}>
+        <Form form={editForm} labelCol={{ span: 5 }} wrapperCol={{ span: 19 }} onFinish={handleUpdatePaper}>
           <Form.Item
             name="paperName"
             label="论文名"
@@ -1123,8 +1209,14 @@ const PaperManagementPage: React.FC = () => {
           <Form.Item name="paperUrl" label="论文原始链接">
             <Input placeholder="请输入论文原始链接" />
           </Form.Item>
-          <Form.Item name="analyst" label="责任人">
-            <Input placeholder="请输入责任人" />
+          <Form.Item name="aiAnalysisUrl" label="AI分析链接">
+            <Input placeholder="请输入AI分析链接" />
+          </Form.Item>
+          <Form.Item name="abstract" label="论文摘要" rules={[{ max: 2000, message: '论文摘要不能超过2000个字符' }]}>
+            <Input.TextArea placeholder="请输入论文摘要" rows={4} />
+          </Form.Item>
+          <Form.Item name="analyst" label="分析人">
+            <Input placeholder="请输入分析人" />
           </Form.Item>
           <Form.Item name="remark" label="备注">
             <Input.TextArea placeholder="请输入备注" rows={3} />
