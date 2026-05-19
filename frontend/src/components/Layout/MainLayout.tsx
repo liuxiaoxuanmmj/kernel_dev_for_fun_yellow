@@ -144,7 +144,7 @@ const hasMenuPermission = (menuKey: string): boolean => {
     return user?.role && allowedRoles.includes(user.role)
   }
 
-  const hiddenMenuKeys = ['builds']
+  const hiddenMenuKeys = []
 
   const menuItems = [
     {
@@ -259,63 +259,31 @@ const hasMenuPermission = (menuKey: string): boolean => {
           label: '商分评审',
         },
         {
-          key: 'patchset-checks',
-          label: '补丁集校验',
+          key: 'approvals',
+          label: '审批管理',
         },
       ],
     },
     {
-      key: 'version-release',
-      path: '/version-release',
+      key: 'release-management',
       icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
         </svg>
       ),
-      label: '版本准出',
-    },
-    {
-      key: 'approvals',
-      icon: (
-        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M9 11l3 3L22 4"/>
-          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-        </svg>
-      ),
-      label: '审批管理',
-    },
-    {
-      key: 'builds',
-      icon: (
-        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <rect x="2" y="6" width="20" height="12" rx="2"/>
-          <path d="M12 12h.01"/>
-          <path d="M17 12h.01"/>
-          <path d="M7 12h.01"/>
-        </svg>
-      ),
-      label: '构建管理',
-    },
-    {
-      key: 'tests',
-      icon: (
-        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
-        </svg>
-      ),
-      label: '测试管理',
+      label: '准出管理',
       children: [
         {
-          key: 'tests',
-          label: '测试结果',
+          key: 'patchset-checks',
+          label: '补丁集校验',
         },
         {
-          key: 'test-cases',
-          label: '测试用例',
+          key: 'builds',
+          label: '版本构建',
         },
         {
-          key: 'devices',
-          label: '设备管理',
+          key: 'version-release',
+          label: '版本准出',
         },
       ],
     },
@@ -331,15 +299,38 @@ const hasMenuPermission = (menuKey: string): boolean => {
           <line x1="19" y1="13" x2="22" y2="16"/>
         </svg>
       ),
-      label: '任务管理',
+      label: '测试服务',
       children: [
         {
           key: 'task-dispatch',
-          label: '任务下发',
+          label: '测试任务下发',
         },
         {
           key: 'tasks',
-          label: '任务列表',
+          label: '测试任务总览',
+        },
+      ],
+    },
+    {
+      key: 'tests',
+      icon: (
+        <svg className="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+        </svg>
+      ),
+      label: '用例管理',
+      children: [
+        {
+          key: 'test-cases',
+          label: '测试用例',
+        },
+        {
+          key: 'devices',
+          label: '设备管理',
+        },
+        {
+          key: 'tests',
+          label: '测试结果',
         },
       ],
     },
