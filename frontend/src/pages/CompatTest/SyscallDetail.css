@@ -131,3 +131,39 @@
   align-items: center !important;
   padding: 2px 8px !important;
 }
+
+.syscall-detail-page .react-resizable {
+  position: relative;
+  background-clip: padding-box;
+  overflow: visible;
+}
+
+.syscall-detail-page .react-resizable-handle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.syscall-detail-page .react-resizable-handle::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  bottom: 25%;
+  height: 50%;
+  width: 1px;
+  background-color: #d9d9d9;
+  transition: background-color 0.2s;
+}
+
+.syscall-detail-page .react-resizable-handle:hover::after {
+  background-color: #1890ff;
+}
+
+.syscall-detail-page .ant-table-thead > tr > th {
+  overflow: visible !important;
+}
