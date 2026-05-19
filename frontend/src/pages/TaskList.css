@@ -315,13 +315,18 @@
   border-radius: 12px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   border: 1px solid #e8e8e8;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
 .task-list-table-wrapper > .ant-table {
   flex: 1;
+}
+
+.task-list-table-wrapper > .ant-pagination {
+  justify-content: flex-end;
+  padding: 12px 16px;
+  margin: 0;
 }
 
 .task-list-table {
