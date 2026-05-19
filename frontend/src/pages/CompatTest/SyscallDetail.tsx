@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Table, Button, Tag, Space, Modal, Select, Input, Tabs, Card, Row, Col, Statistic, Popconfirm, message, Popover, Checkbox } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { EditOutlined, UploadOutlined, SearchOutlined, CloseOutlined, SaveOutlined, DatabaseOutlined, BarChartOutlined, DownloadOutlined, RestOutlined, DeleteOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons';
@@ -8,6 +8,7 @@ import type { FilterDropdownProps } from 'antd/es/table/interface';
 import ReactECharts from 'echarts-for-react';
 import dayjs from 'dayjs';
 import { useAuth } from '../../contexts/AuthContext';
+import { Resizable } from 'react-resizable';
 import './SyscallDetail.css';
 
 interface SyscallSupport {
@@ -34,6 +35,37 @@ interface SyscallData {
   testCases?: string[];
   syscallSupport: SyscallSupport[];
 }
+
+interface ResizableTitleProps {
+  onResize: (e: React.SyntheticEvent, data: { size: { width: number } }) => void;
+  width: number;
+  [key: string]: any;
+}
+
+const ResizableTitle: React.FC<ResizableTitleProps> = (props) => {
+  const { onResize, width, ...restProps } = props;
+
+  if (!width) {
+    return <th {...restProps} />;
+  }
+
+  return (
+    <Resizable
+      width={width}
+      height={0}
+      handle={
+        <span
+          className="react-resizable-handle"
+          onClick={(e) => e.stopPropagation()}
+        />
+      }
+      onResize={onResize}
+      draggableOpts={{ enableUserSelectHack: false }}
+    >
+      <th {...restProps} />
+    </Resizable>
+  );
+};
 
 const mockSyscallData: SyscallData[] = [
   { id: '1', module: 'fs', syscallName: 'open', parameter: 'pathname', parameterDesc: '文件路径', parameterOption: 'const char *', moduleOwner: 'wangwu', syscallSupport: [] },
@@ -72,7 +104,32 @@ export const SyscallDetailPage: React.FC = () => {
   const [filters, setFilters] = useState<any>({});
   const [tableFilters, setTableFilters] = useState<any>({});
   const [tableKey, setTableKey] = useState(0);
-  
+
+  const defaultColumnWidths: Record<string, number> = {
+    module: 80,
+    syscallId: 70,
+    syscallName: 100,
+    parameter: 80,
+    parameterDesc: 120,
+    parameterOption: 100,
+    moduleOwner: 70,
+    isSupported: 80,
+    supportLevel: 90,
+    differenceDesc: 120,
+    remark: 90,
+    testCases: 60,
+    updatedAt: 100,
+    updatedBy: 70,
+    action: 60,
+  };
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(defaultColumnWidths);
+
+  const handleResize = useCallback((key: string) => {
+    return (_e: React.SyntheticEvent, data: { size: { width: number } }) => {
+      setColumnWidths(prev => ({ ...prev, [key]: data.size.width }));
+    };
+  }, []);
+
   const [hiddenColumns, setHiddenColumns] = useState<string[]>(() => {
     const saved = localStorage.getItem('syscall_hidden_columns');
     return saved ? JSON.parse(saved) : ['testCases', 'updatedAt', 'updatedBy'];
@@ -128,13 +185,11 @@ export const SyscallDetailPage: React.FC = () => {
       if (filterValue !== undefined && filterValue !== null && filterValue !== '') {
         if (key === 'supportLevel') {
           data = data.filter(item => {
-            if (!item.syscallSupport || item.syscallSupport.length === 0) {
-              return filterValue === 'UNSUPPORTED';
+            const supportInfo = getCurrentSupportInfo(item);
+            if (filterValue === '__blank__') {
+              return !supportInfo.supportLevel;
             }
-            const support = item.syscallSupport.find(
-              s => s.version === selectedVersion && s.architecture === selectedArchitecture
-            );
-            return support ? support.supportLevel === filterValue : filterValue === 'UNSUPPORTED';
+            return supportInfo.supportLevel === filterValue;
           });
         } else if (key === 'isSupported') {
           data = data.filter(item => {
@@ -156,8 +211,8 @@ export const SyscallDetailPage: React.FC = () => {
           });
         } else if (key === 'moduleOwner') {
           data = data.filter(item => {
-            if (filterValue === '未知') {
-              return !item.moduleOwner || item.moduleOwner === '' || item.moduleOwner === '未知';
+            if (filterValue === '未填写') {
+              return !item.moduleOwner || item.moduleOwner === '' || item.moduleOwner === '未填写';
             }
             const itemValue = item.moduleOwner;
             if (itemValue === undefined || itemValue === null) return false;
@@ -1121,7 +1176,7 @@ export const SyscallDetailPage: React.FC = () => {
     }, {} as Record<string, number>);
     
     const ownerStats = syscallData.reduce((acc, item) => {
-      const owner = item.moduleOwner || '未知';
+      const owner = item.moduleOwner || '未填写';
       acc[owner] = (acc[owner] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
@@ -1156,70 +1211,78 @@ export const SyscallDetailPage: React.FC = () => {
       title: '模块',
       dataIndex: 'module',
       key: 'module',
-      width: 80,
+      width: columnWidths.module,
       ellipsis: true,
       align: 'center' as const,
       ...getColumnSearchProps('module'),
+      onHeaderCell: () => ({ onResize: handleResize('module'), width: columnWidths.module }),
     },
     {
       title: '调用号',
       dataIndex: 'syscallId',
       key: 'syscallId',
-      width: 70,
+      width: columnWidths.syscallId,
       align: 'center' as const,
       ...getColumnSearchProps('syscallId'),
+      onHeaderCell: () => ({ onResize: handleResize('syscallId'), width: columnWidths.syscallId }),
     },
     {
       title: '系统调用',
       dataIndex: 'syscallName',
       key: 'syscallName',
-      width: 100,
+      width: columnWidths.syscallName,
       ellipsis: true,
       align: 'center' as const,
       ...getColumnSearchProps('syscallName'),
+      onHeaderCell: () => ({ onResize: handleResize('syscallName'), width: columnWidths.syscallName }),
     },
     {
       title: '参数',
       dataIndex: 'parameter',
       key: 'parameter',
-      width: 80,
+      width: columnWidths.parameter,
       ellipsis: true,
       align: 'center' as const,
       ...getColumnSearchProps('parameter'),
+      onHeaderCell: () => ({ onResize: handleResize('parameter'), width: columnWidths.parameter }),
     },
     {
       title: '参数说明',
       dataIndex: 'parameterDesc',
       key: 'parameterDesc',
-      width: 120,
+      width: columnWidths.parameterDesc,
       align: 'left' as const,
       ellipsis: true,
       ...getColumnSearchProps('parameterDesc'),
+      onHeaderCell: () => ({ onResize: handleResize('parameterDesc'), width: columnWidths.parameterDesc }),
     },
     {
       title: '参数选项',
       dataIndex: 'parameterOption',
       key: 'parameterOption',
-      width: 100,
+      width: columnWidths.parameterOption,
       align: 'center' as const,
       ellipsis: true,
       ...getColumnSearchProps('parameterOption'),
+      onHeaderCell: () => ({ onResize: handleResize('parameterOption'), width: columnWidths.parameterOption }),
     },
     {
       title: 'Owner',
       dataIndex: 'moduleOwner',
       key: 'moduleOwner',
-      width: 70,
+      width: columnWidths.moduleOwner,
       ellipsis: true,
       align: 'center' as const,
       ...getColumnSearchProps('moduleOwner'),
+      onHeaderCell: () => ({ onResize: handleResize('moduleOwner'), width: columnWidths.moduleOwner }),
     },
     {
       title: '是否支持',
       key: 'isSupported',
-      width: 80,
+      width: columnWidths.isSupported,
       align: 'center' as const,
       ...getSupportFieldSearchProps('isSupported'),
+      onHeaderCell: () => ({ onResize: handleResize('isSupported'), width: columnWidths.isSupported }),
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         if (supportInfo.isSupported === '') {
@@ -1235,9 +1298,10 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '支持程度',
       key: 'supportLevel',
-      width: 90,
+      width: columnWidths.supportLevel,
       align: 'center' as const,
       ...getSupportFieldSearchProps('supportLevel'),
+      onHeaderCell: () => ({ onResize: handleResize('supportLevel'), width: columnWidths.supportLevel }),
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         const text = getSupportLevelText(supportInfo.supportLevel);
@@ -1254,10 +1318,11 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '差异描述',
       key: 'differenceDesc',
-      width: 120,
+      width: columnWidths.differenceDesc,
       align: 'left' as const,
       ellipsis: true,
       ...getSupportFieldSearchProps('differenceDesc'),
+      onHeaderCell: () => ({ onResize: handleResize('differenceDesc'), width: columnWidths.differenceDesc }),
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         return supportInfo.differenceDesc || '-';
@@ -1266,10 +1331,11 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '备注',
       key: 'remark',
-      width: 90,
+      width: columnWidths.remark,
       align: 'left' as const,
       ellipsis: true,
       ...getSupportFieldSearchProps('remark'),
+      onHeaderCell: () => ({ onResize: handleResize('remark'), width: columnWidths.remark }),
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         return supportInfo.remark || '-';
@@ -1278,8 +1344,9 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '用例',
       key: 'testCases',
-      width: 60,
+      width: columnWidths.testCases,
       align: 'center' as const,
+      onHeaderCell: () => ({ onResize: handleResize('testCases'), width: columnWidths.testCases }),
       render: (_, record: SyscallData) => {
         const count = record.testCases?.length || 0;
         return count > 0 ? (
@@ -1296,9 +1363,10 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '更新时间',
       key: 'updatedAt',
-      width: 100,
+      width: columnWidths.updatedAt,
       align: 'center' as const,
       ellipsis: true,
+      onHeaderCell: () => ({ onResize: handleResize('updatedAt'), width: columnWidths.updatedAt }),
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         return formatDateTime(supportInfo.updatedAt);
@@ -1307,9 +1375,10 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '修改人',
       key: 'updatedBy',
-      width: 70,
+      width: columnWidths.updatedBy,
       ellipsis: true,
       align: 'center' as const,
+      onHeaderCell: () => ({ onResize: handleResize('updatedBy'), width: columnWidths.updatedBy }),
       render: (_, record: SyscallData) => {
         const supportInfo = getCurrentSupportInfo(record);
         return supportInfo.updatedBy || '-';
@@ -1318,8 +1387,9 @@ export const SyscallDetailPage: React.FC = () => {
     {
       title: '操作',
       key: 'action',
-      width: 60,
+      width: columnWidths.action,
       align: 'center' as const,
+      onHeaderCell: () => ({ onResize: handleResize('action'), width: columnWidths.action }),
       render: (_, record: SyscallData) => (
         <Button
           type="text"
@@ -1371,6 +1441,7 @@ export const SyscallDetailPage: React.FC = () => {
     { name: '与linux一致', value: statistics.supportLevelStats.CONSISTENT || 0 },
     { name: '与linux有差异', value: statistics.supportLevelStats.DIFFERENT || 0 },
     { name: '不支持', value: statistics.supportLevelStats.UNSUPPORTED || 0 },
+    { name: '未填写', value: statistics.supportLevelStats[''] || 0 },
   ];
   const ownerChartData = Object.entries(statistics.ownerStats).map(([name, value]) => ({ name, value }));
   const isSupportedChartData = [
@@ -1563,6 +1634,11 @@ export const SyscallDetailPage: React.FC = () => {
         rowSelection={{
           selectedRowKeys,
           onChange: setSelectedRowKeys,
+        }}
+        components={{
+          header: {
+            cell: ResizableTitle,
+          },
         }}
         scroll={{ x: 1200 }}
         pagination={{
@@ -1783,18 +1859,18 @@ export const SyscallDetailPage: React.FC = () => {
         <Col xs={8} sm={8} md={4}>
           <Card size="small" styles={{ body: { padding: '8px' } }}>
             <Statistic
-              title="完全支持"
+              title="与linux一致"
               value={statistics.consistentCount}
-              prefix={<Tag color="green" style={{ fontSize: 10, padding: '2px 6px' }}>完全支持</Tag>}
+              prefix={<Tag color="green" style={{ fontSize: 10, padding: '2px 6px' }}>与linux一致</Tag>}
             />
           </Card>
         </Col>
         <Col xs={8} sm={8} md={4}>
           <Card size="small" styles={{ body: { padding: '8px' } }}>
             <Statistic
-              title="部分支持"
+              title="与linux有差异"
               value={statistics.differentCount}
-              prefix={<Tag color="orange" style={{ fontSize: 10, padding: '2px 6px' }}>部分支持</Tag>}
+              prefix={<Tag color="orange" style={{ fontSize: 10, padding: '2px 6px' }}>与linux有差异</Tag>}
             />
           </Card>
         </Col>
@@ -1820,7 +1896,7 @@ export const SyscallDetailPage: React.FC = () => {
         <Col xs={8} sm={8} md={4}>
           <Card size="small" styles={{ body: { padding: '8px' } }}>
             <Statistic
-              title="完全支持率"
+              title="一致率"
               value={statistics.totalCount > 0 ? ((statistics.consistentCount / statistics.totalCount) * 100).toFixed(1) : 0}
               suffix="%"
               prefix={<BarChartOutlined />}
@@ -1851,7 +1927,7 @@ export const SyscallDetailPage: React.FC = () => {
       </Row>
 
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24} lg={12}>
+        <Col xs={24}>
           <Card title="按模块分布（点击跳转）">
             {moduleChartData.length > 0 ? (
               <ReactECharts
@@ -1906,9 +1982,9 @@ export const SyscallDetailPage: React.FC = () => {
             )}
           </Card>
         </Col>
-        <Col xs={24} lg={12}>
-          <Card title="按系统调用分布（点击跳转）">
-            {syscallChartData.length > 0 ? (
+        <Col xs={24}>
+          <Card title="按模块Owner分布（点击跳转）">
+            {ownerChartData.length > 0 ? (
               <ReactECharts
                 option={{
                   tooltip: {
@@ -1924,10 +2000,11 @@ export const SyscallDetailPage: React.FC = () => {
                   },
                   xAxis: {
                     type: 'category',
-                    data: syscallChartData.map(item => item.name),
+                    data: ownerChartData.map(item => item.name),
                     axisLabel: {
-                      rotate: 0,
-                      fontSize: 12,
+                      rotate: 45,
+                      fontSize: 11,
+                      interval: 0,
                     },
                   },
                   yAxis: {
@@ -1937,7 +2014,7 @@ export const SyscallDetailPage: React.FC = () => {
                     {
                       name: '数量',
                       type: 'bar',
-                      data: syscallChartData.map((item, index) => ({
+                      data: ownerChartData.map((item, index) => ({
                         value: item.value,
                         itemStyle: { color: getModuleColor(index) },
                       })),
@@ -1947,11 +2024,11 @@ export const SyscallDetailPage: React.FC = () => {
                 onEvents={{
                   click: (params: any) => {
                     if (params.name) {
-                      handleJumpToDetail('syscallName', params.name);
+                      handleJumpToDetail('moduleOwner', params.name);
                     }
                   },
                 }}
-                style={{ height: 300 }}
+                style={{ height: 350 }}
               />
             ) : (
               <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999' }}>
@@ -1960,10 +2037,7 @@ export const SyscallDetailPage: React.FC = () => {
             )}
           </Card>
         </Col>
-      </Row>
-
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24} lg={12}>
+        <Col xs={24}>
           <Card title="按支持程度分布（点击跳转）">
             {supportLevelChartData.length > 0 ? (
               <ReactECharts
@@ -1992,7 +2066,7 @@ export const SyscallDetailPage: React.FC = () => {
                       type: 'bar',
                       itemStyle: {
                         color: (params: any) => {
-                          const colors = ['#52c41a', '#faad14', '#d9d9d9'];
+                          const colors = ['#52c41a', '#faad14', '#d9d9d9', '#bfbfbf'];
                           return colors[params.dataIndex] || '#3b82f6';
                         },
                       },
@@ -2007,62 +2081,9 @@ export const SyscallDetailPage: React.FC = () => {
                         '与linux一致': 'CONSISTENT',
                         '与linux有差异': 'DIFFERENT',
                         '不支持': 'UNSUPPORTED',
+                        '未填写': '__blank__',
                       };
                       handleJumpToDetail('supportLevel', levelMap[params.name]);
-                    }
-                  },
-                }}
-                style={{ height: 300 }}
-              />
-            ) : (
-              <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999' }}>
-                暂无数据
-              </div>
-            )}
-          </Card>
-        </Col>
-        <Col xs={24} lg={12}>
-          <Card title="按模块Owner分布（点击跳转）">
-            {ownerChartData.length > 0 ? (
-              <ReactECharts
-                option={{
-                  tooltip: {
-                    trigger: 'axis',
-                    axisPointer: { type: 'shadow' },
-                  },
-                  grid: {
-                    left: '3%',
-                    right: '4%',
-                    bottom: '15%',
-                    top: '10%',
-                    containLabel: true,
-                  },
-                  xAxis: {
-                    type: 'category',
-                    data: ownerChartData.map(item => item.name),
-                    axisLabel: {
-                      rotate: 0,
-                      fontSize: 12,
-                    },
-                  },
-                  yAxis: {
-                    type: 'value',
-                  },
-                  series: [
-                    {
-                      name: '数量',
-                      type: 'bar',
-                      data: ownerChartData.map((item, index) => ({
-                        value: item.value,
-                        itemStyle: { color: getModuleColor(index) },
-                      })),
-                    },
-                  ],
-                }}
-                onEvents={{
-                  click: (params: any) => {
-                    if (params.name) {
-                      handleJumpToDetail('moduleOwner', params.name);
                     }
                   },
                 }}
@@ -2154,9 +2175,7 @@ export const SyscallDetailPage: React.FC = () => {
   return (
     <div className="syscall-detail-page">
       {contextHolder}
-      <Card>
-        <Tabs activeKey={activeTabKey} onChange={setActiveTabKey} items={tabsItems} />
-      </Card>
+      <Tabs activeKey={activeTabKey} onChange={setActiveTabKey} items={tabsItems} />
 
       <Modal
         title="批量编辑"
