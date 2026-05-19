@@ -151,32 +151,49 @@ describe('MRService', () => {
     });
   });
 
-  describe('validateUrlFormat', () => {
+  /**
+   * MRUrlValidator 单元测试
+   *
+   * 直接实例化 MRUrlValidator 进行测试，避免通过 service 反射调用私有方法，
+   * 符合封装原则（不依赖 MRService 内部实现细节）。
+   */
+  describe('MRUrlValidator', () => {
+    const validator = new (require('./mr-url.validator.js').MRUrlValidator)();
+
     it('should not throw for valid URL with change_id', () => {
       expect(() => {
-        (service as any).validateUrlFormat(
+        validator.validateExternalUrl(
           'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=abc123def45678901234567890123456789012345',
           'hione_dev MR URL',
         );
       }).not.toThrow();
     });
 
-    it('should throw BadRequestException for URL without change_id', () => {
+    it('should throw BadRequestException for invalid domain', () => {
       expect(() => {
-        (service as any).validateUrlFormat(
+        validator.validateExternalUrl(
           'https://example.com/',
           'hione_dev MR URL',
         );
       }).toThrow(BadRequestException);
     });
 
-    it('should throw with correct field name in message', () => {
+    it('should throw with domain error message for invalid domain', () => {
       expect(() => {
-        (service as any).validateUrlFormat(
+        validator.validateExternalUrl(
           'https://example.com/',
           'hione_dev MR URL',
         );
-      }).toThrow('hione_dev MR URL格式必须为：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）');
+      }).toThrow('hione_dev MR URL域名或路由不正确');
+    });
+
+    it('should throw with change_id error message for short change_id', () => {
+      expect(() => {
+        validator.validateExternalUrl(
+          'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=short',
+          'hione_dev MR URL',
+        );
+      }).toThrow('hione_dev MR URL的change_id部分格式不正确');
     });
   });
 
@@ -386,8 +403,9 @@ describe('MRService', () => {
       await expect(service.create(invalidData)).rejects.toThrow(
         BadRequestException,
       );
+      // 两步校验：域名不正确时，第一步即返回域名错误提示
       await expect(service.create(invalidData)).rejects.toThrow(
-        'hione_dev MR URL格式必须为：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）',
+        'hione_dev MR URL域名或路由不正确',
       );
     });
 
