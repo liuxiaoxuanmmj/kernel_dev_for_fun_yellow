@@ -14,14 +14,16 @@ import { usersService } from '../services/users.service'
 import { branchesService } from '../services/branches.service'
 import { useAuth } from '../contexts/AuthContext'
 import type { Review, MR, ReviewStatus, Project, User, Branch } from '../types'
-import { REVIEW_STATUS_OPTIONS, MR_TYPE_OPTIONS } from '../utils/constants'
-import { formatDate, getStatusColor, formatReviewStatus, formatMRTypes, formatDateOnly } from '../utils/formatters'
+import { REVIEW_STATUS_OPTIONS, MR_TYPE_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
+import { formatDate, getStatusColor, formatReviewStatus, formatMRTypes, formatDateOnly, formatArOrDtsNumbers } from '../utils/formatters'
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
 import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdown'
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
 import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
 import { buildMainBranchReviewExportRows } from './mainBranchReviews.utils'
+import { problemTagService, type ProblemTag } from '../services/problemTag.service'
+import { MarkdownPreview } from '../components/MarkdownEditor'
 
 /**
  * 将 dayjs 日期对象格式化为 YYYY-MM-DD 字符串
@@ -97,6 +99,8 @@ function MainBranchReviewsPage() {
   const [historyMap, setHistoryMap] = useState<Record<string, Review[]>>({})
   // 历史记录加载状态 Map：key 为 review.id，value 为是否正在加载
   const [historyLoadingMap, setHistoryLoadingMap] = useState<Record<string, boolean>>({})
+  // 问题标签列表，用于在查看详情中显示问题标签名称
+  const [problemTags, setProblemTags] = useState<ProblemTag[]>([])
   
   // 排序状态：字段和方向（参考 Branches 页面实现）
   const [sortField, setSortField] = useState<string>('')
@@ -212,6 +216,7 @@ function MainBranchReviewsPage() {
     dataFetchedRef.current = true
     // 注意：用户数据由 UserFilterDropdown 组件内部按需搜索加载
     fetchBranches()
+    fetchProblemTags()
   }, [])
 
   /**
@@ -263,6 +268,15 @@ function MainBranchReviewsPage() {
       setBranches(result.data)
     } catch (error) {
       message.error('获取分支列表失败')
+    }
+  }
+
+  const fetchProblemTags = async () => {
+    try {
+      const result = await problemTagService.getProblemTags({ pageSize: 1000 })
+      setProblemTags(result.data)
+    } catch (error) {
+      console.error('加载问题标签失败:', error)
     }
   }
 
@@ -1208,18 +1222,23 @@ function MainBranchReviewsPage() {
         open={detailVisible}
         onCancel={() => setDetailVisible(false)}
         footer={null}
-        width={600}
+        width={1400}
         closable={true}
       >
         {viewingReview && (
           <div className="review-detail">
+            <div className="review-detail-section">MR 基本信息</div>
+            <div className="review-detail-item">
+              <div className="review-detail-label">MR编号</div>
+              <div className="review-detail-value">MR-{viewingReview.MRRecord?.id}</div>
+            </div>
             <div className="review-detail-item">
               <div className="review-detail-label">项目</div>
               <div className="review-detail-value">{viewingReview.MRRecord?.Project?.name || '-'}</div>
             </div>
             <div className="review-detail-item">
-              <div className="review-detail-label">MR</div>
-              <div className="review-detail-value">{viewingReview.MRRecord ? renderMRDescription(viewingReview.MRRecord) : '-'}</div>
+              <div className="review-detail-label">AR/DTS编号</div>
+              <div className="review-detail-value">{formatArOrDtsNumbers(viewingReview.MRRecord?.arOrDtsNumbers)}</div>
             </div>
             <div className="review-detail-item">
               <div className="review-detail-label">MR类型</div>
@@ -1234,16 +1253,120 @@ function MainBranchReviewsPage() {
               </div>
             </div>
             <div className="review-detail-item">
-              <div className="review-detail-label">评审分支</div>
-              <div className="review-detail-value">{viewingReview.ReviewBranch?.name || '-'}</div>
+              <div className="review-detail-label">问题标签</div>
+              <div className="review-detail-value">
+                {viewingReview.MRRecord?.problemTagIds && viewingReview.MRRecord.problemTagIds.length > 0 ? (
+                  <Space size="small" wrap>
+                    {viewingReview.MRRecord.problemTagIds.map(id => {
+                      const tag = problemTags.find(t => t.id === String(id))
+                      return <Tag key={id} color="orange">{tag?.name || String(id)}</Tag>
+                    })}
+                  </Space>
+                ) : '-'}
+              </div>
+            </div>
+            <div className="review-detail-item">
+              <div className="review-detail-label">规划主干评审日期</div>
+              <div className="review-detail-value">{formatDateOnly(viewingReview.MRRecord?.plannedMainReviewDate)}</div>
+            </div>
+            <div className="review-detail-item">
+              <div className="review-detail-label">规划商评日期</div>
+              <div className="review-detail-value">{formatDateOnly(viewingReview.MRRecord?.plannedCommercialReviewDate)}</div>
             </div>
             <div className="review-detail-item">
               <div className="review-detail-label">创建人</div>
               <div className="review-detail-value">
-                {viewingReview.MRRecord?.User 
+                {viewingReview.MRRecord?.User
                   ? `${viewingReview.MRRecord.User.username} ${viewingReview.MRRecord.User.id}`
                   : viewingReview.MRRecord?.createdBy || '-'}
               </div>
+            </div>
+            <div className="review-detail-item">
+              <div className="review-detail-label">创建时间</div>
+              <div className="review-detail-value">{formatDate(viewingReview.MRRecord?.createdAt)}</div>
+            </div>
+            <div className="review-detail-item full-width">
+              <div className="review-detail-label">描述</div>
+              <div className="review-detail-value">{viewingReview.MRRecord?.description || '-'}</div>
+            </div>
+            <div className="review-detail-item full-width">
+              <div className="review-detail-label">MR链接</div>
+              <div className="review-detail-value">
+                {viewingReview.MRRecord?.mrUrl ? (
+                  <a href={viewingReview.MRRecord.mrUrl} target="_blank" rel="noopener noreferrer" className="review-detail-link">
+                    {viewingReview.MRRecord.mrUrl}
+                  </a>
+                ) : '-'}
+              </div>
+            </div>
+            {viewingReview.MRRecord?.otherMrUrls && Object.keys(viewingReview.MRRecord.otherMrUrls).length > 0 && (
+              <div className="review-detail-item full-width">
+                <div className="review-detail-label">其他分支MR</div>
+                <div className="review-detail-value">
+                  {Object.entries(viewingReview.MRRecord.otherMrUrls).map(([branchId, url]) => {
+                    const branch = branches.find(b => b.id === branchId)
+                    return (
+                      <div key={branchId} style={{ marginBottom: 8 }}>
+                        <Tag color="blue">{branch?.name || branchId}</Tag>
+                        <a href={url as string} target="_blank" rel="noopener noreferrer" className="review-detail-link" style={{ marginLeft: 8 }}>
+                          {url as string}
+                        </a>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+            <div className="review-detail-item full-width">
+              <div className="review-detail-label">自测结果</div>
+              <div className="review-detail-value">
+                <MarkdownPreview source={viewingReview.MRRecord?.selfTestResult} />
+              </div>
+            </div>
+            <div className="review-detail-item">
+              <div className="review-detail-label">影响因素</div>
+              <div className="review-detail-value">
+                {viewingReview.MRRecord?.impactFactors?.map(f => {
+                  const option = IMPACT_FACTOR_OPTIONS.find(opt => opt.value === f)
+                  return option?.label || f
+                }).join(', ') || '-'}
+              </div>
+            </div>
+            {viewingReview.MRRecord?.impactFactors?.includes('PERFORMANCE') && (
+              <div className="review-detail-item">
+                <div className="review-detail-label">性能影响</div>
+                <div className="review-detail-value">{viewingReview.MRRecord?.performanceImpact || '-'}</div>
+              </div>
+            )}
+            {viewingReview.MRRecord?.impactFactors?.includes('POWER') && (
+              <div className="review-detail-item">
+                <div className="review-detail-label">功耗影响</div>
+                <div className="review-detail-value">{viewingReview.MRRecord?.powerImpact || '-'}</div>
+              </div>
+            )}
+            {viewingReview.MRRecord?.impactFactors?.includes('SECURITY') && (
+              <div className="review-detail-item">
+                <div className="review-detail-label">安全性影响</div>
+                <div className="review-detail-value">{viewingReview.MRRecord?.securityImpact || '-'}</div>
+              </div>
+            )}
+            {viewingReview.MRRecord?.impactFactors?.includes('COMPATIBILITY') && (
+              <div className="review-detail-item">
+                <div className="review-detail-label">兼容性影响</div>
+                <div className="review-detail-value">{viewingReview.MRRecord?.compatibilityImpact || '-'}</div>
+              </div>
+            )}
+            {viewingReview.MRRecord?.impactFactors?.includes('CONSISTENCY') && (
+              <div className="review-detail-item">
+                <div className="review-detail-label">一致性影响</div>
+                <div className="review-detail-value">{viewingReview.MRRecord?.consistencyImpact || '-'}</div>
+              </div>
+            )}
+
+            <div className="review-detail-section">评审信息</div>
+            <div className="review-detail-item">
+              <div className="review-detail-label">评审分支</div>
+              <div className="review-detail-value">{viewingReview.ReviewBranch?.name || '-'}</div>
             </div>
             <div className="review-detail-item">
               <div className="review-detail-label">评审人</div>
@@ -1266,17 +1389,12 @@ function MainBranchReviewsPage() {
               </div>
             </div>
             <div className="review-detail-item">
-              <div className="review-detail-label">评审意见</div>
-              <div className="review-detail-value">{viewingReview.content || '-'}</div>
-            </div>
-            <div className="review-detail-item">
               <div className="review-detail-label">评审时间</div>
-              {/* 查看详情弹窗中的评审时间仅显示日期部分 */}
               <div className="review-detail-value">{formatDateOnly(viewingReview.reviewTime)}</div>
             </div>
-            <div className="review-detail-item">
-              <div className="review-detail-label">创建时间</div>
-              <div className="review-detail-value">{formatDate(viewingReview.createdAt)}</div>
+            <div className="review-detail-item full-width">
+              <div className="review-detail-label">评审意见</div>
+              <div className="review-detail-value">{viewingReview.content || '-'}</div>
             </div>
           </div>
         )}
