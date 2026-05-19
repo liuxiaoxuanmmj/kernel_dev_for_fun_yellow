@@ -57,6 +57,13 @@ async function main() {
     const deleteResult = await prisma.issueGroup.deleteMany({});
     console.log(`  ✓ 已删除 ${deleteResult.count} 条IssueGroup记录\n`);
 
+    // Step 3: 重置自增序列
+    if (deleteResult.count > 0) {
+      console.log('Step 3: 重置IssueGroup表的自增ID序列...');
+      await prisma.$executeRaw`ALTER SEQUENCE issue_group_id_seq RESTART WITH 1;`;
+      console.log('  ✓ 已将自增ID重置为从1开始\n');
+    }
+
     // 验证清理结果
     const remainingIssueGroup = await prisma.issueGroup.count();
     const remainingIssueWithFamily = await prisma.issue.count({

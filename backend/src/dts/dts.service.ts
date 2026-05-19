@@ -149,7 +149,6 @@ export class DTSService {
       // versionType本身就是字段名
       if (data.hasOwnProperty(versionType) && data[versionType] && data[versionType].trim() !== '') {
         mappedData.version = data[versionType];
-        this.logger.debug(`Mapped version from ${versionType}: ${mappedData.version}`);
       }
     }
 
@@ -167,7 +166,6 @@ export class DTSService {
               .filter((part: string) => part !== '' && part.toUpperCase() !== 'NA');
             if (versions.length > 0) {
               mappedData.affectedVersions = versions;
-              this.logger.debug(`Extracted affected versions from business log: ${versions.join(', ')}`);
             }
           }
           break;

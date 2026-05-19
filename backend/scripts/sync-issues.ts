@@ -125,12 +125,6 @@ class IssueSyncScript {
           const allIssues: any[] = [];
           for (const interval of timeIntervals) {
             try {
-              // 添加请求详情日志
-              logger.debug(`[API_REQUEST] Preparing to query DTS API`);
-              logger.debug(`  Project: ${project.name} (ID: ${project.id})`);
-              logger.debug(`  Time range: ${dayjs(interval.startTime).format('YYYY-MM-DD')} to ${dayjs(interval.endTime).format('YYYY-MM-DD')}`);
-              logger.debug(`  Timestamp: ${new Date().toISOString()}`);
-
               const { data } = await this.dtsService.queryIssues(
                 project.id,
                 interval.startTime,
@@ -196,7 +190,7 @@ class IssueSyncScript {
         }
       }
 
-      const duration = Date.now() - startTime;
+      const duration = Date.now() - startTime.valueOf();
       logger.log(`Issue sync completed. Queried: ${totalQueried}, Filtered: ${totalFiltered}, Synced: ${totalSynced}, Duration: ${duration}ms`);
 
       // 记录同步日志
@@ -284,9 +278,6 @@ class IssueSyncScript {
       };
 
       if (existingIssue) {
-        logger.debug(`[DTS_DATA_UPDATE] Updating existing issue: ${issue.issueNumber}`);
-        logger.debug(`  Assignee: ${issue.assigneeId || issue.assigneeName}, PL: ${issue.plId}, XM: ${issue.xmId}`);
-
         // 解析DTS_COLUMN_MAP，根据keys动态构建更新数据
         const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
         const columnMap = JSON.parse(columnMapStr);
@@ -315,17 +306,11 @@ class IssueSyncScript {
           data: updateData,
         });
 
-        logger.debug(`[DTS_DATA_UPDATE] Successfully updated issue: ${issue.issueNumber}`);
-        logger.debug(`  Updated fields: ${Object.keys(updateData).join(', ')}`);
-
         // 维护IssueGroup分组关系（更新时也检查）
         await this.maintainIssueGroup(issue.issueNumber, issue.parentNo || null, versionId);
 
         return true;
       }
-
-      logger.debug(`[DTS_DATA_UPDATE] Inserting issue: ${issue.issueNumber}`);
-      logger.debug(`  Assignee: ${issue.assigneeId || issue.assigneeName}, PL: ${issue.plId}, XM: ${issue.xmId}`);
 
       await this.prisma.issue.create({
         data: issue,
@@ -447,7 +432,6 @@ class IssueSyncScript {
     if (!assigneeUser) {
       if (isFullScope) {
         // 全域模式：允许用户不存在，将assigneeId保存到assigneeName，置空assigneeId/plId/xmId
-        logger.debug(`Assignee not found in User table (FULL_SCOPE): ${assigneeId}, saving to assigneeName`);
         return {
           isValid: true,
           assigneeId: null,
@@ -602,8 +586,7 @@ class IssueSyncScript {
       
       currentStart = currentEnd;
     }
-    
-    logger.debug(`Split time range into ${intervals.length} intervals of ${intervalDays} days`);
+
     return intervals;
   }
 

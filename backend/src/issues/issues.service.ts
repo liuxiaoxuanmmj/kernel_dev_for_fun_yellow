@@ -64,6 +64,7 @@ export class IssuesService {
       xms,
       pls,
       criticalType,
+      affectedVersions,
       hideClosed,
     } = query;
 
@@ -155,6 +156,11 @@ export class IssuesService {
     // 关键问题标记筛选
     if (criticalType) {
       where.criticalType = criticalType;
+    }
+
+    // 影响版本筛选（数组包含筛选）
+    if (affectedVersions && affectedVersions.length > 0) {
+      where.affectedVersions = { hasSome: affectedVersions };
     }
 
     // 查询总数
@@ -326,6 +332,33 @@ export class IssuesService {
     return versions
       .map(item => item.bVersion)
       .filter(version => version && version.trim() !== '');
+  }
+
+  async getAffectedVersions(versionId?: number) {
+    const where: any = {};
+    if (versionId) {
+      where.versionId = versionId;
+    }
+    
+    const issues = await this.prisma.issue.findMany({
+      where,
+      select: {
+        affectedVersions: true,
+      },
+    });
+    
+    const versionSet = new Set<string>();
+    issues.forEach(issue => {
+      if (issue.affectedVersions && Array.isArray(issue.affectedVersions)) {
+        issue.affectedVersions.forEach(v => {
+          if (v && v.trim() !== '') {
+            versionSet.add(v);
+          }
+        });
+      }
+    });
+    
+    return Array.from(versionSet).sort();
   }
 
   async getXMUsers(versionId?: number) {
