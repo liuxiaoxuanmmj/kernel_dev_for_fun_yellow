@@ -130,6 +130,11 @@ export class DispatcherController {
     return this.testcaseService.updateAllPrefixes();
   }
 
+  @Post('testcases/validate-list')
+  async validateTestcaseList(@Body() body: { testcase_names: string[] }) {
+    return this.testcaseService.validateTestcaseList(body.testcase_names || []);
+  }
+
   @Put('testcases/update/:id')
   async updateTestcase(
     @Param('id') id: number,
