@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Pagination } from 'antd';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
 import './Devices.css';
@@ -69,27 +70,6 @@ function DevicesPage() {
   // 备注编辑状态
   const [editingRemark, setEditingRemark] = useState<string | null>(null);
   const [remarkValue, setRemarkValue] = useState('');
-
-  // 页码跳转状态
-  const [inputPage, setInputPage] = useState('');
-
-  // 处理页码跳转
-  const handlePageJump = () => {
-    const pageNumber = parseInt(inputPage);
-    if (pageNumber >= 1 && pageNumber <= totalPages) {
-      setPage(pageNumber);
-      setInputPage('');
-    } else {
-      alert(`请输入1到${totalPages}之间的页码`);
-    }
-  };
-
-  // 处理回车键跳转
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handlePageJump();
-    }
-  };
 
   // 获取设备列表
   const fetchDevices = async () => {
@@ -519,60 +499,24 @@ function DevicesPage() {
         </table>
       </div>
 
-      <div className="pagination">
-        <span className="pagination-info">
-          共 {total} 条，第 {page} / {totalPages} 页
-        </span>
-        <div className="pagination-controls">
-          <button
-            className="pagination-button"
-            onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-            disabled={page === 1}
-          >
-            上一页
-          </button>
-          <button
-            className="pagination-button"
-            onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-            disabled={page === totalPages}
-          >
-            下一页
-          </button>
-          <div className="page-jump">
-            <input
-              type="number"
-              className="page-input"
-              placeholder="页码"
-              min={1}
-              max={totalPages}
-              value={inputPage}
-              onChange={(e) => setInputPage(e.target.value)}
-              onKeyPress={handleKeyPress}
-            />
-            <button
-              className="pagination-button jump-button"
-              onClick={handlePageJump}
-              disabled={!inputPage}
-            >
-              跳转
-            </button>
-          </div>
-          <select
-            value={pageSize}
-            onChange={(e) => {
-              const newSize = parseInt(e.target.value);
-              setPageSize(newSize);
-              localStorage.setItem('devicePageSize', newSize.toString());
-            }}
-            className="page-size-select"
-          >
-            <option value={10}>10条/页</option>
-            <option value={20}>20条/页</option>
-            <option value={50}>50条/页</option>
-            <option value={100}>100条/页</option>
-          </select>
-        </div>
-      </div>
+      <Pagination
+        current={page}
+        pageSize={pageSize}
+        total={total}
+        size="small"
+        showSizeChanger={true}
+        showTotal={(total) => `共 ${total} 条`}
+        pageSizeOptions={['10', '20', '50', '100']}
+        onChange={(newPage, newPageSize) => {
+          if (newPageSize !== pageSize) {
+            setPage(1);
+            setPageSize(newPageSize);
+            localStorage.setItem('devicePageSize', newPageSize.toString());
+          } else {
+            setPage(newPage);
+          }
+        }}
+      />
     </div>
   );
 }
