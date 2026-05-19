@@ -87,6 +87,12 @@ export class IssuesController {
     return await this.issuesService.getBVersions(versionIdNum);
   }
 
+  @Get('affected-versions')
+  async getAffectedVersions(@Query('versionId') versionId?: string) {
+    const versionIdNum = versionId ? parseInt(versionId, 10) : undefined;
+    return await this.issuesService.getAffectedVersions(versionIdNum);
+  }
+
   /**
    * 获取最新数据同步时间
    * @returns 同步时间信息

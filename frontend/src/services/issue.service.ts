@@ -59,6 +59,7 @@ export interface IssueQueryParams {
   xms?: string[];
   pls?: string[];
   criticalType?: string;
+  affectedVersions?: string[];
   hideClosed?: boolean;
 }
 
@@ -144,6 +145,13 @@ class IssueService {
 
   async getBVersions(versionId?: number): Promise<string[]> {
     const response = await api.get('/issues/b-versions', {
+      params: versionId ? { versionId } : undefined,
+    });
+    return response.data;
+  }
+
+  async getAffectedVersions(versionId?: number): Promise<string[]> {
+    const response = await api.get('/issues/affected-versions', {
       params: versionId ? { versionId } : undefined,
     });
     return response.data;

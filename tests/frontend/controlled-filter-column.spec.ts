@@ -241,19 +241,19 @@ test.describe('受控模式列筛选 E2E 测试', () => {
    * ==================== MainLayout 菜单顺序 ====================
    */
   test.describe('MainLayout 菜单顺序', () => {
-    test('MENU-001: 版本准出菜单位于审批记录之前', async ({ page }) => {
+    test('MENU-001: 准出管理菜单位于评审管理之后', async ({ page }) => {
       await page.goto(`${BASE_URL}/dashboard`, { timeout: 30000 })
       await page.waitForSelector('nav', { timeout: 30000 })
 
       const menuItems = await page.locator('nav > div, nav .ant-menu-item, nav .ant-menu-submenu-title').allTextContents()
       const cleanItems = menuItems.map((t) => t.trim().replace(/\s+/g, ' '))
 
-      const versionReleaseIndex = cleanItems.findIndex((t) => t.includes('版本准出'))
-      const approvalsIndex = cleanItems.findIndex((t) => t.includes('审批'))
+      const reviewIndex = cleanItems.findIndex((t) => t.includes('评审管理'))
+      const releaseIndex = cleanItems.findIndex((t) => t.includes('准出管理'))
 
-      expect(versionReleaseIndex).toBeGreaterThan(-1)
-      expect(approvalsIndex).toBeGreaterThan(-1)
-      expect(versionReleaseIndex).toBeLessThan(approvalsIndex)
+      expect(reviewIndex).toBeGreaterThan(-1)
+      expect(releaseIndex).toBeGreaterThan(-1)
+      expect(releaseIndex).toBeGreaterThan(reviewIndex)
     })
   })
 })
