@@ -101,9 +101,18 @@ export class IssueGroupService {
     return result;
   }
 
-  async findByFamily(familyId: string) {
+  async findByFamily(issueGroupId: string) {
+    const issueGroup = await this.prisma.issueGroup.findUnique({
+      where: { id: BigInt(issueGroupId) },
+      select: { familyId: true },
+    });
+
+    if (!issueGroup || !issueGroup.familyId) {
+      return { data: [], total: 0 };
+    }
+
     const records = await this.prisma.issueGroup.findMany({
-      where: { familyId },
+      where: { familyId: issueGroup.familyId },
       orderBy: { problemVersion: 'asc' },
       select: {
         id: true,

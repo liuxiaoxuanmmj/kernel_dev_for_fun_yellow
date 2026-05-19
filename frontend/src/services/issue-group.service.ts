@@ -54,8 +54,8 @@ const issueGroupService = {
     return response.data;
   },
 
-  getRecordsByFamily: async (familyId: number): Promise<{ data: IssueGroupRecord[]; total: number }> => {
-    const response = await api.get(`/issue-group?family=${familyId}`);
+  getRecordsByFamily: async (issueGroupId: string): Promise<{ data: IssueGroupRecord[]; total: number }> => {
+    const response = await api.get(`/issue-group?family=${issueGroupId}`);
     return response.data;
   },
 

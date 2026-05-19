@@ -16,7 +16,21 @@ const InlineDatePicker: React.FC<InlineDatePickerProps> = ({ value, onSave }) =>
   const handleDoubleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     setEditing(true);
-    setDateValue(value && value !== 'null' && value !== '' ? dayjs(value) : null);
+    if (value && value !== 'null' && value !== '' && value.trim() !== '') {
+      try {
+        const parsed = dayjs(value);
+        if (parsed.isValid()) {
+          setDateValue(parsed);
+        } else {
+          setDateValue(null);
+        }
+      } catch (error) {
+        console.error('日期解析失败:', error);
+        setDateValue(null);
+      }
+    } else {
+      setDateValue(null);
+    }
   };
 
   const handleSave = async () => {

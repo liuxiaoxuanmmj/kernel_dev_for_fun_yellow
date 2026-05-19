@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Table, Spin, Empty, Tooltip, Switch, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
@@ -8,10 +8,10 @@ import InlineDatePickerEdit from './InlineDatePickerEdit';
 import OperationRecordTooltip from './OperationRecordTooltip';
 
 interface IssueGroupExpandContentProps {
-  familyId?: number;
+  family?: string; // Issue.family字段，指向IssueGroup.id
 }
 
-const IssueGroupExpandContent: React.FC<IssueGroupExpandContentProps> = ({ familyId }) => {
+const IssueGroupExpandContent: React.FC<IssueGroupExpandContentProps> = ({ family }) => {
   const [records, setRecords] = useState<IssueGroupRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [editingCell, setEditingCell] = useState<{ recordId: string | null; field: string | null }>({
@@ -19,26 +19,26 @@ const IssueGroupExpandContent: React.FC<IssueGroupExpandContentProps> = ({ famil
     field: null,
   });
 
-  const fetchRecords = async () => {
-    if (!familyId) {
+  const fetchRecords = useCallback(async () => {
+    if (!family) {
       setRecords([]);
       return;
     }
 
     setLoading(true);
     try {
-      const result = await issueGroupService.getRecordsByFamily(familyId);
+      const result = await issueGroupService.getRecordsByFamily(family);
       setRecords(result.data);
     } catch (error) {
       message.error('加载评审记录失败');
     } finally {
       setLoading(false);
     }
-  };
+  }, [family]);
 
   useEffect(() => {
     fetchRecords();
-  }, [familyId]);
+  }, [fetchRecords]);
 
   const columns: ColumnsType<IssueGroupRecord> = [
     {
@@ -179,7 +179,7 @@ const IssueGroupExpandContent: React.FC<IssueGroupExpandContentProps> = ({ famil
 
   if (loading) return <Spin />;
 
-  if (!familyId || records.length === 0) {
+  if (!family || records.length === 0) {
     return <Empty description="暂无评审记录" />;
   }
 

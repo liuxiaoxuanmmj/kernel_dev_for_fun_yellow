@@ -39,7 +39,7 @@ export interface Issue {
   createdAt: string;
   updatedAt: string;
   affectedVersions: string[]; // 新增：影响版本数组
-  family?: number; // 新增：群组ID
+  family?: string; // 群组ID，指向IssueGroup.id (BigInt序列化为string)
 }
 
 export interface IssueQueryParams {
