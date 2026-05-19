@@ -7,10 +7,17 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ReviewsService } from '../reviews/reviews.service.js';
+import { MRUrlValidator } from './mr-url.validator.js';
 
 @Injectable()
 export class MRService {
   constructor(private prisma: PrismaService) {}
+
+  /**
+   * URL 校验器实例
+   * 负责所有 MR URL 的格式校验，配置从 .env 读取
+   */
+  private readonly urlValidator = new MRUrlValidator();
 
   /**
    * 标准化URL：去除首尾空格和末尾斜杠
@@ -18,33 +25,6 @@ export class MRService {
   private normalizeUrl(url: string): string {
     if (!url) return url;
     return url.trim().replace(/\/+$/, '');
-  }
-
-  /**
-   * 校验MR URL格式
-   * 格式要求：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx
-   * 其中 xxx 为41位数字字母混合
-   */
-  private validateUrlFormat(url: string, fieldName: string = 'MR URL'): void {
-    const mrUrlPattern = /^https:\/\/kirin-ci\.hisi\.huawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/;
-    if (!mrUrlPattern.test(url)) {
-      throw new BadRequestException(
-        `${fieldName}格式必须为：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）`
-      );
-    }
-  }
-
-  /**
-   * 校验内部(INTERNAL)分支MR URL格式
-   * 格式要求：以 https://codehub-y.huawei.com/HongMengOS 开头
-   */
-  private validateInternalUrlFormat(url: string, fieldName: string = 'MR URL'): void {
-    const internalUrlPattern = /^https:\/\/codehub-y\.huawei\.com\/HongMengOS/;
-    if (!internalUrlPattern.test(url)) {
-      throw new BadRequestException(
-        `${fieldName}必须以 https://codehub-y.huawei.com/HongMengOS 开头`
-      );
-    }
   }
 
   /**
@@ -58,27 +38,6 @@ export class MRService {
     today.setHours(0, 0, 0, 0);
     if (date.getTime() < today.getTime()) {
       throw new BadRequestException(`${fieldName} 不能选择过去的日期`);
-    }
-  }
-
-  /**
-   * 根据分支类型校验MR URL格式
-   * - INTERNAL 类型：使用 codehub-y 前缀
-   * - COMMERCIAL, HIONE_DEV, HIONE_MAIN 类型：使用 kirin-ci 格式
-   * @param url MR URL
-   * @param branchType 分支类型
-   * @param fieldName 字段名称（用于错误提示）
-   */
-  private validateUrlFormatByBranchType(
-    url: string, 
-    branchType: string, 
-    fieldName: string = 'MR URL'
-  ): void {
-    if (branchType === 'INTERNAL') {
-      this.validateInternalUrlFormat(url, fieldName);
-    } else {
-      // COMMERCIAL, HIONE_DEV, HIONE_MAIN 都使用kirin-ci格式
-      this.validateUrlFormat(url, fieldName);
     }
   }
 
@@ -549,7 +508,7 @@ export class MRService {
     if (!normalizedMrUrl) {
       throw new BadRequestException('hione_dev MR URL不能为空');
     }
-    this.validateUrlFormat(normalizedMrUrl, 'hione_dev MR URL');
+    this.urlValidator.validateExternalUrl(normalizedMrUrl, 'hione_dev MR URL');
 
     // 校验MR URL唯一性
     const existingMR = await this.prisma.mRRecord.findUnique({
@@ -590,13 +549,13 @@ export class MRService {
         // 特殊处理：分支名称为 hmcc 的也使用内部URL格式
         if (branch) {
           if (branch.name === 'hmcc' || branch.type === 'INTERNAL') {
-            this.validateInternalUrlFormat(normalizedUrl, `分支 ${branch.name} 的MR URL`);
+            this.urlValidator.validateInternalUrl(normalizedUrl, `分支 ${branch.name} 的MR URL`);
           } else {
-            this.validateUrlFormat(normalizedUrl, `分支 ${branch.name} 的MR URL`);
+            this.urlValidator.validateExternalUrl(normalizedUrl, `分支 ${branch.name} 的MR URL`);
           }
         } else {
           // 如果分支不存在，使用默认的kirin-ci格式校验
-          this.validateUrlFormat(normalizedUrl, `分支 ${branchId} 的MR URL`);
+          this.urlValidator.validateExternalUrl(normalizedUrl, `分支 ${branchId} 的MR URL`);
         }
         otherMrUrls[branchId] = normalizedUrl;
       }
@@ -1121,7 +1080,7 @@ export class MRService {
       if (!normalizedMrUrl) {
         throw new BadRequestException('hione_dev MR URL不能为空');
       }
-      this.validateUrlFormat(normalizedMrUrl, 'hione_dev MR URL');
+      this.urlValidator.validateExternalUrl(normalizedMrUrl, 'hione_dev MR URL');
 
       // 如果MR URL发生变化，校验唯一性（排除当前记录）
       if (normalizedMrUrl !== mr.mrUrl) {
@@ -1167,13 +1126,13 @@ export class MRService {
         // 特殊处理：分支名称为 hmcc 的也使用内部URL格式
         if (branch) {
           if (branch.name === 'hmcc' || branch.type === 'INTERNAL') {
-            this.validateInternalUrlFormat(normalizedUrl, `分支 ${branch.name} 的MR URL`);
+            this.urlValidator.validateInternalUrl(normalizedUrl, `分支 ${branch.name} 的MR URL`);
           } else {
-            this.validateUrlFormat(normalizedUrl, `分支 ${branch.name} 的MR URL`);
+            this.urlValidator.validateExternalUrl(normalizedUrl, `分支 ${branch.name} 的MR URL`);
           }
         } else {
           // 如果分支不存在，使用默认的kirin-ci格式校验
-          this.validateUrlFormat(normalizedUrl, `分支 ${branchId} 的MR URL`);
+          this.urlValidator.validateExternalUrl(normalizedUrl, `分支 ${branchId} 的MR URL`);
         }
         normalizedOtherMrUrls[branchId] = normalizedUrl;
       }
@@ -1657,5 +1616,15 @@ export class MRService {
       },
     });
     return this.transformMRList(mrs);
+  }
+
+  /**
+   * 获取 MR URL 校验配置
+   *
+   * 用于前端动态获取校验规则，实现前后端配置同步
+   * @returns 当前生效的 URL 校验配置
+   */
+  getUrlConfig() {
+    return this.urlValidator.getConfig();
   }
 }

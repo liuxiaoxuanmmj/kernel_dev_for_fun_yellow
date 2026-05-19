@@ -135,4 +135,17 @@ export const mrService = {
     const response = await api.get<MR[]>(`/mr/project/${projectId}`)
     return response.data
   },
+
+  /**
+   * 获取 MR URL 校验配置
+   * 用于前端动态获取后端配置的 URL 校验规则
+   */
+  async getUrlConfig() {
+    const response = await api.get<{
+      externalPrefixes: string[]
+      changeIdLength: number
+      changeIdChars: string
+    }>('/mr/url-config')
+    return response.data
+  },
 }
