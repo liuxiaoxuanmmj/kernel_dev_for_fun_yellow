@@ -1732,14 +1732,14 @@ const TaskListPage = () => {
                     search={false}
                     options={false}
                     pagination={false}
-                    scroll={{ x: 1200 }}
+                    scroll={{ x: 1200, y: 'calc(100vh - 380px)' }}
                     headerTitle={false}
                   />
                   <Pagination
                     {...personalPagination}
+                    size="small"
                     showSizeChanger={true}
-                    showQuickJumper={true}
-                    showTotal={(total) => `共 ${total} 条记录`}
+                    showTotal={(total) => `共 ${total} 条`}
                     pageSizeOptions={['10', '20', '50', '100']}
                     onChange={(page, pageSize) => fetchPersonalTasks(page, pageSize)}
                   />
@@ -1762,14 +1762,14 @@ const TaskListPage = () => {
                     search={false}
                     options={false}
                     pagination={false}
-                    scroll={{ x: 1200 }}
+                    scroll={{ x: 1200, y: 'calc(100vh - 380px)' }}
                     headerTitle={false}
                   />
                   <Pagination
                     {...versionPagination}
+                    size="small"
                     showSizeChanger={true}
-                    showQuickJumper={true}
-                    showTotal={(total) => `共 ${total} 条记录`}
+                    showTotal={(total) => `共 ${total} 条`}
                     pageSizeOptions={['10', '20', '50', '100']}
                     onChange={(page, pageSize) => fetchVersionTasks(page, pageSize)}
                   />
