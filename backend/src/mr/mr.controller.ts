@@ -234,4 +234,14 @@ export class MRController {
   remove(@Param('id') id: string, @Request() req) {
     return this.mrService.remove(BigInt(id), req.user.userId, req.user.role);
   }
+
+  /**
+   * 获取 MR URL 校验配置
+   *
+   * 供前端动态获取 URL 校验规则，实现前后端配置同步
+   */
+  @Get('url-config')
+  getUrlConfig() {
+    return this.mrService.getUrlConfig();
+  }
 }

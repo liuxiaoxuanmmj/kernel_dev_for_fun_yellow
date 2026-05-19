@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker, Tooltip, Checkbox } from 'antd';
 import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
@@ -78,7 +78,7 @@ interface Issue {
   updatedAt?: string;
   parentNo?: string;
   affectedVersions: string[]; // 修改：影响版本数组（空数组表示未设置）
-  family?: number; // 新增：群组ID（修改为number类型）
+  family?: string; // 群组ID，指向IssueGroup.id (BigInt序列化为string)
 }
 
 interface Version {
@@ -125,9 +125,12 @@ const IssueTracker: React.FC = () => {
     action: { show: true, fixed: 'right' },
   });
 
-  const handleColumnsStateChange = (map: Record<string, { show: boolean; fixed?: 'left' | 'right' }>) => {
-    setColumnsStateMap(map);
-  };
+  const columnsState = useMemo(() => ({
+    value: columnsStateMap,
+    onChange: (map: Record<string, { show: boolean; fixed?: 'left' | 'right' }>) => {
+      setTimeout(() => setColumnsStateMap(map), 0);
+    },
+  }), [columnsStateMap]);
 
   // 使用ref存储最新的filter值,避免闭包陷阱
   const domainFilterRef = useRef<string[]>([]);
@@ -139,7 +142,7 @@ const IssueTracker: React.FC = () => {
   const [versions, setVersions] = useState<Version[]>([]);
 
   // 设置默认值
-  const [selectedVersion, setSelectedVersion] = useState<number | undefined>(undefined);
+  const [selectedVersion, setSelectedVersion] = useState<number | string | undefined>(undefined);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   // 筛选状态
@@ -196,7 +199,7 @@ const IssueTracker: React.FC = () => {
         const versionList = await issueService.getVersions();
         setVersions(versionList);
         // 设置默认选中最新一条active为true的版本（id最大的）
-        if (versionList.length > 0 && !selectedVersion) {
+        if (versionList.length > 0 && selectedVersion === undefined) {
           const latestActiveVersion = versionList.reduce((latest, current) => {
             return current.id > latest.id ? current : latest;
           }, versionList[0]);
@@ -234,7 +237,9 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取用户列表
-        const users = await issueService.getUsers(selectedVersion);
+        const versionIdForFilter = selectedVersion === 'ALL' ? undefined : selectedVersion as number;
+        
+        const users = await issueService.getUsers(versionIdForFilter);
         setAssigneeOptions(
           users.map(user => ({
             value: user.email,
@@ -242,8 +247,7 @@ const IssueTracker: React.FC = () => {
           }))
         );
 
-        // 从API获取XM用户列表
-        const xmUsers = await issueService.getXMUsers(selectedVersion);
+        const xmUsers = await issueService.getXMUsers(versionIdForFilter);
         setXMOptions(
           xmUsers.map(user => ({
             value: user.email,
@@ -268,7 +272,7 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取问题单号列表
-        const issueNumbers = await issueService.getIssueNumbers(selectedVersion);
+        const issueNumbers = await issueService.getIssueNumbers(versionIdForFilter);
         setIssueNumberOptions(
           issueNumbers.map(number => ({
             value: number,
@@ -276,8 +280,7 @@ const IssueTracker: React.FC = () => {
           }))
         );
 
-        // 从API获取状态列表
-        const statuses = await issueService.getStatuses(selectedVersion);
+        const statuses = await issueService.getStatuses(versionIdForFilter);
         setStatusOptions(
           statuses.map(status => ({
             value: status,
@@ -285,8 +288,7 @@ const IssueTracker: React.FC = () => {
           }))
         );
 
-        // 从API获取B版本列表
-        const bVersions = await issueService.getBVersions(selectedVersion);
+        const bVersions = await issueService.getBVersions(versionIdForFilter);
         setBVersionOptions(
           bVersions.map(version => ({
             value: version,
@@ -294,8 +296,7 @@ const IssueTracker: React.FC = () => {
           }))
         );
 
-        // 从API获取PL用户列表
-        const plUsers = await issueService.getPLUsers(selectedVersion);
+        const plUsers = await issueService.getPLUsers(versionIdForFilter);
         setPlOptions(
           plUsers.map(user => ({
             value: user.email,
@@ -809,12 +810,12 @@ const IssueTracker: React.FC = () => {
       onFilter: (value: any, record: any) => {
         return record.assignee?.email === value;
       },
-      width: 120,
+      width: '4%',
       ellipsis: true,
       render: (assignee: any, record: any) => {
         // 优先显示assignee关联的User信息
-        if (assignee && assignee.username) {
-          return <span>{assignee.username}</span>;
+        if (record.assignee && record.assignee.username) {
+          return <span>{record.assignee.username}</span>;
         }
         // 如果assigneeId为空但assigneeName有值，显示assigneeName
         if (record.assigneeName) {
@@ -1031,27 +1032,37 @@ const IssueTracker: React.FC = () => {
       ellipsis: {
         showTitle: false,
       },
-      render: (text?: string) => {
-        if (!text || text.trim() === '') return '-';
-        return (
-          <Tooltip
-            title={<div className="issue-tooltip-content">{text}</div>}
-            placement="topLeft"
-            color="#1f1f1f"
-            styles={{
-              root: { maxWidth: 'min(400px, 90vw)' },
-            container: {
-              maxHeight: 'min(200px, 50vh)',
-              overflow: 'auto',
-              wordBreak: 'break-word',
-              backgroundColor: '#1f1f1f',
-              color: '#fff',
-            },
-            }}
-          >
-            <span style={{ cursor: 'pointer' }}>{text}</span>
-          </Tooltip>
-        );
+      render: (_: any, record: Issue) => {
+        try {
+          const text = record.fourElements;
+          
+          if (!text || text.trim() === '') {
+            return '-';
+          }
+          
+          return (
+            <Tooltip
+              title={<div className="issue-tooltip-content">{text}</div>}
+              placement="topLeft"
+              color="#1f1f1f"
+              styles={{
+                root: { maxWidth: 'min(400px, 90vw)' },
+              container: {
+                maxHeight: 'min(200px, 50vh)',
+                overflow: 'auto',
+                wordBreak: 'break-word',
+                backgroundColor: '#1f1f1f',
+                color: '#fff',
+              },
+              }}
+            >
+              <span style={{ cursor: 'pointer' }}>{text}</span>
+            </Tooltip>
+          );
+        } catch (error) {
+          console.error('四要素列渲染错误:', error);
+          return '-';
+        }
       },
     },
     {
@@ -1063,7 +1074,8 @@ const IssueTracker: React.FC = () => {
       ellipsis: {
         showTitle: false,
       },
-      render: (text: string) => {
+      render: (_: any, record: Issue) => {
+        const text = record.rootCause;
         if (!text || text.trim() === '') return '-';
         return (
           <Tooltip
@@ -1095,7 +1107,8 @@ const IssueTracker: React.FC = () => {
       ellipsis: {
         showTitle: false,
       },
-      render: (text?: string) => {
+      render: (_: any, record: Issue) => {
+        const text = record.parentNo;
         if (!text || text.trim() === '') return '-';
         return (
           <Tooltip
@@ -1297,7 +1310,7 @@ const IssueTracker: React.FC = () => {
             
             // 查询所有数据(设置pageSize为10000)
             const result = await issueService.queryIssues({
-              versionId: selectedVersion,
+              versionId: selectedVersion === 'ALL' ? undefined : selectedVersion as number,
               pageSize: 10000,
               issueNumbers: issueNumberFilter.length > 0 ? issueNumberFilter : undefined,
               domains: domainFilterRef.current.length > 0 ? domainFilterRef.current : undefined,
@@ -1419,10 +1432,7 @@ const IssueTracker: React.FC = () => {
         rowKey="id"
         size="small"
         className="issue-table-small"
-        columnsState={{
-          value: columnsStateMap,
-          onChange: handleColumnsStateChange,
-        }}
+        columnsState={columnsState}
         expandable={{
           expandedRowKeys,
           onExpandedRowsChange: (keys) => setExpandedRowKeys(keys as React.Key[]),
@@ -1430,7 +1440,7 @@ const IssueTracker: React.FC = () => {
             record.affectedVersions && record.affectedVersions.length >= 2,
           expandedRowRender: (record: Issue) => (
             <div style={{ padding: '12px 24px' }}>
-              <IssueGroupExpandContent familyId={record.family} />
+              <IssueGroupExpandContent family={record.family?.toString()} />
             </div>
           ),
           showExpandColumn: false, // 隐藏左侧默认展开列
@@ -1450,7 +1460,7 @@ const IssueTracker: React.FC = () => {
 
           try {
             const result = await issueService.queryIssues({
-              versionId: selectedVersion,
+              versionId: selectedVersion === 'ALL' ? undefined : selectedVersion as number,
               page: current,
               pageSize: pageSize,
               issueNumbers: issueNumberFilter.length > 0 ? issueNumberFilter : undefined,
@@ -1501,11 +1511,18 @@ const IssueTracker: React.FC = () => {
             <Select
               placeholder="请选择项目群..."
               style={{ minWidth: 150 }}
+              showSearch
+              filterOption={(input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }
               value={selectedVersion}
               onChange={(value) => {
                 setSelectedVersion(value);
               }}
-              options={versions.map(version => ({ label: version.name, value: version.id }))}
+              options={[
+                { label: 'ALL', value: 'ALL' },
+                ...versions.map(version => ({ label: version.name, value: version.id }))
+              ]}
             />
             <Select
               placeholder="请选择XM..."

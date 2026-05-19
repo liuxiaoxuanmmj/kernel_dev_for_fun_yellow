@@ -17,27 +17,26 @@ import type { MR, Project, User, MRType, Branch, BranchType, ReviewStatus } from
 import { REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
 import { formatDate, formatDateOnly, getStatusColor, formatArOrDtsNumbers } from '../utils/formatters'
 import './MR.css'
+import { loadMrUrlConfig } from '../utils/mr-url-config'
+
 // ============================================
-// MR URL 校验规则常量定义
+// MR URL 校验规则配置
 // ============================================
 
-/** 
- * 内部(INTERNAL)分支及hmcc MR URL前缀规则 
- * 适用于：INTERNAL 类型的分支、以及名称为hmcc的分支
+/**
+ * 内部(INTERNAL)分支及 hmcc MR URL 前缀规则
+ * 适用于：INTERNAL 类型的分支、以及名称为 hmcc 的分支
  */
 const INTERNAL_BRANCH_URL_PREFIX = 'https://codehub-y.huawei.com/HongMengOS';
 
-/** 
- * 内部(INTERNAL)分支及hmcc MR URL校验正则
+/**
+ * 内部(INTERNAL)分支及 hmcc MR URL 校验正则
  * 要求以 https://codehub-y.huawei.com/HongMengOS 开头
  */
 const INTERNAL_BRANCH_URL_PATTERN = /^https:\/\/codehub-y\.huawei\.com\/HongMengOS/;
 
-/**
- * 商业版(COMMERCIAL)及其他分支MR URL校验正则
- * 适用于：COMMERCIAL、HIONE_DEV、HIONE_MAIN 类型的分支
- */
-const COMMERCIAL_BRANCH_URL_PATTERN = /^https:\/\/kirin-ci\.hisi\.huawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/;
+// 外部 MR URL 校验规则已从后端动态获取（../utils/mr-url-config）
+// 如需修改，请更新 backend/.env 中的 MR_URL_PREFIXES 配置
 
 import { MarkdownEditor, MarkdownPreview } from '../components/MarkdownEditor'
 import '../components/MarkdownEditor/MarkdownEditor.css'
@@ -151,6 +150,10 @@ function MRPage() {
   useEffect(() => {
     fetchMRs(1, pageSize)
     isFirstRender.current = false
+    // 从后端加载 MR URL 校验配置，实现前后端规则同步
+    loadMrUrlConfig().catch(() => {
+      // 加载失败时静默使用默认配置
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -351,21 +354,7 @@ function MRPage() {
           return
         }
         
-        // 2. 根据分支类型进行URL格式校验
-        if (item.branchId && item.url.trim()) {
-          const branch = getBranchById(item.branchId)
-          if (!branch) continue
-          
-          const validationRule = getMrUrlValidationRule(branch.type)
-          
-          if (!validationRule.pattern.test(item.url.trim())) {
-            message.error({
-              content: `其他分支MR第${i + 1}行（${branch.name}）：${validationRule.message}`,
-              style: { zIndex: 1100 },
-            }, 5)
-            return
-          }
-        }
+        // 2. URL 格式校验已移至后端，前端仅做非空校验
       }
       
       // 转换 otherMrUrls 为对象格式 { [branchId]: url }
@@ -467,28 +456,7 @@ function MRPage() {
     return branches.find(b => b.id === branchId);
   };
 
-  /**
-   * 获取分支对应的MR URL校验规则
-   * 根据分支类型返回不同的校验规则：
-   * - INTERNAL 类型：使用 codehub-y 前缀
-   * - COMMERCIAL, HIONE_DEV, HIONE_MAIN 类型：使用 kirin-ci 格式
-   * @param branchType 分支类型
-   * @returns 校验规则对象 { pattern: 正则表达式, message: 错误提示 }
-   */
-  const getMrUrlValidationRule = (branchType: BranchType) => {
-    if (branchType === 'INTERNAL') {
-      return {
-        pattern: INTERNAL_BRANCH_URL_PATTERN,
-        message: `内部分支的MR URL必须以 ${INTERNAL_BRANCH_URL_PREFIX} 开头`
-      };
-    } else {
-      // COMMERCIAL, HIONE_DEV, HIONE_MAIN 都使用kirin-ci格式
-      return {
-        pattern: COMMERCIAL_BRANCH_URL_PATTERN,
-        message: 'URL格式必须为：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）'
-      };
-    }
-  };
+
   
   // 获取可用于其他MR URL的分支
   // 排除逻辑：
@@ -1117,11 +1085,7 @@ function MRPage() {
                 label="hione主干&dev" 
                 name="mrUrl" 
                 rules={[
-                  { required: true, message: '请输入hione_dev MR URL' }, 
-                  { 
-                    pattern: /^https:\/\/kirin-ci\.hisi\.huawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/, 
-                    message: 'URL格式必须为：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）' 
-                  }
+                  { required: true, message: '请输入hione_dev MR URL' },
                 ]}
               >
                 <Input placeholder="请输入带change_id的MR链接" allowClear />
@@ -1134,11 +1098,11 @@ function MRPage() {
                   label="hmcc MR URL" 
                   name="hmccMrUrl"
                   rules={[
-                    // hmcc使用内部分支的URL前缀规则（非必填，填了则校验格式）
-                    { 
-                      pattern: INTERNAL_BRANCH_URL_PATTERN, 
-                      message: `hmcc MR URL必须以 ${INTERNAL_BRANCH_URL_PREFIX} 开头` 
-                    }
+                    // hmcc 使用内部分支的 URL 前缀规则（非必填，填了则校验格式）
+                    {
+                      pattern: INTERNAL_BRANCH_URL_PATTERN,
+                      message: `hmcc MR URL必须以 ${INTERNAL_BRANCH_URL_PREFIX} 开头`,
+                    },
                   ]}
                 >
                   <Input placeholder={`请输入hmcc分支的MR链接，以 ${INTERNAL_BRANCH_URL_PREFIX} 开头`} allowClear />
@@ -1400,11 +1364,7 @@ function MRPage() {
                 label="hione_dev MR URL" 
                 name="mrUrl" 
                 rules={[
-                  { required: true, message: '请输入hione_dev MR URL' }, 
-                  { 
-                    pattern: /^https:\/\/kirin-ci\.hisi\.huawei\.com\/#\/report\/report\?change_id=[a-zA-Z0-9]{41}$/, 
-                    message: 'URL格式必须为：https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx（其中xxx为41位数字字母混合）' 
-                  }
+                  { required: true, message: '请输入hione_dev MR URL' },
                 ]}
               >
                 <Input placeholder="请输入带change_id的hione dev&hione主干MR链接" allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
@@ -1417,11 +1377,11 @@ function MRPage() {
                   label="hmcc MR URL" 
                   name="hmccMrUrl"
                   rules={[
-                    // hmcc使用内部分支的URL前缀规则（非必填，填了则校验格式）
-                    { 
-                      pattern: INTERNAL_BRANCH_URL_PATTERN, 
-                      message: `hmcc MR URL必须以 ${INTERNAL_BRANCH_URL_PREFIX} 开头` 
-                    }
+                    // hmcc 使用内部分支的 URL 前缀规则（非必填，填了则校验格式）
+                    {
+                      pattern: INTERNAL_BRANCH_URL_PATTERN,
+                      message: `hmcc MR URL必须以 ${INTERNAL_BRANCH_URL_PREFIX} 开头`,
+                    },
                   ]}
                 >
                   <Input placeholder={`请输入hmcc分支的MR链接，以 ${INTERNAL_BRANCH_URL_PREFIX} 开头`} allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
