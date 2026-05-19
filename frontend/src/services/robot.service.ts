@@ -32,6 +32,46 @@ export interface RobotTaskSubmitResponse {
   message: string;
 }
 
+export type FuncUlistMode = 'all' | 'url' | 'custom';
+export type VersionSystem = 'ohos' | 'hongmeng';
+export type BuildType = 'debug' | 'release';
+export type VersionBranch = 'hmcc' | 'hmdev';
+
+export interface FuncTestConfig {
+  taskType: 'SYSTEM_FUNC_GENERAL';
+  version: string;
+  versionSystem: VersionSystem;
+  buildType: BuildType;
+  versionBranch: VersionBranch;
+  coderepoUrl: string;
+  coderepoBranch: string;
+  ulistMode: FuncUlistMode;
+  ulistUrl?: string;
+  ulistCustomCases?: string[];
+  backlist?: string[];
+  imageResourceUrl?: string;
+  notFlash: boolean;
+  longestTime: number;
+  deviceList: string[];
+  deviceType: 'local' | 'remote';
+  deviceModel?: string;
+  ipPort?: string;
+  clientIp?: string;
+  testcaseId?: number;
+}
+
+export interface FuncTaskSubmitResponse {
+  success: boolean;
+  task_id?: string;
+  message: string;
+  invalid_cases?: string[];
+}
+
+export interface ValidateTestcaseListResponse {
+  valid_cases: string[];
+  invalid_cases: string[];
+}
+
 /**
  * 整机稳定性压测子类型
  */
@@ -47,6 +87,13 @@ export const STABILITY_TEST_TYPES = [
  */
 export const LONGRUN_TEST_TYPES = [
   { key: 'KERNEL_STABILITY_MEMORY', title: '内存压测', desc: '内存压力测试', module: 'MemStress' },
+] as const;
+
+/**
+ * 整机功能测试子类型
+ */
+export const FUNC_TEST_TYPES = [
+  { key: 'SYSTEM_FUNC_GENERAL', title: '整机功能测试', desc: '整机系统基础功能验证', module: 'TerminalFuncTest' },
 ] as const;
 
 /**
@@ -121,6 +168,8 @@ export const ROBOT_TESTCASE_INFO_MAP: Record<string, { name: string; suiteName: 
   SYSTEM_STABILITY_SLEEP_WAKE: { name: 'sleepwake', suiteName: 'sleepwake', prefix: 'robot' },
   // 底层长稳压测
   KERNEL_STABILITY_MEMORY: { name: 'memstress', suiteName: 'memstress', prefix: 'robot' },
+  // 整机功能测试
+  SYSTEM_FUNC_GENERAL: { name: 'func', suiteName: 'func', prefix: 'robot' },
 };
 
 /**
@@ -139,7 +188,7 @@ import api from './api.js';
 export async function submitRobotTask(taskData: RobotTaskSubmitRequest): Promise<RobotTaskSubmitResponse> {
   try {
     const response = await api.post('/robot/task/submit', taskData, {
-      timeout: 120000, // 120 秒
+      timeout: 120000,
     });
     return response.data;
   } catch (error: any) {
@@ -151,11 +200,36 @@ export async function submitRobotTask(taskData: RobotTaskSubmitRequest): Promise
   }
 }
 
+export async function submitFuncTask(taskData: FuncTestConfig): Promise<FuncTaskSubmitResponse> {
+  try {
+    const response = await api.post('/robot/task/submit-func', taskData, {
+      timeout: 120000,
+    });
+    return response.data;
+  } catch (error: any) {
+    console.error('[submitFuncTask] Error:', error);
+    return {
+      success: false,
+      message: error.response?.data?.message || error.message || `请求失败: ${error.response?.status}`,
+    };
+  }
+}
+
+export async function validateTestcaseList(testcaseNames: string[]): Promise<ValidateTestcaseListResponse> {
+  try {
+    const response = await api.post('/dispatcher/testcases/validate-list', { testcase_names: testcaseNames });
+    return response.data;
+  } catch (error: any) {
+    console.error('[validateTestcaseList] Error:', error);
+    return { valid_cases: [], invalid_cases: testcaseNames };
+  }
+}
+
 /**
  * 获取测试类型名称
  */
 export function getTestTypeName(key: string): string {
-  const found = STRESS_TEST_TYPES.find(t => t.key === key);
+  const found = STRESS_TEST_TYPES.find(t => t.key === key) || FUNC_TEST_TYPES.find(t => t.key === key);
   return found?.title || key;
 }
 
@@ -170,6 +244,8 @@ export function getMonitorName(key: string): string {
 // 默认导出
 export default {
   submitRobotTask,
+  submitFuncTask,
+  validateTestcaseList,
   getTestTypeName,
   getMonitorName,
   getDefaultMonitors,
