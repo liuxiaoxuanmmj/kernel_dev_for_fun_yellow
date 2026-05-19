@@ -1509,6 +1509,7 @@ cd /home/chen/kernel_dev_for_fun
 - **v3.9** (2026-04-30): 新增文件类型分析功能测试用例，验证空间维度分析中文件类别和扩展名容量分布功能
 - **v3.10** (2026-05-15): 新增Syscall支持字段过滤功能测试用例，验证isSupported、supportLevel、differenceDesc、remark字段的存储和查询，以及批量更新support字段功能
 - **v3.11** (2026-05-18): 新增Syscall详情重复数据检测功能测试用例，验证添加和导入时对重复数据（系统调用、参数、参数选项三者一致）的检测和跳过处理；更新重新导入测试用例，验证重复数据被跳过而非更新
+- **v3.12** (2026-05-19): 新增论文分析人模糊过滤功能测试用例，验证按分析人模糊搜索、大小写不敏感、组合过滤等功能；更新论文统计功能测试用例，增加papersByAnalyst字段验证
 
 #### 文件分析功能测试 (test-file-analysis.sh)
 
@@ -1680,15 +1681,16 @@ cd /home/huawei/kernel_dev_for_fun
 **测试内容：**
 - 登录获取Token
 - 获取论文统计（验证空数据结构）
-- 创建测试论文
+- 创建测试论文（带分析人）
 - 创建测试标签
 - 为论文设置标签
-- 创建不同年份的论文（2023、2024、2025）
+- 创建不同年份和分析人的论文
 - 获取更新后的统计
 - 验证按年份统计数据结构
 - 验证按标签统计数据结构
-- 创建带标签的论文
-- 验证标签统计数据
+- 验证按分析人统计数据结构（papersByAnalyst包含analyst和count字段）
+- 创建带标签的论文验证标签统计
+- 再次获取统计验证标签和分析人统计
 - 清理测试数据
 
 **使用方法：**
@@ -1699,9 +1701,10 @@ cd /home/huawei/kernel_dev_for_fun
 
 **预期结果：**
 - 登录成功
-- 统计数据包含total、papersByYear、papersByTag字段
+- 统计数据包含totalPapers、papersByYear、papersByTag、papersByAnalyst字段
 - 按年份统计数据结构正确
 - 按标签统计数据结构正确
+- 按分析人统计数据结构正确（包含analyst和count字段）
 - 测试数据清理成功
 
 #### 论文导入导出功能测试 (api/api-paper-import-export.sh)
@@ -1757,6 +1760,35 @@ cd /home/huawei/kernel_dev_for_fun
 - 各种过滤功能正常（会议、年份、时间、标签）
 - 组合过滤功能正常
 - 分页功能正常
+- 测试数据清理成功
+
+#### 论文分析人模糊过滤功能测试 (api/api-paper-analyst-filter.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建带不同分析人的测试论文（张三、李四、张三丰、王五、Zhang San）
+- 按分析人模糊过滤 - 张三（验证包含'张三'和'张三丰'）
+- 按分析人模糊过滤 - 张（验证部分匹配）
+- 按分析人过滤 - 李四
+- 按分析人过滤 - 不存在的分析人（验证返回0条）
+- 按分析人英文名模糊过滤 - Zhang
+- 大小写不敏感过滤 - zhang（验证匹配'Zhang San'）
+- 组合过滤 - 分析人+会议
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-paper-analyst-filter.sh
+```
+
+**预期结果：**
+- 登录成功
+- 中文分析人模糊过滤功能正常
+- 英文分析人模糊过滤功能正常
+- 大小写不敏感过滤功能正常
+- 组合过滤功能正常
+- 不存在的分析人返回0条记录
 - 测试数据清理成功
 
 #### 论文数据库Schema验证测试 (database/database-paper-schema.ts)

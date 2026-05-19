@@ -68,6 +68,7 @@ export interface PaperStatistics {
   papersByConference: { conference: string; count: number }[]
   papersByYear: { year: number; count: number }[]
   papersByTag: { tagId: string; tagName: string; tagColor: string; count: number }[]
+  papersByAnalyst: { analyst: string; count: number }[]
 }
 
 export const paperService = {
