@@ -727,7 +727,6 @@ const TestReport: React.FC = () => {
     if (!report) return null
     const overview = report.testDataOverview
     const isCompleted = !!report.completedAt
-
     const panicCount = stabilityStatistics?.panicCount ?? overview.panicCount
     const fsckFailures = stabilityStatistics?.fsckCount ?? overview.fsckFailures
     const consistencyCount = stabilityStatistics?.consistencyCount ?? overview.consistencyCount
@@ -1257,7 +1256,14 @@ const TestReport: React.FC = () => {
         totalTestTime += r.testTime || 0
       })
 
-      if (stabilityStatistics) {
+      // 判断 stabilityStatistics 是否有有效数据（非全0）
+      const hasValidStatistics = stabilityStatistics && 
+        (stabilityStatistics.panicCount > 0 || 
+         stabilityStatistics.fsckCount > 0 || 
+         stabilityStatistics.consistencyCount > 0 || 
+         stabilityStatistics.totalFailures > 0)
+
+      if (hasValidStatistics) {
         panicCount = stabilityStatistics.panicCount
         fsckCount = stabilityStatistics.fsckCount
         consistencyCount = stabilityStatistics.consistencyCount
@@ -1274,7 +1280,7 @@ const TestReport: React.FC = () => {
         fsck: fsckCount,
         consistency: consistencyCount,
         poweroff: poweroffCount,
-        fsckMaxTime: stabilityStatistics?.fsckMaxTime || 0,
+        fsckMaxTime: hasValidStatistics ? stabilityStatistics.fsckMaxTime : 0,
       }
     })
 
