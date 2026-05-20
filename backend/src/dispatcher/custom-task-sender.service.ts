@@ -210,9 +210,8 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       const deviceModel = taskData.getDeviceModel?.() || taskData.deviceModel || taskData.device_model;
       const deviceId = taskData.getDeviceId?.() || taskData.deviceId || taskData.device_id;
       const deviceIp = taskData.getDeviceIp?.() || taskData.deviceIp || taskData.device_ip;
-      const isRemote = taskData.getIsRemote?.() ?? taskData.isRemote ?? taskData.is_remote ?? false;
-      const isLocal = !isRemote;
-      const deviceType = taskData.getDeviceType?.() ?? taskData.deviceType ?? taskData.device_type ?? (isLocal ? 'local' : 'remote');
+      const deviceType = taskData.getDeviceType?.() ?? taskData.deviceType ?? taskData.device_type;
+      const isLocal = deviceType === 'local';
       const testCases = taskData.getTestCases?.() || taskData.testCases || taskData.test_cases;
       
       this.logger.log(`[submitTaskToMaster] 提取的 testCases: ${JSON.stringify(testCases)}`);
@@ -242,7 +241,8 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
-      this.logger.log(`[submitTaskToMaster] 设备信息: deviceId=${deviceId}, deviceSn=${deviceSn}, deviceModel=${deviceModel}, deviceIp=${deviceIp}, isRemote=${isRemote}, isLocal=${isLocal}, deviceType=${deviceType}`);
+      this.logger.log(`[submitTaskToMaster] 设备信息: deviceId=${deviceId}, deviceSn=${deviceSn}, deviceModel=${deviceModel}, deviceIp=${deviceIp}, isLocal=${isLocal}, deviceType=${deviceType}`);
+      this.logger.log(`[submitTaskToMaster] 前端传递的 deviceType: ${taskData.deviceType}, device_type: ${taskData.device_type}`);
       this.logger.log(`[submitTaskToMaster] 测试用例数量: ${testCases?.length || 0}`);
       this.logger.log(`[submitTaskToMaster] 测试用例: ${JSON.stringify(testCases)}`);
       this.logger.log(`[submitTaskToMaster] flashOptions: ${JSON.stringify(flashOptions)}`);
@@ -440,7 +440,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       this.logger.log(`[submitTaskToMaster] 步骤2: 构建Master请求`);
 
       const parsedDeviceId = deviceId ? parseInt(deviceId) : NaN;
-      const isSpecificDevice = !isNaN(parsedDeviceId) && isRemote !== false;
+      const isSpecificDevice = !isNaN(parsedDeviceId) && !isLocal;
       
       this.logger.log(`[submitTaskToMaster] parsedDeviceId=${parsedDeviceId}, isSpecificDevice=${isSpecificDevice}`);
 
@@ -461,7 +461,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         test_commands: commands,
         flash_options: flashOptions,
         run_duration: runDuration,
-        is_remote: isRemote,
+        is_remote: !isLocal,
         device_type: deviceType,
         ...(deviceIp && { device_ip: deviceIp }),
         ...(deviceSn && { device_sn: deviceSn }),

@@ -207,7 +207,11 @@ export class DataSyncService {
       if (deviceInfo.ohosVersion) updateData.ohosVersion = deviceInfo.ohosVersion;
       if (deviceInfo.internalVersion) updateData.internalVersion = deviceInfo.internalVersion;
       if (deviceInfo.executor) updateData.executor = deviceInfo.executor;
-      if (deviceInfo.batteryLevel !== undefined) updateData.batteryLevel = deviceInfo.batteryLevel;
+      // 兼容 batteryLevel 为空字符串的情况，使用默认值 50
+      const batteryLevel = typeof deviceInfo.batteryLevel === 'number' && deviceInfo.batteryLevel >= 0 && deviceInfo.batteryLevel <= 100 
+        ? deviceInfo.batteryLevel 
+        : 50;
+      if (deviceInfo.batteryLevel !== undefined) updateData.batteryLevel = batteryLevel;
       if (deviceInfo.status) updateData.status = deviceInfo.status;
 
       if (existingDevice) {

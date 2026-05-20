@@ -24,6 +24,7 @@ export interface DeviceInfo {
   capabilities?: string[];
   last_health_check?: string;
   error_message?: string;
+  forwarder_id?: string;
 }
 
 // 测试用例服务接口

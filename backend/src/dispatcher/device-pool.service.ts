@@ -120,7 +120,8 @@ export class DevicePoolService {
         try {
           const device: DeviceInfo = JSON.parse(deviceData);
           if ((device.device_model || 'Unknown') === model) {
-            devices.push(device);
+            // 添加 forwarder_id 字段，标识设备所属的转发器
+            devices.push({ ...device, forwarder_id: forwarderId });
             total++;
             
             switch (device.status) {
