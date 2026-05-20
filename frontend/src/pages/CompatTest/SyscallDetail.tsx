@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Table, Button, Tag, Space, Modal, Select, Input, Tabs, Card, Row, Col, Statistic, Popconfirm, message, Popover, Checkbox } from 'antd';
+import { Table, Button, Tag, Space, Modal, Select, Input, Tabs, Card, Row, Col, Statistic, Popconfirm, message, Popover, Checkbox, Switch, InputNumber } from 'antd';
 import type { ColumnType } from 'antd/es/table';
-import { EditOutlined, UploadOutlined, SearchOutlined, CloseOutlined, SaveOutlined, DatabaseOutlined, BarChartOutlined, DownloadOutlined, RestOutlined, DeleteOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons';
+import { EditOutlined, UploadOutlined, SearchOutlined, CloseOutlined, SaveOutlined, DatabaseOutlined, BarChartOutlined, DownloadOutlined, RestOutlined, DeleteOutlined, PlusOutlined, SettingOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import type { FilterDropdownProps } from 'antd/es/table/interface';
@@ -23,6 +23,28 @@ interface SyscallSupport {
   updatedAt: string;
 }
 
+interface CustomFieldValue {
+  id: string;
+  syscallDetailId: string;
+  fieldId: string;
+  version: string;
+  architecture: string;
+  value: string;
+  updatedBy?: string;
+  field: {
+    id: string;
+    fieldName: string;
+    fieldLabel: string;
+  };
+}
+
+interface CustomFieldDef {
+  id: string;
+  fieldName: string;
+  fieldLabel: string;
+  createdBy?: string;
+}
+
 interface SyscallData {
   id: string;
   module: string;
@@ -34,6 +56,7 @@ interface SyscallData {
   moduleOwner: string;
   testCases?: string[];
   syscallSupport: SyscallSupport[];
+  customFieldValues?: CustomFieldValue[];
 }
 
 interface ResizableTitleProps {
@@ -99,11 +122,16 @@ export const SyscallDetailPage: React.FC = () => {
     moduleOwner: '',
     isSupported: '',
     differenceDesc: '',
+    customFields: {} as Record<string, string>,
   });
   const [activeTabKey, setActiveTabKey] = useState('list');
   const [filters, setFilters] = useState<any>({});
   const [tableFilters, setTableFilters] = useState<any>({});
   const [tableKey, setTableKey] = useState(0);
+  const [customFields, setCustomFields] = useState<CustomFieldDef[]>([]);
+  const [fieldConfigModalVisible, setFieldConfigModalVisible] = useState(false);
+  const [editingFieldConfig, setEditingFieldConfig] = useState<CustomFieldDef | null>(null);
+  const [fieldConfigForm, setFieldConfigForm] = useState({ fieldName: '', fieldLabel: '' });
 
   const defaultColumnWidths: Record<string, number> = {
     module: 80,
@@ -177,6 +205,12 @@ export const SyscallDetailPage: React.FC = () => {
     };
   };
 
+  const getCustomFieldValue = (record: SyscallData, fieldId: string): string => {
+    if (!record.customFieldValues) return '';
+    const cfv = record.customFieldValues.find(v => v.fieldId === fieldId);
+    return cfv?.value || '';
+  };
+
   const filteredData = React.useMemo(() => {
     let data = [...syscallData];
     
@@ -218,6 +252,12 @@ export const SyscallDetailPage: React.FC = () => {
             if (itemValue === undefined || itemValue === null) return false;
             return String(itemValue).toLowerCase().includes(String(filterValue).toLowerCase());
           });
+        } else if (key.startsWith('custom_')) {
+          data = data.filter(item => {
+            const fieldId = key.replace('custom_', '');
+            const value = getCustomFieldValue(item, fieldId);
+            return String(value).toLowerCase().includes(String(filterValue).toLowerCase());
+          });
         } else {
           data = data.filter(item => {
             const itemValue = item[key as keyof SyscallData];
@@ -258,6 +298,14 @@ export const SyscallDetailPage: React.FC = () => {
               return fieldValue.toLowerCase().includes(String(v).toLowerCase());
             });
           });
+        } else if (key.startsWith('custom_')) {
+          data = data.filter(item => {
+            const fieldId = key.replace('custom_', '');
+            const value = getCustomFieldValue(item, fieldId);
+            return filterValues.some((v: string | number | boolean) => {
+              return String(value).toLowerCase().includes(String(v).toLowerCase());
+            });
+          });
         } else {
           data = data.filter(item => {
             const itemValue = item[key as keyof SyscallData];
@@ -295,6 +343,10 @@ export const SyscallDetailPage: React.FC = () => {
     fetchArchitectures();
   }, [selectedVersion, selectedArchitecture]);
 
+  useEffect(() => {
+    fetchCustomFields();
+  }, []);
+
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -318,6 +370,28 @@ export const SyscallDetailPage: React.FC = () => {
       setPagination(prev => ({ ...prev, total: mockSyscallData.length }));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchCustomFields = async () => {
+    try {
+      const response = await fetch('/api/syscall-detail/custom-fields');
+      if (response.ok) {
+        const data = await response.json();
+        setCustomFields(data);
+        const knownFieldsStr = localStorage.getItem('syscall_known_custom_fields');
+        const knownFields: string[] = knownFieldsStr ? JSON.parse(knownFieldsStr) : [];
+        const newFieldKeys = data
+          .filter((f: CustomFieldDef) => !knownFields.includes(f.id))
+          .map((f: CustomFieldDef) => `custom_${f.id}`);
+        if (newFieldKeys.length > 0) {
+          setHiddenColumns(prev => [...newFieldKeys.filter(k => !prev.includes(k)), ...prev]);
+        }
+        const allFieldIds = data.map((f: CustomFieldDef) => f.id);
+        localStorage.setItem('syscall_known_custom_fields', JSON.stringify(allFieldIds));
+      }
+    } catch (error) {
+      console.error('Failed to fetch custom fields:', error);
     }
   };
 
@@ -615,6 +689,7 @@ export const SyscallDetailPage: React.FC = () => {
       moduleOwner: '',
       isSupported: '',
       differenceDesc: '',
+      customFields: {},
     });
     setIsModalVisible(true);
   };
@@ -622,8 +697,9 @@ export const SyscallDetailPage: React.FC = () => {
   const handleModalOk = async () => {
     const hasSupportData = batchFormData.supportLevel || batchFormData.isSupported || batchFormData.differenceDesc || batchFormData.remark;
     const hasDetailData = batchFormData.module || batchFormData.moduleOwner;
+    const hasCustomFieldData = Object.values(batchFormData.customFields).some(v => v.trim() !== '');
 
-    if (!hasSupportData && !hasDetailData) {
+    if (!hasSupportData && !hasDetailData && !hasCustomFieldData) {
       messageApi.warning('请至少填写一项修改内容');
       return;
     }
@@ -703,6 +779,29 @@ export const SyscallDetailPage: React.FC = () => {
       } else {
         messageApi.success(`成功更新 ${selectedRowKeys.length} 条记录`);
       }
+
+      if (hasCustomFieldData) {
+        const username = currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown';
+        const items: Array<{ syscallDetailId: string; fieldId: string; version: string; architecture: string; value: string; updatedBy: string }> = [];
+        for (const detailId of selectedRowKeys) {
+          for (const [fieldId, value] of Object.entries(batchFormData.customFields)) {
+            if (value.trim()) {
+              items.push({ syscallDetailId: String(detailId), fieldId, version: selectedVersion, architecture: selectedArchitecture, value, updatedBy: username });
+            }
+          }
+        }
+        if (items.length > 0) {
+          const response = await fetch('/api/syscall-detail/custom-field-values/batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items }),
+          });
+          if (response.ok) {
+            fetchData();
+          }
+        }
+      }
+
       if (hasSupportData) {
         setFilters(prev => ({ ...prev, supportLevel: '' }));
       }
@@ -740,6 +839,7 @@ export const SyscallDetailPage: React.FC = () => {
     supportLevel: '' as '' | 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED',
     differenceDesc: '',
     remark: '',
+    customFields: {} as Record<string, string>,
   });
   const [showTestCasesModal, setShowTestCasesModal] = useState(false);
   const [currentTestCases, setCurrentTestCases] = useState<string[]>([]);
@@ -931,6 +1031,12 @@ export const SyscallDetailPage: React.FC = () => {
   const handleEditRecord = (record: SyscallData) => {
     const supportInfo = getCurrentSupportInfo(record);
     setEditingRecord(record);
+    const customFieldValues: Record<string, string> = {};
+    if (record.customFieldValues) {
+      for (const cfv of record.customFieldValues) {
+        customFieldValues[cfv.fieldId] = cfv.value;
+      }
+    }
     setEditFormData({
       module: record.module || '',
       syscallId: record.syscallId || '',
@@ -944,6 +1050,7 @@ export const SyscallDetailPage: React.FC = () => {
       supportLevel: (supportInfo.supportLevel || '') as '' | 'CONSISTENT' | 'DIFFERENT' | 'UNSUPPORTED',
       differenceDesc: supportInfo.differenceDesc || '',
       remark: supportInfo.remark || '',
+      customFields: customFieldValues,
     });
     setShowEditModal(true);
   };
@@ -1035,7 +1142,35 @@ export const SyscallDetailPage: React.FC = () => {
           messageApi.error(`编辑失败: ${errorMessages.join(', ')}`);
           console.error('Edit failed:', failedResults);
         }
-      } else {
+      }
+
+      const hasCustomFieldChanges = customFields.some(f => {
+        const original = editingRecord?.customFieldValues?.find(v => v.fieldId === f.id)?.value || '';
+        const current = editFormData.customFields[f.id] || '';
+        return original !== current;
+      });
+      if (hasCustomFieldChanges && editingRecord) {
+        const username = currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown';
+        const items: Array<{ syscallDetailId: string; fieldId: string; version: string; architecture: string; value: string; updatedBy: string }> = [];
+        for (const field of customFields) {
+          const value = editFormData.customFields[field.id];
+          if (value !== undefined) {
+            items.push({ syscallDetailId: editingRecord.id.toString(), fieldId: field.id, version: selectedVersion, architecture: selectedArchitecture, value, updatedBy: username });
+          }
+        }
+        if (items.length > 0) {
+          const cfvResponse = await fetch('/api/syscall-detail/custom-field-values/batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items }),
+          });
+          if (cfvResponse.ok) {
+            fetchData();
+          }
+        }
+      }
+
+      if (promises.length === 0 && !hasCustomFieldChanges) {
         messageApi.warning('请修改至少一个字段');
         return;
       }
@@ -1082,7 +1217,7 @@ export const SyscallDetailPage: React.FC = () => {
 
     const exportData = filteredData.map((item, index) => {
       const supportInfo = getCurrentSupportInfo(item);
-      return {
+      const baseRow: Record<string, any> = {
         '序号': index + 1,
         '模块': item.module,
         '系统调用号': item.syscallId,
@@ -1099,6 +1234,10 @@ export const SyscallDetailPage: React.FC = () => {
         '数据更新时间': formatDateTime(supportInfo.updatedAt),
         '修改人': supportInfo.updatedBy,
       };
+      for (const field of customFields) {
+        baseRow[field.fieldLabel] = getCustomFieldValue(item, field.id);
+      }
+      return baseRow;
     });
 
     const worksheet = XLSX.utils.json_to_sheet(exportData);
@@ -1114,6 +1253,7 @@ export const SyscallDetailPage: React.FC = () => {
       { wch: 15 },
       { wch: 20 },
       { wch: 10 },
+      ...customFields.map(() => ({ wch: 15 })),
     ];
     worksheet['!cols'] = colWidths;
 
@@ -1384,6 +1524,20 @@ export const SyscallDetailPage: React.FC = () => {
         return supportInfo.updatedBy || '-';
       },
     },
+    ...customFields.map(field => ({
+      title: field.fieldLabel,
+      key: `custom_${field.id}`,
+      dataIndex: `custom_${field.id}`,
+      width: columnWidths[`custom_${field.id}`] || 120,
+      align: 'left' as const,
+      ellipsis: true,
+      ...getColumnSearchProps(`custom_${field.id}`),
+      onHeaderCell: () => ({ onResize: handleResize(`custom_${field.id}`), width: columnWidths[`custom_${field.id}`] || 120 }),
+      render: (_: any, record: SyscallData) => {
+        const value = getCustomFieldValue(record, field.id);
+        return value || '';
+      },
+    })),
     {
       title: '操作',
       key: 'action',
@@ -1657,6 +1811,148 @@ export const SyscallDetailPage: React.FC = () => {
       )}
     </>
   );
+
+  const renderFieldConfig = () => {
+    const handleAddField = () => {
+      setEditingFieldConfig(null);
+      setFieldConfigForm({ fieldName: '', fieldLabel: '' });
+      setFieldConfigModalVisible(true);
+    };
+
+    const handleEditField = (field: CustomFieldDef) => {
+      setEditingFieldConfig(field);
+      setFieldConfigForm({
+        fieldName: field.fieldName,
+        fieldLabel: field.fieldLabel,
+      });
+      setFieldConfigModalVisible(true);
+    };
+
+    const handleSaveField = async () => {
+      if (!fieldConfigForm.fieldName || !fieldConfigForm.fieldLabel) {
+        messageApi.warning('字段名和显示名称为必填项');
+        return;
+      }
+      const username = currentUser?.displayName || currentUser?.username || currentUser?.email || 'unknown';
+      try {
+        if (editingFieldConfig) {
+          const response = await fetch(`/api/syscall-detail/custom-fields/${editingFieldConfig.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fieldLabel: fieldConfigForm.fieldLabel }),
+          });
+          if (response.ok) {
+            messageApi.success('更新字段成功');
+            setFieldConfigModalVisible(false);
+            fetchCustomFields();
+          } else {
+            const err = await response.json().catch(() => ({}));
+            messageApi.error(err.message || '更新字段失败');
+          }
+        } else {
+          const response = await fetch('/api/syscall-detail/custom-fields', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...fieldConfigForm, createdBy: username }),
+          });
+          if (response.ok) {
+            messageApi.success('新增字段成功');
+            setFieldConfigModalVisible(false);
+            fetchCustomFields();
+          } else {
+            const err = await response.json().catch(() => ({}));
+            messageApi.error(err.message || '新增字段失败');
+          }
+        }
+      } catch {
+        messageApi.error('操作失败');
+      }
+    };
+
+    const handleDeleteField = async (id: string) => {
+      try {
+        const response = await fetch(`/api/syscall-detail/custom-fields/${id}`, { method: 'DELETE' });
+        if (response.ok) {
+          messageApi.success('删除字段成功');
+          fetchCustomFields();
+        } else {
+          messageApi.error('删除字段失败');
+        }
+      } catch {
+        messageApi.error('删除字段失败');
+      }
+    };
+
+    const fieldColumns = [
+      { title: '字段名', dataIndex: 'fieldName', key: 'fieldName', width: 200 },
+      { title: '显示名称', dataIndex: 'fieldLabel', key: 'fieldLabel', width: 200 },
+      { title: '创建人', dataIndex: 'createdBy', key: 'createdBy', width: 120 },
+      {
+        title: '操作', key: 'action', width: 150,
+        render: (_: any, record: CustomFieldDef) => (
+          <Space size="small">
+            <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleEditField(record)}>编辑</Button>
+            <Popconfirm title="确定删除该字段？删除后字段值也将被清除" onConfirm={() => handleDeleteField(record.id)} okText="确定" cancelText="取消">
+              <Button type="link" size="small" danger icon={<DeleteOutlined />}>删除</Button>
+            </Popconfirm>
+          </Space>
+        ),
+      },
+    ];
+
+    return (
+      <div style={{ padding: '0 0 24px' }}>
+        <div style={{ marginBottom: 16 }}>
+          <h4 style={{ margin: '0 0 8px', fontSize: 14 }}>扩展字段管理</h4>
+          <p style={{ margin: 0, color: '#666', fontSize: 13 }}>
+            管理Syscall详情表的扩展字段。新增的字段默认不在列表中显示，可通过列配置开启显示，在编辑弹窗中修改内容。
+          </p>
+        </div>
+        <div style={{ marginBottom: 8 }}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleAddField}>新增字段</Button>
+        </div>
+        <Table
+          columns={fieldColumns}
+          dataSource={customFields}
+          rowKey="id"
+          pagination={false}
+          size="middle"
+          bordered
+        />
+        <Modal
+          title={editingFieldConfig ? '编辑字段' : '新增字段'}
+          open={fieldConfigModalVisible}
+          onOk={handleSaveField}
+          onCancel={() => setFieldConfigModalVisible(false)}
+          okText="保存"
+          cancelText="取消"
+          destroyOnClose
+        >
+          <div style={{ padding: '8px 0' }}>
+            <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
+              <label style={{ width: 80, fontWeight: 500 }}>字段名</label>
+              <Input
+                value={fieldConfigForm.fieldName}
+                onChange={(e) => setFieldConfigForm(prev => ({ ...prev, fieldName: e.target.value }))}
+                placeholder="英文字段名，如 dev_rhythm"
+                disabled={!!editingFieldConfig}
+                style={{ flex: 1 }}
+              />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center' }}>
+              <label style={{ width: 80, fontWeight: 500 }}>显示名称</label>
+              <Input
+                value={fieldConfigForm.fieldLabel}
+                onChange={(e) => setFieldConfigForm(prev => ({ ...prev, fieldLabel: e.target.value }))}
+                placeholder="如：开发节奏"
+                style={{ flex: 1 }}
+              />
+            </div>
+          </div>
+        </Modal>
+      </div>
+    );
+  };
 
   const renderStatistics = () => (
     <>
@@ -2170,6 +2466,11 @@ export const SyscallDetailPage: React.FC = () => {
       label: '统计概览',
       children: renderStatistics(),
     },
+    {
+      key: 'page-config',
+      label: '页面配置',
+      children: renderFieldConfig(),
+    },
   ];
 
   return (
@@ -2178,7 +2479,7 @@ export const SyscallDetailPage: React.FC = () => {
       <Tabs activeKey={activeTabKey} onChange={setActiveTabKey} items={tabsItems} />
 
       <Modal
-        title="批量编辑"
+        title={<div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>批量编辑 <span style={{ color: '#ff4d4f', fontSize: 12, fontWeight: 400 }}>此功能会批量修改所有选择的数据，请注意确认</span></div>}
         open={isModalVisible}
         onOk={handleModalOk}
         onCancel={handleModalCancel}
@@ -2271,6 +2572,30 @@ export const SyscallDetailPage: React.FC = () => {
               style={{ flex: 1 }}
             />
           </div>
+          {customFields.length > 0 && (
+            <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #f0f0f0' }}>
+              <div style={{ marginBottom: 8, fontWeight: 500, color: '#666' }}>扩展字段</div>
+              <div style={{ maxHeight: 200, overflowY: 'auto', paddingRight: 4 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 16px' }}>
+                  {customFields.map(field => (
+                    <div key={field.id} style={{ display: 'flex', alignItems: 'center', width: 'calc(50% - 8px)', minWidth: 200 }}>
+                      <label style={{ width: 80, flexShrink: 0, fontWeight: 400, fontSize: 13 }}>{field.fieldLabel}</label>
+                      <Input
+                        value={batchFormData.customFields[field.id] || ''}
+                        onChange={(e) => setBatchFormData(prev => ({
+                          ...prev,
+                          customFields: { ...prev.customFields, [field.id]: e.target.value },
+                        }))}
+                        placeholder={`可选`}
+                        style={{ flex: 1 }}
+                        size="small"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
       <Modal
@@ -2554,6 +2879,30 @@ export const SyscallDetailPage: React.FC = () => {
                   rows={3}
                   style={{ flex: 1 }}
                 />
+              </div>
+            </div>
+          )}
+          {customFields.length > 0 && (
+            <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #f0f0f0' }}>
+              <div style={{ marginBottom: 8, fontWeight: 500, color: '#666' }}>扩展字段</div>
+              <div style={{ maxHeight: 200, overflowY: 'auto', paddingRight: 4 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 16px' }}>
+                  {customFields.map(field => (
+                    <div key={field.id} style={{ display: 'flex', alignItems: 'center', width: 'calc(50% - 8px)', minWidth: 200 }}>
+                      <label style={{ width: 80, flexShrink: 0, fontWeight: 400, fontSize: 13 }}>{field.fieldLabel}</label>
+                      <Input
+                        value={editFormData.customFields[field.id] || ''}
+                        onChange={(e) => setEditFormData(prev => ({
+                          ...prev,
+                          customFields: { ...prev.customFields, [field.id]: e.target.value },
+                        }))}
+                        placeholder="可选"
+                        style={{ flex: 1 }}
+                        size="small"
+                      />
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
