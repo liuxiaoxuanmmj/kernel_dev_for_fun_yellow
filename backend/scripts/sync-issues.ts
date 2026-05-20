@@ -591,19 +591,6 @@ class IssueSyncScript {
   }
 
   /**
-   * 从taskLog中提取匹配ID
-   * @param taskLog 任务日志内容
-   * @returns 匹配ID或null
-   */
-  private extractMatchId(taskLog: string): string | null {
-    // 正则匹配: "MO人员实施修改,处理人:XXX YYY,"
-    // 提取YYY部分作为匹配ID
-    const pattern = /MO人员实施修改,处理人:[^,]+\s([^,]+),/;
-    const match = taskLog.match(pattern);
-    return match ? match[1].trim() : null;
-  }
-
-  /**
    * 获取User表中所有已存在的用户ID
    * @returns 用户ID集合
    */
