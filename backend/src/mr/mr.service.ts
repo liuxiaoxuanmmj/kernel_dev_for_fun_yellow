@@ -317,6 +317,13 @@ export class MRService {
    * - 商分评审：各 COMMERCIAL 分支最新记录为 COMMERCIAL_REVIEW_REJECTED 时，新建 COMMERCIAL_PENDING 记录
    * 新建商分记录后，重新计算并同步 MR 的商分评审状态
    */
+  /**
+   * 自动重新发起被拒绝的评审流程
+   * 用户编辑 MR 并保存后，检查各分支最新评审记录，对被拒绝的分支新建 PENDING 评审记录
+   * - 主干评审：最新 HIONE_MAIN 记录为 MOUSE_REVIEW_REJECTED 时，新建 PENDING 记录
+   * - 商分评审：各 COMMERCIAL 分支最新记录为 COMMERCIAL_REVIEW_REJECTED 时，新建 COMMERCIAL_PENDING 记录
+   * 新建商分记录后，重新计算并同步 MR 的商分评审状态
+   */
   private async recreateRejectedReviews(
     mrRecordId: bigint,
     userId: string,
@@ -479,6 +486,7 @@ export class MRService {
         });
       }
     });
+
   }
 
   async create(data: {
