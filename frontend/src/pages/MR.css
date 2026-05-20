@@ -594,27 +594,48 @@ body.modal-open {
 
 .mr-detail {
   padding: 8px 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  gap: 12px 16px;
 }
 
 .mr-detail-item {
-  margin-bottom: 16px;
+  margin-bottom: 0;
   animation: fadeInUp 0.4s ease-out;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.mr-detail-item.full-width {
+  grid-column: 1 / -1;
+}
+
+.mr-detail-section {
+  grid-column: 1 / -1;
+  font-weight: 700;
+  font-size: 15px;
+  color: #1e293b;
+  margin-top: 4px;
+  padding: 8px 0 6px 0;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 .mr-detail-label {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 11px;
   margin-bottom: 4px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: #64748b;
 }
 
-
 .mr-detail-value {
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.5;
   color: #0f172a;
+  word-break: break-word;
 }
 
 
@@ -627,6 +648,31 @@ body.modal-open {
 .mr-detail-link:hover {
   color: #1d4ed8;
   text-decoration: underline;
+}
+
+/* ========== 查看详情弹窗（复用主干评审页样式） ========== */
+.main-branch-modal .ant-modal-content {
+  border-radius: 16px;
+  backdrop-filter: blur(20px);
+  border: 1px solid;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.main-branch-modal .ant-modal-header {
+  background: transparent;
+  border-bottom: none;
+}
+
+.main-branch-modal .ant-modal-title {
+  font-weight: 600;
+  font-size: 18px;
+  color: #0f172a;
+}
+
+.main-branch-modal .ant-modal-body {
+  padding: 24px;
 }
 
 @media (max-width: 768px) {
