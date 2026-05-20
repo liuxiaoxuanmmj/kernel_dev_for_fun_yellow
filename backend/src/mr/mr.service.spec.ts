@@ -63,9 +63,6 @@ describe('MRService', () => {
             project: {
               findUnique: jest.fn(),
             },
-            reviewRecord: {
-              findFirst: jest.fn().mockResolvedValue(null),
-            },
             user: {
               findUnique: jest.fn().mockResolvedValue({
                 id: BigInt(1),
@@ -870,6 +867,7 @@ with multiple lines
         const result = await service.create(dataWithTimezone);
         expect(result).toBeDefined();
       });
+
     });
   });
 
