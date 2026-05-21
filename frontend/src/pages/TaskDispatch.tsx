@@ -633,7 +633,7 @@ const TaskDispatchPage = () => {
       return
     }
 
-    const isRemote = 'forwarder_id' in selectedDevice && !!selectedDevice.forwarder_id
+    const isRemote = deviceType === 'remote' || deviceType === 'virtual'
 
     const config: {
       taskType: string
@@ -694,9 +694,12 @@ const TaskDispatchPage = () => {
 
       if (result.success) {
         message.success(`压测任务已提交，等待调度执行（任务ID: ${result.task_id || '-'})`)
-        // 清空保存的配置和已选设备
+        // 清空保存的配置、已选设备和用例选择
         setSavedStressConfig(null)
         setSelectedDevice(null)
+        setSelectedScopes([])
+        setSelectedTestCaseType('')
+        setStressTestcaseId(null)
         // 刷新任务列表和设备列表
         fetchTasks()
         fetchDevices()
