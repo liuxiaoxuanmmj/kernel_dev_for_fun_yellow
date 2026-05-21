@@ -39,6 +39,7 @@ import { FeedbackModuleConfigPage } from './components/Feedback'
 import { FileAnalysisPage } from './pages/FileAnalysis'
 import VersionsPage from './pages/Versions'
 import PaperManagementPage from './pages/PaperManagement'
+import PermissionGuard from './components/PermissionGuard'
 
 function App() {
   // 清理已移除的深色模式localStorage残留
@@ -66,39 +67,39 @@ function App() {
                 <Route path="/auth/callback" element={<OAuthCallback />} />
                 <Route path="/" element={<MainLayout />}>
                   <Route index element={<Navigate to="/dashboard" replace />} />
-                  <Route path="dashboard" element={<DashboardPage />} />
-                  <Route path="users" element={<UsersPage />} />
-                  <Route path="projects" element={<ProjectsPage />} />
-                  <Route path="branches" element={<BranchesPage />} />
-                  <Route path="mr" element={<MRPage />} />
-                  <Route path="mainbranch-reviews" element={<MainBranchReviewsPage />} />
-                  <Route path="commercial-reviews" element={<CommercialReviewsPage />} />
-                  <Route path="patchset-checks" element={<PatchsetChecksPage />} />
-                  <Route path="approvals" element={<ApprovalsPage />} />
-                  <Route path="builds" element={<BuildsPage />} />
-                  <Route path="tests" element={<TestsPage />} />
-                  <Route path="test-cases" element={<TestCasesPage />} />
-                  <Route path="devices" element={<DevicesPage />} />
-                  <Route path="task-dispatch" element={<TaskDispatchPage />} />
-                  <Route path="tasks" element={<TaskListPage />} />
-                  <Route path="issues" element={<IssueTrackerPage />} />
-                  <Route path="task-detail/:taskId" element={<TaskDetailPage />} />
-                  <Route path="personal-task-detail/:taskId" element={<PersonalTaskDetailPage />} />
-                  <Route path="test-detail/:taskId/:testItem" element={<TestDetailPage />} />
-                  <Route path="test-report/:taskId" element={<TestReportPage />} />
-                  <Route path="version-release" element={<VersionReleasePage />} />
-                  <Route path="xmteam" element={<XMTeamPage />} />
-                  <Route path="group" element={<GroupPage />} />
-                  <Route path="problem-tags" element={<ProblemTagsPage />} />
-                  <Route path="review-schedule" element={<ReviewSchedulePage />} />
-                  <Route path="compat-overview" element={<CompatTestOverviewPage />} />
-                  <Route path="syscall-detail" element={<SyscallDetailPage />} />
-                  <Route path="ai-test" element={<AITestPage />} />
-                  <Route path="xfmea" element={<XFMEAPage />} />
-                  <Route path="feedback-module-config" element={<FeedbackModuleConfigPage />} />
-                  <Route path="file-analysis" element={<FileAnalysisPage />} />
-                  <Route path="versions" element={<VersionsPage />} />
-                  <Route path="paper-management" element={<PaperManagementPage />} />
+                  <Route path="dashboard" element={<PermissionGuard><DashboardPage /></PermissionGuard>} />
+                  <Route path="users" element={<PermissionGuard><UsersPage /></PermissionGuard>} />
+                  <Route path="projects" element={<PermissionGuard><ProjectsPage /></PermissionGuard>} />
+                  <Route path="branches" element={<PermissionGuard><BranchesPage /></PermissionGuard>} />
+                  <Route path="mr" element={<PermissionGuard><MRPage /></PermissionGuard>} />
+                  <Route path="mainbranch-reviews" element={<PermissionGuard><MainBranchReviewsPage /></PermissionGuard>} />
+                  <Route path="commercial-reviews" element={<PermissionGuard><CommercialReviewsPage /></PermissionGuard>} />
+                  <Route path="patchset-checks" element={<PermissionGuard><PatchsetChecksPage /></PermissionGuard>} />
+                  <Route path="approvals" element={<PermissionGuard><ApprovalsPage /></PermissionGuard>} />
+                  <Route path="builds" element={<PermissionGuard><BuildsPage /></PermissionGuard>} />
+                  <Route path="tests" element={<PermissionGuard><TestsPage /></PermissionGuard>} />
+                  <Route path="test-cases" element={<PermissionGuard><TestCasesPage /></PermissionGuard>} />
+                  <Route path="devices" element={<PermissionGuard><DevicesPage /></PermissionGuard>} />
+                  <Route path="task-dispatch" element={<PermissionGuard><TaskDispatchPage /></PermissionGuard>} />
+                  <Route path="tasks" element={<PermissionGuard><TaskListPage /></PermissionGuard>} />
+                  <Route path="issues" element={<PermissionGuard><IssueTrackerPage /></PermissionGuard>} />
+                  <Route path="task-detail/:taskId" element={<PermissionGuard><TaskDetailPage /></PermissionGuard>} />
+                  <Route path="personal-task-detail/:taskId" element={<PermissionGuard><PersonalTaskDetailPage /></PermissionGuard>} />
+                  <Route path="test-detail/:taskId/:testItem" element={<PermissionGuard><TestDetailPage /></PermissionGuard>} />
+                  <Route path="test-report/:taskId" element={<PermissionGuard><TestReportPage /></PermissionGuard>} />
+                  <Route path="version-release" element={<PermissionGuard><VersionReleasePage /></PermissionGuard>} />
+                  <Route path="xmteam" element={<PermissionGuard><XMTeamPage /></PermissionGuard>} />
+                  <Route path="group" element={<PermissionGuard><GroupPage /></PermissionGuard>} />
+                  <Route path="problem-tags" element={<PermissionGuard><ProblemTagsPage /></PermissionGuard>} />
+                  <Route path="review-schedule" element={<PermissionGuard><ReviewSchedulePage /></PermissionGuard>} />
+                  <Route path="compat-overview" element={<PermissionGuard><CompatTestOverviewPage /></PermissionGuard>} />
+                  <Route path="syscall-detail" element={<PermissionGuard><SyscallDetailPage /></PermissionGuard>} />
+                  <Route path="ai-test" element={<PermissionGuard><AITestPage /></PermissionGuard>} />
+                  <Route path="xfmea" element={<PermissionGuard><XFMEAPage /></PermissionGuard>} />
+                  <Route path="feedback-module-config" element={<PermissionGuard><FeedbackModuleConfigPage /></PermissionGuard>} />
+                  <Route path="file-analysis" element={<PermissionGuard><FileAnalysisPage /></PermissionGuard>} />
+                  <Route path="versions" element={<PermissionGuard><VersionsPage /></PermissionGuard>} />
+                  <Route path="paper-management" element={<PermissionGuard><PaperManagementPage /></PermissionGuard>} />
                 </Route>
               </Routes>
             </BrowserRouter>
