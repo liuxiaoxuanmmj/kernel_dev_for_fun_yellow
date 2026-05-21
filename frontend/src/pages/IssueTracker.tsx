@@ -142,8 +142,9 @@ const IssueTracker: React.FC = () => {
   const [versions, setVersions] = useState<Version[]>([]);
 
   // 设置默认值
-  const [selectedVersion, setSelectedVersion] = useState<number | string | undefined>(undefined);
+  const [selectedVersion, setSelectedVersion] = useState<(number | string)[]>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [versionSearchValue, setVersionSearchValue] = useState<string>('');
 
   // 筛选状态
   const [issueNumberFilter, setIssueNumberFilter] = useState<string[]>([]);
@@ -157,6 +158,7 @@ const IssueTracker: React.FC = () => {
   const [xmFilter, setXMFilter] = useState<string | undefined>(undefined);
   const [criticalTypeFilter, setCriticalTypeFilter] = useState<string | undefined>(undefined);
   const [plFilter, setPlFilter] = useState<string[]>([]);
+  const [affectedVersionsFilter, setAffectedVersionsFilter] = useState<string[]>([]);
   const [hideClosedFilter, setHideClosedFilter] = useState<boolean>(true); // 默认勾选，隐藏关闭的问题单
 
   // 筛选选项数据（从数据库获取）
@@ -171,6 +173,7 @@ const IssueTracker: React.FC = () => {
   const [xmOptions, setXMOptions] = useState<{ value: string; label: string }[]>([]);
   const [criticalTypeOptions, setCriticalTypeOptions] = useState<{ value: string; label: string }[]>([]);
   const [plOptions, setPlOptions] = useState<{ value: string; label: string }[]>([]);
+  const [affectedVersionsOptions, setAffectedVersionsOptions] = useState<{ value: string; label: string }[]>([]);
 
   // 编辑弹框状态
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -198,13 +201,6 @@ const IssueTracker: React.FC = () => {
       try {
         const versionList = await issueService.getVersions();
         setVersions(versionList);
-        // 设置默认选中最新一条active为true的版本（id最大的）
-        if (versionList.length > 0 && selectedVersion === undefined) {
-          const latestActiveVersion = versionList.reduce((latest, current) => {
-            return current.id > latest.id ? current : latest;
-          }, versionList[0]);
-          setSelectedVersion(latestActiveVersion.id);
-        }
       } catch (error) {
         console.error('获取版本列表失败:', error);
       }
@@ -237,7 +233,7 @@ const IssueTracker: React.FC = () => {
         );
 
         // 从API获取用户列表
-        const versionIdForFilter = selectedVersion === 'ALL' ? undefined : selectedVersion as number;
+        const versionIdForFilter = selectedVersion.length > 0 ? undefined : undefined;
         
         const users = await issueService.getUsers(versionIdForFilter);
         setAssigneeOptions(
@@ -312,6 +308,15 @@ const IssueTracker: React.FC = () => {
             label: version.name,
           }))
         );
+
+        // 从API获取影响版本列表
+        const affectedVersions = await issueService.getAffectedVersions(versionIdForFilter);
+        setAffectedVersionsOptions(
+          affectedVersions.map(version => ({
+            value: version,
+            label: version,
+          }))
+        );
       } catch (error) {
         console.error('获取筛选选项失败:', error);
       }
@@ -322,9 +327,7 @@ const IssueTracker: React.FC = () => {
 
   // 监听selectedVersion变化，自动刷新表格
   useEffect(() => {
-    if (selectedVersion) {
-      actionRef.current?.reload();
-    }
+    actionRef.current?.reload();
   }, [selectedVersion]);
 
   // 获取同步时间
@@ -398,7 +401,7 @@ const IssueTracker: React.FC = () => {
       width: '9%',
       filteredValue: issueNumberFilter.length > 0 ? issueNumberFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
+        <div style={{ padding: 8, minWidth: 270 }}>
           <Select
             placeholder="请选择问题单号"
             mode="multiple"
@@ -410,14 +413,14 @@ const IssueTracker: React.FC = () => {
             maxTagCount="responsive"
             value={selectedKeys}
             onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 250, marginBottom: 8 }}
+            style={{ width: '100%', marginBottom: 8 }}
             options={issueNumberOptions}
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <Button
               onClick={() => {
                 setIssueNumberFilter([]);
-                clearFilters();
+                clearFilters?.();
                 confirm();
                 actionRef.current?.reload();
               }}
@@ -514,7 +517,7 @@ const IssueTracker: React.FC = () => {
       ),
       filteredValue: domainFilter.length > 0 ? domainFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
+        <div style={{ padding: 8, minWidth: 270 }}>
           <Select
             placeholder="请选择领域"
             mode="multiple"
@@ -526,7 +529,7 @@ const IssueTracker: React.FC = () => {
             maxTagCount="responsive"
             value={selectedKeys}
             onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 250, marginBottom: 8 }}
+            style={{ width: '100%', marginBottom: 8 }}
             options={domainOptions}
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -546,7 +549,6 @@ const IssueTracker: React.FC = () => {
               type="primary"
               onClick={() => {
                 const values = selectedKeys as string[];
-                // 同时更新state和ref
                 domainFilterRef.current = values;
                 setDomainFilter(values);
                 confirm();
@@ -568,7 +570,7 @@ const IssueTracker: React.FC = () => {
       width: '6%',
       filteredValue: severityFilter ? [severityFilter] : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
+        <div style={{ padding: 8, minWidth: 270 }}>
           <Select
             placeholder="请选择严重程度"
             mode="multiple"
@@ -580,14 +582,14 @@ const IssueTracker: React.FC = () => {
             maxTagCount="responsive"
             value={selectedKeys}
             onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 250, marginBottom: 8 }}
+            style={{ width: '100%', marginBottom: 8 }}
             options={severityOptions}
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <Button
               onClick={() => {
                 setSeverityFilter(undefined);
-                clearFilters();
+                clearFilters?.();
                 confirm();
                 actionRef.current?.reload();
               }}
@@ -693,7 +695,7 @@ const IssueTracker: React.FC = () => {
       width: '7%',
       filteredValue: statusFilter.length > 0 ? statusFilter : null,
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
+        <div style={{ padding: 8, minWidth: 270 }}>
           <Select
             placeholder="请选择状态"
             mode="multiple"
@@ -705,14 +707,14 @@ const IssueTracker: React.FC = () => {
             maxTagCount="responsive"
             value={selectedKeys}
             onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 250, marginBottom: 8 }}
+            style={{ width: '100%', marginBottom: 8 }}
             options={statusOptions}
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <Button
               onClick={() => {
                 setStatusFilter([]);
-                clearFilters();
+                clearFilters?.();
                 confirm();
                 actionRef.current?.reload();
               }}
@@ -970,6 +972,53 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'affectedVersions',
       key: 'affectedVersions',
       width: '10%',
+      filteredValue: affectedVersionsFilter.length > 0 ? affectedVersionsFilter : null,
+      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
+        <div style={{ padding: 8, minWidth: 270 }}>
+          <Select
+            placeholder="请选择影响版本"
+            mode="multiple"
+            allowClear
+            showSearch
+            filterOption={(input, option) =>
+              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            value={selectedKeys}
+            onChange={(values) => setSelectedKeys(values)}
+            style={{ width: '100%', marginBottom: 8 }}
+            options={affectedVersionsOptions}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Button
+              onClick={() => {
+                setAffectedVersionsFilter([]);
+                clearFilters?.();
+                confirm();
+                actionRef.current?.reload();
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              重置
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setAffectedVersionsFilter(selectedKeys as string[]);
+                confirm();
+                setTimeout(() => {
+                  actionRef.current?.reload();
+                }, 0);
+              }}
+              size="small"
+              style={{ width: 90 }}
+            >
+              确定
+            </Button>
+          </div>
+        </div>
+      ),
       render: (versions: string[], record: Issue) => {
         const canExpand = versions && versions.length >= 2;
         const isExpanded = expandedRowKeys.includes(record.id);
@@ -1309,20 +1358,27 @@ const IssueTracker: React.FC = () => {
             message.loading({ content: '正在导出全部数据...', key: 'export' });
             
             // 查询所有数据(设置pageSize为10000)
+            const versionIds = selectedVersion
+              .filter(v => typeof v === 'number')
+              .map(v => Number(v));
+            
             const result = await issueService.queryIssues({
-              versionId: selectedVersion === 'ALL' ? undefined : selectedVersion as number,
+              versionId: undefined,
               pageSize: 10000,
               issueNumbers: issueNumberFilter.length > 0 ? issueNumberFilter : undefined,
               domains: domainFilterRef.current.length > 0 ? domainFilterRef.current : undefined,
               tags: tagsFilter.length > 0 ? tagsFilter : undefined,
               severities: severityFilter ? [severityFilter] : undefined,
-              versions: versionFilter.length > 0 ? versionFilter : undefined,
+              versions: versionIds.length > 0 
+                ? versionIds.map(v => String(v)) 
+                : (versionFilter.length > 0 ? versionFilter : undefined),
               bVersions: bVersionFilter.length > 0 ? bVersionFilter : undefined,
               assignees: assigneeFilter.length > 0 ? assigneeFilter : undefined,
               statuses: statusFilter.length > 0 ? statusFilter : undefined,
               xms: xmFilter ? [xmFilter] : undefined,
               pls: plFilter.length > 0 ? plFilter : undefined,
               criticalType: criticalTypeFilter,
+              affectedVersions: affectedVersionsFilter.length > 0 ? affectedVersionsFilter : undefined,
               hideClosed: hideClosedFilter ? true : undefined,
             });
             
@@ -1459,21 +1515,28 @@ const IssueTracker: React.FC = () => {
           }
 
           try {
+            const versionIds = selectedVersion
+              .filter(v => typeof v === 'number')
+              .map(v => Number(v));
+            
             const result = await issueService.queryIssues({
-              versionId: selectedVersion === 'ALL' ? undefined : selectedVersion as number,
+              versionId: undefined,
               page: current,
               pageSize: pageSize,
               issueNumbers: issueNumberFilter.length > 0 ? issueNumberFilter : undefined,
               domains: domainFilterRef.current.length > 0 ? domainFilterRef.current : undefined,
               tags: tagsFilter.length > 0 ? tagsFilter : undefined,
               severities: severityFilter ? [severityFilter] : undefined,
-              versions: versionFilter.length > 0 ? versionFilter : undefined,
+              versions: versionIds.length > 0 
+                ? versionIds.map(v => String(v)) 
+                : (versionFilter.length > 0 ? versionFilter : undefined),
               bVersions: bVersionFilter.length > 0 ? bVersionFilter : undefined,
               assignees: assigneeFilter.length > 0 ? assigneeFilter : undefined,
               statuses: statusFilter.length > 0 ? statusFilter : undefined,
               xms: xmFilter ? [xmFilter] : undefined,
               pls: plFilter.length > 0 ? plFilter : undefined,
               criticalType: criticalTypeFilter,
+              affectedVersions: affectedVersionsFilter.length > 0 ? affectedVersionsFilter : undefined,
               hideClosed: hideClosedFilter ? true : undefined,
             });
 
@@ -1509,20 +1572,48 @@ const IssueTracker: React.FC = () => {
               <span style={{ fontSize: 12 }}>仅展示开启中问题单</span>
             </Checkbox>
             <Select
-              placeholder="请选择项目群..."
-              style={{ minWidth: 150 }}
+              placeholder="请选择项目群（可多选，空则展示全部）..."
+              style={{ minWidth: 250 }}
+              mode="multiple"
+              allowClear
               showSearch
               filterOption={(input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
               }
+              maxTagCount="responsive"
               value={selectedVersion}
-              onChange={(value) => {
-                setSelectedVersion(value);
+              onSearch={(value) => {
+                setVersionSearchValue(value);
               }}
-              options={[
-                { label: 'ALL', value: 'ALL' },
-                ...versions.map(version => ({ label: version.name, value: version.id }))
-              ]}
+              dropdownRender={(menu) => (
+                <div>
+                  {menu}
+                  {versionSearchValue && versionSearchValue.trim() !== '' && (
+                    <div style={{ padding: '8px', borderTop: '1px solid #f0f0f0' }}>
+                      <Button
+                        type="link"
+                        size="small"
+                        onClick={() => {
+                          const matchedVersions = versions
+                            .filter(v => v.name.toLowerCase().includes(versionSearchValue.toLowerCase()))
+                            .map(v => v.id);
+                          if (matchedVersions.length > 0) {
+                            const newValues = [...new Set([...selectedVersion, ...matchedVersions])];
+                            setSelectedVersion(newValues);
+                          }
+                        }}
+                        style={{ width: '100%', textAlign: 'left' }}
+                      >
+                        选中所有匹配项 ({versions.filter(v => v.name.toLowerCase().includes(versionSearchValue.toLowerCase())).length} 个)
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+              onChange={(values) => {
+                setSelectedVersion(values);
+              }}
+              options={versions.map(version => ({ label: version.name, value: version.id }))}
             />
             <Select
               placeholder="请选择XM..."

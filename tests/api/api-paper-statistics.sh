@@ -9,6 +9,7 @@ API_BASE_URL="http://localhost:3000/api"
 
 TOKEN=""
 PAPER_ID=""
+PAPER_IDS=()
 TAG_ID=""
 
 print_header "论文统计功能测试"
@@ -55,12 +56,18 @@ if [ "${STATS_HTTP_CODE}" = "200" ]; then
   else
     print_failure "统计数据不包含papersByTag字段"
   fi
+
+  if echo "${STATS_BODY}" | grep -q '"papersByAnalyst"'; then
+    print_success "统计数据包含papersByAnalyst字段"
+  else
+    print_failure "统计数据不包含papersByAnalyst字段"
+  fi
 else
   print_failure "获取论文统计失败，HTTP状态码: ${STATS_HTTP_CODE}"
   exit 1
 fi
 
-print_step 3 "创建测试论文"
+print_step 3 "创建测试论文（带分析人）"
 CREATE_PAPER_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/papers" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer ${TOKEN}" \
@@ -68,7 +75,8 @@ CREATE_PAPER_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/papers" \
   -d '{
     "paperName": "统计测试论文1",
     "conference": "ICSE",
-    "year": 2024
+    "year": 2024,
+    "analyst": "张三"
   }')
 
 CREATE_PAPER_HTTP_CODE=$(echo "${CREATE_PAPER_RESPONSE}" | grep -o 'HTTPSTATUS:[0-9]*' | cut -d':' -f2)
@@ -77,6 +85,7 @@ CREATE_PAPER_BODY=$(echo "${CREATE_PAPER_RESPONSE}" | sed 's/HTTPSTATUS:[0-9]*$/
 PAPER_ID=$(echo "${CREATE_PAPER_BODY}" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -n "${PAPER_ID}" ]; then
+  PAPER_IDS+=("${PAPER_ID}")
   print_success "创建测试论文成功，ID: ${PAPER_ID}"
 else
   print_failure "创建测试论文失败，HTTP状态码: ${CREATE_PAPER_HTTP_CODE}"
@@ -122,18 +131,26 @@ else
   exit 1
 fi
 
-print_step 6 "创建不同年份的论文"
-for year in 2023 2024 2025; do
-  curl -s -X POST "${API_BASE_URL}/papers" \
+print_step 6 "创建不同年份和分析人的论文"
+ANALYSTS=("李四" "张三" "王五")
+for i in "${!YEARS[@]}"; do
+  year="${YEARS[$i]}"
+  analyst="${ANALYSTS[$i]}"
+  RESPONSE=$(curl -s -X POST "${API_BASE_URL}/papers" \
     -H "Content-Type: application/json" \
     -H "Authorization: Bearer ${TOKEN}" \
     -d "{
       \"paperName\": \"${year}年测试论文\",
       \"conference\": \"ASE\",
-      \"year\": ${year}
-    }" > /dev/null
+      \"year\": ${year},
+      \"analyst\": \"${analyst}\"
+    }")
+  EXTRA_PAPER_ID=$(echo "${RESPONSE}" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  if [ -n "${EXTRA_PAPER_ID}" ]; then
+    PAPER_IDS+=("${EXTRA_PAPER_ID}")
+  fi
 done
-print_success "创建不同年份的论文成功"
+print_success "创建不同年份和分析人的论文成功"
 
 print_step 7 "获取更新后的统计"
 UPDATED_STATS_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/papers/statistics" \
@@ -156,6 +173,10 @@ fi
 
 if echo "${UPDATED_STATS_RESPONSE}" | grep -q '"papersByTag"'; then
   print_success "包含按标签统计"
+fi
+
+if echo "${UPDATED_STATS_RESPONSE}" | grep -q '"papersByAnalyst"'; then
+  print_success "包含按分析人统计"
 fi
 
 print_step 8 "验证按年份统计的数据结构"
@@ -182,7 +203,29 @@ else
   fi
 fi
 
-print_step 10 "创建带标签的论文验证标签统计"
+print_step 10 "验证按分析人统计的数据结构"
+ANALYST_STATS=$(echo "${UPDATED_STATS_RESPONSE}" | grep -o '"papersByAnalyst":\[[^]]*\]' || echo "")
+if [ -n "${ANALYST_STATS}" ]; then
+  print_success "按分析人统计数据格式正确"
+  if echo "${ANALYST_STATS}" | grep -q '"analyst"'; then
+    print_success "papersByAnalyst包含analyst字段"
+  fi
+  if echo "${ANALYST_STATS}" | grep -q '"count"'; then
+    print_success "papersByAnalyst包含count字段"
+  fi
+else
+  if echo "${UPDATED_STATS_RESPONSE}" | grep -q 'papersByAnalyst'; then
+    print_success "按分析人统计字段存在"
+  else
+    print_failure "按分析人统计数据格式错误"
+  fi
+fi
+
+if echo "${UPDATED_STATS_RESPONSE}" | grep -q '"张三"'; then
+  print_success "分析人统计数据包含测试分析人'张三'"
+fi
+
+print_step 11 "创建带标签的论文验证标签统计"
 CREATE_PAPER_WITH_TAG=$(curl -s -X POST "${API_BASE_URL}/papers" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer ${TOKEN}" \
@@ -190,13 +233,18 @@ CREATE_PAPER_WITH_TAG=$(curl -s -X POST "${API_BASE_URL}/papers" \
   -d '{
     "paperName": "带标签测试论文",
     "conference": "FSE",
-    "year": 2024
+    "year": 2024,
+    "analyst": "赵六"
   }')
 
 CREATE_PAPER_HTTP_CODE=$(echo "${CREATE_PAPER_WITH_TAG}" | grep -o 'HTTPSTATUS:[0-9]*' | cut -d':' -f2)
 CREATE_PAPER_BODY=$(echo "${CREATE_PAPER_WITH_TAG}" | sed 's/HTTPSTATUS:[0-9]*$//')
 
 NEW_PAPER_ID=$(echo "${CREATE_PAPER_BODY}" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+
+if [ -n "${NEW_PAPER_ID}" ]; then
+  PAPER_IDS+=("${NEW_PAPER_ID}")
+fi
 
 curl -s -X PUT "${API_BASE_URL}/papers/${NEW_PAPER_ID}/tags" \
   -H "Content-Type: application/json" \
@@ -207,7 +255,7 @@ curl -s -X PUT "${API_BASE_URL}/papers/${NEW_PAPER_ID}/tags" \
 
 print_success "创建带标签的论文并设置标签成功"
 
-print_step 11 "再次获取统计验证标签统计"
+print_step 12 "再次获取统计验证标签和分析人统计"
 FINAL_STATS_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/papers/statistics" \
   -H "Authorization: Bearer ${TOKEN}")
 
@@ -217,11 +265,22 @@ else
   print_failure "标签统计数据不包含测试标签ID"
 fi
 
-print_step 12 "清理测试数据"
-curl -s -o /dev/null -w "" -X DELETE "${API_BASE_URL}/papers/${PAPER_ID}" \
-  -H "Authorization: Bearer ${TOKEN}"
-curl -s -o /dev/null -w "" -X DELETE "${API_BASE_URL}/papers/${NEW_PAPER_ID}" \
-  -H "Authorization: Bearer ${TOKEN}"
+if echo "${FINAL_STATS_RESPONSE}" | grep -q '"papersByAnalyst"'; then
+  print_success "最终统计数据包含papersByAnalyst字段"
+  if echo "${FINAL_STATS_RESPONSE}" | grep -q '"赵六"'; then
+    print_success "分析人统计数据包含新增分析人'赵六'"
+  fi
+else
+  print_failure "最终统计数据不包含papersByAnalyst字段"
+fi
+
+print_step 13 "清理测试数据"
+for PID in "${PAPER_IDS[@]}"; do
+  if [ -n "${PID}" ]; then
+    curl -s -o /dev/null -w "" -X DELETE "${API_BASE_URL}/papers/${PID}" \
+      -H "Authorization: Bearer ${TOKEN}"
+  fi
+done
 curl -s -o /dev/null -w "" -X DELETE "${API_BASE_URL}/paper-tags/${TAG_ID}" \
   -H "Authorization: Bearer ${TOKEN}"
 print_success "测试数据清理完成"

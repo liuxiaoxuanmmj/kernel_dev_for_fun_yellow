@@ -1691,8 +1691,9 @@ model SyscallDetail {
   updatedBy       String?          @map("updated_by")
   createdAt       DateTime         @default(now()) @map("created_at")
   updatedAt       DateTime         @updatedAt @map("updated_at")
-  testCases       String[]         @default([]) @map("test_cases")
-  syscallSupport  SyscallSupport[]
+  testCases            String[]                  @default([]) @map("test_cases")
+  syscallSupport       SyscallSupport[]
+  customFieldValues    SyscallCustomFieldValue[]
 
   @@index([module])
   @@index([syscallName])
@@ -1718,5 +1719,40 @@ model SyscallSupport {
   @@index([architecture])
   @@index([syscallDetailId])
   @@map("syscall_support")
+}
+
+model SyscallCustomField {
+  id         BigInt   @id @default(autoincrement())
+  fieldName  String   @unique @map("field_name") @db.VarChar(100)
+  fieldLabel String   @map("field_label") @db.VarChar(100)
+  createdBy  String?  @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  customFieldValues SyscallCustomFieldValue[]
+
+  @@map("syscall_custom_field")
+}
+
+model SyscallCustomFieldValue {
+  id              BigInt             @id @default(autoincrement())
+  syscallDetailId BigInt             @map("syscall_detail_id")
+  fieldId         BigInt             @map("field_id")
+  version         String             @map("version")
+  architecture    String             @map("architecture")
+  value           String             @default("") @db.Text
+  updatedBy       String?            @map("updated_by")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  syscallDetail   SyscallDetail      @relation(fields: [syscallDetailId], references: [id], onDelete: Cascade)
+  field           SyscallCustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@unique([syscallDetailId, fieldId, version, architecture])
+  @@index([syscallDetailId])
+  @@index([fieldId])
+  @@index([version])
+  @@index([architecture])
+  @@map("syscall_custom_field_value")
 }
 

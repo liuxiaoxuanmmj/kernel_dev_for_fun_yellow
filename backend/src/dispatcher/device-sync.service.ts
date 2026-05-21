@@ -143,8 +143,12 @@ export class DeviceSyncService {
         if (deviceData.internal_version) {
           updateData.internalVersion = deviceData.internal_version;
         }
+        // 兼容 battery_level 为空字符串的情况，使用默认值 50
         if (deviceData.battery_level !== undefined) {
-          updateData.batteryLevel = deviceData.battery_level;
+          const batteryLevel = typeof deviceData.battery_level === 'number' && deviceData.battery_level >= 0 && deviceData.battery_level <= 100 
+            ? deviceData.battery_level 
+            : 50;
+          updateData.batteryLevel = batteryLevel;
         }
         if (deviceData.remark) {
           updateData.remark = deviceData.remark;
@@ -178,7 +182,10 @@ export class DeviceSyncService {
               storageDevice: deviceData.storage_device || deviceData.storageDevice,
               ohosVersion: deviceData.ohos_version || deviceData.os_version,
               internalVersion: deviceData.internal_version,
-              batteryLevel: deviceData.battery_level || 100,
+              // 兼容 battery_level 为空字符串的情况，使用默认值 50
+              batteryLevel: (typeof deviceData.battery_level === 'number' && deviceData.battery_level >= 0 && deviceData.battery_level <= 100) 
+                ? deviceData.battery_level 
+                : 50,
               remark: deviceData.remark,
               status: this.mapDeviceStatus(deviceData.status),
             },

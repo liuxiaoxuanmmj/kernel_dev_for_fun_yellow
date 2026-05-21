@@ -16,6 +16,7 @@ export const usersService = {
     roles?: string[]
     page?: number
     pageSize?: number
+    noGroupOnly?: boolean
   }) {
     const params: Record<string, any> = {}
     
@@ -27,6 +28,7 @@ export const usersService = {
     }
     if (filters?.page) params.page = filters.page
     if (filters?.pageSize) params.pageSize = filters.pageSize
+    if (filters?.noGroupOnly) params.noGroupOnly = 'true'
     
     const response = await api.get<UserListResponse>('/users', { params })
     return response.data

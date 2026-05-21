@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect } from 'react'
-import { Button, Modal, message, Space, Tag, Popconfirm, Tabs, Upload, Alert, App, Form, Select } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined } from '@ant-design/icons'
+import { Button, Modal, message, Space, Tag, Popconfirm, Tabs, Upload, Alert, App, Form, Select, Tree, Checkbox } from 'antd'
+import { PlusOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, SafetyOutlined } from '@ant-design/icons'
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components'
 import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { groupService } from '../services/group.service'
 import { xmteamService } from '../services/xmteam.service'
 import { usersService } from '../services/users.service'
+import { userPermissionsService } from '../services/user-permissions.service'
 import type { Group, XMTeam, User, GroupImportResult } from '../types'
+import type { MenuItem, UserPermissionItem } from '../services/user-permissions.service'
 import { useAuth } from '../contexts/AuthContext'
 import { SearchUserSelect } from '../components/SearchUserSelect'
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
@@ -43,6 +45,13 @@ function GroupPage() {
   const [localChiefSeFilter, setLocalChiefSeFilter] = useState<string[]>([])
   const [plUsers, setPlUsers] = useState<User[]>([])
   const [localChiefSeUsers, setLocalChiefSeUsers] = useState<User[]>([])
+  
+  // 权限管理相关状态
+  const [permissionModalVisible, setPermissionModalVisible] = useState(false)
+  const [editingPermissionGroup, setEditingPermissionGroup] = useState<Group | null>(null)
+  const [menuItems, setMenuItems] = useState<MenuItem[]>([])
+  const [checkedKeys, setCheckedKeys] = useState<string[]>([])
+  const [permissionLoading, setPermissionLoading] = useState(false)
 
   useEffect(() => {
     if (modalVisible && editingGroup) {
@@ -131,6 +140,97 @@ function GroupPage() {
       return group.xmteam?.xmId === user.email
     }
     return false
+  }
+  
+  const canManagePermissions = () => {
+    return user?.role === 'ADMINISTRATOR'
+  }
+  
+  const handleGroupPermissionManage = async (group: Group) => {
+    if (!canManagePermissions()) {
+      message.error('只有系统管理员可以管理组权限')
+      return
+    }
+    
+    setEditingPermissionGroup(group)
+    setPermissionLoading(true)
+    setPermissionModalVisible(true)
+    
+    try {
+      const menus = await userPermissionsService.getMenuItems()
+      setMenuItems(menus)
+      
+      const members = await groupService.getMembers(group.id)
+      if (!members || members.length === 0) {
+        message.warning('该组暂无成员')
+        setPermissionLoading(false)
+        return
+      }
+      
+      const allMenuKeys: string[] = []
+      const flattenMenus = (items: MenuItem[]) => {
+        items.forEach(item => {
+          allMenuKeys.push(item.key)
+          if (item.children) flattenMenus(item.children)
+        })
+      }
+      flattenMenus(menus)
+      
+      const allowedCountMap = new Map<string, number>()
+      for (const member of members) {
+        const permissions = await userPermissionsService.getUserPermissions(member.email)
+        permissions.filter(p => p.hasAccess).forEach(p => {
+          allowedCountMap.set(p.menuKey, (allowedCountMap.get(p.menuKey) || 0) + 1)
+        })
+      }
+      
+      setCheckedKeys(allMenuKeys.filter(key => (allowedCountMap.get(key) || 0) > 0))
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || '加载权限失败')
+      setPermissionModalVisible(false)
+    } finally {
+      setPermissionLoading(false)
+    }
+  }
+  
+  const handleGroupPermissionSubmit = async () => {
+    if (!editingPermissionGroup) return
+    
+    setPermissionLoading(true)
+    
+    try {
+      const members = await groupService.getMembers(editingPermissionGroup.id)
+      if (!members || members.length === 0) {
+        message.error('该组暂无成员')
+        return
+      }
+      
+      const allMenuKeys: string[] = []
+      const flattenMenus = (items: MenuItem[]) => {
+        items.forEach(item => {
+          allMenuKeys.push(item.key)
+          if (item.children) flattenMenus(item.children)
+        })
+      }
+      flattenMenus(menuItems)
+      
+      const permissions: UserPermissionItem[] = allMenuKeys.map(menuKey => ({
+        menuKey,
+        hasAccess: checkedKeys.includes(menuKey),
+      }))
+      
+      for (const member of members) {
+        await userPermissionsService.updateUserPermissions(member.email, permissions)
+      }
+      
+      message.success(`已为 ${members.length} 名成员更新权限`)
+      setPermissionModalVisible(false)
+      setEditingPermissionGroup(null)
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || '权限更新失败')
+    } finally {
+      setPermissionLoading(false)
+    }
   }
 
   const handleAdd = () => {
@@ -391,9 +491,10 @@ function GroupPage() {
     {
       title: '操作',
       key: 'action',
-      width: 120,
+      width: 180,
+      fixed: 'right',
       render: (_, record) => (
-        <Space size="small">
+        <Space size="small" wrap>
           {canManage(record) && (
             <Button
               type="link"
@@ -408,6 +509,14 @@ function GroupPage() {
               icon={<EditOutlined />}
               onClick={() => handleEdit(record)}
               title="编辑"
+            />
+          )}
+          {canManagePermissions() && (
+            <Button
+              type="link"
+              icon={<SafetyOutlined />}
+              onClick={() => handleGroupPermissionManage(record)}
+              title="权限管理"
             />
           )}
           {canManage(record) && (
@@ -810,6 +919,42 @@ function GroupPage() {
             />
           </div>
         )}
+      </Modal>
+      
+      {/* 组权限管理弹框 */}
+      <Modal
+        title={`权限管理 - ${editingPermissionGroup?.name || ''}`}
+        open={permissionModalVisible}
+        onCancel={() => {
+          setPermissionModalVisible(false)
+          setEditingPermissionGroup(null)
+        }}
+        onOk={handleGroupPermissionSubmit}
+        confirmLoading={permissionLoading}
+        width={600}
+      >
+        <Alert
+          message="权限设置将对组内所有成员生效"
+          description="勾选的菜单项表示允许访问，未勾选的表示禁止访问"
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+        />
+        <div style={{ maxHeight: 400, overflow: 'auto' }}>
+          <Tree
+            checkable
+            checkedKeys={checkedKeys}
+            onCheck={(keys) => setCheckedKeys(keys as string[])}
+            treeData={menuItems.map(item => ({
+              key: item.key,
+              title: item.label,
+              children: item.children?.map(child => ({
+                key: child.key,
+                title: child.label,
+              })),
+            }))}
+          />
+        </div>
       </Modal>
     </div>
   )

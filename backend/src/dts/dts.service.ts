@@ -149,7 +149,6 @@ export class DTSService {
       // versionType本身就是字段名
       if (data.hasOwnProperty(versionType) && data[versionType] && data[versionType].trim() !== '') {
         mappedData.version = data[versionType];
-        this.logger.debug(`Mapped version from ${versionType}: ${mappedData.version}`);
       }
     }
 
@@ -167,7 +166,6 @@ export class DTSService {
               .filter((part: string) => part !== '' && part.toUpperCase() !== 'NA');
             if (versions.length > 0) {
               mappedData.affectedVersions = versions;
-              this.logger.debug(`Extracted affected versions from business log: ${versions.join(', ')}`);
             }
           }
           break;
@@ -281,8 +279,9 @@ export class DTSService {
       
       // 检查flowLog字段是否存在
       if (item.flowLog && Array.isArray(item.flowLog)) {
-        // 遍历flowLog查找匹配
-        for (const flowItem of item.flowLog) {
+        // 倒序遍历flowLog，找到最后一个匹配项（倒序后的第一个）
+        const reversedFlowLog = [...item.flowLog].reverse();
+        for (const flowItem of reversedFlowLog) {
           const taskLog = flowItem.taskLog;
           if (!taskLog) continue;
           
@@ -293,7 +292,7 @@ export class DTSService {
             if (existingUserIds.has(matchId)) {
               matched = true;
               item.matchedUserId = matchId; // 保存匹配的用户ID
-              break;
+              break; // 找到最后一个匹配项即可退出
             }
           }
         }

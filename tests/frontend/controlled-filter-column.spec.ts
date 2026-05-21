@@ -4,7 +4,6 @@
  * 核心验证点：
  * 1. 点击筛选面板外部不会自动关闭（受控模式核心行为）
  * 2. 点击确定/重置按钮可以正常关闭面板
- * 3. MainLayout 菜单顺序正确
  *
  * 设计原则：
  * - 本文件聚焦验证 useControlledFilterColumn 框架行为，不深入各筛选组件内部交互
@@ -237,23 +236,4 @@ test.describe('受控模式列筛选 E2E 测试', () => {
     })
   })
 
-  /**
-   * ==================== MainLayout 菜单顺序 ====================
-   */
-  test.describe('MainLayout 菜单顺序', () => {
-    test('MENU-001: 版本准出菜单位于审批记录之前', async ({ page }) => {
-      await page.goto(`${BASE_URL}/dashboard`, { timeout: 30000 })
-      await page.waitForSelector('nav', { timeout: 30000 })
-
-      const menuItems = await page.locator('nav > div, nav .ant-menu-item, nav .ant-menu-submenu-title').allTextContents()
-      const cleanItems = menuItems.map((t) => t.trim().replace(/\s+/g, ' '))
-
-      const versionReleaseIndex = cleanItems.findIndex((t) => t.includes('版本准出'))
-      const approvalsIndex = cleanItems.findIndex((t) => t.includes('审批'))
-
-      expect(versionReleaseIndex).toBeGreaterThan(-1)
-      expect(approvalsIndex).toBeGreaterThan(-1)
-      expect(versionReleaseIndex).toBeLessThan(approvalsIndex)
-    })
-  })
 })

@@ -34,6 +34,7 @@ export interface QueryPaperDto {
   startDate?: string
   endDate?: string
   tagId?: string
+  analyst?: string
 }
 
 export interface PaperStatistics {
@@ -41,6 +42,7 @@ export interface PaperStatistics {
   papersByConference: { conference: string; count: number }[]
   papersByYear: { year: number; count: number }[]
   papersByTag: { tagId: string; tagName: string; tagColor: string; count: number }[]
+  papersByAnalyst: { analyst: string; count: number }[]
 }
 
 @Injectable()
@@ -89,6 +91,10 @@ export class PaperService {
 
     if (query.year !== undefined && query.year !== null) {
       where.year = Number(query.year)
+    }
+
+    if (query.analyst) {
+      where.analyst = { contains: query.analyst, mode: 'insensitive' }
     }
 
     if (query.tagId) {
@@ -263,6 +269,7 @@ export class PaperService {
         select: {
           conference: true,
           year: true,
+          analyst: true,
         },
       }),
       this.prisma.paperToTag.findMany({
@@ -272,6 +279,7 @@ export class PaperService {
 
     const conferenceMap = new Map<string, number>()
     const yearMap = new Map<number, number>()
+    const analystMap = new Map<string, number>()
     const tagMap = new Map<string, { tagId: string; tagName: string; tagColor: string; count: number }>()
 
     for (const paper of allPapers) {
@@ -280,6 +288,9 @@ export class PaperService {
       }
       if (paper.year) {
         yearMap.set(paper.year, (yearMap.get(paper.year) || 0) + 1)
+      }
+      if (paper.analyst) {
+        analystMap.set(paper.analyst, (analystMap.get(paper.analyst) || 0) + 1)
       }
     }
 
@@ -309,11 +320,16 @@ export class PaperService {
     const papersByTag = Array.from(tagMap.values())
       .sort((a, b) => b.count - a.count)
 
+    const papersByAnalyst = Array.from(analystMap.entries())
+      .map(([analyst, count]) => ({ analyst, count }))
+      .sort((a, b) => b.count - a.count)
+
     return {
       totalPapers,
       papersByConference,
       papersByYear,
       papersByTag,
+      papersByAnalyst,
     }
   }
 
@@ -330,6 +346,10 @@ export class PaperService {
 
     if (query.year !== undefined && query.year !== null) {
       where.year = Number(query.year)
+    }
+
+    if (query.analyst) {
+      where.analyst = { contains: query.analyst, mode: 'insensitive' }
     }
 
     if (query.tagId) {

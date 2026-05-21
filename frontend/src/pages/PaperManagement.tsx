@@ -42,6 +42,7 @@ import {
   TagOutlined,
   RobotOutlined,
   ProfileOutlined,
+  ClearOutlined,
 } from '@ant-design/icons'
 import type { FilterDropdownProps } from 'antd/es/table/interface'
 import ReactECharts from 'echarts-for-react'
@@ -69,11 +70,12 @@ const colorOptions = [
 const PaperManagementPage: React.FC = () => {
   const [papers, setPapers] = useState<Paper[]>([])
   const [statistics, setStatistics] = useState<PaperStatistics>({
-    totalPapers: 0,
-    papersByConference: [],
-    papersByYear: [],
-    papersByTag: [],
-  })
+  totalPapers: 0,
+  papersByConference: [],
+  papersByYear: [],
+  papersByTag: [],
+  papersByAnalyst: [],
+})
   const [loading, setLoading] = useState(false)
   const [pagination, setPagination] = useState({ current: 1, pageSize: 20, total: 0 })
   const [createModalVisible, setCreateModalVisible] = useState(false)
@@ -90,7 +92,7 @@ const PaperManagementPage: React.FC = () => {
   const [downloadModalVisible, setDownloadModalVisible] = useState(false)
   const [currentAttachments, setCurrentAttachments] = useState<AttachmentItem[]>([])
   const [selectedAttachments, setSelectedAttachments] = useState<string[]>([])
-  
+
   const [tags, setTags] = useState<PaperTag[]>([])
   const [tagModalVisible, setTagModalVisible] = useState(false)
   const [tagForm] = Form.useForm()
@@ -105,7 +107,7 @@ const PaperManagementPage: React.FC = () => {
   const [importLoading, setImportLoading] = useState(false)
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
   
-  const handleJumpToPaperList = (conference?: string, year?: number, tagId?: string) => {
+  const handleJumpToPaperList = (conference?: string, year?: number, tagId?: string, analyst?: string) => {
     const newFilters: any = {}
     if (conference) {
       newFilters.conference = conference
@@ -115,6 +117,9 @@ const PaperManagementPage: React.FC = () => {
     }
     if (tagId) {
       newFilters.tagId = tagId
+    }
+    if (analyst) {
+      newFilters.analyst = analyst
     }
     setFilters(newFilters)
     filtersRef.current = newFilters
@@ -146,6 +151,7 @@ const PaperManagementPage: React.FC = () => {
       if (currentFilters.paperName) params.paperName = currentFilters.paperName
       if (currentFilters.conference) params.conference = currentFilters.conference
       if (currentFilters.year) params.year = currentFilters.year
+      if (currentFilters.analyst) params.analyst = currentFilters.analyst
       if (currentFilters.tagId) params.tagId = currentFilters.tagId
       if (currentFilters.startDate) params.startDate = currentFilters.startDate
       if (currentFilters.endDate) params.endDate = currentFilters.endDate
@@ -179,7 +185,7 @@ const PaperManagementPage: React.FC = () => {
     Object.keys(f || {}).forEach(key => {
       const value = f[key]
       if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) return
-      if (key === 'paperName' || key === 'conference') {
+      if (key === 'paperName' || key === 'conference' || key === 'analyst') {
         if (value[0]) processedFilters[key] = value[0]
       } else if (key === 'year') {
         if (value[0]) processedFilters[key] = value[0]
@@ -214,7 +220,7 @@ const PaperManagementPage: React.FC = () => {
       <div style={{ padding: 8 }} onKeyDown={(e) => e.stopPropagation()}>
         <Input
           ref={searchInput}
-          placeholder={`搜索 ${dataIndex === 'paperName' ? '论文名' : dataIndex === 'conference' ? '会议' : dataIndex}`}
+          placeholder={`搜索 ${dataIndex === 'paperName' ? '论文名' : dataIndex === 'conference' ? '会议' : dataIndex === 'analyst' ? '分析人' : dataIndex}`}
           value={selectedKeys[0]}
           onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
           onPressEnter={() => {
@@ -566,7 +572,7 @@ const PaperManagementPage: React.FC = () => {
               {abstractIcon}
               {aiIcon}
               {record.tags.map(tag => (
-                <AntTag key={tag.id} color={tag.color}>{tag.name}</AntTag>
+                <AntTag key={tag.id} color={tag.color} style={{ cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); handleJumpToPaperList(undefined, undefined, tag.id) }}>{tag.name}</AntTag>
               ))}
             </Space>
           )
@@ -653,7 +659,10 @@ const PaperManagementPage: React.FC = () => {
       key: 'analyst',
       width: 60,
       align: 'center' as const,
-      render: (text: string) => text || '-',
+      ...getColumnSearchProps('analyst'),
+      render: (text: string) => text ? (
+        <span style={{ cursor: 'pointer' }} onClick={() => handleJumpToPaperList(undefined, undefined, undefined, text)}>{text}</span>
+      ) : '-',
     },
     {
       title: '备注',
@@ -783,11 +792,16 @@ const PaperManagementPage: React.FC = () => {
     value: item.count,
   }))
 
-  const tagChartData = (statistics.papersByTag || []).slice(0, 10).map(item => ({
+  const tagChartData = (statistics.papersByTag || []).map(item => ({
     name: item.tagName,
     value: item.count,
     color: item.tagColor,
     tagId: item.tagId,
+  }))
+
+  const analystChartData = (statistics.papersByAnalyst || []).map(item => ({
+    name: item.analyst,
+    value: item.count,
   }))
 
   const renderPaperList = () => (
@@ -802,6 +816,18 @@ const PaperManagementPage: React.FC = () => {
           </Button>
           <Button icon={<DownloadOutlined />} onClick={handleExportPapers}>
             导出
+          </Button>
+          <Button
+            icon={<ClearOutlined />}
+            disabled={Object.keys(filters).length === 0}
+            onClick={() => {
+              setFilters({})
+              filtersRef.current = {}
+              setPagination(prev => ({ ...prev, current: 1 }))
+              fetchData({}, { current: 1, pageSize: pagination.pageSize })
+            }}
+          >
+            清除筛选
           </Button>
         </Space>
       </div>
@@ -1040,6 +1066,44 @@ const PaperManagementPage: React.FC = () => {
           </Card>
         </Col>
       </Row>
+      <Row gutter={16} style={{ marginTop: 16 }}>
+        <Col span={24}>
+          <Card title="论文分布 - 按分析人（点击跳转）">
+            {analystChartData.length > 0 ? (
+              <ReactECharts
+                option={{
+                  tooltip: { trigger: 'axis' },
+                  grid: { left: '3%', right: '4%', bottom: '15%', containLabel: true },
+                  xAxis: {
+                    type: 'category',
+                    data: analystChartData.map(item => item.name),
+                    axisLabel: { rotate: 45, interval: 0 },
+                  },
+                  yAxis: { type: 'value', minInterval: 1 },
+                  series: [{
+                    type: 'bar',
+                    data: analystChartData.map(item => item.value),
+                    itemStyle: { color: '#722ed1' },
+                    barMaxWidth: 40,
+                  }],
+                }}
+                onEvents={{
+                  click: (params: any) => {
+                    if (params.name) {
+                      handleJumpToPaperList(undefined, undefined, undefined, params.name)
+                    }
+                  },
+                }}
+                style={{ height: 300 }}
+              />
+            ) : (
+              <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999' }}>
+                暂无数据
+              </div>
+            )}
+          </Card>
+        </Col>
+      </Row>
     </>
   )
 
@@ -1114,9 +1178,7 @@ const PaperManagementPage: React.FC = () => {
 
   return (
     <div className="paper-management-page">
-      <Card title="论文管理">
-        <Tabs activeKey={activeTabKey} onChange={setActiveTabKey} items={tabsItems} />
-      </Card>
+      <Tabs activeKey={activeTabKey} onChange={setActiveTabKey} items={tabsItems} />
 
       <Modal
         title="添加论文"

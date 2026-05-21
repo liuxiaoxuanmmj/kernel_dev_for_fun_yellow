@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, UploadedFile, UseInterceptors, Query, ConflictException } from '@nestjs/common';
 import { SyscallDetailService } from '../services/syscall-detail.service.js';
 import { SyscallSupportService } from '../services/syscall-support.service.js';
+import { SyscallCustomFieldService } from '../services/syscall-custom-field.service.js';
 import { FileInterceptor } from '@nestjs/platform-express';
 
 @Controller('syscall-detail')
@@ -8,6 +9,7 @@ export class SyscallDetailController {
   constructor(
     private syscallDetailService: SyscallDetailService,
     private syscallSupportService: SyscallSupportService,
+    private customFieldService: SyscallCustomFieldService,
   ) {}
 
   @Get()
@@ -26,14 +28,38 @@ export class SyscallDetailController {
     return this.syscallDetailService.getStatistics(version, architecture);
   }
 
-  @Get(':id')
-  async findById(@Param('id') id: string) {
-    return this.syscallDetailService.findById(BigInt(id));
+  @Get('custom-fields')
+  async getCustomFields() {
+    return this.customFieldService.findAll();
+  }
+
+  @Get('support/versions')
+  async getVersions() {
+    return this.syscallSupportService.findAllVersions();
+  }
+
+  @Get('support/architectures')
+  async getArchitectures() {
+    return this.syscallSupportService.findAllArchitectures();
+  }
+
+  @Get('support/comparison')
+  async getSupportComparison(
+    @Query('baseVersion') baseVersion: string,
+    @Query('targetVersion') targetVersion: string,
+    @Query('architecture') architecture: string,
+  ) {
+    return this.syscallDetailService.getSupportComparison(baseVersion, targetVersion, architecture);
   }
 
   @Get('by-name/:syscallName')
   async findBySyscallName(@Param('syscallName') syscallName: string) {
     return this.syscallDetailService.findBySyscallName(syscallName);
+  }
+
+  @Get(':id')
+  async findById(@Param('id') id: string) {
+    return this.syscallDetailService.findById(BigInt(id));
   }
 
   @Post()
@@ -56,24 +82,54 @@ export class SyscallDetailController {
     }
   }
 
-  @Put(':id')
-  async update(@Param('id') id: string, @Body() body: {
-    module?: string;
-    syscallId?: string;
-    syscallName?: string;
-    parameter?: string;
-    parameterDesc?: string;
-    parameterOption?: string;
-    moduleOwner?: string;
-    testCases?: string[];
-    updatedBy?: string;
+  @Post('custom-fields')
+  async createCustomField(@Body() body: {
+    fieldName: string;
+    fieldLabel: string;
+    createdBy?: string;
   }) {
-    return this.syscallDetailService.update(BigInt(id), body);
+    return this.customFieldService.create(body);
   }
 
-  @Delete(':id')
-  async delete(@Param('id') id: string) {
-    return this.syscallDetailService.delete(BigInt(id));
+  @Post('custom-field-values')
+  async upsertCustomFieldValue(@Body() body: {
+    syscallDetailId: string;
+    fieldId: string;
+    version: string;
+    architecture: string;
+    value: string;
+    updatedBy?: string;
+  }) {
+    return this.customFieldService.upsertValue({
+      syscallDetailId: BigInt(body.syscallDetailId),
+      fieldId: BigInt(body.fieldId),
+      version: body.version,
+      architecture: body.architecture,
+      value: body.value,
+      updatedBy: body.updatedBy,
+    });
+  }
+
+  @Post('custom-field-values/batch')
+  async batchUpsertCustomFieldValues(@Body() body: {
+    items: Array<{
+      syscallDetailId: string;
+      fieldId: string;
+      version: string;
+      architecture: string;
+      value: string;
+      updatedBy?: string;
+    }>;
+  }) {
+    const items = body.items.map(item => ({
+      syscallDetailId: BigInt(item.syscallDetailId),
+      fieldId: BigInt(item.fieldId),
+      version: item.version,
+      architecture: item.architecture,
+      value: item.value,
+      updatedBy: item.updatedBy,
+    }));
+    return this.customFieldService.batchUpsertValues(items);
   }
 
   @Post('batch-update')
@@ -116,25 +172,6 @@ export class SyscallDetailController {
     );
   }
 
-  @Get('support/versions')
-  async getVersions() {
-    return this.syscallSupportService.findAllVersions();
-  }
-
-  @Get('support/architectures')
-  async getArchitectures() {
-    return this.syscallSupportService.findAllArchitectures();
-  }
-
-  @Get('support/comparison')
-  async getSupportComparison(
-    @Query('baseVersion') baseVersion: string,
-    @Query('targetVersion') targetVersion: string,
-    @Query('architecture') architecture: string,
-  ) {
-    return this.syscallDetailService.getSupportComparison(baseVersion, targetVersion, architecture);
-  }
-
   @Post('support')
   async createSupport(@Body() body: {
     syscallDetailId: string;
@@ -156,44 +193,6 @@ export class SyscallDetailController {
       remark: body.remark,
       updatedBy: body.updatedBy,
     });
-  }
-
-  @Put('support')
-  async updateSupport(@Body() body: {
-    syscallDetailId: string;
-    version: string;
-    architecture: string;
-    isSupported?: boolean;
-    supportLevel?: string;
-    differenceDesc?: string;
-    remark?: string;
-    updatedBy?: string;
-  }) {
-    return this.syscallSupportService.update(
-      BigInt(body.syscallDetailId),
-      body.version,
-      body.architecture,
-      {
-        isSupported: body.isSupported,
-        supportLevel: body.supportLevel,
-        differenceDesc: body.differenceDesc,
-        remark: body.remark,
-        updatedBy: body.updatedBy,
-      },
-    );
-  }
-
-  @Delete('support')
-  async deleteSupport(@Body() body: {
-    syscallDetailId: string;
-    version: string;
-    architecture: string;
-  }) {
-    return this.syscallSupportService.delete(
-      BigInt(body.syscallDetailId),
-      body.version,
-      body.architecture,
-    );
   }
 
   @Post('support/batch-update')
@@ -248,5 +247,80 @@ export class SyscallDetailController {
       }
     }
     return { results };
+  }
+
+  @Put('support')
+  async updateSupport(@Body() body: {
+    syscallDetailId: string;
+    version: string;
+    architecture: string;
+    isSupported?: boolean;
+    supportLevel?: string;
+    differenceDesc?: string;
+    remark?: string;
+    updatedBy?: string;
+  }) {
+    return this.syscallSupportService.update(
+      BigInt(body.syscallDetailId),
+      body.version,
+      body.architecture,
+      {
+        isSupported: body.isSupported,
+        supportLevel: body.supportLevel,
+        differenceDesc: body.differenceDesc,
+        remark: body.remark,
+        updatedBy: body.updatedBy,
+      },
+    );
+  }
+
+  @Put('custom-fields/:id')
+  async updateCustomField(@Param('id') id: string, @Body() body: {
+    fieldLabel?: string;
+  }) {
+    return this.customFieldService.update(BigInt(id), body);
+  }
+
+  @Put(':id')
+  async update(@Param('id') id: string, @Body() body: {
+    module?: string;
+    syscallId?: string;
+    syscallName?: string;
+    parameter?: string;
+    parameterDesc?: string;
+    parameterOption?: string;
+    moduleOwner?: string;
+    testCases?: string[];
+    updatedBy?: string;
+  }) {
+    return this.syscallDetailService.update(BigInt(id), body);
+  }
+
+  @Delete('support')
+  async deleteSupport(@Body() body: {
+    syscallDetailId: string;
+    version: string;
+    architecture: string;
+  }) {
+    return this.syscallSupportService.delete(
+      BigInt(body.syscallDetailId),
+      body.version,
+      body.architecture,
+    );
+  }
+
+  @Delete('custom-fields/:id')
+  async deleteCustomField(@Param('id') id: string) {
+    return this.customFieldService.delete(BigInt(id));
+  }
+
+  @Delete('custom-field-values/:id')
+  async deleteCustomFieldValue(@Param('id') id: string) {
+    return this.customFieldService.deleteValue(BigInt(id));
+  }
+
+  @Delete(':id')
+  async delete(@Param('id') id: string) {
+    return this.syscallDetailService.delete(BigInt(id));
   }
 }

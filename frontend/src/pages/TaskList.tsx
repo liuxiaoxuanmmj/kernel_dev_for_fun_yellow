@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Tabs, Table, Tag, Progress, Button, Select, DatePicker, Input, message, Checkbox, Drawer, Descriptions, Spin, Alert, Dropdown, Pagination } from 'antd'
+import { Tabs, Table, Tag, Progress, Button, Select, DatePicker, Input, message, Checkbox, Drawer, Descriptions, Spin, Alert, Dropdown, Pagination, Popover, Tooltip } from 'antd'
 import { ProTable, ProColumns } from '@ant-design/pro-components'
 import { formatDateTime } from '../utils/formatters'
 import {
@@ -12,6 +12,7 @@ import {
   ClockCircleOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
+  MinusCircleOutlined,
   LoadingOutlined,
 CalendarOutlined,
   FileTextOutlined,
@@ -429,7 +430,7 @@ const TaskListPage = () => {
 
   // 获取个人任务列表
   const fetchPersonalTasks = async (page: number = 1, pageSize: number = 10, searchValue?: string, sortOrder?: 'desc' | 'asc', statusValue?: TaskStatusEnumEnum) => {
-    fetchTasksFuncsRef.current.fetchPersonal = () => fetchPersonalTasks(1, personalPagination.pageSize)
+    fetchTasksFuncsRef.current.fetchPersonal = () => fetchPersonalTasks(page, pageSize)
     setPersonalLoading(true)
     try {
       const params: any = { page, pageSize }
@@ -482,7 +483,7 @@ const TaskListPage = () => {
 
   // 获取版本任务列表
   const fetchVersionTasks = async (page: number = 1, pageSize: number = 10, searchValue?: string, sortOrder?: 'desc' | 'asc', versionTypeValue?: VersionType, statusValue?: TaskStatusEnumEnum) => {
-    fetchTasksFuncsRef.current.fetchVersion = () => fetchVersionTasks(1, versionPagination.pageSize)
+    fetchTasksFuncsRef.current.fetchVersion = () => fetchVersionTasks(page, pageSize)
     setVersionLoading(true)
     try {
       const params: any = { page, pageSize }
@@ -898,6 +899,40 @@ const TaskListPage = () => {
     return result
   }
 
+  const getCategoryServices = (testServices: Record<string, TestServiceStatus[]>, catName: string): { serviceName: string; level1: string; level2: string; status: string; passed: number; failed: number; total: number }[] => {
+    const services: { serviceName: string; level1: string; level2: string; status: string; passed: number; failed: number; total: number }[] = []
+    Object.entries(testServices).forEach(([serviceName, statuses]) => {
+      const serviceObj = statuses as any
+      const category = serviceObj.level1 || SERVICE_TO_CATEGORY[serviceName] || '功能测试'
+      if (category !== catName) return
+      services.push({
+        serviceName,
+        level1: serviceObj.level1 || SERVICE_TO_CATEGORY[serviceName] || catName,
+        level2: serviceObj.level2 || serviceName,
+        status: Array.isArray(serviceObj) ? serviceObj[0] : serviceObj.status,
+        passed: serviceObj.passed ?? 0,
+        failed: serviceObj.failed ?? 0,
+        total: serviceObj.total ?? (serviceObj.passed ?? 0) + (serviceObj.failed ?? 0),
+      })
+    })
+    return services
+  }
+
+  const renderServiceTooltip = (services: { serviceName: string; level1: string; level2: string; status: string; passed: number; failed: number; total: number }[]) => {
+    if (services.length === 0) return null
+    return (
+      <div style={{ maxHeight: 300, overflow: 'auto' }}>
+        {services.map((svc) => (
+          <div key={svc.serviceName} style={{ marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid #f0f0f0', fontSize: 12 }}>
+            <div style={{ fontWeight: 500, marginBottom: 4 }}>{svc.serviceName}</div>
+            <div style={{ color: '#666' }}>一级分类: {svc.level1}</div>
+            <div style={{ color: '#666' }}>二级分类: {svc.level2}</div>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
   // 个人任务列定义
   const personalColumns: ProColumns<PersonalTask>[] = [
     {
@@ -1027,7 +1062,24 @@ const TaskListPage = () => {
       ),
     },
     {
-      title: '各测试项执行状态',
+      title: (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span>各测试项执行状态</span>
+          {[
+            { color: '#8c8c8c', label: '未执行' },
+            { color: '#faad14', label: '等待中' },
+            { color: '#1890ff', label: '执行中' },
+            { color: '#52c41a', label: '执行结束' },
+            { color: '#ff7a45', label: '执行终止' },
+            { color: '#f5222d', label: '执行异常' },
+          ].map(item => (
+            <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <span style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: item.color, display: 'inline-block' }} />
+              <span style={{ fontSize: 11, color: '#666' }}>{item.label}</span>
+            </div>
+          ))}
+        </div>
+      ),
       dataIndex: 'testServices',
       key: 'testServices',
       width: personalColumnWidths.testServices,
@@ -1038,20 +1090,26 @@ const TaskListPage = () => {
             {CATEGORY_PRIORITY.map((catName) => {
               const catInfo = categoryStatus[catName]
               if (!catInfo || catInfo.total === 0) return null
+              const services = getCategoryServices(record.testServices, catName)
               return (
-                <div
+                <Tooltip
                   key={catName}
-                  className="test-result-item"
-                  style={{
-                    backgroundColor: getTestServiceColor(catInfo.status),
-                    cursor: 'pointer',
-                    minWidth: 60,
-                  }}
-                  title={`${catName}: ${catInfo.status} (${catInfo.completed}/${catInfo.total})`}
-                  onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+                  title={renderServiceTooltip(services)}
+                  placement="top"
+                  mouseEnterDelay={0.3}
                 >
-                  {catName}
-                </div>
+                  <div
+                    className="test-result-item"
+                    style={{
+                      backgroundColor: getTestServiceColor(catInfo.status),
+                      cursor: 'pointer',
+                      minWidth: 60,
+                    }}
+                    onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+                  >
+                    {catName}
+                  </div>
+                </Tooltip>
               )
             })}
           </div>
@@ -1147,6 +1205,10 @@ const TaskListPage = () => {
           style={{ cursor: 'pointer' }}
           onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
         >
+          {status === TaskStatusEnumEnum.RUNNING && <LoadingOutlined style={{ marginRight: 4 }} spin />}
+          {status === TaskStatusEnumEnum.COMPLETED && <CheckCircleOutlined style={{ marginRight: 4 }} />}
+          {status === TaskStatusEnumEnum.TERMINATED && <CloseCircleOutlined style={{ marginRight: 4 }} />}
+          {status === TaskStatusEnumEnum.CANCELLED && <MinusCircleOutlined style={{ marginRight: 4 }} />}
           {getPersonalStatusText(status)}
         </Tag>
       ),
@@ -1160,7 +1222,7 @@ const TaskListPage = () => {
         const [completed, total] = calculateTestCount(record.testServices)
         const percentage = calculateProgress(record.testServices)
         return (
-          <div className="progress-container">
+          <div className="progress-container" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Progress
               percent={percentage}
               size="small"
@@ -1169,10 +1231,9 @@ const TaskListPage = () => {
                 '0%': '#108ee9',
                 '100%': '#87d068',
               }}
+              style={{ flex: 1, marginBottom: 0 }}
             />
-            <div className="progress-text" style={{ fontSize: '11px' }}>
-              {completed}/{total}
-            </div>
+            <span style={{ fontSize: '11px', color: '#666', whiteSpace: 'nowrap' }}>{completed}/{total}</span>
           </div>
         )
       },
@@ -1493,6 +1554,10 @@ const TaskListPage = () => {
           style={{ cursor: 'pointer' }}
           onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
         >
+          {status === TaskStatusEnumEnum.RUNNING && <LoadingOutlined style={{ marginRight: 4 }} spin />}
+          {status === TaskStatusEnumEnum.COMPLETED && <CheckCircleOutlined style={{ marginRight: 4 }} />}
+          {status === TaskStatusEnumEnum.TERMINATED && <CloseCircleOutlined style={{ marginRight: 4 }} />}
+          {status === TaskStatusEnumEnum.CANCELLED && <MinusCircleOutlined style={{ marginRight: 4 }} />}
           {getVersionStatusText(status)}
         </Tag>
       ),
@@ -1532,20 +1597,36 @@ const TaskListPage = () => {
             {CATEGORY_PRIORITY.map((catName) => {
               const catInfo = categoryResult[catName]
               if (!catInfo || catInfo.total === 0) return null
+              const versionServices = Object.entries(record.testResults || {})
+                .filter(([svcName]) => (SERVICE_TO_CATEGORY[svcName] || '功能测试') === catName)
+                .map(([svcName, result]) => ({
+                  serviceName: svcName,
+                  level1: SERVICE_TO_CATEGORY[svcName] || catName,
+                  level2: svcName,
+                  status: result,
+                  passed: result === VersionTestResult.SUCCESS ? 1 : 0,
+                  failed: result === VersionTestResult.FAILED ? 1 : 0,
+                  total: 1,
+                }))
               return (
-                <div
+                <Tooltip
                   key={catName}
-                  className="test-result-item"
-                  style={{
-                    backgroundColor: getVersionTestResultColor(catInfo.result),
-                    cursor: 'pointer',
-                    minWidth: 60,
-                  }}
-                  title={`${catName}: ${catInfo.result} (${catInfo.success}/${catInfo.total})`}
-                  onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+                  title={renderServiceTooltip(versionServices)}
+                  placement="top"
+                  mouseEnterDelay={0.3}
                 >
-                  {catName}
-                </div>
+                  <div
+                    className="test-result-item"
+                    style={{
+                      backgroundColor: getVersionTestResultColor(catInfo.result),
+                      cursor: 'pointer',
+                      minWidth: 60,
+                    }}
+                    onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+                  >
+                    {catName}
+                  </div>
+                </Tooltip>
               )
             })}
           </div>
@@ -1651,68 +1732,6 @@ const TaskListPage = () => {
 
   return (
     <div className="extended-task-list-container">
-      <div className="task-list-header">
-        <div className="task-list-header-left">
-          <UnorderedListOutlined className="task-list-header-icon" />
-          <h1 className="task-list-title">任务列表</h1>
-        </div>
-        <div className="task-list-header-right">
-          <StatusIndicator />
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={() => {
-              if (activeTab === 'personal') {
-                fetchPersonalTasks(personalPagination.current, personalPagination.pageSize)
-              } else {
-                fetchVersionTasks(versionPagination.current, versionPagination.pageSize)
-              }
-            }}
-            loading={activeTab === 'personal' ? personalLoading : versionLoading}
-          >
-            刷新
-          </Button>
-        </div>
-        {/* 统计卡片 */}
-        <div className="stats-row">
-          <div className="stat-card">
-            <div className="stat-icon total">
-              <UnorderedListOutlined />
-            </div>
-            <div className="stat-content">
-              <span className="stat-value">{activeTab === 'personal' ? personalStats.total : versionStats.total}</span>
-              <span className="stat-label">总任务数</span>
-            </div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-icon running">
-              <LoadingOutlined />
-            </div>
-            <div className="stat-content">
-              <span className="stat-value">{activeTab === 'personal' ? personalStats.running : versionStats.running}</span>
-              <span className="stat-label">执行中</span>
-            </div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-icon completed">
-              <CheckCircleOutlined />
-            </div>
-            <div className="stat-content">
-              <span className="stat-value">{activeTab === 'personal' ? personalStats.completed : versionStats.completed}</span>
-              <span className="stat-label">已完成</span>
-            </div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-icon failed">
-              <CloseCircleOutlined />
-            </div>
-            <div className="stat-content">
-              <span className="stat-value">{activeTab === 'personal' ? personalStats.terminated + personalStats.cancelled : versionStats.failed + versionStats.cancelled}</span>
-              <span className="stat-label">已终止/取消</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <Tabs
         activeKey={activeTab}
         onChange={setActiveTab}

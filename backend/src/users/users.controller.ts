@@ -42,6 +42,7 @@ export class UsersController {
     @Query('id') id?: string,
     @Query('username') username?: string,
     @Query('roles') roles?: string,
+    @Query('noGroupOnly') noGroupOnly?: string,
   ) {
     return this.usersService.findAll({
       page: page ? parseInt(page, 10) : undefined,
@@ -50,6 +51,7 @@ export class UsersController {
       id,
       username,
       roles: roles ? roles.split(',') : undefined,
+      noGroupOnly: noGroupOnly === 'true',
     });
   }
 

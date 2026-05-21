@@ -96,8 +96,50 @@ else
     exit 1
 fi
 
-# 步骤5: 更新syscall详情
-print_step 5 "更新syscall详情（基本信息）"
+# 步骤5: 按名称查询syscall详情
+print_step 5 "按名称查询syscall详情"
+BYNAME_RESPONSE=$(api_request_with_status "GET" "/syscall-detail/by-name/$TEST_SYSCALL" "$TOKEN")
+HTTP_CODE=$(extract_http_code "$BYNAME_RESPONSE")
+
+if [ "$HTTP_CODE" -eq 200 ]; then
+    RESPONSE_BODY=$(extract_response_body "$BYNAME_RESPONSE")
+    if echo "$RESPONSE_BODY" | grep -q "$TEST_SYSCALL"; then
+        RESULT_COUNT=$(echo "$RESPONSE_BODY" | python3 -c "import sys,json;print(len(json.load(sys.stdin)))" 2>/dev/null)
+        if [ "$RESULT_COUNT" -ge "1" ] 2>/dev/null; then
+            print_success "按名称查询成功，返回$RESULT_COUNT条记录"
+        else
+            print_success "按名称查询成功"
+        fi
+    else
+        print_failure "按名称查询结果不包含测试数据"
+        exit 1
+    fi
+else
+    print_failure "按名称查询失败 (HTTP $HTTP_CODE)"
+    exit 1
+fi
+
+# 步骤6: 按不存在的名称查询
+print_step 6 "按不存在的名称查询"
+NONEXIST_RESPONSE=$(api_request_with_status "GET" "/syscall-detail/by-name/nonexistent_syscall_99999" "$TOKEN")
+HTTP_CODE=$(extract_http_code "$NONEXIST_RESPONSE")
+
+if [ "$HTTP_CODE" -eq 200 ]; then
+    RESPONSE_BODY=$(extract_response_body "$NONEXIST_RESPONSE")
+    RESULT_COUNT=$(echo "$RESPONSE_BODY" | python3 -c "import sys,json;print(len(json.load(sys.stdin)))" 2>/dev/null)
+    if [ "$RESULT_COUNT" = "0" ] 2>/dev/null; then
+        print_success "不存在的名称返回空数组"
+    else
+        print_failure "不存在的名称应返回空数组，实际$RESULT_COUNT条"
+        exit 1
+    fi
+else
+    print_failure "按不存在的名称查询失败 (HTTP $HTTP_CODE)"
+    exit 1
+fi
+
+# 步骤7: 更新syscall详情
+print_step 7 "更新syscall详情（基本信息）"
 UPDATE_DATA=$(cat <<EOF
 {
     "module": "$TEST_MODULE",
@@ -120,7 +162,7 @@ else
 fi
 
 # 步骤6: 更新测试用例
-print_step 6 "更新测试用例"
+print_step 8 "更新测试用例"
 UPDATE_TESTCASES_DATA=$(cat <<EOF
 {
     "testCases": ["test_case_1.c", "test_case_2.c", "test_case_3.c"]
@@ -138,7 +180,7 @@ else
 fi
 
 # 步骤7: 创建support记录
-print_step 7 "创建support记录（测试upsert功能）"
+print_step 9 "创建support记录（测试upsert功能）"
 SUPPORT_DATA=$(cat <<EOF
 {
     "syscallDetailId": "$SYSCALL_ID",
@@ -161,7 +203,7 @@ else
 fi
 
 # 步骤8: 更新support记录（测试upsert功能）
-print_step 8 "更新support记录（测试upsert功能）"
+print_step 10 "更新support记录（测试upsert功能）"
 UPDATE_SUPPORT_DATA=$(cat <<EOF
 {
     "syscallDetailId": "$SYSCALL_ID",
@@ -184,7 +226,7 @@ else
 fi
 
 # 步骤9: 删除syscall详情
-print_step 9 "删除syscall详情"
+print_step 11 "删除syscall详情"
 DELETE_RESPONSE=$(api_request_with_status "DELETE" "/syscall-detail/$SYSCALL_ID" "$TOKEN")
 HTTP_CODE=$(extract_http_code "$DELETE_RESPONSE")
 
@@ -197,7 +239,7 @@ else
 fi
 
 # 步骤10: 验证删除成功
-print_step 10 "验证删除成功"
+print_step 12 "验证删除成功"
 VERIFY_RESPONSE=$(api_request_with_status "GET" "/syscall-detail" "$TOKEN")
 HTTP_CODE=$(extract_http_code "$VERIFY_RESPONSE")
 

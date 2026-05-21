@@ -235,7 +235,8 @@
   font-size: 14px;
   padding: 16px 12px;
   border-bottom: 2px solid #e8e8e8;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .domain-table .ant-table-tbody > tr > td,
@@ -244,7 +245,20 @@
   border-bottom: 1px solid #f0f0f0;
   transition: background 0.2s ease;
   word-break: break-word;
-  max-width: 200px;
+  white-space: normal;
+  vertical-align: top;
+}
+
+/* 可点击数字样式 */
+.clickable-number {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: solid;
+  text-underline-offset: 3px;
+  transition: all 0.3s ease;
+  font-weight: 600;
+  word-break: break-word;
+  white-space: normal;
 }
 
 .domain-table .ant-table-tbody > tr:hover > td,
@@ -678,6 +692,16 @@
 
 .case-list-modal .ant-modal-body {
   padding: 24px;
+  overflow-x: auto;
+}
+
+.case-list-modal .ant-table {
+  width: 100%;
+}
+
+.case-list-modal .ant-table-container {
+  overflow-x: auto;
+  max-width: 100%;
 }
 
 .case-list-modal .ant-table-thead > tr > th {
@@ -687,19 +711,24 @@
   font-size: 14px;
   padding: 16px 12px;
   border-bottom: 2px solid #e8e8e8;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .case-list-modal .ant-table-tbody > tr > td {
   padding: 14px 12px;
   border-bottom: 1px solid #f0f0f0;
   transition: background 0.2s ease;
+  white-space: normal;
+  word-break: break-word;
+  vertical-align: top;
 }
 
 .case-list-modal .ant-table-tbody > tr:hover > td {
   background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
 }
 
-/* 展开/合并列样式 */
+/* 用例列表弹窗表格单元格样式 */
 .case-list-modal .ant-table-cell {
   vertical-align: middle;
 }

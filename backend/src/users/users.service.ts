@@ -51,6 +51,7 @@ export class UsersService {
     id?: string;
     username?: string;
     roles?: string[];
+    noGroupOnly?: boolean;
   }) {
     const where: any = {};
     
@@ -79,6 +80,25 @@ export class UsersService {
     // 角色筛选
     if (filters?.roles && filters.roles.length > 0) {
       where.role = { in: filters.roles };
+    }
+    
+    // 仅展示无团队归属人员
+    if (filters?.noGroupOnly) {
+      // 查询所有Group的成员
+      const groups = await this.prisma.group.findMany({
+        select: { members: { select: { email: true } } },
+      });
+      const memberEmails = new Set<string>();
+      groups.forEach(group => {
+        group.members.forEach(member => {
+          memberEmails.add(member.email);
+        });
+      });
+      
+      // 排除所有成员
+      if (memberEmails.size > 0) {
+        where.email = { notIn: Array.from(memberEmails) };
+      }
     }
     
     // 分页参数处理

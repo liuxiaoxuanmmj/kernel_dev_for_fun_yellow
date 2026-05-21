@@ -15,7 +15,7 @@ import { problemTagService, type ProblemTag } from '../services/problemTag.servi
 import { uploadService } from '../services/upload.service'
 import type { MR, Project, User, MRType, Branch, BranchType, ReviewStatus } from '../types'
 import { REVIEW_STATUS_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
-import { formatDate, formatDateOnly, getStatusColor, formatArOrDtsNumbers } from '../utils/formatters'
+import { formatDate, formatDateOnly, getStatusColor, formatArOrDtsNumbers, formatMRTypes } from '../utils/formatters'
 import './MR.css'
 import { loadMrUrlConfig } from '../utils/mr-url-config'
 
@@ -1539,15 +1539,16 @@ function MRPage() {
 
       {/* 详情弹窗 */}
       <Modal
-        className="mr-modal"
+        className="main-branch-modal"
         title="MR详情"
         open={detailVisible}
         onCancel={() => setDetailVisible(false)}
         footer={null}
-        width={800}
+        width={1400}
       >
         {viewingMR && (
           <div className="mr-detail">
+            {/* 核心信息 */}
             <div className="mr-detail-item">
               <div className="mr-detail-label">MR编号</div>
               <div className="mr-detail-value">MR-{viewingMR.id}</div>
@@ -1566,19 +1567,66 @@ function MRPage() {
               <div className="mr-detail-value">{formatArOrDtsNumbers(viewingMR.arOrDtsNumbers)}</div>
             </div>
             <div className="mr-detail-item">
-              <div className="mr-detail-label">描述</div>
-              <div className="mr-detail-value">{viewingMR.description}</div>
+              <div className="mr-detail-label">MR类型</div>
+              <div className="mr-detail-value">{formatMRTypes(viewingMR.mrTypes)}</div>
             </div>
             <div className="mr-detail-item">
+              <div className="mr-detail-label">MR状态</div>
+              <div className="mr-detail-value">
+                <Tag color={getStatusColor(viewingMR.reviewStatus)}>
+                  {REVIEW_STATUS_OPTIONS.find(opt => opt.value === viewingMR.reviewStatus)?.label || viewingMR.reviewStatus}
+                </Tag>
+              </div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">问题标签</div>
+              <div className="mr-detail-value">
+                {viewingMR.problemTagIds && viewingMR.problemTagIds.length > 0 ? (
+                  <Space size="small" wrap>
+                    {viewingMR.problemTagIds.map(id => {
+                      const tag = problemTags.find(t => t.id === id);
+                      return <Tag key={id} color="orange">{tag?.name || id}</Tag>;
+                    })}
+                  </Space>
+                ) : '-'}
+              </div>
+            </div>
+
+            {/* 属性 */}
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">规划主干评审日期</div>
+              <div className="mr-detail-value">{formatDateOnly(viewingMR.plannedMainReviewDate)}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">规划商评日期</div>
+              <div className="mr-detail-value">{formatDateOnly(viewingMR.plannedCommercialReviewDate)}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">创建人</div>
+              <div className="mr-detail-value">{viewingMR.User?.username || viewingMR.createdBy || '-'}</div>
+            </div>
+            <div className="mr-detail-item">
+              <div className="mr-detail-label">创建时间</div>
+              <div className="mr-detail-value">{formatDate(viewingMR.createdAt)}</div>
+            </div>
+
+            {/* 长内容 */}
+            <div className="mr-detail-item full-width">
+              <div className="mr-detail-label">描述</div>
+              <div className="mr-detail-value">{viewingMR.description || '-'}</div>
+            </div>
+            <div className="mr-detail-item full-width">
               <div className="mr-detail-label">hione_dev MR链接</div>
               <div className="mr-detail-value">
-                <a href={viewingMR.mrUrl} target="_blank" rel="noopener noreferrer" className="mr-detail-link">
-                  {viewingMR.mrUrl}
-                </a>
+                {viewingMR.mrUrl ? (
+                  <a href={viewingMR.mrUrl} target="_blank" rel="noopener noreferrer" className="mr-detail-link">
+                    {viewingMR.mrUrl}
+                  </a>
+                ) : '-'}
               </div>
             </div>
             {viewingMR.otherMrUrls && Object.keys(viewingMR.otherMrUrls).length > 0 && (
-              <div className="mr-detail-item">
+              <div className="mr-detail-item full-width">
                 <div className="mr-detail-label">其他分支MR</div>
                 <div className="mr-detail-value">
                   {Object.entries(viewingMR.otherMrUrls).map(([branchId, url]) => {
@@ -1595,43 +1643,14 @@ function MRPage() {
                 </div>
               </div>
             )}
-            <div className="mr-detail-item">
-              <div className="mr-detail-label">分支</div>
-              <div className="mr-detail-value">
-                {viewingMR.branchIds?.map(id => {
-                  const branch = branches.find(b => b.id === id)
-                  return branch?.name || id
-                }).join(', ') || '-'}
-              </div>
-            </div>
-            <div className="mr-detail-item">
-              <div className="mr-detail-label">MR类型</div>
-              <div className="mr-detail-value">
-                {viewingMR.mrTypes?.map(type => {
-                  const option = MR_TYPE_OPTIONS.find(opt => opt.value === type);
-                  return option?.label || type;
-                }).join(', ') || '-'}
-              </div>
-            </div>
-            <div className="mr-detail-item">
+            <div className="mr-detail-item full-width">
               <div className="mr-detail-label">自测结果</div>
               <div className="mr-detail-value">
                 <MarkdownPreview source={viewingMR.selfTestResult} />
               </div>
             </div>
-            <div className="mr-detail-item">
-              <div className="mr-detail-label">问题标签</div>
-              <div className="mr-detail-value">
-                {viewingMR.problemTagIds && viewingMR.problemTagIds.length > 0 ? (
-                  <Space size="small" wrap>
-                    {viewingMR.problemTagIds.map(id => {
-                      const tag = problemTags.find(t => t.id === id);
-                      return <Tag key={id} color="orange">{tag?.name || id}</Tag>;
-                    })}
-                  </Space>
-                ) : '-'}
-              </div>
-            </div>
+
+            {/* 影响 */}
             <div className="mr-detail-item">
               <div className="mr-detail-label">影响因素</div>
               <div className="mr-detail-value">
@@ -1660,26 +1679,6 @@ function MRPage() {
             <div className="mr-detail-item">
               <div className="mr-detail-label">一致性影响</div>
               <div className="mr-detail-value">{viewingMR.consistencyImpact || '-'}</div>
-            </div>
-            <div className="mr-detail-item">
-              <div className="mr-detail-label">规划商评日期</div>
-              <div className="mr-detail-value">{formatDateOnly(viewingMR.plannedCommercialReviewDate)}</div>
-            </div>
-            <div className="mr-detail-item">
-              <div className="mr-detail-label">规划主干评审日期</div>
-              <div className="mr-detail-value">{formatDateOnly(viewingMR.plannedMainReviewDate)}</div>
-            </div>
-            <div className="mr-detail-item">
-              <div className="mr-detail-label">状态</div>
-              <div className="mr-detail-value">
-                <Tag color={getStatusColor(viewingMR.reviewStatus)}>
-                  {REVIEW_STATUS_OPTIONS.find(opt => opt.value === viewingMR.reviewStatus)?.label || viewingMR.reviewStatus}
-                </Tag>
-              </div>
-            </div>
-            <div className="mr-detail-item">
-              <div className="mr-detail-label">创建时间</div>
-              <div className="mr-detail-value">{formatDate(viewingMR.createdAt)}</div>
             </div>
           </div>
         )}

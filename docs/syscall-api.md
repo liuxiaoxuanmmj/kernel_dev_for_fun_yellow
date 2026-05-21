@@ -13,7 +13,9 @@
 - [1. 数据模型](#1-数据模型)
   - [1.1 SyscallDetail（系统调用详情）](#11-syscalldetail系统调用详情)
   - [1.2 SyscallSupport（系统调用支持度）](#12-syscallsupport系统调用支持度)
-  - [1.3 SupportLevel 枚举](#13-supportlevel-枚举)
+  - [1.3 SyscallCustomField（自定义字段定义）](#13-syscallcustomfield自定义字段定义)
+  - [1.4 SyscallCustomFieldValue（自定义字段值）](#14-syscallcustomfieldvalue自定义字段值)
+  - [1.5 SupportLevel 枚举](#15-supportlevel-枚举)
 - [2. 系统调用详情接口](#2-系统调用详情接口)
   - [2.1 查询所有系统调用详情](#21-查询所有系统调用详情)
   - [2.2 按 ID 查询系统调用详情](#22-按-id-查询系统调用详情)
@@ -33,7 +35,15 @@
   - [3.5 获取所有版本列表](#35-获取所有版本列表)
   - [3.6 获取所有架构列表](#36-获取所有架构列表)
   - [3.7 版本间支持度对比](#37-版本间支持度对比)
-- [4. 错误码说明](#4-错误码说明)
+- [4. 自定义字段接口](#4-自定义字段接口)
+  - [4.1 获取所有自定义字段](#41-获取所有自定义字段)
+  - [4.2 创建自定义字段](#42-创建自定义字段)
+  - [4.3 更新自定义字段](#43-更新自定义字段)
+  - [4.4 删除自定义字段](#44-删除自定义字段)
+  - [4.5 Upsert 自定义字段值](#45-upsert-自定义字段值)
+  - [4.6 批量 Upsert 自定义字段值](#46-批量-upsert-自定义字段值)
+  - [4.7 删除自定义字段值](#47-删除自定义字段值)
+- [5. 错误码说明](#5-错误码说明)
 
 ---
 
@@ -74,7 +84,38 @@
 
 > **唯一约束**: `(syscallDetailId, version, architecture)` — 同一系统调用在同一版本同一架构下只能有一条支持度记录。
 
-### 1.3 SupportLevel 枚举
+### 1.3 SyscallCustomField（自定义字段定义）
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `id` | BigInt | 自动生成 | 主键，自增 |
+| `fieldName` | String | ✅ | 字段标识名，唯一约束，最大100字符 |
+| `fieldLabel` | String | ✅ | 字段显示标签，最大100字符 |
+| `createdBy` | String? | ❌ | 创建人 |
+| `createdAt` | DateTime | 自动生成 | 创建时间 |
+| `updatedAt` | DateTime | 自动更新 | 更新时间 |
+
+> **唯一约束**: `fieldName` — 字段标识名全局唯一。
+
+### 1.4 SyscallCustomFieldValue（自定义字段值）
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `id` | BigInt | 自动生成 | 主键，自增 |
+| `syscallDetailId` | BigInt | ✅ | 关联的 SyscallDetail ID |
+| `fieldId` | BigInt | ✅ | 关联的 SyscallCustomField ID |
+| `version` | String | ✅ | 内核版本 |
+| `architecture` | String | ✅ | CPU 架构 |
+| `value` | String | ❌ | 字段值，默认空字符串 |
+| `updatedBy` | String? | ❌ | 最后更新人 |
+| `createdAt` | DateTime | 自动生成 | 创建时间 |
+| `updatedAt` | DateTime | 自动更新 | 更新时间 |
+
+> **唯一约束**: `(syscallDetailId, fieldId, version, architecture)` — 同一系统调用的同一扩展字段在同一版本同一架构下只能有一条值记录。
+>
+> **设计说明**: 自定义字段值通过自身携带的 `version` 和 `architecture` 字段与版本、架构直接关联，与 `SyscallSupport` 的设计模式一致。同一扩展字段在不同版本+架构下可以有不同值。
+
+### 1.5 SupportLevel 枚举
 
 | 值 | 说明 |
 |----|------|
@@ -144,12 +185,30 @@ curl "http://localhost:3000/api/syscall-detail?version=5.10&architecture=aarch64
         "createdAt": "2026-01-15T08:00:00.000Z",
         "updatedAt": "2026-01-15T08:00:00.000Z"
       }
+    ],
+    "customFieldValues": [
+      {
+        "id": "1",
+        "syscallDetailId": "1",
+        "fieldId": "1",
+        "version": "5.10",
+        "architecture": "aarch64",
+        "value": "Sprint A",
+        "updatedBy": "admin",
+        "createdAt": "2026-01-15T08:00:00.000Z",
+        "updatedAt": "2026-01-15T08:00:00.000Z",
+        "field": {
+          "id": "1",
+          "fieldName": "dev_rhythm",
+          "fieldLabel": "开发节奏"
+        }
+      }
     ]
   }
 ]
 ```
 
-> **说明**: 仅当 `version` 和 `architecture` 同时传入时，响应中才包含 `syscallSupport` 字段。结果按 `module` → `syscallName` → `parameter` 升序排列。
+> **说明**: 仅当 `version` 和 `architecture` 同时传入时，响应中才包含 `syscallSupport` 和 `customFieldValues` 字段，且 `customFieldValues` 会按版本和架构过滤。结果按 `module` → `syscallName` → `parameter` 升序排列。
 
 ---
 
@@ -627,6 +686,8 @@ Content-Type: multipart/form-data
 | 差异描述 | differenceDesc | ❌ | 差异描述 |
 | 备注 | remark | ❌ | 备注 |
 
+> **自定义字段列**: Excel 中还可以包含自定义字段列，列名使用自定义字段的 `fieldLabel`（显示标签）。导入时系统会自动匹配同名的自定义字段定义，并将值与导入时指定的 `version` 和 `architecture` 关联存储。空值的自定义字段列不会创建记录。
+
 **示例**
 
 ```bash
@@ -1027,7 +1088,362 @@ curl "http://localhost:3000/api/syscall-detail/support/comparison?baseVersion=5.
 
 ---
 
-## 4. 错误码说明
+## 4. 自定义字段接口
+
+自定义字段采用 EAV（Entity-Attribute-Value）模式，允许用户动态扩展系统调用详情的属性，无需修改数据库结构。
+
+### 4.1 获取所有自定义字段
+
+获取所有自定义字段定义列表。
+
+**请求**
+
+```
+GET /api/syscall-detail/custom-fields
+```
+
+**示例**
+
+```bash
+curl http://localhost:3000/api/syscall-detail/custom-fields
+```
+
+**响应示例**
+
+```json
+[
+  {
+    "id": "1",
+    "fieldName": "dev_rhythm",
+    "fieldLabel": "开发节奏",
+    "createdBy": "admin",
+    "createdAt": "2026-05-20T08:00:00.000Z",
+    "updatedAt": "2026-05-20T08:00:00.000Z"
+  },
+  {
+    "id": "2",
+    "fieldName": "priority",
+    "fieldLabel": "优先级",
+    "createdBy": "admin",
+    "createdAt": "2026-05-20T08:00:00.000Z",
+    "updatedAt": "2026-05-20T08:00:00.000Z"
+  }
+]
+```
+
+---
+
+### 4.2 创建自定义字段
+
+创建一个新的自定义字段定义。
+
+**请求**
+
+```
+POST /api/syscall-detail/custom-fields
+Content-Type: application/json
+```
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `fieldName` | String | ✅ | 字段标识名，全局唯一，最大100字符 |
+| `fieldLabel` | String | ✅ | 字段显示标签，最大100字符 |
+| `createdBy` | String | ❌ | 创建人 |
+
+**示例**
+
+```bash
+curl -X POST http://localhost:3000/api/syscall-detail/custom-fields \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fieldName": "dev_rhythm",
+    "fieldLabel": "开发节奏",
+    "createdBy": "admin"
+  }'
+```
+
+**响应示例**
+
+```json
+{
+  "id": "1",
+  "fieldName": "dev_rhythm",
+  "fieldLabel": "开发节奏",
+  "createdBy": "admin",
+  "createdAt": "2026-05-20T08:00:00.000Z",
+  "updatedAt": "2026-05-20T08:00:00.000Z"
+}
+```
+
+> **错误场景**: 如果 `fieldName` 已存在，返回 `409 Conflict`。
+
+---
+
+### 4.3 更新自定义字段
+
+根据 ID 更新自定义字段的显示标签。
+
+**请求**
+
+```
+PUT /api/syscall-detail/custom-fields/:id
+Content-Type: application/json
+```
+
+**路径参数**
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `id` | String | ✅ | 自定义字段 ID |
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `fieldLabel` | String | ❌ | 新的显示标签 |
+
+**示例**
+
+```bash
+curl -X PUT http://localhost:3000/api/syscall-detail/custom-fields/1 \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fieldLabel": "开发节奏(更新)"
+  }'
+```
+
+**响应示例**
+
+```json
+{
+  "id": "1",
+  "fieldName": "dev_rhythm",
+  "fieldLabel": "开发节奏(更新)",
+  "createdBy": "admin",
+  "createdAt": "2026-05-20T08:00:00.000Z",
+  "updatedAt": "2026-05-20T09:00:00.000Z"
+}
+```
+
+---
+
+### 4.4 删除自定义字段
+
+根据 ID 删除自定义字段。由于配置了级联删除（`onDelete: Cascade`），关联的自定义字段值会一并删除。
+
+**请求**
+
+```
+DELETE /api/syscall-detail/custom-fields/:id
+```
+
+**路径参数**
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `id` | String | ✅ | 自定义字段 ID |
+
+**示例**
+
+```bash
+curl -X DELETE http://localhost:3000/api/syscall-detail/custom-fields/1
+```
+
+**响应示例**
+
+```json
+{
+  "id": "1",
+  "fieldName": "dev_rhythm",
+  "fieldLabel": "开发节奏(更新)",
+  "createdBy": "admin",
+  "createdAt": "2026-05-20T08:00:00.000Z",
+  "updatedAt": "2026-05-20T09:00:00.000Z"
+}
+```
+
+---
+
+### 4.5 Upsert 自定义字段值
+
+创建或更新一条自定义字段值。如果 `(syscallDetailId, fieldId, version, architecture)` 组合已存在则更新，否则新建（upsert 语义）。
+
+**请求**
+
+```
+POST /api/syscall-detail/custom-field-values
+Content-Type: application/json
+```
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `syscallDetailId` | String | ✅ | 关联的系统调用详情 ID |
+| `fieldId` | String | ✅ | 关联的自定义字段 ID |
+| `version` | String | ✅ | 内核版本 |
+| `architecture` | String | ✅ | CPU 架构 |
+| `value` | String | ✅ | 字段值 |
+| `updatedBy` | String | ❌ | 更新人 |
+
+**示例**
+
+```bash
+curl -X POST http://localhost:3000/api/syscall-detail/custom-field-values \
+  -H "Content-Type: application/json" \
+  -d '{
+    "syscallDetailId": "1",
+    "fieldId": "1",
+    "version": "6.6",
+    "architecture": "aarch64",
+    "value": "Sprint A",
+    "updatedBy": "admin"
+  }'
+```
+
+**响应示例**
+
+```json
+{
+  "id": "1",
+  "syscallDetailId": "1",
+  "fieldId": "1",
+  "version": "6.6",
+  "architecture": "aarch64",
+  "value": "Sprint A",
+  "updatedBy": "admin",
+  "createdAt": "2026-05-20T08:00:00.000Z",
+  "updatedAt": "2026-05-20T08:00:00.000Z",
+  "field": {
+    "id": "1",
+    "fieldName": "dev_rhythm",
+    "fieldLabel": "开发节奏"
+  }
+}
+```
+
+> **说明**: 同一扩展字段在不同版本+架构下可以有不同值。例如 `6.6/aarch64` 下值为 "Sprint A"，`5.10/aarch64` 下值可以为 "Sprint B"。
+
+---
+
+### 4.6 批量 Upsert 自定义字段值
+
+批量创建或更新多条自定义字段值。
+
+**请求**
+
+```
+POST /api/syscall-detail/custom-field-values/batch
+Content-Type: application/json
+```
+
+**请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `items` | Array | ✅ | 自定义字段值数组，每项格式同 4.5 |
+
+**示例**
+
+```bash
+curl -X POST http://localhost:3000/api/syscall-detail/custom-field-values/batch \
+  -H "Content-Type: application/json" \
+  -d '{
+    "items": [
+      {
+        "syscallDetailId": "1",
+        "fieldId": "1",
+        "version": "6.6",
+        "architecture": "aarch64",
+        "value": "Sprint A",
+        "updatedBy": "admin"
+      },
+      {
+        "syscallDetailId": "1",
+        "fieldId": "2",
+        "version": "6.6",
+        "architecture": "aarch64",
+        "value": "P1",
+        "updatedBy": "admin"
+      }
+    ]
+  }'
+```
+
+**响应示例**
+
+```json
+[
+  {
+    "id": "1",
+    "syscallDetailId": "1",
+    "fieldId": "1",
+    "version": "6.6",
+    "architecture": "aarch64",
+    "value": "Sprint A",
+    "updatedBy": "admin",
+    "createdAt": "2026-05-20T08:00:00.000Z",
+    "updatedAt": "2026-05-20T08:00:00.000Z"
+  },
+  {
+    "id": "2",
+    "syscallDetailId": "1",
+    "fieldId": "2",
+    "version": "6.6",
+    "architecture": "aarch64",
+    "value": "P1",
+    "updatedBy": "admin",
+    "createdAt": "2026-05-20T08:00:00.000Z",
+    "updatedAt": "2026-05-20T08:00:00.000Z"
+  }
+]
+```
+
+---
+
+### 4.7 删除自定义字段值
+
+根据 ID 删除单条自定义字段值。
+
+**请求**
+
+```
+DELETE /api/syscall-detail/custom-field-values/:id
+```
+
+**路径参数**
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `id` | String | ✅ | 自定义字段值 ID |
+
+**示例**
+
+```bash
+curl -X DELETE http://localhost:3000/api/syscall-detail/custom-field-values/1
+```
+
+**响应示例**
+
+```json
+{
+  "id": "1",
+  "syscallDetailId": "1",
+  "fieldId": "1",
+  "version": "6.6",
+  "architecture": "aarch64",
+  "value": "Sprint A",
+  "updatedBy": "admin",
+  "createdAt": "2026-05-20T08:00:00.000Z",
+  "updatedAt": "2026-05-20T08:00:00.000Z"
+}
+```
+
+---
+
+## 5. 错误码说明
 
 | HTTP 状态码 | 说明 |
 |-------------|------|

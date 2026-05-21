@@ -529,7 +529,7 @@ const TestDetailPage = () => {
       title: '流程项',
       dataIndex: 'name',
       key: 'name',
-      ellipsis: true,
+      width: 400,
     },
     {
       title: '流水线',
@@ -565,7 +565,7 @@ const TestDetailPage = () => {
       title: '需求帮助',
       dataIndex: 'help',
       key: 'help',
-      width: 100,
+      width: 120,
       render: (text: string) => <span style={{ color: '#8c8c8c' }}>{text}</span>,
     },
   ]
@@ -582,13 +582,13 @@ const TestDetailPage = () => {
       title: '测试用例',
       dataIndex: 'testCase',
       key: 'testCase',
-      ellipsis: true,
+      width: 400,
     },
     {
       title: '测试结果',
       dataIndex: 'testResult',
       key: 'testResult',
-      width: 150,
+      width: 120,
       render: (result: string) => {
         const config = {
           'PASSED': { color: 'success', text: result },
@@ -604,7 +604,7 @@ const TestDetailPage = () => {
       title: '用例日志',
       dataIndex: 'logUrl',
       key: 'logUrl',
-      width: 150,
+      width: 120,
       render: (_: any, record: CaseListItem) => (
         <Button type="link" size="small" icon={<FileTextOutlined />}>日志链接</Button>
       ),
