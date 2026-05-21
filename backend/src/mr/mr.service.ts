@@ -716,6 +716,7 @@ export class MRService {
     createdAtStart?: Date;
     createdAtEnd?: Date;
     keyword?: string;
+    description?: string;
     excludeWithCommercialReview?: boolean;
     page?: number;
     pageSize?: number;
@@ -899,6 +900,14 @@ export class MRService {
     if (filters?.keyword && filters.keyword.trim()) {
       where.description = {
         contains: filters.keyword.trim(),
+        mode: 'insensitive',
+      };
+    }
+
+    // 描述模糊筛选
+    if (filters?.description && filters.description.trim()) {
+      where.description = {
+        contains: filters.description.trim(),
         mode: 'insensitive',
       };
     }

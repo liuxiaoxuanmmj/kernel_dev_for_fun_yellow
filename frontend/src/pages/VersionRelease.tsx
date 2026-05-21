@@ -454,12 +454,8 @@ function VersionReleasePage() {
         placeholder="选择分支类型"
         width={200}
         options={branchTypeOptions.map((opt) => ({ label: opt.label, value: opt.value }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilters({ ...filters, branchTypes: values })
-          setPagination((prev) => ({ ...prev, current: 1 }))
-        }}
-        onReset={() => {
-          setFilters({ ...filters, branchTypes: [] })
           setPagination((prev) => ({ ...prev, current: 1 }))
         }}
       />
@@ -476,12 +472,8 @@ function VersionReleasePage() {
         placeholder="选择准出状态"
         width={180}
         options={exportStatusOptions.map((opt) => ({ label: opt.label, value: opt.value }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilters({ ...filters, exportStatuses: values })
-          setPagination((prev) => ({ ...prev, current: 1 }))
-        }}
-        onReset={() => {
-          setFilters({ ...filters, exportStatuses: [] })
           setPagination((prev) => ({ ...prev, current: 1 }))
         }}
       />

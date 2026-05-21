@@ -1,0 +1,147 @@
+/**
+ * MRFilterDropdown 样式
+ *
+ * 双栏穿梭式 MR 筛选面板的样式定义。
+ * 样式与组件逻辑分离，遵循单一职责原则。
+ */
+
+/* 面板容器 */
+.mfd-panel {
+  padding: 8px 0;
+}
+
+/* 双栏布局容器 */
+.mfd-columns {
+  display: flex;
+  gap: 12px;
+  padding: 0 12px;
+}
+
+/* 单个栏 */
+.mfd-column {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 左栏搜索区 */
+.mfd-search {
+  padding: 8px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+/* 右栏标题 */
+.mfd-header {
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #262626;
+  border-bottom: 1px solid #f0f0f0;
+  background-color: #fafafa;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* 清空链接 */
+.mfd-clear-link {
+  font-size: 12px;
+  font-weight: normal;
+  color: #2563eb;
+  cursor: pointer;
+}
+
+/* 列表区域 */
+.mfd-list {
+  max-height: 240px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1;
+}
+
+/* 列表项 */
+.mfd-item {
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+  font-size: 13px;
+}
+
+/* 列表项 Hover */
+.mfd-item:not(.mfd-item-disabled):hover {
+  background-color: #f5f5f5;
+}
+
+/* 已选中项（置灰不可点击） */
+.mfd-item-disabled {
+  cursor: not-allowed;
+  color: #bfbfbf;
+}
+
+/* 单选圆圈 */
+.mfd-radio {
+  font-size: 12px;
+  color: #8c8c8c;
+  flex-shrink: 0;
+}
+
+.mfd-item-disabled .mfd-radio {
+  color: #d9d9d9;
+}
+
+/* MR 标签文本 */
+.mfd-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 移除按钮 */
+.mfd-remove {
+  font-size: 10px;
+  color: #8c8c8c;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+
+.mfd-remove:hover {
+  color: #ff4d4f;
+}
+
+/* 加载中 */
+.mfd-loading {
+  padding: 24px 0;
+  text-align: center;
+}
+
+/* 提示文本 */
+.mfd-hint,
+.mfd-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: #bfbfbf;
+}
+
+/* 自定义滚动条 */
+.mfd-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.mfd-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.mfd-list::-webkit-scrollbar-thumb {
+  background-color: #d9d9d9;
+  border-radius: 2px;
+}

@@ -6,6 +6,7 @@ import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterD
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
 import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
+import { TextFilterDropdown } from '../components/TextFilterDropdown'
 import dayjs from 'dayjs'
 import { mrService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
@@ -83,6 +84,7 @@ function MRPage() {
     mrTypes: [] as string[],
     problemTagIds: [] as string[],
     createdByIds: [] as string[],
+    description: '',
     plannedMainReviewDateRange: null as [dayjs.Dayjs, dayjs.Dayjs] | null,
     plannedCommercialReviewDateRange: null as [dayjs.Dayjs, dayjs.Dayjs] | null,
     createdAtRange: null as [dayjs.Dayjs, dayjs.Dayjs] | null,
@@ -183,6 +185,7 @@ function MRPage() {
         mrTypes: activeFilters.mrTypes.length > 0 ? activeFilters.mrTypes : undefined,
         problemTagIds: activeFilters.problemTagIds.length > 0 ? activeFilters.problemTagIds : undefined,
         createdByIds: activeFilters.createdByIds.length > 0 ? activeFilters.createdByIds : undefined,
+        description: activeFilters.description || undefined,
         plannedMainReviewDateStart: activeFilters.plannedMainReviewDateRange?.[0]?.toISOString(),
         plannedMainReviewDateEnd: activeFilters.plannedMainReviewDateRange?.[1]?.toISOString(),
         plannedCommercialReviewDateStart: activeFilters.plannedCommercialReviewDateRange?.[0]?.toISOString(),
@@ -556,11 +559,11 @@ function MRPage() {
   }
 
   /**
-   * 以下各列使用受控筛选框架，屏蔽点击外部自动关闭的行为。
-   * 筛选面板仅允许通过点击【确定】、【重置】或表头筛选图标来关闭。
+   * 以下各列使用受控筛选框架。
+   * MultiSelectFilterDropdown 改为勾选式实时过滤，点击即触发。
    */
 
-  // 项目列：多选下拉型受控筛选（动态选项）
+  // 项目列：勾选式实时多选筛选（动态选项）
   const projectColumnFilter = useControlledFilterColumn({
     filteredValue: filters.projectIds.length > 0 ? filters.projectIds : null,
     filterIcon: <FilterOutlined style={{ color: filters.projectIds.length > 0 ? '#2563eb' : undefined }} />,
@@ -570,14 +573,8 @@ function MRPage() {
         placeholder="选择项目"
         width={260}
         options={allProjects.map((p) => ({ label: p.name, value: p.id }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           const newFilters = { ...filters, projectIds: values }
-          setFilters(newFilters)
-          setCurrentPage(1)
-          fetchMRs(1, pageSize, newFilters)
-        }}
-        onReset={() => {
-          const newFilters = { ...filters, projectIds: [] }
           setFilters(newFilters)
           setCurrentPage(1)
           fetchMRs(1, pageSize, newFilters)
@@ -586,7 +583,7 @@ function MRPage() {
     ),
   })
 
-  // 分支列：多选下拉型受控筛选（动态选项，仅 ACTIVE）
+  // 分支列：勾选式实时多选筛选（动态选项，仅 ACTIVE）
   const branchColumnFilter = useControlledFilterColumn({
     filteredValue: filters.branchIds.length > 0 ? filters.branchIds : null,
     filterIcon: <FilterOutlined style={{ color: filters.branchIds.length > 0 ? '#2563eb' : undefined }} />,
@@ -596,14 +593,8 @@ function MRPage() {
         placeholder="选择分支"
         width={260}
         options={branches.filter((b) => b.status === 'ACTIVE').map((b) => ({ label: b.name, value: b.id }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           const newFilters = { ...filters, branchIds: values }
-          setFilters(newFilters)
-          setCurrentPage(1)
-          fetchMRs(1, pageSize, newFilters)
-        }}
-        onReset={() => {
-          const newFilters = { ...filters, branchIds: [] }
           setFilters(newFilters)
           setCurrentPage(1)
           fetchMRs(1, pageSize, newFilters)
@@ -612,7 +603,7 @@ function MRPage() {
     ),
   })
 
-  // MR类型列：多选下拉型受控筛选（固定选项）
+  // MR类型列：勾选式实时多选筛选（固定选项）
   const mrTypeColumnFilter = useControlledFilterColumn({
     filteredValue: filters.mrTypes.length > 0 ? filters.mrTypes : null,
     filterIcon: <FilterOutlined style={{ color: filters.mrTypes.length > 0 ? '#2563eb' : undefined }} />,
@@ -622,14 +613,8 @@ function MRPage() {
         placeholder="选择MR类型"
         width={260}
         options={MR_TYPE_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           const newFilters = { ...filters, mrTypes: values }
-          setFilters(newFilters)
-          setCurrentPage(1)
-          fetchMRs(1, pageSize, newFilters)
-        }}
-        onReset={() => {
-          const newFilters = { ...filters, mrTypes: [] }
           setFilters(newFilters)
           setCurrentPage(1)
           fetchMRs(1, pageSize, newFilters)
@@ -638,7 +623,7 @@ function MRPage() {
     ),
   })
 
-  // 状态列：多选下拉型受控筛选（固定选项）
+  // 状态列：勾选式实时多选筛选（固定选项）
   const statusColumnFilter = useControlledFilterColumn({
     filteredValue: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : null,
     filterIcon: <FilterOutlined style={{ color: filters.reviewStatuses.length > 0 ? '#2563eb' : undefined }} />,
@@ -648,14 +633,28 @@ function MRPage() {
         placeholder="选择状态"
         width={260}
         options={REVIEW_STATUS_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           const newFilters = { ...filters, reviewStatuses: values }
           setFilters(newFilters)
           setCurrentPage(1)
           fetchMRs(1, pageSize, newFilters)
         }}
-        onReset={() => {
-          const newFilters = { ...filters, reviewStatuses: [] }
+      />
+    ),
+  })
+
+  // 描述列：文本输入型实时筛选
+  const descriptionColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.description ? [filters.description] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.description ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown
+        {...props}
+        placeholder="搜索描述"
+        minLength={2}
+        debounceMs={300}
+        onChange={(val) => {
+          const newFilters = { ...filters, description: val }
           setFilters(newFilters)
           setCurrentPage(1)
           fetchMRs(1, pageSize, newFilters)
@@ -694,19 +693,13 @@ function MRPage() {
         {...props}
         placeholder={['开始日期(含)', '结束日期(含)']}
         width={260}
-        onConfirm={(dates) => {
+        onChange={(dates) => {
           const newFilters = {
             ...filters,
             plannedMainReviewDateRange: dates
               ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs])
               : null,
           }
-          setFilters(newFilters)
-          setCurrentPage(1)
-          fetchMRs(1, pageSize, newFilters)
-        }}
-        onReset={() => {
-          const newFilters = { ...filters, plannedMainReviewDateRange: null }
           setFilters(newFilters)
           setCurrentPage(1)
           fetchMRs(1, pageSize, newFilters)
@@ -726,19 +719,13 @@ function MRPage() {
         {...props}
         placeholder={['开始日期(含)', '结束日期(含)']}
         width={260}
-        onConfirm={(dates) => {
+        onChange={(dates) => {
           const newFilters = {
             ...filters,
             plannedCommercialReviewDateRange: dates
               ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs])
               : null,
           }
-          setFilters(newFilters)
-          setCurrentPage(1)
-          fetchMRs(1, pageSize, newFilters)
-        }}
-        onReset={() => {
-          const newFilters = { ...filters, plannedCommercialReviewDateRange: null }
           setFilters(newFilters)
           setCurrentPage(1)
           fetchMRs(1, pageSize, newFilters)
@@ -760,19 +747,13 @@ function MRPage() {
         width={320}
         showTime
         format="YYYY-MM-DD HH:mm"
-        onConfirm={(dates) => {
+        onChange={(dates) => {
           const newFilters = {
             ...filters,
             createdAtRange: dates
               ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs])
               : null,
           }
-          setFilters(newFilters)
-          setCurrentPage(1)
-          fetchMRs(1, pageSize, newFilters)
-        }}
-        onReset={() => {
-          const newFilters = { ...filters, createdAtRange: null }
           setFilters(newFilters)
           setCurrentPage(1)
           fetchMRs(1, pageSize, newFilters)
@@ -800,6 +781,8 @@ function MRPage() {
       key: 'description',
       ellipsis: true,
       width: 200,
+      // 展开受控筛选项
+      ...descriptionColumnFilter,
       render: (description: string, record: MR) => (
         <a href={record.mrUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb' }}>
           {description}

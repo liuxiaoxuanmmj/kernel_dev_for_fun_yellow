@@ -1,0 +1,147 @@
+/**
+ * UserFilterDropdown 样式
+ *
+ * 双栏穿梭式用户筛选面板的样式定义。
+ * 样式与组件逻辑分离，遵循单一职责原则。
+ */
+
+/* 面板容器 */
+.ufd-panel {
+  padding: 8px 0;
+}
+
+/* 双栏布局容器 */
+.ufd-columns {
+  display: flex;
+  gap: 12px;
+  padding: 0 12px;
+}
+
+/* 单个栏 */
+.ufd-column {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 左栏搜索区 */
+.ufd-search {
+  padding: 8px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+/* 右栏标题 */
+.ufd-header {
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #262626;
+  border-bottom: 1px solid #f0f0f0;
+  background-color: #fafafa;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* 清空链接 */
+.ufd-clear-link {
+  font-size: 12px;
+  font-weight: normal;
+  color: #2563eb;
+  cursor: pointer;
+}
+
+/* 列表区域 */
+.ufd-list {
+  max-height: 240px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1;
+}
+
+/* 列表项 */
+.ufd-item {
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+  font-size: 13px;
+}
+
+/* 列表项 Hover */
+.ufd-item:not(.ufd-item-disabled):hover {
+  background-color: #f5f5f5;
+}
+
+/* 已选中项（置灰不可点击） */
+.ufd-item-disabled {
+  cursor: not-allowed;
+  color: #bfbfbf;
+}
+
+/* 单选圆圈 */
+.ufd-radio {
+  font-size: 12px;
+  color: #8c8c8c;
+  flex-shrink: 0;
+}
+
+.ufd-item-disabled .ufd-radio {
+  color: #d9d9d9;
+}
+
+/* 用户标签文本 */
+.ufd-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 移除按钮 */
+.ufd-remove {
+  font-size: 10px;
+  color: #8c8c8c;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+
+.ufd-remove:hover {
+  color: #ff4d4f;
+}
+
+/* 加载中 */
+.ufd-loading {
+  padding: 24px 0;
+  text-align: center;
+}
+
+/* 提示文本 */
+.ufd-hint,
+.ufd-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: #bfbfbf;
+}
+
+/* 自定义滚动条 */
+.ufd-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.ufd-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ufd-list::-webkit-scrollbar-thumb {
+  background-color: #d9d9d9;
+  border-radius: 2px;
+}

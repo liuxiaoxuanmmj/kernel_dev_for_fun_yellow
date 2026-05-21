@@ -270,12 +270,8 @@ function PatchsetChecksPage() {
         placeholder="选择项目"
         width={260}
         options={projects.map((p) => ({ label: p.name, value: String(p.id) }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilters(prev => ({ ...prev, projectIds: values }))
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, projectIds: [] }))
           setCurrentPage(1)
         }}
       />
@@ -291,12 +287,8 @@ function PatchsetChecksPage() {
         placeholder="选择MR状态"
         width={260}
         options={REVIEW_STATUS_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilters(prev => ({ ...prev, reviewStatuses: values }))
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, reviewStatuses: [] }))
           setCurrentPage(1)
         }}
       />
@@ -328,12 +320,8 @@ function PatchsetChecksPage() {
         placeholder="选择校验结果"
         width={200}
         options={PATCHSET_CHECK_RESULT_OPTIONS}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilters(prev => ({ ...prev, successValues: values }))
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, successValues: [] }))
           setCurrentPage(1)
         }}
       />
@@ -350,17 +338,13 @@ function PatchsetChecksPage() {
         {...props}
         placeholder={['开始日期(含)', '结束日期(含)']}
         width={260}
-        onConfirm={(dates) => {
+        onChange={(dates) => {
           setFilters(prev => ({
             ...prev,
             createdAtRange: dates
               ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs])
               : null,
           }))
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, createdAtRange: null }))
           setCurrentPage(1)
         }}
       />

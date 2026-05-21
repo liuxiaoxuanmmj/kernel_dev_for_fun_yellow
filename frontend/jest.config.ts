@@ -15,5 +15,6 @@ export default {
     '^react-dom/test-utils$': '<rootDir>/../node_modules/react-dom/test-utils',
     '^react/jsx-runtime$': '<rootDir>/../node_modules/react/jsx-runtime',
     '^@rc-component/util/es/(.*)$': '@rc-component/util/lib/$1',
+    '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
   },
 }

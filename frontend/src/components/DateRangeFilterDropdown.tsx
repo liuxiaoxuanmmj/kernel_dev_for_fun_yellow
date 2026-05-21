@@ -1,15 +1,24 @@
-import { DatePicker, Button } from 'antd'
+import { DatePicker } from 'antd'
 import type { FilterDropdownProps } from 'antd/es/table/interface'
 import dayjs, { type Dayjs } from 'dayjs'
 
 /**
- * DateRangeFilterDropdown - 日期范围型列筛选下拉框
+ * DateRangeFilterDropdown - 日期范围型实时筛选面板
  *
  * 适用于创建时间、规划评审日期等需要选择日期/时间范围的列。
- * 特性：
- * - 支持日期范围选择（DatePicker.RangePicker）
- * - 支持是否显示时间（showTime）
- * - 确定/重置按钮自动调用 confirm 并关闭面板
+ * 选择完整日期范围后即触发过滤，无需确定/重置按钮。
+ *
+ * 遵循 SOLID 原则：
+ * - SRP: 单一职责，仅负责"日期范围实时筛选面板"
+ * - OCP: 通过 props 扩展行为（placeholder/width/format/showTime/dateOnly）
+ * - ISP: 配置型 props 与回调型 props 分离
+ * - DIP: 不依赖具体业务过滤逻辑，通过 onChange 抽象回调通知外部
+ *
+ * 交互特性：
+ * - RangePicker 选择完整范围后实时触发过滤
+ * - 点击清除图标清空筛选
+ * - 不调用 confirm，面板保持打开
+ * - 面板关闭时由 useControlledFilterColumn 统一调用 confirm
  */
 
 export interface DateRangeFilterDropdownProps extends FilterDropdownProps {
@@ -20,16 +29,10 @@ export interface DateRangeFilterDropdownProps extends FilterDropdownProps {
   width?: number
 
   /**
-   * 关闭下拉框的方法。
-   * 由 useControlledFilterColumn 注入，在确定/重置后调用以关闭面板。
+   * 日期范围变化时的回调。
+   * 选择完整范围或清空时触发，参数为 [开始日期, 结束日期] 或 null。
    */
-  close: () => void
-
-  /** 点击确定时的回调，参数为 [开始日期字符串, 结束日期字符串] */
-  onConfirm?: (dates: [string, string] | null) => void
-
-  /** 点击重置时的回调 */
-  onReset?: () => void
+  onChange?: (dates: [string, string] | null) => void
 
   /** 是否显示时间选择 */
   showTime?: boolean | { format?: string }
@@ -44,6 +47,12 @@ export interface DateRangeFilterDropdownProps extends FilterDropdownProps {
   getPopupContainer?: (trigger: HTMLElement) => HTMLElement
 }
 
+/**
+ * 日期范围实时筛选面板
+ *
+ * @param props - 组件属性
+ * @returns 筛选面板 JSX
+ */
 export function DateRangeFilterDropdown({
   setSelectedKeys,
   selectedKeys,
@@ -52,66 +61,69 @@ export function DateRangeFilterDropdown({
   close,
   placeholder = ['开始日期', '结束日期'],
   width = 260,
-  onConfirm,
-  onReset,
+  onChange,
   showTime,
   format = 'YYYY-MM-DD',
   dateOnly = false,
-  getPopupContainer = (trigger: HTMLElement) => trigger.parentElement as HTMLElement,
+  getPopupContainer = (trigger: HTMLElement) =>
+    trigger.parentElement as HTMLElement,
 }: DateRangeFilterDropdownProps) {
-  /** 处理确定：confirm -> 外部回调 -> 关闭面板 */
-  const handleConfirm = () => {
+  /**
+   * 处理日期范围变化
+   *
+   * - 清空（dates 为 null 或部分为空）：调用 clearFilters，触发 onChange(null)，关闭面板
+   * - 选择完整范围：设置 selectedKeys，触发 onChange([start, end])，关闭面板
+   *
+   * @param dates - 日期范围 [开始, 结束]，可能为 null
+   */
+  const handleDateChange = (
+    dates: [Dayjs | null, Dayjs | null] | null,
+  ) => {
+    if (!dates || !dates[0] || !dates[1]) {
+      clearFilters?.()
+      setSelectedKeys?.([])
+      onChange?.(null)
+      confirm?.()
+      close?.()
+      return
+    }
+
+    let keys: string[]
+    if (dateOnly) {
+      keys = [dates[0].format('YYYY-MM-DD'), dates[1].format('YYYY-MM-DD')]
+    } else {
+      // 结束日期设置为当天最后一毫秒，确保包含整天
+      const endDate = dates[1].endOf('day')
+      keys = [dates[0].toISOString(), endDate.toISOString()]
+    }
+
+    setSelectedKeys?.(keys)
+    onChange?.([keys[0], keys[1]])
     confirm?.()
-    const vals = selectedKeys as string[]
-    onConfirm?.(vals.length === 2 ? [vals[0], vals[1]] : null)
-    close()
+    close?.()
   }
 
-  /** 处理重置：clearFilters -> confirm -> 外部回调 -> 关闭面板 */
-  const handleReset = () => {
-    clearFilters?.()
-    confirm?.()
-    onReset?.()
-    close()
-  }
-
+  /** 当前日期范围的 dayjs 值 */
   const currentValues =
     selectedKeys?.length === 2
-      ? ([dayjs(selectedKeys[0] as string), dayjs(selectedKeys[1] as string)] as [Dayjs, Dayjs])
+      ? ([dayjs(selectedKeys[0] as string), dayjs(selectedKeys[1] as string)] as [
+          Dayjs,
+          Dayjs,
+        ])
       : null
 
   return (
     <div style={{ padding: 8 }} onKeyDown={(e) => e.stopPropagation()}>
       <DatePicker.RangePicker
         value={currentValues}
-        onChange={(dates) => {
-          if (!dates || !dates[0] || !dates[1]) {
-            setSelectedKeys?.([])
-            return
-          }
-          if (dateOnly) {
-            // 仅使用日期字符串（YYYY-MM-DD）
-            setSelectedKeys?.([dates[0].format('YYYY-MM-DD'), dates[1].format('YYYY-MM-DD')])
-          } else {
-            // 结束日期设置为当天最后一毫秒，确保包含整天
-            const endDate = dates[1].endOf('day')
-            setSelectedKeys?.([dates[0].toISOString(), endDate.toISOString()])
-          }
-        }}
-        style={{ width, marginBottom: 8 }}
+        onChange={handleDateChange}
+        style={{ width }}
         placeholder={placeholder}
         showTime={showTime}
         format={format}
         getPopupContainer={getPopupContainer}
+        allowClear
       />
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-        <Button onClick={handleReset} size="small" style={{ width: 90 }}>
-          重置
-        </Button>
-        <Button type="primary" onClick={handleConfirm} size="small" style={{ width: 90 }}>
-          确定
-        </Button>
-      </div>
     </div>
   )
 }

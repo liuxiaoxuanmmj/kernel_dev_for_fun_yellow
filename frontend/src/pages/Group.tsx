@@ -377,13 +377,9 @@ function GroupPage() {
         placeholder="选择XM团队"
         width={250}
         options={xmTeams.map((team) => ({ label: team.name, value: String(team.id) }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setXmteamFilter(values)
-          actionRef.current?.reload()
-        }}
-        onReset={() => {
-          setXmteamFilter([])
-          actionRef.current?.reload()
+          setTimeout(() => actionRef.current?.reload(), 0)
         }}
       />
     ),
@@ -399,7 +395,7 @@ function GroupPage() {
         value={plFilter}
         onChange={(values) => {
           setPlFilter(values)
-          actionRef.current?.reload()
+          setTimeout(() => actionRef.current?.reload(), 0)
         }}
         placeholder="搜索姓名或工号"
       />
@@ -416,7 +412,7 @@ function GroupPage() {
         value={localChiefSeFilter}
         onChange={(values) => {
           setLocalChiefSeFilter(values)
-          actionRef.current?.reload()
+          setTimeout(() => actionRef.current?.reload(), 0)
         }}
         placeholder="搜索姓名或工号"
       />
@@ -700,9 +696,9 @@ function GroupPage() {
           const response = await groupService.getAll({
             page: current,
             pageSize: pageSize,
-            xmteamId: xmteamFilter.map(id => Number(id)),
-            plId: plFilter,
-            localChiefSeId: localChiefSeFilter
+            xmteamId: xmteamFilter.length > 0 ? xmteamFilter.map(id => Number(id)) : undefined,
+            plId: plFilter.length > 0 ? plFilter : undefined,
+            localChiefSeId: localChiefSeFilter.length > 0 ? localChiefSeFilter : undefined,
           })
           return {
             data: response.data,

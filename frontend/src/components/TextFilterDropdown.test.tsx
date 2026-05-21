@@ -2,156 +2,150 @@
  * TextFilterDropdown 组件单元测试
  *
  * 测试覆盖点：
- * 1. 渲染输入框、重置/确定按钮
- * 2. 输入文本后正确调用 setSelectedKeys
- * 3. 回车键快捷确认：调用 confirm、onConfirm、close
- * 4. 点击确定：调用 confirm、onConfirm、close
- * 5. 点击重置：调用 clearFilters、confirm、onReset、close
- * 6. placeholder 自定义显示
+ * 1. 渲染输入框
+ * 2. 输入 ≥2 字符后 debounce 触发 onChange 并关闭面板
+ * 3. 输入 <2 字符不触发
+ * 4. 点击 allowClear 清空立即触发 onChange('') 并关闭面板
+ * 5. 未传入 onChange 时不报错
  */
 
 import React from 'react'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { TextFilterDropdown } from './TextFilterDropdown'
 
 describe('TextFilterDropdown', () => {
-  // 默认 mock 属性
   const defaultProps = {
     setSelectedKeys: jest.fn(),
     selectedKeys: [],
     confirm: jest.fn(),
     clearFilters: jest.fn(),
-    close: jest.fn(),
-    placeholder: '请输入关键字',
+    placeholder: '搜索工号',
+    width: 200,
+    onChange: jest.fn(),
   }
 
   beforeEach(() => {
     jest.clearAllMocks()
+    jest.useFakeTimers()
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
   })
 
   /**
    * 测试场景1：基础渲染
-   * 验证：Input、重置按钮、确定按钮均存在
    */
-  it('应正确渲染输入框和按钮', () => {
+  it('应正确渲染输入框', () => {
     render(<TextFilterDropdown {...defaultProps} />)
 
-    expect(screen.getByPlaceholderText('请输入关键字')).toBeInTheDocument()
-    const buttons = screen.getAllByRole('button')
-    expect(buttons.some((b) => b.textContent?.replace(/\s+/g, '').includes('重置'))).toBe(true)
-    expect(buttons.some((b) => b.textContent?.replace(/\s+/g, '').includes('确定'))).toBe(true)
-  })
-
-  /**
-   * 测试场景2：输入文本同步到 selectedKeys
-   * 验证：onChange 后 setSelectedKeys 被调用，传数组 [value]
-   */
-  it('输入文本应同步到 selectedKeys', () => {
-    render(<TextFilterDropdown {...defaultProps} />)
-
-    const input = screen.getByPlaceholderText('请输入关键字')
-    fireEvent.change(input, { target: { value: '测试文本' } })
-
-    expect(defaultProps.setSelectedKeys).toHaveBeenCalledWith(['测试文本'])
-  })
-
-  /**
-   * 测试场景3：清空输入时 selectedKeys 为空数组
-   * 验证：输入空字符串后 setSelectedKeys 被调用传 []
-   */
-  it('清空输入应将 selectedKeys 设为空数组', () => {
-    render(<TextFilterDropdown {...defaultProps} selectedKeys={['已有值']} />)
-
-    const input = screen.getByDisplayValue('已有值')
-    fireEvent.change(input, { target: { value: '' } })
-
-    expect(defaultProps.setSelectedKeys).toHaveBeenCalledWith([])
-  })
-
-  /**
-   * 测试场景4：回车键确认
-   * 验证：按下 Enter 后依次调用 confirm -> onConfirm -> close
-   */
-  it('按下回车应触发 confirm、onConfirm 和 close', () => {
-    const onConfirm = jest.fn()
-    render(
-      <TextFilterDropdown
-        {...defaultProps}
-        selectedKeys={['关键字']}
-        onConfirm={onConfirm}
-      />
-    )
-
-    const input = screen.getByDisplayValue('关键字')
-    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
-
-    expect(defaultProps.confirm).toHaveBeenCalled()
-    expect(onConfirm).toHaveBeenCalledWith('关键字')
-    expect(defaultProps.close).toHaveBeenCalled()
-  })
-
-  /**
-   * 测试场景5：点击确定按钮
-   * 验证：confirm、onConfirm、close 被正确调用
-   */
-  it('点击确定按钮应触发 confirm、onConfirm 和 close', () => {
-    const onConfirm = jest.fn()
-    render(
-      <TextFilterDropdown
-        {...defaultProps}
-        selectedKeys={['筛选值']}
-        onConfirm={onConfirm}
-      />
-    )
-
-    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.replace(/\s+/g, '').includes('确定'))!)
-
-    expect(defaultProps.confirm).toHaveBeenCalled()
-    expect(onConfirm).toHaveBeenCalledWith('筛选值')
-    expect(defaultProps.close).toHaveBeenCalled()
-  })
-
-  /**
-   * 测试场景6：点击重置按钮
-   * 验证：clearFilters -> confirm -> onReset -> close 依次调用
-   */
-  it('点击重置按钮应触发 clearFilters、confirm、onReset 和 close', () => {
-    const onReset = jest.fn()
-    render(
-      <TextFilterDropdown
-        {...defaultProps}
-        selectedKeys={['已有值']}
-        onReset={onReset}
-      />
-    )
-
-    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.replace(/\s+/g, '').includes('重置'))!)
-
-    expect(defaultProps.clearFilters).toHaveBeenCalled()
-    expect(defaultProps.confirm).toHaveBeenCalled()
-    expect(onReset).toHaveBeenCalled()
-    expect(defaultProps.close).toHaveBeenCalled()
-  })
-
-  /**
-   * 测试场景7：自定义 placeholder
-   * 验证：传入的 placeholder 正确显示在 Input 上
-   */
-  it('应支持自定义 placeholder', () => {
-    render(<TextFilterDropdown {...defaultProps} placeholder="搜索工号" />)
     expect(screen.getByPlaceholderText('搜索工号')).toBeInTheDocument()
   })
 
   /**
-   * 测试场景8：无回调时不报错
-   * 验证：未传入 onConfirm / onReset 时点击按钮不会抛异常
+   * 测试场景2：输入 ≥2 字符后 debounce 触发过滤并关闭面板
    */
-  it('未传入 onConfirm 和 onReset 时不应报错', () => {
-    render(<TextFilterDropdown {...defaultProps} />)
+  it('输入 ≥2 字符后应 debounce 触发 onChange 并关闭面板', async () => {
+    render(<TextFilterDropdown {...defaultProps} debounceMs={300} />)
+
+    const input = screen.getByPlaceholderText('搜索工号')
+    fireEvent.change(input, { target: { value: 'ab' } })
+
+    // 立即检查：不应触发
+    expect(defaultProps.onChange).not.toHaveBeenCalled()
+
+    // 快进 300ms
+    jest.advanceTimersByTime(300)
+
+    await waitFor(() => {
+      expect(defaultProps.setSelectedKeys).toHaveBeenCalledWith(['ab'])
+      expect(defaultProps.onChange).toHaveBeenCalledWith('ab')
+      expect(defaultProps.confirm).toHaveBeenCalled()
+    })
+  })
+
+  /**
+   * 测试场景3：输入 <2 字符不触发
+   */
+  it('输入 <2 字符不应触发 onChange', () => {
+    render(<TextFilterDropdown {...defaultProps} debounceMs={300} />)
+
+    const input = screen.getByPlaceholderText('搜索工号')
+    fireEvent.change(input, { target: { value: 'a' } })
+
+    // 快进 300ms
+    jest.advanceTimersByTime(300)
+
+    expect(defaultProps.onChange).not.toHaveBeenCalled()
+    expect(defaultProps.confirm).not.toHaveBeenCalled()
+  })
+
+  /**
+   * 测试场景4：输入过程中继续输入会重置 timer
+   */
+  it('继续输入应重置 debounce timer', async () => {
+    render(<TextFilterDropdown {...defaultProps} debounceMs={300} />)
+
+    const input = screen.getByPlaceholderText('搜索工号')
+    fireEvent.change(input, { target: { value: 'ab' } })
+
+    // 150ms 后继续输入
+    jest.advanceTimersByTime(150)
+    fireEvent.change(input, { target: { value: 'abc' } })
+
+    // 再快进 150ms（总共 300ms 从第一次输入，但第二次输入重置了 timer）
+    jest.advanceTimersByTime(150)
+
+    // 此时不应触发，因为 timer 被重置了
+    expect(defaultProps.onChange).not.toHaveBeenCalled()
+
+    // 再快进 300ms（从第二次输入开始）
+    jest.advanceTimersByTime(300)
+
+    await waitFor(() => {
+      expect(defaultProps.onChange).toHaveBeenCalledWith('abc')
+    })
+  })
+
+  /**
+   * 测试场景5：点击 allowClear 清空立即触发 onChange('') 并关闭面板
+   */
+  it('清空输入应触发 onChange(空字符串) 并关闭面板', () => {
+    render(
+      <TextFilterDropdown
+        {...defaultProps}
+        selectedKeys={['test123']}
+      />,
+    )
+
+    const input = screen.getByPlaceholderText('搜索工号') as HTMLInputElement
+    expect(input.value).toBe('test123')
+
+    // 模拟清空输入（allowClear 的行为）
+    fireEvent.change(input, { target: { value: '' } })
+
+    expect(defaultProps.clearFilters).toHaveBeenCalled()
+    expect(defaultProps.setSelectedKeys).toHaveBeenCalledWith([])
+    expect(defaultProps.onChange).toHaveBeenCalledWith('')
+    expect(defaultProps.confirm).toHaveBeenCalled()
+  })
+
+  /**
+   * 测试场景6：未传入 onChange 时不报错
+   */
+  it('未传入 onChange 时不应报错', () => {
+    render(
+      <TextFilterDropdown
+        {...defaultProps}
+        onChange={undefined as any}
+      />,
+    )
+
+    const input = screen.getByPlaceholderText('搜索工号')
 
     expect(() => {
-      fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.replace(/\s+/g, '').includes('确定'))!)
-      fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.replace(/\s+/g, '').includes('重置'))!)
+      fireEvent.change(input, { target: { value: 'ab' } })
+      jest.advanceTimersByTime(300)
     }).not.toThrow()
   })
 })
