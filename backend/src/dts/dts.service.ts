@@ -199,6 +199,7 @@ export class DTSService {
         url: this.dtsApiUrl,
         headers: {
           'Content-Type': 'application/json',
+          'Accept': '*/*',
           ...this.dtsApiHeaders,
         },
         data: params,
@@ -209,6 +210,15 @@ export class DTSService {
       };
 
       const response = await axios(config);
+
+      if (typeof response.data === 'string') {
+        try {
+          response.data = JSON.parse(response.data);
+        } catch (parseError) {
+          this.logger.error(`Failed to parse response as JSON: ${parseError.message}`);
+          throw new Error('Invalid JSON response from DTS API');
+        }
+      }
 
       this.logger.log(`Fetched ${response.data?.result?.dataList?.length || 0} issue from DTS API`);
       return response.data;
