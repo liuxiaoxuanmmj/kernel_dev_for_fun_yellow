@@ -46,12 +46,17 @@ tests/
 │   ├── api-user-update.sh # API用户更新功能测试
 │   ├── api-feedback-count.sh # 意见数量统计功能测试
 │   ├── api-feedback-module.sh # 意见模块配置CRUD测试
+│   ├── api-syscall-custom-field-version-arch.sh # Syscall自定义字段值版本架构维度测试
+│   ├── api-syscall-support-comparison.sh # Syscall版本对比功能测试
+│   ├── api-syscall-support-crud.sh # Syscall Support CRUD完整功能测试
+│   ├── api-syscall-import-custom-fields.sh # Syscall导入Excel含自定义字段列测试
 │   └── test-file-export.sh # 文件分析导出功能测试
 ├── database/
      ├── database-user.ts   # 数据库用户验证测试
      ├── database-projects.ts # 数据库项目查询测试
      └── database-mr-schema.ts # 数据库MR Schema验证测试
 ├── test_ai_agent_api.sh   # AI智能体API测试
+├── test-syscall-custom-fields.sh # Syscall自定义字段API测试
 └── frontend/              # 前端测试目录
 ```
 
@@ -1510,6 +1515,8 @@ cd /home/chen/kernel_dev_for_fun
 - **v3.10** (2026-05-15): 新增Syscall支持字段过滤功能测试用例，验证isSupported、supportLevel、differenceDesc、remark字段的存储和查询，以及批量更新support字段功能
 - **v3.11** (2026-05-18): 新增Syscall详情重复数据检测功能测试用例，验证添加和导入时对重复数据（系统调用、参数、参数选项三者一致）的检测和跳过处理；更新重新导入测试用例，验证重复数据被跳过而非更新
 - **v3.12** (2026-05-19): 新增论文分析人模糊过滤功能测试用例，验证按分析人模糊搜索、大小写不敏感、组合过滤等功能；更新论文统计功能测试用例，增加papersByAnalyst字段验证
+- **v3.13** (2026-05-20): 新增Syscall自定义字段API测试用例，验证自定义字段的CRUD、排序、字段值upsert/批量upsert/删除、级联删除等功能
+- **v3.14** (2026-05-21): 新增Syscall自定义字段值版本架构维度测试、版本对比功能测试、Support CRUD完整功能测试、导入Excel含自定义字段列测试；修复PUT/DELETE /support路由被参数化路由优先匹配的bug
 
 #### 文件分析功能测试 (test-file-analysis.sh)
 
@@ -1985,4 +1992,177 @@ cd /home/huawei/kernel_dev_for_fun
 - 各维度数据验证通过
 - 批量更新功能正常
 - 批量删除功能正常
+- 测试数据清理成功
+
+#### Syscall自定义字段API测试 (test-syscall-custom-fields.sh)
+
+**测试内容：**
+- 登录获取Token
+- 获取所有自定义字段（GET /syscall-detail/custom-fields）
+- 创建自定义字段dev_rhythm（POST /syscall-detail/custom-fields，409冲突时自动获取已有ID）
+- 创建自定义字段priority（POST /syscall-detail/custom-fields）
+- 验证自定义字段已存在（GET /syscall-detail/custom-fields）
+- 更新自定义字段标签为"开发节奏(更新)"（PUT /syscall-detail/custom-fields/{id}）
+- 更新自定义字段排序（PUT /syscall-detail/custom-fields/sort）
+- 创建测试syscall详情记录（POST /syscall-detail）
+- Upsert自定义字段值（POST /syscall-detail/custom-field-values）
+- 批量Upsert自定义字段值（POST /syscall-detail/custom-field-values/batch）
+- 验证syscall详情包含customFieldValues（GET /syscall-detail）
+- 删除自定义字段值（DELETE /syscall-detail/custom-field-values/{id}）
+- 删除自定义字段，级联删除值（DELETE /syscall-detail/custom-fields/{id}）
+- 清理测试数据（DELETE /syscall-detail/{id}）
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/test-syscall-custom-fields.sh
+```
+
+**预期结果：**
+- 登录成功
+- 自定义字段CRUD操作成功
+- 字段排序更新成功
+- 字段值upsert和批量upsert成功
+- syscall详情包含customFieldValues
+- 自定义字段值删除成功
+- 自定义字段删除成功（级联删除关联值）
+- 测试数据清理成功
+
+#### Syscall自定义字段值版本架构维度测试 (api/api-syscall-custom-field-version-arch.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建自定义字段test_va_field
+- 创建2个测试syscall详情记录
+- Upsert自定义字段值 - 版本6.6/aarch64（值=Sprint A）
+- Upsert自定义字段值 - 版本5.10/aarch64（值=Sprint B）
+- Upsert自定义字段值 - 版本6.6/x86_64（值=Sprint C）
+- Upsert自定义字段值 - 版本5.10/x86_64（值=Sprint D）
+- 查询syscall详情按版本6.6+架构aarch64过滤，验证只返回Sprint A
+- 查询syscall详情按版本5.10+架构aarch64过滤，验证只返回Sprint B
+- 查询syscall详情按版本6.6+架构x86_64过滤，验证只返回Sprint C
+- 查询syscall详情不带版本架构过滤，验证返回所有自定义字段值
+- Upsert更新已有值（6.6/aarch64从Sprint A更新为Sprint A-Updated）
+- 验证更新后的值正确
+- 验证其他版本架构值不受更新影响
+- 批量Upsert自定义字段值
+- 验证customFieldValues包含field关联信息
+- 删除自定义字段值
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-syscall-custom-field-version-arch.sh
+```
+
+**预期结果：**
+- 登录成功
+- 同一扩展字段在不同版本+架构下有不同值
+- 按版本+架构过滤只返回匹配的自定义字段值
+- 不带过滤返回所有自定义字段值
+- Upsert更新不影响其他版本架构的值
+- 批量Upsert功能正常
+- customFieldValues包含field关联信息
+- 测试数据清理成功
+
+#### Syscall版本对比功能测试 (api/api-syscall-support-comparison.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建5个测试syscall详情记录（不同支持程度组合）
+- 调用版本对比API（GET /syscall-detail/support/comparison）
+- 验证响应数据结构（totalCount、baseVersion、targetVersion、architecture、baseStats、targetStats、diff、details）
+- 验证基线和目标版本统计正确
+- 验证diff统计（improved、regressed、same）
+- 验证details数组包含正确的变更类型
+- 测试缺少参数的版本对比API（不崩溃）
+- 测试不存在的版本对比（返回totalCount=0）
+- 获取版本列表API（GET /syscall-detail/support/versions）
+- 获取架构列表API（GET /syscall-detail/support/architectures）
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-syscall-support-comparison.sh
+```
+
+**预期结果：**
+- 登录成功
+- 版本对比API返回200
+- 响应数据结构完整
+- 基线/目标版本统计正确
+- improved/regressed/same计数正确
+- 缺少参数API不崩溃
+- 不存在的版本返回空结果
+- 版本和架构列表API正常
+- 测试数据清理成功
+
+#### Syscall Support CRUD完整功能测试 (api/api-syscall-support-crud.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建3个测试syscall详情记录
+- 创建Support记录（POST /syscall-detail/support，upsert模式）
+- Upsert已存在的Support记录（更新supportLevel）
+- 验证Upsert更新后的值
+- PUT更新Support记录（更新remark和differenceDesc）
+- 验证PUT更新后的值
+- 批量更新Support（POST /syscall-detail/support/batch-update）
+- 验证批量更新后的值
+- DELETE删除Support记录（DELETE /syscall-detail/support）
+- 验证Support记录已删除
+- 验证其他记录的Support不受影响
+- 为同一syscall创建不同版本和架构的Support记录
+- 验证同一syscall在不同版本架构下有独立的Support记录
+- 验证删除syscall详情时级联删除Support记录
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-syscall-support-crud.sh
+```
+
+**预期结果：**
+- 登录成功
+- Support记录创建成功（upsert模式）
+- Upsert更新功能正常
+- PUT更新功能正常
+- 批量更新功能正常
+- DELETE删除功能正常
+- 其他记录不受删除影响
+- 同一syscall在不同版本架构下有独立Support记录
+- 删除详情时级联删除Support
+- 测试数据清理成功
+
+#### Syscall导入Excel含自定义字段列测试 (api/api-syscall-import-custom-fields.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建自定义字段import_test_field
+- 创建包含自定义字段列的Excel文件
+- 导入Excel文件（POST /syscall-detail/import）
+- 验证导入的syscall详情包含自定义字段值
+- 验证自定义字段值的version和architecture与导入时指定的一致
+- 验证自定义字段值正确存储（如"自定义值A"）
+- 验证空自定义字段值不创建记录
+- 清理测试数据
+
+**使用方法：**
+```bash
+cd /home/huawei/kernel_dev_for_fun
+./tests/api/api-syscall-import-custom-fields.sh
+```
+
+**预期结果：**
+- 登录成功
+- 自定义字段创建成功
+- Excel文件创建成功
+- 导入成功（imported>=1）
+- 导入的详情包含自定义字段值
+- 自定义字段值的version/architecture与导入时指定的一致
+- 自定义字段值正确存储
+- 空自定义字段值不创建记录
 - 测试数据清理成功

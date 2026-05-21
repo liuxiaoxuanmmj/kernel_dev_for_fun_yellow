@@ -9,14 +9,25 @@ export class SyscallDetailService {
     const includeSupport = version && architecture;
 
     return this.prisma.syscallDetail.findMany({
-      include: includeSupport ? {
-        syscallSupport: {
-          where: {
+      include: {
+        ...(includeSupport ? {
+          syscallSupport: {
+            where: {
+              version,
+              architecture,
+            },
+          },
+        } : { syscallSupport: true }),
+        customFieldValues: {
+          where: includeSupport ? {
             version,
             architecture,
+          } : undefined,
+          include: {
+            field: true,
           },
         },
-      } : undefined,
+      },
       orderBy: [
         { module: 'asc' },
         { syscallName: 'asc' },
@@ -325,6 +336,16 @@ export class SyscallDetailService {
       }
     });
 
+    const customFields = await this.prisma.syscallCustomField.findMany({
+      orderBy: { id: 'asc' },
+    });
+
+    const customFieldMap = new Map<string, bigint>();
+    customFields.forEach(f => {
+      customFieldMap.set(f.fieldName, f.id);
+      customFieldMap.set(f.fieldLabel, f.id);
+    });
+
     const getCellValue = (row: any[], possibleHeaders: string[]): any => {
       for (const header of possibleHeaders) {
         const index = colIndexMap[header];
@@ -401,13 +422,47 @@ export class SyscallDetailService {
       const differenceDesc = getCellValue(row, ['差异描述', 'differenceDesc'])?.toString().trim() || undefined;
       const remark = getCellValue(row, ['备注', 'remark'])?.toString().trim() || undefined;
 
+      const customFieldValues: Array<{ fieldId: bigint; value: string }> = [];
+      for (const field of customFields) {
+        const cellValue = getCellValue(row, [field.fieldLabel, field.fieldName])?.toString().trim();
+        if (cellValue) {
+          customFieldValues.push({ fieldId: field.id, value: cellValue });
+        }
+      }
+
       try {
         const existingDetail = await this.checkDuplicate(syscallName, parameter, parameterOption);
 
         if (existingDetail) {
+          if (customFieldValues.length > 0) {
+            for (const cfv of customFieldValues) {
+              await this.prisma.syscallCustomFieldValue.upsert({
+                where: {
+                  syscallDetailId_fieldId_version_architecture: {
+                    syscallDetailId: existingDetail.id,
+                    fieldId: cfv.fieldId,
+                    version,
+                    architecture,
+                  },
+                },
+                create: {
+                  syscallDetailId: existingDetail.id,
+                  fieldId: cfv.fieldId,
+                  version,
+                  architecture,
+                  value: cfv.value,
+                  updatedBy,
+                },
+                update: {
+                  value: cfv.value,
+                  updatedBy,
+                },
+              });
+            }
+          }
           skippedRows.push({
             rowNumber,
-            reason: '重复数据：系统调用、参数、参数选项三者一致',
+            reason: '重复数据：系统调用、参数、参数选项三者一致（扩展字段值已更新）',
             data: {
               module,
               syscallName,
@@ -450,6 +505,20 @@ export class SyscallDetailService {
             },
           });
         }
+
+        if (customFieldValues.length > 0) {
+          await this.prisma.syscallCustomFieldValue.createMany({
+            data: customFieldValues.map(cfv => ({
+              syscallDetailId: newDetail.id,
+              fieldId: cfv.fieldId,
+              version,
+              architecture,
+              value: cfv.value,
+              updatedBy,
+            })),
+          });
+        }
+
         imported++;
       } catch (error) {
         if (error instanceof Error && error.message.startsWith('重复数据')) {
