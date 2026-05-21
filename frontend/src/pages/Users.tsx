@@ -30,6 +30,7 @@ function UsersPage() {
   const [idFilter, setIdFilter] = useState<string>('')
   const [usernameFilter, setUsernameFilter] = useState<string>('')
   const [roleFilter, setRoleFilter] = useState<string[]>([])
+  const [hideNoGroupFilter, setHideNoGroupFilter] = useState<boolean>(false) // 仅展示无团队归属人员
   
   // 权限管理相关状态
   const [permissionModalVisible, setPermissionModalVisible] = useState(false)
@@ -450,6 +451,7 @@ function UsersPage() {
             id: idFilter || undefined,
             username: usernameFilter || undefined,
             roles: roleFilter.length > 0 ? roleFilter : undefined,
+            noGroupOnly: hideNoGroupFilter ? true : undefined,
           })
           return {
             data: response.data,
@@ -463,6 +465,18 @@ function UsersPage() {
         }}
         tableAlertRender={false}
         toolBarRender={() => [
+          <Checkbox
+            key="no-group-filter"
+            checked={hideNoGroupFilter}
+            onChange={(e) => {
+              setHideNoGroupFilter(e.target.checked)
+              setTimeout(() => {
+                actionRef.current?.reload()
+              }, 0)
+            }}
+          >
+            仅展示无团队归属人员
+          </Checkbox>,
           canEdit() && selectedRowKeys.length > 0 && (
             <Button
               key="batch-role"
