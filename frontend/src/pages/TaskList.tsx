@@ -1751,7 +1751,7 @@ const TaskListPage = () => {
                     search={false}
                     options={false}
                     pagination={false}
-                    scroll={{ x: 1200, y: 'calc(100vh - 290px)' }}
+                    scroll={{ x: 1200, y: 'calc(100vh - 380px)' }}
                     headerTitle={false}
                   />
                   <Pagination
@@ -1781,7 +1781,7 @@ const TaskListPage = () => {
                     search={false}
                     options={false}
                     pagination={false}
-                    scroll={{ x: 1200, y: 'calc(100vh - 290px)' }}
+                    scroll={{ x: 1200, y: 'calc(100vh - 380px)' }}
                     headerTitle={false}
                   />
                   <Pagination
