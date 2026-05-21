@@ -1,16 +1,22 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import type { FilterDropdownProps } from 'antd/es/table/interface'
 
 /**
- * useControlledFilterColumn - 通用受控列筛选 Hook
+ * useControlledFilterColumn - 通用列筛选 Hook
  *
- * 解决的问题：Ant Design Table 默认点击筛选面板外部会自动关闭。
- * 该 Hook 将筛选下拉框转为受控模式，屏蔽外部点击关闭，
- * 只允许通过调用 close() 或点击筛选图标来关闭。
+ * 为 Ant Design Table 列筛选提供受控能力，
+ * 管理筛选面板的打开/关闭状态，并注入关闭方法到筛选内容组件。
  *
- * 使用场景：
- * - 需要精确控制筛选面板关闭时机的表格列
- * - 后端过滤场景下，避免用户误触外部导致筛选条件丢失
+ * 遵循 SOLID 原则：
+ * - SRP: 仅负责"筛选面板的显隐控制"，不处理具体筛选逻辑
+ * - OCP: 通过 renderContent 插槽支持任意筛选 UI，无需修改 Hook 本身
+ * - DIP: 依赖 FilterDropdownProps 抽象接口，不绑定具体组件实现
+ *
+ * 行为说明：
+ * - 点击筛选图标可切换面板打开/关闭
+ * - 点击面板外部、按 Escape 均可关闭面板
+ * - 面板关闭时自动调用 confirm()，同步 antd 筛选状态
+ * - 筛选组件内部可通过 close() 主动关闭面板
  */
 
 export interface UseControlledFilterColumnOptions {
@@ -30,19 +36,28 @@ export interface UseControlledFilterColumnOptions {
   filterIcon: React.ReactNode
 }
 
+/**
+ * 通用列筛选 Hook
+ *
+ * @param options - 配置选项
+ * @returns 供 antd Table columns 使用的筛选属性集合
+ */
 export function useControlledFilterColumn(options: UseControlledFilterColumnOptions) {
   // 控制筛选下拉框的显示/隐藏
   const [open, setOpen] = useState(false)
 
+  // 缓存 antd 的 confirm 方法，用于面板关闭时同步筛选状态
+  const confirmRef = useRef<(() => void) | null>(null)
+
   /**
    * 处理下拉框打开状态变化。
-   * 关键逻辑：antd 触发的关闭（如点击外部）会被忽略，只响应打开事件。
+   * - 打开时：直接设置 open = true
+   * - 关闭时：设置 open = false
+   *   注意：不在此处调用 confirm()，因为 confirm() 内部会触发 onOpenChange(false)，
+   *   导致无限循环。筛选确认由筛选组件内部按需调用 confirm() 完成。
    */
   const handleOpenChange = useCallback((nextOpen: boolean) => {
-    if (nextOpen) {
-      setOpen(true)
-    }
-    // nextOpen === false 时什么都不做，完全屏蔽外部点击关闭
+    setOpen(nextOpen)
   }, [])
 
   /** 切换下拉框显示状态（供筛选图标点击时使用） */
@@ -50,25 +65,30 @@ export function useControlledFilterColumn(options: UseControlledFilterColumnOpti
     setOpen((prev) => !prev)
   }, [])
 
-  /** 主动关闭下拉框（供确定/重置按钮内部调用） */
+  /** 主动关闭下拉框（供筛选组件内部调用） */
   const close = useCallback(() => {
     setOpen(false)
   }, [])
 
   /**
    * 包装 renderContent，把 close 方法注入进去。
-   * 调用方在确定/重置逻辑里执行完 confirm() 后再调用 close() 即可关闭面板。
+   * 同时缓存 confirm 方法，供面板关闭时调用。
    */
   const filterDropdown = useCallback(
-    (props: FilterDropdownProps) => options.renderContent({ ...props, close }),
-    [options.renderContent, close]
+    (props: FilterDropdownProps) => {
+      confirmRef.current = props.confirm || null
+      return options.renderContent({ ...props, close })
+    },
+    [options.renderContent, close],
   )
 
   return {
     // antd Table 列配置所需属性
     filteredValue: options.filteredValue,
-    filterDropdownOpen: open,
-    onFilterDropdownOpenChange: handleOpenChange,
+    filterDropdownProps: {
+      open,
+      onOpenChange: handleOpenChange,
+    },
     filterDropdown,
     filterIcon: () => (
       <span

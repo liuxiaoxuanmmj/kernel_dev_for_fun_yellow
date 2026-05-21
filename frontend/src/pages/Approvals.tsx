@@ -671,11 +671,8 @@ function ApprovalsPage() {
         placeholder="选择分支"
         width={200}
         options={branches.map((branch) => ({ label: branch.name, value: branch.id }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilters(prev => ({ ...prev, branchIds: values }))
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, branchIds: [] }))
         }}
       />
     ),
@@ -691,11 +688,8 @@ function ApprovalsPage() {
         placeholder="选择状态"
         width={180}
         options={APPROVAL_STATUS_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilters(prev => ({ ...prev, status: values }))
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, status: [] }))
         }}
       />
     ),
@@ -712,17 +706,13 @@ function ApprovalsPage() {
         {...props}
         placeholder={['开始日期(含)', '结束日期(含)']}
         width={260}
-        onConfirm={(dates) => {
+        onChange={(dates) => {
           setFilters(prev => ({
             ...prev,
             dateRange: dates
               ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs])
               : undefined,
           }))
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, dateRange: undefined }))
           setCurrentPage(1)
         }}
       />

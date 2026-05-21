@@ -648,12 +648,8 @@ function CommercialReviewsPage() {
         placeholder="选择MR类型"
         width={260}
         options={MR_TYPE_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilters(prev => ({ ...prev, mrTypes: values }))
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, mrTypes: [] }))
           setCurrentPage(1)
         }}
       />
@@ -670,12 +666,8 @@ function CommercialReviewsPage() {
         placeholder="选择MR状态"
         width={260}
         options={REVIEW_STATUS_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilters(prev => ({ ...prev, reviewStatuses: values }))
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, reviewStatuses: [] }))
           setCurrentPage(1)
         }}
       />
@@ -710,17 +702,13 @@ function CommercialReviewsPage() {
         {...props}
         placeholder={['开始日期(含)', '结束日期(含)']}
         width={260}
-        onConfirm={(dates) => {
+        onChange={(dates) => {
           setFilters(prev => ({
             ...prev,
             plannedCommercialReviewDateRange: dates
               ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs])
               : null,
           }))
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, plannedCommercialReviewDateRange: null }))
           setCurrentPage(1)
         }}
       />
@@ -737,12 +725,8 @@ function CommercialReviewsPage() {
         placeholder="选择分支"
         width={260}
         options={branches.filter((b) => b.status === 'ACTIVE').map((b) => ({ label: b.name, value: b.id }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilters(prev => ({ ...prev, branchIds: values }))
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, branchIds: [] }))
           setCurrentPage(1)
         }}
       />
@@ -759,12 +743,8 @@ function CommercialReviewsPage() {
         placeholder="选择评审状态"
         width={260}
         options={COMMERCIAL_REVIEW_STATUS_FILTER_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilters(prev => ({ ...prev, reviewStatuses2: values }))
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, reviewStatuses2: [] }))
           setCurrentPage(1)
         }}
       />
@@ -801,17 +781,13 @@ function CommercialReviewsPage() {
         width={280}
         format="YYYY-MM-DD"
         dateOnly
-        onConfirm={(dates) => {
+        onChange={(dates) => {
           setFilters(prev => ({
             ...prev,
             reviewTimeRange: dates
               ? ([dayjs(dates[0], 'YYYY-MM-DD'), dayjs(dates[1], 'YYYY-MM-DD')] as [dayjs.Dayjs, dayjs.Dayjs])
               : null,
           }))
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilters(prev => ({ ...prev, reviewTimeRange: null }))
           setCurrentPage(1)
         }}
       />

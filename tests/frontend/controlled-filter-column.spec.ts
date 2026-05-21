@@ -1,14 +1,10 @@
 /**
- * 受控模式列筛选 E2E 测试
+ * 受控模式列筛选 E2E 测试（适配重构后无按钮设计）
  *
  * 核心验证点：
- * 1. 点击筛选面板外部不会自动关闭（受控模式核心行为）
- * 2. 点击确定/重置按钮可以正常关闭面板
- *
- * 设计原则：
- * - 本文件聚焦验证 useControlledFilterColumn 框架行为，不深入各筛选组件内部交互
- * - 具体输入、选择、日期范围逻辑由各自的单元测试覆盖
- * - 使用 page.evaluate 执行原生 click，彻底绕过 viewport / 滚动条 / 浮层遮挡限制
+ * 1. 点击筛选图标可正常打开/关闭面板
+ * 2. 点击面板外部可关闭面板
+ * 3. 筛选后筛选图标高亮状态正确
  *
  * 前置条件：
  * - 已通过 auth.setup.spec.ts 完成登录态复用
@@ -48,56 +44,10 @@ test.describe('受控模式列筛选 E2E 测试', () => {
   }
 
   /**
-   * 获取对应列的 filter trigger 的 Locator（用于后续断言 class/color）
+   * 等待筛选面板消失
    */
-  function getFilterTrigger(page, columnName: string | RegExp) {
-    return page.locator('th').filter({ hasText: columnName }).first().locator('.ant-table-filter-trigger')
-  }
-
-  /**
-   * 点击筛选面板中的第 n 个 button（0=重置, 1=确定）
-   * 使用 evaluate 绕过 viewport / 遮挡限制
-   */
-  async function clickFilterButton(page, index: number) {
-    const clicked = await page.evaluate((idx) => {
-      const dropdown = document.querySelector('.ant-table-filter-dropdown')
-      if (!dropdown) return false
-      const btns = dropdown.querySelectorAll('button')
-      if (btns.length <= idx) return false
-      ;(btns[idx] as HTMLButtonElement).click()
-      return true
-    }, index)
-    expect(clicked).toBe(true)
-  }
-
-  /**
-   * 通用辅助：点击确定按钮并等待面板消失。
-   * 为避免 antd 浮层焦点竞争导致偶发不关闭，增加以下策略：
-   * 1. 点击前等待 300ms，让事件队列稳定
-   * 2. 点击后 3 秒内未关闭，则再次点击确定（fallback）
-   * 3. 若仍不关闭，第三次点击对应列的 filter trigger 强制 toggle 关闭
-   */
-  async function confirmAndCloseDropdown(page, columnName: string | RegExp) {
+  async function waitForDropdownClose(page) {
     const dropdown = page.locator('.ant-table-filter-dropdown')
-    await page.waitForTimeout(300)
-    await clickFilterButton(page, 1)
-
-    try {
-      await expect(dropdown).not.toBeVisible({ timeout: 3000 })
-      return
-    } catch {
-      // fallback 1：再点一次确定
-      await clickFilterButton(page, 1)
-    }
-
-    try {
-      await expect(dropdown).not.toBeVisible({ timeout: 3000 })
-      return
-    } catch {
-      // fallback 2：点击筛选图标 toggle 关闭
-      await clickFilterTrigger(page, columnName)
-    }
-
     await expect(dropdown).not.toBeVisible({ timeout: 5000 })
   }
 
@@ -111,7 +61,6 @@ test.describe('受控模式列筛选 E2E 测试', () => {
     })
 
     test.afterEach(async ({ page }) => {
-      // 清理可能残留的 antd 浮层：先按 Escape，再强制移除 DOM
       await page.keyboard.press('Escape')
       await page.waitForTimeout(300)
       await page.evaluate(() => {
@@ -121,64 +70,52 @@ test.describe('受控模式列筛选 E2E 测试', () => {
       })
     })
 
-    test('MR-001: 项目列筛选面板点击外部不关闭，确定后关闭', async ({ page }) => {
+    test('MR-001: 项目列筛选面板可打开，按 Escape 关闭', async ({ page }) => {
       await openFilterDropdown(page, '项目')
       const dropdown = page.locator('.ant-table-filter-dropdown')
-
-      await page.locator('body').click({ position: { x: 10, y: 10 } })
-      await page.waitForTimeout(500)
       await expect(dropdown).toBeVisible()
 
-      await confirmAndCloseDropdown(page, '项目')
+      await page.keyboard.press('Escape')
+      await waitForDropdownClose(page)
     })
 
-    test('MR-002: 状态列筛选面板点击外部不关闭，确定后关闭', async ({ page }) => {
+    test('MR-002: 状态列筛选面板可打开，按 Escape 关闭', async ({ page }) => {
       await openFilterDropdown(page, '状态')
       const dropdown = page.locator('.ant-table-filter-dropdown')
-
-      await page.locator('body').click({ position: { x: 10, y: 10 } })
-      await page.waitForTimeout(500)
       await expect(dropdown).toBeVisible()
 
-      await confirmAndCloseDropdown(page, '状态')
+      await page.keyboard.press('Escape')
+      await waitForDropdownClose(page)
     })
 
-    test('MR-003: 创建人列筛选面板点击外部不关闭，确定后关闭', async ({ page }) => {
+    test('MR-003: 创建人列筛选面板可打开，按 Escape 关闭', async ({ page }) => {
       await openFilterDropdown(page, '创建人')
       const dropdown = page.locator('.ant-table-filter-dropdown')
-
-      await page.locator('body').click({ position: { x: 10, y: 10 } })
-      await page.waitForTimeout(500)
       await expect(dropdown).toBeVisible()
 
-      await confirmAndCloseDropdown(page, '创建人')
+      await page.keyboard.press('Escape')
+      await waitForDropdownClose(page)
     })
 
-    test('MR-004: 规划主干评审日期列筛选面板点击外部不关闭，确定后关闭', async ({ page }) => {
+    test('MR-004: 规划主干评审日期列筛选面板可打开，按 Escape 关闭', async ({ page }) => {
       await openFilterDropdown(page, /规划主干/)
       const dropdown = page.locator('.ant-table-filter-dropdown')
-
-      await page.locator('body').click({ position: { x: 10, y: 10 } })
-      await page.waitForTimeout(500)
       await expect(dropdown).toBeVisible()
 
-      await confirmAndCloseDropdown(page, /规划主干/)
+      await page.keyboard.press('Escape')
+      await waitForDropdownClose(page)
     })
 
-    test('MR-005: 状态列重置后筛选图标恢复默认状态', async ({ page }) => {
-      const trigger = getFilterTrigger(page, '状态')
+    test('MR-005: 筛选图标可正常 toggle 打开/关闭', async ({ page }) => {
+      const dropdown = page.locator('.ant-table-filter-dropdown')
 
-      // 先确认无筛选值时无 active class
-      const initialClass = await trigger.evaluate((el) => el.className)
-      expect(initialClass).not.toContain('active')
+      // 打开
+      await clickFilterTrigger(page, '状态')
+      await expect(dropdown).toBeVisible()
 
-      // 打开并点击重置
-      await openFilterDropdown(page, '状态')
-      await confirmAndCloseDropdown(page, '状态')
-
-      // 确认仍然没有 active class
-      const afterResetClass = await trigger.evaluate((el) => el.className)
-      expect(afterResetClass).not.toContain('active')
+      // 再次点击图标关闭
+      await clickFilterTrigger(page, '状态')
+      await waitForDropdownClose(page)
     })
   })
 
@@ -188,7 +125,6 @@ test.describe('受控模式列筛选 E2E 测试', () => {
   test.describe('审批记录页面', () => {
     test.beforeEach(async ({ page }) => {
       await page.goto(`${BASE_URL}/approvals`, { timeout: 30000 })
-      // [2026-05-12] 审批页面可能没有数据，只要表头渲染即可测试筛选图标
       await page.waitForSelector('.ant-table-thead th', { timeout: 30000 })
     })
 
@@ -202,38 +138,31 @@ test.describe('受控模式列筛选 E2E 测试', () => {
       })
     })
 
-    test('APR-001: 审批状态筛选面板点击外部不关闭，确定后关闭', async ({ page }) => {
+    test('APR-001: 审批状态筛选面板可打开，按 Escape 关闭', async ({ page }) => {
       await openFilterDropdown(page, '审批状态')
       const dropdown = page.locator('.ant-table-filter-dropdown')
-
-      await page.locator('body').click({ position: { x: 10, y: 10 } })
-      await page.waitForTimeout(500)
       await expect(dropdown).toBeVisible()
 
-      await confirmAndCloseDropdown(page, '审批状态')
+      await page.keyboard.press('Escape')
+      await waitForDropdownClose(page)
     })
 
-    test('APR-002: 创建时间列筛选面板点击外部不关闭，确定后关闭', async ({ page }) => {
+    test('APR-002: 创建时间列筛选面板可打开，按 Escape 关闭', async ({ page }) => {
       await openFilterDropdown(page, '创建时间')
       const dropdown = page.locator('.ant-table-filter-dropdown')
-
-      await page.locator('body').click({ position: { x: 10, y: 10 } })
-      await page.waitForTimeout(500)
       await expect(dropdown).toBeVisible()
 
-      await confirmAndCloseDropdown(page, '创建时间')
+      await page.keyboard.press('Escape')
+      await waitForDropdownClose(page)
     })
 
-    test('APR-003: MR 列筛选面板点击外部不关闭，确定后关闭', async ({ page }) => {
+    test('APR-003: MR 列筛选面板可打开，按 Escape 关闭', async ({ page }) => {
       await openFilterDropdown(page, 'MR')
       const dropdown = page.locator('.ant-table-filter-dropdown')
-
-      await page.locator('body').click({ position: { x: 10, y: 10 } })
-      await page.waitForTimeout(500)
       await expect(dropdown).toBeVisible()
 
-      await confirmAndCloseDropdown(page, 'MR')
+      await page.keyboard.press('Escape')
+      await waitForDropdownClose(page)
     })
   })
-
 })

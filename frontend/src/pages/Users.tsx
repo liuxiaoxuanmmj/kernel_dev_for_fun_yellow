@@ -288,13 +288,8 @@ function UsersPage() {
       <TextFilterDropdown
         {...props}
         placeholder="搜索工号"
-        onConfirm={(val) => {
+        onChange={(val) => {
           setIdFilter(val)
-          actionRef.current?.reload()
-        }}
-        onReset={() => {
-          setIdFilter('')
-          actionRef.current?.reload()
         }}
       />
     ),
@@ -308,13 +303,8 @@ function UsersPage() {
       <TextFilterDropdown
         {...props}
         placeholder="搜索用户名"
-        onConfirm={(val) => {
+        onChange={(val) => {
           setUsernameFilter(val)
-          actionRef.current?.reload()
-        }}
-        onReset={() => {
-          setUsernameFilter('')
-          actionRef.current?.reload()
         }}
       />
     ),
@@ -329,13 +319,8 @@ function UsersPage() {
         {...props}
         placeholder="选择角色"
         options={ROLE_OPTIONS.map((role) => ({ label: role.label, value: role.value }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setRoleFilter(values)
-          actionRef.current?.reload()
-        }}
-        onReset={() => {
-          setRoleFilter([])
-          actionRef.current?.reload()
         }}
       />
     ),
@@ -442,15 +427,20 @@ function UsersPage() {
             <span style={{ fontSize: 28, fontWeight: 700, letterSpacing: -0.5 }}>用户管理</span>
           </div>
         }
+        params={{
+          idFilter,
+          usernameFilter,
+          roleFilter,
+        }}
         request={async (params) => {
-          const { current, pageSize } = params
+          const { current, pageSize, idFilter: pId, usernameFilter: pUsername, roleFilter: pRole } = params
 
           const response = await usersService.getAll({
             page: current,
             pageSize: pageSize,
-            id: idFilter || undefined,
-            username: usernameFilter || undefined,
-            roles: roleFilter.length > 0 ? roleFilter : undefined,
+            id: pId || undefined,
+            username: pUsername || undefined,
+            roles: pRole && (pRole as string[]).length > 0 ? (pRole as string[]) : undefined,
             noGroupOnly: hideNoGroupFilter ? true : undefined,
           })
           return {
