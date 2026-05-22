@@ -287,7 +287,7 @@ function UsersPage() {
     renderContent: (props) => (
       <TextFilterDropdown
         {...props}
-        placeholder="搜索工号"
+        placeholder="搜索工号（≥2字自动搜索）"
         onChange={(val) => {
           setIdFilter(val)
         }}
@@ -302,7 +302,7 @@ function UsersPage() {
     renderContent: (props) => (
       <TextFilterDropdown
         {...props}
-        placeholder="搜索用户名"
+        placeholder="搜索用户名（≥2字自动搜索）"
         onChange={(val) => {
           setUsernameFilter(val)
         }}

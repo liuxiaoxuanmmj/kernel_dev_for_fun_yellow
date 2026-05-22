@@ -527,7 +527,7 @@ function ReviewSchedulePage() {
           setCurrentPage(1)
         }}
         placeholder="搜索姓名或工号"
-        width={200}
+        width={480}
       />
     ),
   })
@@ -545,7 +545,7 @@ function ReviewSchedulePage() {
           setCurrentPage(1)
         }}
         placeholder="搜索姓名或工号"
-        width={200}
+        width={480}
       />
     ),
   })
@@ -563,7 +563,7 @@ function ReviewSchedulePage() {
           setCurrentPage(1)
         }}
         placeholder="搜索姓名或工号"
-        width={200}
+        width={480}
       />
     ),
   })
@@ -581,7 +581,7 @@ function ReviewSchedulePage() {
           setCurrentPage(1)
         }}
         placeholder="搜索姓名或工号"
-        width={200}
+        width={480}
       />
     ),
   })
@@ -599,7 +599,7 @@ function ReviewSchedulePage() {
           setCurrentPage(1)
         }}
         placeholder="搜索姓名或工号"
-        width={200}
+        width={480}
       />
     ),
   })

@@ -51,7 +51,7 @@ export function TextFilterDropdown({
   clearFilters,
   confirm,
   placeholder = '请输入',
-  width = 200,
+  width = 280,
   onChange,
   minLength = 2,
   debounceMs = 300,
@@ -63,6 +63,9 @@ export function TextFilterDropdown({
 
   /** debounce timer ref */
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  /** 输入法合成状态 ref，中文输入时避免拼音阶段触发搜索 */
+  const isComposingRef = useRef(false)
 
   /** 同步外部 selectedKeys 变化 */
   useEffect(() => {
@@ -88,22 +91,9 @@ export function TextFilterDropdown({
   }, [setSelectedKeys, onChange, confirm])
 
   /**
-   * 处理输入变化
-   * - 清空时立即触发
-   * - 输入 ≥minLength 字符后 debounce 触发
-   * - 不足 minLength 时取消待触发的 timer
-   *
-   * @param value - 输入框当前值
+   * 执行过滤逻辑（考虑合成状态）
    */
-  const handleInputChange = (value: string) => {
-    setInputValue(value)
-
-    // 取消之前的 timer
-    if (timerRef.current) {
-      clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
-
+  const doFilter = useCallback((value: string) => {
     // 清空时立即触发
     if (!value) {
       clearFilters?.()
@@ -120,6 +110,55 @@ export function TextFilterDropdown({
     timerRef.current = setTimeout(() => {
       triggerFilter(value)
     }, debounceMs)
+  }, [clearFilters, triggerFilter, minLength, debounceMs])
+
+  /**
+   * 处理输入变化
+   * - 清空时立即触发
+   * - 输入 ≥minLength 字符后 debounce 触发
+   * - 不足 minLength 时取消待触发的 timer
+   * - 中文输入法合成期间不触发搜索，待选词完成后再触发
+   *
+   * @param value - 输入框当前值
+   */
+  const handleInputChange = (value: string) => {
+    setInputValue(value)
+
+    // 取消之前的 timer
+    if (timerRef.current) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+
+    // 中文输入法合成期间不触发搜索
+    if (isComposingRef.current) {
+      return
+    }
+
+    doFilter(value)
+  }
+
+  /**
+   * 输入法合成开始（拼音输入阶段）
+   */
+  const handleCompositionStart = () => {
+    isComposingRef.current = true
+    // 取消可能 pending 的搜索
+    if (timerRef.current) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }
+
+  /**
+   * 输入法合成结束（汉字已选定）
+   * 此时用最终值触发搜索
+   */
+  const handleCompositionEnd = (e: React.CompositionEvent<HTMLInputElement>) => {
+    isComposingRef.current = false
+    const value = e.currentTarget.value
+    setInputValue(value)
+    doFilter(value)
   }
 
   return (
@@ -128,6 +167,8 @@ export function TextFilterDropdown({
         placeholder={placeholder}
         value={inputValue}
         onChange={(e) => handleInputChange(e.target.value)}
+        onCompositionStart={handleCompositionStart}
+        onCompositionEnd={handleCompositionEnd}
         allowClear
         style={{ width }}
       />
