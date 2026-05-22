@@ -650,7 +650,7 @@ function MRPage() {
     renderContent: (props) => (
       <TextFilterDropdown
         {...props}
-        placeholder="搜索描述"
+        placeholder="搜索描述（≥2字自动搜索）"
         minLength={2}
         debounceMs={300}
         onChange={(val) => {
