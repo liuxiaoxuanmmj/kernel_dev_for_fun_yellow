@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker, Tooltip, Checkbox } from 'antd';
-import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
+import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined, DownOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns, ActionType } from '@ant-design/pro-components';
 import dayjs, { Dayjs } from 'dayjs';
@@ -11,6 +11,8 @@ import ProgressEditor from '../components/ProgressEditor';
 import InlineDatePicker from '../components/InlineDatePicker';
 import InlineDomainSelect from '../components/InlineDomainSelect';
 import IssueGroupExpandContent from '../components/IssueGroupExpandContent';
+import TextFilterDropdown from '../components/TextFilterDropdown';
+import MultiSelectFilterDropdown from '../components/MultiSelectFilterDropdown';
 import { useAuth } from '../contexts/AuthContext';
 import Sider from 'antd/es/layout/Sider';
 
@@ -132,9 +134,6 @@ const IssueTracker: React.FC = () => {
       setTimeout(() => setColumnsStateMap(map), 0);
     },
   }), [columnsStateMap]);
-
-  // 使用ref存储最新的filter值,避免闭包陷阱
-  const domainFilterRef = useRef<string[]>([]);
 
   // 从环境变量获取配置
   const dtsUrlPrefix = import.meta.env.VITE_DTS_URL_PREFIX || '';
@@ -413,52 +412,18 @@ const IssueTracker: React.FC = () => {
       key: 'issueNumber',
       width: '9%',
       filteredValue: issueNumberFilter.length > 0 ? issueNumberFilter : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8, minWidth: 270 }}>
-          <Select
-            placeholder="请选择问题单号"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: '100%', marginBottom: 8 }}
-            options={issueNumberOptions}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                setIssueNumberFilter([]);
-                clearFilters?.();
-                confirm();
-                actionRef.current?.reload();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                setIssueNumberFilter(selectedKeys as string[]);
-                confirm();
-                setTimeout(() => {
-                  actionRef.current?.reload();
-                }, 0);
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
+      filterDropdown: (props: any) => (
+        <TextFilterDropdown
+          {...props}
+          placeholder="输入问题单号搜索（≥2字）"
+          width={270}
+          onChange={(value) => {
+            setIssueNumberFilter(value ? [value] : []);
+            setTimeout(() => actionRef.current?.reload(), 0);
+          }}
+        />
       ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (text: string) => {
         if (dtsUrlPrefix && text) {
           return (
@@ -529,51 +494,18 @@ const IssueTracker: React.FC = () => {
         />
       ),
       filteredValue: domainFilter.length > 0 ? domainFilter : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8, minWidth: 270 }}>
-          <Select
-            placeholder="请选择领域"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: '100%', marginBottom: 8 }}
-            options={domainOptions}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                setDomainFilter([]);
-                clearFilters?.();
-                confirm();
-                actionRef.current?.reload();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                const values = selectedKeys as string[];
-                domainFilterRef.current = values;
-                setDomainFilter(values);
-                confirm();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
+      filterDropdown: (props: any) => (
+        <MultiSelectFilterDropdown
+          {...props}
+          placeholder="搜索领域"
+          options={domainOptions}
+          width={270}
+          onChange={(values) => {
+            setDomainFilter(values);
+          }}
+        />
       ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
     },
     {
       title: '严重程度',
@@ -582,52 +514,19 @@ const IssueTracker: React.FC = () => {
       key: 'severity',
       width: '6%',
       filteredValue: severityFilter ? [severityFilter] : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8, minWidth: 270 }}>
-          <Select
-            placeholder="请选择严重程度"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: '100%', marginBottom: 8 }}
-            options={severityOptions}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                setSeverityFilter(undefined);
-                clearFilters?.();
-                confirm();
-                actionRef.current?.reload();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                setSeverityFilter((selectedKeys as string[])[0]);
-                confirm();
-                setTimeout(() => {
-                  actionRef.current?.reload();
-                }, 0);
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
+      filterDropdown: (props: any) => (
+        <MultiSelectFilterDropdown
+          {...props}
+          placeholder="搜索严重程度"
+          options={severityOptions}
+          width={270}
+          onChange={(values) => {
+            setSeverityFilter(values[0]);
+            setTimeout(() => actionRef.current?.reload(), 0);
+          }}
+        />
       ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (_: unknown, record: Issue) => {
         const colorMap: Record<string, string> = {
           '致命': '#8B0000',
@@ -707,52 +606,19 @@ const IssueTracker: React.FC = () => {
       key: 'status',
       width: '7%',
       filteredValue: statusFilter.length > 0 ? statusFilter : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8, minWidth: 270 }}>
-          <Select
-            placeholder="请选择状态"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: '100%', marginBottom: 8 }}
-            options={statusOptions}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                setStatusFilter([]);
-                clearFilters?.();
-                confirm();
-                actionRef.current?.reload();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                setStatusFilter(selectedKeys as string[]);
-                confirm();
-                setTimeout(() => {
-                  actionRef.current?.reload();
-                }, 0);
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
+      filterDropdown: (props: any) => (
+        <MultiSelectFilterDropdown
+          {...props}
+          placeholder="搜索状态"
+          options={statusOptions}
+          width={270}
+          onChange={(values) => {
+            setStatusFilter(values);
+            setTimeout(() => actionRef.current?.reload(), 0);
+          }}
+        />
       ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (status: string) => status || '-',
     },
     {
@@ -762,52 +628,20 @@ const IssueTracker: React.FC = () => {
       key: 'bVersion',
       width: '8%',
       filteredValue: bVersionFilter.length > 0 ? bVersionFilter : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="请选择B版本"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 250, marginBottom: 8 }}
-            options={bVersionOptions}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                setBVersionFilter([]);
-                clearFilters();
-                confirm();
-                actionRef.current?.reload();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                setBVersionFilter(selectedKeys as string[]);
-                confirm();
-                setTimeout(() => {
-                  actionRef.current?.reload();
-                }, 0);
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
+      filterDropdown: (props: any) => (
+        <MultiSelectFilterDropdown
+          {...props}
+          placeholder="搜索B版本"
+          options={bVersionOptions}
+          width={250}
+          onChange={(values) => {
+            setBVersionFilter(values);
+            setTimeout(() => actionRef.current?.reload(), 0);
+          }}
+        />
       ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+      render: (bVersion: string) => bVersion || '-',
     },
     {
       title: '上层版本ID',
@@ -847,52 +681,18 @@ const IssueTracker: React.FC = () => {
       key: 'pl',
       width: '4%',
       filteredValue: plFilter.length > 0 ? plFilter : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8 }}>
-          <Select
-            placeholder="请选择PL"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: 250, marginBottom: 8 }}
-            options={plOptions}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                setPlFilter([]);
-                clearFilters();
-                confirm();
-                actionRef.current?.reload();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                setPlFilter(selectedKeys as string[]);
-                confirm();
-                setTimeout(() => {
-                  actionRef.current?.reload();
-                }, 0);
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
+      filterDropdown: (props: any) => (
+        <TextFilterDropdown
+          {...props}
+          placeholder="输入PL搜索（≥2字）"
+          width={250}
+          onChange={(value) => {
+            setPlFilter(value ? [value] : []);
+            setTimeout(() => actionRef.current?.reload(), 0);
+          }}
+        />
       ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (pl: any) => pl?.displayName || pl?.username || pl?.email || '-',
     },
     {
@@ -986,52 +786,19 @@ const IssueTracker: React.FC = () => {
       key: 'affectedVersions',
       width: '10%',
       filteredValue: affectedVersionsFilter.length > 0 ? affectedVersionsFilter : null,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-        <div style={{ padding: 8, minWidth: 270 }}>
-          <Select
-            placeholder="请选择影响版本"
-            mode="multiple"
-            allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            value={selectedKeys}
-            onChange={(values) => setSelectedKeys(values)}
-            style={{ width: '100%', marginBottom: 8 }}
-            options={affectedVersionsOptions}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <Button
-              onClick={() => {
-                setAffectedVersionsFilter([]);
-                clearFilters?.();
-                confirm();
-                actionRef.current?.reload();
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              重置
-            </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                setAffectedVersionsFilter(selectedKeys as string[]);
-                confirm();
-                setTimeout(() => {
-                  actionRef.current?.reload();
-                }, 0);
-              }}
-              size="small"
-              style={{ width: 90 }}
-            >
-              确定
-            </Button>
-          </div>
-        </div>
+      filterDropdown: (props: any) => (
+        <MultiSelectFilterDropdown
+          {...props}
+          placeholder="搜索影响版本"
+          options={affectedVersionsOptions}
+          width={270}
+          onChange={(values) => {
+            setAffectedVersionsFilter(values);
+            setTimeout(() => actionRef.current?.reload(), 0);
+          }}
+        />
       ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (versions: string[], record: Issue) => {
         const canExpand = versions && versions.length >= 2;
         const isExpanded = expandedRowKeys.includes(record.id);
@@ -1384,7 +1151,7 @@ const IssueTracker: React.FC = () => {
               versionId: undefined,
               pageSize: 10000,
               issueNumbers: issueNumberFilter.length > 0 ? issueNumberFilter : undefined,
-              domains: domainFilterRef.current.length > 0 ? domainFilterRef.current : undefined,
+              domains: domainFilter.length > 0 ? domainFilter : undefined,
               tags: tagsFilter.length > 0 ? tagsFilter : undefined,
               severities: severityFilter ? [severityFilter] : undefined,
               versions: versionIds.length > 0 
@@ -1545,7 +1312,7 @@ const IssueTracker: React.FC = () => {
               page: current,
               pageSize: pageSize,
               issueNumbers: issueNumberFilter.length > 0 ? issueNumberFilter : undefined,
-              domains: domainFilterRef.current.length > 0 ? domainFilterRef.current : undefined,
+              domains: domainFilter.length > 0 ? domainFilter : undefined,
               tags: tagsFilter.length > 0 ? tagsFilter : undefined,
               severities: severityFilter ? [severityFilter] : undefined,
               versions: versionIds.length > 0 

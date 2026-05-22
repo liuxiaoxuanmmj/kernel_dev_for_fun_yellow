@@ -594,13 +594,18 @@ class IssueSyncScript {
 
   /**
    * 将时间范围分割为多个时间片段
+   * 
+   * 注意：DTS API要求时间范围不超过3天（即72小时）
+   * 因此每个片段严格限制为3天时长
+   * 
    * @param totalRange 总时间范围
    * @param intervalDays 每个片段的天数，默认3天
    * @returns 时间片段数组
    */
   private splitTimeRange(totalRange: TimeRange, intervalDays: number = 3): TimeRange[] {
     const intervals: TimeRange[] = [];
-    const intervalMs = intervalDays * 24 * 60 * 60 * 1000; // 转换为毫秒
+    // 严格3天时长：3 * 24 * 60 * 60 * 1000 = 259200000ms
+    const intervalMs = intervalDays * 24 * 60 * 60 * 1000;
     
     let currentStart = totalRange.startTime;
     
@@ -611,17 +616,27 @@ class IssueSyncScript {
     }
     
     while (currentStart < totalRange.endTime) {
+      // 计算当前片段的结束时间（严格3天时长）
       let currentEnd = currentStart + intervalMs;
       
-      // 确保最后一个片段不超过结束时间
+      // 确保最后一个片段不超过总结束时间
       if (currentEnd > totalRange.endTime) {
         currentEnd = totalRange.endTime;
+      }
+      
+      // 验证片段时长不超过3天
+      const actualDays = (currentEnd - currentStart) / (24 * 60 * 60 * 1000);
+      if (actualDays > intervalDays) {
+        logger.warn(`Time interval exceeds ${intervalDays} days: ${actualDays.toFixed(2)} days, adjusting...`);
+        currentEnd = currentStart + intervalMs;
       }
       
       intervals.push({
         startTime: currentStart,
         endTime: currentEnd,
       });
+      
+      logger.debug(`Time interval: ${dayjs(currentStart).format('YYYY-MM-DD HH:mm:ss')} to ${dayjs(currentEnd).format('YYYY-MM-DD HH:mm:ss')} (${actualDays.toFixed(2)} days)`);
       
       currentStart = currentEnd;
     }
