@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsNumber } from 'class-validator';
+import { IsOptional, IsString, IsNumber, IsArray } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class UpdateGroupDto {
@@ -32,4 +32,10 @@ export class UpdateGroupDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  /** 成员邮箱列表（非必填），提交时会与PL/SE合并去重后替换成员列表 */
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  memberIds?: string[];
 }

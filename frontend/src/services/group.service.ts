@@ -56,6 +56,7 @@ export const groupService = {
     xmteamId: number
     description: string
     active: boolean
+    memberIds?: string[]
   }>): Promise<Group> {
     const response = await api.patch<Group>(`/groups/${id}`, data)
     return response.data
