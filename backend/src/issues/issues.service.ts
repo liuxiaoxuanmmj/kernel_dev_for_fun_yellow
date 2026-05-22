@@ -125,18 +125,18 @@ export class IssuesService {
 
     // 状态筛选（需要考虑hideClosed）
     if (hideClosed) {
-      // 如果有状态筛选，从中排除"关闭"
+      // 如果有状态筛选，从中排除"关闭"和"撤销"
       if (statuses && statuses.length > 0) {
-        const filteredStatuses = statuses.filter(s => s !== '关闭');
+        const filteredStatuses = statuses.filter(s => s !== '关闭' && s !== '撤销');
         if (filteredStatuses.length > 0) {
           where.status = { in: filteredStatuses };
         } else {
-          // 如果筛选后为空，则排除关闭状态
-          where.status = { not: '关闭' };
+          // 如果筛选后为空，则排除关闭和撤销状态
+          where.status = { notIn: ['关闭', '撤销'] };
         }
       } else {
-        // 没有状态筛选，直接排除关闭状态
-        where.status = { not: '关闭' };
+        // 没有状态筛选，直接排除关闭和撤销状态
+        where.status = { notIn: ['关闭', '撤销'] };
       }
     } else if (statuses && statuses.length > 0) {
       // 不隐藏关闭，只使用状态筛选
@@ -196,11 +196,86 @@ export class IssuesService {
             displayName: true,
           },
         },
+        issueGroupByFamily: {
+          select: {
+            id: true,
+            problemVersion: true,
+            isWarning: true,
+          },
+        },
       },
     });
 
+    // 获取所有family ID，批量查询所有相关的IssueGroup记录
+    const familyIds = data
+      .map(issue => issue.family)
+      .filter((id): id is bigint => id !== null);
+    
+    let issueGroupWarningsMap: Record<string, Record<string, boolean>> = {};
+    
+    if (familyIds.length > 0) {
+      // 先查询这些family ID对应的IssueGroup记录，获取familyId
+      const issueGroupsByFamilyId = await this.prisma.issueGroup.findMany({
+        where: {
+          id: { in: familyIds },
+        },
+        select: {
+          id: true,
+          familyId: true,
+        },
+      });
+      
+      // 构建 familyId 到 issue.family 的映射
+      const familyIdToFamilyMap = new Map<string, bigint>();
+      issueGroupsByFamilyId.forEach(group => {
+        if (group.familyId) {
+          familyIdToFamilyMap.set(group.familyId, group.id);
+        }
+      });
+      
+      // 获取所有唯一的familyId
+      const uniqueFamilyIds = Array.from(familyIdToFamilyMap.keys());
+      
+      // 查询所有相同familyId的IssueGroup记录
+      const allIssueGroups = await this.prisma.issueGroup.findMany({
+        where: {
+          familyId: { in: uniqueFamilyIds },
+        },
+        select: {
+          familyId: true,
+          problemVersion: true,
+          isWarning: true,
+        },
+      });
+      
+      // 构建预警映射：{familyId: {version: isWarning}}
+      allIssueGroups.forEach(group => {
+        if (group.familyId) {
+          const familyId = familyIdToFamilyMap.get(group.familyId);
+          if (familyId) {
+            const familyIdStr = familyId.toString();
+            if (!issueGroupWarningsMap[familyIdStr]) {
+              issueGroupWarningsMap[familyIdStr] = {};
+            }
+            if (group.problemVersion && group.isWarning !== null) {
+              issueGroupWarningsMap[familyIdStr][group.problemVersion] = group.isWarning;
+            }
+          }
+        }
+      });
+    }
+
+    // 为每个issue添加issueGroupWarnings字段
+    const dataWithWarnings = data.map(issue => {
+      const familyIdStr = issue.family?.toString();
+      return {
+        ...issue,
+        issueGroupWarnings: familyIdStr ? issueGroupWarningsMap[familyIdStr] || {} : {},
+      };
+    });
+
     return {
-      data,
+      data: dataWithWarnings,
       total,
       page,
       pageSize,
@@ -606,7 +681,6 @@ export class IssuesService {
    */
   async getLastSyncTime() {
     const log = await this.prisma.issueSyncLog.findFirst({
-      where: { status: 'SUCCESS' },
       orderBy: { syncTime: 'desc' },
     });
 
@@ -615,9 +689,11 @@ export class IssuesService {
     }
 
     const formattedTime = dayjs(log.syncTime).format('YYYY-MM-DD HH:mm:ss');
+    const statusText = log.status === 'SUCCESS' ? '成功' : '失败';
+    const errorMsg = log.status === 'FAILED' && log.errorMsg ? `，错误: ${log.errorMsg.substring(0, 100)}` : '';
     return {
       syncTime: log.syncTime,
-      message: `【数据更新仅涉及近半年的问题单】最新同步时间：${formattedTime}`,
+      message: `【数据更新仅涉及近半年的问题单】最新同步时间：${formattedTime} (${statusText}${errorMsg})`,
     };
   }
 

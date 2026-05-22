@@ -9,9 +9,10 @@ import OperationRecordTooltip from './OperationRecordTooltip';
 
 interface IssueGroupExpandContentProps {
   family?: string; // Issue.family字段，指向IssueGroup.id
+  onRefresh?: () => void; // 刷新父表格回调
 }
 
-const IssueGroupExpandContent: React.FC<IssueGroupExpandContentProps> = ({ family }) => {
+const IssueGroupExpandContent: React.FC<IssueGroupExpandContentProps> = ({ family, onRefresh }) => {
   const [records, setRecords] = useState<IssueGroupRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [editingCell, setEditingCell] = useState<{ recordId: string | null; field: string | null }>({
@@ -133,6 +134,7 @@ const IssueGroupExpandContent: React.FC<IssueGroupExpandContentProps> = ({ famil
               });
               message.success('保存成功');
               fetchRecords();
+              onRefresh?.();
             } catch (error) {
               message.error('保存失败');
             }

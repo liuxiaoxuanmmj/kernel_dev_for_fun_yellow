@@ -224,19 +224,15 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     const affectedVersions = (issueData.affectedVersions || [])
       .filter((v: string) => v && v.trim() !== '' && v.trim().toUpperCase() !== 'NA');
 
-    const issue = {
+    const issue: any = {
       issueNumber: issueData.issueNumber,
       description: issueData.description || '',
       domain: this.mapDomain(issueData.domain || projectName),
       severity: this.mapSeverity(issueData.severity),
       tags: issueData.tags || [],
       status: issueData.status,
-      versionId: versionId,
-      bVersion: issueData.bVersion,
-      assigneeId: userValidation.assigneeId,
+      bVersion: issueData.bVersion || '',
       assigneeName: userValidation.assigneeName,
-      plId: userValidation.plId,
-      xmId: userValidation.xmId,
       plannedResolutionTime: null,
       criticalType: this.mapCriticalType(issueData.criticalType),
       impactScope: issueData.impactScope || '',
@@ -247,10 +243,30 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       createdAt: issueData.createdAt ? new Date(issueData.createdAt) : new Date(),
     };
 
+    // 使用关联字段设置version
+    if (versionId !== null) {
+      issue.version = { connect: { id: versionId } };
+    }
+
+    // 使用关联字段设置assignee
+    if (userValidation.assigneeId) {
+      issue.assignee = { connect: { email: userValidation.assigneeId } };
+    }
+
+    // 使用关联字段设置pl
+    if (userValidation.plId) {
+      issue.pl = { connect: { email: userValidation.plId } };
+    }
+
+    // 使用关联字段设置xm
+    if (userValidation.xmId) {
+      issue.xm = { connect: { email: userValidation.xmId } };
+    }
+
     try {
       if (existingIssue) {
         // issueNumber已存在，根据DTS_COLUMN_MAP动态更新字段
-        this.logger.debug(`  Assignee: ${issue.assigneeId || issue.assigneeName}, PL: ${issue.plId}, XM: ${issue.xmId}`);
+        this.logger.debug(`  Assignee: ${userValidation.assigneeId || userValidation.assigneeName}, PL: ${userValidation.plId}, XM: ${userValidation.xmId}`);
 
         // 解析DTS_COLUMN_MAP，根据keys动态构建更新数据
         const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
@@ -270,7 +286,30 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
         // version字段已在DTSService.applyColumnMapping中根据versionType动态映射
         // 使用已在构建issue对象时查询到的versionId
         if (versionId !== null) {
-          updateData.versionId = versionId;
+          updateData.version = { connect: { id: versionId } };
+        } else {
+          updateData.version = { disconnect: true };
+        }
+
+        // 使用关联字段设置assignee
+        if (userValidation.assigneeId) {
+          updateData.assignee = { connect: { email: userValidation.assigneeId } };
+        } else {
+          updateData.assignee = { disconnect: true };
+        }
+
+        // 使用关联字段设置pl
+        if (userValidation.plId) {
+          updateData.pl = { connect: { email: userValidation.plId } };
+        } else {
+          updateData.pl = { disconnect: true };
+        }
+
+        // 使用关联字段设置xm
+        if (userValidation.xmId) {
+          updateData.xm = { connect: { email: userValidation.xmId } };
+        } else {
+          updateData.xm = { disconnect: true };
         }
 
         // 更新affectedVersions字段（无论是否为空数组都要更新，清空旧的无效数据）
@@ -290,7 +329,7 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       }
 
       // issueNumber不存在，插入新记录
-      this.logger.debug(`  Assignee: ${issue.assigneeId || issue.assigneeName}, PL: ${issue.plId}, XM: ${issue.xmId}`);
+      this.logger.debug(`  Assignee: ${userValidation.assigneeId || userValidation.assigneeName}, PL: ${userValidation.plId}, XM: ${userValidation.xmId}`);
 
       await this.prisma.issue.create({
         data: issue,

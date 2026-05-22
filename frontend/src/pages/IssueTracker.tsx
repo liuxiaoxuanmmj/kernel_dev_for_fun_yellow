@@ -79,6 +79,7 @@ interface Issue {
   parentNo?: string;
   affectedVersions: string[]; // 修改：影响版本数组（空数组表示未设置）
   family?: string; // 群组ID，指向IssueGroup.id (BigInt序列化为string)
+  issueGroupWarnings?: Record<string, boolean>; // 版本预警状态映射 {versionName: isWarning}
 }
 
 interface Version {
@@ -344,6 +345,18 @@ const IssueTracker: React.FC = () => {
     };
     fetchSyncTime();
   }, []);
+
+  // 刷新同步时间的函数
+  const refreshSyncTime = async () => {
+    try {
+      const result = await issueService.getLastSyncTime();
+      if (result && result.message) {
+        setSyncMessage(result.message);
+      }
+    } catch (error) {
+      console.error('获取同步时间失败:', error);
+    }
+  };
 
   // 监听XM筛选变化
   useEffect(() => {
@@ -1028,9 +1041,14 @@ const IssueTracker: React.FC = () => {
             <div style={{ flex: 1 }}>
               {!versions || versions.length === 0 ? '-' : (
                 <Space size={4} wrap>
-                  {versions.map((v, index) => (
-                    <Tag key={index} color="blue">{v}</Tag>
-                  ))}
+                  {versions.map((v, index) => {
+                    const isWarning = record.issueGroupWarnings?.[v] === true;
+                    return (
+                      <Tag key={index} color={isWarning ? 'error' : 'blue'}>
+                        {v}
+                      </Tag>
+                    );
+                  })}
                 </Space>
               )}
             </div>
@@ -1496,7 +1514,10 @@ const IssueTracker: React.FC = () => {
             record.affectedVersions && record.affectedVersions.length >= 2,
           expandedRowRender: (record: Issue) => (
             <div style={{ padding: '12px 24px' }}>
-              <IssueGroupExpandContent family={record.family?.toString()} />
+              <IssueGroupExpandContent 
+                family={record.family?.toString()} 
+                onRefresh={() => actionRef.current?.reload()}
+              />
             </div>
           ),
           showExpandColumn: false, // 隐藏左侧默认展开列
@@ -1539,6 +1560,8 @@ const IssueTracker: React.FC = () => {
               affectedVersions: affectedVersionsFilter.length > 0 ? affectedVersionsFilter : undefined,
               hideClosed: hideClosedFilter ? true : undefined,
             });
+
+            refreshSyncTime();
 
             return {
               data: result.data,
