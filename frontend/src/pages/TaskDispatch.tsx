@@ -74,9 +74,8 @@ const TaskDispatchPage = () => {
     version: string
     deviceList: string[]
     deviceType: 'local' | 'remote'
-    ipPort?: string
     deviceModel?: string
-    clientIp?: string
+    deviceIp?: string
     imageResourceUrl?: string
     notFlash: boolean
     longestTime: number
@@ -640,9 +639,8 @@ const TaskDispatchPage = () => {
       version: string
       deviceList: string[]
       deviceType: 'local' | 'remote'
-      ipPort?: string
       deviceModel?: string
-      clientIp?: string
+      deviceIp?: string
       imageResourceUrl?: string
       notFlash: boolean
       longestTime: number
@@ -652,9 +650,8 @@ const TaskDispatchPage = () => {
       version: stressVersion,
       deviceList: [isRemote ? selectedDevice.device_id : selectedDevice.device_sn],
       deviceType: isRemote ? 'remote' : 'local',
-      ipPort: isRemote ? `${selectedDevice.ip_address}:${selectedDevice.forwarder_id}` : undefined,
       deviceModel: selectedDevice.device_model,
-      clientIp: window.location.hostname,
+      deviceIp: selectedDevice.ip_address,
       monitorList: selectedMonitors,
       imageResourceUrl: stressImageResourceUrl || undefined,
       notFlash: stressNotFlash,
@@ -680,9 +677,8 @@ const TaskDispatchPage = () => {
         version: savedStressConfig.version,
         deviceList: savedStressConfig.deviceList,
         deviceType: savedStressConfig.deviceType,
-        ipPort: savedStressConfig.ipPort,
         deviceModel: savedStressConfig.deviceModel,
-        clientIp: savedStressConfig.clientIp,
+        deviceIp: savedStressConfig.deviceIp,
         monitorList: savedStressConfig.monitorList,
         imageResourceUrl: savedStressConfig.imageResourceUrl,
         notFlash: savedStressConfig.notFlash,
