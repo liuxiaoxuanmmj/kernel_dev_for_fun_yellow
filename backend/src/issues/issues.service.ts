@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { QueryIssuesDto } from './dto/query-issues.dto';
@@ -690,10 +690,15 @@ export class IssuesService {
 
     const formattedTime = dayjs(log.syncTime).format('YYYY-MM-DD HH:mm:ss');
     const statusText = log.status === 'SUCCESS' ? '成功' : '失败';
-    const errorMsg = log.status === 'FAILED' && log.errorMsg ? `，错误: ${log.errorMsg.substring(0, 100)}` : '';
+    
+    // 错误信息只打印到日志，不在message中展示
+    if (log.status === 'FAILED' && log.errorMsg) {
+      Logger.error(`[IssueSync] 同步失败: ${log.errorMsg.substring(0, 200)}`);
+    }
+    
     return {
       syncTime: log.syncTime,
-      message: `【数据更新仅涉及近半年的问题单】最新同步时间：${formattedTime} (${statusText}${errorMsg})`,
+      message: `【数据更新仅涉及近半年的问题单】最新同步时间：${formattedTime} (${statusText})`,
     };
   }
 
