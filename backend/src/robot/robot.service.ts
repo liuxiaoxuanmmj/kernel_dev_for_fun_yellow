@@ -1,15 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { TaskStatusService } from '../dispatcher/task-status.service.js';
 import { ExternalServiceClient, TaskSubmitRequest } from '../dispatcher/external-service.client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 
 export interface RobotTaskDto {
   taskType: string;
   version: string;
   deviceList: string[];
   deviceType: 'local' | 'remote';
-  ipPort?: string;
   deviceModel?: string;  // 设备型号，如 HED-AL00
-  clientIp?: string;     // 客户端 IP（用于本地设备大网 IP）
+  deviceIp?: string;     // 设备实际连接 IP
   longestTime?: number;  // 测试时长（小时），默认 12
   imageResourceUrl?: string;
   sourcePath?: string;
@@ -45,8 +45,7 @@ export interface FuncTestDto {
   deviceList: string[];
   deviceType: 'local' | 'remote';
   deviceModel?: string;
-  ipPort?: string;
-  clientIp?: string;
+  deviceIp?: string;     // 设备实际连接 IP
   testcaseId?: number;
 }
 
@@ -84,6 +83,7 @@ export class RobotService {
   constructor(
     private readonly taskStatusService: TaskStatusService,
     private readonly externalServiceClient: ExternalServiceClient,
+    private readonly prisma: PrismaService,
   ) {}
 
   /**
@@ -111,7 +111,7 @@ export class RobotService {
       }
 
       // ========== 2. 准备任务记录所需的信息 ==========
-      const clientIp = dto.clientIp || 'unknown';
+      const clientIp = dto.deviceIp || 'unknown';
       const userId = currentUser?.userId || currentUser?.email || 'unknown';
       const userName = currentUser?.username || currentUser?.displayName || userId;
       const creatorId = `${userId}_${clientIp}`;
@@ -145,8 +145,32 @@ export class RobotService {
       this.logger.log(`[submitTask] 任务记录创建成功, dbTaskId=${dbTaskId}, tempTaskId=${tempTaskId}`);
 
       // ========== 4. 更新任务的其他字段 ==========
+      // 从 deviceList 提取设备SN（格式如 "hdc:68Q0123327000068"，SN 为冒号后部分）
+      const deviceSnList = dto.deviceList
+        .map(d => d.includes(':') ? d.split(':').pop() : d)
+        .filter(Boolean);
+      const primaryDeviceSn = deviceSnList[0] || null;
+
+      // deviceIp：前端传入的设备实际连接 IP
+      const deviceIp = dto.deviceIp || null;
+
+      // deviceId：查询 Device 表中对应 SN 的记录 ID
+      let deviceId: number | null = null;
+      if (primaryDeviceSn) {
+        const existingDevice = await this.prisma.device.findUnique({ where: { sn: primaryDeviceSn } });
+        if (existingDevice) {
+          deviceId = Number(existingDevice.id);
+        }
+      }
+
       await this.taskStatusService.update(dbTaskId, {
         flashVersion: dto.imageResourceUrl || null,
+        forwarder: {
+          deviceSn: primaryDeviceSn,
+          deviceId: deviceId,
+          deviceIp: deviceIp,
+          deviceModel: dto.deviceModel || null,
+        },
         currentTest: {
           subType: dto.taskType,
           version: dto.version,
@@ -262,7 +286,7 @@ export class RobotService {
     this.logger.log(`[submitFuncTask] 接收到功能测试请求, version: ${dto.version}, versionSystem: ${dto.versionSystem}`);
 
     try {
-      const clientIp = dto.clientIp || 'unknown';
+      const clientIp = dto.deviceIp || 'unknown';
       const userId = currentUser?.userId || currentUser?.email || 'unknown';
       const userName = currentUser?.username || currentUser?.displayName || userId;
       const creatorId = `${userId}_${clientIp}`;
@@ -295,10 +319,31 @@ export class RobotService {
       this.logger.log(`[submitFuncTask] 任务记录创建成功, dbTaskId=${dbTaskId}`);
 
       // ========== 2. 更新任务的其他字段 ==========
+      const funcDeviceSnList = dto.deviceList
+        .map(d => d.includes(':') ? d.split(':').pop() : d)
+        .filter(Boolean);
+      const funcPrimaryDeviceSn = funcDeviceSnList[0] || null;
+
+      const funcDeviceIp = dto.deviceIp || null;
+
+      let funcDeviceId: number | null = null;
+      if (funcPrimaryDeviceSn) {
+        const existingDevice = await this.prisma.device.findUnique({ where: { sn: funcPrimaryDeviceSn } });
+        if (existingDevice) {
+          funcDeviceId = Number(existingDevice.id);
+        }
+      }
+
       await this.taskStatusService.update(dbTaskId, {
         flashVersion: dto.imageResourceUrl || null,
+        forwarder: {
+          deviceSn: funcPrimaryDeviceSn,
+          deviceId: funcDeviceId,
+          deviceIp: funcDeviceIp,
+          deviceModel: dto.deviceModel || null,
+        },
         currentTest: {
-          subType: 'SYSTEM_FUNC_GENERAL',
+          subType: dto.taskType || 'SYSTEM_FUNC_GENERAL',
           version: dto.version,
           versionSystem: dto.versionSystem,
           buildType: dto.buildType,

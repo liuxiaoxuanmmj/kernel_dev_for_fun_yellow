@@ -87,8 +87,7 @@ const FuncTestConfigModal = ({
       deviceList: [isRemote ? selectedDevice.device_id : selectedDevice.device_sn],
       deviceType: isRemote ? 'remote' : 'local',
       deviceModel: selectedDevice.device_model,
-      ipPort: isRemote ? `${selectedDevice.ip_address}:${selectedDevice.forwarder_id}` : undefined,
-      clientIp: window.location.hostname,
+      deviceIp: selectedDevice.ip_address,
       testcaseId: testcaseId || undefined,
     }
 
