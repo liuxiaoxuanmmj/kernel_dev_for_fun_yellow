@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useMemo, type ReactNode } from 'react'
 import { 
   Card, 
   Button, 
@@ -8,7 +8,6 @@ import {
   Form, 
   Input, 
   Select, 
-  InputNumber, 
   message, 
   Empty,
   Popconfirm,
@@ -19,8 +18,7 @@ import {
   PlusOutlined, 
   ReloadOutlined, 
   EditOutlined, 
-  DeleteOutlined, 
-  SearchOutlined,
+  DeleteOutlined,
   FilterOutlined
 } from '@ant-design/icons'
 import { useAuth } from '../contexts/AuthContext'
@@ -29,10 +27,10 @@ import testCasesService, {
   CustomTestCase, 
   CreateCustomTestCaseRequest,
   TestCase,
-  PrefixResponse,
-  SuiteResponse,
-  CasesResponse
 } from '../services/testCases.service'
+import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
+import { TextFilterDropdown } from '../components/TextFilterDropdown'
+import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 
 const { Option } = Select
 const { useForm } = Form
@@ -125,6 +123,41 @@ const testTypeOptions = [
   ]},
 ]
 
+// 扁平化的测试类型选项，用于 MultiSelectFilterDropdown
+const flatTestTypeOptions = testTypeOptions.flatMap(group =>
+  group.options.map(opt => ({ value: opt.value, label: `${opt.label} (${group.label})` }))
+)
+
+const priorityOptions = [
+  { value: 'P0', label: 'P0' },
+  { value: 'P1', label: 'P1' },
+  { value: 'P2', label: 'P2' },
+  { value: 'P3', label: 'P3' },
+]
+
+const statusOptions = [
+  { value: 'active', label: '启用' },
+  { value: 'inactive', label: '禁用' },
+  { value: 'deprecated', label: '已废弃' },
+]
+
+// 生成内嵌筛选图标的列标题（与评审管理页面一致）
+function filterTitle(label: string, filter: { toggle: () => void; filterIconNode: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <span>{label}</span>
+      <span
+        role="img"
+        aria-label="filter"
+        style={{ cursor: 'pointer' }}
+        onClick={(e) => { e.stopPropagation(); filter.toggle(); }}
+      >
+        {filter.filterIconNode}
+      </span>
+    </div>
+  )
+}
+
 const priorityColors: Record<string, string> = {
   'P0': 'red',
   'P1': 'orange',
@@ -147,9 +180,13 @@ const TestCasesPage = () => {
   const [loading, setLoading] = useState<boolean>(false)
   const [syncingCIDA, setSyncingCIDA] = useState<boolean>(false)
   const [activeTab, setActiveTab] = useState<'custom' | 'cida'>('custom')
-  const [searchKeyword, setSearchKeyword] = useState('')
-  const [filterType, setFilterType] = useState('')
-  const [filterPriority, setFilterPriority] = useState('')
+  
+  // 筛选状态
+  const [customSearchKeyword, setCustomSearchKeyword] = useState('')
+  const [customFilterType, setCustomFilterType] = useState<string[]>([])
+  const [cidaSearchKeyword, setCidaSearchKeyword] = useState('')
+  const [cidaFilterPriority, setCidaFilterPriority] = useState<string[]>([])
+  const [cidaFilterStatus, setCidaFilterStatus] = useState<string[]>([])
   
   const [createModalVisible, setCreateModalVisible] = useState(false)
   const [editModalVisible, setEditModalVisible] = useState(false)
@@ -262,35 +299,90 @@ const TestCasesPage = () => {
     return testType
   }
 
-  const filteredCustomCases = customTestCases.filter(caseItem => {
-    if (searchKeyword && !caseItem.name.toLowerCase().includes(searchKeyword.toLowerCase()) && 
-        !caseItem.suite_name.toLowerCase().includes(searchKeyword.toLowerCase())) {
-      return false
-    }
-    if (filterType && caseItem.test_type !== filterType) {
-      return false
-    }
-    return true
+  // 自定义用例筛选
+  const filteredCustomCases = useMemo(() => {
+    return customTestCases.filter(caseItem => {
+      if (customSearchKeyword && !caseItem.name.toLowerCase().includes(customSearchKeyword.toLowerCase()) && 
+          !caseItem.suite_name.toLowerCase().includes(customSearchKeyword.toLowerCase())) {
+        return false
+      }
+      if (customFilterType.length > 0 && !customFilterType.includes(caseItem.test_type)) {
+        return false
+      }
+      return true
+    })
+  }, [customTestCases, customSearchKeyword, customFilterType])
+
+  // CIDA用例筛选
+  const filteredCidaCases = useMemo(() => {
+    return cidaTestCases.filter(caseItem => {
+      if (cidaSearchKeyword && !caseItem.test_case_name.toLowerCase().includes(cidaSearchKeyword.toLowerCase()) &&
+          !caseItem.suite_name.toLowerCase().includes(cidaSearchKeyword.toLowerCase())) {
+        return false
+      }
+      if (cidaFilterPriority.length > 0 && !cidaFilterPriority.includes(caseItem.priority)) {
+        return false
+      }
+      if (cidaFilterStatus.length > 0 && !cidaFilterStatus.includes(caseItem.status)) {
+        return false
+      }
+      return true
+    })
+  }, [cidaTestCases, cidaSearchKeyword, cidaFilterPriority, cidaFilterStatus])
+
+  // 自定义用例列筛选
+  const customNameFilter = useControlledFilterColumn({
+    filteredValue: customSearchKeyword ? [customSearchKeyword] : null,
+    filterIcon: <FilterOutlined style={{ color: customSearchKeyword ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索用例名称" minLength={1} onChange={(v) => setCustomSearchKeyword(v)} />
+    ),
   })
 
-  const filteredCidaCases = cidaTestCases.filter(caseItem => {
-    if (searchKeyword && !caseItem.test_case_name.toLowerCase().includes(searchKeyword.toLowerCase()) &&
-        !caseItem.suite_name.toLowerCase().includes(searchKeyword.toLowerCase())) {
-      return false
-    }
-    if (filterPriority && caseItem.priority !== filterPriority) {
-      return false
-    }
-    return true
+  const customTestTypeFilter = useControlledFilterColumn({
+    filteredValue: customFilterType.length > 0 ? customFilterType : null,
+    filterIcon: <FilterOutlined style={{ color: customFilterType.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown {...props} options={flatTestTypeOptions} placeholder="搜索测试类型" onChange={(v) => setCustomFilterType(v)} />
+    ),
+  })
+
+  // CIDA用例列筛选
+  const cidaNameFilter = useControlledFilterColumn({
+    filteredValue: cidaSearchKeyword ? [cidaSearchKeyword] : null,
+    filterIcon: <FilterOutlined style={{ color: cidaSearchKeyword ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索用例名称" minLength={1} onChange={(v) => setCidaSearchKeyword(v)} />
+    ),
+  })
+
+  const cidaPriorityFilter = useControlledFilterColumn({
+    filteredValue: cidaFilterPriority.length > 0 ? cidaFilterPriority : null,
+    filterIcon: <FilterOutlined style={{ color: cidaFilterPriority.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown {...props} options={priorityOptions} placeholder="搜索优先级" showSearch={false} onChange={(v) => setCidaFilterPriority(v)} />
+    ),
+  })
+
+  const cidaStatusFilter = useControlledFilterColumn({
+    filteredValue: cidaFilterStatus.length > 0 ? cidaFilterStatus : null,
+    filterIcon: <FilterOutlined style={{ color: cidaFilterStatus.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown {...props} options={statusOptions} placeholder="搜索状态" showSearch={false} onChange={(v) => setCidaFilterStatus(v)} />
+    ),
   })
 
   const customColumns = [
     {
-      title: '用例名称',
+      title: filterTitle('用例名称', customNameFilter),
       dataIndex: 'name',
       key: 'name',
       width: 200,
       ellipsis: true,
+      filteredValue: customNameFilter.filteredValue,
+      filterDropdownProps: customNameFilter.filterDropdownProps,
+      filterDropdown: customNameFilter.filterDropdown,
+      filterIcon: () => null,
     },
     {
       title: '套件名称',
@@ -300,10 +392,14 @@ const TestCasesPage = () => {
       ellipsis: true,
     },
     {
-      title: '测试类型',
+      title: filterTitle('测试类型', customTestTypeFilter),
       dataIndex: 'test_type',
       key: 'test_type',
       width: 180,
+      filteredValue: customTestTypeFilter.filteredValue,
+      filterDropdownProps: customTestTypeFilter.filterDropdownProps,
+      filterDropdown: customTestTypeFilter.filterDropdown,
+      filterIcon: () => null,
       render: (test_type: string) => (
         <Tag color="blue">{getTestTypeLabel(test_type)}</Tag>
       ),
@@ -370,11 +466,15 @@ const TestCasesPage = () => {
 
   const cidaColumns = [
     {
-      title: '用例名称',
+      title: filterTitle('用例名称', cidaNameFilter),
       dataIndex: 'test_case_name',
       key: 'test_case_name',
       width: 250,
       ellipsis: true,
+      filteredValue: cidaNameFilter.filteredValue,
+      filterDropdownProps: cidaNameFilter.filterDropdownProps,
+      filterDropdown: cidaNameFilter.filterDropdown,
+      filterIcon: () => null,
     },
     {
       title: '简称',
@@ -398,19 +498,27 @@ const TestCasesPage = () => {
       render: (category: string) => <Tag color="purple">{category}</Tag>,
     },
     {
-      title: '优先级',
+      title: filterTitle('优先级', cidaPriorityFilter),
       dataIndex: 'priority',
       key: 'priority',
       width: 80,
+      filteredValue: cidaPriorityFilter.filteredValue,
+      filterDropdownProps: cidaPriorityFilter.filterDropdownProps,
+      filterDropdown: cidaPriorityFilter.filterDropdown,
+      filterIcon: () => null,
       render: (priority: string) => (
         <Tag color={priorityColors[priority] || 'default'}>{priority}</Tag>
       ),
     },
     {
-      title: '状态',
+      title: filterTitle('状态', cidaStatusFilter),
       dataIndex: 'status',
       key: 'status',
       width: 80,
+      filteredValue: cidaStatusFilter.filteredValue,
+      filterDropdownProps: cidaStatusFilter.filterDropdownProps,
+      filterDropdown: cidaStatusFilter.filterDropdown,
+      filterIcon: () => null,
       render: (status: string) => (
         <Tag color={statusColors[status] || 'default'}>
           {status === 'active' ? '启用' : status === 'inactive' ? '禁用' : '已废弃'}
@@ -461,51 +569,7 @@ const TestCasesPage = () => {
       </div>
 
       <Card>
-        <div style={{ display: 'flex', gap: '16px', marginBottom: '16px' }}>
-          <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <SearchOutlined style={{ color: '#999' }} />
-              <Input
-                placeholder="搜索用例名称或套件名称"
-                value={searchKeyword}
-                onChange={(e) => setSearchKeyword(e.target.value)}
-                style={{ width: 300 }}
-              />
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <FilterOutlined style={{ color: '#999' }} />
-              {activeTab === 'custom' ? (
-                <Select
-                  placeholder="按测试类型筛选"
-                  value={filterType}
-                  onChange={setFilterType}
-                  style={{ width: 200 }}
-                  allowClear
-                >
-                  {testTypeOptions.map(group => (
-                    <Select.OptGroup key={group.label} label={group.label}>
-                      {group.options.map(opt => (
-                        <Option key={opt.value} value={opt.value}>{opt.label}</Option>
-                      ))}
-                    </Select.OptGroup>
-                  ))}
-                </Select>
-              ) : (
-                <Select
-                  placeholder="按优先级筛选"
-                  value={filterPriority}
-                  onChange={setFilterPriority}
-                  style={{ width: 150 }}
-                  allowClear
-                >
-                  <Option value="P0">P0</Option>
-                  <Option value="P1">P1</Option>
-                  <Option value="P2">P2</Option>
-                  <Option value="P3">P3</Option>
-                </Select>
-              )}
-            </div>
-          </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
           <div style={{ display: 'flex', background: '#f5f5f5', borderRadius: '8px', padding: '4px' }}>
             <Button
               type={activeTab === 'custom' ? 'primary' : 'default'}

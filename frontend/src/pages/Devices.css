@@ -3,6 +3,7 @@
   display: flex;
   flex-direction: column;
   height: calc(100vh - 64px);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 .devices-header {

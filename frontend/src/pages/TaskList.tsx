@@ -41,8 +41,10 @@ const { RangePicker } = DatePicker
 
 const TaskListPage = () => {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const tabFromUrl = searchParams.get('tab')
+  const pageFromUrl = searchParams.get('page')
+  const pageSizeFromUrl = searchParams.get('pageSize')
   const [activeTab, setActiveTab] = useState(tabFromUrl || 'personal')
   const searchIconRefs = useRef<Record<string, HTMLSpanElement | null>>({})
 
@@ -228,8 +230,8 @@ const TaskListPage = () => {
     cancelled: 0,
   })
   const [personalPagination, setPersonalPagination] = useState({
-    current: 1,
-    pageSize: 10,
+    current: parseInt(pageFromUrl || '1', 10),
+    pageSize: parseInt(pageSizeFromUrl || '10', 10),
     total: 0,
   })
   const [personalFilters, setPersonalFilters] = useState({
@@ -541,7 +543,9 @@ const TaskListPage = () => {
 
   useEffect(() => {
     if (activeTab === 'personal') {
-      fetchPersonalTasks()
+      const initialPage = parseInt(pageFromUrl || '1', 10)
+      const initialPageSize = parseInt(pageSizeFromUrl || '10', 10)
+      fetchPersonalTasks(initialPage, initialPageSize)
       fetchPersonalStats()
     } else {
       fetchVersionTasks()
@@ -942,7 +946,7 @@ const TaskListPage = () => {
       fixed: 'left',
       align: 'center',
       render: (_: any, __: any, index: number) => (
-        <span style={{ fontWeight: 600, color: '#6b7280', fontSize: '13px' }}>
+        <span>
           {(personalPagination.current - 1) * personalPagination.pageSize + index + 1}
         </span>
       ),
@@ -997,7 +1001,7 @@ const TaskListPage = () => {
       width: personalColumnWidths.taskName,
       ellipsis: true,
       render: (text: string) => (
-        <span style={{ fontWeight: 600, color: '#1f2937', fontSize: '13px' }}>{text}</span>
+        <span>{text}</span>
       ),
     },
     {
@@ -1019,7 +1023,7 @@ const TaskListPage = () => {
       key: 'creatorName',
       width: personalColumnWidths.creatorName,
       render: (text: string) => (
-        <span style={{ fontWeight: 600, color: '#1f2937', fontSize: '13px' }}>{text || '-'}</span>
+        <span>{text || '-'}</span>
       ),
     },
     {
@@ -1047,7 +1051,7 @@ const TaskListPage = () => {
       key: 'createdAt',
       width: personalColumnWidths.createdAt,
       render: (time: string) => (
-        <span className="time-cell" style={{ fontSize: '13px' }}>
+        <span className="time-cell">
           {formatDateTime(time)}
         </span>
       ),
@@ -1058,7 +1062,7 @@ const TaskListPage = () => {
       key: 'currentDuration',
       width: personalColumnWidths.currentDuration,
       render: (duration: bigint) => (
-        <span className="case-count-badge" style={{ fontSize: '12px' }}>{formatDuration(duration)}</span>
+        <span className="case-count-badge">{formatDuration(duration)}</span>
       ),
     },
     {
@@ -1105,7 +1109,13 @@ const TaskListPage = () => {
                       cursor: 'pointer',
                       minWidth: 60,
                     }}
-                    onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+                    onClick={() => {
+                      const params = new URLSearchParams()
+                      params.set('tab', 'personal')
+                      params.set('page', String(personalPagination.current))
+                      params.set('pageSize', String(personalPagination.pageSize))
+                      navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
+                    }}
                   >
                     {catName}
                   </div>
@@ -1203,7 +1213,13 @@ const TaskListPage = () => {
           className="status-tag"
           color={getPersonalStatusColor(status)}
           style={{ cursor: 'pointer' }}
-          onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+          onClick={() => {
+            const params = new URLSearchParams()
+            params.set('tab', 'personal')
+            params.set('page', String(personalPagination.current))
+            params.set('pageSize', String(personalPagination.pageSize))
+            navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
+          }}
         >
           {status === TaskStatusEnumEnum.RUNNING && <LoadingOutlined style={{ marginRight: 4 }} spin />}
           {status === TaskStatusEnumEnum.COMPLETED && <CheckCircleOutlined style={{ marginRight: 4 }} />}
@@ -1251,10 +1267,13 @@ const TaskListPage = () => {
             size="small"
             icon={<FileTextOutlined />}
             onClick={() => {
-              navigate(`/personal-task-detail/${record.taskId}`)
+              const params = new URLSearchParams()
+              params.set('tab', 'personal')
+              params.set('page', String(personalPagination.current))
+              params.set('pageSize', String(personalPagination.pageSize))
+              navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
             }}
             disabled={!record.taskId}
-            style={{ fontSize: '13px' }}
           >
             日志
           </Button>
@@ -1271,7 +1290,6 @@ const TaskListPage = () => {
               navigate(`/test-report/${record.taskId}`)
             }}
             disabled={!record.taskId}
-            style={{ fontSize: '13px' }}
           >
             报告
           </Button>
@@ -1289,7 +1307,7 @@ const TaskListPage = () => {
       fixed: 'left',
       align: 'center',
       render: (_: any, __: any, index: number) => (
-        <span style={{ fontWeight: 600, color: '#6b7280', fontSize: '13px' }}>
+        <span>
           {(versionPagination.current - 1) * versionPagination.pageSize + index + 1}
         </span>
       ),
@@ -1344,7 +1362,7 @@ const TaskListPage = () => {
       width: versionColumnWidths.versionAlias,
       ellipsis: true,
       render: (text: string) => (
-        <span style={{ fontWeight: 600, color: '#1f2937', fontSize: '13px' }}>{text}</span>
+        <span>{text}</span>
       ),
     },
     {
@@ -1430,7 +1448,7 @@ const TaskListPage = () => {
       key: 'versionType',
       width: versionColumnWidths.versionType,
       render: (type: VersionType) => (
-        <Tag className="test-type-tag" color={getVersionTypeColor(type)} style={{ fontSize: '12px' }}>
+        <Tag className="test-type-tag" color={getVersionTypeColor(type)}>
           {getVersionTypeText(type)}
         </Tag>
       ),
@@ -1460,7 +1478,7 @@ const TaskListPage = () => {
       key: 'createdAt',
       width: versionColumnWidths.createdAt,
       render: (time: string) => (
-        <span className="time-cell" style={{ fontSize: '13px' }}>
+        <span className="time-cell">
           {formatDateTime(time)}
         </span>
       ),
@@ -1552,7 +1570,13 @@ const TaskListPage = () => {
           className="status-tag"
           color={getVersionStatusColor(status)}
           style={{ cursor: 'pointer' }}
-          onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+          onClick={() => {
+            const params = new URLSearchParams()
+            params.set('tab', 'personal')
+            params.set('page', String(personalPagination.current))
+            params.set('pageSize', String(personalPagination.pageSize))
+            navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
+          }}
         >
           {status === TaskStatusEnumEnum.RUNNING && <LoadingOutlined style={{ marginRight: 4 }} spin />}
           {status === TaskStatusEnumEnum.COMPLETED && <CheckCircleOutlined style={{ marginRight: 4 }} />}
@@ -1622,7 +1646,13 @@ const TaskListPage = () => {
                       cursor: 'pointer',
                       minWidth: 60,
                     }}
-                    onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+                    onClick={() => {
+                      const params = new URLSearchParams()
+                      params.set('tab', 'personal')
+                      params.set('page', String(personalPagination.current))
+                      params.set('pageSize', String(personalPagination.pageSize))
+                      navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
+                    }}
                   >
                     {catName}
                   </div>
@@ -1646,10 +1676,13 @@ const TaskListPage = () => {
             size="small"
             icon={<FileTextOutlined />}
             onClick={() => {
-              navigate(`/personal-task-detail/${record.taskId}`)
+              const params = new URLSearchParams()
+              params.set('tab', 'personal')
+              params.set('page', String(personalPagination.current))
+              params.set('pageSize', String(personalPagination.pageSize))
+              navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
             }}
             disabled={!record.taskId}
-            style={{ fontSize: '13px' }}
           >
             日志
           </Button>
@@ -1666,7 +1699,6 @@ const TaskListPage = () => {
               navigate(`/test-report/${record.taskId}`)
             }}
             disabled={!record.taskId}
-            style={{ fontSize: '13px' }}
           >
             报告
           </Button>
@@ -1735,6 +1767,7 @@ const TaskListPage = () => {
       <Tabs
         activeKey={activeTab}
         onChange={setActiveTab}
+        destroyInactiveTabPane={true}
         items={[
           {
             key: 'personal',
