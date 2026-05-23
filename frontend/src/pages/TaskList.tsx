@@ -1764,7 +1764,7 @@ const TaskListPage = () => {
       <Tabs
         activeKey={activeTab}
         onChange={setActiveTab}
-        destroyInactiveTabPane={true}
+        destroyOnHidden={true}
         items={[
           {
             key: 'personal',

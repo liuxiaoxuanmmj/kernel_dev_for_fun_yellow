@@ -257,12 +257,18 @@ function run_concurrent_with_files() {
   done
   
   local all_test_files=("${concurrent_files[@]}" "${heavy_files[@]}" "${playwright_files[@]}")
-  
-  echo "阶段1: 并发执行普通API测试 (共${#concurrent_files[@]}个, 最大并发数: 10)..."
+  MAX_CONCURRENCY=20
+  local phase1_start=$(date +%s)
+  echo "阶段1: 并发执行普通API测试 (共${#concurrent_files[@]}个, 最大并发数: ${MAX_CONCURRENCY})..."
   echo ""
+  run_concurrent_batch "${concurrent_files[@]}"
   
-  MAX_CONCURRENCY=10 run_concurrent_batch "${concurrent_files[@]}"
+  local phase1_end=$(date +%s)
+  local phase1_duration=$((phase1_end - phase1_start))
+  echo ""
+  echo "阶段1完成, 耗时: ${phase1_duration}秒"
   
+  local phase2_start=$(date +%s)
   echo ""
   echo "阶段2: 执行重度操作测试 + Playwright测试..."
   echo "  重度操作测试 (共${#heavy_files[@]}个, 串行)"
@@ -300,11 +306,22 @@ function run_concurrent_with_files() {
   
   wait_for_pids "${heavy_pids[@]}" "${pw_pids[@]}"
   
+  local phase2_end=$(date +%s)
+  local phase2_duration=$((phase2_end - phase2_start))
   echo ""
-  echo "收集测试结果..."
+  echo "阶段2完成, 耗时: ${phase2_duration}秒"
+  
+  local phase3_start=$(date +%s)
+  echo ""
+  echo "阶段3: 收集测试结果..."
   echo ""
   
   collect_concurrent_results "${all_test_files[@]}"
+  
+  local phase3_end=$(date +%s)
+  local phase3_duration=$((phase3_end - phase3_start))
+  echo ""
+  echo "阶段3完成, 耗时: ${phase3_duration}秒"
 }
 
 function scan_test_dirs() {

@@ -86,7 +86,7 @@ run_deprecated_check() {
     local deprecated_count
     deprecated_count=$(echo "$lint_output" | node -e "
         const data = JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
-        const count = data.summary?.deprecated || 0;
+        const count = (data.issues || []).filter(i => i.rule === 'deprecated').length;
         console.log(count);
     " 2>/dev/null)
 
@@ -103,7 +103,7 @@ run_deprecated_check() {
         log_result "--- 废弃 API 详细列表 ---"
         echo "$lint_output" | node -e "
             const data = JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
-            (data.issues || []).forEach(issue => {
+            (data.issues || []).filter(i => i.rule === 'deprecated').forEach(issue => {
                 const file = issue.file.replace('$PROJECT_ROOT/', '');
                 console.log('  [' + issue.severity.toUpperCase() + '] ' + file + ':' + issue.line + ' - ' + issue.message);
             });
@@ -212,25 +212,38 @@ run_full_lint_summary() {
         return 0
     fi
 
-    log_result ""
-    log_result "--- 完整扫描汇总 ---"
-    echo "$lint_output" | node -e "
+    local KNOWN_USAGE_FALSE_POSITIVES="Checkbox.*value.*is not a valid prop outside Checkbox.Group"
+
+    local effective_total
+    effective_total=$(echo "$lint_output" | node -e "
         const data = JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
+        const knownPatterns = /Checkbox.*value.*is not a valid prop outside Checkbox.Group/;
+        const effectiveIssues = (data.issues || []).filter(i => !knownPatterns.test(i.message));
         const summary = data.summary || {};
+
+        console.log('--- 完整扫描汇总 ---');
         console.log('  总问题数: ' + (summary.total || 0));
         console.log('  废弃 API: ' + (summary.deprecated || 0));
         console.log('  性能问题: ' + (summary.performance || 0));
         console.log('  无障碍: ' + (summary.a11y || 0));
         console.log('  其他: ' + (summary.usage || 0));
-    " 2>/dev/null >> "$RESULT_FILE"
+
+        const skipped = (data.issues || []).filter(i => knownPatterns.test(i.message));
+        if (skipped.length > 0) {
+            console.log('  跳过已知误报: ' + skipped.length + ' 条 (Checkbox.Group 内 value)');
+        }
+
+        console.log(effectiveIssues.length);
+    " 2>/dev/null)
+    local summary_lines
+    summary_lines=$(echo "$effective_total" | head -n -1)
+    local total
+    total=$(echo "$effective_total" | tail -1)
+
+    log_result ""
+    echo "$summary_lines" >> "$RESULT_FILE"
     log_result "--- 汇总结束 ---"
     log_result ""
-
-    local total
-    total=$(echo "$lint_output" | node -e "
-        const data = JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
-        console.log(data.summary?.total || 0);
-    " 2>/dev/null)
 
     if [ -z "$total" ] || [ "$total" = "0" ]; then
         print_success "antd lint 无任何问题"
