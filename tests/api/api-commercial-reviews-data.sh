@@ -13,6 +13,23 @@
 
 source "$(dirname "$0")/../common.sh"
 
+retry_on_server_error() {
+  local max_retries=5
+  local retry_delay=1
+  local result=""
+  for i in $(seq 1 $max_retries); do
+    result=$(api_request_with_status "$@")
+    local http_code=$(extract_http_code "$result")
+    if [ "$http_code" != "500" ] && [ "$http_code" != "000" ]; then
+      echo "$result"
+      return 0
+    fi
+    sleep $retry_delay
+  done
+  echo "$result"
+  return 1
+}
+
 print_header "测试用例: 商分评审页面数据验证"
 
 # ========== 测试准备 ==========

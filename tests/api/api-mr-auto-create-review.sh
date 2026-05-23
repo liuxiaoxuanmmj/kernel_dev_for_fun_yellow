@@ -130,7 +130,7 @@ else
     
     # 验证评审记录是否自动创建
     echo -e "\n验证评审记录..." | tee -a "$RESULT_FILE"
-    sleep 1
+    sleep 0.3
     
     # 获取该MR的主干评审记录
     # 使用主干评审专用接口 /reviews/main-branch（原 /reviews 接口已删除）

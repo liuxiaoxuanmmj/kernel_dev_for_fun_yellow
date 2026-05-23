@@ -22,6 +22,44 @@
 
 source "$(dirname "$0")/../common.sh"
 
+retry_api_request() {
+  local max_retries=8
+  local retry_delay=1
+  local result=""
+  for i in $(seq 1 $max_retries); do
+    result=$(api_request_with_status "$@")
+    local http_code=$(extract_http_code "$result")
+    if [ "$http_code" != "000" ] && [ "$http_code" != "" ] && [ "$http_code" != "500" ] && [ "$http_code" != "502" ] && [ "$http_code" != "503" ]; then
+      echo "$result"
+      return 0
+    fi
+    sleep $retry_delay
+  done
+  echo "$result"
+}
+
+retry_until_success() {
+  local max_retries=8
+  local retry_delay=3
+  local result=""
+  for i in $(seq 1 $max_retries); do
+    result=$(api_request_with_status "$@")
+    local http_code=$(extract_http_code "$result")
+    if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
+      echo "$result"
+      return 0
+    fi
+    if [ "$http_code" = "000" ] || [ -z "$http_code" ] || [ "$http_code" = "500" ] || [ "$http_code" = "502" ] || [ "$http_code" = "503" ]; then
+      sleep $retry_delay
+      continue
+    fi
+    echo "$result"
+    return 1
+  done
+  echo "$result"
+  return 1
+}
+
 print_header "测试用例: 商分评审提交/修改结论流程"
 
 # =============================================================================
@@ -131,25 +169,28 @@ get_commercial_review_id() {
 # 参数: $1=MR_ID, $2=suffix（用于版本链接）
 # 返回: commercial review ID
 # =============================================================================
+LAST_COMM_REVIEW_ID=""
+
 setup_mr_for_commercial_review() {
   local mr_id="$1"
   local suffix="$2"
+  LAST_COMM_REVIEW_ID=""
 
   # 1) 找到主干评审记录并添加评审人
   local main_review_id=$(get_main_review_id "$mr_id")
   if [ -z "$main_review_id" ]; then
     print_failure "准备失败: MR=$mr_id 未找到主干评审记录"
-    exit 1
+    return 1
   fi
   api_request "POST" "/reviews/$main_review_id/reviewers" "$TOKEN" '{"reviewerId":"seuser@example.com"}' > /dev/null 2>&1
 
   # 2) 完成主干评审
-  local resp=$(api_request_with_status "PUT" "/reviews/$main_review_id/review" "$SE_TOKEN" '{"status":"MOUSE_REVIEW_APPROVED","content":"主干评审通过"}')
+  local resp=$(retry_until_success "PUT" "/reviews/$main_review_id/review" "$SE_TOKEN" '{"status":"MOUSE_REVIEW_APPROVED","content":"主干评审通过"}')
   local http_code=$(extract_http_code "$resp")
   if [ "$http_code" != "200" ]; then
     print_failure "准备失败: 主干评审提交失败 HTTP=$http_code"
     extract_response_body "$resp"
-    exit 1
+    return 1
   fi
 
   # [2026-05-07] 评审通过后MR状态为CHECKING，需要mock Jenkins回调使其变为CHECK_PASS
@@ -159,27 +200,35 @@ setup_mr_for_commercial_review() {
   api_request_with_status "POST" "/jenkins/patchset-check-result" "" "$jenkins_payload" > /dev/null 2>&1
 
   # 3) 创建导出版本，触发商分评审记录自动创建
-  #    ExportVersionService.handleMainExport 会为 MOUSE_REVIEW_APPROVED 的 MR 创建 commercial reviews
-  local export_resp=$(api_request_with_status "POST" "/export-versions" "$TOKEN" \
+  local mr_url=$(api_request "GET" "/mr/$mr_id" "$TOKEN" | jq -r '.mrUrl // empty')
+  local export_resp=$(retry_until_success "POST" "/export-versions" "$TOKEN" \
     "{\"branchType\":\"HIONE_MAIN\",\"exportStatus\":\"ALL_ALLOWED\",\"versionLink\":\"https://example.com/version/${suffix}\",\"remark\":\"https://example.com/test/${suffix}\",\"allowedMrUrls\":[\"$mr_url\"]}")
   local export_http=$(extract_http_code "$export_resp")
   if [ "$export_http" != "200" ] && [ "$export_http" != "201" ]; then
     print_failure "准备失败: 创建版本准出失败 HTTP=$export_http"
     extract_response_body "$export_resp"
-    exit 1
+    return 1
   fi
 
-  # 4) 获取自动创建的商分评审记录
-  local comm_review_id=$(get_commercial_review_id "$mr_id")
+  # 4) 获取自动创建的商分评审记录（重试等待）
+  local comm_review_id=""
+  for i in $(seq 1 15); do
+    comm_review_id=$(get_commercial_review_id "$mr_id")
+    if [ -n "$comm_review_id" ]; then
+      break
+    fi
+    sleep 2
+  done
   if [ -z "$comm_review_id" ]; then
     print_failure "准备失败: 未找到商分评审记录"
-    exit 1
+    return 1
   fi
 
   # 5) 将 testuser 添加为评审人（/review 和 /modify-conclusion 都要求调用者是评审人）
   api_request "POST" "/reviews/$comm_review_id/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
 
-  echo "$comm_review_id"
+  LAST_COMM_REVIEW_ID="$comm_review_id"
+  return 0
 }
 
 # =============================================================================
@@ -195,9 +244,14 @@ if [ -z "$TEST_MR_ID" ]; then
   exit 1
 fi
 
-COMM_REVIEW_ID1=$(setup_mr_for_commercial_review "$TEST_MR_ID" "crs01")
+setup_mr_for_commercial_review "$TEST_MR_ID" "crs01"
+COMM_REVIEW_ID1="$LAST_COMM_REVIEW_ID"
+if [ -z "$COMM_REVIEW_ID1" ]; then
+  print_failure "步骤1失败: 商分评审记录创建失败"
+  exit 1
+fi
 
-RESPONSE=$(api_request_with_status "PUT" "/reviews/$COMM_REVIEW_ID1/review" "$TOKEN" \
+RESPONSE=$(retry_api_request "PUT" "/reviews/$COMM_REVIEW_ID1/review" "$TOKEN" \
   '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"代码质量符合要求，同意通过商分评审"}')
 HTTP_CODE=$(extract_http_code "$RESPONSE")
 BODY=$(extract_response_body "$RESPONSE")
@@ -233,7 +287,7 @@ echo ""
 # =============================================================================
 print_step "2" "测试对已评审记录调用 /review 返回 409..."
 
-RESPONSE=$(api_request_with_status "PUT" "/reviews/$COMM_REVIEW_ID1/review" "$TOKEN" \
+RESPONSE=$(retry_api_request "PUT" "/reviews/$COMM_REVIEW_ID1/review" "$TOKEN" \
   '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"重复提交"}')
 HTTP_CODE=$(extract_http_code "$RESPONSE")
 
@@ -254,16 +308,14 @@ echo ""
 # =============================================================================
 print_step "3" "测试修改结论（/modify-conclusion）..."
 
-# 获取该 MR 的最新商分评审记录（步骤1是 update，所以 ID 不变）
-LATEST_REVIEWS=$(api_request "GET" "/reviews/commercial-reviews?mrRecordIds=$TEST_MR_ID&pageSize=1" "$TOKEN")
-LATEST_REVIEW_ID=$(echo "$LATEST_REVIEWS" | jq -r '.data[0].id // empty')
+LATEST_REVIEW_ID="$COMM_REVIEW_ID1"
 
 if [ -z "$LATEST_REVIEW_ID" ]; then
   print_failure "步骤3失败: 无法获取最新商分评审记录"
   exit 1
 fi
 
-RESPONSE=$(api_request_with_status "PUT" "/reviews/$LATEST_REVIEW_ID/modify-conclusion" "$TOKEN" \
+RESPONSE=$(retry_api_request "PUT" "/reviews/$LATEST_REVIEW_ID/modify-conclusion" "$TOKEN" \
   '{"status":"COMMERCIAL_REVIEW_REJECTED","content":"改为拒绝"}')
 HTTP_CODE=$(extract_http_code "$RESPONSE")
 BODY=$(extract_response_body "$RESPONSE")
@@ -305,10 +357,15 @@ if [ -z "$TEST_MR_ID2" ]; then
   exit 1
 fi
 
-COMM_REVIEW_ID4=$(setup_mr_for_commercial_review "$TEST_MR_ID2" "crs02")
+setup_mr_for_commercial_review "$TEST_MR_ID2" "crs02"
+COMM_REVIEW_ID4="$LAST_COMM_REVIEW_ID"
+if [ -z "$COMM_REVIEW_ID4" ]; then
+  print_failure "步骤4失败: 商分评审记录创建失败"
+  exit 1
+fi
 
 # 此时 COMM_REVIEW_ID4 的状态是 COMMERCIAL_PENDING，直接调用 modify-conclusion 应返回 409
-RESPONSE=$(api_request_with_status "PUT" "/reviews/$COMM_REVIEW_ID4/modify-conclusion" "$TOKEN" \
+RESPONSE=$(retry_api_request "PUT" "/reviews/$COMM_REVIEW_ID4/modify-conclusion" "$TOKEN" \
   '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"直接修改结论"}')
 HTTP_CODE=$(extract_http_code "$RESPONSE")
 

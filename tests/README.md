@@ -733,16 +733,23 @@ cd /home/guoxuenan/kernel_dev_for_fun
 1. **自动识别测试类型**
    - `.sh` 后缀的文件使用 `bash` 执行
    - `.ts` 后缀的文件使用 `npx ts-node` 执行
+   - `.spec.ts` 后缀的文件使用 `npx playwright test` 执行
 
-2. **灵活的执行方式**
-   - 无参数：执行所有测试目录下的所有测试用例
-   - 带参数：执行指定目录下的测试用例（支持多个目录）
+2. **分阶段并发执行**
+   - 阶段1：并发执行普通API测试（最大并发数: 10）
+   - 阶段2：串行执行重度操作测试 + 并发执行Playwright测试（最大并发数: 2）
+   - 使用 `--sequential` 参数可切换为全串行执行
 
-3. **自动扫描测试文件**
+3. **灵活的执行方式**
+   - 无参数：执行所有测试目录下的所有测试用例（并发模式）
+   - `--sequential`：串行执行所有测试用例
+   - 带目录名参数：执行指定目录下的测试用例
+
+4. **自动扫描测试文件**
    - 自动扫描指定目录下的所有 `.sh` 和 `.ts` 文件
    - 按文件名顺序执行测试用例
 
-4. **清晰的测试报告**
+5. **清晰的测试报告**
    - 显示总测试用例数
    - 显示通过和失败的测试用例数量
    - 列出所有失败的测试用例名称
@@ -767,6 +774,7 @@ cd /home/guoxuenan/kernel_dev_for_fun
 
 所有 `.sh` 测试脚本都可以使用以下公共函数：
 
+**输出函数：**
 - `print_header(title)`: 打印测试标题
 - `print_step(step, description)`: 打印测试步骤
 - `print_success(message)`: 打印成功消息
@@ -774,13 +782,26 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - `print_test_passed(test_name)`: 打印测试通过
 - `print_test_failed(test_name)`: 打印测试失败
 - `print_test_info()`: 打印测试用户信息
+
+**认证函数：**
 - `login_and_get_token()`: 登录并获取Token
 - `extract_token(response)`: 从响应中提取Token
 - `check_login_success(response)`: 检查登录是否成功
+- `ensure_user_and_login(email, password, username, role)`: 确保用户存在并登录
+
+**API请求函数：**
 - `api_request(method, endpoint, token, data)`: 发送API请求
 - `api_request_with_status(method, endpoint, token, data)`: 发送API请求并获取状态码
 - `extract_http_code(response)`: 提取HTTP状态码
 - `extract_response_body(response)`: 提取响应体
+
+**测试数据管理函数：**
+- `generate_unique_id()`: 生成唯一标识符（格式：test_时间戳_随机数）
+- `create_test_user(username, password, role, token)`: 创建测试用户
+- `delete_test_user(user_id, token)`: 删除测试用户
+- `create_test_data(token, data_type)`: 创建通用测试数据（支持user、project类型）
+- `cleanup_test_data(data_id, token, data_type)`: 清理测试数据
+- `with_test_user(role, callback, token)`: 管理测试用户生命周期（自动创建和清理）
 
 公共变量：
 - `TEST_USERNAME`: 测试用户名
@@ -792,7 +813,7 @@ cd /home/guoxuenan/kernel_dev_for_fun
 
 所有 `.ts` 测试脚本都可以使用以下公共函数和类：
 
-**函数：**
+**输出函数：**
 - `printHeader(title)`: 打印测试标题
 - `printStep(step, description)`: 打印测试步骤
 - `printSuccess(message)`: 打印成功消息
@@ -801,6 +822,16 @@ cd /home/guoxuenan/kernel_dev_for_fun
 - `printTestFailed(testName)`: 打印测试失败
 - `printTestInfo()`: 打印测试用户信息
 - `withPrisma(callback)`: 使用Prisma客户端执行操作
+
+**测试数据管理函数：**
+- `generateUniqueId()`: 生成唯一标识符
+- `createTestUser(role, token?)`: 创建测试用户
+- `deleteTestUser(userId, token?)`: 删除测试用户
+- `withTestUser(role, callback, token?)`: 管理测试用户生命周期（自动创建和清理）
+- `createTestProject(name, description, token)`: 创建测试项目
+- `deleteTestProject(projectId, token)`: 删除测试项目
+- `withTestProject(name, description, token, callback)`: 管理测试项目生命周期
+- `withTransaction(callback)`: 使用数据库事务执行操作
 
 **常量：**
 - `TEST_USERNAME`: 测试用户名
@@ -1517,6 +1548,7 @@ cd /home/chen/kernel_dev_for_fun
 - **v3.12** (2026-05-19): 新增论文分析人模糊过滤功能测试用例，验证按分析人模糊搜索、大小写不敏感、组合过滤等功能；更新论文统计功能测试用例，增加papersByAnalyst字段验证
 - **v3.13** (2026-05-20): 新增Syscall自定义字段API测试用例，验证自定义字段的CRUD、排序、字段值upsert/批量upsert/删除、级联删除等功能
 - **v3.14** (2026-05-21): 新增Syscall自定义字段值版本架构维度测试、版本对比功能测试、Support CRUD完整功能测试、导入Excel含自定义字段列测试；修复PUT/DELETE /support路由被参数化路由优先匹配的bug
+- **v4.0** (2026-05-23): 测试框架优化 - 实现分阶段并发执行（普通API测试并发数10、重度操作测试串行、Playwright测试并发数2）；增强common.sh/common.ts公共函数库，添加测试数据管理函数（generate_unique_id、create_test_user、delete_test_user、with_test_user等）；优化测试用例不依赖seed数据，自行创建和清理测试数据；修复并发环境下的数据冲突问题（唯一日期、唯一标识符、重试机制）；减少测试用例中的sleep等待时间
 
 #### 文件分析功能测试 (test-file-analysis.sh)
 

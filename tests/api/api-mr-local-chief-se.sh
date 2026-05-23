@@ -78,7 +78,7 @@ if [ "$HTTP_CODE_NORMAL" = "200" ] || [ "$HTTP_CODE_NORMAL" = "201" ]; then
   
   # 验证评审记录
   print_step 4 "验证主干评审记录的评审人为属地SE..."
-  sleep 1
+  sleep 0.3
   
   REVIEWS_RESPONSE=$(api_request "GET" "/reviews?mrRecordId=$MR_ID_NORMAL" "$TOKEN")
   HIONE_MAIN_REVIEW=$(echo "$REVIEWS_RESPONSE" | grep -o '{[^}]*"branchType":"HIONE_MAIN"[^}]*}')
