@@ -560,10 +560,14 @@ const TaskListPage = () => {
         return 'success'
       case TaskStatusEnumEnum.RUNNING:
         return 'processing'
+      case TaskStatusEnumEnum.SCHEDULED:
+        return 'warning'
       case TaskStatusEnumEnum.TERMINATED:
         return 'error'
       case TaskStatusEnumEnum.CANCELLED:
         return 'default'
+      case TaskStatusEnumEnum.FAILED:
+        return 'error'
       default:
         return 'default'
     }
@@ -575,10 +579,14 @@ const TaskListPage = () => {
         return '已完成'
       case TaskStatusEnumEnum.RUNNING:
         return '执行中'
+      case TaskStatusEnumEnum.SCHEDULED:
+        return '已调度'
       case TaskStatusEnumEnum.TERMINATED:
         return '已终止'
       case TaskStatusEnumEnum.CANCELLED:
         return '已取消'
+      case TaskStatusEnumEnum.FAILED:
+        return '失败'
       default:
         return status
     }
@@ -604,6 +612,26 @@ const TaskListPage = () => {
     }
   }
 
+  // 测试服务项状态文本
+  const getTestServiceText = (status: TestServiceStatus | string): string => {
+    switch (status) {
+      case TestServiceStatus.NOT_EXECUTED:
+        return '未执行'
+      case TestServiceStatus.WAITING:
+        return '等待中'
+      case TestServiceStatus.EXECUTING:
+        return '执行中'
+      case TestServiceStatus.FINISHED:
+        return '执行结束'
+      case TestServiceStatus.TERMINATED:
+        return '执行终止'
+      case TestServiceStatus.ERROR:
+        return '执行异常'
+      default:
+        return String(status)
+    }
+  }
+
   // 版本任务状态颜色
   const getVersionStatusColor = (status: TaskStatusEnumEnum) => {
     switch (status) {
@@ -615,6 +643,8 @@ const TaskListPage = () => {
         return 'error'
       case TaskStatusEnumEnum.SCHEDULED:
         return 'warning'
+      case TaskStatusEnumEnum.TERMINATED:
+        return 'error'
       case TaskStatusEnumEnum.CANCELLED:
         return 'default'
       default:
@@ -632,6 +662,8 @@ const TaskListPage = () => {
         return '失败'
       case TaskStatusEnumEnum.SCHEDULED:
         return '已调度'
+      case TaskStatusEnumEnum.TERMINATED:
+        return '已终止'
       case TaskStatusEnumEnum.CANCELLED:
         return '已取消'
       default:
@@ -652,6 +684,22 @@ const TaskListPage = () => {
         return '#d9d9d9' // 灰色
       default:
         return '#d9d9d9'
+    }
+  }
+
+  // 版本测试结果文本
+  const getVersionTestResultText = (result: VersionTestResult | string): string => {
+    switch (result) {
+      case VersionTestResult.SUCCESS:
+        return '成功'
+      case VersionTestResult.FAILED:
+        return '失败'
+      case VersionTestResult.RUNNING:
+        return '执行中'
+      case VersionTestResult.NOT_EXECUTED:
+        return '未执行'
+      default:
+        return String(result)
     }
   }
 
@@ -926,13 +974,24 @@ const TaskListPage = () => {
     if (services.length === 0) return null
     return (
       <div style={{ maxHeight: 300, overflow: 'auto' }}>
-        {services.map((svc) => (
-          <div key={svc.serviceName} style={{ marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid #f0f0f0', fontSize: 12 }}>
-            <div style={{ fontWeight: 500, marginBottom: 4 }}>{svc.serviceName}</div>
-            <div style={{ color: '#666' }}>一级分类: {svc.level1}</div>
-            <div style={{ color: '#666' }}>二级分类: {svc.level2}</div>
-          </div>
-        ))}
+        {services.map((svc) => {
+          // 判断状态类型：VersionTestResult 包含 SUCCESS, FAILED, RUNNING
+          const isVersionResult = [VersionTestResult.SUCCESS, VersionTestResult.FAILED, VersionTestResult.RUNNING].includes(svc.status as VersionTestResult)
+          const statusText = isVersionResult 
+            ? getVersionTestResultText(svc.status)
+            : getTestServiceText(svc.status)
+          const statusColor = isVersionResult
+            ? getVersionTestResultColor(svc.status as VersionTestResult)
+            : getTestServiceColor(svc.status as TestServiceStatus)
+          return (
+            <div key={svc.serviceName} style={{ marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid #f0f0f0', fontSize: 12 }}>
+              <div style={{ fontWeight: 500, marginBottom: 4 }}>{svc.serviceName}</div>
+              <div style={{ color: '#666' }}>一级分类: {svc.level1}</div>
+              <div style={{ color: '#666' }}>二级分类: {svc.level2}</div>
+              <div style={{ color: statusColor, marginTop: 4 }}>状态: {statusText}</div>
+            </div>
+          )
+        })}
       </div>
     )
   }
@@ -1117,7 +1176,7 @@ const TaskListPage = () => {
                       navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
                     }}
                   >
-                    {catName}
+                    {getTestServiceText(catInfo.status)}
                   </div>
                 </Tooltip>
               )
@@ -1651,7 +1710,7 @@ const TaskListPage = () => {
                       navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
                     }}
                   >
-                    {catName}
+                    {getVersionTestResultText(catInfo.result)}
                   </div>
                 </Tooltip>
               )
