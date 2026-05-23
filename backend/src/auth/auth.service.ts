@@ -78,7 +78,7 @@ export class AuthService {
   }) {
     const hashedPassword = await bcrypt.hash(data.password, 12);
 
-    return this.prisma.user.create({
+    const user = await this.prisma.user.create({
       data: {
         id: data.id || Date.now().toString(),
         username: data.username,
@@ -87,6 +87,11 @@ export class AuthService {
         role: (data.role || 'DEVELOPER') as any,
       },
     });
+
+    // 为新注册用户设置默认菜单权限
+    await this.setDefaultMenuPermissions(user.email);
+
+    return user;
   }
 
   async getCurrentUser(user: any) {
@@ -298,6 +303,9 @@ export class AuthService {
       this.logger.log(
         `New OAuth user created: ${user.id}, username: ${user.username}, email: ${user.email}`,
       );
+
+      // 为新用户设置默认菜单权限
+      await this.setDefaultMenuPermissions(user.email);
     } else {
       this.logger.log(
         `Existing user found (Email: ${user.email}), updating tokens and info...`,
@@ -498,5 +506,53 @@ export class AuthService {
     });
 
     this.logger.log(`OAuth tokens cleared for user: ${email}`);
+  }
+
+  /**
+   * 为新用户设置默认菜单权限
+   * 只开放：仪表盘、评审管理、准出管理、测试服务及其子模块
+   * @param userEmail 用户邮箱
+   */
+  private async setDefaultMenuPermissions(userEmail: string): Promise<void> {
+    this.logger.log(`Setting default menu permissions for new user: ${userEmail}`);
+
+    // 允许的菜单key（包含子模块）
+    const allowedMenus = [
+      'dashboard',
+      'review-management',
+      'mr',
+      'mainbranch-reviews',
+      'commercial-reviews',
+      'version-release',
+      'tests',
+      'test-results',
+      'devices',
+    ];
+
+    // 获取所有活跃菜单
+    const allMenus = await this.prisma.menuConfig.findMany({
+      where: { isActive: true },
+      select: { menuKey: true },
+    });
+
+    // 计算需要禁止的菜单（不在允许列表中的）
+    const deniedMenus = allMenus
+      .filter(menu => !allowedMenus.includes(menu.menuKey))
+      .map(menu => menu.menuKey);
+
+    if (deniedMenus.length > 0) {
+      // 批量创建UserDeniedMenu记录
+      await this.prisma.userDeniedMenu.createMany({
+        data: deniedMenus.map(menuKey => ({
+          userEmail,
+          menuKey,
+        })),
+        skipDuplicates: true,
+      });
+
+      this.logger.log(
+        `Denied ${deniedMenus.length} menus for user ${userEmail}: ${deniedMenus.join(', ')}`,
+      );
+    }
   }
 }
