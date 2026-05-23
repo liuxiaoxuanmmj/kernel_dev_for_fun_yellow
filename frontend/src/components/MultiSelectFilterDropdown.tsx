@@ -1,125 +1,219 @@
-import { Select, Button } from 'antd'
+import { useState, useMemo, useCallback } from 'react'
+import { Input, Checkbox, Empty } from 'antd'
+import { SearchOutlined } from '@ant-design/icons'
 import type { FilterDropdownProps } from 'antd/es/table/interface'
+import './MultiSelectFilterDropdown.css'
 
 /**
- * MultiSelectFilterDropdown - 多选下拉型列筛选下拉框
+ * MultiSelectFilterDropdown - 多选勾选式列筛选面板
  *
- * 适用于角色、状态等固定选项且需要多选筛选的列。
+ * 基于 Checkbox 列表的实时过滤组件，点击即触发过滤，无需确定/重置按钮。
+ *
+ * 遵循 SOLID 原则：
+ * - SRP: 单一职责，仅负责"多选项实时筛选面板"的渲染与交互
+ * - OCP: 通过 props 扩展行为（placeholder/width/maxHeight/showSearch 等），
+ *         不修改内部逻辑即可适配不同场景
+ * - ISP: 接口按职责拆分，配置型 props 与回调型 props 分离
+ * - DIP: 不依赖具体业务过滤逻辑，通过 onChange 抽象回调通知外部
+ *
  * 特性：
- * - 支持多选（mode="multiple"）
- * - 支持输入文字进行本地过滤（showSearch）
- * - 支持自定义占位文本
- * - 确定/重置按钮自动调用 confirm 并关闭面板
+ * - 顶部搜索框支持本地模糊搜索选项
+ * - 选项平铺展示，左侧带 Checkbox
+ * - 点击整行或 Checkbox 立即触发过滤
+ * - 限制最大高度，溢出显示滚动条
+ * - 已选数量提示 + 一键清空
+ * - 无匹配结果展示 Empty 状态
  */
 
+/** 单个筛选选项的数据结构 */
 export interface MultiSelectFilterDropdownOption {
   /** 选项显示文本 */
   label: React.ReactNode
-  /** 选项值 */
+  /** 选项唯一值 */
   value: string
 }
 
+/** 组件 Props 接口 */
 export interface MultiSelectFilterDropdownProps extends FilterDropdownProps {
-  /** 下拉框占位文本 */
+  /** 搜索框占位文本 */
   placeholder?: string
 
   /** 选项列表 */
   options: MultiSelectFilterDropdownOption[]
 
-  /** 下拉框宽度，默认 240 */
+  /** 面板宽度，默认 260px */
   width?: number
 
+  /** 选项列表最大高度，默认 280px */
+  maxHeight?: number
+
+  /** 是否显示搜索框，默认 true */
+  showSearch?: boolean
+
   /**
-   * 关闭下拉框的方法。
-   * 由 useControlledFilterColumn 注入，在确定/重置后调用以关闭面板。
+   * 选中值变化时的回调。
+   * 每次勾选/取消勾选都会触发，参数为当前所有选中值的数组。
    */
-  close: () => void
-
-  /** 点击确定时的回调，参数为当前选中的值数组 */
-  onConfirm?: (values: string[]) => void
-
-  /** 点击重置时的回调 */
-  onReset?: () => void
+  onChange?: (values: string[]) => void
 }
 
+/**
+ * 多选勾选式筛选面板
+ *
+ * @param props - 组件属性
+ * @returns 筛选面板 JSX
+ */
 export function MultiSelectFilterDropdown({
   setSelectedKeys,
   selectedKeys,
   confirm,
   clearFilters,
   close,
-  placeholder = '请选择',
+  placeholder = '搜索...',
   options,
   width = 260,
-  onConfirm,
-  onReset,
+  maxHeight = 280,
+  showSearch = true,
+  onChange,
 }: MultiSelectFilterDropdownProps) {
-  /** 处理确定：confirm -> 外部回调 -> 关闭面板 */
-  const handleConfirm = (values: string[]) => {
-    confirm?.()
-    onConfirm?.(values)
-    close()
-  }
+  /** 搜索文本状态 */
+  const [searchText, setSearchText] = useState('')
 
-  /** 处理重置：clearFilters -> confirm -> 外部回调 -> 关闭面板 */
-  const handleReset = () => {
-    clearFilters?.()
-    confirm?.()
-    onReset?.()
-    close()
-  }
-
-  // 确保 selectedKeys 始终是字符串数组
+  /** 当前选中的值数组 */
   const currentValues = (selectedKeys as string[]) || []
 
+  /** 选中值集合，用于 O(1) 查找 */
+  const selectedSet = useMemo(() => new Set(currentValues), [currentValues])
+
+  /**
+   * 根据搜索文本过滤选项
+   * 支持大小写不敏感的模糊匹配
+   */
+  const filteredOptions = useMemo(() => {
+    if (!showSearch || !searchText.trim()) {
+      return options
+    }
+    const lowerQuery = searchText.toLowerCase()
+    return options.filter((opt) =>
+      String(opt.label).toLowerCase().includes(lowerQuery),
+    )
+  }, [options, searchText, showSearch])
+
+  /**
+   * 切换选项的选中状态
+   *
+   * 点击即触发过滤流程：
+   * 1. 更新 antd Table 内部 selectedKeys（驱动筛选图标高亮）
+   * 2. 调用 onChange 通知业务层执行实际数据请求
+   *
+   * 注意：不调用 confirm()，避免面板在勾选时自动关闭，
+   * 让用户可以连续勾选多个选项。
+   * confirm() 在面板真正关闭时由 useControlledFilterColumn 统一调用。
+   *
+   * @param value - 被点击的选项值
+   */
+  const toggleOption = useCallback(
+    (value: string) => {
+      const newValues = selectedSet.has(value)
+        ? currentValues.filter((v) => v !== value)
+        : [...currentValues, value]
+
+      // 同步 antd Table 内部状态（仅更新图标高亮）
+      setSelectedKeys?.(newValues as React.Key[])
+      // 通知业务层执行过滤请求
+      onChange?.(newValues)
+    },
+    [selectedSet, currentValues, setSelectedKeys, onChange],
+  )
+
+  /**
+   * 清空所有已选项并关闭面板
+   *
+   * 调用 antd 的 clearFilters 清除内部状态，
+   * 通过 onChange 同步外部状态，然后关闭面板。
+   */
+  const handleClearAll = useCallback(() => {
+    clearFilters?.()
+    onChange?.([])
+    close?.()
+  }, [clearFilters, onChange, close])
+
   return (
-    <>
-      {/**
-       * 强制 Select 多选标签不换行，确保下拉箭头始终与标签在同一行。
-       * antd 默认 flex-wrap: wrap，标签一多就会把 suffix（箭头+清除图标）挤到第二行。
-       */}
-      <div style={{ padding: 8 }} onKeyDown={(e) => e.stopPropagation()}>
-        <Select
-          placeholder={placeholder}
-          mode="multiple"
-          allowClear
-          showSearch
-          // 本地过滤选项，支持大小写不敏感匹配
-          filterOption={(input, option) =>
-            String(option?.children)
-              .toLowerCase()
-              .includes(input.toLowerCase())
-          }
-          // 最多只显示一个标签，其余折叠为 +N，避免标签过多把 suffix 挤到另一行
-          maxTagCount={1}
-          maxTagPlaceholder={(omittedValues) => `+${omittedValues.length}`}
-          value={currentValues}
-          onChange={(values) => setSelectedKeys?.(values as string[])}
-          // 注意：antd 6.x 的 Select 默认是 inline-flex，如果改成 display: block
-          // 会导致内部的 .ant-select-suffix（下拉箭头）被推到第二行，所以这里只保留 width
-          style={{ width, marginBottom: 8 }}
-        >
-        {options.map((item) => (
-          <Select.Option key={item.value} value={item.value}>
-            {item.label}
-          </Select.Option>
-        ))}
-      </Select>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-        <Button onClick={handleReset} size="small" style={{ width: 90 }}>
-          重置
-        </Button>
-        <Button
-          type="primary"
-          onClick={() => handleConfirm(currentValues)}
-          size="small"
-          style={{ width: 90 }}
-        >
-          确定
-        </Button>
+    <div
+      style={{ padding: '8px 0', width }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {/* ========== 搜索框区域 ========== */}
+      {showSearch && (
+        <div style={{ padding: '0 12px', marginBottom: 8 }}>
+          <Input
+            size="small"
+            prefix={<SearchOutlined />}
+            placeholder={placeholder}
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            allowClear
+          />
+        </div>
+      )}
+
+      {/* ========== 已选统计与清空 ========== */}
+      <div
+        style={{
+          padding: '0 12px',
+          marginBottom: 8,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}
+      >
+        <span style={{ fontSize: 12, color: '#666' }}>
+          已选 {currentValues.length} 项
+        </span>
+        {currentValues.length > 0 && (
+          <a style={{ fontSize: 12 }} onClick={handleClearAll}>
+            清空选项
+          </a>
+        )}
+      </div>
+
+      {/* ========== 选项列表（限制高度 + 滚动条） ========== */}
+      <div
+        style={{
+          maxHeight,
+          overflowY: 'auto',
+          overflowX: 'hidden',
+        }}
+      >
+        {filteredOptions.length > 0 ? (
+          filteredOptions.map((opt) => (
+            <div
+              key={opt.value}
+              className="msfd-option-row"
+              onClick={() => toggleOption(opt.value)}
+            >
+              <Checkbox
+                checked={selectedSet.has(opt.value)}
+                onClick={(e) => e.stopPropagation()}
+                onChange={() => toggleOption(opt.value)}
+              />
+              <span
+                className="msfd-option-label"
+                title={String(opt.label)}
+              >
+                {opt.label}
+              </span>
+            </div>
+          ))
+        ) : (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description="无匹配结果"
+            style={{ padding: '16px 0' }}
+          />
+        )}
       </div>
     </div>
-  </>
   )
 }
 

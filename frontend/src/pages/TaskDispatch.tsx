@@ -74,9 +74,8 @@ const TaskDispatchPage = () => {
     version: string
     deviceList: string[]
     deviceType: 'local' | 'remote'
-    ipPort?: string
     deviceModel?: string
-    clientIp?: string
+    deviceIp?: string
     imageResourceUrl?: string
     notFlash: boolean
     longestTime: number
@@ -633,16 +632,15 @@ const TaskDispatchPage = () => {
       return
     }
 
-    const isRemote = 'forwarder_id' in selectedDevice && !!selectedDevice.forwarder_id
+    const isRemote = deviceType === 'remote' || deviceType === 'virtual'
 
     const config: {
       taskType: string
       version: string
       deviceList: string[]
       deviceType: 'local' | 'remote'
-      ipPort?: string
       deviceModel?: string
-      clientIp?: string
+      deviceIp?: string
       imageResourceUrl?: string
       notFlash: boolean
       longestTime: number
@@ -652,9 +650,8 @@ const TaskDispatchPage = () => {
       version: stressVersion,
       deviceList: [isRemote ? selectedDevice.device_id : selectedDevice.device_sn],
       deviceType: isRemote ? 'remote' : 'local',
-      ipPort: isRemote ? `${selectedDevice.ip_address}:${selectedDevice.forwarder_id}` : undefined,
       deviceModel: selectedDevice.device_model,
-      clientIp: window.location.hostname,
+      deviceIp: selectedDevice.ip_address,
       monitorList: selectedMonitors,
       imageResourceUrl: stressImageResourceUrl || undefined,
       notFlash: stressNotFlash,
@@ -680,9 +677,8 @@ const TaskDispatchPage = () => {
         version: savedStressConfig.version,
         deviceList: savedStressConfig.deviceList,
         deviceType: savedStressConfig.deviceType,
-        ipPort: savedStressConfig.ipPort,
         deviceModel: savedStressConfig.deviceModel,
-        clientIp: savedStressConfig.clientIp,
+        deviceIp: savedStressConfig.deviceIp,
         monitorList: savedStressConfig.monitorList,
         imageResourceUrl: savedStressConfig.imageResourceUrl,
         notFlash: savedStressConfig.notFlash,
@@ -694,9 +690,12 @@ const TaskDispatchPage = () => {
 
       if (result.success) {
         message.success(`压测任务已提交，等待调度执行（任务ID: ${result.task_id || '-'})`)
-        // 清空保存的配置和已选设备
+        // 清空保存的配置、已选设备和用例选择
         setSavedStressConfig(null)
         setSelectedDevice(null)
+        setSelectedScopes([])
+        setSelectedTestCaseType('')
+        setStressTestcaseId(null)
         // 刷新任务列表和设备列表
         fetchTasks()
         fetchDevices()

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Button, Modal, message, Space, Tag, Popconfirm, Tabs, Upload, Alert, App, Form, Select, Tree, Checkbox } from 'antd'
+import { Button, Modal, message, Space, Tag, Popconfirm, Upload, Alert, App, Form, Select, Tree, Checkbox } from 'antd'
 import { PlusOutlined, EditOutlined, DeleteOutlined, TeamOutlined, UploadOutlined, SafetyOutlined } from '@ant-design/icons'
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components'
 import type { ProColumns, ActionType } from '@ant-design/pro-components'
@@ -11,6 +11,7 @@ import type { Group, XMTeam, User, GroupImportResult } from '../types'
 import type { MenuItem, UserPermissionItem } from '../services/user-permissions.service'
 import { useAuth } from '../contexts/AuthContext'
 import { SearchUserSelect } from '../components/SearchUserSelect'
+import { SearchUserMultiSelect } from '../components/SearchUserMultiSelect'
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
 import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
@@ -28,18 +29,9 @@ function GroupPage() {
   const [xmTeams, setXmTeams] = useState<XMTeam[]>([])
   const [members, setMembers] = useState<User[]>([])
   const [memberLoading, setMemberLoading] = useState(false)
-  const [searchKeyword, setSearchKeyword] = useState('')
-  const [searchResults, setSearchResults] = useState<User[]>([])
-  const [searchPagination, setSearchPagination] = useState({
-    current: 1,
-    pageSize: 10,
-    total: 0
-  })
-  const [searchLoading, setSearchLoading] = useState(false)
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [importResult, setImportResult] = useState<GroupImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
-  const [activeMemberTab, setActiveMemberTab] = useState<string>('current')
   const [xmteamFilter, setXmteamFilter] = useState<string[]>([])
   const [plFilter, setPlFilter] = useState<string[]>([])
   const [localChiefSeFilter, setLocalChiefSeFilter] = useState<string[]>([])
@@ -55,6 +47,7 @@ function GroupPage() {
 
   useEffect(() => {
     if (modalVisible && editingGroup) {
+      const memberIds = editingGroup.members?.map((m) => m.email) || []
       form.setFieldsValue({
         name: editingGroup.name,
         plId: editingGroup.plId,
@@ -62,6 +55,7 @@ function GroupPage() {
         localChiefSeId: editingGroup.localChiefSeId,
         xmteamId: editingGroup.xmteamId ? Number(editingGroup.xmteamId) : undefined,
         groupNum: editingGroup.groupNum,
+        memberIds,
         description: editingGroup.description
       })
     } else if (modalVisible && !editingGroup) {
@@ -249,7 +243,6 @@ function GroupPage() {
     setManagingGroup(group)
     setMemberModalVisible(true)
     await fetchMembers(group.id)
-    await handleSearchUsers('', 1, group.id)
   }
 
   const fetchMembers = async (groupId: string) => {
@@ -264,29 +257,6 @@ function GroupPage() {
     }
   }
 
-  const handleSearchUsers = async (keyword: string, page: number = 1, explicitGroupId?: string) => {
-    try {
-      setSearchLoading(true)
-      const excludeGroupId = explicitGroupId !== undefined ? explicitGroupId : managingGroup?.id
-      const response = await groupService.searchUsers(
-        keyword || '',
-        page,
-        searchPagination.pageSize,
-        excludeGroupId
-      )
-      setSearchResults(response.data)
-      setSearchPagination(prev => ({
-        ...prev,
-        current: page,
-        total: response.total
-      }))
-    } catch (error) {
-      message.error('搜索用户失败')
-    } finally {
-      setSearchLoading(false)
-    }
-  }
-
   const handleRemoveMember = async (userId: string) => {
     if (!managingGroup) return
     try {
@@ -296,20 +266,6 @@ function GroupPage() {
       actionRef.current?.reload()
     } catch (error: any) {
       const errorMessage = error?.response?.data?.message || '移除成员失败'
-      message.error(errorMessage)
-    }
-  }
-
-  const handleAddSingleMember = async (userEmail: string) => {
-    if (!managingGroup) return
-    try {
-      await groupService.addMembers(managingGroup.id, [userEmail])
-      message.success('添加成员成功')
-      await fetchMembers(managingGroup.id)
-      actionRef.current?.reload()
-      await handleSearchUsers(searchKeyword, searchPagination.current, managingGroup.id)
-    } catch (error: any) {
-      const errorMessage = error?.response?.data?.message || '添加成员失败'
       message.error(errorMessage)
     }
   }
@@ -377,13 +333,9 @@ function GroupPage() {
         placeholder="选择XM团队"
         width={250}
         options={xmTeams.map((team) => ({ label: team.name, value: String(team.id) }))}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setXmteamFilter(values)
-          actionRef.current?.reload()
-        }}
-        onReset={() => {
-          setXmteamFilter([])
-          actionRef.current?.reload()
+          setTimeout(() => actionRef.current?.reload(), 0)
         }}
       />
     ),
@@ -399,7 +351,7 @@ function GroupPage() {
         value={plFilter}
         onChange={(values) => {
           setPlFilter(values)
-          actionRef.current?.reload()
+          setTimeout(() => actionRef.current?.reload(), 0)
         }}
         placeholder="搜索姓名或工号"
       />
@@ -416,7 +368,7 @@ function GroupPage() {
         value={localChiefSeFilter}
         onChange={(values) => {
           setLocalChiefSeFilter(values)
-          actionRef.current?.reload()
+          setTimeout(() => actionRef.current?.reload(), 0)
         }}
         placeholder="搜索姓名或工号"
       />
@@ -500,7 +452,7 @@ function GroupPage() {
               type="link"
               icon={<TeamOutlined />}
               onClick={() => handleMemberManage(record)}
-              title="成员管理"
+              title="查看成员"
             />
           )}
           {canManage(record) && (
@@ -541,146 +493,6 @@ function GroupPage() {
     }
   ]
 
-  const memberModalTabs = [
-    {
-      key: 'current',
-      label: '当前成员',
-      children: (
-        <div style={{ maxHeight: 400, overflow: 'auto' }}>
-          {memberLoading ? (
-            <div style={{ textAlign: 'center', padding: '20px' }}>加载中...</div>
-          ) : members.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '20px', color: '#999' }}>暂无成员</div>
-          ) : (
-            <ProTable
-              dataSource={members}
-              rowKey="email"
-              pagination={false}
-              size="small"
-              search={false}
-              options={false}
-              columns={[
-                {
-                  title: '用户名',
-                  dataIndex: 'username',
-                  key: 'username',
-                  render: (text, record: any) => (
-                    <span>
-                      {text}
-                      {/* PL和SE在成员列表中展示标签（保留） */}
-                      {record.isPL && <Tag color="blue" style={{ marginLeft: 4 }}>PL</Tag>}
-                      {record.isSE && <Tag color="green" style={{ marginLeft: 4 }}>SE</Tag>}
-                      {/* 【修改】属地SE不再自动加入成员列表，因此不再展示属地SE标签 */}
-                    </span>
-                  )
-                },
-                {
-                  title: '邮箱',
-                  dataIndex: 'email',
-                  key: 'email'
-                },
-                {
-                  title: '角色',
-                  dataIndex: 'role',
-                  key: 'role'
-                },
-                {
-                  title: '操作',
-                  key: 'action',
-                  render: (_, record: any) => {
-                    // 保护组的PL负责人、SE工程师不被移除（属地SE已不在成员列表中，无需保护）
-                    const isGroupPL = record.email === managingGroup?.plId;
-                    const isGroupSE = record.email === managingGroup?.seId;
-                    const canRemove = !isGroupPL && !isGroupSE;
-
-                    return canRemove ? (
-                      <Popconfirm
-                        title="确认移除该成员?"
-                        onConfirm={() => handleRemoveMember(record.email)}
-                        okText="确定"
-                        cancelText="取消"
-                      >
-                        <Button type="link" danger size="small">移除</Button>
-                      </Popconfirm>
-                    ) : null;
-                  }
-                }
-              ]}
-            />
-          )}
-        </div>
-      )
-    },
-    {
-      key: 'add',
-      label: '添加成员',
-      children: (
-        <div style={{ padding: '0 4px' }}>
-          <Space.Compact style={{ width: '100%', marginBottom: 16 }}>
-            <input
-              placeholder="搜索工号、用户名或邮箱"
-              value={searchKeyword}
-              onChange={(e) => setSearchKeyword(e.target.value)}
-              style={{ flex: 1, padding: '4px 11px', border: '1px solid #d9d9d9', borderRadius: '6px 0 0 6px' }}
-            />
-            <Button type="primary" onClick={() => handleSearchUsers(searchKeyword, 1)}>搜索</Button>
-          </Space.Compact>
-          <ProTable
-            dataSource={searchResults}
-            rowKey="email"
-            loading={searchLoading}
-            size="small"
-            search={false}
-            options={false}
-            pagination={{
-              current: searchPagination.current,
-              pageSize: searchPagination.pageSize,
-              total: searchPagination.total,
-              showSizeChanger: false,
-              showTotal: (total) => `共 ${total} 条`,
-              onChange: (page) => handleSearchUsers(searchKeyword, page)
-            }}
-            columns={[
-              {
-                title: '用户名',
-                dataIndex: 'username',
-                key: 'username',
-                render: (text, record: any) => record.displayName ? `${record.displayName} (${text})` : text
-              },
-              {
-                title: '邮箱',
-                dataIndex: 'email',
-                key: 'email'
-              },
-              {
-                title: '角色',
-                dataIndex: 'role',
-                key: 'role'
-              },
-              {
-                title: '操作',
-                key: 'action',
-                render: (_, record: any) => {
-                  const isAlreadyMember = members.some(m => m.email === record.email)
-                  return (
-                    <Button
-                      type="link"
-                      size="small"
-                      disabled={isAlreadyMember}
-                      onClick={() => handleAddSingleMember(record.email)}
-                    >
-                      {isAlreadyMember ? '已添加' : '添加'}
-                    </Button>
-                  )
-                }
-              }
-            ]}
-          />
-        </div>
-      )
-    }
-  ]
-
   return (
     <div style={{ padding: '16px 24px' }}>
       <ProTable<Group>
@@ -700,9 +512,9 @@ function GroupPage() {
           const response = await groupService.getAll({
             page: current,
             pageSize: pageSize,
-            xmteamId: xmteamFilter.map(id => Number(id)),
-            plId: plFilter,
-            localChiefSeId: localChiefSeFilter
+            xmteamId: xmteamFilter.length > 0 ? xmteamFilter.map(id => Number(id)) : undefined,
+            plId: plFilter.length > 0 ? plFilter : undefined,
+            localChiefSeId: localChiefSeFilter.length > 0 ? localChiefSeFilter : undefined,
           })
           return {
             data: response.data,
@@ -747,7 +559,7 @@ function GroupPage() {
         title={editingGroup ? '编辑PL组' : '新增PL组'}
         open={modalVisible}
         onOpenChange={setModalVisible}
-        width={520}
+        width={720}
         modalProps={{
           mask: { closable: false }
         }}
@@ -783,51 +595,60 @@ function GroupPage() {
           }
         }}
       >
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
+          <ProFormText
+            name="name"
+            label="PL组名称"
+            placeholder="请输入PL组名称"
+            rules={[{ required: true, message: '请输入PL组名称' }]}
+            fieldProps={{ maxLength: 100 }}
+          />
+          <ProFormSelect
+            name="xmteamId"
+            label="所属XM团队"
+            placeholder="请选择所属XM团队"
+            options={xmTeams.map(team => ({
+              label: team.name,
+              value: Number(team.id)
+            }))}
+            showSearch
+            fieldProps={{
+              allowClear: true,
+              optionFilterProp: 'children'
+            }}
+          />
+          <ProFormText
+            name="plId"
+            label="PL"
+          >
+            <SearchUserSelect placeholder="请输入工号、姓名或邮箱搜索PL" />
+          </ProFormText>
+          <ProFormText
+            name="seId"
+            label="SE"
+          >
+            <SearchUserSelect placeholder="请输入工号、姓名或邮箱搜索SE" />
+          </ProFormText>
+          <ProFormText
+            name="localChiefSeId"
+            label="属地SE"
+          >
+            <SearchUserSelect placeholder="请输入工号、姓名或邮箱搜索属地SE" />
+          </ProFormText>
+          <ProFormText
+            name="groupNum"
+            label="群号"
+            placeholder="请输入群号（用于通知接收方）"
+            fieldProps={{ maxLength: 100 }}
+          />
+        </div>
         <ProFormText
-          name="name"
-          label="PL组名称"
-          placeholder="请输入PL组名称"
-          rules={[{ required: true, message: '请输入PL组名称' }]}
-          fieldProps={{ maxLength: 100 }}
-        />
-        <ProFormSelect
-          name="xmteamId"
-          label="所属XM团队"
-          placeholder="请选择所属XM团队"
-          options={xmTeams.map(team => ({
-            label: team.name,
-            value: Number(team.id)
-          }))}
-          showSearch
-          fieldProps={{
-            allowClear: true,
-            optionFilterProp: 'children'
-          }}
-        />
-        <ProFormText
-          name="plId"
-          label="PL"
+          name="memberIds"
+          label="成员"
+          style={{ marginTop: 8 }}
         >
-          <SearchUserSelect placeholder="请输入工号、姓名或邮箱搜索PL" />
+          <SearchUserMultiSelect placeholder="请输入工号、姓名或邮箱搜索成员" />
         </ProFormText>
-        <ProFormText
-          name="seId"
-          label="SE"
-        >
-          <SearchUserSelect placeholder="请输入工号、姓名或邮箱搜索SE" />
-        </ProFormText>
-        <ProFormText
-          name="localChiefSeId"
-          label="属地SE"
-        >
-          <SearchUserSelect placeholder="请输入工号、姓名或邮箱搜索属地SE" />
-        </ProFormText>
-        <ProFormText
-          name="groupNum"
-          label="群号"
-          placeholder="请输入群号（用于通知接收方）"
-          fieldProps={{ maxLength: 100 }}
-        />
         <ProFormTextArea
           name="description"
           label="描述"
@@ -841,24 +662,57 @@ function GroupPage() {
       </ModalForm>
 
       <Modal
+        title={`成员列表 - ${managingGroup?.name || ''}`}
         open={memberModalVisible}
         onCancel={() => {
           setMemberModalVisible(false)
           setMembers([])
-          setSearchKeyword('')
-          setSearchResults([])
-          setSearchPagination({ current: 1, pageSize: 10, total: 0 })
-          setActiveMemberTab('current')
         }}
         footer={null}
         width={800}
         mask={{ closable: false }}
       >
-        <Tabs
-          activeKey={activeMemberTab}
-          onChange={setActiveMemberTab}
-          items={memberModalTabs}
-        />
+        <div style={{ maxHeight: 500, overflow: 'auto' }}>
+          {memberLoading ? (
+            <div style={{ textAlign: 'center', padding: '20px' }}>加载中...</div>
+          ) : members.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '20px', color: '#999' }}>暂无成员</div>
+          ) : (
+            <ProTable
+              dataSource={members}
+              rowKey="email"
+              pagination={false}
+              size="small"
+              search={false}
+              options={false}
+              columns={[
+                {
+                  title: '用户名',
+                  dataIndex: 'username',
+                  key: 'username',
+                  render: (text, record: any) => (
+                    <span>
+                      {text}
+                      {record.isPL && <Tag color="blue" style={{ marginLeft: 4 }}>PL</Tag>}
+                      {record.isSE && <Tag color="green" style={{ marginLeft: 4 }}>SE</Tag>}
+                    </span>
+                  )
+                },
+                {
+                  title: '邮箱',
+                  dataIndex: 'email',
+                  key: 'email'
+                },
+                {
+                  title: '角色',
+                  dataIndex: 'role',
+                  key: 'role'
+                },
+
+              ]}
+            />
+          )}
+        </div>
       </Modal>
 
       <Modal

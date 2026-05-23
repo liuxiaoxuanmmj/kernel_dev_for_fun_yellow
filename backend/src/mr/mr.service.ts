@@ -34,8 +34,8 @@ export class MRService {
    * @param fieldName 字段名称（用于错误提示）
    */
   private validateFutureDate(date: Date, fieldName: string): void {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const todayStr = new Date().toISOString().split('T')[0];
+    const today = new Date(`${todayStr}T00:00:00.000Z`);
     if (date.getTime() < today.getTime()) {
       throw new BadRequestException(`${fieldName} 不能选择过去的日期`);
     }
@@ -86,11 +86,9 @@ export class MRService {
    * @throws BadRequestException 如果没有排班
    */
   private async checkReviewScheduleExists(date: Date) {
-    const startOfDay = new Date(date);
-    startOfDay.setHours(0, 0, 0, 0);
-
-    const endOfDay = new Date(date);
-    endOfDay.setHours(23, 59, 59, 999);
+    const dateStr = date.toISOString().split('T')[0];
+    const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
+    const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
 
     const schedule = await this.prisma.reviewSchedule.findFirst({
       where: {
@@ -206,10 +204,9 @@ export class MRService {
     newPlannedDate: Date,
   ) {
     // 1. 检查新日期是否有评审排班
-    const startOfDay = new Date(newPlannedDate);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(newPlannedDate);
-    endOfDay.setHours(23, 59, 59, 999);
+    const dateStr = newPlannedDate.toISOString().split('T')[0];
+    const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
+    const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
 
     const schedule = await this.prisma.reviewSchedule.findFirst({
       where: {
@@ -230,7 +227,7 @@ export class MRService {
       );
     }
 
-    const reviewerIds = schedule.participants.map((p) => p.userEmail);
+    const reviewerIds = [...new Set(schedule.participants.map((p) => p.userEmail))];
 
     // 2. 获取 MR 和 COMMERCIAL 分支
     const mr = await this.prisma.mRRecord.findUnique({
@@ -401,10 +398,9 @@ export class MRService {
       }
 
       if (shouldRecreateCommercial && commercialBranchIds.length > 0 && mr.plannedCommercialReviewDate) {
-        const startOfDay = new Date(mr.plannedCommercialReviewDate);
-        startOfDay.setHours(0, 0, 0, 0);
-        const endOfDay = new Date(mr.plannedCommercialReviewDate);
-        endOfDay.setHours(23, 59, 59, 999);
+        const dateStr = mr.plannedCommercialReviewDate.toISOString().split('T')[0];
+        const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
+        const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
 
         const schedule = await this.prisma.reviewSchedule.findFirst({
           where: {
@@ -418,7 +414,7 @@ export class MRService {
           },
         });
 
-        const reviewerIds = schedule?.participants.map((p) => p.userEmail) || [];
+        const reviewerIds = schedule ? [...new Set(schedule.participants.map((p) => p.userEmail))] : [];
 
         for (const branchId of commercialBranchIds) {
           const latestCommercialReview = await tx.reviewRecord.findFirst({
@@ -716,6 +712,7 @@ export class MRService {
     createdAtStart?: Date;
     createdAtEnd?: Date;
     keyword?: string;
+    description?: string;
     excludeWithCommercialReview?: boolean;
     page?: number;
     pageSize?: number;
@@ -899,6 +896,14 @@ export class MRService {
     if (filters?.keyword && filters.keyword.trim()) {
       where.description = {
         contains: filters.keyword.trim(),
+        mode: 'insensitive',
+      };
+    }
+
+    // 描述模糊筛选
+    if (filters?.description && filters.description.trim()) {
+      where.description = {
+        contains: filters.description.trim(),
         mode: 'insensitive',
       };
     }
@@ -1373,10 +1378,9 @@ export class MRService {
           // [2026-04-17] 处理新增商分分支：查排班并创建商分评审记录
           let reviewerIds: string[] = [];
           const plannedDate = data.plannedCommercialReviewDate as Date;
-          const startOfDay = new Date(plannedDate);
-          startOfDay.setHours(0, 0, 0, 0);
-          const endOfDay = new Date(plannedDate);
-          endOfDay.setHours(23, 59, 59, 999);
+          const dateStr = plannedDate.toISOString().split('T')[0];
+          const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
+          const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
 
           const schedule = await tx.reviewSchedule.findFirst({
             where: {
@@ -1397,7 +1401,7 @@ export class MRService {
             );
           }
 
-          reviewerIds = schedule.participants.map((p: any) => p.userEmail);
+          reviewerIds = [...new Set(schedule.participants.map((p: any) => p.userEmail))];
 
           // 为新增分支创建商分评审记录（增加健壮性检查，避免重复创建）
           for (const branchId of addedCommercialBranches) {

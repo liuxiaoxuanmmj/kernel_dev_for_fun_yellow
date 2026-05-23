@@ -80,6 +80,14 @@ export class GroupService {
       }
     }
 
+    // PL和SE自动加入成员列表
+    const memberEmails = new Set<string>();
+    if (createGroupDto.plId) memberEmails.add(createGroupDto.plId);
+    if (createGroupDto.seId) memberEmails.add(createGroupDto.seId);
+    if (createGroupDto.memberIds) {
+      createGroupDto.memberIds.forEach((email) => memberEmails.add(email));
+    }
+
     const group = await this.prisma.group.create({
       data: {
         name: createGroupDto.name,
@@ -91,11 +99,9 @@ export class GroupService {
           : null,
         groupNum: createGroupDto.groupNum || null,
         description: createGroupDto.description,
-        members: createGroupDto.memberIds
-          ? {
-              connect: createGroupDto.memberIds.map((email) => ({ email })),
-            }
-          : undefined,
+        members: {
+          connect: Array.from(memberEmails).map((email) => ({ email })),
+        },
       },
       include: {
         pl: {
@@ -307,6 +313,11 @@ export class GroupService {
       where: { id },
       include: {
         xmteam: true,
+        members: {
+          select: {
+            email: true,
+          },
+        },
       },
     });
 
@@ -359,6 +370,31 @@ export class GroupService {
       }
     }
 
+    // PL/SE 变更时同步成员列表
+    const currentMemberEmails = new Set(group.members.map((m) => m.email));
+    const newPlId = updateGroupDto.plId !== undefined ? updateGroupDto.plId : group.plId;
+    const newSeId = updateGroupDto.seId !== undefined ? updateGroupDto.seId : group.seId;
+    const newCoreEmails = [newPlId, newSeId].filter((e): e is string => !!e);
+
+    let membersData: any = undefined;
+    if (updateGroupDto.memberIds !== undefined) {
+      // 显式指定了成员列表，完全替换（普通成员 + PL + SE 去重）
+      const finalEmails = new Set<string>();
+      updateGroupDto.memberIds.forEach((e) => finalEmails.add(e));
+      newCoreEmails.forEach((e) => finalEmails.add(e));
+      membersData = {
+        set: Array.from(finalEmails).map((email) => ({ email })),
+      };
+    } else {
+      // 未指定成员列表，只把新 PL/SE 连进来（旧的不移除）
+      const toConnect = [...new Set(newCoreEmails)].filter(
+        (e) => !currentMemberEmails.has(e),
+      );
+      membersData = {
+        connect: toConnect.length > 0 ? toConnect.map((email) => ({ email })) : undefined,
+      };
+    }
+
     const updatedGroup = await this.prisma.group.update({
       where: { id },
       data: {
@@ -378,6 +414,7 @@ export class GroupService {
             ? updateGroupDto.groupNum
             : undefined,
         description: updateGroupDto.description,
+        members: membersData,
       },
       include: {
         pl: {

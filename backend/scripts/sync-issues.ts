@@ -254,19 +254,15 @@ class IssueSyncScript {
         .filter((v: string) => v && v.trim() !== '' && v.trim().toUpperCase() !== 'NA');
 
       // 构建Issue数据
-      const issue = {
+      const issue: any = {
         issueNumber: issueData.issueNumber,
         description: issueData.description || '',
         domain: this.mapDomain(issueData.domain || projectName),
         severity: this.mapSeverity(issueData.severity),
         tags: issueData.tags || [],
         status: issueData.status,
-        versionId,
-        bVersion: issueData.bVersion,
-        assigneeId: userValidation.assigneeId,
+        bVersion: issueData.bVersion || '',
         assigneeName: userValidation.assigneeName,
-        plId: userValidation.plId,
-        xmId: userValidation.xmId,
         plannedResolutionTime: null,
         criticalType: this.mapCriticalType(issueData.criticalType),
         impactScope: issueData.impactScope || '',
@@ -276,6 +272,26 @@ class IssueSyncScript {
         affectedVersions: affectedVersions,
         createdAt: issueData.createdAt ? new Date(issueData.createdAt) : new Date(),
       };
+
+      // 使用关联字段设置version
+      if (versionId !== null) {
+        issue.version = { connect: { id: versionId } };
+      }
+
+      // 使用关联字段设置assignee
+      if (userValidation.assigneeId) {
+        issue.assignee = { connect: { email: userValidation.assigneeId } };
+      }
+
+      // 使用关联字段设置pl
+      if (userValidation.plId) {
+        issue.pl = { connect: { email: userValidation.plId } };
+      }
+
+      // 使用关联字段设置xm
+      if (userValidation.xmId) {
+        issue.xm = { connect: { email: userValidation.xmId } };
+      }
 
       if (existingIssue) {
         // 解析DTS_COLUMN_MAP，根据keys动态构建更新数据
@@ -295,7 +311,30 @@ class IssueSyncScript {
         // version字段已在DTSService.applyColumnMapping中根据versionType动态映射
         // 使用已在构建issue对象时查询到的versionId
         if (versionId !== null) {
-          updateData.versionId = versionId;
+          updateData.version = { connect: { id: versionId } };
+        } else {
+          updateData.version = { disconnect: true };
+        }
+
+        // 使用关联字段设置assignee
+        if (userValidation.assigneeId) {
+          updateData.assignee = { connect: { email: userValidation.assigneeId } };
+        } else {
+          updateData.assignee = { disconnect: true };
+        }
+
+        // 使用关联字段设置pl
+        if (userValidation.plId) {
+          updateData.pl = { connect: { email: userValidation.plId } };
+        } else {
+          updateData.pl = { disconnect: true };
+        }
+
+        // 使用关联字段设置xm
+        if (userValidation.xmId) {
+          updateData.xm = { connect: { email: userValidation.xmId } };
+        } else {
+          updateData.xm = { disconnect: true };
         }
 
         // 更新affectedVersions字段（无论是否为空数组都要更新，清空旧的无效数据）
@@ -555,13 +594,18 @@ class IssueSyncScript {
 
   /**
    * 将时间范围分割为多个时间片段
+   * 
+   * 注意：DTS API要求时间范围不超过3天（即72小时）
+   * 因此每个片段严格限制为3天时长
+   * 
    * @param totalRange 总时间范围
    * @param intervalDays 每个片段的天数，默认3天
    * @returns 时间片段数组
    */
   private splitTimeRange(totalRange: TimeRange, intervalDays: number = 3): TimeRange[] {
     const intervals: TimeRange[] = [];
-    const intervalMs = intervalDays * 24 * 60 * 60 * 1000; // 转换为毫秒
+    // 严格3天时长：3 * 24 * 60 * 60 * 1000 = 259200000ms
+    const intervalMs = intervalDays * 24 * 60 * 60 * 1000;
     
     let currentStart = totalRange.startTime;
     
@@ -572,17 +616,27 @@ class IssueSyncScript {
     }
     
     while (currentStart < totalRange.endTime) {
+      // 计算当前片段的结束时间（严格3天时长）
       let currentEnd = currentStart + intervalMs;
       
-      // 确保最后一个片段不超过结束时间
+      // 确保最后一个片段不超过总结束时间
       if (currentEnd > totalRange.endTime) {
         currentEnd = totalRange.endTime;
+      }
+      
+      // 验证片段时长不超过3天
+      const actualDays = (currentEnd - currentStart) / (24 * 60 * 60 * 1000);
+      if (actualDays > intervalDays) {
+        logger.warn(`Time interval exceeds ${intervalDays} days: ${actualDays.toFixed(2)} days, adjusting...`);
+        currentEnd = currentStart + intervalMs;
       }
       
       intervals.push({
         startTime: currentStart,
         endTime: currentEnd,
       });
+      
+      logger.debug(`Time interval: ${dayjs(currentStart).format('YYYY-MM-DD HH:mm:ss')} to ${dayjs(currentEnd).format('YYYY-MM-DD HH:mm:ss')} (${actualDays.toFixed(2)} days)`);
       
       currentStart = currentEnd;
     }

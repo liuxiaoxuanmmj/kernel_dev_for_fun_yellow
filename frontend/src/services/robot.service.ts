@@ -9,9 +9,8 @@ export interface RobotTaskSubmitRequest {
   version: string;            // 版本名称
   deviceList: string[];       // 设备 SN 列表
   deviceType: 'local' | 'remote';  // 设备连接类型
-  ipPort?: string;            // 远程设备时使用 (如 "192.168.1.100:5555")
   deviceModel?: string;       // 设备型号，如 HED-AL00
-  clientIp?: string;          // 客户端 IP（用于本地设备的大网 IP）
+  deviceIp?: string;          // 设备实际连接 IP
   longestTime?: number;       // 测试时长（小时），默认 12
   testcaseId?: number;        // 测试用例 ID（用于写入 BaseTestResult）
 
@@ -55,8 +54,7 @@ export interface FuncTestConfig {
   deviceList: string[];
   deviceType: 'local' | 'remote';
   deviceModel?: string;
-  ipPort?: string;
-  clientIp?: string;
+  deviceIp?: string;          // 设备实际连接 IP
   testcaseId?: number;
 }
 

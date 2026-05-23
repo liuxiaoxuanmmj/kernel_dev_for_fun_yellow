@@ -2,62 +2,42 @@
  * MultiSelectFilterDropdown 组件单元测试
  *
  * 测试覆盖点：
- * 1. 渲染 Select、重置/确定按钮
- * 2. 选择选项后正确调用 setSelectedKeys
- * 3. 点击确定：调用 confirm、onConfirm、close
- * 4. 点击重置：调用 clearFilters、confirm、onReset、close
- * 5. maxTagCount=1 折叠标签行为（通过 style/class 断言）
- * 6. placeholder、options 自定义
+ * 1. 渲染搜索框、选项列表、Checkbox
+ * 2. 点击选项行/Checkbox 立即触发 setSelectedKeys + confirm + onChange
+ * 3. 搜索过滤选项（本地模糊搜索）
+ * 4. 已选数量提示与清空链接
+ * 5. 无匹配结果展示 Empty
+ * 6. 多选状态正确维护
  */
 
 import React from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MultiSelectFilterDropdown } from './MultiSelectFilterDropdown'
 
-// 模拟 AntD Select 组件，简化测试
+// 模拟 antd Empty 组件
 jest.mock('antd', () => {
   const actual = jest.requireActual('antd')
-
-  const MockSelect = ({ children, onChange, value, placeholder, mode, maxTagCount, ...props }: any) => (
-    <div data-testid="mock-select">
-      <select
-        data-testid="select-element"
-        value={value || []}
-        onChange={(e) =>
-          onChange?.(Array.from(e.target.selectedOptions).map((o: any) => o.value))
-        }
-        multiple={mode === 'multiple'}
-      >
-        {children}
-      </select>
-      <span data-testid="max-tag-count">{maxTagCount}</span>
-      <span data-testid="placeholder">{placeholder}</span>
-    </div>
-  )
-  // 为 MockSelect 添加 Option 子组件，避免 MultiSelectFilterDropdown 中 Select.Option 为 undefined
-  ;(MockSelect as any).Option = ({ children, value }: any) => <option value={value}>{children}</option>
-
   return {
     ...actual,
-    Select: MockSelect,
+    Empty: ({ description }: any) => <div data-testid="empty">{description}</div>,
   }
 })
 
 describe('MultiSelectFilterDropdown', () => {
-  // 默认 mock 属性
   const defaultProps = {
     setSelectedKeys: jest.fn(),
     selectedKeys: [],
     confirm: jest.fn(),
     clearFilters: jest.fn(),
-    close: jest.fn(),
-    placeholder: '请选择状态',
+    placeholder: '搜索项目',
     options: [
-      { label: '待处理', value: 'PENDING' },
-      { label: '已通过', value: 'APPROVED' },
-      { label: '已拒绝', value: 'REJECTED' },
+      { label: '项目A', value: 'A' },
+      { label: '项目B', value: 'B' },
+      { label: '性能优化', value: 'PERF' },
     ],
     width: 260,
+    maxHeight: 280,
+    onChange: jest.fn(),
   }
 
   beforeEach(() => {
@@ -66,119 +46,186 @@ describe('MultiSelectFilterDropdown', () => {
 
   /**
    * 测试场景1：基础渲染
-   * 验证：Select 元素、重置按钮、确定按钮均存在
+   * 验证：搜索框、选项行、Checkbox 均正确渲染
    */
-  it('应正确渲染 Select 和按钮', () => {
+  it('应正确渲染搜索框和选项列表', () => {
     render(<MultiSelectFilterDropdown {...defaultProps} />)
 
-    expect(screen.getByTestId('select-element')).toBeInTheDocument()
-    const buttons = screen.getAllByRole('button')
-    expect(buttons.some((b) => b.textContent?.replace(/\s+/g, '').includes('重置'))).toBe(true)
-    expect(buttons.some((b) => b.textContent?.replace(/\s+/g, '').includes('确定'))).toBe(true)
+    expect(screen.getByPlaceholderText('搜索项目')).toBeInTheDocument()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3)
+    expect(screen.getByText('项目A')).toBeInTheDocument()
+    expect(screen.getByText('项目B')).toBeInTheDocument()
+    expect(screen.getByText('性能优化')).toBeInTheDocument()
   })
 
   /**
-   * 测试场景2：选项渲染
-   * 验证：options 中的选项正确渲染为 Select.Option
+   * 测试场景2：点击选项行立即触发过滤
+   * 验证：setSelectedKeys -> onChange 依次调用，但不调用 confirm（保持面板打开）
    */
-  it('应正确渲染传入的选项列表', () => {
+  it('点击选项行应立即触发过滤回调且不关闭面板', () => {
     render(<MultiSelectFilterDropdown {...defaultProps} />)
 
-    const options = screen.getAllByRole('option')
-    expect(options).toHaveLength(3)
-    expect(options[0]).toHaveTextContent('待处理')
-    expect(options[1]).toHaveValue('APPROVED')
-    expect(options[2]).toHaveValue('REJECTED')
+    // 点击"项目A"所在行
+    const optionA = screen.getByText('项目A').closest('.msfd-option-row')
+    fireEvent.click(optionA!)
+
+    expect(defaultProps.setSelectedKeys).toHaveBeenCalledWith(['A'])
+    expect(defaultProps.onChange).toHaveBeenCalledWith(['A'])
+    // confirm 不应被调用，否则面板会关闭，不利于连续多选
+    expect(defaultProps.confirm).not.toHaveBeenCalled()
   })
 
   /**
-   * 测试场景3：选择选项后同步到 selectedKeys
-   * 验证：onChange 后 setSelectedKeys 被调用
+   * 测试场景3：点击 Checkbox 也能触发过滤
    */
-  it('选择选项应同步到 selectedKeys', () => {
+  it('点击 Checkbox 也应触发过滤', () => {
     render(<MultiSelectFilterDropdown {...defaultProps} />)
 
-    const select = screen.getByTestId('select-element') as HTMLSelectElement
-    const options = select.querySelectorAll('option')
-    // 模拟多选：选中前两个选项
-    ;(options[0] as HTMLOptionElement).selected = true
-    ;(options[1] as HTMLOptionElement).selected = true
-    fireEvent.change(select)
+    const checkboxes = screen.getAllByRole('checkbox')
+    fireEvent.click(checkboxes[1]) // 点击"项目B"的 Checkbox
 
-    expect(defaultProps.setSelectedKeys).toHaveBeenCalledWith(['PENDING', 'APPROVED'])
+    expect(defaultProps.setSelectedKeys).toHaveBeenCalledWith(['B'])
+    expect(defaultProps.onChange).toHaveBeenCalledWith(['B'])
+    // confirm 不应被调用，保持面板打开
+    expect(defaultProps.confirm).not.toHaveBeenCalled()
   })
 
   /**
-   * 测试场景4：点击确定按钮
-   * 验证：confirm -> onConfirm -> close 依次调用，参数为当前选中值
+   * 测试场景4：多选状态正确维护
+   * 验证：连续勾选多个选项，onChange 收到合并后的值
+   *
+   * 注意：需要 rerender 更新 selectedKeys，模拟真实使用中
+   * setSelectedKeys 更新后 props 同步的过程。
    */
-  it('点击确定按钮应触发 confirm、onConfirm 和 close', () => {
-    const onConfirm = jest.fn()
-    render(
+  it('连续勾选多个选项应维护多选状态', () => {
+    const { rerender } = render(<MultiSelectFilterDropdown {...defaultProps} />)
+
+    const optionA = screen.getByText('项目A').closest('.msfd-option-row')
+    fireEvent.click(optionA!)
+    expect(defaultProps.onChange).toHaveBeenCalledWith(['A'])
+
+    // 模拟 props 更新：setSelectedKeys 后 selectedKeys 变为 ['A']
+    rerender(
       <MultiSelectFilterDropdown
         {...defaultProps}
-        selectedKeys={['PENDING']}
-        onConfirm={onConfirm}
+        selectedKeys={['A']}
       />
     )
 
-    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.replace(/\s+/g, '').includes('确定'))!)
-
-    expect(defaultProps.confirm).toHaveBeenCalled()
-    expect(onConfirm).toHaveBeenCalledWith(['PENDING'])
-    expect(defaultProps.close).toHaveBeenCalled()
+    const optionB = screen.getByText('项目B').closest('.msfd-option-row')
+    fireEvent.click(optionB!)
+    expect(defaultProps.onChange).toHaveBeenLastCalledWith(['A', 'B'])
   })
 
   /**
-   * 测试场景5：点击重置按钮
-   * 验证：clearFilters -> confirm -> onReset -> close 依次调用
+   * 测试场景5：取消勾选应从选中列表移除
    */
-  it('点击重置按钮应触发 clearFilters、confirm、onReset 和 close', () => {
-    const onReset = jest.fn()
+  it('再次点击已选项应取消勾选', () => {
     render(
       <MultiSelectFilterDropdown
         {...defaultProps}
-        selectedKeys={['PENDING', 'APPROVED']}
-        onReset={onReset}
+        selectedKeys={['A', 'B']}
       />
     )
 
-    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.replace(/\s+/g, '').includes('重置'))!)
+    const optionA = screen.getByText('项目A').closest('.msfd-option-row')
+    fireEvent.click(optionA!)
+
+    expect(defaultProps.onChange).toHaveBeenCalledWith(['B'])
+  })
+
+  /**
+   * 测试场景6：搜索过滤选项
+   * 验证：输入搜索词后只显示匹配项
+   */
+  it('搜索框应支持本地模糊过滤', () => {
+    render(<MultiSelectFilterDropdown {...defaultProps} />)
+
+    const searchInput = screen.getByPlaceholderText('搜索项目')
+    fireEvent.change(searchInput, { target: { value: '性能' } })
+
+    // 搜索后应只剩"性能优化"一项
+    expect(screen.getByText('性能优化')).toBeInTheDocument()
+    expect(screen.queryByText('项目A')).not.toBeInTheDocument()
+    expect(screen.queryByText('项目B')).not.toBeInTheDocument()
+  })
+
+  /**
+   * 测试场景7：无匹配结果展示 Empty
+   */
+  it('搜索无结果时应显示 Empty', () => {
+    render(<MultiSelectFilterDropdown {...defaultProps} />)
+
+    const searchInput = screen.getByPlaceholderText('搜索项目')
+    fireEvent.change(searchInput, { target: { value: '不存在的项目' } })
+
+    expect(screen.getByTestId('empty')).toHaveTextContent('无匹配结果')
+  })
+
+  /**
+   * 测试场景8：已选数量提示始终显示，清空链接有条件显示
+   */
+  it('已选数量提示始终显示，清空链接仅在已选时显示', () => {
+    // 未选时：显示"已选 0 项"，不显示清空
+    const { rerender } = render(<MultiSelectFilterDropdown {...defaultProps} />)
+    expect(screen.getByText('已选 0 项')).toBeInTheDocument()
+    expect(screen.queryByText('清空选项')).not.toBeInTheDocument()
+
+    // 已选时：显示数量 + 清空链接
+    rerender(
+      <MultiSelectFilterDropdown
+        {...defaultProps}
+        selectedKeys={['A', 'B']}
+      />
+    )
+    expect(screen.getByText('已选 2 项')).toBeInTheDocument()
+    expect(screen.getByText('清空选项')).toBeInTheDocument()
+  })
+
+  /**
+   * 测试场景9：点击清空应清除所有选中
+   * 验证：clearFilters -> onChange([])，不调用 confirm（保持面板打开）
+   */
+  it('点击清空应清除所有选中并触发过滤', () => {
+    render(
+      <MultiSelectFilterDropdown
+        {...defaultProps}
+        selectedKeys={['A', 'B']}
+      />
+    )
+
+    fireEvent.click(screen.getByText('清空选项'))
 
     expect(defaultProps.clearFilters).toHaveBeenCalled()
-    expect(defaultProps.confirm).toHaveBeenCalled()
-    expect(onReset).toHaveBeenCalled()
-    expect(defaultProps.close).toHaveBeenCalled()
+    expect(defaultProps.onChange).toHaveBeenCalledWith([])
+    // confirm 不应被调用，保持面板打开
+    expect(defaultProps.confirm).not.toHaveBeenCalled()
   })
 
   /**
-   * 测试场景6：maxTagCount 配置
-   * 验证：Select 的 maxTagCount 被设为 1，用于折叠过多标签
+   * 测试场景10：无回调时不报错
    */
-  it('应设置 maxTagCount 为 1 以折叠标签', () => {
-    render(<MultiSelectFilterDropdown {...defaultProps} />)
-    expect(screen.getByTestId('max-tag-count')).toHaveTextContent('1')
-  })
-
-  /**
-   * 测试场景7：自定义 placeholder 和宽度
-   * 验证：placeholder 正确透传给 Select
-   */
-  it('应支持自定义 placeholder', () => {
-    render(<MultiSelectFilterDropdown {...defaultProps} placeholder="选择角色" />)
-    expect(screen.getByTestId('placeholder')).toHaveTextContent('选择角色')
-  })
-
-  /**
-   * 测试场景8：无回调时不报错
-   * 验证：未传入 onConfirm / onReset 时点击按钮不会抛异常
-   */
-  it('未传入 onConfirm 和 onReset 时不应报错', () => {
-    render(<MultiSelectFilterDropdown {...defaultProps} />)
+  it('未传入 onChange 时不应报错', () => {
+    const { container } = render(
+      <MultiSelectFilterDropdown
+        {...defaultProps}
+        onChange={undefined}
+      />
+    )
 
     expect(() => {
-      fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.replace(/\s+/g, '').includes('确定'))!)
-      fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.replace(/\s+/g, '').includes('重置'))!)
+      const option = container.querySelector('.msfd-option-row')
+      fireEvent.click(option!)
     }).not.toThrow()
+  })
+
+  /**
+   * 测试场景11：支持隐藏搜索框
+   */
+  it('showSearch=false 时应隐藏搜索框', () => {
+    render(<MultiSelectFilterDropdown {...defaultProps} showSearch={false} />)
+
+    expect(screen.queryByPlaceholderText('搜索项目')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3)
   })
 })

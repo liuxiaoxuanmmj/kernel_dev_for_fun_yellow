@@ -488,12 +488,8 @@ function ReviewSchedulePage() {
         {...props}
         placeholder={['开始日期(含)', '结束日期(含)']}
         width={260}
-        onConfirm={(dates) => {
+        onChange={(dates) => {
           setDateRange(dates ? ([dayjs(dates[0]), dayjs(dates[1])] as [dayjs.Dayjs, dayjs.Dayjs]) : null)
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setDateRange(null)
           setCurrentPage(1)
         }}
       />
@@ -510,12 +506,8 @@ function ReviewSchedulePage() {
         placeholder="选择分支"
         width={200}
         options={branchFilterOptions}
-        onConfirm={(values) => {
+        onChange={(values) => {
           setFilterBranchIds(values)
-          setCurrentPage(1)
-        }}
-        onReset={() => {
-          setFilterBranchIds([])
           setCurrentPage(1)
         }}
       />
@@ -535,7 +527,7 @@ function ReviewSchedulePage() {
           setCurrentPage(1)
         }}
         placeholder="搜索姓名或工号"
-        width={200}
+        width={480}
       />
     ),
   })
@@ -553,7 +545,7 @@ function ReviewSchedulePage() {
           setCurrentPage(1)
         }}
         placeholder="搜索姓名或工号"
-        width={200}
+        width={480}
       />
     ),
   })
@@ -571,7 +563,7 @@ function ReviewSchedulePage() {
           setCurrentPage(1)
         }}
         placeholder="搜索姓名或工号"
-        width={200}
+        width={480}
       />
     ),
   })
@@ -589,7 +581,7 @@ function ReviewSchedulePage() {
           setCurrentPage(1)
         }}
         placeholder="搜索姓名或工号"
-        width={200}
+        width={480}
       />
     ),
   })
@@ -607,7 +599,7 @@ function ReviewSchedulePage() {
           setCurrentPage(1)
         }}
         placeholder="搜索姓名或工号"
-        width={200}
+        width={480}
       />
     ),
   })

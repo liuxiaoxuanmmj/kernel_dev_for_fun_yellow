@@ -40,9 +40,40 @@ fi
 print_success "获取项目ID: $PROJECT_ID, 商分分支1: $COMMERCIAL_BRANCH_ID_1, 商分分支2: $COMMERCIAL_BRANCH_ID_2"
 
 SCHEDULE_DATE=$(get_test_isolated_date "api-mr-commercial-branch-edit")
-ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
 MAIN_DATE=$(get_main_review_date "$SCHEDULE_DATE")
 print_success "使用排班日期: $SCHEDULE_DATE, 主干评审日期: $MAIN_DATE"
+
+# [修复验证] 创建带 participants 的排班（user169 重复4个角色，验证去重）
+print_step "准备" "创建带 participants 的评审排班..."
+EXISTING_SCHEDULE=$(curl -s -X GET "$API_BASE_URL/review-schedules?startDate=${SCHEDULE_DATE}&endDate=${SCHEDULE_DATE}" \
+  -H "Authorization: Bearer $TOKEN")
+EXISTING_SCHEDULE_ID=$(echo "$EXISTING_SCHEDULE" | jq -r '.data[0].id // empty')
+if [ -n "$EXISTING_SCHEDULE_ID" ] && [ "$EXISTING_SCHEDULE_ID" != "null" ]; then
+  curl -s -X DELETE "$API_BASE_URL/review-schedules/$EXISTING_SCHEDULE_ID" \
+    -H "Authorization: Bearer $TOKEN" > /dev/null 2>&1
+fi
+
+CREATE_SCHEDULE_RESP=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "$API_BASE_URL/review-schedules" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"scheduleDate\": \"${SCHEDULE_DATE}\",
+    \"branchIds\": [\"1\"],
+    \"projectManager\": [\"user169@example.com\"],
+    \"platformPm\": [\"user169@example.com\"],
+    \"se\": [\"user169@example.com\"],
+    \"securitySe\": [\"user169@example.com\"],
+    \"tes\": [\"localchiefse@example.com\"]
+  }")
+SCHEDULE_HTTP=$(echo "$CREATE_SCHEDULE_RESP" | grep "HTTP_CODE:" | cut -d':' -f2)
+if [ "$SCHEDULE_HTTP" = "201" ] || [ "$SCHEDULE_HTTP" = "200" ]; then
+  print_success "排班创建成功（user169重复4角色 + localchiefse 1角色）"
+else
+  print_info "排班创建可能失败（HTTP=$SCHEDULE_HTTP），尝试继续..."
+fi
+
+# 主干评审日期仍确保排班存在
+ensure_schedule_exists "$MAIN_DATE" "$TOKEN"
 
 # 辅助函数：创建带商分分支的MR
 create_mr_with_commercial() {
@@ -124,6 +155,32 @@ if [ "$REVIEW_TIME_SET" -eq 0 ]; then
   print_success "新增评审记录未自动赋值 reviewTime"
 else
   print_info "新增评审记录可能已赋值 reviewTime（如存在历史记录则属正常）"
+fi
+
+# [修复验证] 验证新增分支的评审人正确且已去重
+print_step "1b" "验证新增分支的评审人按排班创建且已去重..."
+NEW_REVIEW_ID=$(echo "$REVIEWS1" | jq --arg bid "$COMMERCIAL_BRANCH_ID_2" -r '[.[]? | select(.branchId == $bid and .status == "COMMERCIAL_PENDING")] | .[0].id')
+if [ -n "$NEW_REVIEW_ID" ] && [ "$NEW_REVIEW_ID" != "null" ]; then
+  REVIEW_DETAIL=$(api_request "GET" "/reviews/$NEW_REVIEW_ID" "$TOKEN")
+  REVIEWER_COUNT=$(echo "$REVIEW_DETAIL" | jq '[.reviewers[]?] | length')
+  HAS_USER169=$(echo "$REVIEW_DETAIL" | jq '[.reviewers[]?.reviewerId] | contains(["user169@example.com"])')
+  HAS_LOCALCHIEFSE=$(echo "$REVIEW_DETAIL" | jq '[.reviewers[]?.reviewerId] | contains(["localchiefse@example.com"])')
+
+  if [ "$REVIEWER_COUNT" -eq 2 ]; then
+    print_success "评审人已正确去重（排班5条记录 → 实际2个唯一评审人）"
+  else
+    print_failure "评审人数量错误，期望2个，实际 $REVIEWER_COUNT"
+    echo "$REVIEW_DETAIL"
+  fi
+
+  if [ "$HAS_USER169" = "true" ] && [ "$HAS_LOCALCHIEFSE" = "true" ]; then
+    print_success "评审人邮箱正确按排班 participants 创建"
+  else
+    print_failure "评审人邮箱错误，缺少预期评审人"
+    echo "$REVIEW_DETAIL"
+  fi
+else
+  print_failure "无法获取新增分支的评审ID，跳过评审人验证"
 fi
 
 # ========== 测试2: 删除商分分支，自动拒绝 Pending 评审并重算 MR 状态 ==========

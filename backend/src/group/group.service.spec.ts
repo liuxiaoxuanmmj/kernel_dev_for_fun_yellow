@@ -99,6 +99,38 @@ describe('GroupService', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             localChiefSeId: 'localchiefse@example.com',
+            members: {
+              connect: expect.arrayContaining([
+                { email: 'pl@example.com' },
+                { email: 'se@example.com' },
+              ]),
+            },
+          }),
+        }),
+      );
+    });
+
+    it('创建时PL和SE自动加入成员列表', async () => {
+      const dtoWithMembers = { ...mockCreateGroupDto, memberIds: ['member1@example.com', 'member2@example.com'] };
+      mockPrismaService.group.findUnique.mockResolvedValue(null);
+      mockPrismaService.user.findUnique.mockResolvedValue({ email: 'test@example.com', role: 'DEVELOPER' });
+      mockPrismaService.xMTeam.findUnique.mockResolvedValue({ id: BigInt(1), name: 'XM团队1' });
+      mockPrismaService.group.create.mockResolvedValue(mockCreatedGroup);
+      mockPrismaService.auditLog.create.mockResolvedValue({ id: 1 });
+
+      await service.create(dtoWithMembers, mockCurrentUser);
+
+      expect(mockPrismaService.group.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            members: {
+              connect: [
+                { email: 'pl@example.com' },
+                { email: 'se@example.com' },
+                { email: 'member1@example.com' },
+                { email: 'member2@example.com' },
+              ],
+            },
           }),
         }),
       );
@@ -244,6 +276,7 @@ describe('GroupService', () => {
       localChiefSeId: 'oldlocalchiefse@example.com',
       xmteamId: BigInt(1),
       xmteam: { id: BigInt(1), name: 'XM团队1', xmId: 'xm@example.com' },
+      members: [],
       active: true,
       description: '原描述',
       createdAt: new Date(),
@@ -289,6 +322,63 @@ describe('GroupService', () => {
       const result = await service.update(BigInt(1), { localChiefSeId: null }, mockCurrentUser);
 
       expect(result).toBeDefined();
+    });
+
+    it('更新时传入memberIds应替换成员列表并保留PL和SE', async () => {
+      const existingGroupWithMembers = {
+        ...mockExistingGroup,
+        members: [
+          { email: 'oldmember@example.com' },
+          { email: 'pl@example.com' },
+          { email: 'se@example.com' },
+        ],
+      };
+      mockPrismaService.group.findUnique.mockResolvedValue(existingGroupWithMembers);
+      mockPrismaService.group.update.mockResolvedValue(mockUpdatedGroup);
+      mockPrismaService.auditLog.create.mockResolvedValue({ id: 1 });
+
+      await service.update(BigInt(1), { memberIds: ['newmember@example.com'] }, mockCurrentUser);
+
+      expect(mockPrismaService.group.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            members: {
+              set: [
+                { email: 'newmember@example.com' },
+                { email: 'pl@example.com' },
+                { email: 'se@example.com' },
+              ],
+            },
+          }),
+        }),
+      );
+    });
+
+    it('更新PL时旧PL不从成员列表移除', async () => {
+      const existingGroupWithMembers = {
+        ...mockExistingGroup,
+        members: [
+          { email: 'pl@example.com' },
+          { email: 'se@example.com' },
+          { email: 'oldmember@example.com' },
+        ],
+      };
+      mockPrismaService.group.findUnique.mockResolvedValue(existingGroupWithMembers);
+      mockPrismaService.user.findUnique.mockResolvedValue({ email: 'newpl@example.com', role: 'PL' });
+      mockPrismaService.group.update.mockResolvedValue(mockUpdatedGroup);
+      mockPrismaService.auditLog.create.mockResolvedValue({ id: 1 });
+
+      await service.update(BigInt(1), { plId: 'newpl@example.com' }, mockCurrentUser);
+
+      expect(mockPrismaService.group.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            members: {
+              connect: [{ email: 'newpl@example.com' }],
+            },
+          }),
+        }),
+      );
     });
 
     it('更新时属地SE不存在应抛出 NotFoundException', async () => {
@@ -501,6 +591,7 @@ describe('GroupService', () => {
       localChiefSeId: 'localchiefse@example.com',
       xmteamId: BigInt(1),
       xmteam: { id: BigInt(1), name: 'XM团队', xmId: 'xm@example.com' },
+      members: [],
     };
 
     beforeEach(() => {
