@@ -760,9 +760,14 @@ const TaskDispatchPage = () => {
         setSelectedScopes([])
         setSelectedTestCaseType('')
         setStressTestcaseId(null)
-        // 刷新任务列表和设备列表
+        // 提交成功后保持loaidng，等待后端完成设备锁定后刷新设备列表
         fetchTasks()
-        fetchDevices()
+        setTimeout(() => {
+          fetchDevices().finally(() => {
+            setStressSubmitting(false)
+          })
+        }, 2000)
+        return // 提前返回，loading 在 fetchDevices 完成后关闭
       } else {
         message.error(result.message || '压测任务提交失败')
       }
@@ -845,8 +850,14 @@ const TaskDispatchPage = () => {
         message.success(`整机功能测试任务已提交（任务ID: ${result.task_id || '-'}）`)
         setFuncTestConfig(null)
         setSelectedDevice(null)
+        // 提交成功后保持loaidng，等待后端完成设备锁定后刷新设备列表
         fetchTasks()
-        fetchDevices()
+        setTimeout(() => {
+          fetchDevices().finally(() => {
+            setFuncSubmitting
+          })
+        }, 2000)
+        return // 提前返回，loading 在 fetchDevices 完成后关闭
       } else {
         message.error(result.message || '任务提交失败')
       }
