@@ -432,8 +432,7 @@ const FeedbackModuleConfigPage: React.FC = () => {
             <Select
               placeholder="请选择主责任人"
               loading={usersLoading}
-              showSearch
-              optionFilterProp="label"
+              showSearch={{ optionFilterProp: "label" }}
             >
               {users.map(user => (
                 <Select.Option 
@@ -454,8 +453,7 @@ const FeedbackModuleConfigPage: React.FC = () => {
               mode="multiple"
               placeholder="请选择其他责任人(可多选)"
               loading={usersLoading}
-              showSearch
-              optionFilterProp="label"
+              showSearch={{ optionFilterProp: "label" }}
             >
               {users.map(user => (
                 <Select.Option 

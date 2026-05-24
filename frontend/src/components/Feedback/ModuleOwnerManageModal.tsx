@@ -197,11 +197,10 @@ const ModuleOwnerManageModal: React.FC<Props> = ({ visible, moduleConfig, onCanc
             <Select
               placeholder="请选择用户"
               loading={usersLoading}
-              showSearch
-              filterOption={(input, option) => {
+              showSearch={{ filterOption: (input, option) => {
                 const label = option?.children as unknown as string;
                 return label?.toLowerCase().includes(input.toLowerCase());
-              }}
+              } }}
             >
               {users.map(user => (
                 <Option key={user.email} value={user.email}>

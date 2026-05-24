@@ -1079,7 +1079,7 @@ const TaskDispatchPage = () => {
               <Radio.Button value="virtual"><DesktopOutlined /> 虚拟设备</Radio.Button>
             </Radio.Group>
 
-            {error && <Alert message={error} type="error" showIcon style={{ marginBottom: 16 }} />}
+            {error && <Alert title={error} type="error" showIcon style={{ marginBottom: 16 }} />}
 
             <Spin spinning={loading}>
               {deviceType === 'local' ? (

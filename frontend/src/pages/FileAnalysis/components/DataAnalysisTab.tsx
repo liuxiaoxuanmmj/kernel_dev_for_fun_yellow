@@ -108,8 +108,7 @@ const DataAnalysisTab: React.FC = () => {
             style={{ width: 400 }}
             value={selectedId}
             onChange={setSelectedId}
-            showSearch
-            optionFilterProp="label"
+            showSearch={{ optionFilterProp: "label" }}
             options={records.map((r) => ({
               label: buildSelectLabel(r),
               value: r.id,

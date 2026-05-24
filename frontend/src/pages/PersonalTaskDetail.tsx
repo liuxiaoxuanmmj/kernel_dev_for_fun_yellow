@@ -672,7 +672,7 @@ const PersonalTaskDetailPage = () => {
               )}
             </Space>
           }
-          bordered={false}
+          variant="borderless"
           className="log-panel-card"
         >
           <div 
@@ -723,7 +723,7 @@ const PersonalTaskDetailPage = () => {
             )}
           </Space>
         }
-        bordered={false}
+        variant="borderless"
         className="log-panel-card"
         extra={
           <div style={{ display: 'flex', gap: 8 }}>
@@ -803,7 +803,7 @@ const PersonalTaskDetailPage = () => {
             <div style={{ width: 300 }}>
               <Card 
                 title="当前执行用例" 
-                bordered={false}
+                variant="borderless"
                 style={{ height: '100%' }}
               >
                 <div style={{ 
@@ -933,7 +933,7 @@ const PersonalTaskDetailPage = () => {
           </div>
         </div>
       }
-      bordered={false} 
+      variant="borderless" 
       className="test-task-list-card"
     >
       <div className="test-flow-container">
@@ -1015,7 +1015,7 @@ const PersonalTaskDetailPage = () => {
   if (!task) {
     return (
       <div className="error-container">
-        <Alert message="任务不存在" type="error" />
+        <Alert title="任务不存在" type="error" />
       </div>
     )
   }

@@ -813,7 +813,7 @@ const TestDetailPage = () => {
                           title="总用例数"
                           value={statistics.totalCases}
                           suffix="个"
-                          valueStyle={{ color: '#1890ff', fontSize: '24px', fontWeight: 700 }}
+                          styles={{ content: { color: '#1890ff', fontSize: '24px', fontWeight: 700 } }}
                         />
                       </Card>
                     </Col>
@@ -823,7 +823,7 @@ const TestDetailPage = () => {
                           title="测试套数"
                           value={statistics.testSuites}
                           suffix="个"
-                          valueStyle={{ color: '#722ed1', fontSize: '24px', fontWeight: 700 }}
+                          styles={{ content: { color: '#722ed1', fontSize: '24px', fontWeight: 700 } }}
                         />
                       </Card>
                     </Col>
@@ -833,7 +833,7 @@ const TestDetailPage = () => {
                           title="执行用例数"
                           value={statistics.executedCases}
                           suffix="个"
-                          valueStyle={{ color: '#13c2c2', fontSize: '24px', fontWeight: 700 }}
+                          styles={{ content: { color: '#13c2c2', fontSize: '24px', fontWeight: 700 } }}
                         />
                       </Card>
                     </Col>
@@ -843,7 +843,7 @@ const TestDetailPage = () => {
                           title="Passed"
                           value={statistics.passed}
                           suffix="个"
-                          valueStyle={{ color: '#52c41a', fontSize: '24px', fontWeight: 700 }}
+                          styles={{ content: { color: '#52c41a', fontSize: '24px', fontWeight: 700 } }}
                         />
                       </Card>
                     </Col>
@@ -853,7 +853,7 @@ const TestDetailPage = () => {
                           title="Failed"
                           value={statistics.failed}
                           suffix="个"
-                          valueStyle={{ color: '#f5222d', fontSize: '24px', fontWeight: 700 }}
+                          styles={{ content: { color: '#f5222d', fontSize: '24px', fontWeight: 700 } }}
                         />
                       </Card>
                     </Col>
@@ -863,7 +863,7 @@ const TestDetailPage = () => {
                           title="Timeout"
                           value={statistics.timeout}
                           suffix="个"
-                          valueStyle={{ color: '#faad14', fontSize: '24px', fontWeight: 700 }}
+                          styles={{ content: { color: '#faad14', fontSize: '24px', fontWeight: 700 } }}
                         />
                       </Card>
                     </Col>
@@ -873,7 +873,7 @@ const TestDetailPage = () => {
                           title="Unavailable"
                           value={statistics.unavailable}
                           suffix="个"
-                          valueStyle={{ color: '#8c8c8c', fontSize: '24px', fontWeight: 700 }}
+                          styles={{ content: { color: '#8c8c8c', fontSize: '24px', fontWeight: 700 } }}
                         />
                       </Card>
                     </Col>
@@ -884,7 +884,7 @@ const TestDetailPage = () => {
                           value={statistics.passRate}
                           suffix="%"
                           precision={2}
-                          valueStyle={{ color: '#52c41a', fontSize: '24px', fontWeight: 700 }}
+                          styles={{ content: { color: '#52c41a', fontSize: '24px', fontWeight: 700 } }}
                         />
                       </Card>
                     </Col>

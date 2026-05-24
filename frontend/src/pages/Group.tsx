@@ -749,7 +749,7 @@ function GroupPage() {
           <div style={{ marginTop: 16 }}>
             <Alert
               type={importResult.success ? 'success' : 'warning'}
-              message={importResult.message}
+              title={importResult.message}
               description={
                 <div>
                   <p>总计: {importResult.data.total} 条</p>
@@ -788,7 +788,7 @@ function GroupPage() {
         width={600}
       >
         <Alert
-          message="权限设置将对组内所有成员生效"
+          title="权限设置将对组内所有成员生效"
           description="勾选的菜单项表示允许访问，未勾选的表示禁止访问"
           type="info"
           showIcon

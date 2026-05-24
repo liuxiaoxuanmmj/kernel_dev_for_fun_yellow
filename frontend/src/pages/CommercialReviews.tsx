@@ -1329,10 +1329,8 @@ function CommercialReviewsPage() {
         onCancel={handleTransferCancel}
         onOk={() => transferForm.submit()}
         confirmLoading={transferLoading}
-        destroyOnClose
         okText="确定"
         cancelText="取消"
-        maskClosable={false}
         keyboard={false}
       >
         <Form
@@ -1347,10 +1345,8 @@ function CommercialReviewsPage() {
             rules={[{ required: true, message: '请选择新评审人' }]}
           >
             <Select
-              showSearch
+              showSearch={{ filterOption: false, onSearch: handleTransferSearch }}
               placeholder="输入姓名、工号或邮箱搜索"
-              filterOption={false}
-              onSearch={handleTransferSearch}
               notFoundContent={transferSearchLoading ? <Spin size="small" /> : '无匹配结果'}
               optionLabelProp="label"
             >

@@ -124,14 +124,12 @@ export function SearchUserMultiSelect({
   return (
     <Select
       mode="multiple"
-      showSearch
+      showSearch={{ onSearch: handleSearch, filterOption: false }}
       allowClear
       disabled={disabled}
       placeholder={placeholder}
       value={value}
       onChange={handleChange}
-      onSearch={handleSearch}
-      filterOption={false}
       notFoundContent={loading ? <Spin size="small" /> : '无匹配结果'}
       style={{ width: '100%' }}
       tagRender={tagRender}

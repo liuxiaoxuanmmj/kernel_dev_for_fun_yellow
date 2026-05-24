@@ -675,7 +675,7 @@ function UsersPage() {
           <div style={{ marginTop: 16 }}>
             <Alert
               type={importResult.success ? 'success' : 'warning'}
-              message={importResult.message || '导入完成'}
+              title={importResult.message || '导入完成'}
               description={
                 <div>
                   <p>成功导入: {importResult.importedCount || 0} 条</p>
@@ -711,7 +711,7 @@ function UsersPage() {
       >
         <div style={{ marginBottom: 16 }}>
           <Alert
-            message="配置用户可访问的页面菜单权限"
+            title="配置用户可访问的页面菜单权限"
             description="勾选的菜单将对该用户可见，未勾选的菜单将被隐藏。系统管理员默认拥有所有权限。"
             type="info"
             showIcon

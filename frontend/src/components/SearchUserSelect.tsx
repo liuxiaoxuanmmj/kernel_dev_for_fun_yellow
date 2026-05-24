@@ -190,15 +190,13 @@ export function SearchUserSelect({
 
   return (
     <Select
-      showSearch
+      showSearch={{ onSearch: handleSearch, filterOption: false }}
       allowClear={allowClear}
       disabled={disabled}
       placeholder={placeholder}
       value={value}
       onChange={handleChange}
-      onSearch={handleSearch}
-      onDropdownVisibleChange={handleDropdownVisibleChange}
-      filterOption={false} // 关闭前端过滤，使用后端搜索
+      onOpenChange={handleDropdownVisibleChange}
       notFoundContent={loading ? <Spin size="small" /> : '无匹配结果'}
       style={{ width: '100%' }}
       optionLabelProp="label" // 选中后显示label属性

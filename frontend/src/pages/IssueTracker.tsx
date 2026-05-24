@@ -14,7 +14,8 @@ import IssueGroupExpandContent from '../components/IssueGroupExpandContent';
 import TextFilterDropdown from '../components/TextFilterDropdown';
 import MultiSelectFilterDropdown from '../components/MultiSelectFilterDropdown';
 import { useAuth } from '../contexts/AuthContext';
-import Sider from 'antd/es/layout/Sider';
+import { Layout } from 'antd';
+const { Sider } = Layout;
 
 const tooltipStyles = `
   .issue-tooltip-content,
@@ -551,10 +552,9 @@ const IssueTracker: React.FC = () => {
             placeholder="请选择标签属性"
             mode="multiple"
             allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-            }
+              showSearch={{ filterOption: (input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }}
             maxTagCount="responsive"
             value={selectedKeys}
             onChange={(values) => setSelectedKeys(values)}
@@ -1366,16 +1366,16 @@ const IssueTracker: React.FC = () => {
               style={{ minWidth: 250 }}
               mode="multiple"
               allowClear
-              showSearch
-              filterOption={(input, option) =>
-                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              showSearch={{
+                filterOption: (input, option) =>
+                  (option?.label as string)?.toLowerCase().includes(input.toLowerCase()),
+                onSearch: (value) => {
+                  setVersionSearchValue(value);
+                },
+              }}
               maxTagCount="responsive"
               value={selectedVersion}
-              onSearch={(value) => {
-                setVersionSearchValue(value);
-              }}
-              dropdownRender={(menu) => (
+              popupRender={(menu) => (
                 <div>
                   {menu}
                   {versionSearchValue && versionSearchValue.trim() !== '' && (
@@ -1409,10 +1409,9 @@ const IssueTracker: React.FC = () => {
               placeholder="请选择XM..."
               style={{ minWidth: 150 }}
               allowClear
-              showSearch
-              filterOption={(input, option) =>
+              showSearch={{ filterOption: (input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              }}
               value={xmFilter}
               onChange={(value) => setXMFilter(value)}
               options={xmOptions}
@@ -1434,10 +1433,9 @@ const IssueTracker: React.FC = () => {
               placeholder="请选择关键问题标记..."
               style={{ minWidth: 150 }}
               allowClear
-              showSearch
-              filterOption={(input, option) =>
+              showSearch={{ filterOption: (input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              }}
               value={criticalTypeFilter}
               onChange={(value) => setCriticalTypeFilter(value)}
               options={criticalTypeOptions}
@@ -1447,11 +1445,9 @@ const IssueTracker: React.FC = () => {
               style={{ minWidth: 150 }}
               mode="multiple"
               allowClear
-              showSearch
-              filterOption={(input, option) =>
+              showSearch={{ filterOption: (input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
-              maxTagCount="responsive"
+              }}
               value={tagsFilter}
               onChange={(value) => setTagsFilter(value)}
               options={tagsOptions}
@@ -1506,7 +1502,7 @@ const IssueTracker: React.FC = () => {
           </Button>,
         ]}
         width={800}
-        bodyStyle={{ maxHeight: '60vh', overflowY: 'auto' }}
+        styles={{ body: { maxHeight: '60vh', overflowY: 'auto' } }}
       >
         <Form form={form} layout="vertical">
           <Form.Item label="问题单号">
@@ -1532,11 +1528,10 @@ const IssueTracker: React.FC = () => {
           </Form.Item>
           <Form.Item name="domain" label="领域" rules={[{ required: true }]}>
             <Select
-              showSearch
               allowClear
-              filterOption={(input, option) =>
+              showSearch={{ filterOption: (input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              }}
               options={domainOptions}
             />
           </Form.Item>
@@ -1555,10 +1550,9 @@ const IssueTracker: React.FC = () => {
             <Select
               mode="multiple"
               allowClear
-              showSearch
-              filterOption={(input, option) =>
+              showSearch={{ filterOption: (input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              }}
               options={tagsOptions}
             />
           </Form.Item>
@@ -1620,10 +1614,12 @@ const IssueTracker: React.FC = () => {
         cancelText="取消"
         width={600}
         style={{ top: 20 }}
-        bodyStyle={{ 
-          maxHeight: 'calc(100vh - 200px)', 
-          overflowY: 'auto',
-          paddingRight: '10px'
+        styles={{
+          body: {
+            maxHeight: 'calc(100vh - 200px)',
+            overflowY: 'auto',
+            paddingRight: '10px'
+          }
         }}
       >
         <Form form={addForm} layout="vertical">
@@ -1635,23 +1631,21 @@ const IssueTracker: React.FC = () => {
           </Form.Item>
           <Form.Item name="domain" label="领域" rules={[{ required: true, message: '请选择领域' }]}>
             <Select
-              showSearch
+              showSearch={{ filterOption: (input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }}
               allowClear
               placeholder="请选择领域"
-              filterOption={(input, option) =>
-                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
               options={domainOptions}
             />
           </Form.Item>
           <Form.Item name="versionId" label="R版本" rules={[{ required: true, message: '请选择R版本' }]}>
             <Select
-              showSearch
+              showSearch={{ filterOption: (input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }}
               allowClear
               placeholder="请选择R版本"
-              filterOption={(input, option) =>
-                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
               options={versions.map(v => ({ label: v.name, value: v.id }))}
             />
           </Form.Item>
@@ -1660,12 +1654,11 @@ const IssueTracker: React.FC = () => {
           </Form.Item>
           <Form.Item name="assigneeId" label="责任人" rules={[{ required: true, message: '请选择责任人' }]}>
             <Select
-              showSearch
+              showSearch={{ filterOption: (input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }}
               allowClear
               placeholder="请选择责任人"
-              filterOption={(input, option) =>
-                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
               options={assigneeOptions}
             />
           </Form.Item>

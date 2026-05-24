@@ -1926,7 +1926,6 @@ export const SyscallDetailPage: React.FC = () => {
           onCancel={() => setFieldConfigModalVisible(false)}
           okText="保存"
           cancelText="取消"
-          destroyOnClose
         >
           <div style={{ padding: '8px 0' }}>
             <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>

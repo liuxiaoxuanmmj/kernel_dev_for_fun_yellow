@@ -1097,7 +1097,7 @@ function MRPage() {
           {/* 其他分支MR - 排除hmcc，内部滚动 */}
           <Form.Item label="其他分支MR">
             <div className="other-mr-scroll-container">
-              <Space direction="vertical" style={{ width: '100%' }}>
+              <Space style={{ width: '100%' }}>
                 {/* 
                   渲染其他分支MR列表（排除hmcc分支）
                   注意：这里不能使用filter后再map，因为需要使用原始数组的索引来更新数据
@@ -1253,7 +1253,7 @@ function MRPage() {
         >
           {isReadOnlyEdit && (
             <Alert
-              message="该MR评审结论为“评审仅带小白鼠”，不支持编辑任何内容"
+              title="该MR评审结论为“评审仅带小白鼠”，不支持编辑任何内容"
               type="warning"
               showIcon
               style={{ marginBottom: 16 }}
@@ -1261,7 +1261,7 @@ function MRPage() {
           )}
           {isCommercialLockedEdit && (
             <Alert
-              message={`该MR当前处于"${
+              title={`该MR当前处于"${
                 REVIEW_STATUS_OPTIONS.find(o => o.value === editingMR?.reviewStatus)?.label || editingMR?.reviewStatus
               }"状态，不支持编辑`}
               type="warning"
@@ -1376,7 +1376,7 @@ function MRPage() {
           {/* 其他分支MR - 排除hmcc，内部滚动 */}
           <Form.Item label="其他分支MR">
             <div className="other-mr-scroll-container">
-              <Space direction="vertical" style={{ width: '100%' }}>
+              <Space style={{ width: '100%' }}>
                 {/* 
                   渲染其他分支MR列表（排除hmcc分支）
                   注意：这里不能使用filter后再map，因为需要使用原始数组的索引来更新数据

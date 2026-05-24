@@ -156,9 +156,7 @@ function BuildsPage() {
                   setFilterMrOption(null)
                 }
               }}
-              showSearch
-              filterOption={false}
-              onSearch={handleMRSearch}
+              showSearch={{ filterOption: false, onSearch: handleMRSearch }}
               loading={mrLoading}
               allowClear
               notFoundContent={mrLoading ? '搜索中...' : '请输入关键词搜索'}
@@ -434,9 +432,7 @@ function BuildsPage() {
             <Select 
               placeholder="请输入关键词搜索MR" 
               allowClear 
-              showSearch 
-              filterOption={false}
-              onSearch={handleMRSearch}
+              showSearch={{ filterOption: false, onSearch: handleMRSearch }}
               loading={mrLoading}
               notFoundContent={mrLoading ? '搜索中...' : '请输入关键词搜索'}
               optionLabelProp="title"

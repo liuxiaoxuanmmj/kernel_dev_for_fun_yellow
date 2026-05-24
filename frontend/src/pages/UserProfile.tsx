@@ -111,7 +111,7 @@ function UserProfile({ visible, onClose }: UserProfileProps) {
       <Descriptions 
         column={1} 
         style={{ marginTop: '24px' }}
-        labelStyle={{ fontWeight: 500, width: '120px' }}
+        styles={{ label: { fontWeight: 500, width: '120px' } }}
       >
         <Descriptions.Item 
           label={

@@ -1166,12 +1166,11 @@ const TaskListPage = () => {
                     onChange={(value) => setTempSelectedStatus(value)}
                     style={{ width: '100%', marginBottom: 8 }}
                     allowClear
-                    showSearch
-                    filterOption={(input, option) =>
+                    showSearch={{ filterOption: (input, option) =>
                       String(option?.children)
                         .toLowerCase()
                         .includes(input.toLowerCase())
-                    }
+                    }}
                   >
                     {statusOptions.map(opt => (
                       <Select.Option key={opt.value} value={opt.value}>
@@ -1397,12 +1396,11 @@ const TaskListPage = () => {
                     onChange={(value) => setTempVersionType(value)}
                     style={{ width: '100%', marginBottom: 8 }}
                     allowClear
-                    showSearch
-                    filterOption={(input, option) =>
+                    showSearch={{ filterOption: (input, option) =>
                       String(option?.children)
                         .toLowerCase()
                         .includes(input.toLowerCase())
-                    }
+                    }}
                   >
                     {versionTypeOptions.map(opt => (
                       <Select.Option key={opt.value} value={opt.value}>
@@ -1515,12 +1513,11 @@ const TaskListPage = () => {
                     onChange={(value) => setTempVersionStatus(value)}
                     style={{ width: '100%', marginBottom: 8 }}
                     allowClear
-                    showSearch
-                    filterOption={(input, option) =>
+                    showSearch={{ filterOption: (input, option) =>
                       String(option?.children)
                         .toLowerCase()
                         .includes(input.toLowerCase())
-                    }
+                    }}
                   >
                     {versionStatusOptions.map(opt => (
                       <Select.Option key={opt.value} value={opt.value}>
@@ -1810,7 +1807,7 @@ const TaskListPage = () => {
           </span>
         }
         placement="bottom"
-        height={400}
+        size={400}
         open={testExecutionDrawer.visible && testExecutionDrawer.status !== TestServiceStatus.FINISHED}
         onClose={() => setTestExecutionDrawer({ ...testExecutionDrawer, visible: false })}
       >
@@ -1852,12 +1849,12 @@ const TaskListPage = () => {
           </span>
         }
         placement="bottom"
-        height={600}
+        size={600}
         open={testExecutionDrawer.visible && testExecutionDrawer.status === TestServiceStatus.FINISHED}
         onClose={() => setTestExecutionDrawer({ ...testExecutionDrawer, visible: false })}
       >
         <Spin spinning={false}>
-          <Alert message="暂无数据" type="info" />
+          <Alert title="暂无数据" type="info" />
         </Spin>
       </Drawer>
     </div>

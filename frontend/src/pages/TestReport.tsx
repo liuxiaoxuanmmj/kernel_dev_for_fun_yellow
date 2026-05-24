@@ -600,7 +600,7 @@ const TestReport: React.FC = () => {
                 title="通过数"
                 value={totalPassed}
                 suffix="个"
-                valueStyle={{ color: '#52c41a' }}
+                styles={{ content: { color: '#52c41a' } }}
                 prefix={<CheckCircleOutlined />}
               />
             </Card>
@@ -611,7 +611,7 @@ const TestReport: React.FC = () => {
                 title="失败数"
                 value={totalFailed}
                 suffix="个"
-                valueStyle={{ color: '#ff4d4f' }}
+                styles={{ content: { color: '#ff4d4f' } }}
                 prefix={<CloseCircleOutlined />}
               />
             </Card>
@@ -632,7 +632,7 @@ const TestReport: React.FC = () => {
                 title="通过率"
                 value={passRate}
                 suffix="%"
-                valueStyle={{ color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' }}
+                styles={{ content: { color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' } }}
                 prefix={<CheckCircleOutlined />}
               />
             </Card>
@@ -681,7 +681,7 @@ const TestReport: React.FC = () => {
                 title="通过数"
                 value={totalPassed}
                 suffix="个"
-                valueStyle={{ color: '#52c41a' }}
+                styles={{ content: { color: '#52c41a' } }}
                 prefix={<CheckCircleOutlined />}
               />
             </Card>
@@ -692,7 +692,7 @@ const TestReport: React.FC = () => {
                 title="失败数"
                 value={totalFailed}
                 suffix="个"
-                valueStyle={{ color: '#ff4d4f' }}
+                styles={{ content: { color: '#ff4d4f' } }}
                 prefix={<CloseCircleOutlined />}
               />
             </Card>
@@ -713,7 +713,7 @@ const TestReport: React.FC = () => {
                 title="通过率"
                 value={passRate}
                 suffix="%"
-                valueStyle={{ color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' }}
+                styles={{ content: { color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' } }}
                 prefix={<CheckCircleOutlined />}
               />
             </Card>
@@ -762,7 +762,7 @@ const TestReport: React.FC = () => {
                 title="故障总数"
                 value={totalFailures}
                 suffix="个"
-                valueStyle={{ color: '#ff4d4f' }}
+                styles={{ content: { color: '#ff4d4f' } }}
                 prefix={<BugOutlined />}
               />
             </Card>
@@ -773,7 +773,7 @@ const TestReport: React.FC = () => {
                 title="PANIC数"
                 value={panicCount}
                 suffix="个"
-                valueStyle={{ color: '#ff4d4f' }}
+                styles={{ content: { color: '#ff4d4f' } }}
                 prefix={<ExclamationCircleOutlined />}
               />
             </Card>
@@ -784,7 +784,7 @@ const TestReport: React.FC = () => {
                 title="FSCK失败数"
                 value={fsckFailures}
                 suffix="个"
-                valueStyle={{ color: '#ff4d4f' }}
+                styles={{ content: { color: '#ff4d4f' } }}
                 prefix={<ExclamationCircleOutlined />}
               />
             </Card>
@@ -795,7 +795,7 @@ const TestReport: React.FC = () => {
                 title="CONSISTENCY数"
                 value={consistencyCount}
                 suffix="个"
-                valueStyle={{ color: '#ff4d4f' }}
+                styles={{ content: { color: '#ff4d4f' } }}
                 prefix={<ExclamationCircleOutlined />}
               />
             </Card>
@@ -806,7 +806,7 @@ const TestReport: React.FC = () => {
                 title="掉电次数"
                 value={powerOffCount}
                 suffix="次"
-                valueStyle={{ color: '#faad14' }}
+                styles={{ content: { color: '#faad14' } }}
                 prefix={<ThunderboltOutlined />}
               />
             </Card>
@@ -860,7 +860,7 @@ const TestReport: React.FC = () => {
                 title="通过数"
                 value={totalPassed}
                 suffix="个"
-                valueStyle={{ color: '#52c41a' }}
+                styles={{ content: { color: '#52c41a' } }}
                 prefix={<CheckCircleOutlined />}
               />
             </Card>
@@ -871,7 +871,7 @@ const TestReport: React.FC = () => {
                 title="失败数"
                 value={totalFailed}
                 suffix="个"
-                valueStyle={{ color: '#ff4d4f' }}
+                styles={{ content: { color: '#ff4d4f' } }}
                 prefix={<CloseCircleOutlined />}
               />
             </Card>
@@ -892,7 +892,7 @@ const TestReport: React.FC = () => {
                 title="通过率"
                 value={passRate}
                 suffix="%"
-                valueStyle={{ color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' }}
+                styles={{ content: { color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' } }}
                 prefix={<CheckCircleOutlined />}
               />
             </Card>
@@ -941,7 +941,7 @@ const TestReport: React.FC = () => {
                 title="通过数"
                 value={totalPassed}
                 suffix="个"
-                valueStyle={{ color: '#52c41a' }}
+                styles={{ content: { color: '#52c41a' } }}
                 prefix={<CheckCircleOutlined />}
               />
             </Card>
@@ -952,7 +952,7 @@ const TestReport: React.FC = () => {
                 title="失败数"
                 value={totalFailed}
                 suffix="个"
-                valueStyle={{ color: '#ff4d4f' }}
+                styles={{ content: { color: '#ff4d4f' } }}
                 prefix={<CloseCircleOutlined />}
               />
             </Card>
@@ -973,7 +973,7 @@ const TestReport: React.FC = () => {
                 title="通过率"
                 value={passRate}
                 suffix="%"
-                valueStyle={{ color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' }}
+                styles={{ content: { color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' } }}
                 prefix={<CheckCircleOutlined />}
               />
             </Card>
@@ -1022,7 +1022,7 @@ const TestReport: React.FC = () => {
                 title="通过数"
                 value={totalPassed}
                 suffix="个"
-                valueStyle={{ color: '#52c41a' }}
+                styles={{ content: { color: '#52c41a' } }}
                 prefix={<CheckCircleOutlined />}
               />
             </Card>
@@ -1033,7 +1033,7 @@ const TestReport: React.FC = () => {
                 title="失败数"
                 value={totalFailed}
                 suffix="个"
-                valueStyle={{ color: '#ff4d4f' }}
+                styles={{ content: { color: '#ff4d4f' } }}
                 prefix={<CloseCircleOutlined />}
               />
             </Card>
@@ -1054,7 +1054,7 @@ const TestReport: React.FC = () => {
                 title="通过率"
                 value={passRate}
                 suffix="%"
-                valueStyle={{ color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' }}
+                styles={{ content: { color: passRate >= 90 ? '#52c41a' : passRate >= 70 ? '#faad14' : '#ff4d4f' } }}
                 prefix={<CheckCircleOutlined />}
               />
             </Card>
@@ -2141,7 +2141,7 @@ const TestReport: React.FC = () => {
   if (loading) {
     return (
       <div className="test-report-loading">
-        <Spin size="large" tip="加载测试报告..." />
+        <Spin size="large" description="加载测试报告..." />
       </div>
     )
   }
@@ -2173,7 +2173,7 @@ const TestReport: React.FC = () => {
       </div>
 
       <Card title={`${report.taskId}测试报告`} className="report-title">
-        <Space direction="vertical" style={{ width: '100%' }} size="large">
+        <Space style={{ width: '100%' }} size="large">
           <div className="task-info-container">
             <div className="info-block-item">
               <div className="info-block-icon">
@@ -2233,7 +2233,7 @@ const TestReport: React.FC = () => {
 
           <Tabs activeKey={activeTab} onChange={setActiveTab} className="custom-tabs">
             <TabPane tab="整体概览" key="overview">
-              <Space direction="vertical" style={{ width: '100%' }} size="large">
+              <Space style={{ width: '100%' }} size="large">
                 <div>
                   <h3>测试质量</h3>
                   {renderQualityOverview()}
@@ -2266,7 +2266,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('functional') ? 'tab-inactive' : ''}>功能测试</span>} 
               key="functional"
             >
-              <Space direction="vertical" style={{ width: '100%' }} size="large">
+              <Space style={{ width: '100%' }} size="large">
                 {report.activeDimensions?.includes('functional') ? (
                   <>
                     <div>
@@ -2294,7 +2294,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('performance') ? 'tab-inactive' : ''}>性能测试</span>} 
               key="performance"
             >
-              <Space direction="vertical" style={{ width: '100%' }} size="large">
+              <Space style={{ width: '100%' }} size="large">
                 {report.activeDimensions?.includes('performance') ? (
                   <>
                     <div>
@@ -2322,7 +2322,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('stability') ? 'tab-inactive' : ''}>稳定性测试</span>} 
               key="stability"
             >
-              <Space direction="vertical" style={{ width: '100%' }} size="large">
+              <Space style={{ width: '100%' }} size="large">
                 {report.activeDimensions?.includes('stability') ? (
                   <>
                     <div>
@@ -2350,7 +2350,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('compatibility') ? 'tab-inactive' : ''}>兼容性测试</span>} 
               key="compatibility"
             >
-              <Space direction="vertical" style={{ width: '100%' }} size="large">
+              <Space style={{ width: '100%' }} size="large">
                 {report.activeDimensions?.includes('compatibility') ? (
                   <>
                     <div>
@@ -2378,7 +2378,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('security') ? 'tab-inactive' : ''}>安全性测试</span>} 
               key="security"
             >
-              <Space direction="vertical" style={{ width: '100%' }} size="large">
+              <Space style={{ width: '100%' }} size="large">
                 {report.activeDimensions?.includes('security') ? (
                   <>
                     <div>
@@ -2406,7 +2406,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('reliability') ? 'tab-inactive' : ''}>可靠性测试</span>} 
               key="reliability"
             >
-              <Space direction="vertical" style={{ width: '100%' }} size="large">
+              <Space style={{ width: '100%' }} size="large">
                 {report.activeDimensions?.includes('reliability') ? (
                   <>
                     <div>

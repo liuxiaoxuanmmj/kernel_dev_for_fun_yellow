@@ -620,7 +620,6 @@ function TaskDetailPage() {
             color: '#fff'
           }
         }}
-        headStyle={{ color: '#fff' }}
       >
         <Row gutter={[16, 16]}>
           <Col span={6}>
@@ -633,7 +632,7 @@ function TaskDetailPage() {
                 title={<span style={{ color: '#666' }}><ClockCircleOutlined /> 运行时长</span>}
                 value={statistics?.runningTime || 0}
                 suffix="秒"
-                valueStyle={{ color: '#1890ff', fontSize: 20 }}
+                styles={{ content: { color: '#1890ff', fontSize: 20 } }}
               />
               <div style={{ fontSize: 16, fontWeight: 'bold', color: '#1890ff', marginTop: 4 }}>
                 {formatRunningTime(statistics?.runningTime || 0)}
@@ -649,7 +648,7 @@ function TaskDetailPage() {
               <Statistic 
                 title={<span style={{ color: '#666' }}><WarningOutlined style={{ color: '#ff4d4f' }} /> Panic错误</span>}
                 value={statistics?.panicCount || 0}
-                valueStyle={{ color: statistics?.panicCount ? '#ff4d4f' : '#52c41a', fontSize: 24 }}
+                styles={{ content: { color: statistics?.panicCount ? '#ff4d4f' : '#52c41a', fontSize: 24 } }}
                 suffix="次"
               />
             </Card>
@@ -663,7 +662,7 @@ function TaskDetailPage() {
               <Statistic 
                 title={<span style={{ color: '#666' }}><WarningOutlined style={{ color: '#faad14' }} /> Anomaly异常</span>}
                 value={statistics?.anomalyCount || 0}
-                valueStyle={{ color: statistics?.anomalyCount ? '#faad14' : '#52c41a', fontSize: 24 }}
+                styles={{ content: { color: statistics?.anomalyCount ? '#faad14' : '#52c41a', fontSize: 24 } }}
                 suffix="次"
               />
             </Card>
@@ -677,7 +676,7 @@ function TaskDetailPage() {
               <Statistic 
                 title={<span style={{ color: '#666' }}><ThunderboltOutlined style={{ color: '#722ed1' }} /> Fsck执行</span>}
                 value={statistics?.fsckCount || 0}
-                valueStyle={{ color: '#722ed1', fontSize: 24 }}
+                styles={{ content: { color: '#722ed1', fontSize: 24 } }}
                 suffix="次"
               />
             </Card>
@@ -696,7 +695,7 @@ function TaskDetailPage() {
               <Statistic 
                 title={<span style={{ color: '#666' }}><BugOutlined style={{ color: '#ff4d4f' }} /> 故障总数</span>}
                 value={statistics?.totalFailures || 0}
-                valueStyle={{ color: statistics?.totalFailures ? '#ff4d4f' : '#52c41a', fontSize: 24 }}
+                styles={{ content: { color: statistics?.totalFailures ? '#ff4d4f' : '#52c41a', fontSize: 24 } }}
                 suffix="个"
               />
             </Card>
@@ -710,7 +709,7 @@ function TaskDetailPage() {
               <Statistic 
                 title={<span style={{ color: '#666' }}><ExclamationCircleOutlined style={{ color: '#ff4d4f' }} /> 数据一致性</span>}
                 value={statistics?.consistencyCount || 0}
-                valueStyle={{ color: statistics?.consistencyCount ? '#ff4d4f' : '#52c41a', fontSize: 24 }}
+                styles={{ content: { color: statistics?.consistencyCount ? '#ff4d4f' : '#52c41a', fontSize: 24 } }}
                 suffix="次"
               />
             </Card>
@@ -724,10 +723,10 @@ function TaskDetailPage() {
               <Statistic 
                 title={<span style={{ color: '#666' }}><CheckCircleOutlined /> 内核压测状态</span>}
                 value={statistics?.dataConsistencyStatus || '未知'}
-                valueStyle={{ 
+                styles={{ content: { 
                   color: getConsistencyStatusColor(statistics?.dataConsistencyStatus || ''), 
                   fontSize: 20 
-                }}
+                } }}
               />
             </Card>
           </Col>
@@ -741,7 +740,7 @@ function TaskDetailPage() {
                 title={<span style={{ color: '#666' }}><ClockCircleOutlined style={{ color: '#13c2c2' }} /> Fsck最长耗时</span>}
                 value={statistics?.fsckMaxTime || 0}
                 suffix="秒"
-                valueStyle={{ color: '#13c2c2', fontSize: 20 }}
+                styles={{ content: { color: '#13c2c2', fontSize: 20 } }}
               />
             </Card>
           </Col>
@@ -759,7 +758,7 @@ function TaskDetailPage() {
               <Statistic 
                 title={<span style={{ color: '#666' }}><ThunderboltOutlined style={{ color: '#faad14' }} /> 掉电次数</span>}
                 value={statistics?.powerOffCount || 0}
-                valueStyle={{ color: statistics?.powerOffCount ? '#faad14' : '#52c41a', fontSize: 24 }}
+                styles={{ content: { color: statistics?.powerOffCount ? '#faad14' : '#52c41a', fontSize: 24 } }}
                 suffix="次"
               />
             </Card>
@@ -773,7 +772,7 @@ function TaskDetailPage() {
               <Statistic 
                 title={<span style={{ color: '#666' }}><WarningOutlined style={{ color: '#faad14' }} /> Anomaly异常</span>}
                 value={statistics?.anomalyCount || 0}
-                valueStyle={{ color: statistics?.anomalyCount ? '#faad14' : '#52c41a', fontSize: 24 }}
+                styles={{ content: { color: statistics?.anomalyCount ? '#faad14' : '#52c41a', fontSize: 24 } }}
                 suffix="次"
               />
             </Card>
@@ -909,7 +908,7 @@ function TaskDetailPage() {
       <Card style={{ marginBottom: 12 }} styles={{ body: { padding: 12 } }}>
         {error && (
           <Alert 
-            message="错误" 
+            title="错误" 
             description={error} 
             type="error" 
             showIcon 
