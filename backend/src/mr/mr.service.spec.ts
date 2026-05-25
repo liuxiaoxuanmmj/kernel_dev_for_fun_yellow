@@ -2942,6 +2942,122 @@ Unicode: 中文 🎉 émojis
         expect(whereArg.plannedMainReviewDate).toBeDefined();
       });
     });
+
+    describe('arOrDtsNumber filtering', () => {
+      beforeEach(() => {
+        (prisma as any).$queryRaw = jest.fn();
+      });
+
+      it('should filter MRs by arOrDtsNumber keyword', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [],
+            createdBy: 'TEST001',
+            arOrDtsNumbers: ['DTS000001'],
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        jest
+          .spyOn(prisma as any, '$queryRaw')
+          .mockResolvedValue([{ id: BigInt(1) }] as any);
+        const countSpy = jest
+          .spyOn(prisma.mRRecord, 'count')
+          .mockResolvedValue(1);
+        jest
+          .spyOn(prisma.mRRecord, 'findMany')
+          .mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          arOrDtsNumber: 'DTS000001',
+        });
+
+        expect(result).toBeDefined();
+        expect(prisma.$queryRaw).toHaveBeenCalled();
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              id: expect.objectContaining({
+                in: [BigInt(1)],
+              }),
+            }),
+          }),
+        );
+      });
+
+      it('should return empty result when arOrDtsNumber matches no records', async () => {
+        jest
+          .spyOn(prisma as any, '$queryRaw')
+          .mockResolvedValue([] as any);
+        const countSpy = jest
+          .spyOn(prisma.mRRecord, 'count')
+          .mockResolvedValue(0);
+        jest
+          .spyOn(prisma.mRRecord, 'findMany')
+          .mockResolvedValue([] as any);
+
+        const result = await service.findAll({
+          arOrDtsNumber: 'NONEXISTENT',
+        });
+
+        expect(result.data).toEqual([]);
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              id: expect.objectContaining({
+                in: [],
+              }),
+            }),
+          }),
+        );
+      });
+
+      it('should not apply arOrDtsNumber filter when empty string is provided', async () => {
+        const mockMRs = [
+          {
+            id: BigInt(1),
+            problemTagIds: [],
+            createdBy: 'TEST001',
+            User: null,
+            Project: null,
+            ReviewRecord: [],
+            BuildTask: [],
+            TestResult: [],
+            ApprovalRecord: [],
+          },
+        ];
+
+        const queryRawSpy = jest
+          .spyOn(prisma as any, '$queryRaw')
+          .mockResolvedValue([] as any);
+        const countSpy = jest
+          .spyOn(prisma.mRRecord, 'count')
+          .mockResolvedValue(1);
+        jest
+          .spyOn(prisma.mRRecord, 'findMany')
+          .mockResolvedValue(mockMRs as any);
+
+        const result = await service.findAll({
+          arOrDtsNumber: '',
+        });
+
+        expect(result).toBeDefined();
+        expect(queryRawSpy).not.toHaveBeenCalled();
+        expect(countSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.not.objectContaining({
+              id: expect.anything(),
+            }),
+          }),
+        );
+      });
+    });
   });
 
   describe('remove', () => {

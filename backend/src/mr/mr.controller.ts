@@ -109,6 +109,7 @@ export class MRController {
     @Query('createdAtEnd') createdAtEnd?: string,
     @Query('keyword') keyword?: string,
     @Query('description') description?: string,
+    @Query('arOrDtsNumber') arOrDtsNumber?: string,
     @Query('excludeWithCommercialReview') excludeWithCommercialReview?: string,
   ) {
     // 支持逗号分隔的多个标签ID
@@ -150,6 +151,7 @@ export class MRController {
       createdAtEnd: createdAtEnd ? new Date(createdAtEnd) : undefined,
       keyword,
       description,
+      arOrDtsNumber,
       excludeWithCommercialReview: excludeWithCommercialReview === 'true',
     });
   }

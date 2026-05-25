@@ -13,17 +13,19 @@ import { branchesService } from '../services/branches.service'
 import { useAuth } from '../contexts/AuthContext'
 import type { Review, MR, ReviewStatus, Project, Branch, User } from '../types'
 import { REVIEW_STATUS_OPTIONS, MR_TYPE_OPTIONS, IMPACT_FACTOR_OPTIONS } from '../utils/constants'
-import { formatDate, getStatusColor, formatReviewStatus, formatMRTypes, formatDateOnly, formatArOrDtsNumbers } from '../utils/formatters'
+import { formatDate, getStatusColor, formatReviewStatus, formatMRTypes, formatDateOnly, formatArOrDtsNumbers, formatImpactFactors } from '../utils/formatters'
 import { getRoleLabel } from '../utils/roleMapping'
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
 import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdown'
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
 import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
+import { TextFilterDropdown } from '../components/TextFilterDropdown'
 import { buildCommercialReviewExportSheets } from './commercialReviews.utils'
 import './CommercialReviews.css'
 import { problemTagService, type ProblemTag } from '../services/problemTag.service'
 import { MarkdownPreview } from '../components/MarkdownEditor'
+import ArOrDtsNumbersRenderer from '../components/ArOrDtsNumbersRenderer'
 
 const { TextArea } = Input
 const { RangePicker } = DatePicker
@@ -59,6 +61,7 @@ const COMMERCIAL_REVIEW_STATUS_FILTER_OPTIONS = [
 interface ColumnFilters {
   mrRecordIds: string[]
   mrTypes: string[]
+  impactFactors: string[]
   reviewStatuses: string[]
   createdByIds: string[]
   plannedCommercialReviewDateRange: [dayjs.Dayjs, dayjs.Dayjs] | null
@@ -66,6 +69,7 @@ interface ColumnFilters {
   reviewStatuses2: string[]
   reviewerIds: string[]
   reviewTimeRange: [dayjs.Dayjs, dayjs.Dayjs] | null
+  arOrDtsNumber: string
 }
 
 /**
@@ -124,6 +128,7 @@ function CommercialReviewsPage() {
   const [filters, setFilters] = useState<ColumnFilters>({
     mrRecordIds: [],
     mrTypes: [],
+    impactFactors: [],
     reviewStatuses: [],
     createdByIds: [],
     plannedCommercialReviewDateRange: null,
@@ -131,6 +136,7 @@ function CommercialReviewsPage() {
     reviewStatuses2: [],
     reviewerIds: [],
     reviewTimeRange: null,
+    arOrDtsNumber: '',
   })
   
   // [2026-04-08] 移除项目筛选功能：删除 projects state
@@ -210,6 +216,7 @@ function CommercialReviewsPage() {
       const result = await reviewsService.getCommercialReviews({
         mrRecordIds: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : undefined,
         mrTypes: filters.mrTypes.length > 0 ? filters.mrTypes : undefined,
+        impactFactors: filters.impactFactors.length > 0 ? filters.impactFactors : undefined,
         reviewStatuses: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : undefined,
         createdByIds: filters.createdByIds.length > 0 ? filters.createdByIds : undefined,
         startDate: filters.plannedCommercialReviewDateRange?.[0]?.toISOString(),
@@ -219,6 +226,7 @@ function CommercialReviewsPage() {
         reviewerIds: filters.reviewerIds.length > 0 ? filters.reviewerIds : undefined,
         reviewTimeStart: filters.reviewTimeRange?.[0] ? formatDateToString(filters.reviewTimeRange[0]) : undefined,
         reviewTimeEnd: filters.reviewTimeRange?.[1] ? formatDateToString(filters.reviewTimeRange[1]) : undefined,
+        arOrDtsNumber: filters.arOrDtsNumber || undefined,
         page: currentPage,
         pageSize: pageSize,
         sortField: sortField || undefined,
@@ -475,6 +483,7 @@ function CommercialReviewsPage() {
       const data = await reviewsService.exportCommercialReviews({
         mrRecordIds: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : undefined,
         mrTypes: filters.mrTypes.length > 0 ? filters.mrTypes : undefined,
+        impactFactors: filters.impactFactors.length > 0 ? filters.impactFactors : undefined,
         reviewStatuses: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : undefined,
         createdByIds: filters.createdByIds.length > 0 ? filters.createdByIds : undefined,
         startDate: filters.plannedCommercialReviewDateRange?.[0]?.toISOString(),
@@ -485,6 +494,7 @@ function CommercialReviewsPage() {
         // 评审时间筛选：只发送日期部分（YYYY-MM-DD），后端按日期比较
         reviewTimeStart: filters.reviewTimeRange?.[0] ? formatDateToString(filters.reviewTimeRange[0]) : undefined,
         reviewTimeEnd: filters.reviewTimeRange?.[1] ? formatDateToString(filters.reviewTimeRange[1]) : undefined,
+        arOrDtsNumber: filters.arOrDtsNumber || undefined,
         sortField: sortField || undefined,
         sortOrder: sortOrder ? (sortOrder === 'ascend' ? 'asc' : 'desc') : undefined,
       })
@@ -621,6 +631,24 @@ function CommercialReviewsPage() {
    * 筛选面板仅允许通过点击【确定】、【重置】或表头筛选图标来关闭。
    */
 
+  // AR/DTS 编号列：文本输入型实时筛选
+  const arOrDtsNumberColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.arOrDtsNumber ? [filters.arOrDtsNumber] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.arOrDtsNumber ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown
+        {...props}
+        placeholder="搜索AR/DTS编号（≥2字自动搜索）"
+        minLength={2}
+        debounceMs={300}
+        onChange={(val) => {
+          setFilters(prev => ({ ...prev, arOrDtsNumber: val }))
+          setCurrentPage(1)
+        }}
+      />
+    ),
+  })
+
   // MR列：使用 MRFilterDropdown 的远程搜索多选筛选
   const mrColumnFilter = useControlledFilterColumn({
     filteredValue: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : null,
@@ -650,6 +678,24 @@ function CommercialReviewsPage() {
         options={MR_TYPE_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
         onChange={(values) => {
           setFilters(prev => ({ ...prev, mrTypes: values }))
+          setCurrentPage(1)
+        }}
+      />
+    ),
+  })
+
+  // 影响因素列：多选下拉型受控筛选（固定选项）
+  const impactFactorColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.impactFactors.length > 0 ? filters.impactFactors : null,
+    filterIcon: <FilterOutlined style={{ color: filters.impactFactors.length > 0 ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown
+        {...props}
+        placeholder="选择影响因素"
+        width={260}
+        options={IMPACT_FACTOR_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+        onChange={(values) => {
+          setFilters(prev => ({ ...prev, impactFactors: values }))
           setCurrentPage(1)
         }}
       />
@@ -797,6 +843,14 @@ function CommercialReviewsPage() {
   // 商分评审页面表格列配置
   const columns: TableColumnsType<Review> = [
     {
+      title: 'AR/DTS编号',
+      key: 'arOrDtsNumbers',
+      width: 150,
+      // 展开受控筛选项
+      ...arOrDtsNumberColumnFilter,
+      render: (_: any, record: Review) => <ArOrDtsNumbersRenderer numbers={record.MRRecord?.arOrDtsNumbers} />,
+    },
+    {
       title: 'MR',
       key: 'mrRecord',
       width: 320,  // 与主干评审页面保持一致
@@ -812,6 +866,14 @@ function CommercialReviewsPage() {
       // 展开受控筛选项
       ...mrTypeColumnFilter,
       render: (_: any, record: Review) => formatMRTypes(record.MRRecord?.mrTypes),
+    },
+    {
+      title: '影响因素',
+      key: 'impactFactors',
+      width: 150,
+      // 展开受控筛选项
+      ...impactFactorColumnFilter,
+      render: (_: any, record: Review) => formatImpactFactors(record.MRRecord?.impactFactors),
     },
     {
       title: 'MR状态',
@@ -1070,7 +1132,7 @@ function CommercialReviewsPage() {
             },
           }}
           pagination={{ current: currentPage, pageSize: pageSize, total: total, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'], showTotal: (total) => `共 ${total} 条` }}
-          scroll={{ x: 2440, y: scrollY }}
+          scroll={{ x: 2600, y: scrollY }}
           locale={{ emptyText: renderEmptyState() }}
         />
         {/* loading 时用绝对定位遮罩层显示骨架屏，Table 保持挂载状态。 */}

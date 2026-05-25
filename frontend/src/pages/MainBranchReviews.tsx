@@ -22,9 +22,11 @@ import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdow
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
 import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
+import { TextFilterDropdown } from '../components/TextFilterDropdown'
 import { buildMainBranchReviewExportRows } from './mainBranchReviews.utils'
 import { problemTagService, type ProblemTag } from '../services/problemTag.service'
 import { MarkdownPreview } from '../components/MarkdownEditor'
+import ArOrDtsNumbersRenderer from '../components/ArOrDtsNumbersRenderer'
 
 /**
  * 将 dayjs 日期对象格式化为 YYYY-MM-DD 字符串
@@ -75,6 +77,7 @@ interface ColumnFilters {
   reviewStatuses2: string[]  // 评审状态（ReviewRecord）
   reviewerIds: string[]
   reviewTimeRange: [dayjs.Dayjs, dayjs.Dayjs] | null
+  arOrDtsNumber: string
 }
 
 function MainBranchReviewsPage() {
@@ -119,6 +122,7 @@ function MainBranchReviewsPage() {
     reviewStatuses2: [],
     reviewerIds: [],
     reviewTimeRange: null,
+    arOrDtsNumber: '',
   })
   
   // [2026-04-08] 移除项目筛选功能：删除 projects state
@@ -265,6 +269,7 @@ function MainBranchReviewsPage() {
         // 评审时间筛选：只发送日期部分（YYYY-MM-DD），后端按日期比较
         reviewTimeStart: filters.reviewTimeRange?.[0] ? formatDateToString(filters.reviewTimeRange[0]) : undefined,
         reviewTimeEnd: filters.reviewTimeRange?.[1] ? formatDateToString(filters.reviewTimeRange[1]) : undefined,
+        arOrDtsNumber: filters.arOrDtsNumber || undefined,
         page: currentPage,
         pageSize: pageSize,
         // 新增：排序参数
@@ -548,6 +553,7 @@ function MainBranchReviewsPage() {
         reviewerIds: filters.reviewerIds.length > 0 ? filters.reviewerIds : undefined,
         reviewTimeStart: filters.reviewTimeRange?.[0] ? formatDateToString(filters.reviewTimeRange[0]) : undefined,
         reviewTimeEnd: filters.reviewTimeRange?.[1] ? formatDateToString(filters.reviewTimeRange[1]) : undefined,
+        arOrDtsNumber: filters.arOrDtsNumber || undefined,
         sortField: sortField || undefined,
         sortOrder: sortOrder ? (sortOrder === 'ascend' ? 'asc' : 'desc') : undefined,
       })
@@ -691,6 +697,24 @@ function MainBranchReviewsPage() {
    * 以下各列使用受控筛选框架，屏蔽点击外部自动关闭的行为。
    * 筛选面板仅允许通过点击【确定】、【重置】或表头筛选图标来关闭。
    */
+
+  // AR/DTS 编号列：文本输入型实时筛选
+  const arOrDtsNumberColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.arOrDtsNumber ? [filters.arOrDtsNumber] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.arOrDtsNumber ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown
+        {...props}
+        placeholder="搜索AR/DTS编号（≥2字自动搜索）"
+        minLength={2}
+        debounceMs={300}
+        onChange={(val) => {
+          setFilters(prev => ({ ...prev, arOrDtsNumber: val }))
+          setCurrentPage(1)
+        }}
+      />
+    ),
+  })
 
   // MR列：使用 MRFilterDropdown 的远程搜索多选筛选
   const mrColumnFilter = useControlledFilterColumn({
@@ -867,6 +891,14 @@ function MainBranchReviewsPage() {
 
   // 主干评审页面专用表格列
   const columns: TableColumnsType<Review> = [
+    {
+      title: 'AR/DTS编号',
+      key: 'arOrDtsNumbers',
+      width: 150,
+      // 展开受控筛选项
+      ...arOrDtsNumberColumnFilter,
+      render: (_: any, record: Review) => <ArOrDtsNumbersRenderer numbers={record.MRRecord?.arOrDtsNumbers} />,
+    },
     {
       title: 'MR',
       key: 'mrRecord',

@@ -1626,7 +1626,7 @@ export class ReviewsService {
     // 修复：status 改为数组类型，支持多选过滤
     status?: string[];
     mrType?: string;
-    impactFactor?: string;
+    impactFactors?: string[];
     startDate?: Date;
     endDate?: Date;
     // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
@@ -1637,6 +1637,7 @@ export class ReviewsService {
     reviewerIds?: string[];
     reviewTimeStart?: Date;
     reviewTimeEnd?: Date;
+    arOrDtsNumber?: string;
     page?: number;
     pageSize?: number;
     // 新增：排序字段和排序方向
@@ -1657,6 +1658,10 @@ export class ReviewsService {
     const reviewerIds = filters?.reviewerIds && filters.reviewerIds.length > 0 ? filters.reviewerIds : null;
     // 修复：构建 status 数组条件，支持多选过滤
     const statusArray = filters?.status && filters.status.length > 0 ? filters.status : null;
+    // 影响因素多选过滤：构建数组条件
+    const impactFactors = filters?.impactFactors && filters.impactFactors.length > 0 ? filters.impactFactors : null;
+    // AR/DTS 编号模糊匹配模式
+    const arOrDtsNumberPattern = filters?.arOrDtsNumber ? `%${filters.arOrDtsNumber}%` : null;
 
     // 步骤1：使用 DISTINCT ON 获取每个 MR 在 HIONE_MAIN 分支下最新的 ReviewRecord ID
     const rawResults: { id: bigint }[] = await this.prisma.$queryRaw`
@@ -1670,7 +1675,7 @@ export class ReviewsService {
         -- 修复：使用 = ANY() 语法支持多状态过滤，将数组转换为 PostgreSQL 数组类型
         AND (${statusArray}::"ReviewStatus"[] IS NULL OR rr.status = ANY(${statusArray}::"ReviewStatus"[]))
         AND (${filters?.mrType ?? null}::"MrType" IS NULL OR ${filters?.mrType ?? null}::"MrType" = ANY(mr."mrTypes"))
-        AND (${filters?.impactFactor ?? null}::"ImpactFactor" IS NULL OR ${filters?.impactFactor ?? null}::"ImpactFactor" = ANY(mr."impactFactors"))
+        AND (${impactFactors}::"ImpactFactor"[] IS NULL OR mr."impactFactors" && ${impactFactors}::"ImpactFactor"[])
         -- 规划主干评审日期按日期部分比较，避免 timestamp 与时区转换导致跨天问题
         -- 例：数据库中 2024-02-15 23:19:54 (UTC) 若按完整 timestamp 比较会被前端展示为 2024-02-16 (+8)
         AND (${filters?.startDate ?? null}::timestamp IS NULL OR mr."plannedMainReviewDate"::date >= (${filters?.startDate ?? null})::date)
@@ -1684,6 +1689,11 @@ export class ReviewsService {
         -- 评审时间按日期部分比较，只比较年月日，不比较时分秒
         AND (${filters?.reviewTimeStart ?? null}::timestamp IS NULL OR rr."reviewTime"::date >= (${filters?.reviewTimeStart ?? null})::date)
         AND (${filters?.reviewTimeEnd ?? null}::timestamp IS NULL OR rr."reviewTime"::date <= (${filters?.reviewTimeEnd ?? null})::date)
+        -- AR/DTS 编号模糊筛选：匹配 MRRecord.arOrDtsNumbers 数组中的任意元素
+        AND (${arOrDtsNumberPattern}::text IS NULL OR EXISTS (
+          SELECT 1 FROM UNNEST(mr."arOrDtsNumbers") AS num
+          WHERE num ILIKE ${arOrDtsNumberPattern}
+        ))
       ORDER BY rr."mrRecordId", rr."createdAt" DESC
     `;
 
@@ -1813,7 +1823,7 @@ export class ReviewsService {
     mrRecordIds?: bigint[];
     status?: string[];
     mrType?: string;
-    impactFactor?: string;
+    impactFactors?: string[];
     startDate?: Date;
     endDate?: Date;
     mrTypes?: string[];
@@ -1823,6 +1833,7 @@ export class ReviewsService {
     reviewerIds?: string[];
     reviewTimeStart?: Date;
     reviewTimeEnd?: Date;
+    arOrDtsNumber?: string;
     sortField?: string;
     sortOrder?: string;
   }) {
@@ -1891,7 +1902,7 @@ export class ReviewsService {
     mrRecordIds?: bigint[];
     status?: string[];
     mrType?: string;
-    impactFactor?: string;
+    impactFactors?: string[];
     startDate?: Date;
     endDate?: Date;
     // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数
@@ -1902,6 +1913,7 @@ export class ReviewsService {
     reviewerIds?: string[];
     reviewTimeStart?: Date;
     reviewTimeEnd?: Date;
+    arOrDtsNumber?: string;
     page?: number;
     pageSize?: number;
     sortField?: string;
@@ -1920,6 +1932,10 @@ export class ReviewsService {
     const branchIds = filters?.branchIds && filters.branchIds.length > 0 ? filters.branchIds : null;
     const reviewerIds = filters?.reviewerIds && filters.reviewerIds.length > 0 ? filters.reviewerIds : null;
     const statusArray = filters?.status && filters.status.length > 0 ? filters.status : null;
+    // 影响因素多选过滤：构建数组条件
+    const impactFactors = filters?.impactFactors && filters.impactFactors.length > 0 ? filters.impactFactors : null;
+    // AR/DTS 编号模糊匹配模式
+    const arOrDtsNumberPattern = filters?.arOrDtsNumber ? `%${filters.arOrDtsNumber}%` : null;
 
     // 步骤1：使用 DISTINCT ON 获取每个 (MR, 分支) 组合在 COMMERCIAL 分支下最新的 ReviewRecord ID
     // 使用 mrRecordId 和 branchId 的组合作为分组依据
@@ -1933,7 +1949,7 @@ export class ReviewsService {
         AND (${mrRecordIds}::bigint[] IS NULL OR rr."mrRecordId" = ANY(${mrRecordIds}::bigint[]))
         AND (${statusArray}::"ReviewStatus"[] IS NULL OR rr.status = ANY(${statusArray}::"ReviewStatus"[]))
         AND (${filters?.mrType ?? null}::"MrType" IS NULL OR ${filters?.mrType ?? null}::"MrType" = ANY(mr."mrTypes"))
-        AND (${filters?.impactFactor ?? null}::"ImpactFactor" IS NULL OR ${filters?.impactFactor ?? null}::"ImpactFactor" = ANY(mr."impactFactors"))
+        AND (${impactFactors}::"ImpactFactor"[] IS NULL OR mr."impactFactors" && ${impactFactors}::"ImpactFactor"[])
         -- 规划商分评审日期按日期部分比较
         AND (${filters?.startDate ?? null}::timestamp IS NULL OR mr."plannedCommercialReviewDate"::date >= (${filters?.startDate ?? null})::date)
         AND (${filters?.endDate ?? null}::timestamp IS NULL OR mr."plannedCommercialReviewDate"::date <= (${filters?.endDate ?? null})::date)
@@ -1946,6 +1962,11 @@ export class ReviewsService {
         -- 评审时间按日期部分比较
         AND (${filters?.reviewTimeStart ?? null}::timestamp IS NULL OR rr."reviewTime"::date >= (${filters?.reviewTimeStart ?? null})::date)
         AND (${filters?.reviewTimeEnd ?? null}::timestamp IS NULL OR rr."reviewTime"::date <= (${filters?.reviewTimeEnd ?? null})::date)
+        -- AR/DTS 编号模糊筛选：匹配 MRRecord.arOrDtsNumbers 数组中的任意元素
+        AND (${arOrDtsNumberPattern}::text IS NULL OR EXISTS (
+          SELECT 1 FROM UNNEST(mr."arOrDtsNumbers") AS num
+          WHERE num ILIKE ${arOrDtsNumberPattern}
+        ))
       ORDER BY rr."mrRecordId", rr."branchId", rr."createdAt" DESC
     `;
 
@@ -2122,7 +2143,7 @@ export class ReviewsService {
     mrRecordIds?: bigint[];
     status?: string[];
     mrType?: string;
-    impactFactor?: string;
+    impactFactors?: string[];
     startDate?: Date;
     endDate?: Date;
     mrTypes?: string[];
@@ -2132,6 +2153,7 @@ export class ReviewsService {
     reviewerIds?: string[];
     reviewTimeStart?: Date;
     reviewTimeEnd?: Date;
+    arOrDtsNumber?: string;
     sortField?: string;
     sortOrder?: string;
   }) {
