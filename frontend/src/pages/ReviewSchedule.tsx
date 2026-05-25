@@ -804,7 +804,7 @@ function ReviewSchedulePage() {
               showSizeChanger: true,
               showTotal: (total) => `共 ${total} 条`,
               pageSizeOptions: ['10', '20', '50', '100'],
-              placement: ['bottomRight'],
+
               onChange: (page, pageSize) => {
                 // 【2026-04-09】更新分页状态
                 setCurrentPage(page)
