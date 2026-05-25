@@ -249,7 +249,7 @@ function run_concurrent_with_files() {
     local test_name=$(basename "$file")
     if [[ "$test_name" == *.spec.ts ]]; then
       playwright_files+=("$file")
-    elif [[ "$test_name" == *commercial-review-submit* ]] || [[ "$test_name" == *commercial-review-reject* ]] || [[ "$test_name" == *syscall-duplicate-check* ]]; then
+    elif [[ "$test_name" == *commercial-review-submit* ]] || [[ "$test_name" == *commercial-review-reject* ]] || [[ "$test_name" == *syscall-duplicate-check* ]] || [[ "$test_name" == *branches* ]]; then
       heavy_files+=("$file")
     else
       concurrent_files+=("$file")

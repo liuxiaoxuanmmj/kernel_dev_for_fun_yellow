@@ -11,6 +11,10 @@
 BASE_URL="http://localhost:3000/api"
 TOKEN=""
 
+# 使用唯一分支名避免并发测试冲突
+BRANCH_NAME="test_multi_pm_branch_$(date +%s%N)_$$"
+INVALID_BRANCH_NAME="test_invalid_pm_$(date +%s%N)_$$"
+
 # 测试统计
 TOTAL_TESTS=0
 PASSED_TESTS=0
@@ -44,23 +48,82 @@ test_case() {
     echo "----------------------------------------"
 }
 
-# 清理函数：删除指定的测试分支（如果存在）
-cleanup_test_branch() {
+# 查询并删除分支关联的排班记录（使用大分页确保全部删除）
+cleanup_branch_schedules() {
+    local branch_id=$1
+    local schedule_ids=$(curl -s -X GET "${BASE_URL}/review-schedules?branchId=${branch_id}&pageSize=9999" \
+        -H "Authorization: Bearer $TOKEN" 2>/dev/null | \
+        python3 -c "
+import sys, json
+try:
+    data = json.load(sys.stdin)
+    items = data.get('data', data) if isinstance(data, dict) else data
+    if isinstance(items, list):
+        for item in items:
+            sid = item.get('id', '')
+            if sid:
+                print(sid)
+except:
+    pass" 2>/dev/null)
+
+    for sid in $schedule_ids; do
+        if [ -n "$sid" ]; then
+            curl -s -X DELETE "${BASE_URL}/review-schedules/${sid}" \
+                -H "Authorization: Bearer $TOKEN" > /dev/null 2>&1
+        fi
+    done
+}
+
+# 删除分支（含关联排班记录清理），返回 HTTP 状态码
+delete_branch_with_cleanup() {
     local branch_name=$1
     local branch_id=$(curl -s -X GET "${BASE_URL}/branches/name/${branch_name}" \
         -H "Authorization: Bearer $TOKEN" 2>/dev/null | \
         python3 -c "
-import sys
-import json
+import sys, json
 try:
     data = json.load(sys.stdin)
     print(data.get('id', ''))
 except:
     print('')" 2>/dev/null)
-    
-    if [ -n "$branch_id" ]; then
-        curl -s -X DELETE "${BASE_URL}/branches/${branch_id}" \
-            -H "Authorization: Bearer $TOKEN" > /dev/null 2>&1
+
+    if [ -z "$branch_id" ]; then
+        echo "404"
+        return
+    fi
+
+    # 先清理关联排班记录
+    cleanup_branch_schedules "$branch_id"
+
+    # 再删除分支并返回 HTTP code
+    local delete_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${branch_id}" \
+        -H "Authorization: Bearer $TOKEN")
+    local http_code=$(echo "$delete_response" | grep "HTTP_CODE" | cut -d':' -f2)
+    local body=$(echo "$delete_response" | grep -v "HTTP_CODE")
+
+    # 如果失败，再清理一次排班记录并重试（应对并发 Race Condition）
+    if [ "$http_code" != "200" ]; then
+        log_info "首次删除分支返回 $http_code，再次清理排班记录后重试..."
+        cleanup_branch_schedules "$branch_id"
+        delete_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${branch_id}" \
+            -H "Authorization: Bearer $TOKEN")
+        http_code=$(echo "$delete_response" | grep "HTTP_CODE" | cut -d':' -f2)
+        body=$(echo "$delete_response" | grep -v "HTTP_CODE")
+    fi
+
+    # 把响应体输出到日志以便排查
+    if [ "$http_code" != "200" ]; then
+        echo "分支删除响应: $body"
+    fi
+
+    echo "$http_code"
+}
+
+# 清理函数：删除指定的测试分支（如果存在）
+cleanup_test_branch() {
+    local branch_name=$1
+    local http_code=$(delete_branch_with_cleanup "$branch_name")
+    if [ "$http_code" = "200" ]; then
         log_info "已清理旧测试分支: ${branch_name}"
     fi
 }
@@ -69,8 +132,8 @@ except:
 cleanup_on_exit() {
     log_info "执行退出清理..."
     if [ -n "$TOKEN" ]; then
-        cleanup_test_branch "test_multi_pm_branch"
-        cleanup_test_branch "test_invalid_pm"
+        cleanup_test_branch "$BRANCH_NAME"
+        cleanup_test_branch "$INVALID_BRANCH_NAME"
     fi
 }
 trap cleanup_on_exit EXIT
@@ -145,8 +208,8 @@ fi
 # 前置清理：删除可能存在的旧测试数据（不计入测试统计）
 echo "========================================"
 log_info "前置清理：删除可能存在的旧测试数据"
-cleanup_test_branch "test_multi_pm_branch"
-cleanup_test_branch "test_invalid_pm"
+cleanup_test_branch "$BRANCH_NAME"
+cleanup_test_branch "$INVALID_BRANCH_NAME"
 sleep 0.5
 
 # 测试用例 1: 创建分支并指定多个PM Owner
@@ -155,7 +218,7 @@ CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/bra
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
-        \"name\": \"test_multi_pm_branch\",
+        \"name\": \"$BRANCH_NAME\",
         \"type\": \"COMMERCIAL\",
         \"description\": \"测试多PM Owner的分支\",
         \"repoUrl\": \"https://git.example.com/test.git\",
@@ -201,7 +264,7 @@ except:
     fi
 else
     # 如果分支已存在，尝试获取ID
-    BRANCH_ID=$(curl -s -X GET "${BASE_URL}/branches/name/test_multi_pm_branch" \
+    BRANCH_ID=$(curl -s -X GET "${BASE_URL}/branches/name/$BRANCH_NAME" \
         -H "Authorization: Bearer $TOKEN" | \
         python3 -c "
 import sys
@@ -222,7 +285,7 @@ fi
 
 # 测试用例 2: 查询分支列表验证多PM Owner结构
 test_case "查询分支列表验证多PM Owner结构"
-LIST_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches?name=test_multi_pm_branch" \
+LIST_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches?name=$BRANCH_NAME" \
     -H "Authorization: Bearer $TOKEN")
 
 if echo "$LIST_RESPONSE" | grep -q '"pmOwners"'; then
@@ -363,12 +426,12 @@ test_case "创建分支时指定不存在的PM Owner应该失败"
 INVALID_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/branches" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
-    -d '{
-        "name": "test_invalid_pm",
-        "type": "COMMERCIAL",
-        "description": "测试无效PM Owner的分支",
-        "pmOwnerIds": ["nonexistent@example.com", "ghost@example.com"]
-    }')
+    -d "{
+        \"name\": \"$INVALID_BRANCH_NAME\",
+        \"type\": \"COMMERCIAL\",
+        \"description\": \"测试无效PM Owner的分支\",
+        \"pmOwnerIds\": [\"nonexistent@example.com\", \"ghost@example.com\"]
+    }")
 
 HTTP_CODE=$(echo "$INVALID_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
 BODY=$(echo "$INVALID_RESPONSE" | grep -v "HTTP_CODE")
@@ -449,7 +512,7 @@ except Exception as e:
             -H "Authorization: Bearer $TOKEN")
         
         # 验证搜索结果包含该分支
-        if echo "$SEARCH_RESPONSE" | grep -q "test_multi_pm_branch"; then
+        if echo "$SEARCH_RESPONSE" | grep -q "$BRANCH_NAME"; then
             log_success "通过URL encode后的用户名搜索到分支"
         else
             log_error "通过URL encode后的用户名搜索未找到分支"
@@ -471,7 +534,7 @@ except Exception as e:
             -H "Authorization: Bearer $TOKEN")
         
         # 验证搜索结果包含该分支
-        if echo "$SEARCH_RESPONSE2" | grep -q "test_multi_pm_branch"; then
+        if echo "$SEARCH_RESPONSE2" | grep -q "$BRANCH_NAME"; then
             log_success "通过email前缀搜索到分支"
         else
             log_error "通过email前缀搜索未找到分支"
@@ -485,37 +548,19 @@ fi
 
 # 测试用例 9: 清理删除测试分支
 test_case "清理：删除测试分支"
-if [ -n "$BRANCH_ID" ]; then
-    DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${BRANCH_ID}" \
-        -H "Authorization: Bearer $TOKEN")
-    
-    HTTP_CODE=$(echo "$DELETE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
-    
-    if [ "$HTTP_CODE" = "200" ]; then
-        log_success "测试分支删除成功"
-    else
-        log_error "测试分支删除失败 (HTTP $HTTP_CODE)"
-    fi
+HTTP_CODE=$(delete_branch_with_cleanup "$BRANCH_NAME")
+
+if [ "$HTTP_CODE" = "200" ]; then
+    log_success "测试分支删除成功"
 else
-    log_error "无法清理，分支ID为空"
+    log_error "测试分支删除失败 (HTTP $HTTP_CODE)"
 fi
 
 # 测试用例 10: 清理删除测试分支2
 test_case "清理：删除测试分支2"
-BRANCH2_ID=$(curl -s -X GET "${BASE_URL}/branches/name/test_invalid_pm" \
-    -H "Authorization: Bearer $TOKEN" | \
-    python3 -c "
-import sys
-import json
-try:
-    data = json.load(sys.stdin)
-    print(data.get('id', ''))
-except:
-    print('')")
+HTTP_CODE2=$(delete_branch_with_cleanup "$INVALID_BRANCH_NAME")
 
-if [ -n "$BRANCH2_ID" ]; then
-    curl -s -X DELETE "${BASE_URL}/branches/${BRANCH2_ID}" \
-        -H "Authorization: Bearer $TOKEN" > /dev/null
+if [ "$HTTP_CODE2" = "200" ]; then
     log_success "测试分支2删除成功"
 else
     log_info "测试分支2不存在，无需删除"

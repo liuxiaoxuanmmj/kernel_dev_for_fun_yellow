@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaService } from './prisma/prisma.service.js';
@@ -22,6 +23,12 @@ describe('AppController', () => {
             buildTask: { count: jest.fn().mockResolvedValue(0) },
             testResult: { count: jest.fn().mockResolvedValue(0) },
             approvalRecord: { count: jest.fn().mockResolvedValue(0) },
+          },
+        },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: jest.fn().mockReturnValue('https://tag.example.com'),
           },
         },
       ],
