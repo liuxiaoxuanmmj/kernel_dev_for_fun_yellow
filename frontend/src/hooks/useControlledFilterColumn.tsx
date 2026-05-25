@@ -102,5 +102,10 @@ export function useControlledFilterColumn(options: UseControlledFilterColumnOpti
         {options.filterIcon}
       </span>
     ),
+    // 暴露 toggle 和 open，用于自定义 title 内嵌筛选图标
+    toggle,
+    open,
+    // 暴露 filterIcon 节点，用于自定义 title 内嵌
+    filterIconNode: options.filterIcon,
   }
 }

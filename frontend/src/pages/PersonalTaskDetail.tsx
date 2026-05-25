@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Descriptions, Tag, Button, Spin, Alert, Progress, Tabs, Table, message, Space, Row, Col, Statistic, Divider, Modal, Typography } from 'antd'
 import {
   ReloadOutlined,
@@ -171,6 +171,7 @@ const TEST_TYPE_REPORT_CONFIG: Record<string, { format: string; modules: string[
 const PersonalTaskDetailPage = () => {
   const { taskId } = useParams<{ taskId: string }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [task, setTask] = useState<PersonalTask | null>(null)
   const [loading, setLoading] = useState(true)
   const [logs, setLogs] = useState<LogEntry[]>([])
@@ -782,10 +783,6 @@ const PersonalTaskDetailPage = () => {
             <Spin spinning={logLoading}>
               <div 
                 style={{ 
-                  backgroundColor: '#1e1e1e', 
-                  color: '#d4d4d4', 
-                  padding: 16, 
-                  borderRadius: 4, 
                   maxHeight: 400, 
                   overflow: 'auto',
                   fontFamily: 'Consolas, Monaco, "Courier New", monospace',
@@ -1023,7 +1020,16 @@ const PersonalTaskDetailPage = () => {
   return (
     <div className="personal-task-detail-container">
       <div className="page-header">
-        <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/tasks?tab=personal')}>
+        <Button icon={<ArrowLeftOutlined />} onClick={() => {
+          const tab = searchParams.get('tab')
+          const page = searchParams.get('page')
+          const pageSize = searchParams.get('pageSize')
+          if (tab && page && pageSize) {
+            navigate(`/tasks?tab=${tab}&page=${page}&pageSize=${pageSize}`)
+          } else {
+            navigate(-1)
+          }
+        }}>
           返回
         </Button>
         <h1 className="page-title">{task?.taskId ? `${task.taskId}任务详情` : '个人任务详情'}</h1>

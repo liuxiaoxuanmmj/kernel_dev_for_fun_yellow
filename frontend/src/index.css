@@ -31,6 +31,16 @@
   transition-property: none !important;
 }
 
+/* 排除 Ant Design 旋转图标动画 */
+.anticon-spin,
+.anticon-spin::before,
+.anticon-spin::after {
+  animation-duration: 1s !important;
+  animation-delay: 0s !important;
+  -webkit-animation: antSpin 1s infinite linear;
+  animation: antSpin 1s infinite linear;
+}
+
 /* 排除 Ant Design Modal 相关元素，确保关闭动画正常执行 */
 .ant-modal-wrap,
 .ant-modal-wrap *,
@@ -46,6 +56,11 @@
   transition-duration: 0.3s !important;
   transition-delay: 0s !important;
   transition-property: all !important;
+}
+
+@keyframes antSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 body {
