@@ -2169,71 +2169,64 @@ const TestReport: React.FC = () => {
           <Button icon={<DownloadOutlined />} onClick={() => message.info('下载功能开发中...')}>
             下载报告
           </Button>
+          <Button type="primary" icon={<FileTextOutlined />} onClick={() => navigate(`/personal-task-detail/${report.taskId}`)}>
+            查看日志
+          </Button>
         </Space>
       </div>
 
       <Card title={`${report.taskId}测试报告`} className="report-title">
-        <Space style={{ width: '100%' }} size="large">
-          <div className="task-info-container">
-            <div className="info-block-item">
-              <div className="info-block-icon">
-                <AppstoreOutlined />
-              </div>
-              <div className="info-block-content">
-                <div className="info-block-label">任务来源：{report.taskSource === 'PERSONAL' ? '个人' : report.taskSource || '--'}</div>
-                <div className="info-block-sub">测试类型：{report.testTypeName}</div>
-                <div className="info-block-sub">报告格式：{report.reportFormat}</div>
-                <div className="info-block-sub">创建人：{report.creatorName || '--'}</div>
-              </div>
+        {/* 任务信息容器 - 放在卡片标题下方 */}
+        <div className="task-info-container" style={{ marginBottom: '24px' }}>
+          <div className="info-block-item">
+            <div className="info-block-icon">
+              <AppstoreOutlined />
             </div>
-            <div className="info-block-divider"></div>
-            <div className="info-block-item">
-              <div className="info-block-icon">
-                <MobileOutlined />
-              </div>
-              <div className="info-block-content">
-                <div className="info-block-label">设备SN：{report.deviceSN || '--'}</div>
-                <div className="info-block-sub">设备名称：{report.deviceName || '--'}</div>
-                <div className="info-block-sub">设备版本：{report.deviceVersion || '--'}</div>
-              </div>
-            </div>
-            <div className="info-block-divider"></div>
-            <div className="info-block-item">
-              <div className="info-block-icon">
-                <FolderOutlined />
-              </div>
-              <div className="info-block-content">
-                <div className="info-block-label">任务名称：{report.taskName}</div>
-                <div className="info-block-sub">测试项数量：{report.testItems.length || '--'}</div>
-                <div className="info-block-sub">用例总数：{report.testCases.length || '--'}</div>
-              </div>
-            </div>
-            <div className="info-block-divider"></div>
-            <div className="info-block-item">
-              <div className="info-block-icon">
-                <CalendarOutlined />
-              </div>
-              <div className="info-block-content">
-                <div className="info-block-label">开始时间：{formatDate(report.createdAt)}</div>
-                <div className="info-block-sub">结束时间：{report.completedAt ? formatDate(report.completedAt) : '--'}</div>
-                <div className="info-block-sub">测试时长：{formatDuration(report.currentDuration || calculateDuration(report.createdAt, report.completedAt))}</div>
-              </div>
-            </div>
-            <div className="info-block-divider"></div>
-            <div className="info-block-action">
-              <Button
-                type="primary"
-                icon={<FileTextOutlined />}
-                onClick={() => navigate(`/personal-task-detail/${report.taskId}`)}
-              >
-                查看日志
-              </Button>
+            <div className="info-block-content">
+              <div className="info-block-label">任务来源：{report.taskSource === 'PERSONAL' ? '个人' : report.taskSource || '--'}</div>
+              <div className="info-block-sub">测试类型：{report.testTypeName}</div>
+              <div className="info-block-sub">报告格式：{report.reportFormat}</div>
+              <div className="info-block-sub">创建人：{report.creatorName || '--'}</div>
             </div>
           </div>
+          <div className="info-block-divider"></div>
+          <div className="info-block-item">
+            <div className="info-block-icon">
+              <MobileOutlined />
+            </div>
+            <div className="info-block-content">
+              <div className="info-block-label">设备SN：{report.deviceSN || '--'}</div>
+              <div className="info-block-sub">设备名称：{report.deviceName || '--'}</div>
+              <div className="info-block-sub">设备版本：{report.deviceVersion || '--'}</div>
+            </div>
+          </div>
+          <div className="info-block-divider"></div>
+          <div className="info-block-item">
+            <div className="info-block-icon">
+              <FolderOutlined />
+            </div>
+            <div className="info-block-content">
+              <div className="info-block-label">任务名称：{report.taskName}</div>
+              <div className="info-block-sub">测试项数量：{report.testItems.length || '--'}</div>
+              <div className="info-block-sub">用例总数：{report.testCases.length || '--'}</div>
+            </div>
+          </div>
+          <div className="info-block-divider"></div>
+          <div className="info-block-item">
+            <div className="info-block-icon">
+              <CalendarOutlined />
+            </div>
+            <div className="info-block-content">
+              <div className="info-block-label">开始时间：{formatDate(report.createdAt)}</div>
+              <div className="info-block-sub">结束时间：{report.completedAt ? formatDate(report.completedAt) : '--'}</div>
+              <div className="info-block-sub">测试时长：{formatDuration(report.currentDuration || calculateDuration(report.createdAt, report.completedAt))}</div>
+            </div>
+          </div>
+        </div>
 
-          <Tabs activeKey={activeTab} onChange={setActiveTab} className="custom-tabs">
+        <Tabs activeKey={activeTab} onChange={setActiveTab} className="custom-tabs">
             <TabPane tab="整体概览" key="overview">
-              <Space style={{ width: '100%' }} size="large">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', width: '100%' }}>
                 <div>
                   <h3>测试质量</h3>
                   {renderQualityOverview()}
@@ -2252,13 +2245,16 @@ const TestReport: React.FC = () => {
                 {report.issues.length > 0 && (
                   <>
                     <Divider />
-                    <div>
-                      <h3>问题详情</h3>
+                    <div style={{ textAlign: 'left' }}>
+                      <div className="section-title-with-line">
+                        <div className="title-left-line"></div>
+                        <h3>问题详情</h3>
+                      </div>
                       {renderIssues()}
                     </div>
                   </>
                 )}
-              </Space>
+              </div>
             </TabPane>
 
             {/* 功能测试 */}
@@ -2266,7 +2262,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('functional') ? 'tab-inactive' : ''}>功能测试</span>} 
               key="functional"
             >
-              <Space style={{ width: '100%' }} size="large">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', width: '100%' }}>
                 {report.activeDimensions?.includes('functional') ? (
                   <>
                     <div>
@@ -2286,7 +2282,7 @@ const TestReport: React.FC = () => {
                 ) : (
                   <Empty description="未参与功能测试" />
                 )}
-              </Space>
+              </div>
             </TabPane>
 
             {/* 性能测试 */}
@@ -2294,7 +2290,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('performance') ? 'tab-inactive' : ''}>性能测试</span>} 
               key="performance"
             >
-              <Space style={{ width: '100%' }} size="large">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', width: '100%' }}>
                 {report.activeDimensions?.includes('performance') ? (
                   <>
                     <div>
@@ -2314,7 +2310,7 @@ const TestReport: React.FC = () => {
                 ) : (
                   <Empty description="未参与性能测试" />
                 )}
-              </Space>
+              </div>
             </TabPane>
 
             {/* 稳定性测试 */}
@@ -2322,7 +2318,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('stability') ? 'tab-inactive' : ''}>稳定性测试</span>} 
               key="stability"
             >
-              <Space style={{ width: '100%' }} size="large">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', width: '100%' }}>
                 {report.activeDimensions?.includes('stability') ? (
                   <>
                     <div>
@@ -2342,7 +2338,7 @@ const TestReport: React.FC = () => {
                 ) : (
                   <Empty description="未参与稳定性测试" />
                 )}
-              </Space>
+              </div>
             </TabPane>
 
             {/* 兼容性测试 */}
@@ -2350,7 +2346,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('compatibility') ? 'tab-inactive' : ''}>兼容性测试</span>} 
               key="compatibility"
             >
-              <Space style={{ width: '100%' }} size="large">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', width: '100%' }}>
                 {report.activeDimensions?.includes('compatibility') ? (
                   <>
                     <div>
@@ -2370,7 +2366,7 @@ const TestReport: React.FC = () => {
                 ) : (
                   <Empty description="未参与兼容性测试" />
                 )}
-              </Space>
+              </div>
             </TabPane>
 
             {/* 安全性测试 */}
@@ -2378,7 +2374,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('security') ? 'tab-inactive' : ''}>安全性测试</span>} 
               key="security"
             >
-              <Space style={{ width: '100%' }} size="large">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', width: '100%' }}>
                 {report.activeDimensions?.includes('security') ? (
                   <>
                     <div>
@@ -2398,7 +2394,7 @@ const TestReport: React.FC = () => {
                 ) : (
                   <Empty description="未参与安全性测试" />
                 )}
-              </Space>
+              </div>
             </TabPane>
 
             {/* 可靠性测试 */}
@@ -2406,7 +2402,7 @@ const TestReport: React.FC = () => {
               tab={<span className={!report.activeDimensions?.includes('reliability') ? 'tab-inactive' : ''}>可靠性测试</span>} 
               key="reliability"
             >
-              <Space style={{ width: '100%' }} size="large">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', width: '100%' }}>
                 {report.activeDimensions?.includes('reliability') ? (
                   <>
                     <div>
@@ -2426,10 +2422,9 @@ const TestReport: React.FC = () => {
                 ) : (
                   <Empty description="未参与可靠性测试" />
                 )}
-              </Space>
+              </div>
             </TabPane>
           </Tabs>
-        </Space>
       </Card>
 
       {/* 备注编辑Modal */}
