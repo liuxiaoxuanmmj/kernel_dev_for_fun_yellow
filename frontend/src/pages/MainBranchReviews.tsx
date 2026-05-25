@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio, DatePicker, Spin, type TableColumnsType } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
-import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined, DownloadOutlined, UserSwitchOutlined } from '@ant-design/icons'
+import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined, DownloadOutlined, UserSwitchOutlined, LinkOutlined } from '@ant-design/icons'
 import * as XLSX from 'xlsx'
 import dayjs from 'dayjs'
 import { reviewsService } from '../services/reviews.service'
+import { configService } from '../services/config.service'
 // [2026-04-20] 导入用户服务，用于转他人功能搜索用户
 import { usersService } from '../services/users.service'
 // [2026-04-08] 移除项目筛选功能，不再需要导入 projectsService
@@ -134,6 +135,8 @@ function MainBranchReviewsPage() {
   const [scrollY, setScrollY] = useState<number | string>('calc(100vh - 380px)')
   // Excel 导出按钮的 loading 状态
   const [exporting, setExporting] = useState(false)
+  // 主干TAG链接，从后端公共配置接口获取
+  const [mainbranchTagUrl, setMainbranchTagUrl] = useState<string>('')
 
   // [2026-04-20] 转他人评审相关状态
   const [transferModalVisible, setTransferModalVisible] = useState(false)
@@ -217,7 +220,25 @@ function MainBranchReviewsPage() {
     // 注意：用户数据由 UserFilterDropdown 组件内部按需搜索加载
     fetchBranches()
     fetchProblemTags()
+    fetchPublicConfig()
   }, [])
+
+  /**
+   * 获取公共运行时配置
+   * 从后端 /api/config/public 接口读取主干TAG链接等公共配置
+   * 遵循单一职责原则：页面组件负责调用，配置逻辑封装在 configService 中
+   */
+  const fetchPublicConfig = async () => {
+    try {
+      const config = await configService.getPublicConfig()
+      if (config.mainbranchTag) {
+        setMainbranchTagUrl(config.mainbranchTag)
+      }
+    } catch (error) {
+      // 配置获取失败不影响主业务流程，静默处理
+      console.error('获取公共配置失败:', error)
+    }
+  }
 
   /**
    * 获取主干评审列表
@@ -1092,6 +1113,18 @@ function MainBranchReviewsPage() {
           <h1 className="reviews-title">主干评审</h1>
         </div>
         <div className="reviews-header-actions">
+          {/* [2026-05-25] 主干TAG链接：从后端公共配置读取，点击在新标签页打开 */}
+          {mainbranchTagUrl && (
+            <Button
+              type="primary"
+              icon={<LinkOutlined />}
+              href={mainbranchTagUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              主干TAG
+            </Button>
+          )}
           {/* [2026-04-24] 评审截止时间提示：每日下午6点截止，当日可手动关闭 */}
           <ReviewDeadlineHint />
           <Button
