@@ -2,12 +2,16 @@ import api from './api'
 
 // 任务状态枚举
 export enum TaskStatusEnumEnum {
-  SCHEDULED = 'SCHEDULED', // 已调度
+  CREATED = 'CREATED', // 创建
+  PENDING = 'PENDING', // 待处理
+  QUEUED = 'QUEUED', // 排队中
+  SCHEDULED = 'SCHEDULED', // 已计划
   RUNNING = 'RUNNING', // 执行中
-  TERMINATED = 'TERMINATED', // 终止
-  COMPLETED = 'COMPLETED', // 完成
+  TERMINATED = 'TERMINATED', // 已终止
+  COMPLETED = 'COMPLETED', // 已完成
   FAILED = 'FAILED', // 失败
-  CANCELLED = 'CANCELLED', // 取消
+  CANCELLED = 'CANCELLED', // 已取消
+  ERROR = 'ERROR', // 错误
 }
 
 // 测试服务项状态枚举
