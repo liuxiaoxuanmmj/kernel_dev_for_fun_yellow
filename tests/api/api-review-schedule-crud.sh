@@ -2,7 +2,7 @@
 
 # 评审排班CRUD测试脚本（重构版）
 # 测试内容：创建、查询、更新、删除排班记录，以及筛选功能
-# 更新：移除 isRoutineReview 字段，5类人员全部必填
+# 更新：移除 isRoutineReview 字段，项目经理和SE必填，安全SE和TSE非必填
 
 BASE_URL="http://localhost:3000/api"
 TOKEN=""
@@ -79,8 +79,8 @@ else
     exit 1
 fi
 
-# 2. 创建排班记录 - 5类人员全部必填
-test_case "创建排班记录（5类人员全部必填）"
+# 2. 创建排班记录 - 必填字段
+test_case "创建排班记录（必填字段）"
 CREATE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
@@ -88,7 +88,6 @@ CREATE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
         "scheduleDate": "2026-12-25",
         "branchIds": ["1", "2"],
         "projectManager": ["productpm@example.com"],
-        "platformPm": ["testuser@example.com"],
         "se": ["xmuser@example.com"],
         "securitySe": ["developer@example.com"],
         "tes": ["pluser@example.com"]
@@ -147,7 +146,6 @@ if [ -n "$SCHEDULE_ID" ]; then
         -d '{
             "branchIds": ["1"],
             "projectManager": ["productpm@example.com"],
-            "platformPm": ["testuser@example.com"],
             "se": ["xmuser@example.com"],
             "securitySe": ["developer@example.com"],
             "tes": ["pluser@example.com"]
@@ -245,7 +243,7 @@ import sys, json
 try:
     result = json.load(sys.stdin)
     
-    required_fields = ['projectManager', 'platformPm', 'se', 'securitySe', 'tes']
+    required_fields = ['projectManager', 'se', 'securitySe', 'tes']
     missing_fields = [f for f in required_fields if f not in result]
     
     if missing_fields:
@@ -396,7 +394,6 @@ if [ -n "$DEV_TOKEN" ]; then
             "scheduleDate": "2026-06-01",
             "branchIds": ["1"],
             "projectManager": ["productpm@example.com"],
-            "platformPm": ["testuser@example.com"],
             "se": ["xmuser@example.com"],
             "securitySe": ["developer@example.com"],
             "tes": ["pluser@example.com"]
@@ -413,8 +410,8 @@ else
     log_error "DEVELOPER用户登录失败"
 fi
 
-# 14. 测试创建排班 - 缺少人员字段应返回400
-test_case "创建排班 - 缺少人员字段应返回400"
+# 14. 测试创建排班 - 缺少必填人员字段应返回400
+test_case "创建排班 - 缺少必填人员字段应返回400"
 PARTIAL_CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
@@ -422,21 +419,20 @@ PARTIAL_CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_
         "scheduleDate": "2026-07-15",
         "branchIds": ["1"],
         "projectManager": ["productpm@example.com"],
-        "platformPm": ["testuser@example.com"],
-        "se": ["xmuser@example.com"],
-        "securitySe": ["developer@example.com"]
+        "securitySe": ["developer@example.com"],
+        "tes": ["pluser@example.com"]
     }')
 
 HTTP_CODE=$(echo "$PARTIAL_CREATE_RESPONSE" | grep -o "HTTP_CODE:[0-9]*" | cut -d':' -f2)
 
 if [ "$HTTP_CODE" = "400" ]; then
-    log_success "缺少人员字段返回400验证错误"
+    log_success "缺少必填人员字段返回400验证错误"
 else
-    log_error "缺少人员字段应返回400，实际返回 $HTTP_CODE"
+    log_error "缺少必填人员字段应返回400，实际返回 $HTTP_CODE"
 fi
 
-# 15. 测试创建排班 - 人员字段传空数组（当前后端允许，但业务上应该拒绝）
-test_case "创建排班 - 人员字段传空数组"
+# 15. 测试创建排班 - 必填人员字段传空数组应返回400
+test_case "创建排班 - 必填人员字段传空数组"
 EMPTY_ARRAY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
@@ -444,22 +440,21 @@ EMPTY_ARRAY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL
         "scheduleDate": "2026-07-16",
         "branchIds": ["1"],
         "projectManager": ["productpm@example.com"],
-        "platformPm": ["testuser@example.com"],
-        "se": ["xmuser@example.com"],
+        "se": [],
         "securitySe": ["developer@example.com"],
-        "tes": []
+        "tes": ["pluser@example.com"]
     }')
 
 HTTP_CODE=$(echo "$EMPTY_ARRAY_RESPONSE" | grep -o "HTTP_CODE:[0-9]*" | cut -d':' -f2)
 EMPTY_ID=$(echo "$EMPTY_ARRAY_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ "$HTTP_CODE" = "400" ]; then
-    log_success "人员字段传空数组返回400验证错误"
+    log_success "必填人员字段传空数组返回400验证错误"
 elif [ -n "$EMPTY_ID" ]; then
-    log_success "人员字段传空数组创建成功（HTTP $HTTP_CODE）- 注意：后端未验证空数组"
+    log_success "必填人员字段传空数组创建成功（HTTP $HTTP_CODE）- 注意：后端未验证空数组"
     TEST_SCHEDULE_IDS+=("$EMPTY_ID")
 else
-    log_info "人员字段传空数组响应: HTTP $HTTP_CODE"
+    log_info "必填人员字段传空数组响应: HTTP $HTTP_CODE"
 fi
 
 # 16. 测试携带已废弃的 isRoutineReview 字段
@@ -472,7 +467,6 @@ DEPRECATED_FIELD_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
         "isRoutineReview": true,
         "branchIds": ["1"],
         "projectManager": ["productpm@example.com"],
-        "platformPm": ["testuser@example.com"],
         "se": ["xmuser@example.com"],
         "securitySe": ["developer@example.com"],
         "tes": ["pluser@example.com"]
