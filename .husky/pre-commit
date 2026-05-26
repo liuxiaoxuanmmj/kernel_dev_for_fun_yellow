@@ -1,0 +1,29 @@
+# 允许通过环境变量跳过检查
+if [ "$SKIP_MIGRATION_CHECK" = "1" ]; then
+    exit 0
+fi
+
+# 获取暂存区变更的文件列表
+STAGED_FILES=$(git diff --cached --name-only)
+
+# 检查 schema.prisma 是否在暂存区
+if echo "$STAGED_FILES" | grep -q "^backend/prisma/schema.prisma$"; then
+    # 检查是否有新增的 migration.sql（状态为 A）
+    NEW_MIGRATION=$(git diff --cached --name-status | \
+        awk '$1 == "A" && $2 ~ /^backend\/prisma\/migrations\/.+\/migration\.sql$/ {print $2}')
+
+    if [ -z "$NEW_MIGRATION" ]; then
+        echo ""
+        echo "❌ 提交被阻止：检测到 backend/prisma/schema.prisma 有变更，但未暂存新的 migration.sql。"
+        echo ""
+        echo "   请执行以下步骤后重试："
+        echo "   1. cd backend && npx prisma migrate dev --name <变更描述>"
+        echo "   2. git add backend/prisma/migrations/"
+        echo ""
+        echo "   如需强制提交（不推荐），可使用："
+        echo "   SKIP_MIGRATION_CHECK=1 git commit ..."
+        echo "   或 git commit --no-verify"
+        echo ""
+        exit 1
+    fi
+fi
