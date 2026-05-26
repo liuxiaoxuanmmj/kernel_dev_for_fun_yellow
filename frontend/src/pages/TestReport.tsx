@@ -264,7 +264,7 @@ const TestReport: React.FC = () => {
   // 当 report 加载后，默认展开有失败用例的测试项
   useEffect(() => {
     if (!report) return
-    const servicesByItem = report.testServicesByItem || {}
+    const servicesByItem = report.testServicesByItem ?? {}
     const failedItems = Object.entries(servicesByItem)
       .filter(([_, service]) => {
         const serviceData = service as TestServiceItem
@@ -566,7 +566,7 @@ const TestReport: React.FC = () => {
     const overview = report.testDataOverview
     
     // 从testServicesByItem计算通过数、失败数、总计(只计算功能测试)
-    const servicesByItem = report.testServicesByItem || {}
+    const servicesByItem = report.testServicesByItem ?? {}
     let totalPassed = 0
     let totalFailed = 0
     
@@ -647,7 +647,7 @@ const TestReport: React.FC = () => {
     const overview = report.testDataOverview
     
     // 从testServicesByItem计算通过数、失败数、总计(只计算性能测试)
-    const servicesByItem = report.testServicesByItem || {}
+    const servicesByItem = report.testServicesByItem ?? {}
     let totalPassed = 0
     let totalFailed = 0
     
@@ -826,7 +826,7 @@ const TestReport: React.FC = () => {
     const overview = report.testDataOverview
     
     // 从testServicesByItem计算通过数、失败数、总计(只计算兼容性测试)
-    const servicesByItem = report.testServicesByItem || {}
+    const servicesByItem = report.testServicesByItem ?? {}
     let totalPassed = 0
     let totalFailed = 0
     
@@ -907,7 +907,7 @@ const TestReport: React.FC = () => {
     const overview = report.testDataOverview
     
     // 从testServicesByItem计算通过数、失败数、总计(只计算安全测试)
-    const servicesByItem = report.testServicesByItem || {}
+    const servicesByItem = report.testServicesByItem ?? {}
     let totalPassed = 0
     let totalFailed = 0
     
@@ -988,7 +988,7 @@ const TestReport: React.FC = () => {
     const overview = report.testDataOverview
     
     // 从testServicesByItem计算通过数、失败数、总计(只计算可靠性测试)
-    const servicesByItem = report.testServicesByItem || {}
+    const servicesByItem = report.testServicesByItem ?? {}
     let totalPassed = 0
     let totalFailed = 0
     
@@ -1087,7 +1087,7 @@ const TestReport: React.FC = () => {
     if (!report) return null
 
     const hasBaseOrPerfResults = report.testCases.length > 0
-    const hasTestServices = report.testServicesByItem && Object.keys(report.testServicesByItem).length > 0
+    const hasTestServices = (report.testServicesByItem ?? {}) && Object.keys(report.testServicesByItem ?? {}).length > 0
 
     if (!hasBaseOrPerfResults && !hasTestServices) {
       return null
@@ -1223,7 +1223,7 @@ const TestReport: React.FC = () => {
   // 稳定性测试项详情特殊渲染
   const renderStabilityTestServicesByItem = () => {
     if (!report) return null
-    const servicesByItem = report.testServicesByItem || {}
+    const servicesByItem = report.testServicesByItem ?? {}
     
     // 筛选稳定性测试项
     const filteredItems = Object.entries(servicesByItem).filter(([_, service]) => {
@@ -1372,7 +1372,7 @@ const TestReport: React.FC = () => {
 
   const renderTestServicesByItem = (filterLevel1?: string) => {
     if (!report) return null
-    const servicesByItem = report.testServicesByItem || {}
+    const servicesByItem = report.testServicesByItem ?? {}
     
     // 根据一级分类筛选测试项
     let filteredItems = Object.entries(servicesByItem)
@@ -2269,7 +2269,7 @@ const TestReport: React.FC = () => {
                       <h3>数据概览</h3>
                       {renderFunctionalDataOverview()}
                     </div>
-                    {Object.keys(report.testServicesByItem || {}).length > 0 && (
+                    {Object.keys(report.testServicesByItem ?? {}).length > 0 && (
                       <>
                         <Divider />
                         <div>

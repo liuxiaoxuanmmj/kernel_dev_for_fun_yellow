@@ -430,6 +430,30 @@ reset_database_with_seed() {
     print_success "Seed 脚本已执行"
     echo ""
     
+    # 运行模拟测试数据脚本（参考 simulate-*.ts 的数据结构完善测试数据）
+    print_step "6.5" "运行模拟测试数据脚本"
+    SIMULATE_SCRIPTS=(
+        "scripts/simulate-functional-test.ts"
+        "scripts/simulate-performance-test.ts"
+        "scripts/simulate-compatibility-test.ts"
+        "scripts/simulate-security-test.ts"
+        "scripts/simulate-reliability-test.ts"
+        "scripts/simulate-kernel-stability-storage-test.ts"
+    )
+    
+    for script in "${SIMULATE_SCRIPTS[@]}"; do
+        log "INFO" "执行模拟脚本: $script"
+        log_command "npx tsx $script"
+        npx tsx "$script" 2>&1 | tee -a $LOG_FILE
+        if [ $? -eq 0 ]; then
+            print_success "  ✓ $script 执行成功"
+        else
+            print_warning "  ⚠ $script 执行失败，继续执行下一个"
+        fi
+    done
+    print_success "模拟测试数据脚本执行完成"
+    echo ""
+    
     # 恢复 AIAgentTask 表数据
     print_step "7" "恢复 AIAgentTask 表数据"
     if [ -n "$AI_AGENT_BACKUP_FILE" ] && [ -f "$AI_AGENT_BACKUP_FILE" ]; then

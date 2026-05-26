@@ -41,6 +41,15 @@ export enum TaskSource {
   PULLREQ = 'PULLREQ', // PR提交触发
 }
 
+export interface TestServiceItem {
+  status: TestServiceStatus
+  passed: number
+  failed: number
+  total: number
+  level1: string
+  level2: string
+}
+
 export interface PersonalTask {
   id: bigint
   taskId: string
@@ -51,7 +60,7 @@ export interface PersonalTask {
   testType?: string
   createdAt: string
   currentDuration?: bigint
-  testServices: Record<string, TestServiceStatus[]>
+  testServices: Record<string, TestServiceItem> | null
   status: TaskStatusEnumEnum
   completedAt?: string
   cancelledAt?: string
