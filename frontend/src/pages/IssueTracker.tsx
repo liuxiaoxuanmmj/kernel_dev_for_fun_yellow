@@ -1278,8 +1278,38 @@ const IssueTracker: React.FC = () => {
       if (columnsStateMap.impactScope?.show !== false) {
         row['自提单影响和原因'] = item.impactScope || '';
       }
+      // 影响版本列特殊处理：拆分为多个版本列，并添加IssueGroup相关列
       if (columnsStateMap.affectedVersions?.show !== false) {
-        row['影响版本'] = item.affectedVersions?.join(', ') || '';
+        const issueWithGroupData = item as any;
+        
+        // 为每个影响版本添加独立的版本列（显示对应的issueNumber）
+        // issueGroupData现在是 {issueNumber: {problemVersion, reviewConclusion, ...}}
+        if (item.affectedVersions && item.affectedVersions.length > 0) {
+          item.affectedVersions.forEach((version: string) => {
+            // 遍历issueGroupData找到problemVersion匹配当前版本的记录
+            let issueNumberForVersion = '';
+            if (issueWithGroupData.issueGroupData) {
+              for (const [issueNum, groupData] of Object.entries(issueWithGroupData.issueGroupData)) {
+                const data = groupData as any;
+                if (data.problemVersion === version) {
+                  issueNumberForVersion = issueNum;
+                  break;
+                }
+              }
+            }
+            row[`版本${version}`] = issueNumberForVersion;
+          });
+        }
+        
+        // 添加IssueGroup公共列（直接用当前issueNumber获取数据）
+        const currentGroupData = issueWithGroupData.issueGroupData?.[item.issueNumber];
+        
+        row['评审结论'] = currentGroupData?.reviewConclusion || '';
+        row['评审时间'] = currentGroupData?.reviewTime 
+          ? dayjs(currentGroupData.reviewTime).format('YYYY-MM-DD HH:mm:ss') 
+          : '';
+        row['是否预警'] = currentGroupData?.isWarning === true ? '是' : (currentGroupData?.isWarning === false ? '否' : '');
+        row['遗留问题'] = currentGroupData?.legacyIssue || '';
       }
       if (columnsStateMap.progress?.show !== false) {
         row['问题进展'] = item.progress || '';
