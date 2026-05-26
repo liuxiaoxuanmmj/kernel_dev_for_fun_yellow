@@ -826,7 +826,7 @@ const IssueTracker: React.FC = () => {
       ),
       filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (versions: string[], record: Issue) => {
-        const canExpand = versions && versions.length >= 2;
+        const canExpand = versions && versions.some(v => v !== '主线');
         const isExpanded = expandedRowKeys.includes(record.id);
         
         return (
@@ -1423,7 +1423,7 @@ const IssueTracker: React.FC = () => {
           expandedRowKeys,
           onExpandedRowsChange: (keys) => setExpandedRowKeys(keys as React.Key[]),
           rowExpandable: (record: Issue) => 
-            record.affectedVersions && record.affectedVersions.length >= 2,
+            record.affectedVersions && record.affectedVersions.some(v => v !== '主线'),
           expandedRowRender: (record: Issue) => (
             <div style={{ padding: '12px 24px' }}>
               <IssueGroupExpandContent 

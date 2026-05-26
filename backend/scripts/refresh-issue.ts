@@ -93,8 +93,52 @@ async function main() {
     }
 
     const status = result[columnMap['status']] || result['status'];
-    const assigneeId = result[columnMap['assigneeId']] || result['matchedUserId'] || result['assigneeId'];
-    const assigneeName = result[columnMap['assigneeName']] || result['assigneeName'];
+
+    const existingUsers = await prisma.user.findMany({ select: { id: true } });
+    const existingUserIds = new Set(existingUsers.map(u => u.id));
+
+    let assigneeId: string | null = null;
+
+    if (result.flowLog && Array.isArray(result.flowLog)) {
+      const reversedFlowLog = [...result.flowLog].reverse();
+      for (const flowItem of reversedFlowLog) {
+        const taskLog = flowItem.taskLog;
+        if (!taskLog) continue;
+        
+        const pattern = /MO人员实施修改,处理人:[^,]+\s([^,]+),/;
+        const match = taskLog.match(pattern);
+        const matchId = match ? match[1].trim() : null;
+        
+        if (matchId && existingUserIds.has(matchId)) {
+          assigneeId = matchId;
+          break;
+        }
+      }
+    }
+
+    if (!assigneeId && result.creator) {
+      const parts = result.creator.split(' ');
+      if (parts.length >= 2) {
+        const issueNumberFromCreator = parts[parts.length - 1];
+        const existingIssue = await prisma.issue.findFirst({
+          where: { issueNumber: issueNumberFromCreator },
+        });
+        if (existingIssue) {
+          assigneeId = issueNumberFromCreator;
+        }
+      }
+    }
+
+    let assigneeName: string | null = null;
+    if (assigneeId) {
+      const user = await prisma.user.findUnique({
+        where: { id: assigneeId },
+        select: { username: true, displayName: true },
+      });
+      if (user) {
+        assigneeName = user.displayName || user.username || null;
+      }
+    }
 
     logger.log(`解析字段: status=${status}, assigneeId=${assigneeId}, assigneeName=${assigneeName}`);
 
@@ -140,7 +184,7 @@ async function main() {
       data: {
         status,
         assigneeId: assigneeId || null,
-        assigneeName: assigneeName || null,
+        assigneeName,
         plId,
         xmId,
       },
@@ -151,8 +195,12 @@ async function main() {
       },
     });
 
+    const serializedData = JSON.parse(JSON.stringify(updated, (key, value) =>
+      typeof value === 'bigint' ? value.toString() : value
+    ));
+
     logger.log('更新成功:');
-    logger.log(JSON.stringify(updated, null, 2));
+    logger.log(JSON.stringify(serializedData, null, 2));
 
     await prisma.$disconnect();
     process.exit(0);

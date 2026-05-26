@@ -809,6 +809,55 @@ export class IssuesService {
   }
 
   /**
+   * 从taskLog中提取匹配ID
+   * @param taskLog 任务日志内容
+   * @returns 匹配ID或null
+   */
+  private extractMatchId(taskLog: string): string | null {
+    const pattern = /MO人员实施修改,处理人:[^,]+\s([^,]+),/;
+    const match = taskLog.match(pattern);
+    return match ? match[1].trim() : null;
+  }
+
+  /**
+   * 从flowLog中提取matchedUserId
+   * @param data DTS返回的原始数据
+   * @returns matchedUserId或null
+   */
+  private async extractMatchedUserId(data: any): Promise<string | null> {
+    const existingUsers = await this.prisma.user.findMany({ select: { id: true } });
+    const existingUserIds = new Set(existingUsers.map(u => u.id));
+
+    if (data.flowLog && Array.isArray(data.flowLog)) {
+      const reversedFlowLog = [...data.flowLog].reverse();
+      for (const flowItem of reversedFlowLog) {
+        const taskLog = flowItem.taskLog;
+        if (!taskLog) continue;
+        
+        const matchId = this.extractMatchId(taskLog);
+        if (matchId && existingUserIds.has(matchId)) {
+          return matchId;
+        }
+      }
+    }
+
+    if (data.creator) {
+      const parts = data.creator.split(' ');
+      if (parts.length >= 2) {
+        const issueNumber = parts[parts.length - 1];
+        const existingIssue = await this.prisma.issue.findFirst({
+          where: { issueNumber },
+        });
+        if (existingIssue) {
+          return issueNumber;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /**
    * 从DTS刷新单个问题单数据
    * @param issueNumber 问题单号
    * @returns 更新结果
@@ -866,8 +915,19 @@ export class IssuesService {
       }
 
       const status = result[columnMap['status']] || result['status'];
-      const assigneeId = result[columnMap['assigneeId']] || result['matchedUserId'] || result['assigneeId'];
-      const assigneeName = result[columnMap['assigneeName']] || result['assigneeName'];
+      
+      const assigneeId = await this.extractMatchedUserId(result);
+      
+      let assigneeName: string | null = null;
+      if (assigneeId) {
+        const user = await this.prisma.user.findUnique({
+          where: { id: assigneeId },
+          select: { username: true, displayName: true },
+        });
+        if (user) {
+          assigneeName = user.displayName || user.username || null;
+        }
+      }
 
       let plId: string | null = null;
       let xmId: string | null = null;
@@ -904,7 +964,7 @@ export class IssuesService {
         data: {
           status,
           assigneeId: assigneeId || null,
-          assigneeName: assigneeName || null,
+          assigneeName,
           plId,
           xmId,
         },
@@ -915,7 +975,11 @@ export class IssuesService {
         },
       });
 
-      return { success: true, data: updated };
+      const serializedData = JSON.parse(JSON.stringify(updated, (key, value) =>
+        typeof value === 'bigint' ? value.toString() : value
+      ));
+
+      return { success: true, data: serializedData };
     } catch (error) {
       Logger.error(`刷新问题单失败: ${error.message}`);
       throw error;
