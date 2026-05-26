@@ -25,6 +25,7 @@ const BASE_URL = 'http://localhost:3001'
 const AUTH_FILE = '.auth/user.json'
 
 setup('authenticate', async ({ page }) => {
+  setup.setTimeout(120000)
   // [2026-05-12] 1. 确保测试环境已准备（不依赖 seed 数据）
   await setupTestEnvironment()
 

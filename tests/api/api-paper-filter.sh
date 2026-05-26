@@ -10,8 +10,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../common.sh"
 
 # 测试配置
-API_BASE_URL="http://localhost:3000/api"
-
 # 全局变量
 TOKEN=""
 PAPER_IDS=()

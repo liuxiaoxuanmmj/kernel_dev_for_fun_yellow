@@ -5,7 +5,6 @@
 
 set -e
 
-BASE_URL="http://localhost:3000/api"
 TEST_DB_FILE="/home/gxn/kernel_dev_for_fun/tests/test-data/test_linux.db"
 RESULTS_DIR="/home/gxn/kernel_dev_for_fun/tests/results"
 TEST_NAME="file-analysis"
@@ -50,7 +49,7 @@ echo ""
 
 # 获取登录Token
 echo "获取登录Token..."
-LOGIN_RESPONSE=$(curl -s -X POST "$BASE_URL/auth/login" \
+LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
     -H "Content-Type: application/json" \
     -d '{"username":"testuser@example.com","password":"test123456"}')
 
@@ -66,7 +65,7 @@ echo ""
 
 # 测试1: 获取文件分析列表（空列表或已有记录）
 echo "测试1: 获取文件分析列表..."
-LIST_RESPONSE=$(curl -s -X GET "$BASE_URL/file-analysis?page=1&pageSize=10" \
+LIST_RESPONSE=$(curl -s -X GET "$API_BASE_URL/file-analysis?page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 if echo "$LIST_RESPONSE" | grep -q '"total"'; then
@@ -78,7 +77,7 @@ fi
 # 测试2: 上传SQLite数据库文件
 echo "测试2: 上传SQLite数据库文件..."
 if [ -f "$TEST_DB_FILE" ]; then
-    UPLOAD_RESPONSE=$(curl -s -X POST "$BASE_URL/file-analysis/upload" \
+    UPLOAD_RESPONSE=$(curl -s -X POST "$API_BASE_URL/file-analysis/upload" \
         -H "Authorization: Bearer $TOKEN" \
         -F "file=@$TEST_DB_FILE")
     
@@ -97,7 +96,7 @@ fi
 # 测试3: 获取文件分析详情
 echo "测试3: 获取文件分析详情..."
 if [ -n "$RECORD_ID" ]; then
-    DETAIL_RESPONSE=$(curl -s -X GET "$BASE_URL/file-analysis/$RECORD_ID" \
+    DETAIL_RESPONSE=$(curl -s -X GET "$API_BASE_URL/file-analysis/$RECORD_ID" \
         -H "Authorization: Bearer $TOKEN")
     
     if echo "$DETAIL_RESPONSE" | grep -q '"fileName"'; then
@@ -116,7 +115,7 @@ if [ -n "$RECORD_ID" ]; then
     TABLE_NAME=$(echo "$DETAIL_RESPONSE" | grep -o '"name":"[^"]*"' | head -1 | cut -d'"' -f4)
     
     if [ -n "$TABLE_NAME" ]; then
-        TABLE_DATA_RESPONSE=$(curl -s -X GET "$BASE_URL/file-analysis/$RECORD_ID/table/$TABLE_NAME?page=1&pageSize=10" \
+        TABLE_DATA_RESPONSE=$(curl -s -X GET "$API_BASE_URL/file-analysis/$RECORD_ID/table/$TABLE_NAME?page=1&pageSize=10" \
             -H "Authorization: Bearer $TOKEN")
         
         if echo "$TABLE_DATA_RESPONSE" | grep -q '"columns"'; then
@@ -133,7 +132,7 @@ fi
 
 # 测试5: 搜索文件分析记录
 echo "测试5: 搜索文件分析记录..."
-SEARCH_RESPONSE=$(curl -s -X GET "$BASE_URL/file-analysis?fileName=linux&page=1&pageSize=10" \
+SEARCH_RESPONSE=$(curl -s -X GET "$API_BASE_URL/file-analysis?fileName=linux&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 if echo "$SEARCH_RESPONSE" | grep -q '"total"'; then
@@ -147,7 +146,7 @@ echo "测试6: 上传非SQLite文件（应该失败）..."
 INVALID_FILE="/tmp/test_invalid.txt"
 echo "This is not a sqlite file" > "$INVALID_FILE"
 
-INVALID_UPLOAD_RESPONSE=$(curl -s -X POST "$BASE_URL/file-analysis/upload" \
+INVALID_UPLOAD_RESPONSE=$(curl -s -X POST "$API_BASE_URL/file-analysis/upload" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@$INVALID_FILE")
 

@@ -17,24 +17,37 @@ print_header "测试用例: 审批管理页面数据验证（多级审批版本�
 # 步骤1: 登录获取Token
 # ============================================
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "审批管理页面数据验证"
   exit 1
 fi
 
 echo ""
 
-# ============================================
-# 步骤2: 获取审批列表（带分页）
-# ============================================
-print_step 2 "获取审批列表（分页查询）..."
+print_step 2 "自创建审批数据（确保列表非空）..."
+RESULT=$(prepare_mr_to_approval "$TOKEN")
+PREPARE_MR_ID=$(echo "$RESULT" | cut -d' ' -f1)
+PREPARE_APPROVAL_ID=$(echo "$RESULT" | cut -d' ' -f2)
+CLEANUP_MR_IDS=("$PREPARE_MR_ID")
+cleanup() {
+  for id in "${CLEANUP_MR_IDS[@]}"; do
+    delete_test_mr "$id" "$TOKEN" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT
+if [ -n "$PREPARE_APPROVAL_ID" ]; then
+  print_success "审批数据创建成功: MR=$PREPARE_MR_ID, Approval=$PREPARE_APPROVAL_ID"
+else
+  print_failure "审批数据创建失败"
+  print_test_failed "审批管理页面数据验证"
+  exit 1
+fi
+
+echo ""
+
+print_step 3 "获取审批列表（分页查询）..."
 
 # 使用分页参数获取审批列表
 APPROVALS_RESPONSE=$(api_request_with_status "GET" "/approvals?page=1&pageSize=10" "$TOKEN")
@@ -222,8 +235,19 @@ echo ""
 # ============================================
 print_step 7 "验证关联数据完整性..."
 
-# 检查 MRRecord 中的 User 信息
-HAS_MR_USER=$(echo "$RESPONSE_BODY" | grep -q '"MRRecord":{[^}]*"User"' && echo "true" || echo "false")
+# 使用Python解析JSON，检查MRRecord.User字段
+HAS_MR_USER=$(echo "$RESPONSE_BODY" | python3 -c "
+import sys, json
+try:
+    data = json.load(sys.stdin)
+    items = data if isinstance(data, list) else data.get('list', [])
+    if items and 'MRRecord' in items[0] and 'User' in items[0]['MRRecord']:
+        print('true')
+    else:
+        print('false')
+except:
+    print('false')
+" 2>/dev/null)
 
 # 检查 ReviewRecord 中的 Reviewers 信息
 HAS_REVIEW_REVIEWERS=$(echo "$RESPONSE_BODY" | grep -q '"reviewers"' && echo "true" || echo "false")

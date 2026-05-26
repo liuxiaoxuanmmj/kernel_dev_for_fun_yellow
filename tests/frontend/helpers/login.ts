@@ -33,17 +33,26 @@ export const USERS = {
  *
  * 用于数据准备、状态验证等不需要浏览器交互的场景
  */
-export async function apiLogin(email: string, password: string): Promise<string> {
-  const resp = await fetch(`${API_URL}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: email, password }),
-  })
-  const data = await resp.json()
-  if (!data.access_token) {
-    throw new Error(`API 登录失败: ${email}, 响应: ${JSON.stringify(data)}`)
+export async function apiLogin(email: string, password: string, maxRetries: number = 5): Promise<string> {
+  let lastError: Error | null = null
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      const resp = await fetch(`${API_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: email, password }),
+      })
+      const data = await resp.json()
+      if (data.access_token) {
+        return data.access_token
+      }
+      lastError = new Error(`API 登录失败: ${email}, 响应: ${JSON.stringify(data)}`)
+    } catch (e: any) {
+      lastError = e
+    }
+    await new Promise(resolve => setTimeout(resolve, 1000))
   }
-  return data.access_token
+  throw lastError || new Error(`API 登录失败: ${email}`)
 }
 
 /**

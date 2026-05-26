@@ -8,7 +8,8 @@
 # 4. 清空PM Owner（传空数组）
 # 5. 查询不存在的PM Owner时错误处理
 
-BASE_URL="http://localhost:3000/api"
+source "$(dirname "$0")/../common.sh"
+
 TOKEN=""
 
 # 使用唯一分支名避免并发测试冲突
@@ -77,7 +78,7 @@ except:
 # 删除分支（含关联排班记录清理），返回 HTTP 状态码
 delete_branch_with_cleanup() {
     local branch_name=$1
-    local branch_id=$(curl -s -X GET "${BASE_URL}/branches/name/${branch_name}" \
+    local branch_id=$(curl -s -X GET "${API_BASE_URL}/branches/name/${branch_name}" \
         -H "Authorization: Bearer $TOKEN" 2>/dev/null | \
         python3 -c "
 import sys, json
@@ -96,7 +97,7 @@ except:
     cleanup_branch_schedules "$branch_id"
 
     # 再删除分支并返回 HTTP code
-    local delete_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${branch_id}" \
+    local delete_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${API_BASE_URL}/branches/${branch_id}" \
         -H "Authorization: Bearer $TOKEN")
     local http_code=$(echo "$delete_response" | grep "HTTP_CODE" | cut -d':' -f2)
     local body=$(echo "$delete_response" | grep -v "HTTP_CODE")
@@ -105,7 +106,7 @@ except:
     if [ "$http_code" != "200" ]; then
         log_info "首次删除分支返回 $http_code，再次清理排班记录后重试..."
         cleanup_branch_schedules "$branch_id"
-        delete_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${branch_id}" \
+        delete_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${API_BASE_URL}/branches/${branch_id}" \
             -H "Authorization: Bearer $TOKEN")
         http_code=$(echo "$delete_response" | grep "HTTP_CODE" | cut -d':' -f2)
         body=$(echo "$delete_response" | grep -v "HTTP_CODE")
@@ -141,14 +142,7 @@ trap cleanup_on_exit EXIT
 # 前置步骤：登录获取TOKEN（不计入测试统计）
 echo "========================================"
 log_info "前置步骤：登录获取TOKEN"
-LOGIN_RESPONSE=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "testuser@example.com",
-        "password": "test123456"
-    }')
-
-TOKEN=$(echo $LOGIN_RESPONSE | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
 if [ -n "$TOKEN" ]; then
     log_success "登录成功，获取到TOKEN"
@@ -161,7 +155,7 @@ fi
 # 前置步骤：动态获取系统中存在的用户（避免依赖特定seed数据）
 echo "========================================"
 log_info "前置步骤：获取系统中的可用用户"
-USERS_RESPONSE=$(curl -s -X GET "${BASE_URL}/users?pageSize=5" \
+USERS_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/users?pageSize=5" \
     -H "Authorization: Bearer $TOKEN")
 
 # 提取用户邮箱（支持分页和不分页两种格式）
@@ -214,7 +208,7 @@ sleep 0.5
 
 # 测试用例 1: 创建分支并指定多个PM Owner
 test_case "创建分支并指定多个PM Owner"
-CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/branches" \
+CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/branches" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
@@ -264,7 +258,7 @@ except:
     fi
 else
     # 如果分支已存在，尝试获取ID
-    BRANCH_ID=$(curl -s -X GET "${BASE_URL}/branches/name/$BRANCH_NAME" \
+    BRANCH_ID=$(curl -s -X GET "${API_BASE_URL}/branches/name/$BRANCH_NAME" \
         -H "Authorization: Bearer $TOKEN" | \
         python3 -c "
 import sys
@@ -285,7 +279,7 @@ fi
 
 # 测试用例 2: 查询分支列表验证多PM Owner结构
 test_case "查询分支列表验证多PM Owner结构"
-LIST_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches?name=$BRANCH_NAME" \
+LIST_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/branches?name=$BRANCH_NAME" \
     -H "Authorization: Bearer $TOKEN")
 
 if echo "$LIST_RESPONSE" | grep -q '"pmOwners"'; then
@@ -304,7 +298,7 @@ fi
 # 测试用例 3: 查询分支详情验证多PM Owner结构
 test_case "查询分支详情验证多PM Owner结构"
 if [ -n "$BRANCH_ID" ]; then
-    DETAIL_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches/${BRANCH_ID}" \
+    DETAIL_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/branches/${BRANCH_ID}" \
         -H "Authorization: Bearer $TOKEN")
     
     # 验证包含所有新字段
@@ -331,7 +325,7 @@ fi
 # 测试用例 4: 更新分支时替换PM Owner列表（使用xmuser，其username也是xmuser）
 test_case "更新分支时替换PM Owner列表"
 if [ -n "$BRANCH_ID" ]; then
-    UPDATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PUT "${BASE_URL}/branches/${BRANCH_ID}" \
+    UPDATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PUT "${API_BASE_URL}/branches/${BRANCH_ID}" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{
@@ -387,7 +381,7 @@ fi
 # 测试用例 5: 清空PM Owner（传空数组）
 test_case "清空PM Owner（传空数组）"
 if [ -n "$BRANCH_ID" ]; then
-    CLEAR_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PUT "${BASE_URL}/branches/${BRANCH_ID}" \
+    CLEAR_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PUT "${API_BASE_URL}/branches/${BRANCH_ID}" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{
@@ -423,7 +417,7 @@ fi
 
 # 测试用例 6: 创建分支时指定不存在的PM Owner应该失败
 test_case "创建分支时指定不存在的PM Owner应该失败"
-INVALID_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/branches" \
+INVALID_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/branches" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
@@ -454,7 +448,7 @@ fi
 # 测试用例 7: 更新分支时指定不存在的PM Owner应该失败
 test_case "更新分支时指定不存在的PM Owner应该失败"
 if [ -n "$BRANCH_ID" ]; then
-    INVALID_UPDATE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PUT "${BASE_URL}/branches/${BRANCH_ID}" \
+    INVALID_UPDATE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PUT "${API_BASE_URL}/branches/${BRANCH_ID}" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d '{
@@ -481,7 +475,7 @@ test_case "关键词搜索应支持PM Owner用户名"
 
 # 先添加一个PM Owner以便搜索（使用第一个用户的username作为搜索关键词）
 if [ -n "$BRANCH_ID" ]; then
-    curl -s -X PUT "${BASE_URL}/branches/${BRANCH_ID}" \
+    curl -s -X PUT "${API_BASE_URL}/branches/${BRANCH_ID}" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{
@@ -508,7 +502,7 @@ except Exception as e:
 ")
     
     if [ -n "$ENCODED_USERNAME" ]; then
-        SEARCH_RESPONSE=$(curl -s -X GET "${BASE_URL}/branches?keyword=${ENCODED_USERNAME}" \
+        SEARCH_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/branches?keyword=${ENCODED_USERNAME}" \
             -H "Authorization: Bearer $TOKEN")
         
         # 验证搜索结果包含该分支
@@ -530,7 +524,7 @@ except Exception as e:
     SEARCH_KEYWORD=$(echo "$USER1_EMAIL" | cut -d'@' -f1)
     
     if [ -n "$SEARCH_KEYWORD" ]; then
-        SEARCH_RESPONSE2=$(curl -s -X GET "${BASE_URL}/branches?keyword=${SEARCH_KEYWORD}" \
+        SEARCH_RESPONSE2=$(curl -s -X GET "${API_BASE_URL}/branches?keyword=${SEARCH_KEYWORD}" \
             -H "Authorization: Bearer $TOKEN")
         
         # 验证搜索结果包含该分支

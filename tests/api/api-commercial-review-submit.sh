@@ -87,18 +87,14 @@ trap cleanup EXIT
 # =============================================================================
 print_step "准备" "登录获取Token..."
 
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
   exit 1
 fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 
 # 获取 SE 用户 Token，用于完成主干评审
-SE_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"seuser@example.com","password":"test123456"}')
-SE_TOKEN=$(echo "$SE_LOGIN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+SE_TOKEN=$(ensure_user_and_login "seuser@example.com" "test123456" "seuser" "SE")
 
 print_success "登录成功"
 
@@ -106,16 +102,15 @@ print_success "登录成功"
 PROJECTS=$(api_request "GET" "/projects" "$TOKEN")
 PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
 if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
-  print_failure "无法获取项目ID"
-  exit 1
+  PROJECT_ID=$(ensure_test_project "$TOKEN")
 fi
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN"
 
-# 获取一个 COMMERCIAL 分支（创建 MR 的 otherMrUrls 需要）
 BRANCHES=$(api_request "GET" "/branches?pageSize=100" "$TOKEN")
 COMMERCIAL_BRANCH_ID=$(echo "$BRANCHES" | jq -r '.data[] | select(.type=="COMMERCIAL") | .id' | head -1)
 if [ -z "$COMMERCIAL_BRANCH_ID" ] || [ "$COMMERCIAL_BRANCH_ID" = "null" ]; then
-  print_failure "无法获取COMMERCIAL分支ID"
-  exit 1
+  COMMERCIAL_BRANCH_ID=$(get_branch_ids_by_type "$TOKEN" "COMMERCIAL" | cut -d',' -f1)
 fi
 
 # 使用基于测试名称的隔离日期，确保与其他测试的排班不冲突

@@ -4,9 +4,9 @@
 # 测试内容：Excel导入功能，包括日期重复检测、多分支/人员解析、格式验证等
 # 更新：新格式6列（日期、评审分支、项目经理、SE、安全SE、TSE），移除 isRoutineReview 和基础平台，项目经理和SE必填，安全SE和TSE非必填
 
-BASE_URL="http://localhost:3000/api"
+source "$(dirname "$0")/../common.sh"
+
 TOKEN=""
-# 测试统计
 TOTAL_TESTS=0
 PASSED_TESTS=0
 FAILED_TESTS=0
@@ -45,17 +45,12 @@ date_offset() {
 
 # 1. 登录获取TOKEN (PRODUCT_PM用户)
 test_case "登录获取TOKEN (PRODUCT_PM用户)"
-LOGIN_RESPONSE=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "productpm@example.com",
-        "password": "test123456"
-    }')
-
-TOKEN=$(echo $LOGIN_RESPONSE | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+TOKEN=$(ensure_user_and_login "productpm@example.com" "test123456" "productpm" "PRODUCT_PM")
 
 if [ -n "$TOKEN" ]; then
     log_success "登录成功，获取到TOKEN"
+    ensure_required_users "$TOKEN"
+    ensure_test_branches "$TOKEN"
 else
     log_error "登录失败"
     echo "响应: $LOGIN_RESPONSE"
@@ -78,7 +73,7 @@ wb.save('/tmp/test_import_single.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_single.xlsx")
 
@@ -106,7 +101,7 @@ wb.save('/tmp/test_import_multi_branch.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_multi_branch.xlsx")
 
@@ -127,13 +122,13 @@ import openpyxl
 wb = openpyxl.Workbook()
 ws = wb.active
 ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
-ws.append(['${DYNAMIC_DATE_3}', 'hione_dev', 'productpm PRODUCTPM001\nTEST001 testuser', 'platformpm PLATFORMPM001', 'seuser SEUSER001', 'securityse SECURITYSE001', 'tse TSE001'])
+ws.append(['${DYNAMIC_DATE_3}', 'hione_dev', 'productpm PRODUCTPM001\ntestuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_multi_person.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_multi_person.xlsx")
 
@@ -161,7 +156,7 @@ wb.save('/tmp/test_import_with_weekday.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_with_weekday.xlsx")
 
@@ -189,7 +184,7 @@ wb.save('/tmp/test_import_no_roles.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_no_roles.xlsx")
 
@@ -217,7 +212,7 @@ wb.save('/tmp/test_import_partial_roles.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_partial_roles.xlsx")
 
@@ -246,7 +241,7 @@ wb.save('/tmp/test_import_duplicate_excel.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_duplicate_excel.xlsx")
 
@@ -262,14 +257,16 @@ fi
 test_case "数据库日期重复检测"
 DYNAMIC_DATE_8=$(date_offset $BASE_DATE_100Y 8)
 # 先创建一条排班记录，用于后续重复检测
-CREATE_SCHEDULE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
+BRANCH_IDS=$(get_branch_ids_by_type "$TOKEN" "HIONE_DEV")
+FIRST_BRANCH_ID=$(echo "$BRANCH_IDS" | cut -d',' -f1)
+CREATE_SCHEDULE_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${DYNAMIC_DATE_8:0:4}-${DYNAMIC_DATE_8:4:2}-${DYNAMIC_DATE_8:6:2}\",
-        \"branchIds\": [\"1\"],
+        \"branchIds\": [\"$FIRST_BRANCH_ID\"],
         \"projectManager\": [\"productpm@example.com\"],
-        \"platformPm\": [\"testuser@example.com\"],
+        \"platformPm\": [\"branchowner@example.com\"],
         \"se\": [\"xmuser@example.com\"],
         \"securitySe\": [\"developer@example.com\"],
         \"tes\": [\"pluser@example.com\"]
@@ -295,7 +292,7 @@ wb.save('/tmp/test_import_duplicate_db.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_duplicate_db.xlsx")
 
@@ -325,7 +322,7 @@ wb.save('/tmp/test_import_date_format.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_date_format.xlsx")
 
@@ -353,7 +350,7 @@ wb.save('/tmp/test_import_branch_not_found.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_branch_not_found.xlsx")
 
@@ -381,7 +378,7 @@ wb.save('/tmp/test_import_user_not_found.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_user_not_found.xlsx")
 
@@ -397,7 +394,7 @@ fi
 test_case "导出文件直接导入 (自动跳过星期列)"
 # 先导出一个文件
 EXPORT_FILE="/tmp/test_export_for_import.xlsx"
-curl -s -X GET "${BASE_URL}/review-schedules/export" \
+curl -s -X GET "${API_BASE_URL}/review-schedules/export" \
     -H "Authorization: Bearer $TOKEN" \
     -o "$EXPORT_FILE"
 
@@ -427,7 +424,7 @@ wb.save('/tmp/test_export_modified.xlsx')
 print('修改后的Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_export_modified.xlsx")
 
@@ -453,7 +450,7 @@ wb.save('/tmp/test_import_empty.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_empty.xlsx")
 
@@ -486,7 +483,7 @@ wb.save('/tmp/test_import_batch.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_batch.xlsx")
 
@@ -514,7 +511,7 @@ wb.save('/tmp/test_import_old_format.xlsx')
 print('Excel文件已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_import_old_format.xlsx")
 
@@ -535,7 +532,7 @@ CLEAN_END_YEAR=$((BASE_DATE_100Y / 10000 + 3))
 CLEAN_END_DATE="${CLEAN_END_YEAR}-${BASE_DATE_100Y:4:2}-${BASE_DATE_100Y:6:2}"
 
 # 删除导入的测试数据
-DELETE_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=${CLEAN_START_DATE}&endDate=${CLEAN_END_DATE}&pageSize=100" \
+DELETE_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?startDate=${CLEAN_START_DATE}&endDate=${CLEAN_END_DATE}&pageSize=100" \
     -H "Authorization: Bearer $TOKEN")
 
 # 提取所有测试数据的ID
@@ -551,7 +548,7 @@ if [ -n "$TEST_IDS" ]; then
     # 转换为JSON数组
     IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/' 2>/dev/null || echo "[]")
     
-    BATCH_DELETE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/batch" \
+    BATCH_DELETE=$(curl -s -X DELETE "${API_BASE_URL}/review-schedules/batch" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{\"ids\": $IDS_JSON}")

@@ -10,17 +10,13 @@ XM_TEST_PASSWORD="xmimport123456"
 XM_TEST_EMAIL="xmimport@example.com"
 
 print_step 1 "登录获取Token（ADMINISTRATOR）..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: ADMINISTRATOR登录成功！"
-  ADMIN_TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+ADMIN_TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$ADMIN_TOKEN" ]; then
   print_failure "步骤1失败: ADMINISTRATOR登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "XM团队导入导出功能测试"
   exit 1
 fi
+print_success "步骤1通过: ADMINISTRATOR登录成功！"
 
 echo ""
 print_step 2 "创建XM角色测试用户..."

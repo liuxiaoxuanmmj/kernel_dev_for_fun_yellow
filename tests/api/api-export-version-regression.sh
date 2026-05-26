@@ -8,12 +8,9 @@ TEST_USER_EMAIL="testuser@example.com"
 TEST_ID=$(date +%s%N | tail -c 6)
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
   print_test_failed "主干准出回归测试"
   exit 1
@@ -23,6 +20,12 @@ print_step 2 "准备测试数据..."
 
 PROJECTS_RESPONSE=$(api_request "GET" "/projects" "$TOKEN")
 PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+
+if [ -z "$PROJECT_ID" ]; then
+  PROJECT_ID=$(ensure_test_project "$TOKEN")
+fi
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN"
 
 BRANCHES_RESPONSE=$(api_request "GET" "/branches?status=ACTIVE" "$TOKEN")
 HIONE_MAIN_ID=$(echo "$BRANCHES_RESPONSE" | grep -o '"id":"[^"]*"[^}]*"name":"hione_main"' | head -1 | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)

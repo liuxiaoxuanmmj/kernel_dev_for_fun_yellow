@@ -13,26 +13,25 @@ print_header "测试用例: MR 白名单模式下商分分支增删处理（comm
 
 # 登录
 print_step "准备" "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
-  print_failure "登录失败"
-  print_test_failed "MR 商分分支增删处理测试"
-  exit 1
-fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 print_success "用户登录成功"
 
 # 获取项目/分支
-PROJECTS=$(api_request "GET" "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN"
+CLEANUP_MR_IDS=()
+cleanup() {
+  for id in "${CLEANUP_MR_IDS[@]}"; do
+    delete_test_mr "$id" "$TOKEN" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT
 BRANCHES=$(api_request "GET" "/branches?pageSize=100" "$TOKEN")
 COMMERCIAL_BRANCH_ID_1=$(echo "$BRANCHES" | jq -r '.data[]? | select(.type == "COMMERCIAL") | .id' | sed -n '1p')
 COMMERCIAL_BRANCH_ID_2=$(echo "$BRANCHES" | jq -r '.data[]? | select(.type == "COMMERCIAL") | .id' | sed -n '2p')
 
-if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
-  print_failure "无法获取项目ID"
-  exit 1
-fi
+
 if [ -z "$COMMERCIAL_BRANCH_ID_1" ] || [ -z "$COMMERCIAL_BRANCH_ID_2" ]; then
   print_failure "需要至少两个商分分支，当前不足"
   exit 1
@@ -58,12 +57,12 @@ CREATE_SCHEDULE_RESP=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "$API_BASE_
   -H "Content-Type: application/json" \
   -d "{
     \"scheduleDate\": \"${SCHEDULE_DATE}\",
-    \"branchIds\": [\"1\"],
-    \"projectManager\": [\"user169@example.com\"],
-    \"platformPm\": [\"user169@example.com\"],
-    \"se\": [\"user169@example.com\"],
-    \"securitySe\": [\"user169@example.com\"],
-    \"tes\": [\"localchiefse@example.com\"]
+    \"branchIds\": [\"${COMMERCIAL_BRANCH_ID_1}\"],
+    \"projectManager\": [\"productpm@example.com\"],
+    \"platformPm\": [\"branchowner@example.com\"],
+    \"se\": [\"developer@example.com\"],
+    \"securitySe\": [\"securityse@example.com\"],
+    \"tes\": [\"tse@example.com\"]
   }")
 SCHEDULE_HTTP=$(echo "$CREATE_SCHEDULE_RESP" | grep "HTTP_CODE:" | cut -d':' -f2)
 if [ "$SCHEDULE_HTTP" = "201" ] || [ "$SCHEDULE_HTTP" = "200" ]; then

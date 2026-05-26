@@ -10,25 +10,21 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: 规划主干评审日期变更同步 HIONE_MAIN 评审记录（commit a6c380e0）"
 
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
-  print_failure "登录失败"
-  print_test_failed "主干评审日期同步测试"
-  exit 1
-fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
-SE_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"seuser@example.com","password":"test123456"}')
-SE_TOKEN=$(echo "$SE_LOGIN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+SE_TOKEN=$(ensure_user_and_login "seuser@example.com" "test123456" "seuser" "SE")
 
-PROJECTS=$(api_request "GET" "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
-if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
-  print_failure "无法获取项目ID"
-  exit 1
-fi
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN"
+CLEANUP_MR_IDS=()
+cleanup() {
+  for id in "${CLEANUP_MR_IDS[@]}"; do
+    delete_test_mr "$id" "$TOKEN" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT
+
 
 SCHEDULE_DATE=$(get_test_isolated_date "api-mr-main-review-date-sync")
 ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"

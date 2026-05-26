@@ -30,9 +30,10 @@ if [ -z "$SE_TOKEN" ]; then
 fi
 print_success "用户登录成功"
 
-# 获取项目/分支
-PROJECTS=$(api_request "GET" "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
+ensure_required_users "$TOKEN"
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN" > /dev/null
 BRANCHES=$(api_request "GET" "/branches?pageSize=100" "$TOKEN")
 COMMERCIAL_BRANCH_ID=$(echo "$BRANCHES" | jq -r '.data[]? | select(.type == "COMMERCIAL") | .id' | head -1)
 if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then

@@ -5,7 +5,6 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../common.sh"
 
-API_BASE_URL="http://localhost:3000/api"
 TEMP_DIR="/tmp/paper_test_$(date +%s)"
 
 TOKEN=""

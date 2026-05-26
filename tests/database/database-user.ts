@@ -3,7 +3,9 @@ import bcrypt = require('../../node_modules/bcryptjs');
 import {
   TestRunner,
   TEST_USER_EMAIL,
-  TEST_PASSWORD
+  TEST_PASSWORD,
+  TEST_USERNAME,
+  TEST_ROLE
 } from '../common';
 
 async function main() {
@@ -12,18 +14,26 @@ async function main() {
   const prisma = new PrismaClient();
   
   try {
-    runner.step('查询测试用户...');
-    // User主键已改为email，使用email查询
-    const testUser = await prisma.user.findUnique({
+    runner.step('创建测试用户...');
+    const hashedPassword = await bcrypt.hash(TEST_PASSWORD, 10);
+    
+    const testUser = await prisma.user.upsert({
       where: { email: TEST_USER_EMAIL },
+      update: {},
+      create: {
+        id: Date.now().toString(),
+        username: TEST_USERNAME,
+        email: TEST_USER_EMAIL,
+        password: hashedPassword,
+        role: TEST_ROLE,
+      },
     });
     
-    if (!testUser) {
-      runner.fail('步骤1失败: 测试用户不存在！');
-      runner.finish();
-      await prisma.$disconnect();
-      process.exit(1);
-    }
+    runner.assert(
+      !!testUser,
+      '步骤1通过: 测试用户创建成功！',
+      '步骤1失败: 测试用户创建失败！'
+    );
     
     console.log('  ID:', testUser.id);
     console.log('  用户名:', testUser.username);

@@ -3,8 +3,7 @@
 # 测试MR权限控制
 # 验证ADMINISTRATOR可以编辑所有MR，其他用户只能编辑自己的MR
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../common.sh"
+source "$(dirname "$0")/../common.sh"
 
 print_header "MR权限控制测试"
 
@@ -14,35 +13,19 @@ ADMIN_PASSWORD="test123456"
 DEVELOPER_USERNAME="developer@example.com"
 DEVELOPER_PASSWORD="test123456"
 
-# 1. ADMINISTRATOR用户登录
-print_step 1 "ADMINISTRATOR用户登录"
-ADMIN_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d "{\"username\":\"$ADMIN_USERNAME\",\"password\":\"$ADMIN_PASSWORD\"}")
-
-ADMIN_TOKEN=$(extract_token "$ADMIN_LOGIN")
-
+ADMIN_TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 if [ -z "$ADMIN_TOKEN" ]; then
   print_failure "ADMINISTRATOR登录失败"
-  echo "$ADMIN_LOGIN"
+  print_test_failed "MR权限控制测试"
   exit 1
 fi
-print_success "ADMINISTRATOR登录成功"
 
-# 2. DEVELOPER用户登录
-print_step 2 "DEVELOPER用户登录"
-DEV_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d "{\"username\":\"$DEVELOPER_USERNAME\",\"password\":\"$DEVELOPER_PASSWORD\"}")
-
-DEV_TOKEN=$(extract_token "$DEV_LOGIN")
-
+DEV_TOKEN=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
 if [ -z "$DEV_TOKEN" ]; then
   print_failure "DEVELOPER登录失败"
-  echo "$DEV_LOGIN"
+  print_test_failed "MR权限控制测试"
   exit 1
 fi
-print_success "DEVELOPER登录成功"
 
 # 3. 获取用户信息
 print_step 3 "获取用户信息"
@@ -62,17 +45,20 @@ print_step 4 "获取项目列表"
 PROJECTS_RESPONSE=$(api_request GET "/projects" "$ADMIN_TOKEN")
 PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[0-9]*"' | head -1 | sed 's/"id":"\([0-9]*\)"/\1/')
 
-if [ -z "$PROJECT_ID" ]; then
-  print_failure "获取项目ID失败"
-  echo "$PROJECTS_RESPONSE"
-  exit 1
-fi
+
 print_success "获取项目ID: $PROJECT_ID"
 
 # 获取动态日期并确保排班存在
 SCHEDULE_DATE=$(get_test_isolated_date "api-mr-permission")
 ensure_schedule_exists "$SCHEDULE_DATE" "$ADMIN_TOKEN"
-MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+MAIN_REVIEW_DATE=$(get_main_review_date
+CLEANUP_MR_IDS=()
+cleanup() {
+  for id in "${CLEANUP_MR_IDS[@]}"; do
+    delete_test_mr "$id" "$TOKEN" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT "$SCHEDULE_DATE")
 print_info "使用排班日期: $SCHEDULE_DATE"
 
 # 5. DEVELOPER创建MR

@@ -4,32 +4,20 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: MR自测结果(selfTestResult)字段功能测试"
 
-TEST_USER_EMAIL="testuser@example.com"
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "MR自测结果字段功能测试"
   exit 1
 fi
 
 echo ""
 print_step 2 "获取项目列表和hione_dev分支..."
-PROJECTS_RESPONSE=$(api_request "GET" "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
 
-if [ -z "$PROJECT_ID" ]; then
-  print_failure "步骤2失败: 无法获取项目ID！"
-  echo "项目列表响应: $PROJECTS_RESPONSE"
-  print_test_failed "MR自测结果字段功能测试"
-  exit 1
-fi
 
 echo "获取到项目ID: $PROJECT_ID"
 
@@ -50,7 +38,14 @@ echo "获取到hione_dev分支ID: $HIONE_DEV_ID"
 # 获取动态日期并确保排班存在
 SCHEDULE_DATE=$(get_test_isolated_date "api-mr-selftest-result")
 ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
-MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+MAIN_REVIEW_DATE=$(get_main_review_date
+CLEANUP_MR_IDS=()
+cleanup() {
+  for id in "${CLEANUP_MR_IDS[@]}"; do
+    delete_test_mr "$id" "$TOKEN" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT "$SCHEDULE_DATE")
 echo "使用排班日期: $SCHEDULE_DATE, 主干评审日期: $MAIN_REVIEW_DATE"
 
 print_success "步骤2通过: 成功获取项目ID和分支信息！"

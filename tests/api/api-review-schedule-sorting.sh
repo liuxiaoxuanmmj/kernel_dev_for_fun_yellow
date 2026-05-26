@@ -4,7 +4,8 @@
 # 测试内容：默认排序、按日期排序、排序与分页组合、表头筛选功能
 # 更新：移除 isRoutineReview 相关筛选测试
 
-BASE_URL="http://localhost:3000/api"
+source "$(dirname "$0")/../common.sh"
+
 TOKEN=""
 
 # 颜色定义
@@ -49,7 +50,7 @@ cleanup_test_data() {
     if [ ${#TEST_SCHEDULE_IDS[@]} -gt 0 ]; then
         log_info "清理测试数据..."
         for id in "${TEST_SCHEDULE_IDS[@]}"; do
-            curl -s -X DELETE "${BASE_URL}/review-schedules/${id}" \
+            curl -s -X DELETE "${API_BASE_URL}/review-schedules/${id}" \
                 -H "Authorization: Bearer $TOKEN" > /dev/null 2>&1
         done
         log_info "已清理 ${#TEST_SCHEDULE_IDS[@]} 条测试数据"
@@ -61,14 +62,7 @@ trap cleanup_test_data EXIT
 
 # 1. 登录获取TOKEN (使用PRODUCT_PM用户)
 test_case "登录获取TOKEN (PRODUCT_PM用户)"
-LOGIN_RESPONSE=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "productpm@example.com",
-        "password": "test123456"
-    }')
-
-TOKEN=$(echo $LOGIN_RESPONSE | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+TOKEN=$(ensure_user_and_login "productpm@example.com" "test123456" "productpm" "PRODUCT_PM")
 
 if [ -n "$TOKEN" ]; then
     log_success "登录成功，获取到TOKEN"
@@ -78,6 +72,12 @@ else
     echo "响应: $LOGIN_RESPONSE"
     exit 1
 fi
+
+ensure_required_users "$TOKEN"
+ensure_test_branches "$TOKEN"
+SORT_BRANCH_IDS=$(get_branch_ids_by_type "$TOKEN" "COMMERCIAL")
+SORT_BRANCH_ID=$(echo "$SORT_BRANCH_IDS" | cut -d',' -f1)
+if [ -z "$SORT_BRANCH_ID" ]; then SORT_BRANCH_ID="1"; fi
 
 # 2. 创建测试数据 - 创建多个不同日期的排班记录
 test_case "创建排序测试数据"
@@ -93,12 +93,12 @@ TEST_DATES=(
 )
 
 for i in "${!TEST_DATES[@]}"; do
-    CREATE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
+    CREATE_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{
             \"scheduleDate\": \"${TEST_DATES[$i]}\",
-            \"branchIds\": [\"1\"],
+            \"branchIds\": [\"$SORT_BRANCH_ID\"],
             \"projectManager\": [\"productpm@example.com\"],
             \"platformPm\": [\"testuser@example.com\"],
             \"se\": [\"xmuser@example.com\"],
@@ -122,7 +122,7 @@ fi
 # 3. 默认排序测试 - 验证按 scheduleDate 降序排列
 test_case "默认排序测试 (scheduleDate 降序)"
 
-DEFAULT_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?page=1&pageSize=10" \
+DEFAULT_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 # 提取日期列表并验证降序
@@ -160,7 +160,7 @@ fi
 # 4. 按日期升序排序测试
 test_case "按日期升序排序测试 (sortBy=scheduleDate&sortOrder=asc)"
 
-ASC_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=asc&page=1&pageSize=10" \
+ASC_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=asc&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 # 提取日期列表并验证升序
@@ -197,7 +197,7 @@ fi
 # 5. 按日期降序排序测试
 test_case "按日期降序排序测试 (sortBy=scheduleDate&sortOrder=desc)"
 
-DESC_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=desc&page=1&pageSize=10" \
+DESC_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=desc&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 # 提取日期列表并验证降序
@@ -235,11 +235,11 @@ fi
 test_case "排序与分页组合测试 (升序+分页)"
 
 # 先查询第1页（2条）
-PAGE1_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=asc&page=1&pageSize=2" \
+PAGE1_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=asc&page=1&pageSize=2" \
     -H "Authorization: Bearer $TOKEN")
 
 # 再查询第2页（2条）
-PAGE2_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=asc&page=2&pageSize=2" \
+PAGE2_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=asc&page=2&pageSize=2" \
     -H "Authorization: Bearer $TOKEN")
 
 # 验证两页数据的顺序关系
@@ -292,7 +292,7 @@ fi
 test_case "排序与日期范围筛选组合测试"
 
 # 查询日期范围并排序
-RANGE_SORT_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=asc&startDate=${BASE_YEAR}-06-01&endDate=${BASE_YEAR}-06-30&page=1&pageSize=10" \
+RANGE_SORT_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=asc&startDate=${BASE_YEAR}-06-01&endDate=${BASE_YEAR}-06-30&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 RANGE_CHECK=$(echo "$RANGE_SORT_RESPONSE" | python3 -c "
@@ -329,7 +329,7 @@ fi
 test_case "测试无效排序参数处理"
 
 # 测试无效 sortBy 参数 - DTO 验证应该返回 400
-INVALID_SORTBY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${BASE_URL}/review-schedules?sortBy=invalidField&sortOrder=asc&page=1&pageSize=10" \
+INVALID_SORTBY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${API_BASE_URL}/review-schedules?sortBy=invalidField&sortOrder=asc&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 HTTP_CODE=$(echo "$INVALID_SORTBY_RESPONSE" | grep -o "HTTP_CODE:[0-9]*" | cut -d':' -f2)
@@ -342,7 +342,7 @@ else
 fi
 
 # 测试无效 sortOrder 参数 - DTO 验证应该返回 400
-INVALID_ORDER_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=invalidOrder&page=1&pageSize=10" \
+INVALID_ORDER_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${API_BASE_URL}/review-schedules?sortBy=scheduleDate&sortOrder=invalidOrder&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 HTTP_CODE2=$(echo "$INVALID_ORDER_RESPONSE" | grep -o "HTTP_CODE:[0-9]*" | cut -d':' -f2)
@@ -361,7 +361,7 @@ fi
 # 9. 按分支ID筛选测试
 test_case "按分支ID筛选测试"
 
-FILTER_BRANCH_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?branchIds=1&page=1&pageSize=10" \
+FILTER_BRANCH_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?branchIds=${SORT_BRANCH_ID}&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 FILTER_CHECK_BRANCH=$(echo "$FILTER_BRANCH_RESPONSE" | python3 -c "
@@ -373,7 +373,7 @@ try:
         sys.exit(0)
     
     # 检查所有返回的数据都包含分支ID 1
-    all_match = all('1' in [str(bid) for bid in item.get('branches', [])] for item in data)
+    all_match = all('${SORT_BRANCH_ID}' in [str(bid) for bid in item.get('branches', [])] for item in data)
     print('VALID' if all_match else 'INVALID')
 except Exception as e:
     print(f'ERROR:{e}')
@@ -391,7 +391,7 @@ fi
 # 10. 按项目经理筛选测试
 test_case "按项目经理筛选测试"
 
-FILTER_PM_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?projectManager=productpm@example.com&page=1&pageSize=10" \
+FILTER_PM_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?projectManager=productpm@example.com&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 FILTER_CHECK_PM=$(echo "$FILTER_PM_RESPONSE" | python3 -c "
@@ -421,7 +421,7 @@ fi
 # 11. 组合筛选测试（日期范围 + 分支）
 test_case "组合筛选测试（日期范围 + 分支）"
 
-COMBO_FILTER_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=${BASE_YEAR}-06-01&endDate=${BASE_YEAR}-06-30&branchIds=1&page=1&pageSize=10" \
+COMBO_FILTER_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?startDate=${BASE_YEAR}-06-01&endDate=${BASE_YEAR}-06-30&branchIds=${SORT_BRANCH_ID}&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 COMBO_CHECK=$(echo "$COMBO_FILTER_RESPONSE" | python3 -c "
@@ -437,7 +437,7 @@ try:
     for item in data:
         # 检查分支包含1
         branch_ids = [str(bid) for bid in item.get('branches', [])]
-        if '1' not in branch_ids:
+        if '${SORT_BRANCH_ID}' not in branch_ids:
             all_match = False
             break
         # 检查日期在范围内
@@ -463,7 +463,7 @@ fi
 # 12. 筛选与排序组合测试
 test_case "筛选与排序组合测试（按分支筛选 + 按日期排序）"
 
-FILTER_SORT_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?branchIds=1&sortBy=scheduleDate&sortOrder=asc&page=1&pageSize=10" \
+FILTER_SORT_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?branchIds=${SORT_BRANCH_ID}&sortBy=scheduleDate&sortOrder=asc&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 FILTER_SORT_CHECK=$(echo "$FILTER_SORT_RESPONSE" | python3 -c "
@@ -479,7 +479,7 @@ try:
         sys.exit(0)
     
     # 检查所有数据都包含分支1
-    all_match = all('1' in [str(bid) for bid in item.get('branches', [])] for item in data)
+    all_match = all('${SORT_BRANCH_ID}' in [str(bid) for bid in item.get('branches', [])] for item in data)
     if not all_match:
         print('INVALID:筛选条件未满足')
         sys.exit(0)

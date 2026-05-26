@@ -3,46 +3,40 @@
 # 测试MR影响因素输入框修复
 # 验证兼容性和一致性输入框不再重复显示
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../common.sh"
+source "$(dirname "$0")/../common.sh"
 
 print_header "MR影响因素输入框修复测试"
 
 # 测试用户信息
-TEST_USERNAME="testuser@example.com"
-TEST_PASSWORD="test123456"
 
 # 1. 登录获取Token
 print_step 1 "登录获取Token"
-LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d "{\"username\":\"$TEST_USERNAME\",\"password\":\"$TEST_PASSWORD\"}")
-
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
-
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
-  echo "$LOGIN_RESPONSE"
   exit 1
 fi
 print_success "登录成功"
 
 # 2. 获取项目列表
 print_step 2 "获取项目列表"
-PROJECTS_RESPONSE=$(api_request GET "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[0-9]*"' | head -1 | sed 's/"id":"\([0-9]*\)"/\1/')
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
 
-if [ -z "$PROJECT_ID" ]; then
-  print_failure "获取项目ID失败"
-  echo "$PROJECTS_RESPONSE"
-  exit 1
-fi
+
 print_success "获取项目ID: $PROJECT_ID"
 
 # 获取动态日期并确保排班存在
 SCHEDULE_DATE=$(get_test_isolated_date "api-mr-impact-factors-fix")
 ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
-MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+MAIN_REVIEW_DATE=$(get_main_review_date
+CLEANUP_MR_IDS=()
+cleanup() {
+  for id in "${CLEANUP_MR_IDS[@]}"; do
+    delete_test_mr "$id" "$TOKEN" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT "$SCHEDULE_DATE")
 print_info "使用排班日期: $SCHEDULE_DATE"
 
 # 3. 创建MR - 测试兼容性影响因素

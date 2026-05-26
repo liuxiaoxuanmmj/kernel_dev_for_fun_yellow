@@ -7,17 +7,13 @@ echo "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
 echo "========================================"
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "登录成功"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "项目列表分页API测试"
   exit 1
 fi
+print_success "登录成功"
 
 print_step 2 "获取项目列表（默认分页）..."
 RESPONSE=$(api_request "GET" "/projects" "$TOKEN")

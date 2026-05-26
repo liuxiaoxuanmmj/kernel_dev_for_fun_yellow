@@ -46,12 +46,8 @@ print_header "测试用例: 手动添加商分评审"
 # ========== 测试准备 ==========
 print_step "准备" "登录获取Token..."
 
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "登录成功"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
   exit 1
 fi
@@ -67,17 +63,20 @@ print_info "创建新的测试MR..."
   PROJECT_ID=$(echo "$PROJECT_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
   
   if [ -z "$PROJECT_ID" ]; then
-    print_failure "没有可用项目，无法创建测试MR"
-    exit 1
+    PROJECT_ID=$(ensure_test_project "$TOKEN")
   fi
+  ensure_test_branches "$TOKEN"
+  ensure_test_group "$TOKEN"
   print_info "使用项目ID: $PROJECT_ID"
   
   # 获取商业分支ID（需要类型为COMMERCIAL的分支）
   # 使用正确的接口路径 /branches/type/COMMERCIAL
   BRANCH_RESPONSE=$(api_request "GET" "/branches/type/COMMERCIAL" "$TOKEN")
-  # 获取第一个COMMERCIAL分支的ID
   BRANCH_ID=$(echo "$BRANCH_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
   
+  if [ -z "$BRANCH_ID" ]; then
+    BRANCH_ID=$(get_branch_ids_by_type "$TOKEN" "COMMERCIAL" | cut -d',' -f1)
+  fi
   if [ -z "$BRANCH_ID" ]; then
     print_failure "没有可用的COMMERCIAL类型分支，无法创建测试MR"
     exit 1

@@ -7,19 +7,19 @@ echo "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
 echo "========================================"
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "登录成功"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "责任组成员默认加载测试"
   exit 1
 fi
 
-print_step 2 "获取责任组列表..."
+print_step 2 "确保责任组存在..."
+ensure_required_users "$TOKEN"
+ensure_test_group "$TOKEN" > /dev/null
+
+print_step 3 "获取责任组列表..."
 GROUPS_RESPONSE=$(api_request "GET" "/groups?page=1&pageSize=10&active=true" "$TOKEN")
 GROUP_ID=$(echo "$GROUPS_RESPONSE" | jq -r '.data[0].id // empty')
 
@@ -32,7 +32,7 @@ else
   exit 1
 fi
 
-print_step 3 "测试搜索用户API - 空关键词(默认加载)..."
+print_step 4 "测试搜索用户API - 空关键词(默认加载)..."
 SEARCH_RESPONSE=$(api_request "GET" "/groups/search-users?keyword=&page=1&pageSize=10" "$TOKEN")
 echo "响应: $SEARCH_RESPONSE"
 
@@ -43,7 +43,7 @@ else
   print_failure "空关键词搜索失败"
 fi
 
-print_step 4 "测试搜索用户API - 带关键词..."
+print_step 5 "测试搜索用户API - 带关键词..."
 SEARCH_RESPONSE=$(api_request "GET" "/groups/search-users?keyword=test&page=1&pageSize=10" "$TOKEN")
 
 if echo "$SEARCH_RESPONSE" | jq -e '.total != null' > /dev/null 2>&1; then
@@ -52,7 +52,7 @@ else
   print_failure "带关键词搜索失败"
 fi
 
-print_step 5 "测试搜索用户API - 分页功能..."
+print_step 6 "测试搜索用户API - 分页功能..."
 SEARCH_RESPONSE=$(api_request "GET" "/groups/search-users?keyword=&page=2&pageSize=10" "$TOKEN")
 echo "响应: $SEARCH_RESPONSE"
 
@@ -62,7 +62,7 @@ else
   print_failure "分页功能异常"
 fi
 
-print_step 6 "测试获取责任组成员..."
+print_step 7 "测试获取责任组成员..."
 MEMBERS_RESPONSE=$(api_request "GET" "/groups/$GROUP_ID/members" "$TOKEN")
 echo "响应: $MEMBERS_RESPONSE"
 

@@ -10,32 +10,19 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: MR日期筛选专项测试"
 
-TEST_USER_EMAIL="testuser@example.com"
-CREATED_MR_IDS=""
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "MR日期筛选专项测试"
   exit 1
 fi
 
 echo ""
 print_step 2 "获取项目列表..."
-PROJECTS_RESPONSE=$(api_request "GET" "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
-
-if [ -z "$PROJECT_ID" ]; then
-  print_failure "步骤2失败: 无法获取项目ID！"
-  print_test_failed "MR日期筛选专项测试"
-  exit 1
-fi
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
 
 echo "获取到项目ID: $PROJECT_ID"
 print_success "步骤2通过: 成功获取项目ID！"

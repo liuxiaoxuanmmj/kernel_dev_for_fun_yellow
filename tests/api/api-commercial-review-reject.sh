@@ -67,12 +67,11 @@ print_header "测试用例: 商分评审拒绝流程（含多分支逻辑）"
 # =============================================================================
 print_step "准备" "登录获取Token..."
 
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
   exit 1
 fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 
 print_success "登录成功"
 
@@ -80,16 +79,23 @@ print_success "登录成功"
 PROJECTS=$(api_request "GET" "/projects" "$TOKEN")
 PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
 
-# 获取至少3个 COMMERCIAL 分支（步骤2需要创建带3个 commercial 分支的 MR）
+if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
+  PROJECT_ID=$(ensure_test_project "$TOKEN")
+fi
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN"
+
 BRANCHES=$(api_request "GET" "/branches?pageSize=100" "$TOKEN")
 COMM_BRANCH_IDS=($(echo "$BRANCHES" | jq -r '.data[] | select(.type=="COMMERCIAL") | .id' | head -3))
 COMM_BRANCH_1="${COMM_BRANCH_IDS[0]}"
 COMM_BRANCH_2="${COMM_BRANCH_IDS[1]}"
 COMM_BRANCH_3="${COMM_BRANCH_IDS[2]}"
 
-if [ -z "$PROJECT_ID" ] || [ -z "$COMM_BRANCH_1" ] || [ -z "$COMM_BRANCH_2" ] || [ -z "$COMM_BRANCH_3" ]; then
-  print_failure "测试准备失败: 无法获取项目ID或三个COMMERCIAL分支"
-  exit 1
+if [ -z "$COMM_BRANCH_1" ]; then
+  comm_ids=$(get_branch_ids_by_type "$TOKEN" "COMMERCIAL")
+  COMM_BRANCH_1=$(echo "$comm_ids" | cut -d',' -f1)
+  COMM_BRANCH_2=$(echo "$comm_ids" | cut -d',' -f2)
+  COMM_BRANCH_3=$(echo "$comm_ids" | cut -d',' -f3)
 fi
 
 # 使用基于测试名称的隔离日期，确保与其他测试的排班不冲突

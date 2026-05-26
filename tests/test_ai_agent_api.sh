@@ -3,7 +3,6 @@
 # AI智能体API测试用例
 # 测试AI自主测试页面的后端API功能
 
-BASE_URL="http://localhost:3000/api"
 TOKEN=""
 
 # 颜色定义
@@ -32,7 +31,7 @@ test_api() {
     TOTAL_TESTS=$((TOTAL_TESTS + 1))
     echo -e "\n${YELLOW}测试 $TOTAL_TESTS: $test_name${NC}"
     
-    local url="${BASE_URL}${endpoint}"
+    local url="${API_BASE_URL}${endpoint}"
     local response
     local http_code
     
@@ -70,11 +69,11 @@ echo "=========================================="
 echo "AI智能体API测试"
 echo "=========================================="
 echo "测试时间: $(date)"
-echo "后端地址: $BASE_URL"
+echo "后端地址: $API_BASE_URL"
 
 # 登录获取token
 echo -e "\n${YELLOW}登录获取token...${NC}"
-LOGIN_RESPONSE=$(curl -s -X POST "$BASE_URL/auth/login" \
+LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
   -H "Content-Type: application/json" \
   -d '{
     "username": "testuser@example.com",

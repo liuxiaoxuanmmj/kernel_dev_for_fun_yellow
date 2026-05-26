@@ -4,32 +4,19 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: MR影响因素功能测试"
 
-TEST_USER_EMAIL="testuser@example.com"
-TEST_CREATED_MR_IDS=""
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "MR影响因素功能测试"
   exit 1
 fi
 
 echo ""
 print_step 2 "获取项目列表和活跃分支列表..."
-PROJECTS_RESPONSE=$(api_request "GET" "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
-
-if [ -z "$PROJECT_ID" ]; then
-  print_failure "步骤2失败: 无法获取项目ID！"
-  print_test_failed "MR影响因素功能测试"
-  exit 1
-fi
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
 
 echo "获取到项目ID: $PROJECT_ID"
 
@@ -64,7 +51,8 @@ MR_DATA_SINGLE=$(cat <<EOF
   "impactFactors": ["POWER"],
   "powerImpact": "功耗影响描述测试",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -104,7 +92,8 @@ MR_DATA_MULTI=$(cat <<EOF
   "performanceImpact": "性能影响",
   "securityImpact": "安全性影响",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -136,7 +125,8 @@ MR_DATA_ALL=$(cat <<EOF
   "compatibilityImpact": "兼容性影响描述",
   "consistencyImpact": "一致性影响描述",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -164,7 +154,8 @@ MR_DATA_COMPAT=$(cat <<EOF
   "impactFactors": ["COMPATIBILITY"],
   "compatibilityImpact": "兼容性影响描述测试",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -199,7 +190,8 @@ MR_DATA_CONSIST=$(cat <<EOF
   "impactFactors": ["CONSISTENCY"],
   "consistencyImpact": "一致性影响描述测试",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -272,7 +264,8 @@ MR_DATA_EMPTY=$(cat <<EOF
   "problemType": "其他",
   "impactFactors": [],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -301,7 +294,8 @@ MR_DATA_LONG=$(cat <<EOF
   "impactFactors": ["COMPATIBILITY"],
   "compatibilityImpact": "$LONG_TEXT",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -329,7 +323,8 @@ MR_DATA_SPECIAL=$(cat <<EOF
   "impactFactors": ["CONSISTENCY"],
   "consistencyImpact": "特殊字符测试: @#$%^&*()_+-=[]{}|;':\",./<>?",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -357,7 +352,8 @@ MR_DATA_NEWLINE=$(cat <<EOF
   "impactFactors": ["COMPATIBILITY"],
   "compatibilityImpact": "第一行\n第二行\n第三行",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -385,7 +381,8 @@ MR_DATA_MIXED=$(cat <<EOF
   "impactFactors": ["CONSISTENCY"],
   "consistencyImpact": "This is a test 这是一个测试 Mixed content 混合内容",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -417,7 +414,8 @@ MR_DATA_INVALID=$(cat <<EOF
   "problemType": "其他",
   "impactFactors": ["INVALID_FACTOR"],
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -446,7 +444,8 @@ MR_DATA_DUP=$(cat <<EOF
   "powerImpact": "功耗影响",
   "performanceImpact": "性能影响",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )
@@ -474,7 +473,8 @@ MR_DATA_FORMAT=$(cat <<EOF
   "impactFactors": "POWER",
   "powerImpact": "功耗影响",
   "createdBy": "$TEST_USER_EMAIL",
-  "plannedReviewDate": "2024-12-31"
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
 }
 EOF
 )

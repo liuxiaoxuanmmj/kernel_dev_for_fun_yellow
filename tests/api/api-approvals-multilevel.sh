@@ -19,147 +19,55 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: 多级审批流程测试"
 
-# ============================================
-# 步骤1: 首席架构师登录
-# ============================================
-print_step 1 "首席架构师登录..."
+ARCHITECT_TOKEN=$(ensure_user_and_login "architect@example.com" "test123456" "architect" "CHIEF_ARCHITECT")
+if [ -z "$ARCHITECT_TOKEN" ]; then
+  print_failure "架构师登录失败！"
+  print_test_failed "多级审批流程测试"
+  exit 1
+fi
+print_success "架构师登录成功！"
 
-ARCHITECT_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"architect@example.com","password":"test123456"}')
+OWNER_TOKEN=$(ensure_user_and_login "branchowner@example.com" "test123456" "branchowner" "PLATFORM_PM")
+if [ -z "$OWNER_TOKEN" ]; then
+  print_failure "分支Owner登录失败！"
+  print_test_failed "多级审批流程测试"
+  exit 1
+fi
+print_success "分支Owner登录成功！"
 
-if echo "$ARCHITECT_LOGIN" | grep -q "access_token"; then
-  ARCHITECT_TOKEN=$(echo "$ARCHITECT_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
-  print_success "步骤1通过: 首席架构师登录成功！"
+CLEANUP_MR_IDS=()
+CLEANUP_APPROVAL_IDS=()
+cleanup() {
+  for id in "${CLEANUP_APPROVAL_IDS[@]}"; do
+    curl -s -X DELETE "$API_BASE_URL/approvals/$id" -H "Authorization: Bearer $ARCHITECT_TOKEN" > /dev/null 2>&1 || true
+  done
+  for id in "${CLEANUP_MR_IDS[@]}"; do
+    delete_test_mr "$id" "$ARCHITECT_TOKEN" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT
+
+RESULT=$(prepare_mr_to_approval "$ARCHITECT_TOKEN")
+MR_ID=$(echo "$RESULT" | awk '{print $1}')
+TARGET_ID=$(echo "$RESULT" | awk '{print $2}')
+NO_RECORDS=false
+
+if [ -n "$TARGET_ID" ] && [ -n "$MR_ID" ]; then
+  CLEANUP_MR_IDS+=("$MR_ID")
+  CLEANUP_APPROVAL_IDS+=("$TARGET_ID")
+  print_success "创建测试审批记录成功: ID=$TARGET_ID"
 else
-  print_failure "步骤1失败: 首席架构师登录失败！"
-  print_test_failed "多级审批流程测试"
-  exit 1
-fi
-
-echo ""
-
-# ============================================
-# 步骤2: 分支Owner登录
-# ============================================
-print_step 2 "分支Owner登录..."
-
-OWNER_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"branchowner@example.com","password":"test123456"}')
-
-if echo "$OWNER_LOGIN" | grep -q "access_token"; then
-  OWNER_TOKEN=$(echo "$OWNER_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
-  print_success "步骤2通过: 分支Owner登录成功！"
-else
-  print_failure "步骤2失败: 分支Owner登录失败！"
-  print_test_failed "多级审批流程测试"
-  exit 1
-fi
-
-echo ""
-
-# ============================================
-# 【修复】步骤3: 查找一条PENDING状态的记录
-# 使用Python精确查找
-# ============================================
-print_step 3 "查找PENDING状态的审批记录..."
-
-# 使用架构师token获取列表
-PENDING_LIST=$(api_request_with_status "GET" "/approvals?page=1&pageSize=30&status=PENDING" "$ARCHITECT_TOKEN")
-PENDING_HTTP=$(extract_http_code "$PENDING_LIST")
-PENDING_BODY=$(extract_response_body "$PENDING_LIST")
-
-if [ "$PENDING_HTTP" != "200" ]; then
-  print_failure "步骤3失败: 获取PENDING记录失败！"
-  print_test_failed "多级审批流程测试"
-  exit 1
-fi
-
-# 【修复】使用Python精确查找符合条件的记录
-if command -v python3 &> /dev/null; then
-  # 查找一条PENDING状态且双方都未审批的记录
-  TARGET_ID=$(echo "$PENDING_BODY" | python3 -c "
-import sys,json
-d=json.load(sys.stdin)
-records=d.get('list',[])
-for r in records:
-    if r.get('status')=='PENDING' and not r.get('architectApproverId') and not r.get('ownerApproverId'):
-        print(str(r.get('id','')))
-        break
-" 2>/dev/null)
-  
-  # 如果没找到双方都未审批的，找任意PENDING的
+  PENDING_LIST=$(api_request_with_status "GET" "/approvals?page=1&pageSize=30&status=PENDING" "$ARCHITECT_TOKEN")
+  PENDING_BODY=$(extract_response_body "$PENDING_LIST")
+  if command -v python3 &> /dev/null; then
+    TARGET_ID=$(echo "$PENDING_BODY" | python3 -c "import sys,json; d=json.load(sys.stdin); records=d.get('list',[]); print(str(records[0].get('id',''))) if records else print('')" 2>/dev/null)
+  fi
   if [ -z "$TARGET_ID" ]; then
-    TARGET_ID=$(echo "$PENDING_BODY" | python3 -c "
-import sys,json
-d=json.load(sys.stdin)
-records=d.get('list',[])
-for r in records:
-    if r.get('status')=='PENDING':
-        print(str(r.get('id','')))
-        break
-" 2>/dev/null)
-  fi
-else
-  # 备用方法：使用grep适配字符串格式
-  # 尝试匹配双方都未审批的记录
-  TARGET_RECORD=$(echo "$PENDING_BODY" | grep -o '"status":"PENDING"[^}]*"architectApproverId":null[^}]*"ownerApproverId":null[^}]*"id":"[0-9]*"' | head -1)
-  if [ -z "$TARGET_RECORD" ]; then
-    TARGET_RECORD=$(echo "$PENDING_BODY" | grep -o '"status":"PENDING"[^}]*"id":"[0-9]*"' | head -1)
-  fi
-  TARGET_ID=$(echo "$TARGET_RECORD" | grep -o '"id":"[0-9]*"' | head -1 | cut -d'"' -f4)
-fi
-
-# 获取PENDING记录总数
-if command -v python3 &> /dev/null; then
-  PENDING_COUNT=$(echo "$PENDING_BODY" | python3 -c "
-import sys,json
-d=json.load(sys.stdin)
-print(len([r for r in d.get('list',[]) if r.get('status')=='PENDING']))
-" 2>/dev/null)
-else
-  PENDING_COUNT=$(echo "$PENDING_BODY" | grep -o '"status":"PENDING"' | wc -l)
-fi
-PENDING_COUNT=${PENDING_COUNT:-0}
-
-echo "PENDING记录查询结果:"
-echo "  - PENDING记录总数: $PENDING_COUNT"
-echo "  - 选中的目标ID: ${TARGET_ID:-未找到}"
-
-# 【修复】如果没有找到记录，可能是没有可用数据
-if [ -z "$TARGET_ID" ]; then
-  # 检查系统中是否有任何审批记录
-  ALL_LIST=$(api_request_with_status "GET" "/approvals?page=1&pageSize=1" "$ARCHITECT_TOKEN")
-  ALL_BODY=$(extract_response_body "$ALL_LIST")
-  TOTAL=$(echo "$ALL_BODY" | grep -o '"total":[0-9]*' | head -1 | cut -d':' -f2)
-  
-  echo ""
-  echo "【警告】未找到可用的PENDING审批记录"
-  echo "  - 系统中总审批记录数: ${TOTAL:-0}"
-  echo "  - PENDING状态记录数: $PENDING_COUNT"
-  echo ""
-  
-  if [ "${TOTAL:-0}" -eq 0 ]; then
-    echo "系统中没有审批记录，可能原因："
-    echo "  1. seed数据未正确生成"
-    echo "  2. 数据库已清空"
-    echo "  3. 所有记录都已完成审批"
-    echo ""
-    print_success "步骤3通过: 系统中无PENDING记录，跳过流程测试"
-    
-    # 标记无可用记录
     NO_RECORDS=true
+    print_info "无可用PENDING审批记录，跳过流程测试"
   else
-    echo "系统中存在审批记录但无PENDING状态"
-    echo "可能所有记录都已完成审批（APPROVED/REJECTED）"
-    echo ""
-    print_success "步骤3通过: 无PENDING记录，跳过流程测试"
-    NO_RECORDS=true
+    print_success "从列表获取PENDING记录 ID=$TARGET_ID"
   fi
-else
-  NO_RECORDS=false
-  print_success "步骤3通过: 找到PENDING记录 ID=$TARGET_ID"
 fi
 
 echo ""

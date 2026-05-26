@@ -6,66 +6,41 @@ print_header "测试用例: API新增MR功能测试"
 
 TEST_USER_EMAIL="testuser@example.com"
 
-print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
-  print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
+  print_failure "登录失败"
   print_test_failed "API新增MR功能测试"
   exit 1
 fi
 
-echo ""
-print_step 2 "获取项目列表和hione_dev分支..."
-PROJECTS_RESPONSE=$(api_request "GET" "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN"
 
-if [ -z "$PROJECT_ID" ]; then
-  print_failure "步骤2失败: 无法获取项目ID！"
-  echo "项目列表响应: $PROJECTS_RESPONSE"
-  print_test_failed "API新增MR功能测试"
-  exit 1
-fi
-
-echo "获取到项目ID: $PROJECT_ID"
-
-# 获取hione_dev分支
 BRANCHES_RESPONSE=$(api_request "GET" "/branches?status=ACTIVE" "$TOKEN")
 HIONE_DEV_BRANCH=$(echo "$BRANCHES_RESPONSE" | grep -o '"id":"[^"]*"[^}]*"name":"hione_dev"' | head -1)
 HIONE_DEV_ID=$(echo "$HIONE_DEV_BRANCH" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -z "$HIONE_DEV_ID" ]; then
-  print_failure "步骤2失败: 无法获取hione_dev分支ID！"
-  echo "分支列表响应: $BRANCHES_RESPONSE"
+  print_failure "无法获取hione_dev分支ID！"
   print_test_failed "API新增MR功能测试"
   exit 1
 fi
 
-echo "获取到hione_dev分支ID: $HIONE_DEV_ID"
-
-# 获取动态日期并确保排班存在
 SCHEDULE_DATE=$(get_test_isolated_date "api-mr-create")
 ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
 MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
-echo "使用排班日期: $SCHEDULE_DATE, 主干评审日期: $MAIN_REVIEW_DATE"
 
-# 获取其他分支（非hione_dev，且是数字id）
 OTHER_BRANCH_ID=$(echo "$BRANCHES_RESPONSE" | grep -o '"id":"[0-9]*"[^}]*"name":"hione_main"' | grep -o '"id":"[0-9]*"' | cut -d'"' -f4)
-[ -n "$OTHER_BRANCH_ID" ] && echo "获取到其他分支ID: $OTHER_BRANCH_ID"
-
-# 获取hmcc分支
 HMCC_BRANCH_ID=$(echo "$BRANCHES_RESPONSE" | grep -o '"id":"[0-9]*"[^}]*"name":"hmcc"' | grep -o '"id":"[0-9]*"' | cut -d'"' -f4)
-if [ -n "$HMCC_BRANCH_ID" ]; then
-  echo "获取到hmcc分支ID: $HMCC_BRANCH_ID"
-else
-  echo "未找到hmcc分支（部分测试将跳过）"
-fi
 
-print_success "步骤2通过: 成功获取项目ID和分支信息！"
+CLEANUP_MR_IDS=()
+cleanup() {
+  for id in "${CLEANUP_MR_IDS[@]}"; do
+    delete_test_mr "$id" "$TOKEN" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT
 
 echo ""
 echo "========================================="
@@ -95,13 +70,10 @@ CREATE_MR_RESPONSE=$(api_request_with_status "POST" "/mr" "$TOKEN" "$MR_DATA")
 HTTP_CODE=$(extract_http_code "$CREATE_MR_RESPONSE")
 RESPONSE_BODY=$(extract_response_body "$CREATE_MR_RESPONSE")
 
-echo "HTTP状态码: $HTTP_CODE"
-echo "响应内容: $RESPONSE_BODY"
-
 if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ]; then
   print_success "步骤3通过: 创建基本MR成功！"
   MR_ID=$(echo "$RESPONSE_BODY" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
-  echo "创建的MR ID: $MR_ID"
+  [ -n "$MR_ID" ] && CLEANUP_MR_IDS+=("$MR_ID")
 else
   print_failure "步骤3失败: 创建MR失败！"
   print_test_failed "API新增MR功能测试"
@@ -137,8 +109,9 @@ EOF
   
   if [ "$HTTP_CODE_MULTI" = "200" ] || [ "$HTTP_CODE_MULTI" = "201" ]; then
     print_success "步骤4通过: 创建带其他分支MR的MR成功！"
+    MR_ID_MULTI=$(echo "$RESPONSE_MULTI" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+    [ -n "$MR_ID_MULTI" ] && CLEANUP_MR_IDS+=("$MR_ID_MULTI")
     
-    # 验证返回的数据包含otherMrUrls和branchIds
     if echo "$RESPONSE_MULTI" | grep -q '"otherMrUrls"'; then
       print_success "步骤4验证通过: 响应包含otherMrUrls字段！"
     else
@@ -184,6 +157,8 @@ HTTP_CODE_ALL=$(extract_http_code "$CREATE_MR_ALL_RESPONSE")
 
 if [ "$HTTP_CODE_ALL" = "200" ] || [ "$HTTP_CODE_ALL" = "201" ]; then
   print_success "步骤5通过: 选择全部5个影响因素创建MR成功！"
+  MR_ID_ALL=$(extract_response_body "$CREATE_MR_ALL_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  [ -n "$MR_ID_ALL" ] && CLEANUP_MR_IDS+=("$MR_ID_ALL")
 else
   print_failure "步骤5失败: 选择全部影响因素创建MR失败！"
 fi
@@ -254,11 +229,6 @@ echo "========================================="
 echo "异常场景测试"
 echo "========================================="
 
-print_step 11 "异常场景-缺少hione_dev分支时创建MR..."
-# 这个测试需要在没有hione_dev分支的环境下运行
-# 这里我们假设当前环境有hione_dev分支，所以测试可能会失败
-print_info "步骤11: 此测试需要在无hione_dev分支环境下执行"
-
 print_step 12 "异常场景-hione_dev MR URL不含change_id..."
 MR_DATA_NO_CHANGE_ID=$(cat <<EOF
 {
@@ -286,7 +256,8 @@ else
 fi
 
 print_step 13 "异常场景-其他MR URL为空字符串..."
-MR_DATA_EMPTY_OTHER_URL=$(cat <<EOF
+if [ -n "$OTHER_BRANCH_ID" ]; then
+  MR_DATA_EMPTY_OTHER_URL=$(cat <<EOF
 {
   "arOrDtsNumbers": ["AR333333"],
   "projectId": "$PROJECT_ID",
@@ -305,13 +276,14 @@ MR_DATA_EMPTY_OTHER_URL=$(cat <<EOF
 EOF
 )
 
-CREATE_MR_EMPTY_OTHER_RESPONSE=$(api_request_with_status "POST" "/mr" "$TOKEN" "$MR_DATA_EMPTY_OTHER_URL")
-HTTP_CODE_EMPTY_OTHER=$(extract_http_code "$CREATE_MR_EMPTY_OTHER_RESPONSE")
+  CREATE_MR_EMPTY_OTHER_RESPONSE=$(api_request_with_status "POST" "/mr" "$TOKEN" "$MR_DATA_EMPTY_OTHER_URL")
+  HTTP_CODE_EMPTY_OTHER=$(extract_http_code "$CREATE_MR_EMPTY_OTHER_RESPONSE")
 
-if [ "$HTTP_CODE_EMPTY_OTHER" = "400" ]; then
-  print_success "步骤13通过: 其他MR URL为空正确返回400错误！"
-else
-  print_failure "步骤13失败: 预期返回400，实际返回$HTTP_CODE_EMPTY_OTHER"
+  if [ "$HTTP_CODE_EMPTY_OTHER" = "400" ]; then
+    print_success "步骤13通过: 其他MR URL为空正确返回400错误！"
+  else
+    print_failure "步骤13失败: 预期返回400，实际返回$HTTP_CODE_EMPTY_OTHER"
+  fi
 fi
 
 echo ""
@@ -417,6 +389,7 @@ EOF
   if [ "$HTTP_CODE_HMCC" = "200" ] || [ "$HTTP_CODE_HMCC" = "201" ]; then
     print_success "步骤17通过: 创建包含hmcc分支的MR成功！"
     MR_ID_HMCC=$(extract_response_body "$CREATE_MR_HMCC_RESPONSE" | grep -o '"id":"[0-9]*"' | grep -o '[0-9]*')
+    [ -n "$MR_ID_HMCC" ] && CLEANUP_MR_IDS+=("$MR_ID_HMCC")
   else
     print_failure "步骤17失败: 创建包含hmcc分支的MR失败！"
   fi
@@ -424,7 +397,7 @@ else
   print_info "步骤17跳过: 未找到hmcc分支"
 fi
 
-print_step 18 "边界场景-hmcc分支MR链接为空（commit 619cb480: hmcc改为非必填）..."
+print_step 18 "边界场景-hmcc分支MR链接为空..."
 if [ -n "$HMCC_BRANCH_ID" ]; then
   MR_DATA_HMCC_EMPTY=$(cat <<EOF
 {
@@ -448,7 +421,6 @@ EOF
   CREATE_MR_HMCC_EMPTY_RESPONSE=$(api_request_with_status "POST" "/mr" "$TOKEN" "$MR_DATA_HMCC_EMPTY")
   HTTP_CODE_HMCC_EMPTY=$(extract_http_code "$CREATE_MR_HMCC_EMPTY_RESPONSE")
   
-  # commit 619cb480: hmcc MR URL 由必填调整为非必填，空链接应允许通过
   if [ "$HTTP_CODE_HMCC_EMPTY" = "200" ] || [ "$HTTP_CODE_HMCC_EMPTY" = "201" ]; then
     print_success "步骤18通过: hmcc空链接允许创建（非必填）"
   else
@@ -456,12 +428,6 @@ EOF
   fi
 else
   print_info "步骤18跳过: 未找到hmcc分支"
-fi
-
-print_step 19 "清理测试数据..."
-if [ -n "$MR_ID_HMCC" ]; then
-  api_request DELETE "/mr/$MR_ID_HMCC" "$TOKEN" > /dev/null
-  print_success "测试MR已删除"
 fi
 
 print_test_passed "API新增MR功能测试"

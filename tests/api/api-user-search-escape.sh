@@ -15,7 +15,6 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "用户搜索下划线转义验证（含域账号搜索）"
 
-API_BASE_URL="http://localhost:3000/api"
 TIMESTAMP=$(date +%s%N)
 RAND=$(($RANDOM % 10000))
 

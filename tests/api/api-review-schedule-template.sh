@@ -4,9 +4,10 @@
 # 测试内容：模板下载功能，包括格式验证、内容验证等
 # 更新：新格式6列（日期、评审分支、项目经理、SE、安全SE、TSE），不含星期、基础平台和 isRoutineReview
 
-BASE_URL="http://localhost:3000/api"
 TOKEN=""
 # 测试统计
+source "$(dirname "$0")/../common.sh"
+
 TOTAL_TESTS=0
 PASSED_TESTS=0
 FAILED_TESTS=0
@@ -35,14 +36,7 @@ test_case() {
 
 # 1. 登录获取TOKEN
 test_case "登录获取TOKEN"
-LOGIN_RESPONSE=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "productpm@example.com",
-        "password": "test123456"
-    }')
-
-TOKEN=$(echo $LOGIN_RESPONSE | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+TOKEN=$(ensure_user_and_login "productpm@example.com" "test123456" "productpm" "PRODUCT_PM")
 
 if [ -n "$TOKEN" ]; then
     log_success "登录成功，获取到TOKEN"
@@ -55,7 +49,7 @@ fi
 # 2. 测试下载模板
 test_case "下载导入模板"
 TEMPLATE_FILE="/tmp/test_template.xlsx"
-HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/template" \
+HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/template" \
     -H "Authorization: Bearer $TOKEN" \
     -o "$TEMPLATE_FILE")
 
@@ -187,7 +181,7 @@ fi
 # 7. 验证模板文件名
 test_case "验证模板文件名"
 # 获取响应头中的文件名
-HEADERS=$(curl -s -I -X GET "${BASE_URL}/review-schedules/template" \
+HEADERS=$(curl -s -I -X GET "${API_BASE_URL}/review-schedules/template" \
     -H "Authorization: Bearer $TOKEN")
 
 if echo "$HEADERS" | grep -q "Content-Disposition"; then
@@ -199,18 +193,11 @@ fi
 
 # 8. 验证所有认证用户都可以下载模板
 test_case "DEVELOPER用户下载模板 (应该成功)"
-DEV_LOGIN=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "developer@example.com",
-        "password": "test123456"
-    }')
-
-DEV_TOKEN=$(echo $DEV_LOGIN | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+DEV_TOKEN=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
 
 if [ -n "$DEV_TOKEN" ]; then
     TEMPLATE_FILE="/tmp/test_template_dev.xlsx"
-    HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/template" \
+    HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/template" \
         -H "Authorization: Bearer $DEV_TOKEN" \
         -o "$TEMPLATE_FILE")
     
@@ -243,7 +230,7 @@ wb.save('/tmp/test_template_filled.xlsx')
 print('修改后的模板已创建')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $TOKEN" \
     -F "file=@/tmp/test_template_filled.xlsx")
 
@@ -355,7 +342,7 @@ fi
 
 # 清理测试数据
 test_case "清理测试数据"
-DELETE_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=2126-10-01&endDate=2126-10-31&pageSize=100" \
+DELETE_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?startDate=2126-10-01&endDate=2126-10-31&pageSize=100" \
     -H "Authorization: Bearer $TOKEN")
 
 TEST_IDS=$(echo "$DELETE_RESPONSE" | python3 -c "
@@ -369,7 +356,7 @@ print(','.join(ids))
 if [ -n "$TEST_IDS" ]; then
     IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/' 2>/dev/null || echo "[]")
     
-    BATCH_DELETE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/batch" \
+    BATCH_DELETE=$(curl -s -X DELETE "${API_BASE_URL}/review-schedules/batch" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{\"ids\": $IDS_JSON}")

@@ -7,7 +7,6 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../common.sh"
 
-API_BASE_URL="http://localhost:3000/api"
 TEST_TAG_NAME_1="测试标签1_$(date +%s)"
 TEST_TAG_NAME_2="测试标签2_$(date +%s)"
 TEST_TAG_COLOR_1="#FF5733"

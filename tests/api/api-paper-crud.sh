@@ -10,7 +10,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../common.sh"
 
 # 测试配置
-API_BASE_URL="http://localhost:3000/api"
 TEST_PAPER_NAME="测试论文_$(date +%s)"
 TEST_CONFERENCE="ICSE"
 TEST_YEAR=2024

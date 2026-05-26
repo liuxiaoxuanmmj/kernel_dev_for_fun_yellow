@@ -4,7 +4,8 @@
 # 测试内容：创建、查询、更新、删除排班记录，以及筛选功能
 # 更新：移除 isRoutineReview 字段，项目经理和SE必填，安全SE和TSE非必填
 
-BASE_URL="http://localhost:3000/api"
+source "$(dirname "$0")/../common.sh"
+
 TOKEN=""
 
 # 颜色定义
@@ -49,7 +50,7 @@ cleanup_test_data() {
     if [ ${#TEST_SCHEDULE_IDS[@]} -gt 0 ]; then
         log_info "清理测试数据..."
         for id in "${TEST_SCHEDULE_IDS[@]}"; do
-            curl -s -X DELETE "${BASE_URL}/review-schedules/${id}" \
+            curl -s -X DELETE "${API_BASE_URL}/review-schedules/${id}" \
                 -H "Authorization: Bearer $TOKEN" > /dev/null 2>&1
         done
         log_info "已清理 ${#TEST_SCHEDULE_IDS[@]} 条测试数据"
@@ -61,14 +62,7 @@ trap cleanup_test_data EXIT
 
 # 1. 登录获取TOKEN (使用PRODUCT_PM用户)
 test_case "登录获取TOKEN (PRODUCT_PM用户)"
-LOGIN_RESPONSE=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "productpm@example.com",
-        "password": "test123456"
-    }')
-
-TOKEN=$(echo $LOGIN_RESPONSE | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+TOKEN=$(ensure_user_and_login "productpm@example.com" "test123456" "productpm" "PRODUCT_PM")
 
 if [ -n "$TOKEN" ]; then
     log_success "登录成功，获取到TOKEN"
@@ -79,19 +73,25 @@ else
     exit 1
 fi
 
+ensure_required_users "$TOKEN"
+ensure_test_branches "$TOKEN"
+BRANCH_IDS_CSV=$(get_branch_ids_by_type "$TOKEN" "COMMERCIAL")
+FIRST_BRANCH_ID=$(echo "$BRANCH_IDS_CSV" | cut -d',' -f1)
+SECOND_BRANCH_ID=$(echo "$BRANCH_IDS_CSV" | cut -d',' -f2)
+if [ -z "$FIRST_BRANCH_ID" ]; then
+  FIRST_BRANCH_ID="1"
+fi
+if [ -z "$SECOND_BRANCH_ID" ]; then
+  SECOND_BRANCH_ID="2"
+fi
+
 # 2. 创建排班记录 - 必填字段
 test_case "创建排班记录（必填字段）"
-CREATE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
+SCHEDULE_CREATE_DATA="{\"scheduleDate\":\"2026-12-25\",\"branchIds\":[\"$FIRST_BRANCH_ID\",\"$SECOND_BRANCH_ID\"],\"projectManager\":[\"productpm@example.com\"],\"se\":[\"xmuser@example.com\"],\"securitySe\":[\"developer@example.com\"],\"tes\":[\"pluser@example.com\"]}"
+CREATE_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
-    -d '{
-        "scheduleDate": "2099-12-30",
-        "branchIds": ["1", "2"],
-        "projectManager": ["productpm@example.com"],
-        "se": ["xmuser@example.com"],
-        "securitySe": ["developer@example.com"],
-        "tes": ["pluser@example.com"]
-    }')
+    -d "$SCHEDULE_CREATE_DATA")
 
 SCHEDULE_ID=$(echo $CREATE_RESPONSE | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
@@ -107,7 +107,7 @@ fi
 
 # 3. 查询排班列表
 test_case "查询排班列表"
-LIST_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?page=1&pageSize=10" \
+LIST_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 LIST_COUNT=$(echo $LIST_RESPONSE | grep -o '"total":[0-9]*' | cut -d':' -f2)
@@ -124,7 +124,7 @@ fi
 # 4. 查询单个排班
 if [ -n "$SCHEDULE_ID" ]; then
     test_case "查询单个排班"
-    DETAIL_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
+    DETAIL_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules/${SCHEDULE_ID}" \
         -H "Authorization: Bearer $TOKEN")
 
     if echo "$DETAIL_RESPONSE" | grep -q '"id"'; then
@@ -140,16 +140,11 @@ fi
 # 5. 更新排班 - 修改身份字段
 test_case "更新排班（修改身份字段）"
 if [ -n "$SCHEDULE_ID" ]; then
-    UPDATE_RESPONSE=$(curl -s -X PATCH "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
+    SCHEDULE_UPDATE_DATA="{\"branchIds\":[\"$FIRST_BRANCH_ID\"],\"projectManager\":[\"productpm@example.com\"],\"se\":[\"xmuser@example.com\"],\"securitySe\":[\"developer@example.com\"],\"tes\":[\"pluser@example.com\"]}"
+    UPDATE_RESPONSE=$(curl -s -X PATCH "${API_BASE_URL}/review-schedules/${SCHEDULE_ID}" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
-        -d '{
-            "branchIds": ["1"],
-            "projectManager": ["productpm@example.com"],
-            "se": ["xmuser@example.com"],
-            "securitySe": ["developer@example.com"],
-            "tes": ["pluser@example.com"]
-        }')
+        -d "$SCHEDULE_UPDATE_DATA")
 
     if echo "$UPDATE_RESPONSE" | grep -q '"id"'; then
         log_success "更新排班成功"
@@ -163,7 +158,7 @@ fi
 
 # 6. 按日期范围查询
 test_case "按日期范围查询排班"
-DATE_RANGE_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=2026-03-01&endDate=2026-12-31" \
+DATE_RANGE_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?startDate=2026-03-01&endDate=2026-12-31" \
     -H "Authorization: Bearer $TOKEN")
 
 if echo "$DATE_RANGE_RESPONSE" | grep -q '"data"'; then
@@ -204,7 +199,7 @@ fi
 
 # 8. 按分支ID筛选测试
 test_case "按分支ID筛选"
-FILTER_BRANCH_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?branchId=1&page=1&pageSize=10" \
+FILTER_BRANCH_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?branchId=${FIRST_BRANCH_ID}&page=1&pageSize=10" \
     -H "Authorization: Bearer $TOKEN")
 
 FILTER_BRANCH_CHECK=$(echo "$FILTER_BRANCH_RESPONSE" | python3 -c "
@@ -217,7 +212,7 @@ try:
         print('SKIP:无数据')
         sys.exit(0)
     
-    all_match = all(any(b.get('id') == '1' for b in item.get('branches', [])) for item in data)
+    all_match = all(any(b.get('id') == '${FIRST_BRANCH_ID}' for b in item.get('branches', [])) for item in data)
     print(f'VALID:返回{len(data)}条数据' if all_match else 'INVALID')
 except Exception as e:
     print(f'ERROR:{e}')
@@ -235,7 +230,7 @@ fi
 # 9. 验证返回数据包含5个身份字段
 if [ -n "$SCHEDULE_ID" ]; then
     test_case "验证返回数据包含5个身份字段"
-    DETAIL_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
+    DETAIL_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules/${SCHEDULE_ID}" \
         -H "Authorization: Bearer $TOKEN")
 
     FIELDS_CHECK=$(echo "$DETAIL_RESPONSE" | python3 -c "
@@ -269,7 +264,7 @@ test_case "批量删除排班"
 # 使用100年以后的日期，避免与 seed.ts 生成的数据冲突
 TEST_YEAR="2126"
 for i in {1..3}; do
-    curl -s -X POST "${BASE_URL}/review-schedules" \
+    curl -s -X POST "${API_BASE_URL}/review-schedules" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{
@@ -284,7 +279,7 @@ for i in {1..3}; do
 done
 
 # 查询刚创建的排班（只查询2126年的，避免误删 seed 数据）
-BATCH_LIST=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=${TEST_YEAR}-04-01&endDate=${TEST_YEAR}-04-30" \
+BATCH_LIST=$(curl -s -X GET "${API_BASE_URL}/review-schedules?startDate=${TEST_YEAR}-04-01&endDate=${TEST_YEAR}-04-30" \
     -H "Authorization: Bearer $TOKEN")
 
 # 使用python提取排班ID
@@ -300,7 +295,7 @@ if [ -n "$BATCH_IDS" ]; then
     # 转换为JSON数组格式
     IDS_JSON=$(echo "[$BATCH_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/' 2>/dev/null || echo "[]")
 
-    BATCH_DELETE_RESPONSE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/batch" \
+    BATCH_DELETE_RESPONSE=$(curl -s -X DELETE "${API_BASE_URL}/review-schedules/batch" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{\"ids\": $IDS_JSON}")
@@ -319,7 +314,7 @@ fi
 # 11. 删除单个排班
 if [ -n "$SCHEDULE_ID" ]; then
     test_case "删除单个排班"
-    DELETE_RESPONSE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
+    DELETE_RESPONSE=$(curl -s -X DELETE "${API_BASE_URL}/review-schedules/${SCHEDULE_ID}" \
         -H "Authorization: Bearer $TOKEN")
 
     if echo "$DELETE_RESPONSE" | grep -q '删除成功'; then
@@ -340,7 +335,7 @@ BASE_DATE_100Y=$(date -d "+36500 days" +%Y%m%d 2>/dev/null || echo "21260317")
 TEST_DATE="${BASE_DATE_100Y:0:4}-${BASE_DATE_100Y:4:2}-${BASE_DATE_100Y:6:2}"
 
 # 先创建一个排班
-curl -s -X POST "${BASE_URL}/review-schedules" \
+curl -s -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
@@ -354,12 +349,12 @@ curl -s -X POST "${BASE_URL}/review-schedules" \
     }" > /dev/null
 
 # 再创建相同日期的排班
-DUPLICATE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
+DUPLICATE_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${TEST_DATE}\",
-        \"branchIds\": [\"2\"],
+        \"branchIds\": [\"$SECOND_BRANCH_ID\"],
         \"projectManager\": [\"productpm@example.com\"],
         \"platformPm\": [\"testuser@example.com\"],
         \"se\": [\"xmuser@example.com\"],
@@ -377,27 +372,14 @@ fi
 
 # 13. 测试权限控制 (使用DEVELOPER用户)
 test_case "测试权限控制 (DEVELOPER用户无权创建)"
-DEV_LOGIN_RESPONSE=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "developer@example.com",
-        "password": "test123456"
-    }')
-
-DEV_TOKEN=$(echo $DEV_LOGIN_RESPONSE | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+DEV_TOKEN=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
 
 if [ -n "$DEV_TOKEN" ]; then
-    PERMISSION_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
+    PERM_DATA="{\"scheduleDate\":\"2026-06-01\",\"branchIds\":[\"$FIRST_BRANCH_ID\"],\"projectManager\":[\"productpm@example.com\"],\"se\":[\"xmuser@example.com\"],\"securitySe\":[\"developer@example.com\"],\"tes\":[\"pluser@example.com\"]}"
+    PERMISSION_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules" \
         -H "Authorization: Bearer $DEV_TOKEN" \
         -H "Content-Type: application/json" \
-        -d '{
-            "scheduleDate": "2026-06-01",
-            "branchIds": ["1"],
-            "projectManager": ["productpm@example.com"],
-            "se": ["xmuser@example.com"],
-            "securitySe": ["developer@example.com"],
-            "tes": ["pluser@example.com"]
-        }')
+        -d "$PERM_DATA")
 
     if echo "$PERMISSION_RESPONSE" | grep -q '403\|Forbidden\|权限'; then
         log_success "权限控制测试成功"
@@ -412,7 +394,7 @@ fi
 
 # 14. 测试创建排班 - 缺少必填人员字段应返回400
 test_case "创建排班 - 缺少必填人员字段应返回400"
-PARTIAL_CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
+PARTIAL_CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d '{
@@ -433,7 +415,7 @@ fi
 
 # 15. 测试创建排班 - 必填人员字段传空数组应返回400
 test_case "创建排班 - 必填人员字段传空数组"
-EMPTY_ARRAY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
+EMPTY_ARRAY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d '{
@@ -459,18 +441,18 @@ fi
 
 # 16. 测试携带已废弃的 isRoutineReview 字段
 test_case "创建排班 - 携带已废弃的isRoutineReview字段"
-DEPRECATED_FIELD_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
+DEPRECATED_FIELD_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
-    -d '{
-        "scheduleDate": "2099-12-31",
-        "isRoutineReview": true,
-        "branchIds": ["1"],
-        "projectManager": ["productpm@example.com"],
-        "se": ["xmuser@example.com"],
-        "securitySe": ["developer@example.com"],
-        "tes": ["pluser@example.com"]
-    }')
+    -d "{
+        \"scheduleDate\": \"2026-07-17\",
+        \"isRoutineReview\": true,
+        \"branchIds\": [\"$FIRST_BRANCH_ID\"],
+        \"projectManager\": [\"productpm@example.com\"],
+        \"se\": [\"xmuser@example.com\"],
+        \"securitySe\": [\"developer@example.com\"],
+        \"tes\": [\"pluser@example.com\"]
+    }")
 
 DEPRECATED_ID=$(echo $DEPRECATED_FIELD_RESPONSE | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 

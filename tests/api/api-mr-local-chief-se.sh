@@ -3,44 +3,38 @@
 # MR创建时属地SE分配专项测试
 # 测试场景：正常分配、无责任组、无属地SE
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../common.sh"
+source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: MR创建时属地SE分配专项测试"
 
-TEST_USER_EMAIL="testuser@example.com"
 UNIQUE_SUFFIX=$(date +%s)_$$
 
 print_step 1 "登录获取Token（testuser - 应有责任组和属地SE）..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "MR属地SE分配专项测试"
   exit 1
 fi
 
 echo ""
 print_step 2 "获取项目列表..."
-PROJECTS_RESPONSE=$(api_request "GET" "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
-
-if [ -z "$PROJECT_ID" ]; then
-  print_failure "步骤2失败: 无法获取项目ID！"
-  print_test_failed "MR属地SE分配专项测试"
-  exit 1
-fi
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
 
 echo "获取到项目ID: $PROJECT_ID"
 
 # 获取动态日期并确保排班存在
 SCHEDULE_DATE=$(get_test_isolated_date "api-mr-local-chief-se")
 ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
-MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+MAIN_REVIEW_DATE=$(get_main_review_date
+CLEANUP_MR_IDS=()
+cleanup() {
+  for id in "${CLEANUP_MR_IDS[@]}"; do
+    delete_test_mr "$id" "$TOKEN" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT "$SCHEDULE_DATE")
 echo "使用排班日期: $SCHEDULE_DATE, 主干评审日期: $MAIN_REVIEW_DATE"
 
 print_success "步骤2通过: 成功获取项目ID！"
@@ -115,11 +109,7 @@ echo "========================================="
 print_step 5 "尝试使用无责任组的用户创建MR..."
 
 # 尝试使用developuser登录
-DEV_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"developer@example.com","password":"test123456"}')
-
-DEV_TOKEN=$(echo "$DEV_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+DEV_TOKEN=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
 
 if [ -n "$DEV_TOKEN" ]; then
   print_success "步骤5通过: developuser登录成功！"
