@@ -172,7 +172,7 @@ export class IssuesService {
       skip: (page - 1) * pageSize,
       take: pageSize,
       orderBy: {
-        plannedResolutionTime: 'desc',
+        createdAt: 'desc',
       },
       include: {
         assignee: {
@@ -212,6 +212,14 @@ export class IssuesService {
       .filter((id): id is bigint => id !== null);
     
     let issueGroupWarningsMap: Record<string, Record<string, boolean>> = {};
+    // 改用issueNumber作为key的映射
+    let issueGroupByIssueNumberMap: Record<string, Record<string, {
+      problemVersion: string;
+      reviewConclusion: string | null;
+      reviewTime: Date | null;
+      isWarning: boolean | null;
+      legacyIssue: string | null;
+    }>> = {};
     
     if (familyIds.length > 0) {
       // 先查询这些family ID对应的IssueGroup记录，获取familyId
@@ -225,16 +233,18 @@ export class IssuesService {
         },
       });
       
-      // 构建 familyId 到 issue.family 的映射
-      const familyIdToFamilyMap = new Map<string, bigint>();
+      // 构建 familyId 到所有关联的 issue.family (IssueGroup.id) 的映射
+      const familyIdToFamilyIdsMap = new Map<string, bigint[]>();
       issueGroupsByFamilyId.forEach(group => {
         if (group.familyId) {
-          familyIdToFamilyMap.set(group.familyId, group.id);
+          const existing = familyIdToFamilyIdsMap.get(group.familyId) || [];
+          existing.push(group.id);
+          familyIdToFamilyIdsMap.set(group.familyId, existing);
         }
       });
       
       // 获取所有唯一的familyId
-      const uniqueFamilyIds = Array.from(familyIdToFamilyMap.keys());
+      const uniqueFamilyIds = Array.from(familyIdToFamilyIdsMap.keys());
       
       // 查询所有相同familyId的IssueGroup记录
       const allIssueGroups = await this.prisma.issueGroup.findMany({
@@ -245,32 +255,53 @@ export class IssuesService {
           familyId: true,
           problemVersion: true,
           isWarning: true,
+          reviewConclusion: true,
+          reviewTime: true,
+          legacyIssue: true,
+          issueNumber: true,
         },
       });
       
       // 构建预警映射：{familyId: {version: isWarning}}
+      // 构建IssueGroup映射：{familyId: {issueNumber: issueGroupData}}
       allIssueGroups.forEach(group => {
         if (group.familyId) {
-          const familyId = familyIdToFamilyMap.get(group.familyId);
-          if (familyId) {
-            const familyIdStr = familyId.toString();
-            if (!issueGroupWarningsMap[familyIdStr]) {
-              issueGroupWarningsMap[familyIdStr] = {};
-            }
-            if (group.problemVersion && group.isWarning !== null) {
-              issueGroupWarningsMap[familyIdStr][group.problemVersion] = group.isWarning;
-            }
+          const familyIds = familyIdToFamilyIdsMap.get(group.familyId);
+          if (familyIds) {
+            familyIds.forEach(familyId => {
+              const familyIdStr = familyId.toString();
+              if (!issueGroupWarningsMap[familyIdStr]) {
+                issueGroupWarningsMap[familyIdStr] = {};
+              }
+              if (!issueGroupByIssueNumberMap[familyIdStr]) {
+                issueGroupByIssueNumberMap[familyIdStr] = {};
+              }
+              if (group.problemVersion) {
+                if (group.isWarning !== null) {
+                  issueGroupWarningsMap[familyIdStr][group.problemVersion] = group.isWarning;
+                }
+                // 用issueNumber作为key
+                issueGroupByIssueNumberMap[familyIdStr][group.issueNumber] = {
+                  problemVersion: group.problemVersion,
+                  reviewConclusion: group.reviewConclusion,
+                  reviewTime: group.reviewTime,
+                  isWarning: group.isWarning,
+                  legacyIssue: group.legacyIssue,
+                };
+              }
+            });
           }
         }
       });
     }
 
-    // 为每个issue添加issueGroupWarnings字段
+    // 为每个issue添加issueGroupWarnings字段和issueGroupData字段
     const dataWithWarnings = data.map(issue => {
       const familyIdStr = issue.family?.toString();
       return {
         ...issue,
         issueGroupWarnings: familyIdStr ? issueGroupWarningsMap[familyIdStr] || {} : {},
+        issueGroupData: familyIdStr ? issueGroupByIssueNumberMap[familyIdStr] || {} : {},
       };
     });
 
