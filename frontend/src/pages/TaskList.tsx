@@ -41,8 +41,10 @@ const { RangePicker } = DatePicker
 
 const TaskListPage = () => {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const tabFromUrl = searchParams.get('tab')
+  const pageFromUrl = searchParams.get('page')
+  const pageSizeFromUrl = searchParams.get('pageSize')
   const [activeTab, setActiveTab] = useState(tabFromUrl || 'personal')
   const searchIconRefs = useRef<Record<string, HTMLSpanElement | null>>({})
 
@@ -228,8 +230,8 @@ const TaskListPage = () => {
     cancelled: 0,
   })
   const [personalPagination, setPersonalPagination] = useState({
-    current: 1,
-    pageSize: 10,
+    current: parseInt(pageFromUrl || '1', 10),
+    pageSize: parseInt(pageSizeFromUrl || '10', 10),
     total: 0,
   })
   const [personalFilters, setPersonalFilters] = useState({
@@ -541,7 +543,9 @@ const TaskListPage = () => {
 
   useEffect(() => {
     if (activeTab === 'personal') {
-      fetchPersonalTasks()
+      const initialPage = parseInt(pageFromUrl || '1', 10)
+      const initialPageSize = parseInt(pageSizeFromUrl || '10', 10)
+      fetchPersonalTasks(initialPage, initialPageSize)
       fetchPersonalStats()
     } else {
       fetchVersionTasks()
@@ -556,10 +560,14 @@ const TaskListPage = () => {
         return 'success'
       case TaskStatusEnumEnum.RUNNING:
         return 'processing'
+      case TaskStatusEnumEnum.SCHEDULED:
+        return 'warning'
       case TaskStatusEnumEnum.TERMINATED:
         return 'error'
       case TaskStatusEnumEnum.CANCELLED:
         return 'default'
+      case TaskStatusEnumEnum.FAILED:
+        return 'error'
       default:
         return 'default'
     }
@@ -571,10 +579,14 @@ const TaskListPage = () => {
         return '已完成'
       case TaskStatusEnumEnum.RUNNING:
         return '执行中'
+      case TaskStatusEnumEnum.SCHEDULED:
+        return '已调度'
       case TaskStatusEnumEnum.TERMINATED:
         return '已终止'
       case TaskStatusEnumEnum.CANCELLED:
         return '已取消'
+      case TaskStatusEnumEnum.FAILED:
+        return '失败'
       default:
         return status
     }
@@ -600,6 +612,26 @@ const TaskListPage = () => {
     }
   }
 
+  // 测试服务项状态文本
+  const getTestServiceText = (status: TestServiceStatus | string): string => {
+    switch (status) {
+      case TestServiceStatus.NOT_EXECUTED:
+        return '未执行'
+      case TestServiceStatus.WAITING:
+        return '等待中'
+      case TestServiceStatus.EXECUTING:
+        return '执行中'
+      case TestServiceStatus.FINISHED:
+        return '执行结束'
+      case TestServiceStatus.TERMINATED:
+        return '执行终止'
+      case TestServiceStatus.ERROR:
+        return '执行异常'
+      default:
+        return String(status)
+    }
+  }
+
   // 版本任务状态颜色
   const getVersionStatusColor = (status: TaskStatusEnumEnum) => {
     switch (status) {
@@ -611,6 +643,8 @@ const TaskListPage = () => {
         return 'error'
       case TaskStatusEnumEnum.SCHEDULED:
         return 'warning'
+      case TaskStatusEnumEnum.TERMINATED:
+        return 'error'
       case TaskStatusEnumEnum.CANCELLED:
         return 'default'
       default:
@@ -628,6 +662,8 @@ const TaskListPage = () => {
         return '失败'
       case TaskStatusEnumEnum.SCHEDULED:
         return '已调度'
+      case TaskStatusEnumEnum.TERMINATED:
+        return '已终止'
       case TaskStatusEnumEnum.CANCELLED:
         return '已取消'
       default:
@@ -648,6 +684,22 @@ const TaskListPage = () => {
         return '#d9d9d9' // 灰色
       default:
         return '#d9d9d9'
+    }
+  }
+
+  // 版本测试结果文本
+  const getVersionTestResultText = (result: VersionTestResult | string): string => {
+    switch (result) {
+      case VersionTestResult.SUCCESS:
+        return '成功'
+      case VersionTestResult.FAILED:
+        return '失败'
+      case VersionTestResult.RUNNING:
+        return '执行中'
+      case VersionTestResult.NOT_EXECUTED:
+        return '未执行'
+      default:
+        return String(result)
     }
   }
 
@@ -922,13 +974,24 @@ const TaskListPage = () => {
     if (services.length === 0) return null
     return (
       <div style={{ maxHeight: 300, overflow: 'auto' }}>
-        {services.map((svc) => (
-          <div key={svc.serviceName} style={{ marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid #f0f0f0', fontSize: 12 }}>
-            <div style={{ fontWeight: 500, marginBottom: 4 }}>{svc.serviceName}</div>
-            <div style={{ color: '#666' }}>一级分类: {svc.level1}</div>
-            <div style={{ color: '#666' }}>二级分类: {svc.level2}</div>
-          </div>
-        ))}
+        {services.map((svc) => {
+          // 判断状态类型：VersionTestResult 包含 SUCCESS, FAILED, RUNNING
+          const isVersionResult = [VersionTestResult.SUCCESS, VersionTestResult.FAILED, VersionTestResult.RUNNING].includes(svc.status as VersionTestResult)
+          const statusText = isVersionResult 
+            ? getVersionTestResultText(svc.status)
+            : getTestServiceText(svc.status)
+          const statusColor = isVersionResult
+            ? getVersionTestResultColor(svc.status as VersionTestResult)
+            : getTestServiceColor(svc.status as TestServiceStatus)
+          return (
+            <div key={svc.serviceName} style={{ marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid #f0f0f0', fontSize: 12 }}>
+              <div style={{ fontWeight: 500, marginBottom: 4 }}>{svc.serviceName}</div>
+              <div style={{ color: '#666' }}>一级分类: {svc.level1}</div>
+              <div style={{ color: '#666' }}>二级分类: {svc.level2}</div>
+              <div style={{ color: statusColor, marginTop: 4 }}>状态: {statusText}</div>
+            </div>
+          )
+        })}
       </div>
     )
   }
@@ -942,7 +1005,7 @@ const TaskListPage = () => {
       fixed: 'left',
       align: 'center',
       render: (_: any, __: any, index: number) => (
-        <span style={{ fontWeight: 600, color: '#6b7280', fontSize: '13px' }}>
+        <span>
           {(personalPagination.current - 1) * personalPagination.pageSize + index + 1}
         </span>
       ),
@@ -997,7 +1060,7 @@ const TaskListPage = () => {
       width: personalColumnWidths.taskName,
       ellipsis: true,
       render: (text: string) => (
-        <span style={{ fontWeight: 600, color: '#1f2937', fontSize: '13px' }}>{text}</span>
+        <span>{text}</span>
       ),
     },
     {
@@ -1019,7 +1082,7 @@ const TaskListPage = () => {
       key: 'creatorName',
       width: personalColumnWidths.creatorName,
       render: (text: string) => (
-        <span style={{ fontWeight: 600, color: '#1f2937', fontSize: '13px' }}>{text || '-'}</span>
+        <span>{text || '-'}</span>
       ),
     },
     {
@@ -1047,7 +1110,7 @@ const TaskListPage = () => {
       key: 'createdAt',
       width: personalColumnWidths.createdAt,
       render: (time: string) => (
-        <span className="time-cell" style={{ fontSize: '13px' }}>
+        <span className="time-cell">
           {formatDateTime(time)}
         </span>
       ),
@@ -1058,7 +1121,7 @@ const TaskListPage = () => {
       key: 'currentDuration',
       width: personalColumnWidths.currentDuration,
       render: (duration: bigint) => (
-        <span className="case-count-badge" style={{ fontSize: '12px' }}>{formatDuration(duration)}</span>
+        <span className="case-count-badge">{formatDuration(duration)}</span>
       ),
     },
     {
@@ -1105,9 +1168,15 @@ const TaskListPage = () => {
                       cursor: 'pointer',
                       minWidth: 60,
                     }}
-                    onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+                    onClick={() => {
+                      const params = new URLSearchParams()
+                      params.set('tab', 'personal')
+                      params.set('page', String(personalPagination.current))
+                      params.set('pageSize', String(personalPagination.pageSize))
+                      navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
+                    }}
                   >
-                    {catName}
+                    {getTestServiceText(catInfo.status)}
                   </div>
                 </Tooltip>
               )
@@ -1166,12 +1235,11 @@ const TaskListPage = () => {
                     onChange={(value) => setTempSelectedStatus(value)}
                     style={{ width: '100%', marginBottom: 8 }}
                     allowClear
-                    showSearch
-                    filterOption={(input, option) =>
+                    showSearch={{ filterOption: (input, option) =>
                       String(option?.children)
                         .toLowerCase()
                         .includes(input.toLowerCase())
-                    }
+                    }}
                   >
                     {statusOptions.map(opt => (
                       <Select.Option key={opt.value} value={opt.value}>
@@ -1203,7 +1271,13 @@ const TaskListPage = () => {
           className="status-tag"
           color={getPersonalStatusColor(status)}
           style={{ cursor: 'pointer' }}
-          onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+          onClick={() => {
+            const params = new URLSearchParams()
+            params.set('tab', 'personal')
+            params.set('page', String(personalPagination.current))
+            params.set('pageSize', String(personalPagination.pageSize))
+            navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
+          }}
         >
           {status === TaskStatusEnumEnum.RUNNING && <LoadingOutlined style={{ marginRight: 4 }} spin />}
           {status === TaskStatusEnumEnum.COMPLETED && <CheckCircleOutlined style={{ marginRight: 4 }} />}
@@ -1251,10 +1325,13 @@ const TaskListPage = () => {
             size="small"
             icon={<FileTextOutlined />}
             onClick={() => {
-              navigate(`/personal-task-detail/${record.taskId}`)
+              const params = new URLSearchParams()
+              params.set('tab', 'personal')
+              params.set('page', String(personalPagination.current))
+              params.set('pageSize', String(personalPagination.pageSize))
+              navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
             }}
             disabled={!record.taskId}
-            style={{ fontSize: '13px' }}
           >
             日志
           </Button>
@@ -1271,7 +1348,6 @@ const TaskListPage = () => {
               navigate(`/test-report/${record.taskId}`)
             }}
             disabled={!record.taskId}
-            style={{ fontSize: '13px' }}
           >
             报告
           </Button>
@@ -1289,7 +1365,7 @@ const TaskListPage = () => {
       fixed: 'left',
       align: 'center',
       render: (_: any, __: any, index: number) => (
-        <span style={{ fontWeight: 600, color: '#6b7280', fontSize: '13px' }}>
+        <span>
           {(versionPagination.current - 1) * versionPagination.pageSize + index + 1}
         </span>
       ),
@@ -1344,7 +1420,7 @@ const TaskListPage = () => {
       width: versionColumnWidths.versionAlias,
       ellipsis: true,
       render: (text: string) => (
-        <span style={{ fontWeight: 600, color: '#1f2937', fontSize: '13px' }}>{text}</span>
+        <span>{text}</span>
       ),
     },
     {
@@ -1397,12 +1473,11 @@ const TaskListPage = () => {
                     onChange={(value) => setTempVersionType(value)}
                     style={{ width: '100%', marginBottom: 8 }}
                     allowClear
-                    showSearch
-                    filterOption={(input, option) =>
+                    showSearch={{ filterOption: (input, option) =>
                       String(option?.children)
                         .toLowerCase()
                         .includes(input.toLowerCase())
-                    }
+                    }}
                   >
                     {versionTypeOptions.map(opt => (
                       <Select.Option key={opt.value} value={opt.value}>
@@ -1430,7 +1505,7 @@ const TaskListPage = () => {
       key: 'versionType',
       width: versionColumnWidths.versionType,
       render: (type: VersionType) => (
-        <Tag className="test-type-tag" color={getVersionTypeColor(type)} style={{ fontSize: '12px' }}>
+        <Tag className="test-type-tag" color={getVersionTypeColor(type)}>
           {getVersionTypeText(type)}
         </Tag>
       ),
@@ -1460,7 +1535,7 @@ const TaskListPage = () => {
       key: 'createdAt',
       width: versionColumnWidths.createdAt,
       render: (time: string) => (
-        <span className="time-cell" style={{ fontSize: '13px' }}>
+        <span className="time-cell">
           {formatDateTime(time)}
         </span>
       ),
@@ -1515,12 +1590,11 @@ const TaskListPage = () => {
                     onChange={(value) => setTempVersionStatus(value)}
                     style={{ width: '100%', marginBottom: 8 }}
                     allowClear
-                    showSearch
-                    filterOption={(input, option) =>
+                    showSearch={{ filterOption: (input, option) =>
                       String(option?.children)
                         .toLowerCase()
                         .includes(input.toLowerCase())
-                    }
+                    }}
                   >
                     {versionStatusOptions.map(opt => (
                       <Select.Option key={opt.value} value={opt.value}>
@@ -1552,7 +1626,13 @@ const TaskListPage = () => {
           className="status-tag"
           color={getVersionStatusColor(status)}
           style={{ cursor: 'pointer' }}
-          onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+          onClick={() => {
+            const params = new URLSearchParams()
+            params.set('tab', 'personal')
+            params.set('page', String(personalPagination.current))
+            params.set('pageSize', String(personalPagination.pageSize))
+            navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
+          }}
         >
           {status === TaskStatusEnumEnum.RUNNING && <LoadingOutlined style={{ marginRight: 4 }} spin />}
           {status === TaskStatusEnumEnum.COMPLETED && <CheckCircleOutlined style={{ marginRight: 4 }} />}
@@ -1622,9 +1702,15 @@ const TaskListPage = () => {
                       cursor: 'pointer',
                       minWidth: 60,
                     }}
-                    onClick={() => navigate(`/personal-task-detail/${record.taskId}`)}
+                    onClick={() => {
+                      const params = new URLSearchParams()
+                      params.set('tab', 'personal')
+                      params.set('page', String(personalPagination.current))
+                      params.set('pageSize', String(personalPagination.pageSize))
+                      navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
+                    }}
                   >
-                    {catName}
+                    {getVersionTestResultText(catInfo.result)}
                   </div>
                 </Tooltip>
               )
@@ -1646,10 +1732,13 @@ const TaskListPage = () => {
             size="small"
             icon={<FileTextOutlined />}
             onClick={() => {
-              navigate(`/personal-task-detail/${record.taskId}`)
+              const params = new URLSearchParams()
+              params.set('tab', 'personal')
+              params.set('page', String(personalPagination.current))
+              params.set('pageSize', String(personalPagination.pageSize))
+              navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
             }}
             disabled={!record.taskId}
-            style={{ fontSize: '13px' }}
           >
             日志
           </Button>
@@ -1666,7 +1755,6 @@ const TaskListPage = () => {
               navigate(`/test-report/${record.taskId}`)
             }}
             disabled={!record.taskId}
-            style={{ fontSize: '13px' }}
           >
             报告
           </Button>
@@ -1735,6 +1823,7 @@ const TaskListPage = () => {
       <Tabs
         activeKey={activeTab}
         onChange={setActiveTab}
+        destroyOnHidden={true}
         items={[
           {
             key: 'personal',
@@ -1810,7 +1899,7 @@ const TaskListPage = () => {
           </span>
         }
         placement="bottom"
-        height={400}
+        size={400}
         open={testExecutionDrawer.visible && testExecutionDrawer.status !== TestServiceStatus.FINISHED}
         onClose={() => setTestExecutionDrawer({ ...testExecutionDrawer, visible: false })}
       >
@@ -1852,12 +1941,12 @@ const TaskListPage = () => {
           </span>
         }
         placement="bottom"
-        height={600}
+        size={600}
         open={testExecutionDrawer.visible && testExecutionDrawer.status === TestServiceStatus.FINISHED}
         onClose={() => setTestExecutionDrawer({ ...testExecutionDrawer, visible: false })}
       >
         <Spin spinning={false}>
-          <Alert message="暂无数据" type="info" />
+          <Alert title="暂无数据" type="info" />
         </Spin>
       </Drawer>
     </div>

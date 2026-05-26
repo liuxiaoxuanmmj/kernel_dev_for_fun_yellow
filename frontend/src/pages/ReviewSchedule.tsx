@@ -804,7 +804,7 @@ function ReviewSchedulePage() {
               showSizeChanger: true,
               showTotal: (total) => `共 ${total} 条`,
               pageSizeOptions: ['10', '20', '50', '100'],
-              position: ['bottomRight'],
+
               onChange: (page, pageSize) => {
                 // 【2026-04-09】更新分页状态
                 setCurrentPage(page)
@@ -854,8 +854,7 @@ function ReviewSchedulePage() {
               mode="multiple"
               placeholder="请选择评审分支"
               allowClear
-              showSearch
-              optionFilterProp="children"
+              showSearch={{ optionFilterProp: "children" }}
             >
               {branches.map(b => (
                 <Select.Option key={b.id} value={b.id}>
@@ -946,7 +945,7 @@ function ReviewSchedulePage() {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message="导入说明"
+          title="导入说明"
           description={
             <div style={{ fontSize: 13 }}>
               <p style={{ marginBottom: 8 }}>
@@ -988,7 +987,7 @@ function ReviewSchedulePage() {
             <Alert
               type={importResult.success ? 'success' : 'warning'}
               showIcon
-              message={importResult.message}
+              title={importResult.message}
               description={
                 <div>
                   <p>

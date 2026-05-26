@@ -17,6 +17,18 @@ describe('AuthService', () => {
       create: jest.fn(),
       update: jest.fn(),
     },
+    menuConfig: {
+      findMany: jest.fn().mockResolvedValue([
+        { menuKey: 'dashboard' },
+        { menuKey: 'review-management' },
+        { menuKey: 'tests' },
+        { menuKey: 'issues' },
+        { menuKey: 'users' },
+      ]),
+    },
+    userDeniedMenu: {
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
   };
 
   const mockJwtService = {

@@ -325,7 +325,7 @@ fi
 test_case "删除排班后再次删除分支 (应该成功)"
 if [ -n "$BRANCH_ID" ]; then
     # 等待一下确保删除完成
-    sleep 1
+    sleep 0.3
     
     DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/branches/${BRANCH_ID}" \
         -H "Authorization: Bearer $TOKEN")

@@ -273,8 +273,7 @@ const FileAnalysisPageContent: React.FC = () => {
         <Select
           placeholder="请选择上传人"
           allowClear
-          showSearch
-          optionFilterProp="label"
+          showSearch={{ optionFilterProp: "label" }}
           value={selectedKeys[0]}
           onChange={(value) => setSelectedKeys(value ? [value] : [])}
           style={{ width: '100%', marginBottom: 8 }}

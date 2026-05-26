@@ -111,7 +111,7 @@ export const reviewsService = {
     mrRecordIds?: string[]
     status?: string
     mrType?: string
-    impactFactor?: string
+    impactFactors?: string[]
     startDate?: string
     endDate?: string
     mrTypes?: string[]
@@ -121,6 +121,7 @@ export const reviewsService = {
     reviewerIds?: string[]
     reviewTimeStart?: string
     reviewTimeEnd?: string
+    arOrDtsNumber?: string
     page?: number
     pageSize?: number
     // 新增：排序字段和排序方向
@@ -134,6 +135,9 @@ export const reviewsService = {
     // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数处理
     if (params.mrTypes && Array.isArray(params.mrTypes)) {
       params.mrTypes = params.mrTypes.join(',')
+    }
+    if (params.impactFactors && Array.isArray(params.impactFactors)) {
+      params.impactFactors = params.impactFactors.join(',')
     }
     if (params.reviewStatuses && Array.isArray(params.reviewStatuses)) {
       params.reviewStatuses = params.reviewStatuses.join(',')
@@ -176,6 +180,7 @@ export const reviewsService = {
     reviewerIds?: string[]
     reviewTimeStart?: string
     reviewTimeEnd?: string
+    arOrDtsNumber?: string
     sortField?: string
     sortOrder?: string
   }) {
@@ -232,7 +237,7 @@ export const reviewsService = {
     mrRecordIds?: string[]
     status?: string
     mrType?: string
-    impactFactor?: string
+    impactFactors?: string[]
     startDate?: string
     endDate?: string
     mrTypes?: string[]
@@ -242,6 +247,7 @@ export const reviewsService = {
     reviewerIds?: string[]
     reviewTimeStart?: string
     reviewTimeEnd?: string
+    arOrDtsNumber?: string
     page?: number
     pageSize?: number
     sortField?: string
@@ -254,6 +260,9 @@ export const reviewsService = {
     // [2026-04-08] 移除项目筛选功能：删除 projectIds 参数处理
     if (params.mrTypes && Array.isArray(params.mrTypes)) {
       params.mrTypes = params.mrTypes.join(',')
+    }
+    if (params.impactFactors && Array.isArray(params.impactFactors)) {
+      params.impactFactors = params.impactFactors.join(',')
     }
     if (params.reviewStatuses && Array.isArray(params.reviewStatuses)) {
       params.reviewStatuses = params.reviewStatuses.join(',')
@@ -283,6 +292,7 @@ export const reviewsService = {
   async exportCommercialReviews(filters?: {
     mrRecordIds?: string[]
     mrTypes?: string[]
+    impactFactors?: string[]
     reviewStatuses?: string[]
     createdByIds?: string[]
     startDate?: string
@@ -292,6 +302,7 @@ export const reviewsService = {
     reviewerIds?: string[]
     reviewTimeStart?: string
     reviewTimeEnd?: string
+    arOrDtsNumber?: string
     sortField?: string
     sortOrder?: string
   }) {
@@ -301,6 +312,9 @@ export const reviewsService = {
     }
     if (params.mrTypes && Array.isArray(params.mrTypes)) {
       params.mrTypes = params.mrTypes.join(',')
+    }
+    if (params.impactFactors && Array.isArray(params.impactFactors)) {
+      params.impactFactors = params.impactFactors.join(',')
     }
     if (params.reviewStatuses && Array.isArray(params.reviewStatuses)) {
       params.reviewStatuses = params.reviewStatuses.join(',')

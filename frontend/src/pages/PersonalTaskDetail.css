@@ -4,15 +4,20 @@
   min-height: 100vh;
 }
 
-.page-header {
+.report-header {
+  margin-bottom: 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.report-title {
   margin-bottom: 24px;
-  padding: 16px 24px;
-  background: white;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.report-title .ant-card-head-title {
+  font-size: 20px;
+  font-weight: 600;
 }
 
 .page-title {
@@ -490,9 +495,9 @@
   flex-direction: column;
   gap: 16px;
   padding: 16px;
-  border: 2px solid rgba(99, 102, 241, 0.2);
+  border: 2px solid #e8e8e8;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.5);
+  background: white;
   flex: 1;
 }
 
@@ -624,6 +629,28 @@
 
 .test-item.cancelled .test-item-icon-wrapper {
   color: #1f1f1f;
+}
+
+.log-panel-card {
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.log-panel-card .ant-card-body {
+  padding: 24px;
+}
+
+.log-empty-state {
+  background: white;
+  border: 1px dashed #d9d9d9;
+}
+
+.log-content-panel {
+  background: white;
+  border-radius: 4px;
+  border: 1px solid #e8e8e8;
+  padding: 16px;
 }
 
 @keyframes pulse {

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Descriptions, Tag, Button, Spin, Alert, Progress, Tabs, Table, message, Space, Row, Col, Statistic, Divider, Modal, Typography } from 'antd'
 import {
   ReloadOutlined,
@@ -23,6 +23,7 @@ import {
   FileSearchOutlined,
   LinkOutlined,
   EyeOutlined,
+  BarsOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { formatDate, formatDateTime } from '../utils/formatters'
@@ -171,6 +172,7 @@ const TEST_TYPE_REPORT_CONFIG: Record<string, { format: string; modules: string[
 const PersonalTaskDetailPage = () => {
   const { taskId } = useParams<{ taskId: string }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [task, setTask] = useState<PersonalTask | null>(null)
   const [loading, setLoading] = useState(true)
   const [logs, setLogs] = useState<LogEntry[]>([])
@@ -672,18 +674,10 @@ const PersonalTaskDetailPage = () => {
               )}
             </Space>
           }
-          bordered={false}
+          variant="borderless"
           className="log-panel-card"
         >
-          <div 
-            style={{ 
-              backgroundColor: '#f5f5f5', 
-              color: '#999', 
-              padding: 32, 
-              borderRadius: 4, 
-              textAlign: 'center',
-            }}
-          >
+          <div className="log-empty-state" style={{ color: '#999', padding: 32, borderRadius: 4, textAlign: 'center' }}>
             该任务暂无日志
           </div>
         </Card>
@@ -723,7 +717,7 @@ const PersonalTaskDetailPage = () => {
             )}
           </Space>
         }
-        bordered={false}
+        variant="borderless"
         className="log-panel-card"
         extra={
           <div style={{ display: 'flex', gap: 8 }}>
@@ -781,11 +775,8 @@ const PersonalTaskDetailPage = () => {
           <div style={{ flex: 1 }}>
             <Spin spinning={logLoading}>
               <div 
+                className="log-content-panel"
                 style={{ 
-                  backgroundColor: '#1e1e1e', 
-                  color: '#d4d4d4', 
-                  padding: 16, 
-                  borderRadius: 4, 
                   maxHeight: 400, 
                   overflow: 'auto',
                   fontFamily: 'Consolas, Monaco, "Courier New", monospace',
@@ -803,15 +794,10 @@ const PersonalTaskDetailPage = () => {
             <div style={{ width: 300 }}>
               <Card 
                 title="当前执行用例" 
-                bordered={false}
+                className="log-panel-card"
                 style={{ height: '100%' }}
               >
-                <div style={{ 
-                  backgroundColor: '#f5f5f5', 
-                  padding: 12, 
-                  borderRadius: 4, 
-                  minHeight: 80
-                }}>
+                <div className="log-content-panel" style={{ minHeight: 80 }}>
                   <div style={{ color: '#1890ff', fontWeight: 'bold', marginBottom: 8 }}>
                     {extractCurrentTestCase(logContent) || '解析中...'}
                   </div>
@@ -827,7 +813,7 @@ const PersonalTaskDetailPage = () => {
     )
   }
 
-  const renderTaskInfo = () => {
+  const renderTaskInfoContent = () => {
     const stats = getAggregatedStats()
     const isConsistencyTest = task?.testType?.startsWith('KERNEL_STABILITY')
     
@@ -893,17 +879,6 @@ const PersonalTaskDetailPage = () => {
           <div className="info-block-sub">测试时长：{calculateFinalDuration()}</div>
         </div>
       </div>
-      <div className="info-block-divider"></div>
-      <div className="info-block-action">
-        <Button
-          type="primary"
-          icon={<FileSearchOutlined />}
-          onClick={handleViewReport}
-          disabled={!['FINISHED', 'COMPLETED', 'TERMINATED', 'ERROR', 'FAILED'].includes(task?.status || '')}
-        >
-          查看报告
-        </Button>
-      </div>
     </div>
     )
   }
@@ -913,9 +888,12 @@ const PersonalTaskDetailPage = () => {
     return (
     <Card 
       title={
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>测试任务列表</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', fontSize: '12px', fontWeight: 'normal' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <BarsOutlined />
+            <span style={{ textAlign: 'left' }}>测试任务列表</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', fontSize: '12px', fontWeight: 'normal', justifyContent: 'flex-end' }}>
             {[
               { status: 'NOT_EXECUTED', icon: getStatusIcon('NOT_EXECUTED'), text: '未执行' },
               { status: 'WAITING', icon: getStatusIcon('WAITING'), text: '等待执行' },
@@ -933,7 +911,7 @@ const PersonalTaskDetailPage = () => {
           </div>
         </div>
       }
-      bordered={false} 
+      variant="borderless" 
       className="test-task-list-card"
     >
       <div className="test-flow-container">
@@ -1015,40 +993,58 @@ const PersonalTaskDetailPage = () => {
   if (!task) {
     return (
       <div className="error-container">
-        <Alert message="任务不存在" type="error" />
+        <Alert title="任务不存在" type="error" />
       </div>
     )
   }
 
   return (
     <div className="personal-task-detail-container">
-      <div className="page-header">
-        <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/tasks?tab=personal')}>
-          返回
-        </Button>
-        <h1 className="page-title">{task?.taskId ? `${task.taskId}任务详情` : '个人任务详情'}</h1>
-        <Button type="primary" icon={<ReloadOutlined />} onClick={() => fetchTaskDetail()}>
-          刷新
-        </Button>
+      <div className="report-header">
+        <Space>
+          <Button icon={<ArrowLeftOutlined />} onClick={() => {
+            const tab = searchParams.get('tab')
+            const page = searchParams.get('page')
+            const pageSize = searchParams.get('pageSize')
+            if (tab && page && pageSize) {
+              navigate(`/tasks?tab=${tab}&page=${page}&pageSize=${pageSize}`)
+            } else {
+              navigate(-1)
+            }
+          }}>
+            返回
+          </Button>
+          <Button type="primary" icon={<ReloadOutlined />} onClick={() => fetchTaskDetail()}>
+            刷新
+          </Button>
+          <Button
+            type="primary"
+            icon={<FileSearchOutlined />}
+            onClick={handleViewReport}
+            disabled={!['FINISHED', 'COMPLETED', 'TERMINATED', 'ERROR', 'FAILED'].includes(task?.status || '')}
+          >
+            查看报告
+          </Button>
+        </Space>
       </div>
 
-      <Row gutter={[16, 16]}>
-        <Col span={24}>
-          {renderTaskInfo()}
-        </Col>
-      </Row>
+      <Card title={`${task?.taskId || '--'}任务详情`} className="report-title">
+        <div style={{ marginBottom: '24px' }}>
+          {renderTaskInfoContent()}
+        </div>
 
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col span={24}>
+        <Divider />
+
+        <div style={{ marginTop: '24px' }}>
           {renderTestTaskList()}
-        </Col>
-      </Row>
+        </div>
 
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col span={24}>
+        <Divider />
+
+        <div style={{ marginTop: '24px' }}>
           {renderLogPanel()}
-        </Col>
-      </Row>
+        </div>
+      </Card>
     </div>
   )
 }

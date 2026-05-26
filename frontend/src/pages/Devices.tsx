@@ -1,10 +1,29 @@
-import { useState, useEffect } from 'react';
-import { Pagination, Button, Table, Input, Select, Tag } from 'antd';
-import { UploadOutlined, DownloadOutlined, SearchOutlined, ReloadOutlined } from '@ant-design/icons';
-import type { ColumnsType } from 'antd/es/table';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import { Pagination, Button, Table, Tag } from 'antd';
+import { UploadOutlined, DownloadOutlined, FilterOutlined } from '@ant-design/icons';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
+import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn';
+import { TextFilterDropdown } from '../components/TextFilterDropdown';
+import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown';
 import './Devices.css';
+
+// 生成内嵌筛选图标的列标题（与评审管理页面一致）
+function filterTitle(label: string, filter: { toggle: () => void; filterIconNode: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <span>{label}</span>
+      <span
+        role="img"
+        aria-label="filter"
+        style={{ cursor: 'pointer' }}
+        onClick={(e) => { e.stopPropagation(); filter.toggle(); }}
+      >
+        {filter.filterIconNode}
+      </span>
+    </div>
+  );
+}
 
 interface Device {
   id: string;
@@ -34,6 +53,13 @@ interface DeviceListResponse {
   totalPages: number;
 }
 
+const DEVICE_STATUS_OPTIONS = [
+  { value: 'NORMAL', label: 'NORMAL' },
+  { value: 'FASTBOOT', label: 'FASTBOOT' },
+  { value: 'RECOVERY', label: 'RECOVERY' },
+  { value: 'OFFLINE', label: 'OFFLINE' },
+];
+
 function DevicesPage() {
   const { user } = useAuth();
   const [devices, setDevices] = useState<Device[]>([]);
@@ -54,6 +80,7 @@ function DevicesPage() {
       executor: '',
       status: '',
       assetCode: '',
+      deviceName: '',
       deviceModel: '',
       cpu: '',
       ram: '',
@@ -75,11 +102,12 @@ function DevicesPage() {
   const [remarkValue, setRemarkValue] = useState('');
 
   // 获取设备列表
-  const fetchDevices = async () => {
+  const fetchDevices = async (overrideFilters?: Record<string, string>) => {
     setLoading(true);
     try {
       const queryParams = new URLSearchParams();
-      Object.entries(filters).forEach(([key, value]) => {
+      const activeFilters = overrideFilters || filters;
+      Object.entries(activeFilters).forEach(([key, value]) => {
         if (value) queryParams.append(key, value as string);
       });
       queryParams.append('page', page.toString());
@@ -92,7 +120,6 @@ function DevicesPage() {
       setTotalPages(result.totalPages);
     } catch (error) {
       console.error('获取设备列表失败:', error);
-      alert('获取设备列表失败');
     } finally {
       setLoading(false);
     }
@@ -103,69 +130,117 @@ function DevicesPage() {
     fetchDevices();
   }, [page, pageSize]);
 
-  // 处理筛选
-  const handleFilter = () => {
-    setPage(1);
-    fetchDevices();
-  };
-
-  // 重置筛选
-  const handleResetFilter = () => {
-    const defaultFilters = {
-      sn: '',
-      executor: '',
-      status: '',
-      assetCode: '',
-      deviceModel: '',
-      cpu: '',
-      ram: '',
-      rom: '',
-      storageDevice: '',
-      internalVersion: '',
-      remark: '',
-    };
-    setFilters(defaultFilters);
-    // 清除localStorage
-    localStorage.removeItem('deviceFilters');
-    setPage(1);
-    fetchDevices();
-  };
-
-  // 处理输入变化
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    const newFilters = {
-      ...filters,
-      [name]: value,
-    };
-    setFilters(newFilters);
-    localStorage.setItem('deviceFilters', JSON.stringify(newFilters));
-  };
-
-  // 处理列筛选
-  const handleColumnFilter = (key: string, value: React.Key | undefined) => {
-    const newFilters = { ...filters, [key]: value ? String(value) : '' };
+  // 处理列筛选变更
+  const handleColumnFilter = useCallback((key: string, value: string) => {
+    const newFilters = { ...filters, [key]: value };
     setFilters(newFilters);
     localStorage.setItem('deviceFilters', JSON.stringify(newFilters));
     setPage(1);
-    const queryParams = new URLSearchParams();
-    Object.entries(newFilters).forEach(([k, v]) => {
-      if (v) queryParams.append(k, v as string);
-    });
-    queryParams.append('page', '1');
-    queryParams.append('pageSize', pageSize.toString());
-    setLoading(true);
-    api.get(`/devices?${queryParams.toString()}`).then((response) => {
-      const result: DeviceListResponse = response.data;
-      setDevices(result.data);
-      setTotal(result.total);
-      setTotalPages(result.totalPages);
-    }).catch((error) => {
-      console.error('获取设备列表失败:', error);
-    }).finally(() => {
-      setLoading(false);
-    });
-  };
+    fetchDevices(newFilters);
+  }, [filters, page, pageSize]);
+
+  // 处理多选列筛选变更
+  const handleMultiColumnFilter = useCallback((key: string, values: string[]) => {
+    const value = values.length > 0 ? values.join(',') : '';
+    handleColumnFilter(key, value);
+  }, [handleColumnFilter]);
+
+  // 使用 useControlledFilterColumn 创建各列筛选
+  const snFilter = useControlledFilterColumn({
+    filteredValue: filters.sn ? [filters.sn] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.sn ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索SN" onChange={(v) => handleColumnFilter('sn', v)} />
+    ),
+  });
+
+  const executorFilter = useControlledFilterColumn({
+    filteredValue: filters.executor ? [filters.executor] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.executor ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索执行机" onChange={(v) => handleColumnFilter('executor', v)} />
+    ),
+  });
+
+  const statusFilter = useControlledFilterColumn({
+    filteredValue: filters.status ? filters.status.split(',') : null,
+    filterIcon: <FilterOutlined style={{ color: filters.status ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <MultiSelectFilterDropdown {...props} options={DEVICE_STATUS_OPTIONS} placeholder="搜索状态" onChange={(v) => handleMultiColumnFilter('status', v)} />
+    ),
+  });
+
+  const assetCodeFilter = useControlledFilterColumn({
+    filteredValue: filters.assetCode ? [filters.assetCode] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.assetCode ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索资产编码" onChange={(v) => handleColumnFilter('assetCode', v)} />
+    ),
+  });
+
+  const deviceModelFilter = useControlledFilterColumn({
+    filteredValue: filters.deviceModel ? [filters.deviceModel] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.deviceModel ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索设备型号" onChange={(v) => handleColumnFilter('deviceModel', v)} />
+    ),
+  });
+
+  const cpuFilter = useControlledFilterColumn({
+    filteredValue: filters.cpu ? [filters.cpu] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.cpu ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索CPU" onChange={(v) => handleColumnFilter('cpu', v)} />
+    ),
+  });
+
+  const ramFilter = useControlledFilterColumn({
+    filteredValue: filters.ram ? [filters.ram] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.ram ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索RAM" onChange={(v) => handleColumnFilter('ram', v)} />
+    ),
+  });
+
+  const romFilter = useControlledFilterColumn({
+    filteredValue: filters.rom ? [filters.rom] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.rom ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索ROM" onChange={(v) => handleColumnFilter('rom', v)} />
+    ),
+  });
+
+  const storageDeviceFilter = useControlledFilterColumn({
+    filteredValue: filters.storageDevice ? [filters.storageDevice] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.storageDevice ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索存储器件" onChange={(v) => handleColumnFilter('storageDevice', v)} />
+    ),
+  });
+
+  const internalVersionFilter = useControlledFilterColumn({
+    filteredValue: filters.internalVersion ? [filters.internalVersion] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.internalVersion ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索内部版本号" onChange={(v) => handleColumnFilter('internalVersion', v)} />
+    ),
+  });
+
+  const deviceNameFilter = useControlledFilterColumn({
+    filteredValue: filters.deviceName ? [filters.deviceName] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.deviceName ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索设备名" onChange={(v) => handleColumnFilter('deviceName', v)} />
+    ),
+  });
+
+  const remarkFilter = useControlledFilterColumn({
+    filteredValue: filters.remark ? [filters.remark] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.remark ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown {...props} placeholder="搜索备注" onChange={(v) => handleColumnFilter('remark', v)} />
+    ),
+  });
 
   // 导出Excel
   const handleExport = async () => {
@@ -191,7 +266,6 @@ function DevicesPage() {
       document.body.removeChild(a);
     } catch (error) {
       console.error('导出失败:', error);
-      alert('导出失败');
     } finally {
       setExporting(false);
     }
@@ -234,7 +308,6 @@ function DevicesPage() {
   // 打卡功能
   const handleCheckIn = (device: Device) => {
     alert(`设备 ${device.sn} 已打卡!`);
-    // 这里可以添加实际的打卡逻辑,比如调用API记录打卡时间等
   };
 
   // 保存备注
@@ -253,32 +326,6 @@ function DevicesPage() {
   const cancelEditRemark = () => {
     setEditingRemark(null);
     setRemarkValue('');
-  };
-
-  const textFilterDropdown = (key: string, placeholder: string) => ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: any) => (
-    <div style={{ padding: 8 }}>
-      <Input placeholder={placeholder} value={selectedKeys[0] || ''} onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])} onPressEnter={() => { confirm(); handleColumnFilter(key, selectedKeys[0]); }} />
-      <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
-        <Button size="small" type="primary" onClick={() => { confirm(); handleColumnFilter(key, selectedKeys[0]); }}>确定</Button>
-        <Button size="small" onClick={() => { clearFilters?.(); handleColumnFilter(key, ''); }}>重置</Button>
-      </div>
-    </div>
-  );
-
-  // 状态颜色映射
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'NORMAL':
-        return '#52c41a'; // 绿色
-      case 'FASTBOOT':
-        return '#faad14'; // 橙色
-      case 'RECOVERY':
-        return '#fa8c16'; // 深橙色
-      case 'OFFLINE':
-        return '#ff4d4f'; // 红色
-      default:
-        return '#d9d9d9';
-    }
   };
 
   // 电量颜色
@@ -332,128 +379,95 @@ function DevicesPage() {
               render: (_, __, index) => (page - 1) * pageSize + index + 1,
             },
             {
-              title: 'SN',
+              title: filterTitle('SN', snFilter),
               dataIndex: 'sn',
               width: 160,
-              filterDropdown: textFilterDropdown('sn', '搜索SN'),
-              filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              filteredValue: snFilter.filteredValue,
+              filterDropdownProps: snFilter.filterDropdownProps,
+              filterDropdown: snFilter.filterDropdown,
+              filterIcon: () => null,
             },
             {
-              title: '执行机',
+              title: filterTitle('执行机', executorFilter),
               dataIndex: 'executor',
               width: 160,
-              filterDropdown: textFilterDropdown('executor', '搜索执行机'),
-              filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              filteredValue: executorFilter.filteredValue,
+              filterDropdownProps: executorFilter.filterDropdownProps,
+              filterDropdown: executorFilter.filterDropdown,
+              filterIcon: () => null,
             },
             {
-              title: '设备状态',
+              title: filterTitle('设备状态', statusFilter),
               dataIndex: 'status',
               width: 100,
-              filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }) => (
-                <div style={{ padding: 8 }}>
-                  <Select
-                    style={{ width: 120 }}
-                    placeholder="选择状态"
-                    value={selectedKeys[0] || undefined}
-                    onChange={(val) => setSelectedKeys(val ? [val] : [])}
-                    options={[
-                      { value: 'NORMAL', label: 'NORMAL' },
-                      { value: 'FASTBOOT', label: 'FASTBOOT' },
-                      { value: 'RECOVERY', label: 'RECOVERY' },
-                      { value: 'OFFLINE', label: 'OFFLINE' },
-                    ]}
-                    allowClear
-                  />
-                  <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
-                    <Button size="small" type="primary" onClick={() => { confirm(); handleColumnFilter('status', selectedKeys[0]); }}>确定</Button>
-                    <Button size="small" onClick={() => { clearFilters?.(); handleColumnFilter('status', ''); }}>重置</Button>
-                  </div>
-                </div>
-              ),
+              filteredValue: statusFilter.filteredValue,
+              filterDropdownProps: statusFilter.filterDropdownProps,
+              filterDropdown: statusFilter.filterDropdown,
+              filterIcon: () => null,
               render: (status) => <Tag color={status === 'NORMAL' ? 'green' : status === 'OFFLINE' ? 'red' : status === 'FASTBOOT' ? 'orange' : 'blue'}>{status}</Tag>,
             },
             {
-              title: '资产编码',
+              title: filterTitle('资产编码', assetCodeFilter),
               dataIndex: 'assetCode',
               width: 130,
-              filterDropdown: textFilterDropdown('assetCode', '搜索资产编码'),
-              filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              filteredValue: assetCodeFilter.filteredValue,
+              filterDropdownProps: assetCodeFilter.filterDropdownProps,
+              filterDropdown: assetCodeFilter.filterDropdown,
+              filterIcon: () => null,
             },
-            { title: '设备名', dataIndex: 'deviceName', width: 160 },
             {
-              title: '设备型号',
+              title: filterTitle('设备名', deviceNameFilter),
+              dataIndex: 'deviceName',
+              width: 160,
+              filteredValue: deviceNameFilter.filteredValue,
+              filterDropdownProps: deviceNameFilter.filterDropdownProps,
+              filterDropdown: deviceNameFilter.filterDropdown,
+              filterIcon: () => null,
+            },
+            {
+              title: filterTitle('设备型号', deviceModelFilter),
               dataIndex: 'deviceModel',
               width: 110,
-              filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }) => (
-                <div style={{ padding: 8 }}>
-                  <Input placeholder="搜索设备型号" value={selectedKeys[0] || ''} onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])} onPressEnter={() => { confirm(); handleColumnFilter('deviceModel', selectedKeys[0]); }} />
-                  <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
-                    <Button size="small" type="primary" onClick={() => { confirm(); handleColumnFilter('deviceModel', selectedKeys[0]); }}>确定</Button>
-                    <Button size="small" onClick={() => { clearFilters?.(); handleColumnFilter('deviceModel', ''); }}>重置</Button>
-                  </div>
-                </div>
-              ),
-              filterIcon: (filtered) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              filteredValue: deviceModelFilter.filteredValue,
+              filterDropdownProps: deviceModelFilter.filterDropdownProps,
+              filterDropdown: deviceModelFilter.filterDropdown,
+              filterIcon: () => null,
             },
             {
-              title: 'CPU',
+              title: filterTitle('CPU', cpuFilter),
               dataIndex: 'cpu',
               width: 110,
-              filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }) => (
-                <div style={{ padding: 8 }}>
-                  <Input placeholder="搜索CPU" value={selectedKeys[0] || ''} onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])} onPressEnter={() => { confirm(); handleColumnFilter('cpu', selectedKeys[0]); }} />
-                  <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
-                    <Button size="small" type="primary" onClick={() => { confirm(); handleColumnFilter('cpu', selectedKeys[0]); }}>确定</Button>
-                    <Button size="small" onClick={() => { clearFilters?.(); handleColumnFilter('cpu', ''); }}>重置</Button>
-                  </div>
-                </div>
-              ),
-              filterIcon: (filtered) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              filteredValue: cpuFilter.filteredValue,
+              filterDropdownProps: cpuFilter.filterDropdownProps,
+              filterDropdown: cpuFilter.filterDropdown,
+              filterIcon: () => null,
             },
             {
-              title: 'RAM',
+              title: filterTitle('RAM', ramFilter),
               dataIndex: 'ram',
               width: 80,
-              filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }) => (
-                <div style={{ padding: 8 }}>
-                  <Input placeholder="搜索RAM" value={selectedKeys[0] || ''} onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])} onPressEnter={() => { confirm(); handleColumnFilter('ram', selectedKeys[0]); }} />
-                  <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
-                    <Button size="small" type="primary" onClick={() => { confirm(); handleColumnFilter('ram', selectedKeys[0]); }}>确定</Button>
-                    <Button size="small" onClick={() => { clearFilters?.(); handleColumnFilter('ram', ''); }}>重置</Button>
-                  </div>
-                </div>
-              ),
-              filterIcon: (filtered) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              filteredValue: ramFilter.filteredValue,
+              filterDropdownProps: ramFilter.filterDropdownProps,
+              filterDropdown: ramFilter.filterDropdown,
+              filterIcon: () => null,
             },
             {
-              title: 'ROM',
+              title: filterTitle('ROM', romFilter),
               dataIndex: 'rom',
               width: 80,
-              filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }) => (
-                <div style={{ padding: 8 }}>
-                  <Input placeholder="搜索ROM" value={selectedKeys[0] || ''} onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])} onPressEnter={() => { confirm(); handleColumnFilter('rom', selectedKeys[0]); }} />
-                  <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
-                    <Button size="small" type="primary" onClick={() => { confirm(); handleColumnFilter('rom', selectedKeys[0]); }}>确定</Button>
-                    <Button size="small" onClick={() => { clearFilters?.(); handleColumnFilter('rom', ''); }}>重置</Button>
-                  </div>
-                </div>
-              ),
-              filterIcon: (filtered) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              filteredValue: romFilter.filteredValue,
+              filterDropdownProps: romFilter.filterDropdownProps,
+              filterDropdown: romFilter.filterDropdown,
+              filterIcon: () => null,
             },
             {
-              title: '存储器件',
+              title: filterTitle('存储器件', storageDeviceFilter),
               dataIndex: 'storageDevice',
               width: 140,
-              filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }) => (
-                <div style={{ padding: 8 }}>
-                  <Input placeholder="搜索存储器件" value={selectedKeys[0] || ''} onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])} onPressEnter={() => { confirm(); handleColumnFilter('storageDevice', selectedKeys[0]); }} />
-                  <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
-                    <Button size="small" type="primary" onClick={() => { confirm(); handleColumnFilter('storageDevice', selectedKeys[0]); }}>确定</Button>
-                    <Button size="small" onClick={() => { clearFilters?.(); handleColumnFilter('storageDevice', ''); }}>重置</Button>
-                  </div>
-                </div>
-              ),
-              filterIcon: (filtered) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              filteredValue: storageDeviceFilter.filteredValue,
+              filterDropdownProps: storageDeviceFilter.filterDropdownProps,
+              filterDropdown: storageDeviceFilter.filterDropdown,
+              filterIcon: () => null,
               render: (val) => val || '-',
             },
             {
@@ -463,19 +477,13 @@ function DevicesPage() {
               render: (val) => val || '-',
             },
             {
-              title: '内部版本号',
+              title: filterTitle('内部版本号', internalVersionFilter),
               dataIndex: 'internalVersion',
               width: 100,
-              filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }) => (
-                <div style={{ padding: 8 }}>
-                  <Input placeholder="搜索内部版本号" value={selectedKeys[0] || ''} onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])} onPressEnter={() => { confirm(); handleColumnFilter('internalVersion', selectedKeys[0]); }} />
-                  <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
-                    <Button size="small" type="primary" onClick={() => { confirm(); handleColumnFilter('internalVersion', selectedKeys[0]); }}>确定</Button>
-                    <Button size="small" onClick={() => { clearFilters?.(); handleColumnFilter('internalVersion', ''); }}>重置</Button>
-                  </div>
-                </div>
-              ),
-              filterIcon: (filtered) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              filteredValue: internalVersionFilter.filteredValue,
+              filterDropdownProps: internalVersionFilter.filterDropdownProps,
+              filterDropdown: internalVersionFilter.filterDropdown,
+              filterIcon: () => null,
               render: (val) => val || '-',
             },
             {
@@ -491,19 +499,13 @@ function DevicesPage() {
               render: (val) => new Date(val).toLocaleString('zh-CN'),
             },
             {
-              title: '备注',
+              title: filterTitle('备注', remarkFilter),
               dataIndex: 'remark',
               width: 140,
-              filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }) => (
-                <div style={{ padding: 8 }}>
-                  <Input placeholder="搜索备注" value={selectedKeys[0] || ''} onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])} onPressEnter={() => { confirm(); handleColumnFilter('remark', selectedKeys[0]); }} />
-                  <div style={{ marginTop: 8, display: 'flex', gap: 4 }}>
-                    <Button size="small" type="primary" onClick={() => { confirm(); handleColumnFilter('remark', selectedKeys[0]); }}>确定</Button>
-                    <Button size="small" onClick={() => { clearFilters?.(); handleColumnFilter('remark', ''); }}>重置</Button>
-                  </div>
-                </div>
-              ),
-              filterIcon: (filtered) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              filteredValue: remarkFilter.filteredValue,
+              filterDropdownProps: remarkFilter.filterDropdownProps,
+              filterDropdown: remarkFilter.filterDropdown,
+              filterIcon: () => null,
               render: (remark, record) =>
                 editingRemark === record.id ? (
                   <div className="remark-edit">

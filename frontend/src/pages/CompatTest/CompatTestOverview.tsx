@@ -729,7 +729,7 @@ export const CompatTestOverviewPage: React.FC = () => {
   const renderModuleStats = (moduleStats: ModuleTestCaseStats | null, title: string, key: string) => {
     if (!moduleStats) {
       return (
-        <Card className="stat-card" style={{ height: '100%' }} bodyStyle={{ padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 120 }}>
+        <Card className="stat-card" style={{ height: '100%' }} styles={{ body: { padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 120 } }}>
           <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: 15 }}>
             暂无{title}数据
           </div>
@@ -750,7 +750,7 @@ export const CompatTestOverviewPage: React.FC = () => {
         ];
 
     return (
-      <Card className="stat-card" style={{ height: '100%' }} bodyStyle={{ padding: 16 }}>
+      <Card className="stat-card" style={{ height: '100%' }} styles={{ body: { padding: 16 } }}>
         <div style={{ fontWeight: 600, fontSize: 15, color: '#0f172a', marginBottom: 12, textAlign: 'center' }}>
           {title}
         </div>
@@ -1008,7 +1008,7 @@ export const CompatTestOverviewPage: React.FC = () => {
                 <Row gutter={[16, 16]}>
                   <Col xs={24} md={8}>
                     {syscallHistory.length > 0 ? (
-                      <Card size="small" bordered={false} style={{ background: '#fafafa', width: '100%' }}>
+                      <Card size="small" variant="borderless" style={{ background: '#fafafa', width: '100%' }}>
                         <SingleCoverageChart 
                           title="系统调用覆盖率" 
                           data={syscallHistory} 
@@ -1021,7 +1021,7 @@ export const CompatTestOverviewPage: React.FC = () => {
                   </Col>
                   <Col xs={24} md={8}>
                     {procSysHistory.length > 0 ? (
-                      <Card size="small" bordered={false} style={{ background: '#fafafa', width: '100%' }}>
+                      <Card size="small" variant="borderless" style={{ background: '#fafafa', width: '100%' }}>
                         <SingleCoverageChart 
                           title="proc/sys节点覆盖率" 
                           data={procSysHistory} 
@@ -1034,7 +1034,7 @@ export const CompatTestOverviewPage: React.FC = () => {
                   </Col>
                   <Col xs={24} md={8}>
                     {ldkHistory.length > 0 ? (
-                      <Card size="small" bordered={false} style={{ background: '#fafafa', width: '100%' }}>
+                      <Card size="small" variant="borderless" style={{ background: '#fafafa', width: '100%' }}>
                         <SingleCoverageChart 
                           title="ldk覆盖率" 
                           data={ldkHistory} 

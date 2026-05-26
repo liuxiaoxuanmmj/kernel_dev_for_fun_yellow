@@ -14,7 +14,8 @@ import IssueGroupExpandContent from '../components/IssueGroupExpandContent';
 import TextFilterDropdown from '../components/TextFilterDropdown';
 import MultiSelectFilterDropdown from '../components/MultiSelectFilterDropdown';
 import { useAuth } from '../contexts/AuthContext';
-import Sider from 'antd/es/layout/Sider';
+import { Layout } from 'antd';
+const { Sider } = Layout;
 
 const tooltipStyles = `
   .issue-tooltip-content,
@@ -482,17 +483,38 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'domain',
       key: 'domain',
       width: '4%',
-      render: (text: string, record: Issue) => (
-        <InlineDomainSelect
-          value={text}
-          onSave={async (domains: string[]) => {
-            await issueService.updateIssue(Number(record.id), {
-              domain: domains[0],
-            });
-            actionRef.current?.reload();
-          }}
-        />
-      ),
+      render: (text: string, record: Issue) => {
+        const domainMap: Record<string, string> = {
+          'STORAGE': '存储',
+          'PERFORMANCE': '性能',
+          'STABILITY': '稳定性',
+          'FUNCTION': '功能',
+          'COMPATIBILITY': '兼容性',
+          'RELIABILITY': '可靠性',
+          'SECURITY': '安全',
+          'OTHER': '其他',
+          '存储': '存储',
+          '性能': '性能',
+          '稳定性': '稳定性',
+          '功能': '功能',
+          '兼容性': '兼容性',
+          '可靠性': '可靠性',
+          '安全': '安全',
+          '其他': '其他',
+        };
+        const displayValue = domainMap[text] || text;
+        return (
+          <InlineDomainSelect
+            value={displayValue}
+            onSave={async (domains: string[]) => {
+              await issueService.updateIssue(Number(record.id), {
+                domain: domains[0],
+              });
+              actionRef.current?.reload();
+            }}
+          />
+        );
+      },
       filteredValue: domainFilter.length > 0 ? domainFilter : null,
       filterDropdown: (props: any) => (
         <MultiSelectFilterDropdown
@@ -528,14 +550,19 @@ const IssueTracker: React.FC = () => {
       ),
       filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (_: unknown, record: Issue) => {
-        const colorMap: Record<string, string> = {
-          '致命': '#8B0000',
-          '严重': '#D8383A',
-          '一般': '#F3D266',
-          '提示': '#2F7FC1',
+        const severityMap: Record<string, { label: string; color: string }> = {
+          'HINT': { label: '提示', color: '#2F7FC1' },
+          'GENERAL': { label: '一般', color: '#F3D266' },
+          'SEVERE': { label: '严重', color: '#D8383A' },
+          'FATAL': { label: '致命', color: '#8B0000' },
+          '提示': { label: '提示', color: '#2F7FC1' },
+          '一般': { label: '一般', color: '#F3D266' },
+          '严重': { label: '严重', color: '#D8383A' },
+          '致命': { label: '致命', color: '#8B0000' },
         };
         const severityValue = record.severity as string;
-        return <Tag style={{ whiteSpace: 'normal', wordBreak: 'break-word' }} color={colorMap[severityValue] || 'black'}>{severityValue}</Tag>;
+        const severityInfo = severityMap[severityValue] || { label: severityValue, color: 'black' };
+        return <Tag style={{ whiteSpace: 'normal', wordBreak: 'break-word' }} color={severityInfo.color}>{severityInfo.label}</Tag>;
       },
     },
     {
@@ -551,10 +578,9 @@ const IssueTracker: React.FC = () => {
             placeholder="请选择标签属性"
             mode="multiple"
             allowClear
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-            }
+              showSearch={{ filterOption: (input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }}
             maxTagCount="responsive"
             value={selectedKeys}
             onChange={(values) => setSelectedKeys(values)}
@@ -1180,50 +1206,116 @@ const IssueTracker: React.FC = () => {
 
   // 导出Excel函数
   const exportToExcel = (data: Issue[], filename: string) => {
-    // 准备导出数据
-    const exportData = data.map((item, index) => ({
-      '序号': index + 1,
-      '问题单号': item.issueNumber,
-      '问题描述': item.description,
-      '问题来源': item.source === 'SELF_RAISED' ? '自提单' : '下游单',
-      '领域': item.domain,
-      '严重程度': item.severity,
-      '标签属性': item.tags?.join(', ') || '',
-      '状态': item.status,
-      'R版本': item.version?.version || '',
-      'B版本': item.bVersion,
-      '责任人': item.assignee?.displayName || item.assignee?.username || item.assignee?.email || '',
-      'PL': item.pl?.displayName || item.pl?.username || item.pl?.email || '',
-      'XM': item.xm?.displayName || item.xm?.username || item.xm?.email || '',
-      '计划解决时间': (item.plannedResolutionTime && item.plannedResolutionTime !== 'null') 
-        ? dayjs(item.plannedResolutionTime).format('YYYY-MM-DD') 
-        : '',
-      '关键问题标记': item.criticalType || '',
-      '创建时间': item.createdAt ? dayjs(item.createdAt).format('YYYY-MM-DD HH:mm:ss') : '',
-      '更新时间': item.updatedAt ? dayjs(item.updatedAt).format('YYYY-MM-DD HH:mm:ss') : '',
-    }));
+    // 严重程度映射
+    const severityMap: Record<string, string> = {
+      'HINT': '提示',
+      'GENERAL': '一般',
+      'SEVERE': '严重',
+      'FATAL': '致命',
+    };
+    
+    // 领域映射
+    const domainMap: Record<string, string> = {
+      'STORAGE': '存储',
+      'PERFORMANCE': '性能',
+      'STABILITY': '稳定性',
+      'FUNCTION': '功能',
+      'COMPATIBILITY': '兼容性',
+      'RELIABILITY': '可靠性',
+      'SECURITY': '安全',
+      'OTHER': '其他',
+    };
+    
+    // 根据列显示状态动态构建导出字段
+    const exportData = data.map((item, index) => {
+      const row: Record<string, any> = {};
+      
+      // 序号始终导出
+      row['序号'] = index + 1;
+      
+      // 根据列显示状态添加对应字段
+      if (columnsStateMap.issueNumber?.show !== false) {
+        row['问题单号'] = item.issueNumber;
+      }
+      if (columnsStateMap.description?.show !== false) {
+        row['问题描述'] = item.description;
+      }
+      if (columnsStateMap.source?.show !== false) {
+        row['问题来源'] = item.source === 'SELF_RAISED' ? '自提单' : '下游单';
+      }
+      if (columnsStateMap.domain?.show !== false) {
+        row['领域'] = domainMap[item.domain as string] || item.domain;
+      }
+      if (columnsStateMap.severity?.show !== false) {
+        row['严重程度'] = severityMap[item.severity as string] || item.severity;
+      }
+      if (columnsStateMap.tags?.show !== false) {
+        row['标签属性'] = item.tags?.join(', ') || '';
+      }
+      if (columnsStateMap.status?.show !== false) {
+        row['状态'] = item.status;
+      }
+      if (columnsStateMap.bVersion?.show !== false) {
+        row['B版本'] = item.bVersion || '';
+      }
+      if (columnsStateMap.assignee?.show !== false) {
+        row['责任人'] = item.assignee?.displayName || item.assignee?.username || item.assignee?.email || '';
+      }
+      if (columnsStateMap.pl?.show !== false) {
+        row['PL'] = item.pl?.displayName || item.pl?.username || item.pl?.email || '';
+      }
+      if (columnsStateMap.xm?.show !== false) {
+        row['XM'] = item.xm?.displayName || item.xm?.username || item.xm?.email || '';
+      }
+      if (columnsStateMap.plannedResolutionTime?.show !== false) {
+        row['计划解决时间'] = (item.plannedResolutionTime && item.plannedResolutionTime !== 'null') 
+          ? dayjs(item.plannedResolutionTime).format('YYYY-MM-DD') 
+          : '';
+      }
+      if (columnsStateMap.criticalType?.show !== false) {
+        row['关键问题标记'] = item.criticalType || '';
+      }
+      if (columnsStateMap.impactScope?.show !== false) {
+        row['自提单影响和原因'] = item.impactScope || '';
+      }
+      if (columnsStateMap.affectedVersions?.show !== false) {
+        row['影响版本'] = item.affectedVersions?.join(', ') || '';
+      }
+      if (columnsStateMap.progress?.show !== false) {
+        row['问题进展'] = item.progress || '';
+      }
+      if (columnsStateMap.fourElements?.show !== false) {
+        row['四要素'] = item.fourElements || '';
+      }
+      if (columnsStateMap.rootCause?.show !== false) {
+        row['根因分析'] = item.rootCause || '';
+      }
+      if (columnsStateMap.createdAt?.show !== false) {
+        row['创建时间'] = item.createdAt ? dayjs(item.createdAt).format('YYYY-MM-DD HH:mm:ss') : '';
+      }
+      if (columnsStateMap.updatedAt?.show !== false) {
+        row['更新时间'] = item.updatedAt ? dayjs(item.updatedAt).format('YYYY-MM-DD HH:mm:ss') : '';
+      }
+      
+      return row;
+    });
 
     // 创建工作表
     const worksheet = XLSX.utils.json_to_sheet(exportData);
     
-    // 设置列宽
-    worksheet['!cols'] = [
-      { wch: 6 },   // 序号
-      { wch: 15 },  // 问题单号
-      { wch: 40 },  // 问题描述
-      { wch: 15 },  // 领域
-      { wch: 10 },  // 严重程度
-      { wch: 20 },  // 标签属性
-      { wch: 15 },  // 状态
-      { wch: 15 },  // 版本
-      { wch: 15 },  // 责任人
-      { wch: 15 },  // PL
-      { wch: 15 },  // XM
-      { wch: 15 },  // 计划解决时间
-      { wch: 15 },  // 关键问题标记
-      { wch: 20 },  // 创建时间
-      { wch: 20 },  // 更新时间
-    ];
+    // 动态设置列宽
+    const colWidths: number[] = [];
+    if (exportData.length > 0) {
+      const headers = Object.keys(exportData[0]);
+      headers.forEach((header, idx) => {
+        if (header === '序号') colWidths[idx] = 6;
+        else if (header === '问题描述' || header === '自提单影响和原因' || header === '问题进展' || header === '四要素' || header === '根因分析') colWidths[idx] = 30;
+        else if (header === '标签属性' || header === '影响版本') colWidths[idx] = 20;
+        else if (header === '创建时间' || header === '更新时间') colWidths[idx] = 20;
+        else colWidths[idx] = 15;
+      });
+    }
+    worksheet['!cols'] = colWidths.map(w => ({ wch: w }));
 
     // 创建工作簿
     const workbook = XLSX.utils.book_new();
@@ -1366,16 +1458,16 @@ const IssueTracker: React.FC = () => {
               style={{ minWidth: 250 }}
               mode="multiple"
               allowClear
-              showSearch
-              filterOption={(input, option) =>
-                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              showSearch={{
+                filterOption: (input, option) =>
+                  (option?.label as string)?.toLowerCase().includes(input.toLowerCase()),
+                onSearch: (value) => {
+                  setVersionSearchValue(value);
+                },
+              }}
               maxTagCount="responsive"
               value={selectedVersion}
-              onSearch={(value) => {
-                setVersionSearchValue(value);
-              }}
-              dropdownRender={(menu) => (
+              popupRender={(menu) => (
                 <div>
                   {menu}
                   {versionSearchValue && versionSearchValue.trim() !== '' && (
@@ -1409,10 +1501,9 @@ const IssueTracker: React.FC = () => {
               placeholder="请选择XM..."
               style={{ minWidth: 150 }}
               allowClear
-              showSearch
-              filterOption={(input, option) =>
+              showSearch={{ filterOption: (input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              }}
               value={xmFilter}
               onChange={(value) => setXMFilter(value)}
               options={xmOptions}
@@ -1434,10 +1525,9 @@ const IssueTracker: React.FC = () => {
               placeholder="请选择关键问题标记..."
               style={{ minWidth: 150 }}
               allowClear
-              showSearch
-              filterOption={(input, option) =>
+              showSearch={{ filterOption: (input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              }}
               value={criticalTypeFilter}
               onChange={(value) => setCriticalTypeFilter(value)}
               options={criticalTypeOptions}
@@ -1447,11 +1537,9 @@ const IssueTracker: React.FC = () => {
               style={{ minWidth: 150 }}
               mode="multiple"
               allowClear
-              showSearch
-              filterOption={(input, option) =>
+              showSearch={{ filterOption: (input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
-              maxTagCount="responsive"
+              }}
               value={tagsFilter}
               onChange={(value) => setTagsFilter(value)}
               options={tagsOptions}
@@ -1506,7 +1594,7 @@ const IssueTracker: React.FC = () => {
           </Button>,
         ]}
         width={800}
-        bodyStyle={{ maxHeight: '60vh', overflowY: 'auto' }}
+        styles={{ body: { maxHeight: '60vh', overflowY: 'auto' } }}
       >
         <Form form={form} layout="vertical">
           <Form.Item label="问题单号">
@@ -1532,11 +1620,10 @@ const IssueTracker: React.FC = () => {
           </Form.Item>
           <Form.Item name="domain" label="领域" rules={[{ required: true }]}>
             <Select
-              showSearch
               allowClear
-              filterOption={(input, option) =>
+              showSearch={{ filterOption: (input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              }}
               options={domainOptions}
             />
           </Form.Item>
@@ -1555,10 +1642,9 @@ const IssueTracker: React.FC = () => {
             <Select
               mode="multiple"
               allowClear
-              showSearch
-              filterOption={(input, option) =>
+              showSearch={{ filterOption: (input, option) =>
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
+              }}
               options={tagsOptions}
             />
           </Form.Item>
@@ -1620,10 +1706,12 @@ const IssueTracker: React.FC = () => {
         cancelText="取消"
         width={600}
         style={{ top: 20 }}
-        bodyStyle={{ 
-          maxHeight: 'calc(100vh - 200px)', 
-          overflowY: 'auto',
-          paddingRight: '10px'
+        styles={{
+          body: {
+            maxHeight: 'calc(100vh - 200px)',
+            overflowY: 'auto',
+            paddingRight: '10px'
+          }
         }}
       >
         <Form form={addForm} layout="vertical">
@@ -1635,23 +1723,21 @@ const IssueTracker: React.FC = () => {
           </Form.Item>
           <Form.Item name="domain" label="领域" rules={[{ required: true, message: '请选择领域' }]}>
             <Select
-              showSearch
+              showSearch={{ filterOption: (input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }}
               allowClear
               placeholder="请选择领域"
-              filterOption={(input, option) =>
-                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
               options={domainOptions}
             />
           </Form.Item>
           <Form.Item name="versionId" label="R版本" rules={[{ required: true, message: '请选择R版本' }]}>
             <Select
-              showSearch
+              showSearch={{ filterOption: (input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }}
               allowClear
               placeholder="请选择R版本"
-              filterOption={(input, option) =>
-                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
               options={versions.map(v => ({ label: v.name, value: v.id }))}
             />
           </Form.Item>
@@ -1660,12 +1746,11 @@ const IssueTracker: React.FC = () => {
           </Form.Item>
           <Form.Item name="assigneeId" label="责任人" rules={[{ required: true, message: '请选择责任人' }]}>
             <Select
-              showSearch
+              showSearch={{ filterOption: (input, option) =>
+                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+              }}
               allowClear
               placeholder="请选择责任人"
-              filterOption={(input, option) =>
-                (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-              }
               options={assigneeOptions}
             />
           </Form.Item>

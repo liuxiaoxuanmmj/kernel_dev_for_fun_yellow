@@ -59,8 +59,19 @@ create_test_mr() {
   local suffix="$1"
   local url=$(generate_valid_mr_url "rev${suffix}")
   local data="{\"arOrDtsNumbers\":[\"AR_REV_${suffix}\"],\"projectId\":\"$PROJECT_ID\",\"description\":\"评审测试MR-${suffix}\",\"mrUrl\":\"$url\",\"mrTypes\":[\"BUGFIX\"],\"selfTestResult\":\"自测通过\",\"plannedCommercialReviewDate\":\"${SCHEDULE_DATE}T00:00:00.000Z\",\"plannedMainReviewDate\":\"${MAIN_DATE}T00:00:00.000Z\"}"
-  local resp=$(api_request_with_status "POST" "/mr" "$TESTER_TOKEN" "$data")
-  extract_response_body "$resp" | jq -r '.id // empty'
+  local mr_id=""
+  for i in $(seq 1 5); do
+    local resp=$(api_request_with_status "POST" "/mr" "$TESTER_TOKEN" "$data")
+    local http_code=$(extract_http_code "$resp")
+    if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
+      mr_id=$(extract_response_body "$resp" | jq -r '.id // empty')
+      if [ -n "$mr_id" ]; then
+        break
+      fi
+    fi
+    sleep 1
+  done
+  echo "$mr_id"
 }
 
 # 辅助函数：获取MR的主干评审ID

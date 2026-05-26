@@ -56,7 +56,7 @@ const PermissionGuard: React.FC<PermissionGuardProps> = ({ menuKey: propMenuKey,
   if (checking) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-        <Spin size="large" tip="检查访问权限..." />
+        <Spin size="large" description="检查访问权限..." />
       </div>
     )
   }

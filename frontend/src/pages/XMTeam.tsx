@@ -400,7 +400,7 @@ function XMTeamPage() {
           <div style={{ marginTop: 16 }}>
             <Alert
               type={importResult.success ? 'success' : 'warning'}
-              message={importResult.message}
+              title={importResult.message}
               description={
                 <div>
                   <p>总计: {importResult.data.total} 条</p>

@@ -6,6 +6,24 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../common.sh"
 
+check_feedback_count() {
+  local module_id="$1"
+  local expected_count="$2"
+  local max_retries=15
+  local retry_delay=1
+  for i in $(seq 1 $max_retries); do
+    local module_info=$(api_request GET "/feedback-module/config/$module_id" "$TOKEN")
+    local count=$(echo "$module_info" | jq -r '.data.feedbackCount')
+    if [ "$count" = "$expected_count" ]; then
+      echo "$count"
+      return 0
+    fi
+    sleep $retry_delay
+  done
+  echo "$count"
+  return 1
+}
+
 set -e
 
 MODULE_NAME="测试模块_$(date +%s)"
@@ -70,10 +88,7 @@ print_success "创建意见成功, ID: $FEEDBACK_1_ID"
 
 # 5. 验证意见数量增加到 1
 print_step 5 "验证意见数量增加到 1"
-sleep 1  # 等待数据库更新
-MODULE_INFO=$(api_request GET "/feedback-module/config/$MODULE_ID" "$TOKEN")
-
-FEEDBACK_COUNT=$(echo "$MODULE_INFO" | jq -r '.data.feedbackCount')
+FEEDBACK_COUNT=$(check_feedback_count "$MODULE_ID" "1")
 
 if [ "$FEEDBACK_COUNT" != "1" ]; then
   print_failure "意见数量应为 1, 实际为: $FEEDBACK_COUNT"
@@ -99,10 +114,7 @@ print_success "创建意见成功, ID: $FEEDBACK_2_ID"
 
 # 7. 验证意见数量增加到 2
 print_step 7 "验证意见数量增加到 2"
-sleep 1
-MODULE_INFO=$(api_request GET "/feedback-module/config/$MODULE_ID" "$TOKEN")
-
-FEEDBACK_COUNT=$(echo "$MODULE_INFO" | jq -r '.data.feedbackCount')
+FEEDBACK_COUNT=$(check_feedback_count "$MODULE_ID" "2")
 
 if [ "$FEEDBACK_COUNT" != "2" ]; then
   print_failure "意见数量应为 2, 实际为: $FEEDBACK_COUNT"
@@ -119,10 +131,7 @@ print_success "删除意见成功"
 
 # 9. 验证意见数量减少到 1
 print_step 9 "验证意见数量减少到 1"
-sleep 1
-MODULE_INFO=$(api_request GET "/feedback-module/config/$MODULE_ID" "$TOKEN")
-
-FEEDBACK_COUNT=$(echo "$MODULE_INFO" | jq -r '.data.feedbackCount')
+FEEDBACK_COUNT=$(check_feedback_count "$MODULE_ID" "1")
 
 if [ "$FEEDBACK_COUNT" != "1" ]; then
   print_failure "意见数量应为 1, 实际为: $FEEDBACK_COUNT"

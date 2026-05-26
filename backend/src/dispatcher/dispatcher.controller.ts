@@ -918,10 +918,10 @@ export class DispatcherController {
         device_sn: device.device_sn || device.device_id,
         device_model: device.device_model || device.model,
         device_name: device.device_name || '',
-        ip_address: device.ip_address || device.worker_host,
+        ip_address: device.executor || '',
         status: device.status?.toLowerCase() || 'unknown',
         forwarder_id: device.forwarder_id || device.worker_id,
-        executor: device.executor || device.worker_host || '',
+        executor: device.executor || '',
         worker_host: device.worker_host || '',
         asset_code: device.asset_code || '',
         cpu: device.cpu || '',
@@ -936,7 +936,7 @@ export class DispatcherController {
       // 检查每个设备是否被本地任务锁定
       const devicesWithLockStatus = await Promise.all(
         (masterResult.devices || []).map(async (device: any) => {
-          const ip = device.worker_host;
+          const ip = device.executor || device.worker_host;
           const sn = device.device_id;
           // 检查设备是否被本地锁定
           const lockStatus = await this.deviceStatusService.getDeviceStatus(ip, sn);
@@ -946,8 +946,8 @@ export class DispatcherController {
             device_id: device.device_id,
             device_sn: device.device_sn || device.device_id,
             device_model: device.device_model || device.model,
-        device_name: device.device_name || '',
-            ip_address: device.ip_address || device.worker_host,
+            device_name: device.device_name || '',
+            ip_address: device.executor || '',
             // 如果本地已锁定，优先显示busy状态
             status: isLocallyBusy ? 'busy' : (device.status?.toLowerCase() || 'unknown'),
             forwarder_id: device.forwarder_id || device.worker_id,

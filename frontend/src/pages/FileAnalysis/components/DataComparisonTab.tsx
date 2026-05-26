@@ -407,8 +407,7 @@ const DataComparisonTab: React.FC = () => {
               style={{ width: '100%' }}
               value={baselineId}
               onChange={setBaselineId}
-              showSearch
-              optionFilterProp="label"
+              showSearch={{ optionFilterProp: "label" }}
               options={records.map((r) => ({
                 label: buildSelectLabel(r),
                 value: r.id,
@@ -430,8 +429,7 @@ const DataComparisonTab: React.FC = () => {
                   setTargetIds(values)
                 }
               }}
-              showSearch
-              optionFilterProp="label"
+              showSearch={{ optionFilterProp: "label" }}
               options={records
                 .filter((r) => r.id !== baselineId)
                 .map((r) => ({

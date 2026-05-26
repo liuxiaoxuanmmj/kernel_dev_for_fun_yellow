@@ -11,8 +11,8 @@ print_header "Syscall详情重复数据检测功能测试"
 TEMP_FILE1="/tmp/syscall_dup_test1_$$.xlsx"
 TEMP_FILE2="/tmp/syscall_dup_test2_$$.xlsx"
 TEMP_FILE3="/tmp/syscall_dup_test3_$$.xlsx"
-TEST_SYSCALL="dup_syscall_$(date +%s)"
-TEST_PARAM="dup_param_$(date +%s)"
+TEST_SYSCALL="dup_syscall_$(date +%s)_$$_${RANDOM}"
+TEST_PARAM="dup_param_$(date +%s)_$$_${RANDOM}"
 TEST_VERSION="dup-test-6.6"
 TEST_ARCH="aarch64"
 DETAIL_ID=""
@@ -308,6 +308,7 @@ fi
 
 # 步骤9: 导入混合Excel文件（包含重复和新数据）
 print_step 9 "导入混合Excel文件（包含重复和新数据）"
+sleep 1
 python3 - "$TEMP_FILE3" "$TEST_SYSCALL" "$TEST_PARAM" << 'PYTHON_EOF' > /dev/null 2>&1
 import openpyxl
 import sys

@@ -493,8 +493,7 @@ const ApplicationDimensionTab: React.FC<ApplicationDimensionTabProps> = ({ recor
                   style={{ minWidth: 300 }}
                   value={selectedOwner}
                   onChange={setSelectedOwner}
-                  showSearch
-                  optionFilterProp="label"
+                  showSearch={{ optionFilterProp: "label" }}
                   options={ownerOptions}
                   allowClear
                 />

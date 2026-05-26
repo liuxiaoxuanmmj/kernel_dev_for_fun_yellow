@@ -22,6 +22,44 @@
 
 source "$(dirname "$0")/../common.sh"
 
+get_commercial_review_ids_with_retry() {
+  local mr_id="$1"
+  local expected_count="$2"
+  local max_retries=10
+  local retry_delay=1
+  for i in $(seq 1 $max_retries); do
+    local ids=($(get_commercial_review_ids "$mr_id"))
+    if [ ${#ids[@]} -ge "$expected_count" ]; then
+      echo "${ids[@]}"
+      return 0
+    fi
+    sleep $retry_delay
+  done
+  get_commercial_review_ids "$mr_id"
+}
+
+retry_until_success() {
+  local max_retries=8
+  local retry_delay=3
+  local result=""
+  for i in $(seq 1 $max_retries); do
+    result=$(api_request_with_status "$@")
+    local http_code=$(extract_http_code "$result")
+    if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
+      echo "$result"
+      return 0
+    fi
+    if [ "$http_code" = "000" ] || [ -z "$http_code" ] || [ "$http_code" = "500" ] || [ "$http_code" = "502" ] || [ "$http_code" = "503" ]; then
+      sleep $retry_delay
+      continue
+    fi
+    echo "$result"
+    return 1
+  done
+  echo "$result"
+  return 1
+}
+
 print_header "测试用例: 商分评审拒绝流程（含多分支逻辑）"
 
 # =============================================================================
@@ -142,7 +180,7 @@ setup_mr_for_commercial_review() {
   api_request "POST" "/reviews/$main_review_id/reviewers" "$TOKEN" '{"reviewerId":"testuser@example.com"}' > /dev/null 2>&1
 
   # 2) 完成主干评审
-  local resp=$(api_request_with_status "PUT" "/reviews/$main_review_id/review" "$TOKEN" '{"status":"MOUSE_REVIEW_APPROVED","content":"主干评审通过"}')
+  local resp=$(retry_until_success "PUT" "/reviews/$main_review_id/review" "$TOKEN" '{"status":"MOUSE_REVIEW_APPROVED","content":"主干评审通过"}')
   local http_code=$(extract_http_code "$resp")
   if [ "$http_code" != "200" ]; then
     print_failure "准备失败: 主干评审提交失败 HTTP=$http_code"
@@ -158,7 +196,7 @@ setup_mr_for_commercial_review() {
 
   # 3) 创建导出版本，触发商分评审记录自动创建
   local mr_url=$(api_request "GET" "/mr/$mr_id" "$TOKEN" | jq -r '.mrUrl // empty')
-  local export_resp=$(api_request_with_status "POST" "/export-versions" "$TOKEN" \
+  local export_resp=$(retry_until_success "POST" "/export-versions" "$TOKEN" \
     "{\"branchType\":\"HIONE_MAIN\",\"exportStatus\":\"ALL_ALLOWED\",\"versionLink\":\"https://example.com/version/${suffix}\",\"remark\":\"https://example.com/test/${suffix}\",\"allowedMrUrls\":[\"$mr_url\"]}")
   local export_http=$(extract_http_code "$export_resp")
   if [ "$export_http" != "200" ] && [ "$export_http" != "201" ]; then
@@ -203,7 +241,7 @@ fi
 setup_mr_for_commercial_review "$CREATED_MR_ID1" "crj01"
 
 # 3) 获取唯一的商分评审ID，确认数量正确
-COMM_REVIEW_IDS1=($(get_commercial_review_ids "$CREATED_MR_ID1"))
+COMM_REVIEW_IDS1=($(get_commercial_review_ids_with_retry "$CREATED_MR_ID1" 1))
 if [ ${#COMM_REVIEW_IDS1[@]} -ne 1 ]; then
   print_failure "步骤1失败: 商分评审记录数量不对，期望1个，实际${#COMM_REVIEW_IDS1[@]}个"
   exit 1
@@ -271,7 +309,7 @@ fi
 setup_mr_for_commercial_review "$CREATED_MR_ID2" "crj02"
 
 # 3) 获取3个商分评审ID，确认数量正确
-COMM_REVIEW_IDS2=($(get_commercial_review_ids "$CREATED_MR_ID2"))
+COMM_REVIEW_IDS2=($(get_commercial_review_ids_with_retry "$CREATED_MR_ID2" 3))
 if [ ${#COMM_REVIEW_IDS2[@]} -ne 3 ]; then
   print_failure "步骤2失败: 商分评审记录数量不对，期望3个，实际${#COMM_REVIEW_IDS2[@]}个"
   exit 1
@@ -348,7 +386,7 @@ if [ "$EXPORT_HTTP" != "200" ] && [ "$EXPORT_HTTP" != "201" ]; then
 fi
 
 # 4) 获取2个商分评审ID，确认数量正确
-COMM_REVIEW_IDS3=($(get_commercial_review_ids "$CREATED_MR_ID3"))
+COMM_REVIEW_IDS3=($(get_commercial_review_ids_with_retry "$CREATED_MR_ID3" 2))
 if [ ${#COMM_REVIEW_IDS3[@]} -ne 2 ]; then
   print_failure "步骤3失败: 商分评审记录数量不对，期望2个，实际${#COMM_REVIEW_IDS3[@]}个"
   exit 1

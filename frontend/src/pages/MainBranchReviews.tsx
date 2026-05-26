@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Table, Button, Modal, message, Space, Tag, Select, Tooltip, Form, Input, Radio, DatePicker, Spin, type TableColumnsType } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
-import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined, DownloadOutlined, UserSwitchOutlined } from '@ant-design/icons'
+import { EyeOutlined, FilterOutlined, EditOutlined, RightOutlined, DownOutlined, DownloadOutlined, UserSwitchOutlined, LinkOutlined } from '@ant-design/icons'
 import * as XLSX from 'xlsx'
 import dayjs from 'dayjs'
 import { reviewsService } from '../services/reviews.service'
+import { configService } from '../services/config.service'
 // [2026-04-20] 导入用户服务，用于转他人功能搜索用户
 import { usersService } from '../services/users.service'
 // [2026-04-08] 移除项目筛选功能，不再需要导入 projectsService
@@ -21,9 +22,11 @@ import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdow
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
 import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
+import { TextFilterDropdown } from '../components/TextFilterDropdown'
 import { buildMainBranchReviewExportRows } from './mainBranchReviews.utils'
 import { problemTagService, type ProblemTag } from '../services/problemTag.service'
 import { MarkdownPreview } from '../components/MarkdownEditor'
+import ArOrDtsNumbersRenderer from '../components/ArOrDtsNumbersRenderer'
 
 /**
  * 将 dayjs 日期对象格式化为 YYYY-MM-DD 字符串
@@ -74,6 +77,7 @@ interface ColumnFilters {
   reviewStatuses2: string[]  // 评审状态（ReviewRecord）
   reviewerIds: string[]
   reviewTimeRange: [dayjs.Dayjs, dayjs.Dayjs] | null
+  arOrDtsNumber: string
 }
 
 function MainBranchReviewsPage() {
@@ -118,6 +122,7 @@ function MainBranchReviewsPage() {
     reviewStatuses2: [],
     reviewerIds: [],
     reviewTimeRange: null,
+    arOrDtsNumber: '',
   })
   
   // [2026-04-08] 移除项目筛选功能：删除 projects state
@@ -134,6 +139,8 @@ function MainBranchReviewsPage() {
   const [scrollY, setScrollY] = useState<number | string>('calc(100vh - 380px)')
   // Excel 导出按钮的 loading 状态
   const [exporting, setExporting] = useState(false)
+  // 主干TAG链接，从后端公共配置接口获取
+  const [mainbranchTagUrl, setMainbranchTagUrl] = useState<string>('')
 
   // [2026-04-20] 转他人评审相关状态
   const [transferModalVisible, setTransferModalVisible] = useState(false)
@@ -217,7 +224,25 @@ function MainBranchReviewsPage() {
     // 注意：用户数据由 UserFilterDropdown 组件内部按需搜索加载
     fetchBranches()
     fetchProblemTags()
+    fetchPublicConfig()
   }, [])
+
+  /**
+   * 获取公共运行时配置
+   * 从后端 /api/config/public 接口读取主干TAG链接等公共配置
+   * 遵循单一职责原则：页面组件负责调用，配置逻辑封装在 configService 中
+   */
+  const fetchPublicConfig = async () => {
+    try {
+      const config = await configService.getPublicConfig()
+      if (config.mainbranchTag) {
+        setMainbranchTagUrl(config.mainbranchTag)
+      }
+    } catch (error) {
+      // 配置获取失败不影响主业务流程，静默处理
+      console.error('获取公共配置失败:', error)
+    }
+  }
 
   /**
    * 获取主干评审列表
@@ -244,6 +269,7 @@ function MainBranchReviewsPage() {
         // 评审时间筛选：只发送日期部分（YYYY-MM-DD），后端按日期比较
         reviewTimeStart: filters.reviewTimeRange?.[0] ? formatDateToString(filters.reviewTimeRange[0]) : undefined,
         reviewTimeEnd: filters.reviewTimeRange?.[1] ? formatDateToString(filters.reviewTimeRange[1]) : undefined,
+        arOrDtsNumber: filters.arOrDtsNumber || undefined,
         page: currentPage,
         pageSize: pageSize,
         // 新增：排序参数
@@ -527,6 +553,7 @@ function MainBranchReviewsPage() {
         reviewerIds: filters.reviewerIds.length > 0 ? filters.reviewerIds : undefined,
         reviewTimeStart: filters.reviewTimeRange?.[0] ? formatDateToString(filters.reviewTimeRange[0]) : undefined,
         reviewTimeEnd: filters.reviewTimeRange?.[1] ? formatDateToString(filters.reviewTimeRange[1]) : undefined,
+        arOrDtsNumber: filters.arOrDtsNumber || undefined,
         sortField: sortField || undefined,
         sortOrder: sortOrder ? (sortOrder === 'ascend' ? 'asc' : 'desc') : undefined,
       })
@@ -670,6 +697,24 @@ function MainBranchReviewsPage() {
    * 以下各列使用受控筛选框架，屏蔽点击外部自动关闭的行为。
    * 筛选面板仅允许通过点击【确定】、【重置】或表头筛选图标来关闭。
    */
+
+  // AR/DTS 编号列：文本输入型实时筛选
+  const arOrDtsNumberColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.arOrDtsNumber ? [filters.arOrDtsNumber] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.arOrDtsNumber ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown
+        {...props}
+        placeholder="搜索AR/DTS编号（≥2字自动搜索）"
+        minLength={2}
+        debounceMs={300}
+        onChange={(val) => {
+          setFilters(prev => ({ ...prev, arOrDtsNumber: val }))
+          setCurrentPage(1)
+        }}
+      />
+    ),
+  })
 
   // MR列：使用 MRFilterDropdown 的远程搜索多选筛选
   const mrColumnFilter = useControlledFilterColumn({
@@ -846,6 +891,14 @@ function MainBranchReviewsPage() {
 
   // 主干评审页面专用表格列
   const columns: TableColumnsType<Review> = [
+    {
+      title: 'AR/DTS编号',
+      key: 'arOrDtsNumbers',
+      width: 150,
+      // 展开受控筛选项
+      ...arOrDtsNumberColumnFilter,
+      render: (_: any, record: Review) => <ArOrDtsNumbersRenderer numbers={record.MRRecord?.arOrDtsNumbers} />,
+    },
     {
       title: 'MR',
       key: 'mrRecord',
@@ -1092,6 +1145,18 @@ function MainBranchReviewsPage() {
           <h1 className="reviews-title">主干评审</h1>
         </div>
         <div className="reviews-header-actions">
+          {/* [2026-05-25] 主干TAG链接：从后端公共配置读取，点击在新标签页打开 */}
+          {mainbranchTagUrl && (
+            <Button
+              type="primary"
+              icon={<LinkOutlined />}
+              href={mainbranchTagUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              主干TAG
+            </Button>
+          )}
           {/* [2026-04-24] 评审截止时间提示：每日下午6点截止，当日可手动关闭 */}
           <ReviewDeadlineHint />
           <Button
@@ -1471,10 +1536,8 @@ function MainBranchReviewsPage() {
         onCancel={handleTransferCancel}
         onOk={() => transferForm.submit()}
         confirmLoading={transferLoading}
-        destroyOnClose
         okText="确定"
         cancelText="取消"
-        maskClosable={false}
         keyboard={false}
       >
         <Form
@@ -1489,10 +1552,8 @@ function MainBranchReviewsPage() {
             rules={[{ required: true, message: '请选择新评审人' }]}
           >
             <Select
-              showSearch
+              showSearch={{ filterOption: false, onSearch: handleTransferSearch }}
               placeholder="输入姓名、工号或邮箱搜索"
-              filterOption={false}
-              onSearch={handleTransferSearch}
               notFoundContent={transferSearchLoading ? <Spin size="small" /> : '无匹配结果'}
               optionLabelProp="label"
             >

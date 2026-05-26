@@ -253,3 +253,115 @@ ensure_user_and_login() {
   
   echo "$login_resp" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
 }
+
+# ============================================
+# 测试数据管理函数
+# ============================================
+
+# 生成唯一标识符
+generate_unique_id() {
+  echo "test_$(date +%s)_$(openssl rand -hex 4)"
+}
+
+# 创建测试用户
+create_test_user() {
+  local username=$1
+  local password=${2:-"test123456"}
+  local role=${3:-"DEVELOPER"}
+  local email="${username}@test.com"
+  local token=$4
+  
+  if [ -z "$token" ]; then
+    # 使用默认测试用户登录获取token
+    local login_response=$(login_and_get_token)
+    token=$(extract_token "$login_response")
+  fi
+  
+  # 调用 API 创建用户
+  local response=$(api_request "POST" "/users" "$token" "{\"username\": \"$username\", \"password\": \"$password\", \"role\": \"$role\", \"email\": \"$email\"}")
+  local user_id=$(echo "$response" | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
+  
+  echo "$user_id"
+}
+
+# 删除测试用户
+delete_test_user() {
+  local user_id=$1
+  local token=$2
+  
+  if [ -z "$token" ]; then
+    # 使用默认测试用户登录获取token
+    local login_response=$(login_and_get_token)
+    token=$(extract_token "$login_response")
+  fi
+  
+  api_request "DELETE" "/users/$user_id" "$token" ""
+}
+
+# 创建测试数据
+create_test_data() {
+  local test_id=$(generate_unique_id)
+  local token=$1
+  local data_type=${2:-"user"}
+  
+  case "$data_type" in
+    "user")
+      local username="test_${test_id}"
+      local user_id=$(create_test_user "$username" "test123456" "DEVELOPER" "$token")
+      echo "$user_id"
+      ;;
+    "project")
+      local project_name="Test Project $test_id"
+      local response=$(api_request "POST" "/projects" "$token" "{\"name\": \"$project_name\", \"description\": \"Test project for $test_id\"}")
+      local project_id=$(echo "$response" | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
+      echo "$project_id"
+      ;;
+    *)
+      echo "Unsupported data type: $data_type"
+      return 1
+      ;;
+  esac
+}
+
+# 清理测试数据
+cleanup_test_data() {
+  local data_id=$1
+  local token=$2
+  local data_type=${3:-"user"}
+  
+  case "$data_type" in
+    "user")
+      delete_test_user "$data_id" "$token"
+      ;;
+    "project")
+      api_request "DELETE" "/projects/$data_id" "$token" ""
+      ;;
+    *)
+      echo "Unsupported data type: $data_type"
+      return 1
+      ;;
+  esac
+}
+
+# 管理测试用户生命周期
+with_test_user() {
+  local role=$1
+  local callback=$2
+  local token=$3
+  
+  if [ -z "$token" ]; then
+    # 使用默认测试用户登录获取token
+    local login_response=$(login_and_get_token)
+    token=$(extract_token "$login_response")
+  fi
+  
+  local test_id=$(generate_unique_id)
+  local username="test_${test_id}"
+  local user_id=$(create_test_user "$username" "test123456" "$role" "$token")
+  
+  # 注册清理函数
+  trap "delete_test_user $user_id $token" EXIT
+  
+  # 执行回调函数
+  $callback "$user_id" "$username" "$token"
+}

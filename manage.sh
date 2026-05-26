@@ -117,6 +117,26 @@ clean_build() {
 
 # 构建后端
 build_backend() {
+    log_info "prisma migrate..."
+    # 执行数据库迁移
+    log_info "执行数据库迁移..."
+    cd "$PROJECT_ROOT/backend"
+    if npx prisma migrate deploy 2>&1;  then
+        log_info "数据库迁移成功"
+    else
+        log_error "数据库迁移失败"
+        exit 1
+    fi
+    
+    # 生成 Prisma Client
+    log_info "生成 Prisma Client..."
+    if npx prisma generate 2>&1; then
+        log_info "Prisma Client 生成成功"
+    else
+        log_error "Prisma Client 生成失败"
+        exit 1
+    fi
+
     log_info "构建后端..."
     cd "$PROJECT_ROOT"
     

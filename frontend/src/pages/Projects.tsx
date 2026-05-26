@@ -859,11 +859,10 @@ function ProjectsPage() {
           >
             <Select
               placeholder="请选择负责人"
-              showSearch
-              loading={usersLoading}
-              filterOption={(input, option) =>
+              showSearch={{ filterOption: (input, option) =>
                 (option?.label?.toString() ?? '').toLowerCase().includes(input.toLowerCase())
-              }
+              }}
+              loading={usersLoading}
               options={users.map(user => ({
                 label: `${user.username}(${user.email})`,
                 value: user.email
@@ -886,7 +885,7 @@ function ProjectsPage() {
             </Form.Item>
           )}
           <Form.Item>
-            <Space style={{ width: '100%' }} direction="vertical">
+            <Space style={{ width: '100%' }}>
               <Button type="primary" htmlType="submit" block>
                 {editingProject ? '更新' : '创建'}
               </Button>

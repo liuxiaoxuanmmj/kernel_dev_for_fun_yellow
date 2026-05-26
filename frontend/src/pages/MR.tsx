@@ -7,6 +7,7 @@ import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
 import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
 import { TextFilterDropdown } from '../components/TextFilterDropdown'
+import ArOrDtsNumbersRenderer from '../components/ArOrDtsNumbersRenderer'
 import dayjs from 'dayjs'
 import { mrService } from '../services/mr.service'
 import { projectsService } from '../services/projects.service'
@@ -85,6 +86,7 @@ function MRPage() {
     problemTagIds: [] as string[],
     createdByIds: [] as string[],
     description: '',
+    arOrDtsNumber: '',
     plannedMainReviewDateRange: null as [dayjs.Dayjs, dayjs.Dayjs] | null,
     plannedCommercialReviewDateRange: null as [dayjs.Dayjs, dayjs.Dayjs] | null,
     createdAtRange: null as [dayjs.Dayjs, dayjs.Dayjs] | null,
@@ -186,6 +188,7 @@ function MRPage() {
         problemTagIds: activeFilters.problemTagIds.length > 0 ? activeFilters.problemTagIds : undefined,
         createdByIds: activeFilters.createdByIds.length > 0 ? activeFilters.createdByIds : undefined,
         description: activeFilters.description || undefined,
+        arOrDtsNumber: activeFilters.arOrDtsNumber || undefined,
         plannedMainReviewDateStart: activeFilters.plannedMainReviewDateRange?.[0]?.toISOString(),
         plannedMainReviewDateEnd: activeFilters.plannedMainReviewDateRange?.[1]?.toISOString(),
         plannedCommercialReviewDateStart: activeFilters.plannedCommercialReviewDateRange?.[0]?.toISOString(),
@@ -643,6 +646,26 @@ function MRPage() {
     ),
   })
 
+  // AR/DTS 编号列：文本输入型实时筛选
+  const arOrDtsNumberColumnFilter = useControlledFilterColumn({
+    filteredValue: filters.arOrDtsNumber ? [filters.arOrDtsNumber] : null,
+    filterIcon: <FilterOutlined style={{ color: filters.arOrDtsNumber ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown
+        {...props}
+        placeholder="搜索AR/DTS编号（≥2字自动搜索）"
+        minLength={2}
+        debounceMs={300}
+        onChange={(val) => {
+          const newFilters = { ...filters, arOrDtsNumber: val }
+          setFilters(newFilters)
+          setCurrentPage(1)
+          fetchMRs(1, pageSize, newFilters)
+        }}
+      />
+    ),
+  })
+
   // 描述列：文本输入型实时筛选
   const descriptionColumnFilter = useControlledFilterColumn({
     filteredValue: filters.description ? [filters.description] : null,
@@ -774,6 +797,15 @@ function MRPage() {
         const project = allProjects.find(p => p.id === projectId)
         return project?.name || '-'
       },
+    },
+    {
+      title: 'AR/DTS编号',
+      dataIndex: 'arOrDtsNumbers',
+      key: 'arOrDtsNumbers',
+      width: 150,
+      // 展开受控筛选项
+      ...arOrDtsNumberColumnFilter,
+      render: (arOrDtsNumbers: string[]) => <ArOrDtsNumbersRenderer numbers={arOrDtsNumbers} />,
     },
     {
       title: '描述',
@@ -1097,7 +1129,7 @@ function MRPage() {
           {/* 其他分支MR - 排除hmcc，内部滚动 */}
           <Form.Item label="其他分支MR">
             <div className="other-mr-scroll-container">
-              <Space direction="vertical" style={{ width: '100%' }}>
+              <Space style={{ width: '100%' }}>
                 {/* 
                   渲染其他分支MR列表（排除hmcc分支）
                   注意：这里不能使用filter后再map，因为需要使用原始数组的索引来更新数据
@@ -1179,7 +1211,7 @@ function MRPage() {
             </div>
           </Form.Item>
           
-          <Form.Item label="影响因素" name="impactFactors">
+          <Form.Item label={'影响因素（若是安全问题请选择"安全性"）'} name="impactFactors">
             <Select 
               placeholder="请选择影响因素" 
               mode="multiple"
@@ -1253,7 +1285,7 @@ function MRPage() {
         >
           {isReadOnlyEdit && (
             <Alert
-              message="该MR评审结论为“评审仅带小白鼠”，不支持编辑任何内容"
+              title="该MR评审结论为“评审仅带小白鼠”，不支持编辑任何内容"
               type="warning"
               showIcon
               style={{ marginBottom: 16 }}
@@ -1261,7 +1293,7 @@ function MRPage() {
           )}
           {isCommercialLockedEdit && (
             <Alert
-              message={`该MR当前处于"${
+              title={`该MR当前处于"${
                 REVIEW_STATUS_OPTIONS.find(o => o.value === editingMR?.reviewStatus)?.label || editingMR?.reviewStatus
               }"状态，不支持编辑`}
               type="warning"
@@ -1376,7 +1408,7 @@ function MRPage() {
           {/* 其他分支MR - 排除hmcc，内部滚动 */}
           <Form.Item label="其他分支MR">
             <div className="other-mr-scroll-container">
-              <Space direction="vertical" style={{ width: '100%' }}>
+              <Space style={{ width: '100%' }}>
                 {/* 
                   渲染其他分支MR列表（排除hmcc分支）
                   注意：这里不能使用filter后再map，因为需要使用原始数组的索引来更新数据
@@ -1458,7 +1490,7 @@ function MRPage() {
             </div>
           </Form.Item>
           
-          <Form.Item label="影响因素" name="impactFactors">
+          <Form.Item label={'影响因素（若是安全问题请选择"安全性"）'} name="impactFactors">
             <Select 
               placeholder="请选择影响因素" 
               mode="multiple"

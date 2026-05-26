@@ -179,7 +179,7 @@ if [ "$HTTP_CODE_R2" = "200" ] || [ "$HTTP_CODE_R2" = "201" ]; then
   print_success "MOUSE_REVIEW_APPROVED MR准出成功"
   
   # 验证创建了商分评审
-  sleep 1  # 等待数据库更新
+  sleep 0.3  # 等待数据库更新
   COMMERCIAL_REVIEWS=$(api_request "GET" "/reviews?mrRecordId=$MR_ID_R2&branchType=COMMERCIAL" "$TOKEN")
   if echo "$COMMERCIAL_REVIEWS" | grep -q '"status":"COMMERCIAL_PENDING"'; then
     print_success "MOUSE_REVIEW_APPROVED状态的MR正确创建了商分评审"

@@ -82,7 +82,7 @@ export const TaskProgress: React.FC<TaskProgressProps> = ({
 
       {status === 'FAILED' && errorMessage && (
         <Alert
-          message="任务失败"
+          title="任务失败"
           description={errorMessage}
           type="error"
           showIcon

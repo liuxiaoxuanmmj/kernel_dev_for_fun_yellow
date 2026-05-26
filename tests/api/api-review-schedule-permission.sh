@@ -46,7 +46,7 @@ test_case() {
 }
 
 # 生成基准日期（100年以后，约36500天）
-BASE_DATE_100Y=$(date -d "+36500 days" +%Y%m%d)
+BASE_DATE_100Y=$(date -d "+$((36500 + RANDOM % 1000)) days" +%Y%m%d)
 
 # 辅助函数：计算日期偏移（正确处理跨月跨年）
 date_offset() {

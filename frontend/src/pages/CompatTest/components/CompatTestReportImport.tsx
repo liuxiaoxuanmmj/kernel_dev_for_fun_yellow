@@ -273,7 +273,7 @@ export const CompatTestReportImport: React.FC<CompatTestReportImportProps> = ({
       ]}
     >
       <Alert
-        message="导入说明"
+        title="导入说明"
         description={
           <div>
             <p>请上传Excel文件，文件格式要求：</p>
@@ -311,7 +311,7 @@ export const CompatTestReportImport: React.FC<CompatTestReportImportProps> = ({
           )}
           {totalCount > 10 && (
             <Alert
-              message={`共解析 ${totalCount} 条数据，以下仅显示前10条预览`}
+              title={`共解析 ${totalCount} 条数据，以下仅显示前10条预览`}
               type="info"
               showIcon
               style={{ marginTop: 16, marginBottom: 16 }}

@@ -252,6 +252,14 @@ export const SyscallDetailPage: React.FC = () => {
             if (itemValue === undefined || itemValue === null) return false;
             return String(itemValue).toLowerCase().includes(String(filterValue).toLowerCase());
           });
+        } else if (key === 'testCases') {
+          data = data.filter(item => {
+            const testCases = item.testCases || [];
+            const searchLower = String(filterValue).toLowerCase();
+            return testCases.some(casePath => 
+              String(casePath).toLowerCase().includes(searchLower)
+            );
+          });
         } else if (key.startsWith('custom_')) {
           data = data.filter(item => {
             const fieldId = key.replace('custom_', '');
@@ -296,6 +304,16 @@ export const SyscallDetailPage: React.FC = () => {
             const fieldValue = supportInfo[key] || '';
             return filterValues.some((v: string | number | boolean) => {
               return fieldValue.toLowerCase().includes(String(v).toLowerCase());
+            });
+          });
+        } else if (key === 'testCases') {
+          data = data.filter(item => {
+            const testCases = item.testCases || [];
+            return filterValues.some((v: string | number | boolean) => {
+              const searchLower = String(v).toLowerCase();
+              return testCases.some(casePath => 
+                String(casePath).toLowerCase().includes(searchLower)
+              );
             });
           });
         } else if (key.startsWith('custom_')) {
@@ -1226,7 +1244,7 @@ export const SyscallDetailPage: React.FC = () => {
         '参数说明': item.parameterDesc,
         '参数选项': item.parameterOption,
         '模块Owner': item.moduleOwner,
-        '测试用例': item.testCases?.join('\n') || '',
+        '测试用例': item.testCases?.length || '',
         '是否支持': supportInfo.isSupported === true ? '是' : supportInfo.isSupported === false ? '否' : '',
         '支持程度': getSupportLevelText(supportInfo.supportLevel),
         '差异描述': supportInfo.differenceDesc,
@@ -1486,6 +1504,7 @@ export const SyscallDetailPage: React.FC = () => {
       key: 'testCases',
       width: columnWidths.testCases,
       align: 'center' as const,
+      ...getColumnSearchProps('testCases'),
       onHeaderCell: () => ({ onResize: handleResize('testCases'), width: columnWidths.testCases }),
       render: (_, record: SyscallData) => {
         const count = record.testCases?.length || 0;
@@ -1926,7 +1945,6 @@ export const SyscallDetailPage: React.FC = () => {
           onCancel={() => setFieldConfigModalVisible(false)}
           okText="保存"
           cancelText="取消"
-          destroyOnClose
         >
           <div style={{ padding: '8px 0' }}>
             <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center' }}>
