@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker, Tooltip, Checkbox } from 'antd';
-import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined, DownOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons';
+import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined, DownOutlined, RightOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns, ActionType } from '@ant-design/pro-components';
 import dayjs, { Dayjs } from 'dayjs';
@@ -1018,19 +1018,28 @@ const IssueTracker: React.FC = () => {
       hideInTable: false,
       dataIndex: 'action',
       key: 'action',
-      width: '6%',
+      width: '5%',
       fixed: 'right',
       render: (_, record) => {
-        // 检查删除权限：只有XM或管理员可以删除
-        const canDelete = user?.role === 'ADMINISTRATOR' ||
-                          user?.email === record.xm?.email;
+        const canDelete = user?.role === 'ADMINISTRATOR';
         
         return (
-          <Space>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Tooltip title="从DTS刷新">
+              <Button
+                type="link"
+                icon={<SyncOutlined />}
+                onClick={() => handleRefresh(record)}
+                size="small"
+                style={{ padding: '0 2px' }}
+              />
+            </Tooltip>
             <Button
               type="link"
               icon={<EditOutlined />}
               onClick={() => handleEdit(record)}
+              size="small"
+              style={{ padding: '0 2px' }}
             />
             {canDelete && (
               <Button
@@ -1038,9 +1047,11 @@ const IssueTracker: React.FC = () => {
                 icon={<DeleteOutlined />}
                 onClick={() => handleDelete(record)}
                 danger
+                size="small"
+                style={{ padding: '0 2px' }}
               />
             )}
-          </Space>
+          </div>
         );
       },
     },
@@ -1106,6 +1117,18 @@ const IssueTracker: React.FC = () => {
   const handleDelete = (issue: Issue) => {
     setDeletingIssue(issue);
     setDeleteModalVisible(true);
+  };
+
+  // 刷新处理
+  const handleRefresh = async (issue: Issue) => {
+    try {
+      message.loading({ content: '正在从DTS刷新数据...', key: 'refresh' });
+      await issueService.refreshIssue(issue.issueNumber);
+      message.success({ content: '刷新成功', key: 'refresh' });
+      actionRef.current?.reload();
+    } catch (error: any) {
+      message.error({ content: error.response?.data?.message || '刷新失败', key: 'refresh' });
+    }
   };
 
   // 确认删除
