@@ -2,7 +2,7 @@ import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 
 dayjs.extend(utc)
-import { STATUS_COLORS, BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, APPROVAL_STATUS_OPTIONS, BUILD_STATUS_OPTIONS, TEST_STATUS_OPTIONS, MR_TYPE_OPTIONS } from './constants'
+import { STATUS_COLORS, BRANCH_TYPE_OPTIONS, REVIEW_STATUS_OPTIONS, APPROVAL_STATUS_OPTIONS, BUILD_STATUS_OPTIONS, TEST_STATUS_OPTIONS, MR_TYPE_OPTIONS, IMPACT_FACTOR_OPTIONS } from './constants'
 import { ROLE_OPTIONS } from './roleMapping'
 
 /**
@@ -86,10 +86,25 @@ export function formatArOrDtsNumbers(numbers: string[]): string {
   return numbers.join(', ')
 }
 
+
+
 export function formatMRTypes(types: string[] | undefined): string {
   if (!types || types.length === 0) return '-'
   return types.map(type => {
     const option = MR_TYPE_OPTIONS.find(opt => opt.value === type)
     return option?.label || type
+  }).join(', ')
+}
+
+/**
+ * 将影响因素枚举数组格式化为中文标签字符串
+ * @param factors 影响因素枚举值数组（如 ['POWER', 'PERFORMANCE']）
+ * @returns 中文标签拼接字符串（如 '功耗, 性能'），空值返回 '-'
+ */
+export function formatImpactFactors(factors: string[] | undefined): string {
+  if (!factors || factors.length === 0) return '-'
+  return factors.map(factor => {
+    const option = IMPACT_FACTOR_OPTIONS.find(opt => opt.value === factor)
+    return option?.label || factor
   }).join(', ')
 }

@@ -36,6 +36,7 @@ export const mrService = {
     createdAtEnd?: string
     keyword?: string
     description?: string
+    arOrDtsNumber?: string
     excludeWithCommercialReview?: boolean
     page?: number
     pageSize?: number
@@ -89,6 +90,7 @@ export const mrService = {
     }
     if (filters?.keyword) params.keyword = filters.keyword
     if (filters?.description) params.description = filters.description
+    if (filters?.arOrDtsNumber) params.arOrDtsNumber = filters.arOrDtsNumber
     if (filters?.excludeWithCommercialReview) params.excludeWithCommercialReview = filters.excludeWithCommercialReview
     
     const response = await api.get<MRListResponse>('/mr', { params })

@@ -713,6 +713,7 @@ export class MRService {
     createdAtEnd?: Date;
     keyword?: string;
     description?: string;
+    arOrDtsNumber?: string;
     excludeWithCommercialReview?: boolean;
     page?: number;
     pageSize?: number;
@@ -906,6 +907,24 @@ export class MRService {
         contains: filters.description.trim(),
         mode: 'insensitive',
       };
+    }
+
+    // AR/DTS 编号模糊筛选（支持数组内元素的模糊匹配）
+    if (filters?.arOrDtsNumber && filters.arOrDtsNumber.trim()) {
+      const keyword = filters.arOrDtsNumber.trim();
+      const matchingMRs: { id: bigint }[] = await this.prisma.$queryRaw`
+        SELECT id FROM "MRRecord"
+        WHERE EXISTS (
+          SELECT 1 FROM UNNEST("arOrDtsNumbers") AS num
+          WHERE num ILIKE ${'%' + keyword + '%'}
+        )
+      `;
+      const matchingIds = matchingMRs.map((m) => m.id);
+      if (matchingIds.length === 0) {
+        where.id = { ...(where.id || {}), in: [] };
+      } else {
+        where.id = { ...(where.id || {}), in: matchingIds };
+      }
     }
 
     // 排除已有商分评审的MR
