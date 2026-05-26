@@ -21,7 +21,51 @@ else
     exit 1
 fi
 
-print_step 2 "获取任务列表（默认参数）"
+# 用于存储创建的任务ID，方便后续清理
+created_task_ids=()
+
+print_step 2 "创建测试任务（参考 simulate-*.ts 数据结构）"
+# 创建多个不同状态的任务用于测试
+create_test_task() {
+    local task_name="$1"
+    local test_cases="$2"
+    local task_data="{
+        \"device_id\": \"test-device-overview-$RANDOM\",
+        \"device_sn\": \"TESTSN-OVERVIEW-$RANDOM\",
+        \"device_ip\": \"192.168.1.$((RANDOM % 254 + 1))\",
+        \"test_cases\": $test_cases,
+        \"test_type\": \"KERNEL_FUNC_MEMORY\",
+        \"created_by\": \"testuser@example.com\"
+    }"
+    
+    create_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "$API_BASE_URL/dispatcher/tasks" \
+        -H "Authorization: Bearer $token" \
+        -H "Content-Type: application/json" \
+        -d "$task_data")
+    
+    http_code=$(extract_http_code "$create_response")
+    body=$(extract_response_body "$create_response")
+    
+    if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
+        local task_id=$(echo "$body" | grep -o '"id":[0-9]*' | cut -d':' -f2)
+        echo "创建任务成功: $task_name (ID: $task_id)"
+        created_task_ids+=("$task_id")
+        return 0
+    else
+        echo "创建任务失败: $task_name (HTTP $http_code)"
+        return 1
+    fi
+}
+
+# 创建测试任务
+create_test_task "功能测试任务" '["KERNEL_FUNC_MEMORY", "KERNEL_FUNC_SCHEDULE"]'
+create_test_task "性能测试任务" '["MICRO_PERF_HMBENCHMARK", "MICRO_PERF_FIO"]'
+create_test_task "稳定性测试任务" '["KERNEL_STABILITY_STORAGE"]'
+create_test_task "混合测试任务" '["KERNEL_FUNC_MEMORY", "MICRO_PERF_HMBENCHMARK", "KERNEL_STABILITY_STORAGE"]'
+
+print_success "已创建 ${#created_task_ids[@]} 个测试任务"
+
+print_step 3 "获取任务列表（默认参数）"
 response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/dispatcher/tasks" \
     -H "Authorization: Bearer $token")
 
@@ -37,7 +81,7 @@ else
     exit 1
 fi
 
-print_step 3 "验证返回数据结构完整性"
+print_step 4 "验证返回数据结构完整性"
 if echo "$body" | grep -q '"tasks"'; then
     print_success "返回数据包含tasks字段"
 else
@@ -62,12 +106,10 @@ else
     print_failure "返回数据缺少id字段"
 fi
 
-print_step 4 "验证testServices数据结构（参考 simulate-*.ts）"
-# 验证testServices字段存在且结构正确
+print_step 5 "验证testServices数据结构（参考 simulate-*.ts）"
 if echo "$body" | grep -q '"testServices"'; then
     print_success "返回数据包含testServices字段"
     
-    # 验证testServices包含标准字段
     if echo "$body" | grep -q '"level1"'; then
         print_success "testServices包含level1字段"
     else
@@ -101,8 +143,7 @@ else
     print_failure "返回数据缺少testServices字段"
 fi
 
-print_step 5 "验证测试类型（参考 simulate-*.ts）"
-# 检查是否包含标准测试类型
+print_step 6 "验证测试类型（参考 simulate-*.ts）"
 test_types=("KERNEL_FUNC_MEMORY" "KERNEL_FUNC_SCHEDULE" "KERNEL_FUNC_STORAGE" "KERNEL_FUNC_DRIVER"
             "MICRO_PERF_HMBENCHMARK" "MICRO_PERF_FIO" "MICRO_PERF_LMBENCH" "SYSTEM_PERF_STATIC"
             "KERNEL_STABILITY_STORAGE")
@@ -118,8 +159,7 @@ if [ "$found_types" -gt 0 ]; then
     print_success "共找到 $found_types 种标准测试类型"
 fi
 
-print_step 6 "验证测试级别（参考 simulate-*.ts）"
-# 检查是否包含测试级别分类
+print_step 7 "验证测试级别（参考 simulate-*.ts）"
 if echo "$body" | grep -q '"功能测试"'; then
     print_success "返回数据包含功能测试分类"
 fi
@@ -130,7 +170,7 @@ if echo "$body" | grep -q '"稳定性测试"'; then
     print_success "返回数据包含稳定性测试分类"
 fi
 
-print_step 7 "按状态过滤任务 - COMPLETED"
+print_step 8 "按状态过滤任务 - COMPLETED"
 status_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/dispatcher/tasks?status=COMPLETED" \
     -H "Authorization: Bearer $token")
 
@@ -141,7 +181,7 @@ else
     print_failure "按COMPLETED状态过滤任务失败 (HTTP $http_code)"
 fi
 
-print_step 8 "按状态过滤任务 - RUNNING"
+print_step 9 "按状态过滤任务 - RUNNING"
 status_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/dispatcher/tasks?status=RUNNING" \
     -H "Authorization: Bearer $token")
 
@@ -152,7 +192,7 @@ else
     print_failure "按RUNNING状态过滤任务失败 (HTTP $http_code)"
 fi
 
-print_step 9 "按状态过滤任务 - PENDING"
+print_step 10 "按状态过滤任务 - PENDING"
 status_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/dispatcher/tasks?status=PENDING" \
     -H "Authorization: Bearer $token")
 
@@ -163,7 +203,7 @@ else
     print_failure "按PENDING状态过滤任务失败 (HTTP $http_code)"
 fi
 
-print_step 10 "按任务来源过滤 - PERSONAL"
+print_step 11 "按任务来源过滤 - PERSONAL"
 source_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/dispatcher/tasks?source=PERSONAL" \
     -H "Authorization: Bearer $token")
 
@@ -174,7 +214,7 @@ else
     print_failure "按PERSONAL来源过滤任务失败 (HTTP $http_code)"
 fi
 
-print_step 11 "按任务来源过滤 - VERSION"
+print_step 12 "按任务来源过滤 - VERSION"
 source_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/dispatcher/tasks?source=VERSION" \
     -H "Authorization: Bearer $token")
 
@@ -185,7 +225,7 @@ else
     print_failure "按VERSION来源过滤任务失败 (HTTP $http_code)"
 fi
 
-print_step 12 "分页获取任务列表 - 第一页"
+print_step 13 "分页获取任务列表 - 第一页"
 page_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/dispatcher/tasks?skip=0&take=5" \
     -H "Authorization: Bearer $token")
 
@@ -196,7 +236,7 @@ else
     print_failure "分页获取任务列表(第一页)失败 (HTTP $http_code)"
 fi
 
-print_step 13 "分页获取任务列表 - 第二页"
+print_step 14 "分页获取任务列表 - 第二页"
 page_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/dispatcher/tasks?skip=5&take=5" \
     -H "Authorization: Bearer $token")
 
@@ -207,14 +247,14 @@ else
     print_failure "分页获取任务列表(第二页)失败 (HTTP $http_code)"
 fi
 
-print_step 14 "验证任务列表数据类型"
+print_step 15 "验证任务列表数据类型"
 if echo "$body" | python3 -c "import sys,json; d=json.load(sys.stdin); assert isinstance(d.get('tasks'), list), 'tasks must be array'; assert isinstance(d.get('total'), int), 'total must be integer'; print('OK')" 2>/dev/null; then
     print_success "任务列表数据类型验证通过"
 else
     print_failure "任务列表数据类型验证失败"
 fi
 
-print_step 15 "获取空状态过滤（边界情况）"
+print_step 16 "获取空状态过滤（边界情况）"
 empty_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/dispatcher/tasks?status=" \
     -H "Authorization: Bearer $token")
 
@@ -225,7 +265,7 @@ else
     print_failure "空状态过滤处理失败 (HTTP $http_code)"
 fi
 
-print_step 16 "获取超大分页参数（边界情况）"
+print_step 17 "获取超大分页参数（边界情况）"
 large_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$API_BASE_URL/dispatcher/tasks?skip=1000000&take=1000000" \
     -H "Authorization: Bearer $token")
 
@@ -235,6 +275,19 @@ if [ "$http_code" = "200" ]; then
 else
     print_failure "超大分页参数处理失败 (HTTP $http_code)"
 fi
+
+print_step 18 "清理测试任务"
+for task_id in "${created_task_ids[@]}"; do
+    delete_response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "$API_BASE_URL/dispatcher/tasks/$task_id" \
+        -H "Authorization: Bearer $token")
+    http_code=$(extract_http_code "$delete_response")
+    if [ "$http_code" = "200" ] || [ "$http_code" = "204" ]; then
+        echo "删除测试任务成功: $task_id"
+    else
+        echo "删除测试任务失败: $task_id (HTTP $http_code)"
+    fi
+done
+print_success "测试任务清理完成"
 
 echo ""
 echo "完整响应:"
