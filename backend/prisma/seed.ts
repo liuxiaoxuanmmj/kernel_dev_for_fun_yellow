@@ -2558,91 +2558,56 @@ async function main() {
     console.log(`${stat.status}: ${stat._count} 条`);
   });
 
-  // 15. 生成个人任务数据
+  // 15. 生成个人任务数据（参考 simulate-*.ts 的数据结构）
   console.log('📝 生成个人任务数据...');
   const personalTaskCount = 100;
   const personalTasks: any[] = [];
   const personalStatuses = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED', 'RUNNING', 'COMPLETED', 'FAILED', 'TERMINATED', 'CANCELLED', 'ERROR'];
-  // 测试服务项状态：执行结束、执行中、等待中、执行终止、执行异常、未执行、取消执行
-  const testServiceStatuses = ['FINISHED', 'EXECUTING', 'WAITING', 'TERMINATED', 'ERROR', 'NOT_EXECUTED', 'CANCELLED'];
+
+  // 测试类型定义（参考 simulate-*.ts）
+  const personalTestTypesConfig = {
+    functional: [
+      { type: 'KERNEL_FUNC_MEMORY', name: '内核功能-内存管理测试', level1: '功能测试' },
+      { type: 'KERNEL_FUNC_SCHEDULE', name: '内核功能-进程调度测试', level1: '功能测试' },
+      { type: 'KERNEL_FUNC_STORAGE', name: '内核功能-存储测试', level1: '功能测试' },
+      { type: 'KERNEL_FUNC_DRIVER', name: '内核功能-设备驱动测试', level1: '功能测试' },
+    ],
+    performance: [
+      { type: 'MICRO_PERF_HMBENCHMARK', name: '微观性能-HMBenchmark测试', level1: '性能测试' },
+      { type: 'MICRO_PERF_FIO', name: '微观性能-FIO测试', level1: '性能测试' },
+      { type: 'MICRO_PERF_LMBENCH', name: '微观性能-lmbench测试', level1: '性能测试' },
+      { type: 'SYSTEM_PERF_STATIC', name: '整机性能-静态性能模型', level1: '性能测试' },
+    ],
+    stability: [
+      { type: 'KERNEL_STABILITY_STORAGE', name: '存储一致性压测', level1: '稳定性测试' },
+    ],
+  };
 
   for (let i = 0; i < personalTaskCount; i++) {
     const user = users[Math.floor(Math.random() * users.length)];
     const status = personalStatuses[Math.floor(Math.random() * personalStatuses.length)];
 
-    // 生成测试服务数据，确保每个任务包含所有状态
+    // 根据任务类型选择测试服务（参考 simulate-*.ts 的结构）
     const testServices: Record<string, any> = {};
-    const serviceTypes = [
-      '内存',
-      '存储',
-      '网络',
-      '驱动&驱动框架',
-      '调度',
-      '功耗',
-      'DFX',
-      '安全',
-      '微核',
-      '整机功能',
-      'hmbenchmark',
-      'musl-benchmark',
-      'lmbench',
-      'netperf',
-      'fio',
-      'fs-mark',
-      'iozone',
-      'iperf',
-      'libmicro',
-      'sysbench',
-      'rt-tests',
-      'mimalloc-bench-master',
-      'libc-bench',
-      '虚拟化微观性能',
-      '存储老化模型',
-      '长时重载模型',
-      '动态性能模型',
-      '静态性能模型',
-      '内存底噪模型',
-      '降负载模型',
-      '动态功耗模型',
-      '存储一致性压测',
-      '全量白盒压测',
-      '内存专项压测',
-      '网络专项压测',
-      '驱动&驱动框架压测',
-      '调度专项压测',
-      '文件系统压测',
-      'kingkong',
-      'MTBF',
-      '开关机',
-      '休眠唤醒',
-      'XTS',
-      'libc-test',
-      'VTS-ltp',
-      'HM-KCTS-内存',
-      'HM-KCTS-存储',
-      'HM-KCTS-网络',
-      'HM-KCTS-驱动&驱动框架',
-      'HM-KCTS-调度',
-      'HM-KCTS-功耗',
-      'HM-KCTS-DFX',
-      'HM-KCTS-安全',
-      'HM-KCTS-微核',
-      '东湖黑花闪测试',
-      'rHongmeng',
-      'hm-fuzz-test',
-      'hm-syzkaller',
-      'dt-fuzz',
-      'trinity',
-      'coccinelle',
-    ];
-
-    // 为每个服务类型分配状态
-    serviceTypes.forEach((serviceType) => {
-      const serviceStatus = testServiceStatuses[Math.floor(Math.random() * testServiceStatuses.length)];
-      testServices[serviceType] = {
+    const allTestTypes = [...personalTestTypesConfig.functional, ...personalTestTypesConfig.performance, ...personalTestTypesConfig.stability];
+    
+    // 随机选择部分测试类型
+    const selectedTypes = allTestTypes.filter(() => Math.random() > 0.3);
+    
+    selectedTypes.forEach((tc) => {
+      const isCompleted = status === 'COMPLETED';
+      const isPassed = Math.random() > 0.15; // 85%通过概率（参考 simulate-functional-test.ts）
+      const serviceStatus = isCompleted ? (isPassed ? 'FINISHED' : 'FINISHED') : 
+                           status === 'RUNNING' ? 'EXECUTING' : 
+                           status === 'CANCELLED' ? 'CANCELLED' : 'TERMINATED';
+      
+      testServices[tc.type] = {
         status: serviceStatus,
-        passed: Math.floor(Math.random() * 100),
-        failed: Math.floor(Math.random() * 10),
+        passed: isCompleted ? (isPassed ? 1 : 0) : 0,
+        failed: isCompleted ? (isPassed ? 0 : 1) : 0,
+        total: 1,
+        level1: tc.level1,
+        level2: tc.type,
       };
     });
 
@@ -2662,6 +2627,7 @@ async function main() {
         createdAt: createdAt,
         currentDuration: completedAt ? Math.floor((completedAt.getTime() - createdAt.getTime()) / 1000) : null,
         testServices: testServices,
+        testType: (selectedTypes.length > 0 ? selectedTypes[0].type : 'KERNEL_FUNC_MEMORY') as TestType,
         status: status as any,
         completedAt: completedAt,
         cancelledAt: status === 'CANCELLED' ? new Date(createdAt.getTime() + Math.random() * 86400000) : null,
@@ -2673,25 +2639,63 @@ async function main() {
   }
   console.log(`✓ 已生成 ${personalTasks.length} 条个人任务数据`);
 
-  // 16. 生成版本任务数据
+  // 16. 生成版本任务数据（参考 simulate-*.ts 的数据结构）
   console.log('📝 生成版本任务数据...');
   const versionTaskCount = 100;
   const versionTasks: any[] = [];
   const versionStatuses = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED', 'RUNNING', 'COMPLETED', 'FAILED', 'TERMINATED', 'CANCELLED', 'ERROR'];
   const versionTypes = ['HMDEV', 'HMCC', 'TRUNKXBS', 'XBS0830', 'XBS0212', 'COMMERCIAL_6_0', 'COMMERCIAL_6_1'];
-  const testItems = ['内存', '存储', '网络', '驱动&驱动框架', '调度', '功耗', 'DFX', '安全', '微核', '整机功能', 'hmbenchmark', 'musl-benchmark', 'lmbench', 'netperf', 'fio', 'fs-mark', 'iozone', 'iperf', 'libmicro', 'sysbench', 'rt-tests', 'mimalloc-bench-master', 'libc-bench', '虚拟化微观性能', '存储老化模型', '长时重载模型', '动态性能模型', '静态性能模型', '内存底噪模型', '降负载模型', '动态功耗模型', '存储一致性压测', '全量白盒压测', '内存专项压测', '网络专项压测', '驱动&驱动框架压测', '调度专项压测', '文件系统压测', 'kingkong', 'MTBF', '开关机', '休眠唤醒', 'XTS', 'libc-test', 'VTS-ltp', 'HM-KCTS-内存', 'HM-KCTS-存储', 'HM-KCTS-网络', 'HM-KCTS-驱动&驱动框架', 'HM-KCTS-调度', 'HM-KCTS-功耗', 'HM-KCTS-DFX', 'HM-KCTS-安全', 'HM-KCTS-微核', '东湖黑花闪测试', 'rHongmeng', 'hm-fuzz-test', 'hm-syzkaller', 'dt-fuzz', 'trinity', 'coccinelle'];
+
+  // 版本任务的测试类型（参考 simulate-*.ts）
+  const versionTestTypes = [
+    { type: 'KERNEL_FUNC_MEMORY', name: '内核功能-内存管理测试', level1: '功能测试' },
+    { type: 'KERNEL_FUNC_SCHEDULE', name: '内核功能-进程调度测试', level1: '功能测试' },
+    { type: 'KERNEL_FUNC_STORAGE', name: '内核功能-存储测试', level1: '功能测试' },
+    { type: 'MICRO_PERF_HMBENCHMARK', name: '微观性能-HMBenchmark测试', level1: '性能测试' },
+    { type: 'MICRO_PERF_FIO', name: '微观性能-FIO测试', level1: '性能测试' },
+    { type: 'MICRO_PERF_LMBENCH', name: '微观性能-lmbench测试', level1: '性能测试' },
+    { type: 'KERNEL_STABILITY_STORAGE', name: '存储一致性压测', level1: '稳定性测试' },
+  ];
 
   for (let i = 0; i < versionTaskCount; i++) {
     const user = users[Math.floor(Math.random() * users.length)];
     const status = versionStatuses[Math.floor(Math.random() * versionStatuses.length)];
     const versionType = versionTypes[Math.floor(Math.random() * versionTypes.length)];
 
+    // 生成测试服务数据（参考 simulate-*.ts 的结构）
+    const testServices: Record<string, any> = {};
+    const selectedTestTypes = versionTestTypes.filter(() => Math.random() > 0.2);
+    
+    selectedTestTypes.forEach((tc) => {
+      const isCompleted = status === 'COMPLETED';
+      const isFailed = status === 'FAILED';
+      const isPassed = Math.random() > 0.1; // 90%通过概率（参考 simulate-performance-test.ts）
+      const serviceStatus = isCompleted || isFailed ? (isPassed ? 'FINISHED' : 'FINISHED') : 
+                           status === 'RUNNING' ? 'EXECUTING' : 'NOT_EXECUTED';
+      
+      const passedCount = isCompleted && isPassed ? 1 : 0;
+      const failedCount = (isCompleted && !isPassed) || isFailed ? 1 : 0;
+      
+      testServices[tc.type] = {
+        status: serviceStatus,
+        passed: passedCount,
+        failed: failedCount,
+        total: 1,
+        level1: tc.level1,
+        level2: tc.type,
+      };
+    });
+
     // 生成测试结果数据
     const testResults: Record<string, string> = {};
-    const selectedTestItems = testItems.filter(() => Math.random() > 0.2);
-
-    selectedTestItems.forEach(item => {
-      testResults[item] = status === 'COMPLETED' ? (Math.random() > 0.1 ? 'SUCCESS' : 'FAILED') : 'RUNNING';
+    selectedTestTypes.forEach(tc => {
+      if (status === 'COMPLETED') {
+        testResults[tc.type] = Math.random() > 0.1 ? 'SUCCESS' : 'FAILED';
+      } else if (status === 'FAILED') {
+        testResults[tc.type] = 'FAILED';
+      } else {
+        testResults[tc.type] = 'RUNNING';
+      }
     });
 
     const scheduleDate = generateRandomDate(new Date(2024, 0, 1), new Date());
@@ -2711,13 +2715,15 @@ async function main() {
         scheduleDate: scheduleDate,
         createdAt: createdAt,
         testStrategy: {
-          testItems: selectedTestItems,
+          testItems: selectedTestTypes.map(t => t.type),
           priority: Math.random() > 0.5 ? 'HIGH' : 'NORMAL',
         },
+        testServices: testServices,
         status: status as any,
         startedAt: startedAt,
         completedAt: completedAt,
         testResults: testResults,
+        testType: (selectedTestTypes.length > 0 ? selectedTestTypes[0].type : 'KERNEL_FUNC_MEMORY') as TestType,
       },
     });
     versionTasks.push(versionTask);
