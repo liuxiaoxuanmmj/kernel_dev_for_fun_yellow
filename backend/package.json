@@ -17,7 +17,8 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "sync-issues": "ts-node -r tsconfig-paths/register scripts/sync-issues.ts",
     "clean-issue-group": "ts-node -r tsconfig-paths/register scripts/clean-issue-group.ts",
-    "notify-main-reviewers": "ts-node -r tsconfig-paths/register scripts/notify-main-reviewers.ts"
+    "notify-main-reviewers": "ts-node -r tsconfig-paths/register scripts/notify-main-reviewers.ts",
+    "refresh-issue": "ts-node -r tsconfig-paths/register scripts/refresh-issue.ts"
   },
   "prisma": {
     "schema": "prisma/schema.prisma",

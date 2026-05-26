@@ -207,6 +207,11 @@ class IssueService {
     const response = await api.post<Issue>('/issues', data);
     return response.data;
   }
+
+  async refreshIssue(issueNumber: string): Promise<Issue> {
+    const response = await api.post<Issue>(`/issues/refresh/${issueNumber}`);
+    return response.data;
+  }
 }
 
 export default new IssueService();

@@ -174,4 +174,14 @@ export class IssuesController {
   async deleteIssue(@Param('id') id: string) {
     return await this.issuesService.deleteIssue(Number(id));
   }
+
+  /**
+   * 从DTS刷新问题单数据
+   * @param issueNumber 问题单号
+   * @returns 更新后的问题单
+   */
+  @Post('refresh/:issueNumber')
+  async refreshIssueFromDTS(@Param('issueNumber') issueNumber: string) {
+    return await this.issuesService.refreshIssueFromDTS(issueNumber);
+  }
 }
