@@ -2562,7 +2562,7 @@ async function main() {
   console.log('📝 生成个人任务数据...');
   const personalTaskCount = 100;
   const personalTasks: any[] = [];
-  const personalStatuses = ['RUNNING', 'COMPLETED', 'TERMINATED', 'CANCELLED'];
+  const personalStatuses = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED', 'RUNNING', 'COMPLETED', 'FAILED', 'TERMINATED', 'CANCELLED', 'ERROR'];
   // 测试服务项状态：执行结束、执行中、等待中、执行终止、执行异常、未执行、取消执行
   const testServiceStatuses = ['FINISHED', 'EXECUTING', 'WAITING', 'TERMINATED', 'ERROR', 'NOT_EXECUTED', 'CANCELLED'];
 
@@ -2677,7 +2677,7 @@ async function main() {
   console.log('📝 生成版本任务数据...');
   const versionTaskCount = 100;
   const versionTasks: any[] = [];
-  const versionStatuses = ['SCHEDULED', 'RUNNING', 'COMPLETED', 'FAILED'];
+  const versionStatuses = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED', 'RUNNING', 'COMPLETED', 'FAILED', 'TERMINATED', 'CANCELLED', 'ERROR'];
   const versionTypes = ['HMDEV', 'HMCC', 'TRUNKXBS', 'XBS0830', 'XBS0212', 'COMMERCIAL_6_0', 'COMMERCIAL_6_1'];
   const testItems = ['内存', '存储', '网络', '驱动&驱动框架', '调度', '功耗', 'DFX', '安全', '微核', '整机功能', 'hmbenchmark', 'musl-benchmark', 'lmbench', 'netperf', 'fio', 'fs-mark', 'iozone', 'iperf', 'libmicro', 'sysbench', 'rt-tests', 'mimalloc-bench-master', 'libc-bench', '虚拟化微观性能', '存储老化模型', '长时重载模型', '动态性能模型', '静态性能模型', '内存底噪模型', '降负载模型', '动态功耗模型', '存储一致性压测', '全量白盒压测', '内存专项压测', '网络专项压测', '驱动&驱动框架压测', '调度专项压测', '文件系统压测', 'kingkong', 'MTBF', '开关机', '休眠唤醒', 'XTS', 'libc-test', 'VTS-ltp', 'HM-KCTS-内存', 'HM-KCTS-存储', 'HM-KCTS-网络', 'HM-KCTS-驱动&驱动框架', 'HM-KCTS-调度', 'HM-KCTS-功耗', 'HM-KCTS-DFX', 'HM-KCTS-安全', 'HM-KCTS-微核', '东湖黑花闪测试', 'rHongmeng', 'hm-fuzz-test', 'hm-syzkaller', 'dt-fuzz', 'trinity', 'coccinelle'];
 

@@ -1449,7 +1449,7 @@ const TaskDispatchPage = () => {
                       statusUpper === 'FAILED' || statusUpper === 'ERROR' ? '失败' :
                       statusUpper === 'TERMINATED' ? '已终止' :
                       statusUpper === 'CANCELLED' ? '已取消' :
-                      statusUpper === 'SCHEDULED' ? '已调度' :
+                      statusUpper === 'SCHEDULED' ? '已计划' :
                       statusUpper === 'PENDING' ? '待处理' :
                       statusUpper === 'QUEUED' ? '排队中' :
                       '待执行'

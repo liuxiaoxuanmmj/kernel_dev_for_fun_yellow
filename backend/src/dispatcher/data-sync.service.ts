@@ -305,6 +305,19 @@ export class DataSyncService {
       }
     }
 
+    let currentDuration = task.currentDuration;
+    
+    // 如果 currentDuration 不存在，动态计算
+    if (currentDuration === null || currentDuration === undefined) {
+      if (task.submittedAt) {
+        const submittedTime = new Date(task.submittedAt).getTime();
+        const endTime = task.completedAt ? new Date(task.completedAt).getTime() : Date.now();
+        currentDuration = BigInt(Math.floor((endTime - submittedTime) / 1000));
+      } else {
+        currentDuration = null;
+      }
+    }
+
     return {
       ...task,
       task_id: task.id,
@@ -327,7 +340,7 @@ export class DataSyncService {
       submittedAt: task.submittedAt,
       completedAt: task.completedAt,
       completed_at: task.completedAt,
-      currentDuration: task.currentDuration,
+      currentDuration: currentDuration,
       deviceSn: forwarder.deviceSn || null,
       device_sn: forwarder.deviceSn || null,
       deviceId: forwarder.deviceId || null,

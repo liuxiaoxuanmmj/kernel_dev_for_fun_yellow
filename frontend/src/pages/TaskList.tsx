@@ -160,10 +160,16 @@ const TaskListPage = () => {
   const [tempSelectedStatus, setTempSelectedStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
 
   const statusOptions = [
+    { value: TaskStatusEnumEnum.CREATED, label: '创建' },
+    { value: TaskStatusEnumEnum.PENDING, label: '待处理' },
+    { value: TaskStatusEnumEnum.QUEUED, label: '排队中' },
+    { value: TaskStatusEnumEnum.SCHEDULED, label: '已计划' },
     { value: TaskStatusEnumEnum.RUNNING, label: '执行中' },
     { value: TaskStatusEnumEnum.COMPLETED, label: '已完成' },
+    { value: TaskStatusEnumEnum.FAILED, label: '失败' },
     { value: TaskStatusEnumEnum.TERMINATED, label: '已终止' },
     { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
+    { value: TaskStatusEnumEnum.ERROR, label: '错误' },
   ]
 
   // 打开状态筛选弹框
@@ -315,11 +321,16 @@ const TaskListPage = () => {
   const [tempVersionStatus, setTempVersionStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
 
   const versionStatusOptions = [
+    { value: TaskStatusEnumEnum.CREATED, label: '创建' },
+    { value: TaskStatusEnumEnum.PENDING, label: '待处理' },
+    { value: TaskStatusEnumEnum.QUEUED, label: '排队中' },
     { value: TaskStatusEnumEnum.SCHEDULED, label: '已计划' },
     { value: TaskStatusEnumEnum.RUNNING, label: '执行中' },
     { value: TaskStatusEnumEnum.COMPLETED, label: '已完成' },
     { value: TaskStatusEnumEnum.FAILED, label: '失败' },
+    { value: TaskStatusEnumEnum.TERMINATED, label: '已终止' },
     { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
+    { value: TaskStatusEnumEnum.ERROR, label: '错误' },
   ]
 
   // 打开版本状态筛选弹框
@@ -568,6 +579,14 @@ const TaskListPage = () => {
         return 'default'
       case TaskStatusEnumEnum.FAILED:
         return 'error'
+      case TaskStatusEnumEnum.ERROR:
+        return 'error'
+      case TaskStatusEnumEnum.PENDING:
+        return 'warning'
+      case TaskStatusEnumEnum.QUEUED:
+        return 'warning'
+      case TaskStatusEnumEnum.CREATED:
+        return 'default'
       default:
         return 'default'
     }
@@ -580,13 +599,21 @@ const TaskListPage = () => {
       case TaskStatusEnumEnum.RUNNING:
         return '执行中'
       case TaskStatusEnumEnum.SCHEDULED:
-        return '已调度'
+        return '已计划'
       case TaskStatusEnumEnum.TERMINATED:
         return '已终止'
       case TaskStatusEnumEnum.CANCELLED:
         return '已取消'
       case TaskStatusEnumEnum.FAILED:
         return '失败'
+      case TaskStatusEnumEnum.ERROR:
+        return '错误'
+      case TaskStatusEnumEnum.PENDING:
+        return '待处理'
+      case TaskStatusEnumEnum.QUEUED:
+        return '排队中'
+      case TaskStatusEnumEnum.CREATED:
+        return '创建'
       default:
         return status
     }
@@ -647,6 +674,14 @@ const TaskListPage = () => {
         return 'error'
       case TaskStatusEnumEnum.CANCELLED:
         return 'default'
+      case TaskStatusEnumEnum.ERROR:
+        return 'error'
+      case TaskStatusEnumEnum.PENDING:
+        return 'warning'
+      case TaskStatusEnumEnum.QUEUED:
+        return 'warning'
+      case TaskStatusEnumEnum.CREATED:
+        return 'default'
       default:
         return 'default'
     }
@@ -661,11 +696,19 @@ const TaskListPage = () => {
       case TaskStatusEnumEnum.FAILED:
         return '失败'
       case TaskStatusEnumEnum.SCHEDULED:
-        return '已调度'
+        return '已计划'
       case TaskStatusEnumEnum.TERMINATED:
         return '已终止'
       case TaskStatusEnumEnum.CANCELLED:
         return '已取消'
+      case TaskStatusEnumEnum.ERROR:
+        return '错误'
+      case TaskStatusEnumEnum.PENDING:
+        return '待处理'
+      case TaskStatusEnumEnum.QUEUED:
+        return '排队中'
+      case TaskStatusEnumEnum.CREATED:
+        return '创建'
       default:
         return status
     }

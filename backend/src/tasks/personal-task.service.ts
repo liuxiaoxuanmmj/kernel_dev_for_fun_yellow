@@ -35,7 +35,7 @@ export class PersonalTaskService {
     take?: number;
     where?: Prisma.TaskStatusWhereInput;
     orderBy?: Prisma.TaskStatusOrderByWithRelationInput;
-  }): Promise<{ tasks: TaskStatus[]; total: number }> {
+  }): Promise<{ tasks: any[]; total: number }> {
     // 添加条件筛选个人任务
     const personalTaskWhere = {
       ...params.where,
@@ -55,6 +55,8 @@ export class PersonalTaskService {
     const runningStatuses = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED', 'RUNNING'];
     const runningTasks = tasks.filter(t => runningStatuses.includes(t.status));
     
+    let resultTasks = tasks;
+    
     if (runningTasks.length > 0) {
       this.logger.log(`[findAll] 发现 ${runningTasks.length} 个运行中任务，开始从 Master 同步状态`);
       
@@ -69,17 +71,20 @@ export class PersonalTaskService {
         }
       }
       
-      const updatedTasks = await this.prisma.taskStatus.findMany({
+      resultTasks = await this.prisma.taskStatus.findMany({
         skip: params.skip,
         take: params.take,
         where: personalTaskWhere,
         orderBy: params.orderBy || { createdAt: 'desc' },
       });
-      
-      return { tasks: updatedTasks, total };
     }
-
-    return { tasks, total };
+    
+    // 格式化任务数据，计算 currentDuration
+    const formattedTasks = await Promise.all(
+      resultTasks.map(task => this.dataSyncService.formatTaskForResponse(task, false))
+    );
+    
+    return { tasks: formattedTasks, total };
   }
 
   async findOne(taskId: string): Promise<any | null> {
