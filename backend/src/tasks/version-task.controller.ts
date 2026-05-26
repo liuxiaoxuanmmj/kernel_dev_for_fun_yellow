@@ -38,7 +38,11 @@ export class VersionTaskController {
     }
 
     if (query.status) {
-      where.status = query.status;
+      if (query.status === 'FAILED') {
+        where.status = { in: ['FAILED', 'ERROR'] };
+      } else {
+        where.status = query.status;
+      }
     }
 
     if (query.startDate || query.endDate) {

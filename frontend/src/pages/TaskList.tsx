@@ -160,7 +160,7 @@ const TaskListPage = () => {
   const [tempSelectedStatus, setTempSelectedStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
 
   const statusOptions = [
-    { value: TaskStatusEnumEnum.CREATED, label: '创建' },
+    { value: TaskStatusEnumEnum.CREATED, label: '创建中' },
     { value: TaskStatusEnumEnum.PENDING, label: '待处理' },
     { value: TaskStatusEnumEnum.QUEUED, label: '排队中' },
     { value: TaskStatusEnumEnum.SCHEDULED, label: '已计划' },
@@ -169,7 +169,6 @@ const TaskListPage = () => {
     { value: TaskStatusEnumEnum.FAILED, label: '失败' },
     { value: TaskStatusEnumEnum.TERMINATED, label: '已终止' },
     { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
-    { value: TaskStatusEnumEnum.ERROR, label: '错误' },
   ]
 
   // 打开状态筛选弹框
@@ -321,7 +320,7 @@ const TaskListPage = () => {
   const [tempVersionStatus, setTempVersionStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
 
   const versionStatusOptions = [
-    { value: TaskStatusEnumEnum.CREATED, label: '创建' },
+    { value: TaskStatusEnumEnum.CREATED, label: '创建中' },
     { value: TaskStatusEnumEnum.PENDING, label: '待处理' },
     { value: TaskStatusEnumEnum.QUEUED, label: '排队中' },
     { value: TaskStatusEnumEnum.SCHEDULED, label: '已计划' },
@@ -330,7 +329,6 @@ const TaskListPage = () => {
     { value: TaskStatusEnumEnum.FAILED, label: '失败' },
     { value: TaskStatusEnumEnum.TERMINATED, label: '已终止' },
     { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
-    { value: TaskStatusEnumEnum.ERROR, label: '错误' },
   ]
 
   // 打开版本状态筛选弹框
@@ -567,26 +565,26 @@ const TaskListPage = () => {
   // 个人任务状态颜色
   const getPersonalStatusColor = (status: TaskStatusEnumEnum | string) => {
     switch (status) {
-      case TaskStatusEnumEnum.COMPLETED:
-        return 'success'
-      case TaskStatusEnumEnum.RUNNING:
-        return 'processing'
-      case TaskStatusEnumEnum.SCHEDULED:
-        return 'warning'
-      case TaskStatusEnumEnum.TERMINATED:
-        return 'error'
-      case TaskStatusEnumEnum.CANCELLED:
+      case TaskStatusEnumEnum.CREATED:
         return 'default'
-      case TaskStatusEnumEnum.FAILED:
-        return 'error'
-      case TaskStatusEnumEnum.ERROR:
-        return 'error'
       case TaskStatusEnumEnum.PENDING:
         return 'warning'
       case TaskStatusEnumEnum.QUEUED:
         return 'warning'
-      case TaskStatusEnumEnum.CREATED:
+      case TaskStatusEnumEnum.SCHEDULED:
+        return 'warning'
+      case TaskStatusEnumEnum.RUNNING:
+        return 'processing'
+      case TaskStatusEnumEnum.COMPLETED:
+        return 'success'
+      case TaskStatusEnumEnum.FAILED:
+        return 'error'
+      case TaskStatusEnumEnum.TERMINATED:
+        return 'error'
+      case TaskStatusEnumEnum.CANCELLED:
         return 'default'
+      case TaskStatusEnumEnum.ERROR:
+        return 'error'
       default:
         return 'default'
     }
@@ -594,26 +592,26 @@ const TaskListPage = () => {
 
   const getPersonalStatusText = (status: TaskStatusEnumEnum | string) => {
     switch (status) {
-      case TaskStatusEnumEnum.COMPLETED:
-        return '已完成'
-      case TaskStatusEnumEnum.RUNNING:
-        return '执行中'
-      case TaskStatusEnumEnum.SCHEDULED:
-        return '已计划'
-      case TaskStatusEnumEnum.TERMINATED:
-        return '已终止'
-      case TaskStatusEnumEnum.CANCELLED:
-        return '已取消'
-      case TaskStatusEnumEnum.FAILED:
-        return '失败'
-      case TaskStatusEnumEnum.ERROR:
-        return '错误'
+      case TaskStatusEnumEnum.CREATED:
+        return '创建中'
       case TaskStatusEnumEnum.PENDING:
         return '待处理'
       case TaskStatusEnumEnum.QUEUED:
         return '排队中'
-      case TaskStatusEnumEnum.CREATED:
-        return '创建'
+      case TaskStatusEnumEnum.SCHEDULED:
+        return '已计划'
+      case TaskStatusEnumEnum.RUNNING:
+        return '执行中'
+      case TaskStatusEnumEnum.COMPLETED:
+        return '已完成'
+      case TaskStatusEnumEnum.FAILED:
+        return '失败'
+      case TaskStatusEnumEnum.TERMINATED:
+        return '已终止'
+      case TaskStatusEnumEnum.CANCELLED:
+        return '已取消'
+      case TaskStatusEnumEnum.ERROR:
+        return '失败'
       default:
         return status
     }
@@ -639,49 +637,29 @@ const TaskListPage = () => {
     }
   }
 
-  // 测试服务项状态文本
-  const getTestServiceText = (status: TestServiceStatus | string): string => {
-    switch (status) {
-      case TestServiceStatus.NOT_EXECUTED:
-        return '未执行'
-      case TestServiceStatus.WAITING:
-        return '等待中'
-      case TestServiceStatus.EXECUTING:
-        return '执行中'
-      case TestServiceStatus.FINISHED:
-        return '执行结束'
-      case TestServiceStatus.TERMINATED:
-        return '执行终止'
-      case TestServiceStatus.ERROR:
-        return '执行异常'
-      default:
-        return String(status)
-    }
-  }
-
   // 版本任务状态颜色
   const getVersionStatusColor = (status: TaskStatusEnumEnum) => {
     switch (status) {
-      case TaskStatusEnumEnum.COMPLETED:
-        return 'success'
-      case TaskStatusEnumEnum.RUNNING:
-        return 'processing'
-      case TaskStatusEnumEnum.FAILED:
-        return 'error'
+      case TaskStatusEnumEnum.CREATED:
+        return 'default'
+      case TaskStatusEnumEnum.PENDING:
+        return 'warning'
+      case TaskStatusEnumEnum.QUEUED:
+        return 'warning'
       case TaskStatusEnumEnum.SCHEDULED:
         return 'warning'
+      case TaskStatusEnumEnum.RUNNING:
+        return 'processing'
+      case TaskStatusEnumEnum.COMPLETED:
+        return 'success'
+      case TaskStatusEnumEnum.FAILED:
+        return 'error'
       case TaskStatusEnumEnum.TERMINATED:
         return 'error'
       case TaskStatusEnumEnum.CANCELLED:
         return 'default'
       case TaskStatusEnumEnum.ERROR:
         return 'error'
-      case TaskStatusEnumEnum.PENDING:
-        return 'warning'
-      case TaskStatusEnumEnum.QUEUED:
-        return 'warning'
-      case TaskStatusEnumEnum.CREATED:
-        return 'default'
       default:
         return 'default'
     }
@@ -689,26 +667,26 @@ const TaskListPage = () => {
 
   const getVersionStatusText = (status: TaskStatusEnumEnum) => {
     switch (status) {
-      case TaskStatusEnumEnum.COMPLETED:
-        return '已完成'
-      case TaskStatusEnumEnum.RUNNING:
-        return '执行中'
-      case TaskStatusEnumEnum.FAILED:
-        return '失败'
+      case TaskStatusEnumEnum.CREATED:
+        return '创建中'
+      case TaskStatusEnumEnum.PENDING:
+        return '待处理'
+      case TaskStatusEnumEnum.QUEUED:
+        return '排队中'
       case TaskStatusEnumEnum.SCHEDULED:
         return '已计划'
+      case TaskStatusEnumEnum.RUNNING:
+        return '执行中'
+      case TaskStatusEnumEnum.COMPLETED:
+        return '已完成'
+      case TaskStatusEnumEnum.FAILED:
+        return '失败'
       case TaskStatusEnumEnum.TERMINATED:
         return '已终止'
       case TaskStatusEnumEnum.CANCELLED:
         return '已取消'
       case TaskStatusEnumEnum.ERROR:
-        return '错误'
-      case TaskStatusEnumEnum.PENDING:
-        return '待处理'
-      case TaskStatusEnumEnum.QUEUED:
-        return '排队中'
-      case TaskStatusEnumEnum.CREATED:
-        return '创建'
+        return '失败'
       default:
         return status
     }
@@ -727,22 +705,6 @@ const TaskListPage = () => {
         return '#d9d9d9' // 灰色
       default:
         return '#d9d9d9'
-    }
-  }
-
-  // 版本测试结果文本
-  const getVersionTestResultText = (result: VersionTestResult | string): string => {
-    switch (result) {
-      case VersionTestResult.SUCCESS:
-        return '成功'
-      case VersionTestResult.FAILED:
-        return '失败'
-      case VersionTestResult.RUNNING:
-        return '执行中'
-      case VersionTestResult.NOT_EXECUTED:
-        return '未执行'
-      default:
-        return String(result)
     }
   }
 
@@ -1058,12 +1020,7 @@ const TaskListPage = () => {
     return (
       <div style={{ maxHeight: 300, overflow: 'auto' }}>
         {services.map((svc) => {
-          // 判断状态类型：VersionTestResult 包含 SUCCESS, FAILED, RUNNING
-          const isVersionResult = [VersionTestResult.SUCCESS, VersionTestResult.FAILED, VersionTestResult.RUNNING].includes(svc.status as VersionTestResult)
-          const statusText = isVersionResult 
-            ? getVersionTestResultText(svc.status)
-            : getTestServiceText(svc.status)
-          const statusColor = isVersionResult
+          const statusColor = [VersionTestResult.SUCCESS, VersionTestResult.FAILED, VersionTestResult.RUNNING].includes(svc.status as VersionTestResult)
             ? getVersionTestResultColor(svc.status as VersionTestResult)
             : getTestServiceColor(svc.status as TestServiceStatus)
           return (
@@ -1071,7 +1028,7 @@ const TaskListPage = () => {
               <div style={{ fontWeight: 500, marginBottom: 4 }}>{svc.serviceName}</div>
               <div style={{ color: '#666' }}>一级分类: {svc.level1}</div>
               <div style={{ color: '#666' }}>二级分类: {svc.level2}</div>
-              <div style={{ color: statusColor, marginTop: 4 }}>状态: {statusText}</div>
+              <div style={{ color: statusColor, marginTop: 4 }}>状态: {svc.status}</div>
             </div>
           )
         })}
