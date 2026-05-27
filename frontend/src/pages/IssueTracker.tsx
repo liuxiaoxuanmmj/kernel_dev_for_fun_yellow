@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Button, message, Tag, Space, Upload, Select, Flex, Modal, Form, Input, DatePicker, Tooltip, Checkbox } from 'antd';
-import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined, DownOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons';
+import { FileExcelOutlined, ExportOutlined, UnorderedListOutlined, EditOutlined, PlusOutlined, DeleteOutlined, DownOutlined, RightOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns, ActionType } from '@ant-design/pro-components';
 import dayjs, { Dayjs } from 'dayjs';
@@ -826,7 +826,7 @@ const IssueTracker: React.FC = () => {
       ),
       filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (versions: string[], record: Issue) => {
-        const canExpand = versions && versions.length >= 2;
+        const canExpand = versions && versions.some(v => v !== '主线');
         const isExpanded = expandedRowKeys.includes(record.id);
         
         return (
@@ -1018,19 +1018,28 @@ const IssueTracker: React.FC = () => {
       hideInTable: false,
       dataIndex: 'action',
       key: 'action',
-      width: '6%',
+      width: '5%',
       fixed: 'right',
       render: (_, record) => {
-        // 检查删除权限：只有XM或管理员可以删除
-        const canDelete = user?.role === 'ADMINISTRATOR' ||
-                          user?.email === record.xm?.email;
+        const canDelete = user?.role === 'ADMINISTRATOR';
         
         return (
-          <Space>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Tooltip title="从DTS刷新">
+              <Button
+                type="link"
+                icon={<SyncOutlined />}
+                onClick={() => handleRefresh(record)}
+                size="small"
+                style={{ padding: '0 2px' }}
+              />
+            </Tooltip>
             <Button
               type="link"
               icon={<EditOutlined />}
               onClick={() => handleEdit(record)}
+              size="small"
+              style={{ padding: '0 2px' }}
             />
             {canDelete && (
               <Button
@@ -1038,9 +1047,11 @@ const IssueTracker: React.FC = () => {
                 icon={<DeleteOutlined />}
                 onClick={() => handleDelete(record)}
                 danger
+                size="small"
+                style={{ padding: '0 2px' }}
               />
             )}
-          </Space>
+          </div>
         );
       },
     },
@@ -1106,6 +1117,18 @@ const IssueTracker: React.FC = () => {
   const handleDelete = (issue: Issue) => {
     setDeletingIssue(issue);
     setDeleteModalVisible(true);
+  };
+
+  // 刷新处理
+  const handleRefresh = async (issue: Issue) => {
+    try {
+      message.loading({ content: '正在从DTS刷新数据...', key: 'refresh' });
+      await issueService.refreshIssue(issue.issueNumber);
+      message.success({ content: '刷新成功', key: 'refresh' });
+      actionRef.current?.reload();
+    } catch (error: any) {
+      message.error({ content: error.response?.data?.message || '刷新失败', key: 'refresh' });
+    }
   };
 
   // 确认删除
@@ -1278,8 +1301,38 @@ const IssueTracker: React.FC = () => {
       if (columnsStateMap.impactScope?.show !== false) {
         row['自提单影响和原因'] = item.impactScope || '';
       }
+      // 影响版本列特殊处理：拆分为多个版本列，并添加IssueGroup相关列
       if (columnsStateMap.affectedVersions?.show !== false) {
-        row['影响版本'] = item.affectedVersions?.join(', ') || '';
+        const issueWithGroupData = item as any;
+        
+        // 为每个影响版本添加独立的版本列（显示对应的issueNumber）
+        // issueGroupData现在是 {issueNumber: {problemVersion, reviewConclusion, ...}}
+        if (item.affectedVersions && item.affectedVersions.length > 0) {
+          item.affectedVersions.forEach((version: string) => {
+            // 遍历issueGroupData找到problemVersion匹配当前版本的记录
+            let issueNumberForVersion = '';
+            if (issueWithGroupData.issueGroupData) {
+              for (const [issueNum, groupData] of Object.entries(issueWithGroupData.issueGroupData)) {
+                const data = groupData as any;
+                if (data.problemVersion === version) {
+                  issueNumberForVersion = issueNum;
+                  break;
+                }
+              }
+            }
+            row[`版本${version}`] = issueNumberForVersion;
+          });
+        }
+        
+        // 添加IssueGroup公共列（直接用当前issueNumber获取数据）
+        const currentGroupData = issueWithGroupData.issueGroupData?.[item.issueNumber];
+        
+        row['评审结论'] = currentGroupData?.reviewConclusion || '';
+        row['评审时间'] = currentGroupData?.reviewTime 
+          ? dayjs(currentGroupData.reviewTime).format('YYYY-MM-DD HH:mm:ss') 
+          : '';
+        row['是否预警'] = currentGroupData?.isWarning === true ? '是' : (currentGroupData?.isWarning === false ? '否' : '');
+        row['遗留问题'] = currentGroupData?.legacyIssue || '';
       }
       if (columnsStateMap.progress?.show !== false) {
         row['问题进展'] = item.progress || '';
@@ -1370,7 +1423,7 @@ const IssueTracker: React.FC = () => {
           expandedRowKeys,
           onExpandedRowsChange: (keys) => setExpandedRowKeys(keys as React.Key[]),
           rowExpandable: (record: Issue) => 
-            record.affectedVersions && record.affectedVersions.length >= 2,
+            record.affectedVersions && record.affectedVersions.some(v => v !== '主线'),
           expandedRowRender: (record: Issue) => (
             <div style={{ padding: '12px 24px' }}>
               <IssueGroupExpandContent 

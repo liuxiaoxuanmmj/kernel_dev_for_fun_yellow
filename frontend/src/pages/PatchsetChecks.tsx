@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Table, message, Tag, Tooltip, type TableColumnsType } from 'antd'
+import { Table, message, Tag, Tooltip, Button, type TableColumnsType } from 'antd'
 import type { SortOrder } from 'antd/es/table/interface'
 import { FilterOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
@@ -13,6 +13,7 @@ import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdow
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
 import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
+import { useAuth } from '../contexts/AuthContext'
 import './PatchsetChecks.css'
 
 /**
@@ -41,12 +42,14 @@ interface ColumnFilters {
 }
 
 function PatchsetChecksPage() {
+  const { user } = useAuth()
   const [records, setRecords] = useState<PatchsetCheckRecord[]>([])
   const [loading, setLoading] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [total, setTotal] = useState(0)
   const [projects, setProjects] = useState<Project[]>([])
+  const [retryingId, setRetryingId] = useState<string | null>(null)
 
   // 排序状态
   const [sortField, setSortField] = useState<string>('')
@@ -167,6 +170,26 @@ function PatchsetChecksPage() {
     } finally {
       setLoading(false)
       isFetchingRef.current = false
+    }
+  }
+
+  /**
+   * 手动重试触发指定记录的 Jenkins 补丁集校验
+   *
+   * 权限控制由后端校验，前端仅做展示层面的按钮显隐控制。
+   * 触发成功后不自动刷新表格（Jenkins 回调产生新数据需要时间）。
+   */
+  const handleRetry = async (record: PatchsetCheckRecord) => {
+    if (!record.MRRecord) return
+    try {
+      setRetryingId(record.id)
+      await patchsetChecksService.retry(record.MRRecord.id)
+      message.success('触发 Jenkins 校验成功')
+    } catch (error: any) {
+      const msg = error.response?.data?.message || error.message || '未知错误'
+      message.error(`触发 Jenkins 校验失败：${msg}`)
+    } finally {
+      setRetryingId(null)
     }
   }
 
@@ -438,6 +461,32 @@ function PatchsetChecksPage() {
         )
       },
     },
+    {
+      title: '操作',
+      key: 'action',
+      width: 100,
+      fixed: 'right',
+      render: (_: any, record: PatchsetCheckRecord) => {
+        // 仅校验失败且当前用户有权限时显示重试按钮
+        const canRetry =
+          record.success === false &&
+          user &&
+          (user.role === 'ADMINISTRATOR' || record.MRRecord?.createdBy === user.email)
+
+        if (!canRetry) return null
+
+        return (
+          <Button
+            type="link"
+            size="small"
+            loading={retryingId === record.id}
+            onClick={() => handleRetry(record)}
+          >
+            重试
+          </Button>
+        )
+      },
+    },
 
   ]
 
@@ -447,7 +496,7 @@ function PatchsetChecksPage() {
         <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
       </svg>
       <h3 className="patchset-checks-empty-title">暂无补丁集校验记录</h3>
-      <p className="patchset-checks-empty-desc">主干评审通过后自动触发 Jenkins 校验，结果将记录在此</p>
+      <p className="patchset-checks-empty-desc">主干评审通过后自动触发 Jenkins 校验，结果将记录在此。若校验失败，有权限的用户可在操作列手动重试。</p>
     </div>
   )
 

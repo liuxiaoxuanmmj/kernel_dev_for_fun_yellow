@@ -40,6 +40,12 @@ export interface Issue {
   updatedAt: string;
   affectedVersions: string[]; // 新增：影响版本数组
   family?: string; // 群组ID，指向IssueGroup.id (BigInt序列化为string)
+  issueGroupData?: Record<string, {
+    reviewConclusion?: string | null;
+    reviewTime?: string | null;
+    isWarning?: boolean | null;
+    legacyIssue?: string | null;
+  }>; // IssueGroup完整数据，key为问题版本
 }
 
 export interface IssueQueryParams {
@@ -199,6 +205,11 @@ class IssueService {
   plannedResolutionTime: string | null;
   }): Promise<Issue> {
     const response = await api.post<Issue>('/issues', data);
+    return response.data;
+  }
+
+  async refreshIssue(issueNumber: string): Promise<Issue> {
+    const response = await api.post<Issue>(`/issues/refresh/${issueNumber}`);
     return response.data;
   }
 }

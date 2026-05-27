@@ -2,7 +2,7 @@
 
 # 评审排班Excel导出测试脚本（重构版）
 # 测试内容：Excel导出功能，包括格式验证、筛选条件导出等
-# 更新：新格式8列（日期、星期、评审分支、项目经理、基础平台、SE、安全SE、TSE），移除 isRoutineReview
+# 更新：新格式7列（日期、星期、评审分支、项目经理、SE、安全SE、TSE），移除 isRoutineReview 和基础平台
 
 BASE_URL="http://localhost:3000/api"
 TOKEN=""
@@ -94,8 +94,8 @@ else
     log_error "基本导出失败，HTTP状态码: $HTTP_CODE"
 fi
 
-# 4. 验证导出文件列标题 - 新格式8列（含星期，不含 isRoutineReview）
-test_case "验证导出文件列标题（新格式8列）"
+# 4. 验证导出文件列标题 - 新格式7列（含星期，不含 isRoutineReview）
+test_case "验证导出文件列标题（新格式7列）"
 python3 << 'PYEOF'
 import openpyxl
 
@@ -103,9 +103,9 @@ try:
     wb = openpyxl.load_workbook('/tmp/test_export_basic.xlsx')
     ws = wb.active
     
-    # 检查列标题 - 新格式8列（日期、星期、分支、5类人员）
+    # 检查列标题 - 新格式7列（日期、星期、分支、4类人员）
     headers = [cell.value for cell in ws[1]]
-    expected_headers = ['日期', '星期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE']
+    expected_headers = ['日期', '星期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE']
     
     if headers == expected_headers:
         print('列标题验证成功')
@@ -208,13 +208,12 @@ try:
     ws = wb.active
     
     # 检查身份列格式 (姓名 工号)
-    # 列索引: 4=项目经理, 5=基础平台, 6=SE, 7=安全SE, 8=TSE
+    # 列索引: 4=项目经理, 5=SE, 6=安全SE, 7=TSE
     role_columns = {
         4: '项目经理',
-        5: '基础平台',
-        6: 'SE',
-        7: '安全SE',
-        8: 'TSE'
+        5: 'SE',
+        6: '安全SE',
+        7: 'TSE'
     }
     
     person_pattern = re.compile(r'.+\s+\S+')  # 至少包含空格分隔的两部分
@@ -356,7 +355,7 @@ else
 fi
 
 # 13. 验证导出文件列数
-test_case "验证导出文件列数（8列）"
+test_case "验证导出文件列数（7列）"
 python3 << 'PYEOF'
 import openpyxl
 
@@ -366,10 +365,10 @@ try:
     
     # 检查列数
     header_count = ws.max_column
-    if header_count == 8:
+    if header_count == 7:
         print(f'列数正确: {header_count}列')
     else:
-        print(f'列数错误: 期望8列，实际{header_count}列')
+        print(f'列数错误: 期望7列，实际{header_count}列')
 except Exception as e:
     print(f'验证失败: {e}')
 PYEOF

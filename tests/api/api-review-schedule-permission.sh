@@ -2,7 +2,7 @@
 
 # 评审排班权限控制测试脚本（重构版）
 # 测试内容：权限控制，只有PRODUCT_PM和ADMINISTRATOR可以增删改和导入
-# 更新：移除 isRoutineReview 字段，5类人员全部必填
+# 更新：移除 isRoutineReview 字段，项目经理和SE必填，安全SE和TSE非必填
 
 BASE_URL="http://localhost:3000/api"
 
@@ -310,7 +310,7 @@ if [ -n "$SCHEDULE_ID" ]; then
         -d '{
             "branchIds": ["1","2"],
             "projectManager": ["productpm@example.com"],
-            "platformPm": ["testuser@example.com"],
+            
             "se": ["xmuser@example.com"],
             "securitySe": ["developer@example.com"],
             "tes": ["pluser@example.com"]
@@ -333,7 +333,7 @@ if [ -n "$SCHEDULE_ID" ]; then
         -d '{
             "branchIds": ["1"],
             "projectManager": ["productpm@example.com"],
-            "platformPm": ["testuser@example.com"],
+            
             "se": ["xmuser@example.com"],
             "securitySe": ["developer@example.com"],
             "tes": ["pluser@example.com"]
@@ -437,7 +437,7 @@ import openpyxl
 wb = openpyxl.Workbook()
 ws = wb.active
 # 新格式7列
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
 ws.append(['${IMPORT_DATE_1}', 'hione_dev', 'productpm PRODUCTPM001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_permission_import.xlsx')

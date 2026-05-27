@@ -5,6 +5,8 @@ import { QueryIssuesDto } from './dto/query-issues.dto';
 import { UpdateIssueDto } from './dto/update-issue.dto';
 import { IssueDomainType } from '../../generated/prisma';
 import dayjs from 'dayjs';
+import axios from 'axios';
+import * as https from 'node:https';
 
 @Injectable()
 export class IssuesService {
@@ -172,7 +174,7 @@ export class IssuesService {
       skip: (page - 1) * pageSize,
       take: pageSize,
       orderBy: {
-        plannedResolutionTime: 'desc',
+        createdAt: 'desc',
       },
       include: {
         assignee: {
@@ -212,6 +214,14 @@ export class IssuesService {
       .filter((id): id is bigint => id !== null);
     
     let issueGroupWarningsMap: Record<string, Record<string, boolean>> = {};
+    // 改用issueNumber作为key的映射
+    let issueGroupByIssueNumberMap: Record<string, Record<string, {
+      problemVersion: string;
+      reviewConclusion: string | null;
+      reviewTime: Date | null;
+      isWarning: boolean | null;
+      legacyIssue: string | null;
+    }>> = {};
     
     if (familyIds.length > 0) {
       // 先查询这些family ID对应的IssueGroup记录，获取familyId
@@ -225,16 +235,18 @@ export class IssuesService {
         },
       });
       
-      // 构建 familyId 到 issue.family 的映射
-      const familyIdToFamilyMap = new Map<string, bigint>();
+      // 构建 familyId 到所有关联的 issue.family (IssueGroup.id) 的映射
+      const familyIdToFamilyIdsMap = new Map<string, bigint[]>();
       issueGroupsByFamilyId.forEach(group => {
         if (group.familyId) {
-          familyIdToFamilyMap.set(group.familyId, group.id);
+          const existing = familyIdToFamilyIdsMap.get(group.familyId) || [];
+          existing.push(group.id);
+          familyIdToFamilyIdsMap.set(group.familyId, existing);
         }
       });
       
       // 获取所有唯一的familyId
-      const uniqueFamilyIds = Array.from(familyIdToFamilyMap.keys());
+      const uniqueFamilyIds = Array.from(familyIdToFamilyIdsMap.keys());
       
       // 查询所有相同familyId的IssueGroup记录
       const allIssueGroups = await this.prisma.issueGroup.findMany({
@@ -245,32 +257,53 @@ export class IssuesService {
           familyId: true,
           problemVersion: true,
           isWarning: true,
+          reviewConclusion: true,
+          reviewTime: true,
+          legacyIssue: true,
+          issueNumber: true,
         },
       });
       
       // 构建预警映射：{familyId: {version: isWarning}}
+      // 构建IssueGroup映射：{familyId: {issueNumber: issueGroupData}}
       allIssueGroups.forEach(group => {
         if (group.familyId) {
-          const familyId = familyIdToFamilyMap.get(group.familyId);
-          if (familyId) {
-            const familyIdStr = familyId.toString();
-            if (!issueGroupWarningsMap[familyIdStr]) {
-              issueGroupWarningsMap[familyIdStr] = {};
-            }
-            if (group.problemVersion && group.isWarning !== null) {
-              issueGroupWarningsMap[familyIdStr][group.problemVersion] = group.isWarning;
-            }
+          const familyIds = familyIdToFamilyIdsMap.get(group.familyId);
+          if (familyIds) {
+            familyIds.forEach(familyId => {
+              const familyIdStr = familyId.toString();
+              if (!issueGroupWarningsMap[familyIdStr]) {
+                issueGroupWarningsMap[familyIdStr] = {};
+              }
+              if (!issueGroupByIssueNumberMap[familyIdStr]) {
+                issueGroupByIssueNumberMap[familyIdStr] = {};
+              }
+              if (group.problemVersion) {
+                if (group.isWarning !== null) {
+                  issueGroupWarningsMap[familyIdStr][group.problemVersion] = group.isWarning;
+                }
+                // 用issueNumber作为key
+                issueGroupByIssueNumberMap[familyIdStr][group.issueNumber] = {
+                  problemVersion: group.problemVersion,
+                  reviewConclusion: group.reviewConclusion,
+                  reviewTime: group.reviewTime,
+                  isWarning: group.isWarning,
+                  legacyIssue: group.legacyIssue,
+                };
+              }
+            });
           }
         }
       });
     }
 
-    // 为每个issue添加issueGroupWarnings字段
+    // 为每个issue添加issueGroupWarnings字段和issueGroupData字段
     const dataWithWarnings = data.map(issue => {
       const familyIdStr = issue.family?.toString();
       return {
         ...issue,
         issueGroupWarnings: familyIdStr ? issueGroupWarningsMap[familyIdStr] || {} : {},
+        issueGroupData: familyIdStr ? issueGroupByIssueNumberMap[familyIdStr] || {} : {},
       };
     });
 
@@ -773,5 +806,183 @@ export class IssuesService {
         xm: true,
       },
     });
+  }
+
+  /**
+   * 从taskLog中提取匹配ID
+   * @param taskLog 任务日志内容
+   * @returns 匹配ID或null
+   */
+  private extractMatchId(taskLog: string): string | null {
+    const pattern = /MO人员实施修改,处理人:[^,]+\s([^,]+),/;
+    const match = taskLog.match(pattern);
+    return match ? match[1].trim() : null;
+  }
+
+  /**
+   * 从flowLog中提取matchedUserId
+   * @param data DTS返回的原始数据
+   * @returns matchedUserId或null
+   */
+  private async extractMatchedUserId(data: any): Promise<string | null> {
+    const existingUsers = await this.prisma.user.findMany({ select: { id: true } });
+    const existingUserIds = new Set(existingUsers.map(u => u.id));
+
+    if (data.flowLog && Array.isArray(data.flowLog)) {
+      const reversedFlowLog = [...data.flowLog].reverse();
+      for (const flowItem of reversedFlowLog) {
+        const taskLog = flowItem.taskLog;
+        if (!taskLog) continue;
+        
+        const matchId = this.extractMatchId(taskLog);
+        if (matchId && existingUserIds.has(matchId)) {
+          return matchId;
+        }
+      }
+    }
+
+    if (data.creator) {
+      const parts = data.creator.split(' ');
+      if (parts.length >= 2) {
+        const issueNumber = parts[parts.length - 1];
+        const existingIssue = await this.prisma.issue.findFirst({
+          where: { issueNumber },
+        });
+        if (existingIssue) {
+          return issueNumber;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * 从DTS刷新单个问题单数据
+   * @param issueNumber 问题单号
+   * @returns 更新结果
+   */
+  async refreshIssueFromDTS(issueNumber: string) {
+    const dtsApiUrl = this.configService.get<string>('DTS_API_SEARCH_BY_NO_URL');
+    const headersStr = this.configService.get<string>('DTS_API_HEADERS') || '{}';
+    
+    if (!dtsApiUrl) {
+      throw new Error('DTS_API_SEARCH_BY_NO_URL未配置');
+    }
+
+    let dtsApiHeaders: Record<string, string>;
+    try {
+      dtsApiHeaders = JSON.parse(headersStr);
+    } catch (error) {
+      dtsApiHeaders = {};
+    }
+
+    const httpsAgent = new https.Agent({ rejectUnauthorized: false });
+
+    try {
+      const response = await axios({
+        method: 'POST',
+        url: dtsApiUrl,
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': '*/*',
+          ...dtsApiHeaders,
+        },
+        data: {
+          dtsNoList: [issueNumber],
+          fields: [],
+        },
+        httpsAgent,
+        timeout: 30000,
+        proxy: false,
+      });
+
+      if (typeof response.data === 'string') {
+        response.data = JSON.parse(response.data);
+      }
+
+      const result = response.data?.result?.[0];
+      if (!result) {
+        throw new Error('DTS返回数据为空');
+      }
+
+      const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
+      let columnMap: Record<string, string>;
+      try {
+        columnMap = JSON.parse(columnMapStr);
+      } catch {
+        columnMap = {};
+      }
+
+      const status = result[columnMap['status']] || result['status'];
+      
+      const assigneeId = await this.extractMatchedUserId(result);
+      
+      let assigneeName: string | null = null;
+      if (assigneeId) {
+        const user = await this.prisma.user.findUnique({
+          where: { id: assigneeId },
+          select: { username: true, displayName: true },
+        });
+        if (user) {
+          assigneeName = user.displayName || user.username || null;
+        }
+      }
+
+      let plId: string | null = null;
+      let xmId: string | null = null;
+
+      if (assigneeId) {
+        const user = await this.prisma.user.findUnique({
+          where: { id: assigneeId },
+          include: {
+            groupsAsMember: {
+              include: { xmteam: true },
+            },
+          },
+        });
+
+        if (user && user.groupsAsMember && user.groupsAsMember.length > 0) {
+          const group = user.groupsAsMember[0];
+          plId = group.plId || null;
+          if (group.xmteam) {
+            xmId = group.xmteam.xmId || null;
+          }
+        }
+      }
+
+      const issue = await this.prisma.issue.findFirst({
+        where: { issueNumber },
+      });
+
+      if (!issue) {
+        throw new NotFoundException(`问题单 ${issueNumber} 不存在`);
+      }
+
+      const updated = await this.prisma.issue.update({
+        where: { id: issue.id },
+        data: {
+          status,
+          assigneeId: assigneeId || null,
+          assigneeName,
+          plId,
+          xmId,
+        },
+        include: {
+          assignee: { select: { email: true, username: true, displayName: true } },
+          pl: { select: { email: true, username: true, displayName: true } },
+          xm: { select: { email: true, username: true, displayName: true } },
+        },
+      });
+
+      const serializedData = JSON.parse(JSON.stringify(updated, (key, value) =>
+        typeof value === 'bigint' ? value.toString() : value
+      ));
+
+      return { success: true, data: serializedData };
+    } catch (error) {
+      Logger.error(`刷新问题单失败: ${error.message}`);
+      throw error;
+    }
   }
 }

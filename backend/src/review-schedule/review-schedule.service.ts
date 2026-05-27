@@ -411,29 +411,22 @@ export class ReviewScheduleService {
             rowNum,
             '项目经理',
           );
-          const platformPm = await this.parseUserList(
-            this.parseCellMultiline(row[3 + offset]?.toString()),
-            userMap,
-            errors,
-            rowNum,
-            '基础平台',
-          );
           const se = await this.parseUserList(
-            this.parseCellMultiline(row[4 + offset]?.toString()),
+            this.parseCellMultiline(row[3 + offset]?.toString()),
             userMap,
             errors,
             rowNum,
             'SE',
           );
           const securitySe = await this.parseUserList(
-            this.parseCellMultiline(row[5 + offset]?.toString()),
+            this.parseCellMultiline(row[4 + offset]?.toString()),
             userMap,
             errors,
             rowNum,
             '安全SE',
           );
           const tes = await this.parseUserList(
-            this.parseCellMultiline(row[6 + offset]?.toString()),
+            this.parseCellMultiline(row[5 + offset]?.toString()),
             userMap,
             errors,
             rowNum,
@@ -448,9 +441,6 @@ export class ReviewScheduleService {
           const participantsData: { userEmail: string; participantType: Role }[] = [];
           projectManager.forEach((email) =>
             participantsData.push({ userEmail: email, participantType: Role.PROJECT_MANAGER }),
-          );
-          platformPm.forEach((email) =>
-            participantsData.push({ userEmail: email, participantType: Role.PLATFORM_PM }),
           );
           se.forEach((email) =>
             participantsData.push({ userEmail: email, participantType: Role.SE }),
@@ -510,7 +500,7 @@ export class ReviewScheduleService {
     });
 
     const data = [
-      ['日期', '星期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'],
+      ['日期', '星期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'],
     ];
 
     for (const schedule of schedules) {
@@ -521,7 +511,6 @@ export class ReviewScheduleService {
       const branchNames = await this.getBranchNames(schedule.branchIds);
       const participantsByType = this.groupParticipantsByType(schedule.participants);
       const projectManagerNames = this.getUserDisplayNames(participantsByType[Role.PROJECT_MANAGER] || []);
-      const platformPmNames = this.getUserDisplayNames(participantsByType[Role.PLATFORM_PM] || []);
       const seNames = this.getUserDisplayNames(participantsByType[Role.SE] || []);
       const securitySeNames = this.getUserDisplayNames(participantsByType[Role.SECURITY_SE] || []);
       const tesNames = this.getUserDisplayNames(participantsByType[Role.TSE] || []);
@@ -531,7 +520,6 @@ export class ReviewScheduleService {
         weekday,
         this.formatCellMultiline(branchNames),
         this.formatCellMultiline(projectManagerNames),
-        this.formatCellMultiline(platformPmNames),
         this.formatCellMultiline(seNames),
         this.formatCellMultiline(securitySeNames),
         this.formatCellMultiline(tesNames),
@@ -549,7 +537,6 @@ export class ReviewScheduleService {
       { wch: 25 },
       { wch: 25 },
       { wch: 25 },
-      { wch: 25 },
     ];
 
     xlsx.utils.book_append_sheet(workbook, worksheet, '评审排班');
@@ -559,9 +546,9 @@ export class ReviewScheduleService {
 
   async downloadTemplate() {
     const data = [
-      ['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'],
-      ['20260316', 'hione_dev\nhione_main', '张三 EMP001\n李四 EMP002', '王五 EMP003', '赵六 EMP004', '钱七 EMP005', '孙八 EMP006'],
-      ['20260317', '', '张三 EMP001', '', '', '', ''],
+      ['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'],
+      ['20260316', 'hione_dev\nhione_main', '张三 EMP001\n李四 EMP002', '赵六 EMP004', '钱七 EMP005', '孙八 EMP006'],
+      ['20260317', '', '张三 EMP001', '', '', ''],
     ];
 
     const workbook = xlsx.utils.book_new();
@@ -570,7 +557,6 @@ export class ReviewScheduleService {
     worksheet['!cols'] = [
       { wch: 12 },
       { wch: 30 },
-      { wch: 25 },
       { wch: 25 },
       { wch: 25 },
       { wch: 25 },

@@ -160,8 +160,13 @@ const TaskListPage = () => {
   const [tempSelectedStatus, setTempSelectedStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
 
   const statusOptions = [
+    { value: TaskStatusEnumEnum.CREATED, label: '创建中' },
+    { value: TaskStatusEnumEnum.PENDING, label: '待处理' },
+    { value: TaskStatusEnumEnum.QUEUED, label: '排队中' },
+    { value: TaskStatusEnumEnum.SCHEDULED, label: '已计划' },
     { value: TaskStatusEnumEnum.RUNNING, label: '执行中' },
     { value: TaskStatusEnumEnum.COMPLETED, label: '已完成' },
+    { value: TaskStatusEnumEnum.FAILED, label: '失败' },
     { value: TaskStatusEnumEnum.TERMINATED, label: '已终止' },
     { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
   ]
@@ -315,10 +320,14 @@ const TaskListPage = () => {
   const [tempVersionStatus, setTempVersionStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
 
   const versionStatusOptions = [
+    { value: TaskStatusEnumEnum.CREATED, label: '创建中' },
+    { value: TaskStatusEnumEnum.PENDING, label: '待处理' },
+    { value: TaskStatusEnumEnum.QUEUED, label: '排队中' },
     { value: TaskStatusEnumEnum.SCHEDULED, label: '已计划' },
     { value: TaskStatusEnumEnum.RUNNING, label: '执行中' },
     { value: TaskStatusEnumEnum.COMPLETED, label: '已完成' },
     { value: TaskStatusEnumEnum.FAILED, label: '失败' },
+    { value: TaskStatusEnumEnum.TERMINATED, label: '已终止' },
     { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
   ]
 
@@ -554,38 +563,54 @@ const TaskListPage = () => {
   }, [activeTab])
 
   // 个人任务状态颜色
-  const getPersonalStatusColor = (status: TaskStatusEnumEnum) => {
+  const getPersonalStatusColor = (status: TaskStatusEnumEnum | string) => {
     switch (status) {
-      case TaskStatusEnumEnum.COMPLETED:
-        return 'success'
-      case TaskStatusEnumEnum.RUNNING:
-        return 'processing'
+      case TaskStatusEnumEnum.CREATED:
+        return 'default'
+      case TaskStatusEnumEnum.PENDING:
+        return 'warning'
+      case TaskStatusEnumEnum.QUEUED:
+        return 'warning'
       case TaskStatusEnumEnum.SCHEDULED:
         return 'warning'
+      case TaskStatusEnumEnum.RUNNING:
+        return 'processing'
+      case TaskStatusEnumEnum.COMPLETED:
+        return 'success'
+      case TaskStatusEnumEnum.FAILED:
+        return 'error'
       case TaskStatusEnumEnum.TERMINATED:
         return 'error'
       case TaskStatusEnumEnum.CANCELLED:
         return 'default'
-      case TaskStatusEnumEnum.FAILED:
+      case TaskStatusEnumEnum.ERROR:
         return 'error'
       default:
         return 'default'
     }
   }
 
-  const getPersonalStatusText = (status: TaskStatusEnumEnum) => {
+  const getPersonalStatusText = (status: TaskStatusEnumEnum | string) => {
     switch (status) {
-      case TaskStatusEnumEnum.COMPLETED:
-        return '已完成'
+      case TaskStatusEnumEnum.CREATED:
+        return '创建中'
+      case TaskStatusEnumEnum.PENDING:
+        return '待处理'
+      case TaskStatusEnumEnum.QUEUED:
+        return '排队中'
+      case TaskStatusEnumEnum.SCHEDULED:
+        return '已计划'
       case TaskStatusEnumEnum.RUNNING:
         return '执行中'
-      case TaskStatusEnumEnum.SCHEDULED:
-        return '已调度'
+      case TaskStatusEnumEnum.COMPLETED:
+        return '已完成'
+      case TaskStatusEnumEnum.FAILED:
+        return '失败'
       case TaskStatusEnumEnum.TERMINATED:
         return '已终止'
       case TaskStatusEnumEnum.CANCELLED:
         return '已取消'
-      case TaskStatusEnumEnum.FAILED:
+      case TaskStatusEnumEnum.ERROR:
         return '失败'
       default:
         return status
@@ -612,41 +637,29 @@ const TaskListPage = () => {
     }
   }
 
-  // 测试服务项状态文本
-  const getTestServiceText = (status: TestServiceStatus | string): string => {
-    switch (status) {
-      case TestServiceStatus.NOT_EXECUTED:
-        return '未执行'
-      case TestServiceStatus.WAITING:
-        return '等待中'
-      case TestServiceStatus.EXECUTING:
-        return '执行中'
-      case TestServiceStatus.FINISHED:
-        return '执行结束'
-      case TestServiceStatus.TERMINATED:
-        return '执行终止'
-      case TestServiceStatus.ERROR:
-        return '执行异常'
-      default:
-        return String(status)
-    }
-  }
-
   // 版本任务状态颜色
   const getVersionStatusColor = (status: TaskStatusEnumEnum) => {
     switch (status) {
-      case TaskStatusEnumEnum.COMPLETED:
-        return 'success'
-      case TaskStatusEnumEnum.RUNNING:
-        return 'processing'
-      case TaskStatusEnumEnum.FAILED:
-        return 'error'
+      case TaskStatusEnumEnum.CREATED:
+        return 'default'
+      case TaskStatusEnumEnum.PENDING:
+        return 'warning'
+      case TaskStatusEnumEnum.QUEUED:
+        return 'warning'
       case TaskStatusEnumEnum.SCHEDULED:
         return 'warning'
+      case TaskStatusEnumEnum.RUNNING:
+        return 'processing'
+      case TaskStatusEnumEnum.COMPLETED:
+        return 'success'
+      case TaskStatusEnumEnum.FAILED:
+        return 'error'
       case TaskStatusEnumEnum.TERMINATED:
         return 'error'
       case TaskStatusEnumEnum.CANCELLED:
         return 'default'
+      case TaskStatusEnumEnum.ERROR:
+        return 'error'
       default:
         return 'default'
     }
@@ -654,18 +667,26 @@ const TaskListPage = () => {
 
   const getVersionStatusText = (status: TaskStatusEnumEnum) => {
     switch (status) {
-      case TaskStatusEnumEnum.COMPLETED:
-        return '已完成'
+      case TaskStatusEnumEnum.CREATED:
+        return '创建中'
+      case TaskStatusEnumEnum.PENDING:
+        return '待处理'
+      case TaskStatusEnumEnum.QUEUED:
+        return '排队中'
+      case TaskStatusEnumEnum.SCHEDULED:
+        return '已计划'
       case TaskStatusEnumEnum.RUNNING:
         return '执行中'
+      case TaskStatusEnumEnum.COMPLETED:
+        return '已完成'
       case TaskStatusEnumEnum.FAILED:
         return '失败'
-      case TaskStatusEnumEnum.SCHEDULED:
-        return '已调度'
       case TaskStatusEnumEnum.TERMINATED:
         return '已终止'
       case TaskStatusEnumEnum.CANCELLED:
         return '已取消'
+      case TaskStatusEnumEnum.ERROR:
+        return '失败'
       default:
         return status
     }
@@ -684,22 +705,6 @@ const TaskListPage = () => {
         return '#d9d9d9' // 灰色
       default:
         return '#d9d9d9'
-    }
-  }
-
-  // 版本测试结果文本
-  const getVersionTestResultText = (result: VersionTestResult | string): string => {
-    switch (result) {
-      case VersionTestResult.SUCCESS:
-        return '成功'
-      case VersionTestResult.FAILED:
-        return '失败'
-      case VersionTestResult.RUNNING:
-        return '执行中'
-      case VersionTestResult.NOT_EXECUTED:
-        return '未执行'
-      default:
-        return String(result)
     }
   }
 
@@ -747,7 +752,9 @@ const TaskListPage = () => {
   }
 
   // 计算测试项完成进度
-  const calculateProgress = (testServices: Record<string, TestServiceStatus[]>): number => {
+  const calculateProgress = (testServices: Record<string, any> | null | undefined): number => {
+    if (!testServices) return 0
+    
     let total = 0
     let completed = 0
 
@@ -761,7 +768,7 @@ const TaskListPage = () => {
             completed++
           }
         })
-      } else if (serviceObj.status) {
+      } else if (serviceObj?.status) {
         total++
         if (serviceObj.status === TestServiceStatus.FINISHED) {
           completed++
@@ -773,7 +780,9 @@ const TaskListPage = () => {
   }
 
   // 计算测试项数量
-  const calculateTestCount = (testServices: Record<string, TestServiceStatus[]>): [number, number] => {
+  const calculateTestCount = (testServices: Record<string, any> | null | undefined): [number, number] => {
+    if (!testServices) return [0, 0]
+    
     let total = 0
     let completed = 0
 
@@ -787,7 +796,7 @@ const TaskListPage = () => {
             completed++
           }
         })
-      } else if (serviceObj.status) {
+      } else if (serviceObj?.status) {
         total++
         if (serviceObj.status === TestServiceStatus.FINISHED) {
           completed++
@@ -879,11 +888,38 @@ const TaskListPage = () => {
 
   // 测试项到一级分类的映射
   const SERVICE_TO_CATEGORY: Record<string, string> = {
-    // 功能测试 - 内核功能子分类
+    // 功能测试 - 内核功能子分类（标准类型标识）
+    'KERNEL_FUNC_MEMORY': '功能测试',
+    'KERNEL_FUNC_SCHEDULE': '功能测试',
+    'KERNEL_FUNC_STORAGE': '功能测试',
+    'KERNEL_FUNC_DRIVER': '功能测试',
+    'KERNEL_FUNC_NETWORK': '功能测试',
+    'KERNEL_FUNC_POWER': '功能测试',
+    'KERNEL_FUNC_DFX': '功能测试',
+    'KERNEL_FUNC_SECURITY': '功能测试',
+    'KERNEL_FUNC_MICROKERNEL': '功能测试',
+    'SYSTEM_FUNC_GENERAL': '功能测试',
+    // 功能测试 - 中文名称映射（兼容旧数据）
     '内存': '功能测试', '存储': '功能测试', '网络': '功能测试', '驱动&驱动框架': '功能测试',
     '调度': '功能测试', '功耗': '功能测试', 'DFX': '功能测试', '安全': '功能测试', '微核': '功能测试',
-    // 功能测试 - 整机功能
     '整机功能': '功能测试',
+    // 性能测试 - 标准类型标识
+    'MICRO_PERF_HMBENCHMARK': '性能测试',
+    'MICRO_PERF_MUSL_BENCHMARK': '性能测试',
+    'MICRO_PERF_LMBENCH': '性能测试',
+    'MICRO_PERF_NETPERF': '性能测试',
+    'MICRO_PERF_FIO': '性能测试',
+    'MICRO_PERF_FS_MARK': '性能测试',
+    'MICRO_PERF_IOZONE': '性能测试',
+    'MICRO_PERF_IPERF': '性能测试',
+    'MICRO_PERF_LIBMICRO': '性能测试',
+    'MICRO_PERF_SYSBENCH': '性能测试',
+    'MICRO_PERF_RT_TESTS': '性能测试',
+    'MICRO_PERF_MIMALLOC_BENCH': '性能测试',
+    'MICRO_PERF_LIBC_BENCH': '性能测试',
+    'MICRO_PERF_VIRTUALIZATION': '性能测试',
+    'SYSTEM_PERF_STATIC': '性能测试',
+    // 性能测试 - 中文名称映射（兼容旧数据）
     'hmbenchmark': '性能测试', 'musl-benchmark': '性能测试', 'muslbenchmark': '性能测试',
     'lmbench': '性能测试', 'netperf': '性能测试', 'fio': '性能测试', 'fs-mark': '性能测试',
     'iozone': '性能测试', 'iperf': '性能测试', 'libmicro': '性能测试', 'sysbench': '性能测试',
@@ -892,18 +928,24 @@ const TaskListPage = () => {
     '存储老化模型': '性能测试', '长时重载模型': '性能测试', '动态性能模型': '性能测试',
     '静态性能模型': '性能测试', '内存底噪模型': '性能测试', '降负载模型': '性能测试',
     '动态功耗模型': '性能测试',
+    // 稳定性测试 - 标准类型标识
+    'KERNEL_STABILITY_STORAGE': '稳定性测试',
+    // 稳定性测试 - 中文名称映射（兼容旧数据）
     '存储一致性压测': '稳定性测试', '全量白盒压测': '稳定性测试', '底层白盒长稳': '稳定性测试',
     '内存专项压测': '稳定性测试', '内存模块压测': '稳定性测试', '网络专项压测': '稳定性测试',
     '驱动&驱动框架压测': '稳定性测试', '调度专项压测': '稳定性测试', '文件系统压测': '稳定性测试',
     '快照模块压测': '稳定性测试', '7*24h长稳压测': '稳定性测试',
     'kingkong': '稳定性测试', 'MTBF': '稳定性测试', '开关机': '稳定性测试', '休眠唤醒': '稳定性测试',
     '整机稳定性压测': '稳定性测试',
+    // 兼容性测试
     'XTS': '兼容性测试', 'libc-test': '兼容性测试', 'VTS-ltp': '兼容性测试',
     'HM-KCTS-内存': '兼容性测试', 'HM-KCTS-存储': '兼容性测试', 'HM-KCTS-网络': '兼容性测试',
     'HM-KCTS-驱动&驱动框架': '兼容性测试', 'HM-KCTS-调度': '兼容性测试', 'HM-KCTS-功耗': '兼容性测试',
     'HM-KCTS-DFX': '兼容性测试', 'HM-KCTS-安全': '兼容性测试', 'HM-KCTS-微核': '兼容性测试',
     'hm-kcts': '兼容性测试', '应用兼容性': '兼容性测试', '东湖黑花闪测试': '兼容性测试',
+    // 可靠性测试
     'rHongmeng': '可靠性测试',
+    // 安全测试
     'hm-fuzz': '安全测试', 'hm-fuzz-test': '安全测试', 'hm-syzkaller': '安全测试', 'syzkaller': '安全测试',
     'hm-dt-fuzz': '安全测试', 'dt-fuzz': '安全测试', 'hm-trinity': '安全测试', 'trinity': '安全测试',
     'coccinelle': '安全测试', 'hm-test白盒功能': '安全测试', 'device_test一致性': '安全测试',
@@ -920,18 +962,21 @@ const TaskListPage = () => {
     [TestServiceStatus.NOT_EXECUTED]: 0,
   }
 
-  const getCategoryStatus = (testServices: Record<string, TestServiceStatus[]>): Record<string, { status: TestServiceStatus; total: number; completed: number }> => {
+  const getCategoryStatus = (testServices: Record<string, any> | null | undefined): Record<string, { status: TestServiceStatus; total: number; completed: number }> => {
     const result: Record<string, { status: TestServiceStatus; total: number; completed: number }> = {}
     for (const cat of CATEGORY_PRIORITY) {
       result[cat] = { status: TestServiceStatus.NOT_EXECUTED, total: 0, completed: 0 }
     }
-    Object.entries(testServices).forEach(([serviceName, statuses]) => {
-      const serviceObj = statuses as any
-      const status: TestServiceStatus = Array.isArray(serviceObj) ? serviceObj[0] : serviceObj.status
+    if (!testServices) return result
+    Object.entries(testServices).forEach(([serviceName, serviceObj]) => {
+      // 兼容两种数据格式：数组或对象
+      const statusStr: string = Array.isArray(serviceObj) ? serviceObj[0] : (serviceObj?.status || 'NOT_EXECUTED')
+      // 将字符串状态转换为 TestServiceStatus 枚举
+      const status: TestServiceStatus = TestServiceStatus[statusStr as keyof typeof TestServiceStatus] || TestServiceStatus.NOT_EXECUTED
       
       // 优先使用level1字段确定分类，如果没有则使用SERVICE_TO_CATEGORY映射
       let category = '功能测试'
-      if (serviceObj.level1) {
+      if (serviceObj?.level1) {
         category = serviceObj.level1
       } else {
         category = SERVICE_TO_CATEGORY[serviceName] || '功能测试'
@@ -951,20 +996,20 @@ const TaskListPage = () => {
     return result
   }
 
-  const getCategoryServices = (testServices: Record<string, TestServiceStatus[]>, catName: string): { serviceName: string; level1: string; level2: string; status: string; passed: number; failed: number; total: number }[] => {
+  const getCategoryServices = (testServices: Record<string, any> | null | undefined, catName: string): { serviceName: string; level1: string; level2: string; status: string; passed: number; failed: number; total: number }[] => {
     const services: { serviceName: string; level1: string; level2: string; status: string; passed: number; failed: number; total: number }[] = []
-    Object.entries(testServices).forEach(([serviceName, statuses]) => {
-      const serviceObj = statuses as any
-      const category = serviceObj.level1 || SERVICE_TO_CATEGORY[serviceName] || '功能测试'
+    if (!testServices) return services
+    Object.entries(testServices).forEach(([serviceName, serviceObj]) => {
+      const category = serviceObj?.level1 || SERVICE_TO_CATEGORY[serviceName] || '功能测试'
       if (category !== catName) return
       services.push({
         serviceName,
-        level1: serviceObj.level1 || SERVICE_TO_CATEGORY[serviceName] || catName,
-        level2: serviceObj.level2 || serviceName,
-        status: Array.isArray(serviceObj) ? serviceObj[0] : serviceObj.status,
-        passed: serviceObj.passed ?? 0,
-        failed: serviceObj.failed ?? 0,
-        total: serviceObj.total ?? (serviceObj.passed ?? 0) + (serviceObj.failed ?? 0),
+        level1: serviceObj?.level1 || SERVICE_TO_CATEGORY[serviceName] || catName,
+        level2: serviceObj?.level2 || serviceName,
+        status: Array.isArray(serviceObj) ? serviceObj[0] : (serviceObj?.status || 'NOT_EXECUTED'),
+        passed: serviceObj?.passed ?? 0,
+        failed: serviceObj?.failed ?? 0,
+        total: serviceObj?.total ?? (serviceObj?.passed ?? 0) + (serviceObj?.failed ?? 0),
       })
     })
     return services
@@ -975,12 +1020,7 @@ const TaskListPage = () => {
     return (
       <div style={{ maxHeight: 300, overflow: 'auto' }}>
         {services.map((svc) => {
-          // 判断状态类型：VersionTestResult 包含 SUCCESS, FAILED, RUNNING
-          const isVersionResult = [VersionTestResult.SUCCESS, VersionTestResult.FAILED, VersionTestResult.RUNNING].includes(svc.status as VersionTestResult)
-          const statusText = isVersionResult 
-            ? getVersionTestResultText(svc.status)
-            : getTestServiceText(svc.status)
-          const statusColor = isVersionResult
+          const statusColor = [VersionTestResult.SUCCESS, VersionTestResult.FAILED, VersionTestResult.RUNNING].includes(svc.status as VersionTestResult)
             ? getVersionTestResultColor(svc.status as VersionTestResult)
             : getTestServiceColor(svc.status as TestServiceStatus)
           return (
@@ -988,7 +1028,7 @@ const TaskListPage = () => {
               <div style={{ fontWeight: 500, marginBottom: 4 }}>{svc.serviceName}</div>
               <div style={{ color: '#666' }}>一级分类: {svc.level1}</div>
               <div style={{ color: '#666' }}>二级分类: {svc.level2}</div>
-              <div style={{ color: statusColor, marginTop: 4 }}>状态: {statusText}</div>
+              <div style={{ color: statusColor, marginTop: 4 }}>状态: {svc.status}</div>
             </div>
           )
         })}
@@ -1176,7 +1216,7 @@ const TaskListPage = () => {
                       navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
                     }}
                   >
-                    {getTestServiceText(catInfo.status)}
+                    {catName}
                   </div>
                 </Tooltip>
               )
@@ -1710,7 +1750,7 @@ const TaskListPage = () => {
                       navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
                     }}
                   >
-                    {getVersionTestResultText(catInfo.result)}
+                    {catName}
                   </div>
                 </Tooltip>
               )

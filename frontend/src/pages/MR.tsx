@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { Table, Button, Modal, Form, Input, Select, message, notification, Space, Tag, Popconfirm, DatePicker, Row, Col, Upload, Grid, Alert } from 'antd'
+import { Table, Button, Modal, Form, Input, Select, message, notification, Space, Flex, Tag, Popconfirm, DatePicker, Row, Col, Upload, Grid, Alert } from 'antd'
 import { PlusOutlined, DeleteOutlined, EyeOutlined, EditOutlined, SearchOutlined, UploadOutlined, FilterOutlined } from '@ant-design/icons'
 import { UserFilterDropdown, getUserFilterIcon } from '../components/UserFilterDropdown'
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
@@ -1129,7 +1129,7 @@ function MRPage() {
           {/* 其他分支MR - 排除hmcc，内部滚动 */}
           <Form.Item label="其他分支MR">
             <div className="other-mr-scroll-container">
-              <Space style={{ width: '100%' }}>
+              <Flex vertical gap={8} style={{ width: '100%' }}>
                 {/* 
                   渲染其他分支MR列表（排除hmcc分支）
                   注意：这里不能使用filter后再map，因为需要使用原始数组的索引来更新数据
@@ -1197,17 +1197,17 @@ function MRPage() {
                         type="text"
                         danger
                         icon={<DeleteOutlined />}
-                        style={{ flexShrink: 0, marginTop: 4 }}
+                        style={{ flexShrink: 0 }}
                         onClick={() => handleRemoveOtherMrUrl(originalIndex)}
                         disabled={isReadOnlyEdit}
                       />
                     </div>
                   )
                 })}
-                <Button type="dashed" onClick={handleAddOtherMrUrl} icon={<PlusOutlined />} disabled={isReadOnlyEdit}>
+                <Button onClick={handleAddOtherMrUrl} icon={<PlusOutlined />} disabled={isReadOnlyEdit} style={{ width: 180 }}>
                   添加其他分支MR
                 </Button>
-              </Space>
+              </Flex>
             </div>
           </Form.Item>
           
@@ -1408,7 +1408,7 @@ function MRPage() {
           {/* 其他分支MR - 排除hmcc，内部滚动 */}
           <Form.Item label="其他分支MR">
             <div className="other-mr-scroll-container">
-              <Space style={{ width: '100%' }}>
+              <Flex vertical gap={8} style={{ width: '100%' }}>
                 {/* 
                   渲染其他分支MR列表（排除hmcc分支）
                   注意：这里不能使用filter后再map，因为需要使用原始数组的索引来更新数据
@@ -1476,17 +1476,17 @@ function MRPage() {
                         type="text"
                         danger
                         icon={<DeleteOutlined />}
-                        style={{ flexShrink: 0, marginTop: 4 }}
+                        style={{ flexShrink: 0 }}
                         onClick={() => handleRemoveOtherMrUrl(originalIndex)}
                         disabled={isReadOnlyEdit || isCommercialLockedEdit}
                       />
                     </div>
                   )
                 })}
-                <Button type="dashed" onClick={handleAddOtherMrUrl} icon={<PlusOutlined />} disabled={isReadOnlyEdit || isCommercialLockedEdit}>
+                <Button onClick={handleAddOtherMrUrl} icon={<PlusOutlined />} disabled={isReadOnlyEdit || isCommercialLockedEdit} style={{ width: 180 }}>
                   添加其他分支MR
                 </Button>
-              </Space>
+              </Flex>
             </div>
           </Form.Item>
           
