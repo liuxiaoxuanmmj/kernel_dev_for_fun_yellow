@@ -97,7 +97,7 @@ async function main() {
     const existingUsers = await prisma.user.findMany({ select: { id: true } });
     const existingUserIds = new Set(existingUsers.map(u => u.id));
 
-    let assigneeId: string | null = null;
+    let matchedUserId: string | null = null;
 
     if (result.flowLog && Array.isArray(result.flowLog)) {
       const reversedFlowLog = [...result.flowLog].reverse();
@@ -110,13 +110,13 @@ async function main() {
         const matchId = match ? match[1].trim() : null;
         
         if (matchId && existingUserIds.has(matchId)) {
-          assigneeId = matchId;
+          matchedUserId = matchId;
           break;
         }
       }
     }
 
-    if (!assigneeId && result.creator) {
+    if (!matchedUserId && result.creator) {
       const parts = result.creator.split(' ');
       if (parts.length >= 2) {
         const issueNumberFromCreator = parts[parts.length - 1];
@@ -124,30 +124,19 @@ async function main() {
           where: { issueNumber: issueNumberFromCreator },
         });
         if (existingIssue) {
-          assigneeId = issueNumberFromCreator;
+          matchedUserId = issueNumberFromCreator;
         }
       }
     }
 
+    let assigneeId: string | null = null;
     let assigneeName: string | null = null;
-    if (assigneeId) {
-      const user = await prisma.user.findUnique({
-        where: { id: assigneeId },
-        select: { username: true, displayName: true },
-      });
-      if (user) {
-        assigneeName = user.displayName || user.username || null;
-      }
-    }
-
-    logger.log(`解析字段: status=${status}, assigneeId=${assigneeId}, assigneeName=${assigneeName}`);
-
     let plId: string | null = null;
     let xmId: string | null = null;
 
-    if (assigneeId) {
+    if (matchedUserId) {
       const user = await prisma.user.findUnique({
-        where: { id: assigneeId },
+        where: { id: matchedUserId },
         include: {
           groupsAsMember: {
             include: { xmteam: true },
@@ -156,19 +145,39 @@ async function main() {
       });
 
       if (user) {
+        assigneeId = user.id;
+        assigneeName = user.displayName || user.username || null;
         logger.log(`找到用户: ${user.email}`);
+        
         if (user.groupsAsMember && user.groupsAsMember.length > 0) {
           const group = user.groupsAsMember[0];
+          
           plId = group.plId || null;
+          if (plId) {
+            const plUser = await prisma.user.findUnique({
+              where: { id: plId },
+            });
+            if (!plUser) plId = null;
+          }
+          
           if (group.xmteam) {
             xmId = group.xmteam.xmId || null;
+            if (xmId) {
+              const xmUser = await prisma.user.findUnique({
+                where: { id: xmId },
+              });
+              if (!xmUser) xmId = null;
+            }
           }
+          
           logger.log(`关联信息: plId=${plId}, xmId=${xmId}`);
         }
       } else {
-        logger.warn(`用户不存在: ${assigneeId}`);
+        logger.warn(`用户不存在: ${matchedUserId}`);
       }
     }
+
+    logger.log(`解析字段: status=${status}, assigneeId=${assigneeId}, assigneeName=${assigneeName}`);
 
     const issue = await prisma.issue.findFirst({
       where: { issueNumber: ISSUE_NUMBER },
