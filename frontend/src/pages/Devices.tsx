@@ -71,11 +71,17 @@ function DevicesPage() {
     return savedPageSize ? parseInt(savedPageSize) : 10;
   });
   const [totalPages, setTotalPages] = useState(0);
+  
+  // 需要高亮的设备SN
+  const [highlightSn, setHighlightSn] = useState<string | null>(null);
 
-  // 筛选条件 - 从localStorage恢复初始值
+  // 筛选条件 - 从localStorage恢复初始值，同时检查URL参数
   const [filters, setFilters] = useState(() => {
     const savedFilters = localStorage.getItem('deviceFilters');
-    return savedFilters ? JSON.parse(savedFilters) : {
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlSn = urlParams.get('sn');
+    
+    const defaultFilters = savedFilters ? JSON.parse(savedFilters) : {
       sn: '',
       executor: '',
       status: '',
@@ -89,6 +95,14 @@ function DevicesPage() {
       internalVersion: '',
       remark: '',
     };
+    
+    // 如果URL中有sn参数，优先使用URL参数
+    if (urlSn) {
+      setHighlightSn(urlSn);
+      return { ...defaultFilters, sn: urlSn };
+    }
+    
+    return defaultFilters;
   });
 
   // 导出加载状态
@@ -372,6 +386,7 @@ function DevicesPage() {
           size="small"
           scroll={{ x: 1800, y: 'calc(100vh - 200px)' }}
           pagination={false}
+          rowClassName={(record) => record.sn === highlightSn ? 'highlight-row' : ''}
           columns={[
             {
               title: '序号',
