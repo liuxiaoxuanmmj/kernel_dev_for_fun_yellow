@@ -916,25 +916,16 @@ export class IssuesService {
 
       const status = result[columnMap['status']] || result['status'];
       
-      const assigneeId = await this.extractMatchedUserId(result);
+      const matchedUserId = await this.extractMatchedUserId(result);
       
+      let assigneeId: string | null = null;
       let assigneeName: string | null = null;
-      if (assigneeId) {
-        const user = await this.prisma.user.findUnique({
-          where: { id: assigneeId },
-          select: { username: true, displayName: true },
-        });
-        if (user) {
-          assigneeName = user.displayName || user.username || null;
-        }
-      }
-
       let plId: string | null = null;
       let xmId: string | null = null;
 
-      if (assigneeId) {
+      if (matchedUserId) {
         const user = await this.prisma.user.findUnique({
-          where: { id: assigneeId },
+          where: { id: matchedUserId },
           include: {
             groupsAsMember: {
               include: { xmteam: true },
@@ -942,11 +933,30 @@ export class IssuesService {
           },
         });
 
-        if (user && user.groupsAsMember && user.groupsAsMember.length > 0) {
-          const group = user.groupsAsMember[0];
-          plId = group.plId || null;
-          if (group.xmteam) {
-            xmId = group.xmteam.xmId || null;
+        if (user) {
+          assigneeId = user.id;
+          assigneeName = user.displayName || user.username || null;
+          
+          if (user.groupsAsMember && user.groupsAsMember.length > 0) {
+            const group = user.groupsAsMember[0];
+            
+            plId = group.plId || null;
+            if (plId) {
+              const plUser = await this.prisma.user.findUnique({
+                where: { id: plId },
+              });
+              if (!plUser) plId = null;
+            }
+            
+            if (group.xmteam) {
+              xmId = group.xmteam.xmId || null;
+              if (xmId) {
+                const xmUser = await this.prisma.user.findUnique({
+                  where: { id: xmId },
+                });
+                if (!xmUser) xmId = null;
+              }
+            }
           }
         }
       }
