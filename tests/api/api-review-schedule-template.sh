@@ -2,7 +2,7 @@
 
 # 评审排班模板下载测试脚本（重构版）
 # 测试内容：模板下载功能，包括格式验证、内容验证等
-# 更新：新格式7列（日期、评审分支、项目经理、基础平台、SE、安全SE、TSE），不含星期和 isRoutineReview
+# 更新：新格式6列（日期、评审分支、项目经理、SE、安全SE、TSE），不含星期、基础平台和 isRoutineReview
 
 BASE_URL="http://localhost:3000/api"
 TOKEN=""
@@ -73,8 +73,8 @@ else
     log_error "下载模板失败，HTTP状态码: $HTTP_CODE"
 fi
 
-# 3. 验证模板列标题 - 新格式7列（不含星期和 isRoutineReview）
-test_case "验证模板列标题（新格式7列）"
+# 3. 验证模板列标题 - 新格式6列（不含星期和 isRoutineReview）
+test_case "验证模板列标题（新格式6列）"
 python3 << 'PYEOF'
 import openpyxl
 
@@ -82,9 +82,9 @@ try:
     wb = openpyxl.load_workbook('/tmp/test_template.xlsx')
     ws = wb.active
     
-    # 检查列标题 - 新格式7列（日期、分支、5类人员，不含星期和 isRoutineReview）
+    # 检查列标题 - 新格式6列（日期、分支、4类人员，不含星期、基础平台和 isRoutineReview）
     headers = [cell.value for cell in ws[1]]
-    expected_headers = ['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE']
+    expected_headers = ['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE']
     
     if headers == expected_headers:
         print('列标题验证成功')
@@ -283,7 +283,7 @@ else
 fi
 
 # 11. 验证模板列数
-test_case "验证模板列数（7列）"
+test_case "验证模板列数（6列）"
 python3 << 'PYEOF'
 import openpyxl
 
@@ -293,10 +293,10 @@ try:
     
     # 检查列数
     header_count = ws.max_column
-    if header_count == 7:
+    if header_count == 6:
         print(f'列数正确: {header_count}列')
     else:
-        print(f'列数错误: 期望7列，实际{header_count}列')
+        print(f'列数错误: 期望6列，实际{header_count}列')
 except Exception as e:
     print(f'验证失败: {e}')
 PYEOF
@@ -330,7 +330,7 @@ try:
             print(f'日期格式: {date_val}')
         
         # 验证人员格式（姓名 工号）
-        for col in range(3, 8):  # 项目经理到TSE
+        for col in range(3, 7):  # 项目经理到TSE
             person_val = ws.cell(row=2, column=col).value
             if person_val:
                 persons = str(person_val).split('\n')

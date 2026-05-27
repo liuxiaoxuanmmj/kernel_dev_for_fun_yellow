@@ -2,7 +2,7 @@
 
 # 评审排班Excel导入测试脚本（重构版）
 # 测试内容：Excel导入功能，包括日期重复检测、多分支/人员解析、格式验证等
-# 更新：新格式7列（日期、评审分支、项目经理、基础平台、SE、安全SE、TSE），移除 isRoutineReview，5类人员必填
+# 更新：新格式6列（日期、评审分支、项目经理、SE、安全SE、TSE），移除 isRoutineReview 和基础平台，项目经理和SE必填，安全SE和TSE非必填
 
 BASE_URL="http://localhost:3000/api"
 TOKEN=""
@@ -62,8 +62,8 @@ else
     exit 1
 fi
 
-# 2. 测试正常导入 - 单个分支单个人员（新格式7列）
-test_case "正常导入 - 单个分支单个人员（新格式7列）"
+# 2. 测试正常导入 - 单个分支单个人员（新格式6列）
+test_case "正常导入 - 单个分支单个人员（新格式6列）"
 DYNAMIC_DATE_1=$(date_offset $BASE_DATE_100Y 1)
 python3 << PYEOF
 import openpyxl
@@ -71,8 +71,8 @@ import openpyxl
 # 创建Excel文件 - 新格式7列（移除 isRoutineReview）
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
-ws.append(['${DYNAMIC_DATE_1}', 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
+ws.append(['${DYNAMIC_DATE_1}', 'hione_dev', 'productpm PRODUCTPM001', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_single.xlsx')
 print('Excel文件已创建')
@@ -98,9 +98,9 @@ import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
 # 多个分支用换行分隔
-ws.append(['${DYNAMIC_DATE_2}', 'hione_dev\nhione_main', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['${DYNAMIC_DATE_2}', 'hione_dev\nhione_main', 'productpm PRODUCTPM001', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_multi_branch.xlsx')
 print('Excel文件已创建')
@@ -126,7 +126,7 @@ import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
 ws.append(['${DYNAMIC_DATE_3}', 'hione_dev', 'productpm PRODUCTPM001\nTEST001 testuser', 'platformpm PLATFORMPM001', 'seuser SEUSER001', 'securityse SECURITYSE001', 'tse TSE001'])
 
 wb.save('/tmp/test_import_multi_person.xlsx')
@@ -154,8 +154,8 @@ import openpyxl
 wb = openpyxl.Workbook()
 ws = wb.active
 # 8列表头含星期
-ws.append(['日期', '星期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
-ws.append(['${DYNAMIC_DATE_4}', '星期一', 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['日期', '星期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
+ws.append(['${DYNAMIC_DATE_4}', '星期一', 'hione_dev', 'productpm PRODUCTPM001', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_with_weekday.xlsx')
 print('Excel文件已创建')
@@ -173,15 +173,15 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 6. 测试所有身份字段都为空 - 应该失败（5类人员必填）
-test_case "所有身份字段都为空 - 应该失败（5类人员必填）"
+# 6. 测试所有身份字段都为空 - 应该失败（项目经理和SE必填）
+test_case "所有身份字段都为空 - 应该失败（项目经理和SE必填）"
 DYNAMIC_DATE_5=$(date_offset $BASE_DATE_100Y 5)
 python3 << PYEOF
 import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
 # 所有身份字段都为空
 ws.append(['${DYNAMIC_DATE_5}', '', '', '', '', '', ''])
 
@@ -209,9 +209,9 @@ import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
-# 缺少SE字段（第5列）
-ws.append(['${DYNAMIC_DATE_6}', 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', '', 'developuser DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
+# 缺少SE字段（第4列）
+ws.append(['${DYNAMIC_DATE_6}', 'hione_dev', 'productpm PRODUCTPM001', '', 'developuser DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_partial_roles.xlsx')
 print('Excel文件已创建')
@@ -237,10 +237,10 @@ import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
 # 两行相同日期
-ws.append(['${DYNAMIC_DATE_7}', 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
-ws.append(['${DYNAMIC_DATE_7}', 'hione_main', 'productpm PRODUCTPM001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['${DYNAMIC_DATE_7}', 'hione_dev', 'productpm PRODUCTPM001', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['${DYNAMIC_DATE_7}', 'hione_main', 'productpm PRODUCTPM001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_duplicate_excel.xlsx')
 print('Excel文件已创建')
@@ -287,9 +287,9 @@ import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
 # 使用刚创建的日期
-ws.append(['${DYNAMIC_DATE_8}', 'hione_main', 'productpm PRODUCTPM001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['${DYNAMIC_DATE_8}', 'hione_main', 'productpm PRODUCTPM001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_duplicate_db.xlsx')
 print('Excel文件已创建')
@@ -317,9 +317,9 @@ import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
 # 错误日期格式
-ws.append(['${DYNAMIC_DATE_9_FORMATTED}', 'hione_dev', 'productpm PRODUCTPM001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['${DYNAMIC_DATE_9_FORMATTED}', 'hione_dev', 'productpm PRODUCTPM001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_date_format.xlsx')
 print('Excel文件已创建')
@@ -345,9 +345,9 @@ import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
 # 不存在的分支
-ws.append(['${DYNAMIC_DATE_10}', 'unknown_branch', 'productpm PRODUCTPM001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['${DYNAMIC_DATE_10}', 'unknown_branch', 'productpm PRODUCTPM001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_branch_not_found.xlsx')
 print('Excel文件已创建')
@@ -373,9 +373,9 @@ import openpyxl
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
 # 不存在的用户
-ws.append(['${DYNAMIC_DATE_11}', 'hione_dev', 'nonexistent NONEXISTENT001', 'testuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['${DYNAMIC_DATE_11}', 'hione_dev', 'nonexistent NONEXISTENT001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_user_not_found.xlsx')
 print('Excel文件已创建')
@@ -447,7 +447,7 @@ import openpyxl
 wb = openpyxl.Workbook()
 ws = wb.active
 # 只有表头，无数据 - 新格式7列
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
 
 wb.save('/tmp/test_import_empty.xlsx')
 print('Excel文件已创建')
@@ -474,13 +474,13 @@ from datetime import datetime, timedelta
 
 wb = openpyxl.Workbook()
 ws = wb.active
-ws.append(['日期', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
+ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
 
 # 导入5条记录，使用正确的日期计算
 base_date = datetime.strptime('${BATCH_BASE_DATE}', '%Y%m%d')
 for i in range(5):
     date = (base_date + timedelta(days=i)).strftime('%Y%m%d')
-    ws.append([date, 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
+    ws.append([date, 'hione_dev', 'productpm PRODUCTPM001', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_batch.xlsx')
 print('Excel文件已创建')
@@ -498,8 +498,8 @@ else
     echo "响应: $IMPORT_RESPONSE"
 fi
 
-# 16. 测试旧格式8列（含 isRoutineReview）导入行为
-test_case "旧格式8列（含isRoutineReview）导入 - 按新格式解析"
+# 16. 测试旧格式7列（含 isRoutineReview）导入行为
+test_case "旧格式7列（含isRoutineReview）导入 - 按新格式解析"
 DYNAMIC_DATE_12=$(date_offset $BASE_DATE_100Y 12)
 python3 << PYEOF
 import openpyxl
@@ -507,8 +507,8 @@ import openpyxl
 wb = openpyxl.Workbook()
 ws = wb.active
 # 旧格式8列（含 isRoutineReview）
-ws.append(['日期', '是否例行评审', '评审分支', '项目经理', '基础平台', 'SE', '安全SE', 'TSE'])
-ws.append(['${DYNAMIC_DATE_12}', '是', 'hione_dev', 'productpm PRODUCTPM001', 'TEST001 testuser', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['日期', '是否例行评审', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
+ws.append(['${DYNAMIC_DATE_12}', '是', 'hione_dev', 'productpm PRODUCTPM001', 'xmuser XMUSER001', 'developuser DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_old_format.xlsx')
 print('Excel文件已创建')
@@ -520,10 +520,10 @@ IMPORT_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules/import" \
 
 # 旧格式导入应该失败，因为第2列会被解析为分支（"是"不是有效分支）
 if echo "$IMPORT_RESPONSE" | grep -q '错误\|失败\|error\|Error'; then
-    log_success "旧格式8列导入按新格式解析（检测到错误，符合预期）"
+    log_success "旧格式7列导入按新格式解析（检测到错误，符合预期）"
     echo "响应: $IMPORT_RESPONSE"
 else
-    log_info "旧格式8列导入结果（可能成功，第2列被解析为分支）"
+    log_info "旧格式7列导入结果（可能成功，第2列被解析为分支）"
     echo "响应: $IMPORT_RESPONSE"
 fi
 

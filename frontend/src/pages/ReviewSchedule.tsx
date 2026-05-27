@@ -71,7 +71,6 @@ function ReviewSchedulePage() {
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null)
   const [filterBranchIds, setFilterBranchIds] = useState<string[]>([])
   const [filterProjectManager, setFilterProjectManager] = useState<string[]>([])
-  const [filterPlatformPm, setFilterPlatformPm] = useState<string[]>([])
   const [filterSe, setFilterSe] = useState<string[]>([])
   const [filterSecuritySe, setFilterSecuritySe] = useState<string[]>([])
   const [filterTes, setFilterTes] = useState<string[]>([])
@@ -116,9 +115,6 @@ function ReviewSchedulePage() {
       if (filterProjectManager.length > 0) {
         params.projectManager = filterProjectManager
       }
-      if (filterPlatformPm.length > 0) {
-        params.platformPm = filterPlatformPm
-      }
       if (filterSe.length > 0) {
         params.se = filterSe
       }
@@ -161,7 +157,7 @@ function ReviewSchedulePage() {
   useEffect(() => {
     if (!dataFetchedRef.current) return
     fetchSchedules()
-  }, [currentPage, pageSize, sortField, sortOrder, dateRange, filterBranchIds, filterProjectManager, filterPlatformPm, filterSe, filterSecuritySe, filterTes])
+  }, [currentPage, pageSize, sortField, sortOrder, dateRange, filterBranchIds, filterProjectManager, filterSe, filterSecuritySe, filterTes])
 
 
 
@@ -239,7 +235,6 @@ function ReviewSchedulePage() {
       scheduleDate: dayjs(schedule.scheduleDate),
       branchIds: schedule.branchIds,
       projectManager: schedule.projectManager.map(u => u.email),
-      platformPm: schedule.platformPm.map(u => u.email),
       se: schedule.se.map(u => u.email),
       securitySe: schedule.securitySe.map(u => u.email),
       tes: schedule.tes.map(u => u.email),
@@ -278,7 +273,6 @@ function ReviewSchedulePage() {
         scheduleDate: values.scheduleDate.format('YYYY-MM-DD'),
         branchIds: values.branchIds || [],
         projectManager: values.projectManager || [],
-        platformPm: values.platformPm || [],
         se: values.se || [],
         securitySe: values.securitySe || [],
         tes: values.tes || [],
@@ -358,7 +352,6 @@ function ReviewSchedulePage() {
     setDateRange(null)
     setFilterBranchIds([])
     setFilterProjectManager([])
-    setFilterPlatformPm([])
     setFilterSe([])
     setFilterSecuritySe([])
     setFilterTes([])
@@ -415,17 +408,6 @@ function ReviewSchedulePage() {
       }
     } else if (filterProjectManager.length > 0) {
       setFilterProjectManager([]);
-      filterChanged = true;
-    }
-    
-    if (filters.platformPm && filters.platformPm.length > 0) {
-      const newValues = filters.platformPm as string[];
-      if (JSON.stringify(newValues) !== JSON.stringify(filterPlatformPm)) {
-        setFilterPlatformPm(newValues);
-        filterChanged = true;
-      }
-    } else if (filterPlatformPm.length > 0) {
-      setFilterPlatformPm([]);
       filterChanged = true;
     }
     
@@ -532,24 +514,6 @@ function ReviewSchedulePage() {
     ),
   })
 
-  // 基础平台列：使用 UserFilterDropdown 的远程搜索多选筛选
-  const platformPmColumnFilter = useControlledFilterColumn({
-    filteredValue: filterPlatformPm.length > 0 ? filterPlatformPm : null,
-    filterIcon: getUserFilterIcon(filterPlatformPm.length > 0),
-    renderContent: (props) => (
-      <UserFilterDropdown
-        {...props}
-        value={filterPlatformPm}
-        onChange={(values) => {
-          setFilterPlatformPm(values)
-          setCurrentPage(1)
-        }}
-        placeholder="搜索姓名或工号"
-        width={480}
-      />
-    ),
-  })
-
   // SE列：使用 UserFilterDropdown 的远程搜索多选筛选
   const seColumnFilter = useControlledFilterColumn({
     filteredValue: filterSe.length > 0 ? filterSe : null,
@@ -644,15 +608,6 @@ function ReviewSchedulePage() {
       width: 180,
       // 展开受控筛选项
       ...projectManagerColumnFilter,
-      render: (users: ReviewScheduleUser[]) => renderUserTags(users),
-    },
-    {
-      title: '基础平台',
-      dataIndex: 'platformPm',
-      key: 'platformPm',
-      width: 180,
-      // 展开受控筛选项
-      ...platformPmColumnFilter,
       render: (users: ReviewScheduleUser[]) => renderUserTags(users),
     },
     {
@@ -780,8 +735,8 @@ function ReviewSchedulePage() {
             rowKey="id"
             loading={loading}
             // 【2026-04-09】scroll.x需要大于列宽总和，预留空间防止错位
-            // 列宽总和: 160+90+200+180*5+150 = 1500，设置为1600确保足够
-            scroll={{ x: 1600, y: 'calc(100vh - 380px)' }}
+            // 列宽总和: 160+90+200+180*4+150 = 1320，设置为1420确保足够
+            scroll={{ x: 1420, y: 'calc(100vh - 380px)' }}
             sticky={true}
             onChange={handleTableChange}
             locale={{
@@ -790,7 +745,7 @@ function ReviewSchedulePage() {
                   <CalendarOutlined className="empty-state-icon" />
                   <h3 className="empty-state-title">暂无排班数据</h3>
                   <p className="empty-state-description">
-                    {totalCount === 0 && !dateRange && filterBranchIds.length === 0 && filterProjectManager.length === 0 && filterPlatformPm.length === 0 && filterSe.length === 0 && filterSecuritySe.length === 0 && filterTes.length === 0
+                    {totalCount === 0 && !dateRange && filterBranchIds.length === 0 && filterProjectManager.length === 0 && filterSe.length === 0 && filterSecuritySe.length === 0 && filterTes.length === 0
                       ? '系统中还没有排班记录，点击上方按钮创建第一个排班'
                       : '没有找到符合条件的排班记录，请调整筛选条件'}
                   </p>
@@ -876,9 +831,9 @@ function ReviewSchedulePage() {
             </Col>
             <Col span={12}>
               <Form.Item
-                label="基础平台"
-                name="platformPm"
-                rules={[{ required: true, message: '请选择基础平台' }]}
+                label="SE"
+                name="se"
+                rules={[{ required: true, message: '请选择SE' }]}
               >
                 <SearchUserMultiSelect placeholder="请输入工号、姓名或邮箱搜索" />
               </Form.Item>
@@ -888,31 +843,21 @@ function ReviewSchedulePage() {
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item
-                label="SE"
-                name="se"
-                rules={[{ required: true, message: '请选择SE' }]}
+                label="安全SE"
+                name="securitySe"
               >
                 <SearchUserMultiSelect placeholder="请输入工号、姓名或邮箱搜索" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item
-                label="安全SE"
-                name="securitySe"
-                rules={[{ required: true, message: '请选择安全SE' }]}
+                label="TSE"
+                name="tes"
               >
                 <SearchUserMultiSelect placeholder="请输入工号、姓名或邮箱搜索" />
               </Form.Item>
             </Col>
           </Row>
-
-          <Form.Item
-            label="TSE"
-            name="tes"
-            rules={[{ required: true, message: '请选择TSE' }]}
-          >
-            <SearchUserMultiSelect placeholder="请输入工号、姓名或邮箱搜索" />
-          </Form.Item>
 
           <Form.Item style={{ marginBottom: 0, marginTop: 24 }}>
             <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
@@ -955,10 +900,9 @@ function ReviewSchedulePage() {
                 <li><strong>A列：</strong>日期（格式：20260316），不能为空</li>
                 <li><strong>B列：</strong>评审分支名称</li>
                 <li><strong>C列：</strong>项目经理（姓名 工号，多人换行分隔）</li>
-                <li><strong>D列：</strong>基础平台（姓名 工号，多人换行分隔）</li>
-                <li><strong>E列：</strong>SE（姓名 工号，多人换行分隔）</li>
-                <li><strong>F列：</strong>安全SE（姓名 工号，多人换行分隔）</li>
-                <li><strong>G列：</strong>TSE（姓名 工号，多人换行分隔）</li>
+                <li><strong>D列：</strong>SE（姓名 工号，多人换行分隔）</li>
+                <li><strong>E列：</strong>安全SE（姓名 工号，多人换行分隔）</li>
+                <li><strong>F列：</strong>TSE（姓名 工号，多人换行分隔）</li>
               </ul>
               <p style={{ marginBottom: 0, color: '#2563eb' }}>
                 <strong>提示：</strong>导出的Excel文件可直接导入，系统会自动跳过"星期"列

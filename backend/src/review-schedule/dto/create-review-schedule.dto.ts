@@ -3,6 +3,7 @@ import {
   IsArray,
   IsString,
   IsNotEmpty,
+  IsOptional,
 } from 'class-validator';
 
 export class CreateReviewScheduleDto {
@@ -22,8 +23,8 @@ export class CreateReviewScheduleDto {
 
   @IsArray()
   @IsString({ each: true })
-  @IsNotEmpty()
-  platformPm: string[];
+  @IsOptional()
+  platformPm?: string[];
 
   @IsArray()
   @IsString({ each: true })
@@ -32,11 +33,11 @@ export class CreateReviewScheduleDto {
 
   @IsArray()
   @IsString({ each: true })
-  @IsNotEmpty()
-  securitySe: string[];
+  @IsOptional()
+  securitySe?: string[];
 
   @IsArray()
   @IsString({ each: true })
-  @IsNotEmpty()
-  tes: string[];
+  @IsOptional()
+  tes?: string[];
 }
