@@ -2563,6 +2563,18 @@ async function main() {
   const personalTaskCount = 100;
   const personalTasks: any[] = [];
   const personalStatuses = ['CREATED', 'PENDING', 'QUEUED', 'SCHEDULED', 'RUNNING', 'COMPLETED', 'FAILED', 'TERMINATED', 'CANCELLED', 'ERROR'];
+  
+  // 从数据库中重新获取设备数据（这样会有id字段）
+  const devicesFromDb = await prisma.device.findMany({
+    select: {
+      id: true,
+      sn: true,
+      executor: true,
+      deviceName: true,
+      deviceModel: true,
+      ohosVersion: true,
+    },
+  });
 
   // 测试类型定义（参考 simulate-*.ts）
   const personalTestTypesConfig = {
@@ -2591,8 +2603,11 @@ async function main() {
     const testServices: Record<string, any> = {};
     const allTestTypes = [...personalTestTypesConfig.functional, ...personalTestTypesConfig.performance, ...personalTestTypesConfig.stability];
     
-    // 随机选择部分测试类型
-    const selectedTypes = allTestTypes.filter(() => Math.random() > 0.3);
+    // 随机选择部分测试类型，确保至少选择一个
+    let selectedTypes = allTestTypes.filter(() => Math.random() > 0.3);
+    if (selectedTypes.length === 0 && allTestTypes.length > 0) {
+      selectedTypes = [allTestTypes[Math.floor(Math.random() * allTestTypes.length)]];
+    }
     
     selectedTypes.forEach((tc) => {
       const isCompleted = status === 'COMPLETED';
@@ -2613,6 +2628,8 @@ async function main() {
 
     const createdAt = generateRandomDate(new Date(2024, 0, 1), new Date());
     const completedAt = status === 'COMPLETED' ? new Date(createdAt.getTime() + Math.random() * 86400000) : null;
+    // 随机选择一个设备
+    const selectedDevice = devicesFromDb[Math.floor(Math.random() * devicesFromDb.length)];
 
     const personalTask = await prisma.taskStatus.upsert({
       where: { taskId: `PERSONAL-${String(i + 1).padStart(5, '0')}` },
@@ -2633,6 +2650,16 @@ async function main() {
         cancelledAt: status === 'CANCELLED' ? new Date(createdAt.getTime() + Math.random() * 86400000) : null,
         tasklogLinks: status === 'COMPLETED' ? [`https://log.example.com/personal/${i + 1}`] : [],
         taskreportLinks: status === 'COMPLETED' ? [`https://report.example.com/personal/${i + 1}`] : [],
+        // 设备信息存储在forwarder字段中
+        forwarder: {
+          deviceSn: selectedDevice.sn,
+          deviceId: selectedDevice.id.toString(),
+          deviceIp: selectedDevice.executor,
+          deviceName: selectedDevice.deviceName,
+          deviceModel: selectedDevice.deviceModel,
+          ohosVersion: selectedDevice.ohosVersion,
+        },
+        deviceIdArray: [selectedDevice.id],
       },
     });
     personalTasks.push(personalTask);
@@ -2664,7 +2691,11 @@ async function main() {
 
     // 生成测试服务数据（参考 simulate-*.ts 的结构）
     const testServices: Record<string, any> = {};
-    const selectedTestTypes = versionTestTypes.filter(() => Math.random() > 0.2);
+    let selectedTestTypes = versionTestTypes.filter(() => Math.random() > 0.2);
+    // 确保至少选择一个测试类型
+    if (selectedTestTypes.length === 0 && versionTestTypes.length > 0) {
+      selectedTestTypes = [versionTestTypes[Math.floor(Math.random() * versionTestTypes.length)]];
+    }
     
     selectedTestTypes.forEach((tc) => {
       const isCompleted = status === 'COMPLETED';

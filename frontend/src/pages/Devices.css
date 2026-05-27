@@ -82,3 +82,21 @@
 .remark-edit button:last-of-type:hover {
   background: #ff7875;
 }
+
+.highlight-row {
+  background-color: #fffbe6 !important;
+  border-left: 4px solid #faad14;
+  animation: highlight-pulse 2s ease-in-out;
+}
+
+@keyframes highlight-pulse {
+  0% {
+    background-color: #fffbe6;
+  }
+  50% {
+    background-color: #fff1b8;
+  }
+  100% {
+    background-color: #fffbe6;
+  }
+}

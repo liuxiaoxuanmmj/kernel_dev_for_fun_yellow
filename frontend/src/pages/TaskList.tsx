@@ -119,6 +119,7 @@ const TaskListPage = () => {
     taskId: 140,
     taskName: 120,
     creatorName: 80,
+    deviceSn: 150,
     createdAt: 120,
     currentDuration: 60,
     testServices: 400,
@@ -147,7 +148,7 @@ const TaskListPage = () => {
   // 搜索弹框状态
   const [searchPopover, setSearchPopover] = useState<{
     visible: boolean
-    field: 'taskId' | 'taskName' | 'creatorName' | ''
+    field: 'taskId' | 'taskName' | 'creatorName' | 'deviceSn' | ''
     value: string
   }>({
     visible: false,
@@ -313,12 +314,6 @@ const TaskListPage = () => {
     setVersionSearchPopover(prev => ({ ...prev, value: '' }))
   }
 
-  // 版本任务状态筛选弹框状态
-  const versionStatusFilterRef = useRef<HTMLDivElement>(null)
-  const versionStatusFilterIconRef = useRef<HTMLSpanElement>(null)
-  const [versionStatusFilterVisible, setVersionStatusFilterVisible] = useState(false)
-  const [tempVersionStatus, setTempVersionStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
-
   const versionStatusOptions = [
     { value: TaskStatusEnumEnum.CREATED, label: '创建中' },
     { value: TaskStatusEnumEnum.PENDING, label: '待处理' },
@@ -330,6 +325,12 @@ const TaskListPage = () => {
     { value: TaskStatusEnumEnum.TERMINATED, label: '已终止' },
     { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
   ]
+
+  // 版本任务状态筛选弹框状态
+  const versionStatusFilterRef = useRef<HTMLDivElement>(null)
+  const versionStatusFilterIconRef = useRef<HTMLSpanElement>(null)
+  const [versionStatusFilterVisible, setVersionStatusFilterVisible] = useState(false)
+  const [tempVersionStatus, setTempVersionStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
 
   // 打开版本状态筛选弹框
   const openVersionStatusFilter = () => {
@@ -348,6 +349,23 @@ const TaskListPage = () => {
   const resetVersionStatusFilter = () => {
     setTempVersionStatus(undefined)
   }
+
+  // 点击外部关闭版本状态筛选弹框
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (versionStatusFilterRef.current && !versionStatusFilterRef.current.contains(event.target as Node)) {
+        setVersionStatusFilterVisible(false)
+      }
+    }
+    if (versionStatusFilterVisible) {
+      setTimeout(() => {
+        document.addEventListener('click', handleClickOutside)
+      }, 0)
+    }
+    return () => {
+      document.removeEventListener('click', handleClickOutside)
+    }
+  }, [versionStatusFilterVisible])
 
   // 版本任务类型筛选弹框状态
   const versionTypeFilterRef = useRef<HTMLDivElement>(null)
@@ -831,7 +849,7 @@ const TaskListPage = () => {
   }
 
   // 渲染搜索弹框
-  const renderSearchPopover = (field: 'taskId' | 'taskName' | 'creatorName', title: string) => {
+  const renderSearchPopover = (field: 'taskId' | 'taskName' | 'creatorName' | 'deviceSn', title: string) => {
     if (!searchPopover.visible || searchPopover.field !== field) return null
     
     const iconElement = searchIconRefs.current[field]
@@ -1124,6 +1142,66 @@ const TaskListPage = () => {
       render: (text: string) => (
         <span>{text || '-'}</span>
       ),
+    },
+    {
+      title: (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span>设备SN</span>
+          <SearchOutlined 
+            ref={(el) => { searchIconRefs.current['deviceSn'] = el }}
+            style={{ cursor: 'pointer', color: '#1890ff' }} 
+            onClick={(e) => {
+              e.stopPropagation()
+              setSearchPopover({ visible: true, field: 'deviceSn', value: personalFilters.search })
+            }}
+          />
+          {renderSearchPopover('deviceSn', '搜索设备SN')}
+        </div>
+      ),
+      dataIndex: 'deviceSn',
+      key: 'deviceSn',
+      width: personalColumnWidths.deviceSn || 150,
+      render: (text: string, record: PersonalTask) => {
+        const deviceInfo = (record as any).forwarder || {}
+        const tooltipContent = (
+          <div style={{ padding: 8, minWidth: 200 }}>
+            <div style={{ fontWeight: 'bold', marginBottom: 8 }}>设备信息</div>
+            <div style={{ marginBottom: 4 }}>
+              <span style={{ color: '#666' }}>SN号: </span>
+              <span>{deviceInfo.deviceSn || '-'}</span>
+            </div>
+            <div style={{ marginBottom: 4 }}>
+              <span style={{ color: '#666' }}>设备名称: </span>
+              <span>{deviceInfo.deviceName || '-'}</span>
+            </div>
+            <div style={{ marginBottom: 4 }}>
+              <span style={{ color: '#666' }}>设备型号: </span>
+              <span>{deviceInfo.deviceModel || '-'}</span>
+            </div>
+            <div style={{ marginBottom: 4 }}>
+              <span style={{ color: '#666' }}>设备IP: </span>
+              <span>{deviceInfo.deviceIp || '-'}</span>
+            </div>
+            <div>
+              <span style={{ color: '#666' }}>OHOS版本: </span>
+              <span>{deviceInfo.ohosVersion || '-'}</span>
+            </div>
+          </div>
+        )
+        const handleClick = () => {
+          window.location.href = `/devices?sn=${encodeURIComponent(text || '')}`
+        }
+        return (
+          <Tooltip title={tooltipContent} placement="top">
+            <a 
+              onClick={handleClick}
+              style={{ cursor: 'pointer', color: '#1890ff', textDecoration: 'underline' }}
+            >
+              {text || '-'}
+            </a>
+          </Tooltip>
+        )
+      },
     },
     {
       title: (
