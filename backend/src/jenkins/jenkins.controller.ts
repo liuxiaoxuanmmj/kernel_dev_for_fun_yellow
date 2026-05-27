@@ -5,10 +5,13 @@ import {
   Body,
   Param,
   Query,
+  Request,
   BadRequestException,
   NotFoundException,
+  UseGuards,
 } from '@nestjs/common';
 import { JenkinsService } from './jenkins.service.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 
 /**
  * Jenkins 回调控制器
@@ -72,6 +75,33 @@ export class JenkinsController {
     return {
       success: true,
       mrId: result.mrId,
+    };
+  }
+
+  /**
+   * 手动重试触发指定 MR 的补丁集校验
+   *
+   * 权限控制：ADMINISTRATOR 可重试任意 MR，其他用户只能重试自己创建的 MR。
+   * 触发参数与主干评审通过时的自动触发完全一致。
+   *
+   * @param mrId - MR 记录 ID
+   * @param req - JWT 解析后的用户对象
+   * @returns { success: true }
+   */
+  @UseGuards(JwtAuthGuard)
+  @Post('patchset-checks/:mrId/retry')
+  async retryPatchsetCheck(
+    @Param('mrId') mrId: string,
+    @Request() req: any,
+  ) {
+    await this.jenkinsService.retryPatchsetCheck(
+      BigInt(mrId),
+      req.user.userId,
+      req.user.role,
+    );
+
+    return {
+      success: true,
     };
   }
 
