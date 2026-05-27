@@ -2,10 +2,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { JenkinsService } from './jenkins.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificationService } from '../notification/notification.service.js';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 
 describe('JenkinsService', () => {
   let service: JenkinsService;
+  let mockNotificationService: { sendNotification: jest.Mock };
 
   /**
    * PrismaService Mock
@@ -16,6 +17,7 @@ describe('JenkinsService', () => {
   const mockPrismaService = {
     mRRecord: {
       findFirst: jest.fn(),
+      findUnique: jest.fn(),
       update: jest.fn(),
     },
     patchsetCheckRecord: {
@@ -26,6 +28,10 @@ describe('JenkinsService', () => {
   };
 
   beforeEach(async () => {
+    mockNotificationService = {
+      sendNotification: jest.fn().mockResolvedValue(undefined),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JenkinsService,
@@ -35,9 +41,7 @@ describe('JenkinsService', () => {
         },
         {
           provide: NotificationService,
-          useValue: {
-            sendNotification: jest.fn().mockResolvedValue(undefined),
-          },
+          useValue: mockNotificationService,
         },
       ],
     }).compile();
@@ -56,6 +60,7 @@ describe('JenkinsService', () => {
       id: BigInt(1),
       mrUrl: 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=abc123',
       reviewStatus: status,
+      User: { domainAccount: 'testuser', username: '测试用户' },
     });
 
     it('result=pass 时应创建 success=true 的记录，不保存 reason', async () => {
@@ -88,13 +93,14 @@ describe('JenkinsService', () => {
       expect(mockPrismaService.mRRecord.update).not.toHaveBeenCalled();
     });
 
-    it('result=fail 时应创建 success=false 的记录，并保存失败原因', async () => {
+    it('result=fail 时应创建 success=false 的记录，并保存失败原因，且通知包含重新触发链接', async () => {
       mockPrismaService.mRRecord.findFirst.mockResolvedValue(
         createMockMR('MOUSE_REVIEW_APPROVED'),
       );
       mockPrismaService.patchsetCheckRecord.create.mockResolvedValue({
         id: BigInt(101),
       });
+      process.env.FRONTEND_URL = 'http://localhost:3001';
 
       const result = await service.handlePatchsetCheckResult({
         changeId: 'abc123',
@@ -104,6 +110,17 @@ describe('JenkinsService', () => {
 
       expect(result.mrId).toBe(BigInt(1));
       expect(result).not.toHaveProperty('status');
+
+      // 等待异步通知完成（sendPatchsetCheckNotification 是 fire-and-forget）
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      // 验证通知内容包含 patchset-checks 页面链接
+      expect(mockNotificationService.sendNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: '补丁集校验结果 - 失败',
+          content: expect.stringContaining('patchset-checks'),
+        }),
+      );
 
       expect(mockPrismaService.patchsetCheckRecord.create).toHaveBeenCalledWith({
         data: {
@@ -162,8 +179,9 @@ describe('JenkinsService', () => {
       expect(mockPrismaService.patchsetCheckRecord.create).toHaveBeenCalledTimes(2);
     });
 
-    it('change_id 找不到对应 MR 时应抛出 NotFoundException', async () => {
+    it('change_id 找不到对应 MR 时应抛出 NotFoundException，且提示包含 patchset-checks 页面链接', async () => {
       mockPrismaService.mRRecord.findFirst.mockResolvedValue(null);
+      process.env.FRONTEND_URL = 'http://localhost:3001';
 
       await expect(
         service.handlePatchsetCheckResult({
@@ -171,6 +189,13 @@ describe('JenkinsService', () => {
           result: 'pass',
         }),
       ).rejects.toThrow(NotFoundException);
+
+      await expect(
+        service.handlePatchsetCheckResult({
+          changeId: 'not-exist',
+          result: 'pass',
+        }),
+      ).rejects.toThrow(/patchset-checks/);
 
       expect(mockPrismaService.patchsetCheckRecord.create).not.toHaveBeenCalled();
       expect(mockPrismaService.mRRecord.update).not.toHaveBeenCalled();
@@ -190,6 +215,133 @@ describe('JenkinsService', () => {
       expect(result.mrId).toBe(BigInt(1));
       expect(mockPrismaService.patchsetCheckRecord.create).toHaveBeenCalled();
       expect(mockPrismaService.mRRecord.update).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * ============================================================
+   * retryPatchsetCheck - 手动重试补丁集校验
+   * ============================================================
+   *
+   * 设计原则：
+   * - 每个用例自带独立 mock 数据，互不干扰，可并发执行
+   * - 使用 jest.spyOn 隔离 triggerPatchsetCheck 的 HTTP 调用，
+   *   确保单元测试不依赖外部 Jenkins 服务
+   * - 多次执行均能成功（beforeEach 自动清理 mock）
+   */
+  describe('retryPatchsetCheck', () => {
+    const createMockMRRecord = (overrides: Partial<any> = {}) => ({
+      id: BigInt(1),
+      mrUrl: 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=abc123',
+      createdBy: 'user@example.com',
+      ...overrides,
+    });
+
+    let triggerSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      triggerSpy = jest
+        .spyOn(service, 'triggerPatchsetCheck')
+        .mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      triggerSpy.mockRestore();
+    });
+
+    it('ADMINISTRATOR 应可以重试任意 MR', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue(
+        createMockMRRecord({ createdBy: 'other@example.com' }),
+      );
+
+      await service.retryPatchsetCheck(
+        BigInt(1),
+        'admin@example.com',
+        'ADMINISTRATOR',
+      );
+
+      expect(mockPrismaService.mRRecord.findUnique).toHaveBeenCalledWith({
+        where: { id: BigInt(1) },
+      });
+      expect(triggerSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: BigInt(1) }),
+      );
+    });
+
+    it('创建人应可以重试自己的 MR', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue(
+        createMockMRRecord({ createdBy: 'owner@example.com' }),
+      );
+
+      await service.retryPatchsetCheck(
+        BigInt(1),
+        'owner@example.com',
+        'DEVELOPER',
+      );
+
+      expect(triggerSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: BigInt(1) }),
+      );
+    });
+
+    it('非创建人且非 ADMINISTRATOR 应抛出 ForbiddenException', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue(
+        createMockMRRecord({ createdBy: 'owner@example.com' }),
+      );
+
+      await expect(
+        service.retryPatchsetCheck(
+          BigInt(1),
+          'hacker@example.com',
+          'DEVELOPER',
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(triggerSpy).not.toHaveBeenCalled();
+    });
+
+    it('MR 不存在时应抛出 NotFoundException', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.retryPatchsetCheck(
+          BigInt(999),
+          'user@example.com',
+          'DEVELOPER',
+        ),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(triggerSpy).not.toHaveBeenCalled();
+    });
+
+    it('mrUrl 为空时应抛出 BadRequestException', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue(
+        createMockMRRecord({ mrUrl: '', createdBy: 'owner@example.com' }),
+      );
+
+      await expect(
+        service.retryPatchsetCheck(
+          BigInt(1),
+          'owner@example.com',
+          'DEVELOPER',
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(triggerSpy).not.toHaveBeenCalled();
+    });
+
+    it('无角色信息时应仅按 createdBy 匹配', async () => {
+      mockPrismaService.mRRecord.findUnique.mockResolvedValue(
+        createMockMRRecord({ createdBy: 'owner@example.com' }),
+      );
+
+      await service.retryPatchsetCheck(
+        BigInt(1),
+        'owner@example.com',
+        undefined,
+      );
+
+      expect(triggerSpy).toHaveBeenCalled();
     });
   });
 

@@ -3,6 +3,7 @@ import {
   NotFoundException,
   Logger,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificationService } from '../notification/notification.service.js';
@@ -69,7 +70,10 @@ export class JenkinsService {
 
     if (!mrRecord) {
       this.logger.warn(`找不到对应 change_id=${changeId} 的 MR`);
-      throw new NotFoundException(`找不到对应 change_id=${changeId} 的 MR`);
+      const redirectUrl = new URL('patchset-checks', process.env.FRONTEND_URL).toString();
+      throw new NotFoundException(
+        `找不到对应 change_id=${changeId} 的 MR，可以前往 ${redirectUrl} 重新触发`,
+      );
     }
 
     // 将 pass/fail 映射为 Boolean
@@ -222,6 +226,52 @@ export class JenkinsService {
   }
 
   /**
+   * 重试触发指定 MR 的补丁集校验
+   *
+   * 权限控制：
+   * - ADMINISTRATOR 可重试任意 MR
+   * - 其他用户只能重试自己创建的 MR（createdBy === userId）
+   *
+   * 触发参数与主干评审通过时的自动触发完全一致。
+   *
+   * @param mrId - MR 记录 ID
+   * @param userId - 当前登录用户 ID（email）
+   * @param userRole - 当前登录用户角色
+   * @throws NotFoundException - MR 不存在
+   * @throws ForbiddenException - 无权限操作该 MR
+   * @throws BadRequestException - mrUrl 为空或 Jenkins 调用失败
+   */
+  async retryPatchsetCheck(
+    mrId: bigint,
+    userId: string,
+    userRole?: string,
+  ): Promise<void> {
+    const mrRecord = await this.prisma.mRRecord.findUnique({
+      where: { id: mrId },
+    });
+
+    if (!mrRecord) {
+      throw new NotFoundException(`找不到 MR=${mrId}`);
+    }
+
+    // 权限校验：ADMINISTRATOR 可操作所有，其他人只能操作自己的 MR
+    if (userRole !== 'ADMINISTRATOR' && mrRecord.createdBy !== userId) {
+      throw new ForbiddenException(
+        'Permission denied: only ADMINISTRATOR or the creator can retry this patchset check',
+      );
+    }
+
+    if (!mrRecord.mrUrl) {
+      throw new BadRequestException(
+        `MR=${mrId} 的 mrUrl 为空，无法提取 change_id`,
+      );
+    }
+
+    // 复用现有 triggerPatchsetCheck，参数构造与主干评审通过时完全一致
+    await this.triggerPatchsetCheck(mrRecord);
+  }
+
+  /**
    * 调用 Jenkins 触发补丁集校验
    *
    * 参考命令：
@@ -333,7 +383,8 @@ export class JenkinsService {
     }
 
     const title = `补丁集校验结果 - ${success ? '成功' : '失败'}`;
-    const content = `您的 MR 补丁集校验结果：\n\nMR 描述：${mrRecord.description}\nMR 链接：${mrRecord.mrUrl}\n\n校验结果：${success ? '成功' : '失败'}${!success && reason ? '\n失败原因：' + reason : ''}`;
+    const redirectUrl = new URL('patchset-checks', process.env.FRONTEND_URL).toString();
+    const content = `您的 MR 补丁集校验结果：\n\nMR 描述：${mrRecord.description}\nMR 链接：${mrRecord.mrUrl}\n\n校验结果：${success ? '成功' : '失败'}${!success && reason ? '\n失败原因：' + reason : ''}${!success ? '\n可以前往 ' + redirectUrl + ' 重新触发' : ''}`;
 
     await this.notificationService.sendNotification({
       receiver: domainAccount,

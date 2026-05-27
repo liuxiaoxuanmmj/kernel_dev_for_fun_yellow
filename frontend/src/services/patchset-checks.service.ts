@@ -39,4 +39,18 @@ export const patchsetChecksService = {
     const response = await api.get<PatchsetCheckRecord[]>(`/jenkins/patchset-checks/mr/${mrId}`)
     return response.data
   },
+
+  /**
+   * 手动重试触发指定 MR 的补丁集校验
+   *
+   * 权限控制：ADMINISTRATOR 可重试任意 MR，其他用户只能重试自己创建的 MR。
+   * 触发参数与主干评审通过时的自动触发完全一致。
+   *
+   * @param mrId - MR 记录 ID
+   * @returns { success: true }
+   */
+  async retry(mrId: string): Promise<{ success: boolean }> {
+    const response = await api.post<{ success: boolean }>(`/jenkins/patchset-checks/${mrId}/retry`)
+    return response.data
+  },
 }
