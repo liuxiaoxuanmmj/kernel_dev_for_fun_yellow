@@ -6,6 +6,30 @@ export type MasterTaskStatus = 'pending' | 'assigned' | 'running' | 'paused' | '
 
 export type DbTaskStatus = 'CREATED' | 'PENDING' | 'QUEUED' | 'SCHEDULED' | 'RUNNING' | 'TERMINATED' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'ERROR';
 
+export type TestServiceStatus = 'NOT_EXECUTED' | 'WAITING' | 'EXECUTING' | 'FINISHED' | 'TERMINATED' | 'ERROR';
+
+const DB_TO_SERVICE_STATUS_MAP: Record<DbTaskStatus, TestServiceStatus> = {
+  CREATED: 'NOT_EXECUTED',
+  PENDING: 'WAITING',
+  QUEUED: 'WAITING',
+  SCHEDULED: 'WAITING',
+  RUNNING: 'EXECUTING',
+  TERMINATED: 'TERMINATED',
+  COMPLETED: 'FINISHED',
+  FAILED: 'ERROR',
+  CANCELLED: 'TERMINATED',
+  ERROR: 'ERROR',
+};
+
+export function mapDbStatusToServiceStatus(dbStatus: string): TestServiceStatus {
+  const normalizedStatus = dbStatus.toUpperCase() as DbTaskStatus;
+  if (DB_TO_SERVICE_STATUS_MAP[normalizedStatus]) {
+    return DB_TO_SERVICE_STATUS_MAP[normalizedStatus];
+  }
+  logger.warn(`未知的数据库状态: ${dbStatus}, 默认映射为 NOT_EXECUTED`);
+  return 'NOT_EXECUTED';
+}
+
 const MASTER_TO_DB_STATUS_MAP: Record<MasterTaskStatus, DbTaskStatus> = {
   pending: 'PENDING',
   assigned: 'SCHEDULED',
