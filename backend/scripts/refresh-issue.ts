@@ -116,19 +116,6 @@ async function main() {
       }
     }
 
-    if (!matchedUserId && result.creator) {
-      const parts = result.creator.split(' ');
-      if (parts.length >= 2) {
-        const issueNumberFromCreator = parts[parts.length - 1];
-        const existingIssue = await prisma.issue.findFirst({
-          where: { issueNumber: issueNumberFromCreator },
-        });
-        if (existingIssue) {
-          matchedUserId = issueNumberFromCreator;
-        }
-      }
-    }
-
     let assigneeId: string | null = null;
     let assigneeName: string | null = null;
     let plId: string | null = null;
@@ -137,25 +124,29 @@ async function main() {
     if (matchedUserId) {
       const user = await prisma.user.findUnique({
         where: { id: matchedUserId },
-        include: {
-          groupsAsMember: {
-            include: { xmteam: true },
-          },
-        },
+        select: { email: true },
       });
 
       if (user) {
-        assigneeId = user.id;
-        assigneeName = user.displayName || user.username || null;
+        assigneeId = user.email;
         logger.log(`找到用户: ${user.email}`);
         
-        if (user.groupsAsMember && user.groupsAsMember.length > 0) {
-          const group = user.groupsAsMember[0];
+        const userWithGroups = await prisma.user.findUnique({
+          where: { email: user.email },
+          include: {
+            groupsAsMember: {
+              include: { xmteam: true },
+            },
+          },
+        });
+
+        if (userWithGroups && userWithGroups.groupsAsMember && userWithGroups.groupsAsMember.length > 0) {
+          const group = userWithGroups.groupsAsMember[0];
           
           plId = group.plId || null;
           if (plId) {
             const plUser = await prisma.user.findUnique({
-              where: { id: plId },
+              where: { email: plId },
             });
             if (!plUser) plId = null;
           }
@@ -164,7 +155,7 @@ async function main() {
             xmId = group.xmteam.xmId || null;
             if (xmId) {
               const xmUser = await prisma.user.findUnique({
-                where: { id: xmId },
+                where: { email: xmId },
               });
               if (!xmUser) xmId = null;
             }
@@ -173,7 +164,8 @@ async function main() {
           logger.log(`关联信息: plId=${plId}, xmId=${xmId}`);
         }
       } else {
-        logger.warn(`用户不存在: ${matchedUserId}`);
+        assigneeName = matchedUserId;
+        logger.log(`用户不存在，将matchedUserId保存到assigneeName: ${matchedUserId}`);
       }
     }
 
