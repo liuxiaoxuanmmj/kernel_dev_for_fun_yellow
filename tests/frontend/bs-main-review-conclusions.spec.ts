@@ -7,8 +7,9 @@
  * 其他主干评审结论（MOUSE_REVIEW_APPROVED / MOUSE_REVIEW_REJECTED）已由 LC 系列覆盖。
  *
  * 核心业务规则：
- * - REVIEW_WITH_MOUSE_ONLY + 主干准出通过 → MR状态=MOUSE_RELEASE_APPROVED，不创建商分ReviewRecord
- * - 即使MR关联了商分分支，REVIEW_WITH_MOUSE_ONLY 也不会触发商分评审流程
+ * - [2026-05-27] REVIEW_WITH_MOUSE_ONLY + 主干准出通过 → 与 APPROVED 同等对待
+ *   若MR有关联商分分支，自动创建商分ReviewRecord，MR状态=COMMERCIAL_PENDING
+ *   若MR无商分分支，MR状态=MOUSE_RELEASE_APPROVED
  */
 
 import { test, expect } from '@playwright/test'
@@ -38,21 +39,27 @@ test.describe('主干评审结论分支场景', () => {
    *
    * 操作：localchiefse选择"仅带小白鼠"，architect创建准出记录（全部准出）
    * 预期：
-   * - MRRecord.reviewStatus = MOUSE_RELEASE_APPROVED 主干小白鼠准出通过
-   * - 无商分ReviewRecord（REVIEW_WITH_MOUSE_ONLY不触发商分评审）
+   * - [2026-05-27] MR有关联商分分支时，自动创建商分ReviewRecord
+   * - MR状态=COMMERCIAL_PENDING（有商分分支）或 MOUSE_RELEASE_APPROVED（无商分分支）
    */
   test('BS-001: 主干评审-仅带小白鼠', async () => {
-    const { mrId, mrUrl, testuserToken, devToken } =
+    const { mrId, mrUrl, commercialBranchIds, testuserToken, devToken } =
       await prepareMRToMouseOnlyReleaseApproved()
 
     try {
-      // 验证：MR状态=MOUSE_RELEASE_APPROVED 主干小白鼠准出通过
-      await verifyMRStatus(mrId, devToken, 'MOUSE_RELEASE_APPROVED')
+      // [2026-05-27] 有商分分支时，REVIEW_WITH_MOUSE_ONLY 准出后自动创建商分评审
+      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
 
-      // 验证：无商分ReviewRecord（REVIEW_WITH_MOUSE_ONLY不触发商分评审）
+      // 验证：每个关联商分分支都有COMMERCIAL_PENDING评审记录
       const reviews = await getReviewRecords(mrId, devToken)
-      const commercialReviews = reviews.filter((r: any) => r.branchType === 'COMMERCIAL')
-      expect(commercialReviews.length).toBe(0)
+      for (const branchId of commercialBranchIds) {
+        const branchRecords = reviews.filter(
+          (r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId
+        )
+        const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
+        expect(sorted.length).toBeGreaterThan(0)
+        expect(sorted[0].status).toBe('COMMERCIAL_PENDING')
+      }
 
     } finally {
       await deleteMR(mrId, testuserToken)

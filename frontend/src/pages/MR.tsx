@@ -541,12 +541,12 @@ function MRPage() {
   const editingMainBranchStatus = editingMR ? getMainBranchReviewStatus(editingMR) : undefined
   // 是否为受限编辑模式（仅允许编辑商分评审时间和其他分支信息）
   // [2026-04-15] 扩展受限编辑场景：主干评审通过后、小白鼠准出通过后、商分待评审时均可编辑
+  // [2026-05-27] REVIEW_WITH_MOUSE_ONLY 与 MOUSE_REVIEW_APPROVED 采用同等受限编辑策略
   const isLimitedEdit =
     editingMainBranchStatus === 'MOUSE_REVIEW_APPROVED' ||
+    editingMainBranchStatus === 'REVIEW_WITH_MOUSE_ONLY' ||
     editingMR?.reviewStatus === 'MOUSE_RELEASE_APPROVED' ||
     editingMR?.reviewStatus === 'COMMERCIAL_PENDING'
-  // 是否为只读模式（REVIEW_WITH_MOUSE_ONLY 状态下所有字段禁止编辑）
-  const isReadOnlyEdit = editingMainBranchStatus === 'REVIEW_WITH_MOUSE_ONLY'
   // [2026-04-15] 商分评审锁定：仅已通过状态禁止编辑（商分拒绝/部分通过待后续处理）
   const isCommercialLockedEdit = editingMR && (
     editingMR.reviewStatus === 'COMMERCIAL_REVIEW_APPROVED'
@@ -1172,7 +1172,7 @@ function MRPage() {
                           onChange={(value) => handleOtherMrUrlBranchChange(originalIndex, value)}
                           placeholder="选择分支"
                           allowClear
-                          disabled={isReadOnlyEdit}
+                          disabled={isLimitedEdit}
                         >
                           {getSelectOptions().map(b => (
                             <Select.Option 
@@ -1190,7 +1190,7 @@ function MRPage() {
                           value={item.url}
                           onChange={(e) => handleOtherMrUrlChange(originalIndex, e.target.value)}
                           placeholder="请输入对应所选分支的MR链接"
-                          disabled={isReadOnlyEdit}
+                          disabled={isLimitedEdit}
                         />
                       </Form.Item>
                       <Button
@@ -1199,12 +1199,12 @@ function MRPage() {
                         icon={<DeleteOutlined />}
                         style={{ flexShrink: 0 }}
                         onClick={() => handleRemoveOtherMrUrl(originalIndex)}
-                        disabled={isReadOnlyEdit}
+                        disabled={isLimitedEdit}
                       />
                     </div>
                   )
                 })}
-                <Button onClick={handleAddOtherMrUrl} icon={<PlusOutlined />} disabled={isReadOnlyEdit} style={{ width: 180 }}>
+                <Button onClick={handleAddOtherMrUrl} icon={<PlusOutlined />} disabled={isLimitedEdit} style={{ width: 180 }}>
                   添加其他分支MR
                 </Button>
               </Flex>
@@ -1283,14 +1283,6 @@ function MRPage() {
           size="middle"
           onFinish={handleSubmit}
         >
-          {isReadOnlyEdit && (
-            <Alert
-              title="该MR评审结论为“评审仅带小白鼠”，不支持编辑任何内容"
-              type="warning"
-              showIcon
-              style={{ marginBottom: 16 }}
-            />
-          )}
           {isCommercialLockedEdit && (
             <Alert
               title={`该MR当前处于"${
@@ -1304,7 +1296,7 @@ function MRPage() {
           <Row gutter={24}>
             <Col span={12}>
               <Form.Item label="项目" name="projectId" rules={[{ required: true, message: '请选择项目' }]}>
-                <Select placeholder="请选择项目" allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit}>
+                <Select placeholder="请选择项目" allowClear disabled={isLimitedEdit || isCommercialLockedEdit}>
                   {projects.map(p => (
                     <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>
                   ))}
@@ -1313,7 +1305,7 @@ function MRPage() {
             </Col>
             <Col span={12}>
               <Form.Item label="AR/DTS编号" name="arOrDtsNumbers">
-                <Input placeholder="请输入AR/DTS编号，用英文逗号分割" allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
+                <Input placeholder="请输入AR/DTS编号，用英文逗号分割" allowClear disabled={isLimitedEdit || isCommercialLockedEdit} />
               </Form.Item>
             </Col>
           </Row>
@@ -1325,7 +1317,7 @@ function MRPage() {
                 name="plannedMainReviewDate"
                 rules={[{ required: true, message: '请选择规划主干评审日期' }]}
               >
-                <DatePicker style={{ width: '100%' }} disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} disabledDate={disabledPastDate} />
+                <DatePicker style={{ width: '100%' }} disabled={isLimitedEdit || isCommercialLockedEdit} disabledDate={disabledPastDate} />
               </Form.Item>
             </Col>
             <Col span={6}>
@@ -1334,12 +1326,12 @@ function MRPage() {
                 name="plannedCommercialReviewDate"
                 rules={[{ required: true, message: '请选择规划商评日期' }]}
               >
-                <DatePicker style={{ width: '100%' }} disabled={isReadOnlyEdit || isCommercialLockedEdit} disabledDate={disabledPastDate} />
+                <DatePicker style={{ width: '100%' }} disabled={isCommercialLockedEdit} disabledDate={disabledPastDate} />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item label="MR类型" name="mrTypes" rules={[{ required: true, message: '请选择MR类型' }]}>
-                <Select placeholder="请选择MR类型" mode="multiple" allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit}>
+                <Select placeholder="请选择MR类型" mode="multiple" allowClear disabled={isLimitedEdit || isCommercialLockedEdit}>
                   {MR_TYPE_OPTIONS.map(option => (
                     <Select.Option key={option.value} value={option.value}>{option.label}</Select.Option>
                   ))}
@@ -1355,16 +1347,16 @@ function MRPage() {
                 name="description" 
                 rules={[{ required: true, message: '请输入描述' }]}
               >
-                <Input.TextArea placeholder="请输入MR描述" autoSize={{ minRows: 5, maxRows: 6 }} allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
+                <Input.TextArea placeholder="请输入MR描述" autoSize={{ minRows: 5, maxRows: 6 }} allowClear disabled={isLimitedEdit || isCommercialLockedEdit} />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item 
                 label="自测结果" 
                 name="selfTestResult" 
-                rules={isReadOnlyEdit || isLimitedEdit ? undefined : [{ required: true, message: '请输入自测结果' }]}
+                rules={isLimitedEdit ? undefined : [{ required: true, message: '请输入自测结果' }]}
               >
-                {isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit ? (
+                {isLimitedEdit || isCommercialLockedEdit ? (
                   <MarkdownPreview source={form.getFieldValue('selfTestResult')} />
                 ) : (
                   <MarkdownEditor placeholder="请输入自测结果，支持 Markdown 格式，可拖拽或点击工具栏上传文件" height={120} />
@@ -1382,7 +1374,7 @@ function MRPage() {
                   { required: true, message: '请输入hione_dev MR URL' },
                 ]}
               >
-                <Input placeholder="请输入带change_id的hione dev&hione主干MR链接" allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
+                <Input placeholder="请输入带change_id的hione dev&hione主干MR链接" allowClear disabled={isLimitedEdit || isCommercialLockedEdit} />
               </Form.Item>
             </Col>
             {/* hmcc MR URL - 非必填，但填写时需符合格式 */}
@@ -1399,7 +1391,7 @@ function MRPage() {
                     },
                   ]}
                 >
-                  <Input placeholder={`请输入hmcc分支的MR链接，以 ${INTERNAL_BRANCH_URL_PREFIX} 开头`} allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
+                  <Input placeholder={`请输入hmcc分支的MR链接，以 ${INTERNAL_BRANCH_URL_PREFIX} 开头`} allowClear disabled={isLimitedEdit || isCommercialLockedEdit} />
                 </Form.Item>
               </Col>
             )}
@@ -1451,7 +1443,7 @@ function MRPage() {
                           onChange={(value) => handleOtherMrUrlBranchChange(originalIndex, value)}
                           placeholder="选择分支"
                           allowClear
-                          disabled={isReadOnlyEdit || isCommercialLockedEdit}
+                          disabled={isCommercialLockedEdit}
                         >
                           {getSelectOptions().map(b => (
                             <Select.Option 
@@ -1469,7 +1461,7 @@ function MRPage() {
                           value={item.url}
                           onChange={(e) => handleOtherMrUrlChange(originalIndex, e.target.value)}
                           placeholder="请输入对应所选分支的MR链接"
-                          disabled={isReadOnlyEdit || isCommercialLockedEdit}
+                          disabled={isCommercialLockedEdit}
                         />
                       </Form.Item>
                       <Button
@@ -1478,12 +1470,12 @@ function MRPage() {
                         icon={<DeleteOutlined />}
                         style={{ flexShrink: 0 }}
                         onClick={() => handleRemoveOtherMrUrl(originalIndex)}
-                        disabled={isReadOnlyEdit || isCommercialLockedEdit}
+                        disabled={isCommercialLockedEdit}
                       />
                     </div>
                   )
                 })}
-                <Button onClick={handleAddOtherMrUrl} icon={<PlusOutlined />} disabled={isReadOnlyEdit || isCommercialLockedEdit} style={{ width: 180 }}>
+                <Button onClick={handleAddOtherMrUrl} icon={<PlusOutlined />} disabled={isCommercialLockedEdit} style={{ width: 180 }}>
                   添加其他分支MR
                 </Button>
               </Flex>
@@ -1496,7 +1488,7 @@ function MRPage() {
               mode="multiple"
               onChange={(values) => setImpactFactors(values)}
               allowClear
-              disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit}
+              disabled={isLimitedEdit || isCommercialLockedEdit}
             >
               {IMPACT_FACTOR_OPTIONS.map(opt => (
                 <Select.Option key={opt.value} value={opt.value}>{opt.label}</Select.Option>
@@ -1506,41 +1498,41 @@ function MRPage() {
           
           {impactFactors.includes('PERFORMANCE') && (
             <Form.Item label="性能影响" name="performanceImpact">
-              <Input.TextArea placeholder="请输入性能影响" rows={2} allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
+              <Input.TextArea placeholder="请输入性能影响" rows={2} allowClear disabled={isLimitedEdit || isCommercialLockedEdit} />
             </Form.Item>
           )}
           {impactFactors.includes('POWER') && (
             <Form.Item label="功耗影响" name="powerImpact">
-              <Input.TextArea placeholder="请输入功耗影响" rows={2} allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
+              <Input.TextArea placeholder="请输入功耗影响" rows={2} allowClear disabled={isLimitedEdit || isCommercialLockedEdit} />
             </Form.Item>
           )}
           {impactFactors.includes('SECURITY') && (
             <Form.Item label="安全性影响" name="securityImpact">
-              <Input.TextArea placeholder="请输入安全性影响" rows={2} allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
+              <Input.TextArea placeholder="请输入安全性影响" rows={2} allowClear disabled={isLimitedEdit || isCommercialLockedEdit} />
             </Form.Item>
           )}
           {impactFactors.includes('COMPATIBILITY') && (
             <Form.Item label="兼容性影响" name="compatibilityImpact">
-              <Input.TextArea placeholder="请输入兼容性影响" rows={2} allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
+              <Input.TextArea placeholder="请输入兼容性影响" rows={2} allowClear disabled={isLimitedEdit || isCommercialLockedEdit} />
             </Form.Item>
           )}
           {impactFactors.includes('CONSISTENCY') && (
             <Form.Item label="一致性影响" name="consistencyImpact">
-              <Input.TextArea placeholder="请输入一致性影响" rows={2} allowClear disabled={isReadOnlyEdit || isLimitedEdit || isCommercialLockedEdit} />
+              <Input.TextArea placeholder="请输入一致性影响" rows={2} allowClear disabled={isLimitedEdit || isCommercialLockedEdit} />
             </Form.Item>
           )}
           
           <Form.Item>
             <Space style={{ float: 'right' }}>
-              {!isReadOnlyEdit && !isCommercialLockedEdit && (
+              {!isCommercialLockedEdit && (
                 <Button type="primary" htmlType="submit" loading={loading}>
                   保存
                 </Button>
               )}
               <Button onClick={() => setEditVisible(false)}>
-                {isReadOnlyEdit || isCommercialLockedEdit ? '关闭' : '取消'}
+                {isCommercialLockedEdit ? '关闭' : '取消'}
               </Button>
-              {!isReadOnlyEdit && !isCommercialLockedEdit && editingMR && (user?.role === 'ADMINISTRATOR' || user?.email === editingMR.createdBy) && (
+              {!isCommercialLockedEdit && editingMR && (user?.role === 'ADMINISTRATOR' || user?.email === editingMR.createdBy) && (
                 <Popconfirm title="确认删除" description="确定要删除这个MR吗？" onConfirm={() => handleDelete(editingMR.id)} okText="确定" cancelText="取消">
                   <Button danger>
                     删除

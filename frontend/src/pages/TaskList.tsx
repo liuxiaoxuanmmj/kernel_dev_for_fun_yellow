@@ -3,8 +3,7 @@ import { createPortal } from 'react-dom'
 import { Tabs, Table, Tag, Progress, Button, Select, DatePicker, Input, message, Checkbox, Drawer, Descriptions, Spin, Alert, Dropdown, Pagination, Popover, Tooltip } from 'antd'
 import { ProTable, ProColumns } from '@ant-design/pro-components'
 import { formatDateTime } from '../utils/formatters'
-import {
-  ReloadOutlined,
+import { ReloadOutlined,
   EyeOutlined,
   SearchOutlined,
   FilterOutlined,
@@ -19,6 +18,7 @@ CalendarOutlined,
   DownloadOutlined,
   ArrowUpOutlined,
   ArrowDownOutlined,
+  InfoCircleOutlined,
 } from '@ant-design/icons'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import personalTasksService, {
@@ -119,10 +119,11 @@ const TaskListPage = () => {
     taskId: 140,
     taskName: 120,
     creatorName: 80,
+    deviceSn: 150,
     createdAt: 120,
-    currentDuration: 60,
-    testServices: 400,
-    status: 80,
+    currentDuration: 90,
+    testServices: 240,
+    status: 120,
     progress: 100,
     action: 120,
   })
@@ -147,7 +148,7 @@ const TaskListPage = () => {
   // 搜索弹框状态
   const [searchPopover, setSearchPopover] = useState<{
     visible: boolean
-    field: 'taskId' | 'taskName' | 'creatorName' | ''
+    field: 'taskId' | 'taskName' | 'creatorName' | 'deviceSn' | ''
     value: string
   }>({
     visible: false,
@@ -158,6 +159,7 @@ const TaskListPage = () => {
   // 状态筛选弹框状态
   const [statusFilterVisible, setStatusFilterVisible] = useState(false)
   const [tempSelectedStatus, setTempSelectedStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
+  const [statusFilterPosition, setStatusFilterPosition] = useState({ top: 100, left: 400 })
 
   const statusOptions = [
     { value: TaskStatusEnumEnum.CREATED, label: '创建中' },
@@ -174,6 +176,11 @@ const TaskListPage = () => {
   // 打开状态筛选弹框
   const openStatusFilter = () => {
     setTempSelectedStatus(personalFilters.status)
+    // 计算弹窗位置
+    const iconRect = statusFilterIconRef.current?.getBoundingClientRect()
+    const top = iconRect ? iconRect.bottom + 4 : 100
+    const left = iconRect ? iconRect.left : 400
+    setStatusFilterPosition({ top, left })
     setStatusFilterVisible(true)
   }
 
@@ -192,7 +199,10 @@ const TaskListPage = () => {
   // 点击外部关闭状态筛选弹框
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (statusFilterRef.current && !statusFilterRef.current.contains(event.target as Node)) {
+      // 检查点击目标是否是过滤器图标
+      const isClickOnFilterIcon = statusFilterIconRef.current?.contains(event.target as Node)
+      // 只有点击不在弹窗内部且不在过滤器图标上时才关闭弹窗
+      if (statusFilterRef.current && !statusFilterRef.current.contains(event.target as Node) && !isClickOnFilterIcon) {
         setStatusFilterVisible(false)
       }
     }
@@ -313,12 +323,6 @@ const TaskListPage = () => {
     setVersionSearchPopover(prev => ({ ...prev, value: '' }))
   }
 
-  // 版本任务状态筛选弹框状态
-  const versionStatusFilterRef = useRef<HTMLDivElement>(null)
-  const versionStatusFilterIconRef = useRef<HTMLSpanElement>(null)
-  const [versionStatusFilterVisible, setVersionStatusFilterVisible] = useState(false)
-  const [tempVersionStatus, setTempVersionStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
-
   const versionStatusOptions = [
     { value: TaskStatusEnumEnum.CREATED, label: '创建中' },
     { value: TaskStatusEnumEnum.PENDING, label: '待处理' },
@@ -330,6 +334,12 @@ const TaskListPage = () => {
     { value: TaskStatusEnumEnum.TERMINATED, label: '已终止' },
     { value: TaskStatusEnumEnum.CANCELLED, label: '已取消' },
   ]
+
+  // 版本任务状态筛选弹框状态
+  const versionStatusFilterRef = useRef<HTMLDivElement>(null)
+  const versionStatusFilterIconRef = useRef<HTMLSpanElement>(null)
+  const [versionStatusFilterVisible, setVersionStatusFilterVisible] = useState(false)
+  const [tempVersionStatus, setTempVersionStatus] = useState<TaskStatusEnumEnum | undefined>(undefined)
 
   // 打开版本状态筛选弹框
   const openVersionStatusFilter = () => {
@@ -348,6 +358,23 @@ const TaskListPage = () => {
   const resetVersionStatusFilter = () => {
     setTempVersionStatus(undefined)
   }
+
+  // 点击外部关闭版本状态筛选弹框
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (versionStatusFilterRef.current && !versionStatusFilterRef.current.contains(event.target as Node)) {
+        setVersionStatusFilterVisible(false)
+      }
+    }
+    if (versionStatusFilterVisible) {
+      setTimeout(() => {
+        document.addEventListener('click', handleClickOutside)
+      }, 0)
+    }
+    return () => {
+      document.removeEventListener('click', handleClickOutside)
+    }
+  }, [versionStatusFilterVisible])
 
   // 版本任务类型筛选弹框状态
   const versionTypeFilterRef = useRef<HTMLDivElement>(null)
@@ -386,16 +413,16 @@ const TaskListPage = () => {
   // 渲染版本任务搜索弹框
   const renderVersionSearchPopover = (field: 'taskId' | 'versionAlias', title: string) => {
     if (!versionSearchPopover.visible || versionSearchPopover.field !== field) return null
-    
+
     const iconElement = versionSearchIconRefs.current[field]
     if (!iconElement) return null
-    
+
     const rect = iconElement.getBoundingClientRect()
-    
+
     return createPortal(
       <>
-        <div 
-          style={{ 
+        <div
+          style={{
             position: 'fixed',
             top: 0,
             left: 0,
@@ -405,16 +432,16 @@ const TaskListPage = () => {
           }}
           onClick={() => setVersionSearchPopover({ visible: false, field: '', value: '' })}
         />
-        <div 
+        <div
           ref={versionSearchBoxRef}
-          style={{ 
-            position: 'fixed', 
-            top: rect.bottom + 4, 
-            left: rect.left, 
+          style={{
+            position: 'fixed',
+            top: rect.bottom + 4,
+            left: rect.left,
             zIndex: 9999,
-            width: 280, 
-            background: '#fff', 
-            borderRadius: 8, 
+            width: 280,
+            background: '#fff',
+            borderRadius: 8,
             boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
             padding: 16
           }}
@@ -754,7 +781,7 @@ const TaskListPage = () => {
   // 计算测试项完成进度
   const calculateProgress = (testServices: Record<string, any> | null | undefined): number => {
     if (!testServices) return 0
-    
+
     let total = 0
     let completed = 0
 
@@ -782,7 +809,7 @@ const TaskListPage = () => {
   // 计算测试项数量
   const calculateTestCount = (testServices: Record<string, any> | null | undefined): [number, number] => {
     if (!testServices) return [0, 0]
-    
+
     let total = 0
     let completed = 0
 
@@ -831,18 +858,18 @@ const TaskListPage = () => {
   }
 
   // 渲染搜索弹框
-  const renderSearchPopover = (field: 'taskId' | 'taskName' | 'creatorName', title: string) => {
+  const renderSearchPopover = (field: 'taskId' | 'taskName' | 'creatorName' | 'deviceSn', title: string) => {
     if (!searchPopover.visible || searchPopover.field !== field) return null
-    
+
     const iconElement = searchIconRefs.current[field]
     if (!iconElement) return null
-    
+
     const rect = iconElement.getBoundingClientRect()
-    
+
     return createPortal(
       <>
-        <div 
-          style={{ 
+        <div
+          style={{
             position: 'fixed',
             top: 0,
             left: 0,
@@ -852,16 +879,16 @@ const TaskListPage = () => {
           }}
           onClick={closePopover}
         />
-        <div 
+        <div
           ref={searchBoxRef}
-          style={{ 
-            position: 'fixed', 
-            top: rect.bottom + 4, 
-            left: rect.left, 
+          style={{
+            position: 'fixed',
+            top: rect.bottom + 4,
+            left: rect.left,
             zIndex: 9999,
-            width: 280, 
-            background: '#fff', 
-            borderRadius: 8, 
+            width: 280,
+            background: '#fff',
+            borderRadius: 8,
             boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
             padding: 16
           }}
@@ -973,7 +1000,7 @@ const TaskListPage = () => {
       const statusStr: string = Array.isArray(serviceObj) ? serviceObj[0] : (serviceObj?.status || 'NOT_EXECUTED')
       // 将字符串状态转换为 TestServiceStatus 枚举
       const status: TestServiceStatus = TestServiceStatus[statusStr as keyof typeof TestServiceStatus] || TestServiceStatus.NOT_EXECUTED
-      
+
       // 优先使用level1字段确定分类，如果没有则使用SERVICE_TO_CATEGORY映射
       let category = '功能测试'
       if (serviceObj?.level1) {
@@ -981,7 +1008,7 @@ const TaskListPage = () => {
       } else {
         category = SERVICE_TO_CATEGORY[serviceName] || '功能测试'
       }
-      
+
       if (!result[category]) {
         result[category] = { status: TestServiceStatus.NOT_EXECUTED, total: 0, completed: 0 }
       }
@@ -1054,9 +1081,9 @@ const TaskListPage = () => {
       title: (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <span>任务ID</span>
-          <SearchOutlined 
+          <SearchOutlined
             ref={(el) => { searchIconRefs.current['taskId'] = el }}
-            style={{ cursor: 'pointer', color: '#1890ff' }} 
+            style={{ cursor: 'pointer', color: '#1890ff' }}
             onClick={(e) => {
               e.stopPropagation()
               setSearchPopover({ visible: true, field: 'taskId', value: personalFilters.search })
@@ -1070,8 +1097,8 @@ const TaskListPage = () => {
       width: personalColumnWidths.taskId,
       fixed: 'left',
       render: (text: string) => (
-        <span className="task-id-cell" style={{ 
-          wordBreak: 'break-all', 
+        <span className="task-id-cell" style={{
+          wordBreak: 'break-all',
           whiteSpace: 'normal',
           display: 'inline-block',
           maxWidth: '100%'
@@ -1084,9 +1111,9 @@ const TaskListPage = () => {
       title: (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <span>任务名称</span>
-          <SearchOutlined 
+          <SearchOutlined
             ref={(el) => { searchIconRefs.current['taskName'] = el }}
-            style={{ cursor: 'pointer', color: '#1890ff' }} 
+            style={{ cursor: 'pointer', color: '#1890ff' }}
             onClick={(e) => {
               e.stopPropagation()
               setSearchPopover({ visible: true, field: 'taskName', value: personalFilters.search })
@@ -1107,9 +1134,9 @@ const TaskListPage = () => {
       title: (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <span>创建人</span>
-          <SearchOutlined 
+          <SearchOutlined
             ref={(el) => { searchIconRefs.current['creatorName'] = el }}
-            style={{ cursor: 'pointer', color: '#1890ff' }} 
+            style={{ cursor: 'pointer', color: '#1890ff' }}
             onClick={(e) => {
               e.stopPropagation()
               setSearchPopover({ visible: true, field: 'creatorName', value: personalFilters.search })
@@ -1127,7 +1154,67 @@ const TaskListPage = () => {
     },
     {
       title: (
-        <div 
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span>设备SN</span>
+          <SearchOutlined
+            ref={(el) => { searchIconRefs.current['deviceSn'] = el }}
+            style={{ cursor: 'pointer', color: '#1890ff' }}
+            onClick={(e) => {
+              e.stopPropagation()
+              setSearchPopover({ visible: true, field: 'deviceSn', value: personalFilters.search })
+            }}
+          />
+          {renderSearchPopover('deviceSn', '搜索设备SN')}
+        </div>
+      ),
+      dataIndex: 'deviceSn',
+      key: 'deviceSn',
+      width: personalColumnWidths.deviceSn || 150,
+      render: (text: string, record: PersonalTask) => {
+        const deviceInfo = (record as any).forwarder || {}
+        const tooltipContent = (
+          <div style={{ padding: 8, minWidth: 200 }}>
+            <div style={{ fontWeight: 'bold', marginBottom: 8 }}>设备信息</div>
+            <div style={{ marginBottom: 4 }}>
+              <span style={{ color: '#666' }}>SN号: </span>
+              <span>{deviceInfo.deviceSn || '-'}</span>
+            </div>
+            <div style={{ marginBottom: 4 }}>
+              <span style={{ color: '#666' }}>设备名称: </span>
+              <span>{deviceInfo.deviceName || '-'}</span>
+            </div>
+            <div style={{ marginBottom: 4 }}>
+              <span style={{ color: '#666' }}>设备型号: </span>
+              <span>{deviceInfo.deviceModel || '-'}</span>
+            </div>
+            <div style={{ marginBottom: 4 }}>
+              <span style={{ color: '#666' }}>设备IP: </span>
+              <span>{deviceInfo.deviceIp || '-'}</span>
+            </div>
+            <div>
+              <span style={{ color: '#666' }}>OHOS版本: </span>
+              <span>{deviceInfo.ohosVersion || '-'}</span>
+            </div>
+          </div>
+        )
+        const handleClick = () => {
+          window.location.href = `/devices?sn=${encodeURIComponent(text || '')}`
+        }
+        return (
+          <Tooltip title={tooltipContent} placement="top">
+            <a
+              onClick={handleClick}
+              style={{ cursor: 'pointer', color: '#1890ff', textDecoration: 'underline' }}
+            >
+              {text || '-'}
+            </a>
+          </Tooltip>
+        )
+      },
+    },
+    {
+      title: (
+        <div
           style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
           onClick={() => {
             const newOrder = personalSortOrder === 'desc' ? 'asc' : 'desc'
@@ -1167,20 +1254,28 @@ const TaskListPage = () => {
     {
       title: (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span>各测试项执行状态</span>
-          {[
-            { color: '#8c8c8c', label: '未执行' },
-            { color: '#faad14', label: '等待中' },
-            { color: '#1890ff', label: '执行中' },
-            { color: '#52c41a', label: '执行结束' },
-            { color: '#ff7a45', label: '执行终止' },
-            { color: '#f5222d', label: '执行异常' },
-          ].map(item => (
-            <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              <span style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: item.color, display: 'inline-block' }} />
-              <span style={{ fontSize: 11, color: '#666' }}>{item.label}</span>
-            </div>
-          ))}
+          <span>测试项执行状态</span>
+          <Tooltip
+            title={
+              <div style={{ fontSize: 12 }}>
+                {[
+                  { color: '#8c8c8c', label: '未执行' },
+                  { color: '#faad14', label: '等待中' },
+                  { color: '#1890ff', label: '执行中' },
+                  { color: '#52c41a', label: '执行结束' },
+                  { color: '#ff7a45', label: '执行终止' },
+                  { color: '#f5222d', label: '执行异常' },
+                ].map(item => (
+                  <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                    <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: item.color, display: 'inline-block' }} />
+                    <span>{item.label}</span>
+                  </div>
+                ))}
+              </div>
+            }
+          >
+            <InfoCircleOutlined style={{ color: '#1890ff', cursor: 'pointer', fontSize: 14 }} />
+          </Tooltip>
         </div>
       ),
       dataIndex: 'testServices',
@@ -1229,7 +1324,7 @@ const TaskListPage = () => {
       title: (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative' }}>
           <span>任务状态</span>
-          <FilterOutlined 
+          <FilterOutlined
             ref={statusFilterIconRef}
             style={{ cursor: 'pointer', color: personalFilters.status ? '#1890ff' : '#666' }}
             onClick={(e) => {
@@ -1237,38 +1332,34 @@ const TaskListPage = () => {
               openStatusFilter()
             }}
           />
-          {statusFilterVisible && (() => {
-            const iconRect = statusFilterIconRef.current?.getBoundingClientRect()
-            const top = iconRect ? iconRect.bottom + 4 : 100
-            const left = iconRect ? iconRect.left : 400
-            return createPortal(
-              <>
-                <div 
-                  style={{ 
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    zIndex: 9998
-                  }}
-                  onClick={() => setStatusFilterVisible(false)}
-                />
-                <div 
-                  ref={statusFilterRef}
-                  style={{ 
-                    position: 'fixed',
-                    top: top,
-                    left: left,
-                    zIndex: 9999,
-                    width: 260,
-                    background: '#fff',
-                    borderRadius: 8,
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-                    padding: 8
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                >
+          {statusFilterVisible && createPortal(
+            <>
+              <div
+                style={{
+                  position: 'fixed',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  zIndex: 9998
+                }}
+                onClick={() => setStatusFilterVisible(false)}
+              />
+              <div
+                ref={statusFilterRef}
+                style={{
+                  position: 'fixed',
+                  top: statusFilterPosition.top,
+                  left: statusFilterPosition.left,
+                  zIndex: 9999,
+                  width: 260,
+                  background: '#fff',
+                  borderRadius: 8,
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+                  padding: 8
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
                   <Select
                     placeholder="选择状态"
                     value={tempSelectedStatus}
@@ -1299,8 +1390,7 @@ const TaskListPage = () => {
                 </div>
               </>,
               document.body
-            )
-          })()}
+            )}
         </div>
       ),
       dataIndex: 'status',
@@ -1414,9 +1504,9 @@ const TaskListPage = () => {
       title: (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <span>任务ID</span>
-          <SearchOutlined 
+          <SearchOutlined
             ref={(el) => { versionSearchIconRefs.current['taskId'] = el }}
-            style={{ cursor: 'pointer', color: versionFilters.search ? '#1890ff' : '#666' }} 
+            style={{ cursor: 'pointer', color: versionFilters.search ? '#1890ff' : '#666' }}
             onClick={(e) => {
               e.stopPropagation()
               setVersionSearchPopover({ visible: true, field: 'taskId', value: versionFilters.search })
@@ -1430,8 +1520,8 @@ const TaskListPage = () => {
       width: versionColumnWidths.taskId,
       fixed: 'left',
       render: (text: string) => (
-        <span className="task-id-cell" style={{ 
-          wordBreak: 'break-all', 
+        <span className="task-id-cell" style={{
+          wordBreak: 'break-all',
           whiteSpace: 'normal',
           display: 'inline-block',
           maxWidth: '100%'
@@ -1444,9 +1534,9 @@ const TaskListPage = () => {
       title: (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <span>版本名称</span>
-          <SearchOutlined 
+          <SearchOutlined
             ref={(el) => { versionSearchIconRefs.current['versionAlias'] = el }}
-            style={{ cursor: 'pointer', color: versionFilters.search ? '#1890ff' : '#666' }} 
+            style={{ cursor: 'pointer', color: versionFilters.search ? '#1890ff' : '#666' }}
             onClick={(e) => {
               e.stopPropagation()
               setVersionSearchPopover({ visible: true, field: 'versionAlias', value: versionFilters.search })
@@ -1467,7 +1557,7 @@ const TaskListPage = () => {
       title: (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative' }}>
           <span>版本类型</span>
-          <FilterOutlined 
+          <FilterOutlined
             ref={versionTypeFilterIconRef}
             style={{ cursor: 'pointer', color: versionFilters.versionType ? '#1890ff' : '#666' }}
             onClick={(e) => {
@@ -1481,8 +1571,8 @@ const TaskListPage = () => {
             const left = iconRect ? iconRect.left : 400
             return createPortal(
               <>
-                <div 
-                  style={{ 
+                <div
+                  style={{
                     position: 'fixed',
                     top: 0,
                     left: 0,
@@ -1492,9 +1582,9 @@ const TaskListPage = () => {
                   }}
                   onClick={() => setVersionTypeFilterVisible(false)}
                 />
-                <div 
+                <div
                   ref={versionTypeFilterRef}
-                  style={{ 
+                  style={{
                     position: 'fixed',
                     top: top,
                     left: left,
@@ -1552,7 +1642,7 @@ const TaskListPage = () => {
     },
     {
       title: (
-        <div 
+        <div
           style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
           onClick={() => {
             const newOrder = versionSortOrder === 'desc' ? 'asc' : 'desc'
@@ -1584,7 +1674,7 @@ const TaskListPage = () => {
       title: (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative' }}>
           <span>任务状态</span>
-          <FilterOutlined 
+          <FilterOutlined
             ref={versionStatusFilterIconRef}
             style={{ cursor: 'pointer', color: versionFilters.status ? '#1890ff' : '#666' }}
             onClick={(e) => {
@@ -1598,8 +1688,8 @@ const TaskListPage = () => {
             const left = iconRect ? iconRect.left : 400
             return createPortal(
               <>
-                <div 
-                  style={{ 
+                <div
+                  style={{
                     position: 'fixed',
                     top: 0,
                     left: 0,
@@ -1609,9 +1699,9 @@ const TaskListPage = () => {
                   }}
                   onClick={() => setVersionStatusFilterVisible(false)}
                 />
-                <div 
+                <div
                   ref={versionStatusFilterRef}
-                  style={{ 
+                  style={{
                     position: 'fixed',
                     top: top,
                     left: left,

@@ -1,6 +1,6 @@
 import { Injectable, Logger, forwardRef, Inject } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { mapMasterStatusToDb, isValidDbStatus } from './status-mapper';
+import { mapMasterStatusToDb, isValidDbStatus, mapDbStatusToServiceStatus } from './status-mapper';
 import { ExternalServiceClient } from './external-service.client';
 import { DataSyncService } from './data-sync.service';
 import { TestType, ModuleType } from '../../generated/prisma/index.js';
@@ -359,7 +359,7 @@ export class TaskStatusService {
 
         const statusForEntry = updateData.status || existingTask.status;
         if (statusForEntry) {
-          testServiceEntry.status = statusForEntry;
+          testServiceEntry.status = mapDbStatusToServiceStatus(statusForEntry);
         }
 
         if (Object.keys(testServiceEntry).length > 0) {

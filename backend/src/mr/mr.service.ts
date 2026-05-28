@@ -1179,18 +1179,15 @@ export class MRService {
       },
     });
 
-    // 若主干评审结论为 REVIEW_WITH_MOUSE_ONLY，直接禁止编辑
-    if (mainBranchReview && mainBranchReview.status === 'REVIEW_WITH_MOUSE_ONLY') {
-      throw new ForbiddenException('该MR当前禁止编辑');
-    }
-
-    // [2026-04-15] 字段白名单模式：以下状态仅允许编辑 plannedCommercialReviewDate 和 otherMrUrls
+    // [2026-05-27] 字段白名单模式：以下状态仅允许编辑 plannedCommercialReviewDate 和 otherMrUrls
+    // REVIEW_WITH_MOUSE_ONLY 与 MOUSE_REVIEW_APPROVED 采用同等受限编辑策略
     const limitedEditStatuses = [
       'MOUSE_RELEASE_APPROVED',
       'COMMERCIAL_PENDING',
     ];
     const isMouseReviewApproved = mainBranchReview && mainBranchReview.status === 'MOUSE_REVIEW_APPROVED';
-    const isLimitedEdit = isMouseReviewApproved || limitedEditStatuses.includes(mr.reviewStatus);
+    const isMouseReviewWithMouseOnly = mainBranchReview && mainBranchReview.status === 'REVIEW_WITH_MOUSE_ONLY';
+    const isLimitedEdit = isMouseReviewApproved || isMouseReviewWithMouseOnly || limitedEditStatuses.includes(mr.reviewStatus);
 
     // 获取 hione_dev 分支（必须存在）
     const hioneDevBranch = await this.getHioneDevBranch();
@@ -1423,9 +1420,11 @@ export class MRService {
       new Date(data.plannedMainReviewDate).getTime() !==
         new Date(mr.plannedMainReviewDate || 0).getTime();
 
-    // [2026-04-17] 新增分支：仅在 MOUSE_RELEASE_APPROVED 或 COMMERCIAL_PENDING 时创建商分评审
+    // [2026-04-17] 新增分支：在 MOUSE_RELEASE_APPROVED、COMMERCIAL_PENDING 或 REVIEW_WITH_MOUSE_ONLY 时创建商分评审
     const shouldCreateCommercialReviews =
-      (mr.reviewStatus === 'MOUSE_RELEASE_APPROVED' || mr.reviewStatus === 'COMMERCIAL_PENDING') &&
+      (mr.reviewStatus === 'MOUSE_RELEASE_APPROVED' ||
+        mr.reviewStatus === 'COMMERCIAL_PENDING' ||
+        mr.reviewStatus === 'REVIEW_WITH_MOUSE_ONLY') &&
       addedCommercialBranches.length > 0;
 
     // [2026-04-17] 删除分支：无条件触发（只要有删除就处理）
