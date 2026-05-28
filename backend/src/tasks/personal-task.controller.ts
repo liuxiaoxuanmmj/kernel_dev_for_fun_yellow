@@ -19,6 +19,7 @@ import {
   TaskSource,
 } from '../../generated/prisma';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { mapDbStatusToServiceStatus } from '../dispatcher/status-mapper';
 
 @Controller('personal-tasks')
 @UseGuards(JwtAuthGuard)
@@ -29,6 +30,32 @@ export class PersonalTaskController {
     private readonly personalTaskService: PersonalTaskService,
     private readonly logReaderService: LogReaderService,
   ) {}
+
+  private transformTestServicesStatus(testServices: Record<string, any> | null | undefined): Record<string, any> | null {
+    if (!testServices) return null;
+    
+    const transformed: Record<string, any> = {};
+    for (const [key, value] of Object.entries(testServices)) {
+      if (Array.isArray(value)) {
+        transformed[key] = value.map((status: string) => mapDbStatusToServiceStatus(status));
+      } else if (typeof value === 'object' && value !== null) {
+        transformed[key] = {
+          ...value,
+          status: mapDbStatusToServiceStatus(value.status || 'NOT_EXECUTED'),
+        };
+      } else {
+        transformed[key] = value;
+      }
+    }
+    return transformed;
+  }
+
+  private transformTask(task: any): any {
+    return {
+      ...task,
+      testServices: this.transformTestServicesStatus(task.testServices),
+    };
+  }
 
   // 获取个人任务列表
   @Get()
@@ -79,7 +106,7 @@ export class PersonalTaskController {
     });
 
     return {
-      tasks: result.tasks,
+      tasks: result.tasks.map((task: any) => this.transformTask(task)),
       total: result.total,
       page,
       pageSize,
@@ -125,7 +152,7 @@ export class PersonalTaskController {
     }
     this.logger.log(`[findOne] 任务返回数据, logLinks: ${JSON.stringify(task.logLinks)}`);
     this.logger.log(`[findOne] 任务返回数据, status: ${task.status}, testType: ${task.testType}`);
-    return task;
+    return this.transformTask(task);
   }
 
   // 读取任务日志

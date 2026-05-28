@@ -19,7 +19,7 @@ export enum TestServiceStatus {
   NOT_EXECUTED = 'NOT_EXECUTED', // 未执行：灰色
   WAITING = 'WAITING', // 等待中：浅橙色
   EXECUTING = 'EXECUTING', // 执行中：蓝色
-  FINISHED = 'FINISHED', // 执行结束：浅蓝色
+  COMPLETED = 'COMPLETED', // 执行结束：绿色
   TERMINATED = 'TERMINATED', // 执行终止：橙色
   ERROR = 'ERROR', // 执行异常：红色
 }

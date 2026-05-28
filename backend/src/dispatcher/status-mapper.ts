@@ -6,7 +6,7 @@ export type MasterTaskStatus = 'pending' | 'assigned' | 'running' | 'paused' | '
 
 export type DbTaskStatus = 'CREATED' | 'PENDING' | 'QUEUED' | 'SCHEDULED' | 'RUNNING' | 'TERMINATED' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'ERROR';
 
-export type TestServiceStatus = 'NOT_EXECUTED' | 'WAITING' | 'EXECUTING' | 'FINISHED' | 'TERMINATED' | 'ERROR';
+export type TestServiceStatus = 'NOT_EXECUTED' | 'WAITING' | 'EXECUTING' | 'COMPLETED' | 'TERMINATED' | 'ERROR';
 
 const DB_TO_SERVICE_STATUS_MAP: Record<DbTaskStatus, TestServiceStatus> = {
   CREATED: 'NOT_EXECUTED',
@@ -15,7 +15,7 @@ const DB_TO_SERVICE_STATUS_MAP: Record<DbTaskStatus, TestServiceStatus> = {
   SCHEDULED: 'WAITING',
   RUNNING: 'EXECUTING',
   TERMINATED: 'TERMINATED',
-  COMPLETED: 'FINISHED',
+  COMPLETED: 'COMPLETED',
   FAILED: 'ERROR',
   CANCELLED: 'TERMINATED',
   ERROR: 'ERROR',

@@ -455,7 +455,7 @@ describe('TaskStatusService', () => {
           data: expect.objectContaining({
             testServices: expect.objectContaining({
               CIDA: expect.objectContaining({
-                status: 'FINISHED',
+                status: 'COMPLETED',
               }),
             }),
           }),
@@ -497,7 +497,7 @@ describe('TaskStatusService', () => {
                 passed: 10,
                 failed: 2,
                 total: 12,
-                status: 'FINISHED',
+                status: 'COMPLETED',
               }),
             }),
           }),
