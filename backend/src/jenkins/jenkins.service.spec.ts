@@ -25,6 +25,9 @@ describe('JenkinsService', () => {
       findMany: jest.fn(),
       count: jest.fn(),
     },
+    project: {
+      findUnique: jest.fn(),
+    },
   };
 
   beforeEach(async () => {
@@ -490,10 +493,27 @@ describe('JenkinsService', () => {
         await service.triggerPatchsetCheck({
           id: BigInt(1),
           mrUrl: 'https://invalid-url.com',
+          projectId: BigInt(1),
         });
         fail('应抛出 BadRequestException');
       } catch (err: any) {
         expect(err).toBeInstanceOf(BadRequestException);
+      }
+    });
+
+    it('关联项目不存在时应抛出 BadRequestException', async () => {
+      mockPrismaService.project.findUnique.mockResolvedValue(null);
+
+      try {
+        await service.triggerPatchsetCheck({
+          id: BigInt(1),
+          mrUrl: 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=abc123',
+          projectId: BigInt(999),
+        });
+        fail('应抛出 BadRequestException');
+      } catch (err: any) {
+        expect(err).toBeInstanceOf(BadRequestException);
+        expect(err.message).toContain('找不到');
       }
     });
 
@@ -502,10 +522,16 @@ describe('JenkinsService', () => {
       delete process.env.JENKINS_TRIGGER_USER;
       delete process.env.JENKINS_TRIGGER_USER_TOKEN;
 
+      mockPrismaService.project.findUnique.mockResolvedValue({
+        id: BigInt(1),
+        name: '测试项目',
+      });
+
       try {
         await service.triggerPatchsetCheck({
           id: BigInt(1),
           mrUrl: 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=abc123',
+          projectId: BigInt(1),
         });
         fail('应抛出 BadRequestException');
       } catch (err: any) {

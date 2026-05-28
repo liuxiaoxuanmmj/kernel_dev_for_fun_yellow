@@ -43,7 +43,7 @@ export class JenkinsService {
    *
    * @param params.changeId - MR URL 中提取的 change_id
    * @param params.result   - 校验结果：pass 或 fail
-   * @param params.reason   - 失败原因（result=fail 时由 Controller 前置校验）
+   * @param params.reason   - 校验说明/原因（可选，无论成功失败均可携带）
    *
    * @returns 命中的 MR ID
    * @throws NotFoundException - 找不到对应 MR
@@ -84,7 +84,7 @@ export class JenkinsService {
       data: {
         mrRecordId: mrRecord.id,
         success,
-        reason: success ? null : reason || null,
+        reason: reason || null,
       },
     });
 
@@ -283,12 +283,23 @@ export class JenkinsService {
   async triggerPatchsetCheck(mrRecord: {
     id: bigint;
     mrUrl: string;
+    projectId: bigint;
   }): Promise<void> {
     // 从 mrUrl 中提取 change_id
     const changeId = this.extractChangeIdFromMrUrl(mrRecord.mrUrl);
     if (!changeId) {
       throw new BadRequestException(
         `无法从 mrUrl ${mrRecord.mrUrl} 中提取 change_id`,
+      );
+    }
+
+    // 查询 MRRecord 关联的项目名称
+    const project = await this.prisma.project.findUnique({
+      where: { id: mrRecord.projectId },
+    });
+    if (!project) {
+      throw new BadRequestException(
+        `找不到 MR=${mrRecord.id} 关联的项目 projectId=${mrRecord.projectId}`,
       );
     }
 
@@ -315,9 +326,10 @@ export class JenkinsService {
       params.append('branch', jenkinsBranch);
     }
     params.append('changeid', changeId);
+    params.append('project', project.name);
 
     this.logger.log(
-      `正在调用 Jenkins 触发补丁集校验：MR=${mrRecord.id}, changeId=${changeId}, url=${jenkinsUrl}`,
+      `正在调用 Jenkins 触发补丁集校验：MR=${mrRecord.id}, changeId=${changeId}, project=${project.name}, url=${jenkinsUrl}`,
     );
 
     try {
@@ -384,7 +396,7 @@ export class JenkinsService {
 
     const title = `补丁集校验结果 - ${success ? '成功' : '失败'}`;
     const redirectUrl = new URL('patchset-checks', process.env.FRONTEND_URL).toString();
-    const content = `您的 MR 补丁集校验结果：\n\nMR 描述：${mrRecord.description}\nMR 链接：${mrRecord.mrUrl}\n\n校验结果：${success ? '成功' : '失败'}${!success && reason ? '\n失败原因：' + reason : ''}${!success ? '\n可以前往 ' + redirectUrl + ' 重新触发' : ''}`;
+    const content = `您的 MR 补丁集校验结果：\n\nMR 描述：${mrRecord.description}\nMR 链接：${mrRecord.mrUrl}\n\n校验结果：${success ? '成功' : '失败'}${reason ? '\n校验说明：' + reason : ''}${!success ? '\n可以前往 ' + redirectUrl + ' 重新触发' : ''}`;
 
     await this.notificationService.sendNotification({
       receiver: domainAccount,

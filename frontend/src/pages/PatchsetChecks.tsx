@@ -445,13 +445,13 @@ function PatchsetChecksPage() {
       ),
     },
     {
-      title: '失败原因',
+      title: '校验说明',
       key: 'reason',
       width: 240,
       ellipsis: true,
       render: (_: any, record: PatchsetCheckRecord) => {
-        if (record.success) return '-'
-        const reason = record.reason || '-'
+        const reason = record.reason
+        if (!reason) return '-'
         return reason.length > 30 ? (
           <Tooltip title={reason} placement="topLeft">
             <span>{reason.slice(0, 30)}...</span>
