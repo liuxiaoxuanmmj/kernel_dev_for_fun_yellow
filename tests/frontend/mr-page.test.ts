@@ -685,30 +685,33 @@ async function runTests() {
   expect(limitedEditDisabledFields.otherMrUrls).toBe(false);
   expect(limitedEditDisabledFields.plannedCommercialReviewDate).toBe(false);
   
-  // 测试10: 主线评审为 REVIEW_WITH_MOUSE_ONLY 时应进入只读模式
-  console.log('\n测试10: 主线评审为 REVIEW_WITH_MOUSE_ONLY 时应进入只读模式');
-  const readOnlyMR = {
+  // 测试10: 主线评审为 REVIEW_WITH_MOUSE_ONLY 时应进入受限编辑模式
+  console.log('\n测试10: 主线评审为 REVIEW_WITH_MOUSE_ONLY 时应进入受限编辑模式');
+  const mouseOnlyMR = {
     id: '10',
     reviewStatus: 'REVIEW_WITH_MOUSE_ONLY',
     ReviewRecord: [
       { branchType: 'HIONE_MAIN', status: 'REVIEW_WITH_MOUSE_ONLY', createdAt: '2026-04-10T00:00:00Z' }
     ]
   };
-  
-  const isReadOnly10 = readOnlyMR.ReviewRecord.find((r: any) => r.branchType === 'HIONE_MAIN')?.status === 'REVIEW_WITH_MOUSE_ONLY';
-  expect(isReadOnly10).toBe(true);
-  
-  // 只读模式下所有字段均应禁用
-  const readOnlyDisabledFields = {
+
+  const mainStatus10 = mouseOnlyMR.ReviewRecord.find((r: any) => r.branchType === 'HIONE_MAIN')?.status;
+  const isLimitedEdit10 = mainStatus10 === 'MOUSE_REVIEW_APPROVED' || mainStatus10 === 'REVIEW_WITH_MOUSE_ONLY';
+  expect(isLimitedEdit10).toBe(true);
+
+  // 受限编辑模式下：核心字段禁用，但商分日期和其他分支可编辑
+  const mouseOnlyDisabledFields = {
     projectId: true,
     description: true,
-    otherMrUrls: true,
-    plannedCommercialReviewDate: true,
+    plannedMainReviewDate: true,
+    plannedCommercialReviewDate: false,
+    otherMrUrls: false,
     selfTestResult: true,
   };
-  expect(readOnlyDisabledFields.projectId).toBe(true);
-  expect(readOnlyDisabledFields.otherMrUrls).toBe(true);
-  expect(readOnlyDisabledFields.selfTestResult).toBe(true);
+  expect(mouseOnlyDisabledFields.projectId).toBe(true);
+  expect(mouseOnlyDisabledFields.plannedCommercialReviewDate).toBe(false);
+  expect(mouseOnlyDisabledFields.otherMrUrls).toBe(false);
+  expect(mouseOnlyDisabledFields.selfTestResult).toBe(true);
   
   // 测试11: 主线评审被拒绝时应解除受限/只读模式，允许正常编辑
   console.log('\n测试11: 主线评审被拒绝时应解除受限/只读模式');

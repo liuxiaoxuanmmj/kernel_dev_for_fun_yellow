@@ -1274,8 +1274,8 @@ export async function prepareMRToMouseOnlyReleaseApproved(): Promise<{
     allowedMrUrls: [mrUrl],
   })
 
-  // 使用轮询等待MR状态更新
-  await verifyMRStatus(mrId, devToken, 'MOUSE_RELEASE_APPROVED')
+  // [2026-05-27] REVIEW_WITH_MOUSE_ONLY 准出后，有商分分支则自动创建商分评审，MR状态=COMMERCIAL_PENDING
+  await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
 
   return { mrId, mrUrl, mainReviewId: String(mainReview.id), commercialBranchIds, testuserToken, devToken }
 }

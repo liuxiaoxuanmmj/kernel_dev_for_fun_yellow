@@ -1,9 +1,9 @@
 #!/bin/bash
 # =============================================================================
-# 测试用例: MR编辑权限控制（commit 619cb480 适配）
+# 测试用例: MR编辑权限控制（commit 619cb480 + 2026-05-27 适配）
 # 覆盖点:
 #   1. 主线评审 MOUSE_REVIEW_APPROVED 时进入白名单编辑模式，非白名单字段返回403
-#   2. 主线评审 REVIEW_WITH_MOUSE_ONLY 时禁止编辑
+#   2. 主线评审 REVIEW_WITH_MOUSE_ONLY 时进入白名单编辑模式，非白名单字段返回403
 #   3. 商分评审 COMMERCIAL_REVIEW_APPROVED 时禁止编辑
 #   4. 商分评审 COMMERCIAL_PENDING 时进入白名单编辑模式，非白名单字段返回403
 #   5. 小白鼠版本准出后 MOUSE_RELEASE_APPROVED 时进入白名单编辑模式，非白名单字段返回403
@@ -118,15 +118,32 @@ else
   print_failure "非白名单字段预期返回403，实际返回 HTTP=$HTTP1B"
 fi
 
-# ========== 测试2: REVIEW_WITH_MOUSE_ONLY 禁止编辑 ==========
-print_step "2" "主线评审结论为 REVIEW_WITH_MOUSE_ONLY 时禁止编辑..."
+# ========== 测试2: REVIEW_WITH_MOUSE_ONLY 白名单编辑模式 ==========
+print_step "2" "主线评审结论为 REVIEW_WITH_MOUSE_ONLY 时进入白名单编辑模式..."
 MR_ID2=$(create_mr "02")
 REVIEW_ID2=$(get_main_review_id "$MR_ID2")
 [ -n "$REVIEW_ID2" ] && submit_main_review "$REVIEW_ID2" "REVIEW_WITH_MOUSE_ONLY"
 
-UPDATE2=$(api_request_with_status "PUT" "/mr/$MR_ID2" "$TOKEN" "{\"description\":\"test\"}")
+# 白名单字段编辑应成功
+UPDATE2=$(api_request_with_status "PUT" "/mr/$MR_ID2" "$TOKEN" "{
+  \"otherMrUrls\": {},
+  \"plannedCommercialReviewDate\": \"${SCHEDULE_DATE}T00:00:00.000Z\"
+}")
 HTTP2=$(extract_http_code "$UPDATE2")
-[ "$HTTP2" = "403" ] && print_success "REVIEW_WITH_MOUSE_ONLY 状态下编辑被禁止" || print_failure "预期403，实际HTTP=$HTTP2"
+[ "$HTTP2" = "200" ] && print_success "REVIEW_WITH_MOUSE_ONLY 白名单字段编辑成功" || print_failure "预期200，实际HTTP=$HTTP2"
+
+# 非白名单字段编辑应返回403
+UPDATE2B=$(api_request_with_status "PUT" "/mr/$MR_ID2" "$TOKEN" "{
+  \"description\": \"should_be_rejected\",
+  \"otherMrUrls\": {},
+  \"plannedCommercialReviewDate\": \"${SCHEDULE_DATE}T00:00:00.000Z\"
+}")
+HTTP2B=$(extract_http_code "$UPDATE2B")
+if [ "$HTTP2B" = "403" ]; then
+  print_success "REVIEW_WITH_MOUSE_ONLY 非白名单字段正确返回 403 Forbidden"
+else
+  print_failure "预期403，实际HTTP=$HTTP2B"
+fi
 
 # ========== 测试3: 商分评审已通过禁止编辑 ==========
 print_step "3" "商分评审已通过时禁止编辑..."

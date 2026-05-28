@@ -1096,18 +1096,18 @@ export class ReviewsService {
       });
 
       // [2026-04-22] 同步更新MR状态
-      // 主干评审改为通过时，已准出的MR或有商分评审历史的MR需要触发商分评审创建/评估
+      // 主干评审改为通过或仅带小白鼠时，已准出的MR或有商分评审历史的MR需要触发商分评审创建/评估
       let finalMrStatus: string | undefined = undefined;
 
-      if (data.status === 'MOUSE_REVIEW_APPROVED') {
+      if (data.status === 'MOUSE_REVIEW_APPROVED' || data.status === 'REVIEW_WITH_MOUSE_ONLY') {
         const mr = await tx.mRRecord.findUnique({ where: { id: review.mrRecordId } });
         if (!mr) {
           throw new NotFoundException('MR记录不存在');
         }
 
         // [2026-04-23] 新增：查询是否存在商分评审历史
-        // 场景：MR曾经进入过商分阶段（已有商分ReviewRecord），主干评审被改为拒绝/仅带小白鼠后，
-        // 再次改回通过时，需要重新创建商分评审，而不是直接更新为MOUSE_REVIEW_APPROVED
+        // 场景：MR曾经进入过商分阶段（已有商分ReviewRecord），主干评审被改为拒绝后，
+        // 再次改回通过/仅带小白鼠时，需要重新创建商分评审
         const hasCommercialReviewHistory = await tx.reviewRecord.findFirst({
           where: { mrRecordId: mr.id, branchType: 'COMMERCIAL' },
         });
@@ -1123,16 +1123,16 @@ export class ReviewsService {
           if (newStatus) {
             finalMrStatus = newStatus;
           } else if (hasCommercialReviewHistory) {
-            // [2026-04-23] 有商分历史但当前无活跃商分分支（如分支被删除），回退到主干通过状态
+            // [2026-04-23] 有商分历史但当前无活跃商分分支（如分支被删除），回退到主干结论状态
             finalMrStatus = data.status;
           }
           // 无商分历史且无商分分支（BS-015-1场景）：保持原准出状态，不执行 update
         } else {
-          // MR未准出且无商分历史：按原逻辑更新MR状态为通过
+          // MR未准出且无商分历史：按原逻辑更新MR状态
           finalMrStatus = data.status;
         }
       } else {
-        // 非通过/仅带小白鼠结论（拒绝）：按原逻辑更新MR状态
+        // 拒绝结论：按原逻辑更新MR状态
         finalMrStatus = data.status;
       }
 
@@ -1143,9 +1143,10 @@ export class ReviewsService {
         });
       }
 
-      // [2026-04-22] 主干评审结论改为拒绝/仅带小白鼠时，自动拒绝所有商分 ReviewRecord
-      // 场景：MR已进入商分评审阶段，主干评审修改结论导致商分评审无意义，需自动拒绝并填写原因
-      if (data.status === 'MOUSE_REVIEW_REJECTED' || data.status === 'REVIEW_WITH_MOUSE_ONLY') {
+      // [2026-04-22] 主干评审结论改为拒绝时，自动拒绝所有商分 ReviewRecord
+      // 场景：MR已进入商分评审阶段，主干评审修改结论为拒绝导致商分评审无意义，需自动拒绝并填写原因
+      // [2026-05-27] 仅带小白鼠不再自动拒绝商分评审，与通过同等对待
+      if (data.status === 'MOUSE_REVIEW_REJECTED') {
         await this.rejectCommercialReviewsOnMainConclusionChange(
           tx,
           review.mrRecordId,

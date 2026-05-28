@@ -5,12 +5,12 @@
  * - BS-003: 部分准出（有商分分支）→ COMMERCIAL_PENDING（PARTIAL_ALLOWED也创建商分ReviewRecord）
  * - BS-004: 全部拒绝 → MOUSE_RELEASE_REJECTED，无商分ReviewRecord
  * - BS-005: 一个MR被多个准出记录关联
- * - BS-007: 全部准出（REVIEW_WITH_MOUSE_ONLY）→ MOUSE_RELEASE_APPROVED，无商分ReviewRecord
+ * - BS-007: 全部准出（REVIEW_WITH_MOUSE_ONLY）→ 与APPROVED同等，创建商分ReviewRecord
  *
  * 核心业务规则：
  * - PARTIAL_ALLOWED + MR在准出列表 + 主干评审MOUSE_REVIEW_APPROVED → 创建商分ReviewRecord
  * - ALL_REJECTED → MR状态=MOUSE_RELEASE_REJECTED，不创建商分ReviewRecord
- * - REVIEW_WITH_MOUSE_ONLY + ALL_ALLOWED → MR状态=MOUSE_RELEASE_APPROVED，不创建商分ReviewRecord
+ * - [2026-05-27] REVIEW_WITH_MOUSE_ONLY + ALL_ALLOWED + 有商分分支 → 创建商分ReviewRecord，MR状态=COMMERCIAL_PENDING
  * - rejectedMrUrls 中的链接必须是系统中已存在的MR链接
  *
  * 健壮性设计：
@@ -177,19 +177,27 @@ test.describe('主干小白鼠准出分支场景', () => {
    *
    * 操作：主干评审结论为REVIEW_WITH_MOUSE_ONLY，architect创建准出记录（全部准出）
    * 预期：
-   * - MRRecord.reviewStatus = MOUSE_RELEASE_APPROVED 主干小白鼠准出通过
-   * - 无商分ReviewRecord（REVIEW_WITH_MOUSE_ONLY不触发商分评审）
+   * - [2026-05-27] MR有关联商分分支时，自动创建商分ReviewRecord
+   * - MR状态=COMMERCIAL_PENDING（有商分分支）或 MOUSE_RELEASE_APPROVED（无商分分支）
    */
   test('BS-007: 主干准出-全部准出（REVIEW_WITH_MOUSE_ONLY）', async () => {
-    const { mrId, mrUrl, testuserToken, devToken } =
+    const { mrId, mrUrl, commercialBranchIds, testuserToken, devToken } =
       await prepareMRToMouseOnlyReleaseApproved()
 
     try {
-      // 验证：MR状态=MOUSE_RELEASE_APPROVED
-      await verifyMRStatus(mrId, devToken, 'MOUSE_RELEASE_APPROVED')
-      // 验证：无商分ReviewRecord
+      // [2026-05-27] 有商分分支时，REVIEW_WITH_MOUSE_ONLY 准出后自动创建商分评审
+      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
+
+      // 验证：每个关联商分分支都有COMMERCIAL_PENDING评审记录
       const reviews = await getReviewRecords(mrId, devToken)
-      expect(reviews.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
+      for (const branchId of commercialBranchIds) {
+        const branchRecords = reviews.filter(
+          (r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId
+        )
+        const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
+        expect(sorted.length).toBeGreaterThan(0)
+        expect(sorted[0].status).toBe('COMMERCIAL_PENDING')
+      }
 
     } finally {
       await deleteMR(mrId, testuserToken)

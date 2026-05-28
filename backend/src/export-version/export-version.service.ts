@@ -488,7 +488,7 @@ export class ExportVersionService {
       ),
     );
 
-    // 3. 为准出的MR创建商分评审记录（REVIEW_WITH_MOUSE_ONLY除外）
+    // 3. 为准出的MR创建商分评审记录
     if (
       exportStatus === ExportStatus.ALL_ALLOWED ||
       exportStatus === ExportStatus.PARTIAL_ALLOWED
@@ -516,9 +516,11 @@ export class ExportVersionService {
         if (!allowedMrUrls.includes(mr.mrUrl)) continue;
 
         const mainReview = mainReviewMap.get(String(mr.id));
-        // 仅 MOUSE_REVIEW_APPROVED 状态创建商分评审
-        // REVIEW_WITH_MOUSE_ONLY 不创建商分评审
-        if (mainReview?.status !== ReviewStatus.MOUSE_REVIEW_APPROVED) {
+        // [2026-05-27] MOUSE_REVIEW_APPROVED 和 REVIEW_WITH_MOUSE_ONLY 均创建商分评审
+        if (
+          mainReview?.status !== ReviewStatus.MOUSE_REVIEW_APPROVED &&
+          mainReview?.status !== ReviewStatus.REVIEW_WITH_MOUSE_ONLY
+        ) {
           continue;
         }
 
