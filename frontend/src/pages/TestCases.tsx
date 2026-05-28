@@ -193,7 +193,7 @@ const TestCasesPage = () => {
   const [editingCase, setEditingCase] = useState<CustomTestCase | null>(null)
   
   const [createForm] = useForm<CreateCustomTestCaseRequest>()
-  const [editForm] = useForm<{ name: string; suite_name: string; command: string; description?: string }>()
+  const [editForm] = useForm<{ name: string; suiteName: string; command: string; description?: string }>()
 
   useEffect(() => {
     if (!user || (user.role !== 'ADMINISTRATOR' && user.role !== 'TESTER')) {
@@ -248,13 +248,12 @@ const TestCasesPage = () => {
     }
   }
 
-  const handleEditCase = async (values: { name: string; suite_name: string; command: string; description?: string }) => {
+  const handleEditCase = async (values: { name: string; suiteName: string; command: string; description?: string }) => {
     if (!editingCase) return
     try {
-      await testCasesService.createCustomTestCase({
+      await testCasesService.updateCustomTestCase(editingCase.id, {
         name: values.name,
-        suiteName: values.suite_name,
-        testType: editingCase.test_type,
+        suiteName: values.suiteName,
         command: values.command,
         description: values.description
       })
@@ -284,7 +283,7 @@ const TestCasesPage = () => {
     setEditingCase(testCase)
     editForm.setFieldsValue({
       name: testCase.name,
-      suite_name: testCase.suite_name,
+      suiteName: testCase.suite_name || 'default',
       command: testCase.command,
       description: testCase.description || ''
     })
@@ -540,7 +539,7 @@ const TestCasesPage = () => {
   ]
 
   return (
-    <div className="test-cases-page" style={{ padding: '24px' }}>
+    <div className="test-cases-page" style={{ padding: '24px', maxWidth: '100%', overflowX: 'hidden' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
         <div>
           <h1 style={{ fontSize: '24px', fontWeight: 'bold', marginBottom: '8px' }}>测试用例管理</h1>

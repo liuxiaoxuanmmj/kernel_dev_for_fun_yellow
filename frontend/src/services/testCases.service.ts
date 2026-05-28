@@ -253,6 +253,11 @@ const testCasesService = {
     return response.data
   },
 
+  updateCustomTestCase: async (id: number, data: { name: string; suiteName: string; command: string; description?: string }): Promise<CustomTestCase> => {
+    const response = await api.put(`/dispatcher/testcases/update/${id}`, data)
+    return response.data
+  },
+
   deleteCustomTestCase: async (id: number): Promise<void> => {
     await api.delete(`/dispatcher/testcases/${id}/`)
   },
