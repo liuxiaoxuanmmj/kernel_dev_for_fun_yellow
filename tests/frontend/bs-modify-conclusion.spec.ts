@@ -111,10 +111,9 @@ test.describe('修改评审结论分支场景', () => {
    * 前置：MR 已进入商分待评审阶段
    * 操作：主干评审MOUSE_REVIEW_APPROVED → 修改为REVIEW_WITH_MOUSE_ONLY
    * 预期：
-   * - MRRecord.reviewStatus = REVIEW_WITH_MOUSE_ONLY 评审仅带小白鼠
+   * - MRRecord.reviewStatus = COMMERCIAL_PENDING（触发商分同步，商分保持待评审）
    * - 主干ReviewRecord新增1条REVIEW_WITH_MOUSE_ONLY
-   * - 商分ReviewRecord被自动拒绝，状态为COMMERCIAL_REVIEW_REJECTED
-   * - 商分ReviewRecord的content包含"主干评审结论修改为仅带小白鼠"
+   * - [2026-05-27] 商分ReviewRecord不被自动拒绝，保持COMMERCIAL_PENDING
    */
   test('BS-014: 修改结论-主干评审从通过改为仅带小白鼠', async () => {
     const { mrId, mrUrl, commercialBranchIds, testuserToken, devToken } =
@@ -132,24 +131,20 @@ test.describe('修改评审结论分支场景', () => {
       // 修改结论：从通过改为仅带小白鼠
       await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-修改结论为仅带小白鼠')
 
-      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口保留但空转，不修改 MR 状态
-      // 如需验证回调接口可用性，可取消下面注释：
-      // await mockJenkinsCallback(mrUrl, 'pass')
-
-      // 验证：MR状态=REVIEW_WITH_MOUSE_ONLY（修改结论后状态直接同步为新结论）
-      await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
+      // [2026-05-27] REVIEW_WITH_MOUSE_ONLY 与 APPROVED 同等对待，有商分历史时触发同步
+      // MR状态保持COMMERCIAL_PENDING（商分评审仍在进行中）
+      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
       // 验证：主干ReviewRecord共2条（原MOUSE_REVIEW_APPROVED + 新REVIEW_WITH_MOUSE_ONLY）
       await verifyReviewRecords(mrId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'REVIEW_WITH_MOUSE_ONLY' })
 
-      // 验证：商分ReviewRecord被自动拒绝
+      // [2026-05-27] 验证：商分ReviewRecord不被自动拒绝，保持COMMERCIAL_PENDING
       for (const branchId of commercialBranchIds) {
         const records = await getReviewRecords(mrId, devToken)
         const commercialRecords = records.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
         const sorted = [...commercialRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
         expect(sorted.length).toBeGreaterThan(0)
         const latest = sorted[0]
-        expect(latest.status).toBe('COMMERCIAL_REVIEW_REJECTED')
-        expect(latest.content).toContain('主干评审结论修改为仅带小白鼠')
+        expect(latest.status).toBe('COMMERCIAL_PENDING')
       }
 
     } finally {
@@ -423,13 +418,16 @@ test.describe('修改评审结论分支场景', () => {
    * [2026-04-23] 修复验证：MR曾经进入商分阶段后，主干被改为拒绝/仅带小白鼠，
    * 再次改回通过时应重新创建商分评审，而不是直接更新为MOUSE_REVIEW_APPROVED。
    *
+   * [2026-05-27] REVIEW_WITH_MOUSE_ONLY 与 APPROVED 同等对待，均触发商分同步。
+   * 有商分历史时，修改结论不会自动拒绝商分，商分评审保持原有状态。
+   *
    * 前置：MR已进入商分待评审阶段（主干通过→准出→商分评审已创建）
-   * 操作1：主干评审改为REVIEW_WITH_MOUSE_ONLY（商分评审被自动拒绝）
+   * 操作1：主干评审改为REVIEW_WITH_MOUSE_ONLY（商分评审保持COMMERCIAL_PENDING）
    * 操作2：主干评审改回MOUSE_REVIEW_APPROVED
    * 预期：
-   * - MR状态流转：COMMERCIAL_PENDING → REVIEW_WITH_MOUSE_ONLY → COMMERCIAL_PENDING
-   * - 商分评审：原COMMERCIAL_PENDING → 自动拒绝为COMMERCIAL_REVIEW_REJECTED → 新建COMMERCIAL_PENDING
-   * - 每个商分分支最终有3条记录（原PENDING、自动拒绝的REJECTED、新建的PENDING）
+   * - MR状态流转：COMMERCIAL_PENDING → COMMERCIAL_PENDING → COMMERCIAL_PENDING
+   * - 商分评审：始终保持COMMERCIAL_PENDING，不被自动拒绝
+   * - 每个商分分支始终只有1条记录（原PENDING）
    */
   test('BS-020: 修改结论-主干从仅带小白鼠改回通过（有商分历史）', async () => {
     // 1. 准备MR到商分待评审状态
@@ -443,27 +441,24 @@ test.describe('修改评审结论分支场景', () => {
     let mainReviewId = String(mainReview.id)
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
-    const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
     try {
       // 3. 第一次修改结论：从通过改为仅带小白鼠
       await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-BS020-改为仅带小白鼠')
 
-      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
-      // 修改结论后 MR 状态直接同步为新结论
-      await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
+      // [2026-05-27] 有商分历史时，REVIEW_WITH_MOUSE_ONLY 触发同步，商分保持 PENDING，MR 状态不变
+      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
 
-      // 验证：商分评审被自动拒绝（每个分支最新为COMMERCIAL_REVIEW_REJECTED）
+      // 验证：商分评审未被自动拒绝（每个分支最新仍为COMMERCIAL_PENDING）
       let allReviews = await getReviewRecords(mrId, devToken)
       for (const branchId of commercialBranchIds) {
         const branchRecords = allReviews.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
         const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
-        expect(sorted.length).toBeGreaterThan(0)
-        expect(sorted[0].status).toBe('COMMERCIAL_REVIEW_REJECTED')
-        expect(sorted[0].content).toContain('主干评审结论修改为仅带小白鼠')
+        expect(sorted.length).toBe(1)
+        expect(sorted[0].status).toBe('COMMERCIAL_PENDING')
       }
 
-      // 4. 重新获取最新的主干评审记录ID（修改结论后新建了记录，旧ID已非最新）
+      // 4. 重新获取最新的主干评审记录ID
       reviews = await getReviewRecords(mrId, devToken)
       mainReview = reviews
         .filter((r: any) => r.branchType === 'HIONE_MAIN')
@@ -474,32 +469,19 @@ test.describe('修改评审结论分支场景', () => {
       // 5. 第二次修改结论：从仅带小白鼠改回通过
       await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS020-改回通过')
 
-      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
-      // 再次准出（主干评审通过后触发商分评审重建）
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl('bs020'),
-        remark: generateTestUrl('bs020'),
-        allowedMrUrls: [mrUrl],
-      })
-
-      // 6. 验证：MR状态=COMMERCIAL_PENDING（重新进入商分待评审）
+      // [2026-05-27] 改回通过后，商分评审仍为 PENDING，MR 状态保持 COMMERCIAL_PENDING
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
 
-      // 验证：主干ReviewRecord共3条（原PENDING被update为APPROVED + 修改结论的REVIEW_WITH_MOUSE_ONLY + 改回的MOUSE_REVIEW_APPROVED）
+      // 验证：主干ReviewRecord共3条（原APPROVED + 修改结论的REVIEW_WITH_MOUSE_ONLY + 改回的MOUSE_REVIEW_APPROVED）
       await verifyReviewRecords(mrId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 3, expectedLatestStatus: 'MOUSE_REVIEW_APPROVED' })
 
-      // 验证：每个商分分支最新为COMMERCIAL_PENDING
-      // 注意：rejectCommercialReviewsOnMainConclusionChange 对 COMMERCIAL_PENDING 是直接 update 为 REJECTED（不新建），
-      // 所以总数 = 2（原PENDING被update为REJECTED + syncCommercialReviewsOnMainApproved新建的PENDING）
+      // 验证：每个商分分支仍只有1条COMMERCIAL_PENDING记录
       allReviews = await getReviewRecords(mrId, devToken)
       for (const branchId of commercialBranchIds) {
         const branchRecords = allReviews.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
         const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
-        expect(sorted.length).toBe(2)
+        expect(sorted.length).toBe(1)
         expect(sorted[0].status).toBe('COMMERCIAL_PENDING')
-        expect(sorted[1].status).toBe('COMMERCIAL_REVIEW_REJECTED')
       }
 
     } finally {
@@ -577,11 +559,12 @@ test.describe('修改评审结论分支场景', () => {
   })
 
   /**
-   * BS-022: 健壮性-主干从仅带小白鼠改回通过后商分评审提交正常
+   * BS-022: 健壮性-主干结论在仅带小白鼠与通过之间切换后商分评审提交正常
    *
-   * 验证：主干改回通过后重新创建的商分评审可以正常被提交。
+   * [2026-05-27] REVIEW_WITH_MOUSE_ONLY 不再自动拒绝商分，切换结论后商分评审保持可提交状态。
+   * 验证：主干结论反复切换，商分评审始终可正常提交。
    */
-  test('BS-022: 修改结论-主干改回通过后商分评审可正常提交', async () => {
+  test('BS-022: 修改结论-主干结论切换后商分评审可正常提交', async () => {
     const { mrId, mrUrl, commercialBranchIds, commercialReviewIds, testuserToken, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 1 })
 
@@ -591,14 +574,13 @@ test.describe('修改评审结论分支场景', () => {
     let mainReviewId = String(mainReview.id)
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
-    const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
     try {
-      // 先改为仅带小白鼠（商分评审被自动拒绝）
+      // 改为仅带小白鼠（商分评审保持 COMMERCIAL_PENDING）
       await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-BS022-改为仅带小白鼠')
 
-      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
-      await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
+      // [2026-05-27] 商分保持待评审，MR 状态不变
+      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
 
       // 重新获取最新主干评审记录
       reviews = await getReviewRecords(mrId, devToken)
@@ -607,30 +589,21 @@ test.describe('修改评审结论分支场景', () => {
         .sort((a: any, b: any) => Number(b.id) - Number(a.id))[0]
       mainReviewId = String(mainReview.id)
 
-      // 改回通过（应重新创建商分评审）
+      // 改回通过
       await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS022-改回通过')
 
-      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
-      // 再次准出（主干评审通过后触发商分评审重建）
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl('bs022'),
-        remark: generateTestUrl('bs022'),
-        allowedMrUrls: [mrUrl],
-      })
-
+      // MR 状态仍为 COMMERCIAL_PENDING
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
 
-      // 验证新创建的商分评审可以正常提交
+      // 验证商分评审仍然可正常提交（记录未被重建或拒绝）
       const allReviews = await getReviewRecords(mrId, devToken)
-      const newCommercialReview = allReviews
+      const commercialReview = allReviews
         .filter((r: any) => r.branchType === 'COMMERCIAL')
         .sort((a: any, b: any) => Number(b.id) - Number(a.id))[0]
-      expect(newCommercialReview.status).toBe('COMMERCIAL_PENDING')
+      expect(commercialReview.status).toBe('COMMERCIAL_PENDING')
 
-      // 新商分评审提交通过
-      await reviewViaAPI(String(newCommercialReview.id), seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E测试-BS022-商分通过')
+      // 商分评审提交通过
+      await reviewViaAPI(String(commercialReview.id), seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E测试-BS022-商分通过')
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_REVIEW_APPROVED')
 
     } finally {

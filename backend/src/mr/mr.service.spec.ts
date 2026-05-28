@@ -1656,7 +1656,32 @@ Unicode: 中文 🎉 émojis
         ).rejects.toThrow(ForbiddenException);
       });
 
-      it('主线评审结论为 REVIEW_WITH_MOUSE_ONLY 时编辑应抛 ForbiddenException', async () => {
+      it('主线评审结论为 REVIEW_WITH_MOUSE_ONLY 时传入白名单字段应成功', async () => {
+        jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
+        jest.spyOn(prisma.reviewRecord, 'findFirst').mockResolvedValue({
+          status: 'REVIEW_WITH_MOUSE_ONLY',
+          createdAt: new Date(),
+        } as any);
+        jest.spyOn(prisma.mRRecord, 'update').mockResolvedValue({
+          ...existingMR,
+          plannedCommercialReviewDate: new Date('2026-04-20'),
+        } as any);
+
+        const result = await service.update(
+          BigInt(1),
+          {
+            otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
+            plannedCommercialReviewDate: new Date('2026-04-20'),
+          },
+          'TEST001',
+          'ADMINISTRATOR',
+        );
+
+        expect(result).toBeDefined();
+        expect(prisma.mRRecord.update).toHaveBeenCalled();
+      });
+
+      it('主线评审结论为 REVIEW_WITH_MOUSE_ONLY 时传入非白名单字段应抛 ForbiddenException', async () => {
         jest.spyOn(prisma.mRRecord, 'findUnique').mockResolvedValue(existingMR as any);
         jest.spyOn(prisma.reviewRecord, 'findFirst').mockResolvedValue({
           status: 'REVIEW_WITH_MOUSE_ONLY',
@@ -1664,7 +1689,16 @@ Unicode: 中文 🎉 émojis
         } as any);
 
         await expect(
-          service.update(BigInt(1), { description: 'test' }, 'TEST001', 'ADMINISTRATOR'),
+          service.update(
+            BigInt(1),
+            {
+              description: 'should be rejected',
+              otherMrUrls: { '3': 'https://kirin-ci.hisi.huawei.com/#/report/report?change_id=new789abc01234567890123456789012345678000' },
+              plannedCommercialReviewDate: new Date('2026-04-20'),
+            },
+            'TEST001',
+            'ADMINISTRATOR',
+          ),
         ).rejects.toThrow(ForbiddenException);
       });
 
