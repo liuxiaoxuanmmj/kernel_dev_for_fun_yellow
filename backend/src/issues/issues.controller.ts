@@ -184,4 +184,14 @@ export class IssuesController {
   async refreshIssueFromDTS(@Param('issueNumber') issueNumber: string) {
     return await this.issuesService.refreshIssueFromDTS(issueNumber);
   }
+
+  /**
+   * 从DTS同步问题单数据（不存在则插入）
+   * @param issueNumber 问题单号
+   * @returns 同步结果
+   */
+  @Post('sync-from-dts/:issueNumber')
+  async syncIssueFromDTS(@Param('issueNumber') issueNumber: string) {
+    return await this.issuesService.syncIssueFromDTS(issueNumber);
+  }
 }

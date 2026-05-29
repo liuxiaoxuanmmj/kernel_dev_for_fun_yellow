@@ -845,11 +845,11 @@ export class IssuesService {
   }
 
   /**
-   * 从DTS刷新单个问题单数据
+   * 从DTS获取问题单数据的公共逻辑
    * @param issueNumber 问题单号
-   * @returns 更新结果
+   * @returns DTS数据和解析结果
    */
-  async refreshIssueFromDTS(issueNumber: string) {
+  private async fetchIssueDataFromDTS(issueNumber: string) {
     const dtsApiUrl = this.configService.get<string>('DTS_API_SEARCH_BY_NO_URL');
     const headersStr = this.configService.get<string>('DTS_API_HEADERS') || '{}';
     
@@ -866,93 +866,116 @@ export class IssuesService {
 
     const httpsAgent = new https.Agent({ rejectUnauthorized: false });
 
+    const response = await axios({
+      method: 'POST',
+      url: dtsApiUrl,
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': '*/*',
+        ...dtsApiHeaders,
+      },
+      data: {
+        dtsNoList: [issueNumber],
+        fields: [],
+      },
+      httpsAgent,
+      timeout: 30000,
+      proxy: false,
+    });
+
+    if (typeof response.data === 'string') {
+      response.data = JSON.parse(response.data);
+    }
+
+    const result = response.data?.result?.[0];
+    if (!result) {
+      throw new Error('DTS返回数据为空');
+    }
+
+    const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
+    let columnMap: Record<string, string>;
     try {
-      const response = await axios({
-        method: 'POST',
-        url: dtsApiUrl,
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': '*/*',
-          ...dtsApiHeaders,
-        },
-        data: {
-          dtsNoList: [issueNumber],
-          fields: [],
-        },
-        httpsAgent,
-        timeout: 30000,
-        proxy: false,
+      columnMap = JSON.parse(columnMapStr);
+    } catch {
+      columnMap = {};
+    }
+
+    const status = result[columnMap['status']] || result['status'];
+    const description = result[columnMap['description']] || result['description'] || '';
+    const severity = result[columnMap['severity']] || result['severity'] || 'GENERAL';
+    const bVersion = result[columnMap['bVersion']] || result['bVersion'] || '';
+    
+    const matchedUserId = await this.extractMatchedUserId(result);
+    
+    let assigneeId: string | null = null;
+    let assigneeName: string | null = null;
+    let plId: string | null = null;
+    let xmId: string | null = null;
+
+    if (matchedUserId) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: matchedUserId },
+        select: { email: true },
       });
 
-      if (typeof response.data === 'string') {
-        response.data = JSON.parse(response.data);
-      }
-
-      const result = response.data?.result?.[0];
-      if (!result) {
-        throw new Error('DTS返回数据为空');
-      }
-
-      const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
-      let columnMap: Record<string, string>;
-      try {
-        columnMap = JSON.parse(columnMapStr);
-      } catch {
-        columnMap = {};
-      }
-
-      const status = result[columnMap['status']] || result['status'];
-      
-      const matchedUserId = await this.extractMatchedUserId(result);
-      
-      let assigneeId: string | null = null;
-      let assigneeName: string | null = null;
-      let plId: string | null = null;
-      let xmId: string | null = null;
-
-      if (matchedUserId) {
-        const user = await this.prisma.user.findUnique({
-          where: { id: matchedUserId },
-          select: { email: true },
+      if (user) {
+        assigneeId = user.email;
+        
+        const userWithGroups = await this.prisma.user.findUnique({
+          where: { email: user.email },
+          include: {
+            groupsAsMember: {
+              include: { xmteam: true },
+            },
+          },
         });
 
-        if (user) {
-          assigneeId = user.email;
+        if (userWithGroups && userWithGroups.groupsAsMember && userWithGroups.groupsAsMember.length > 0) {
+          const group = userWithGroups.groupsAsMember[0];
           
-          const userWithGroups = await this.prisma.user.findUnique({
-            where: { email: user.email },
-            include: {
-              groupsAsMember: {
-                include: { xmteam: true },
-              },
-            },
-          });
-
-          if (userWithGroups && userWithGroups.groupsAsMember && userWithGroups.groupsAsMember.length > 0) {
-            const group = userWithGroups.groupsAsMember[0];
-            
-            plId = group.plId || null;
-            if (plId) {
-              const plUser = await this.prisma.user.findUnique({
-                where: { email: plId },
+          plId = group.plId || null;
+          if (plId) {
+            const plUser = await this.prisma.user.findUnique({
+              where: { email: plId },
+            });
+            if (!plUser) plId = null;
+          }
+          
+          if (group.xmteam) {
+            xmId = group.xmteam.xmId || null;
+            if (xmId) {
+              const xmUser = await this.prisma.user.findUnique({
+                where: { email: xmId },
               });
-              if (!plUser) plId = null;
-            }
-            
-            if (group.xmteam) {
-              xmId = group.xmteam.xmId || null;
-              if (xmId) {
-                const xmUser = await this.prisma.user.findUnique({
-                  where: { email: xmId },
-                });
-                if (!xmUser) xmId = null;
-              }
+              if (!xmUser) xmId = null;
             }
           }
-        } else {
-          assigneeName = matchedUserId;
         }
+      } else {
+        assigneeName = matchedUserId;
       }
+    }
+
+    return {
+      status,
+      description,
+      severity,
+      bVersion,
+      assigneeId,
+      assigneeName,
+      plId,
+      xmId,
+    };
+  }
+
+  /**
+   * 从DTS刷新单个问题单数据
+   * @param issueNumber 问题单号
+   * @returns 更新结果
+   */
+  async refreshIssueFromDTS(issueNumber: string) {
+    try {
+      const issueData = await this.fetchIssueDataFromDTS(issueNumber);
 
       const issue = await this.prisma.issue.findFirst({
         where: { issueNumber },
@@ -965,11 +988,11 @@ export class IssuesService {
       const updated = await this.prisma.issue.update({
         where: { id: issue.id },
         data: {
-          status,
-          assigneeId: assigneeId || null,
-          assigneeName,
-          plId,
-          xmId,
+          status: issueData.status,
+          assigneeId: issueData.assigneeId || null,
+          assigneeName: issueData.assigneeName,
+          plId: issueData.plId,
+          xmId: issueData.xmId,
         },
         include: {
           assignee: { select: { email: true, username: true, displayName: true } },
@@ -985,6 +1008,70 @@ export class IssuesService {
       return { success: true, data: serializedData };
     } catch (error) {
       Logger.error(`刷新问题单失败: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * 从DTS同步问题单数据（不存在则插入）
+   * @param issueNumber 问题单号
+   * @returns 同步结果
+   */
+  async syncIssueFromDTS(issueNumber: string) {
+    try {
+      const issueData = await this.fetchIssueDataFromDTS(issueNumber);
+
+      const existingIssue = await this.prisma.issue.findFirst({
+        where: { issueNumber },
+      });
+
+      let issue;
+      let action: string;
+
+      if (existingIssue) {
+        issue = await this.prisma.issue.update({
+          where: { id: existingIssue.id },
+          data: {
+            status: issueData.status,
+            description: issueData.description,
+            severity: issueData.severity,
+            bVersion: issueData.bVersion,
+            assigneeId: issueData.assigneeId || null,
+            assigneeName: issueData.assigneeName,
+            plId: issueData.plId,
+            xmId: issueData.xmId,
+          },
+        });
+        action = '更新';
+      } else {
+        issue = await this.prisma.issue.create({
+          data: {
+            issueNumber,
+            description: issueData.description,
+            status: issueData.status,
+            severity: issueData.severity,
+            bVersion: issueData.bVersion,
+            assigneeId: issueData.assigneeId || null,
+            assigneeName: issueData.assigneeName,
+            plId: issueData.plId,
+            xmId: issueData.xmId,
+            domain: 'OTHER',
+            versionId: 1,
+            tags: [],
+            impactScope: '',
+            rootCause: '',
+          },
+        });
+        action = '新增';
+      }
+
+      const serializedData = JSON.parse(JSON.stringify(issue, (key, value) =>
+        typeof value === 'bigint' ? value.toString() : value
+      ));
+
+      return { success: true, message: `${action}成功`, data: serializedData };
+    } catch (error) {
+      Logger.error(`同步问题单失败: ${error.message}`);
       throw error;
     }
   }

@@ -212,6 +212,11 @@ class IssueService {
     const response = await api.post<Issue>(`/issues/refresh/${issueNumber}`);
     return response.data;
   }
+
+  async syncIssueFromDts(issueNumber: string): Promise<{ success: boolean; message: string; data?: Issue }> {
+    const response = await api.post<{ success: boolean; message: string; data?: Issue }>(`/issues/sync-from-dts/${issueNumber}`);
+    return response.data;
+  }
 }
 
 export default new IssueService();
