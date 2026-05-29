@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ForbiddenException, BadRequestException,
 import { Prisma } from '../../generated/prisma/index.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { JenkinsService } from '../jenkins/jenkins.service.js';
+import { ReviewConclusionDto } from './dto/review-conclusion.dto.js';
 
 @Injectable()
 export class ReviewsService {
@@ -911,12 +912,18 @@ export class ReviewsService {
    * 后端刚性校验：记录状态必须是 PENDING，否则拒绝
    * 适用于主干评审和商分评审的首次提交
    */
+  /**
+   * [2026-04-17] 首次评审：针对待评审（PENDING）记录提交评审结论
+   * 后端刚性校验：记录状态必须是 PENDING，否则拒绝
+   * 适用于主干评审和商分评审的首次提交
+   *
+   * @param id - 评审记录ID
+   * @param data - 评审结论DTO，包含状态、评审意见和可选的带入天数
+   * @param userId - 当前操作用户ID
+   */
   async review(
     id: bigint,
-    data: {
-      status: string;
-      content?: string;
-    },
+    data: ReviewConclusionDto,
     userId: string,
   ) {
     // 1. 获取评审记录，包含评审人信息
@@ -973,6 +980,7 @@ export class ReviewsService {
         data: {
           status: data.status as any,
           content: data.content,
+          mouseDays: data.mouseDays,
           reviewTime: new Date(),
         },
       });
@@ -1010,12 +1018,20 @@ export class ReviewsService {
    *  2. 必须是该分支下最新的记录（防止基于旧记录修改）
    * 适用于主干评审和商分评审的结论变更
    */
+  /**
+   * [2026-04-17] 修改结论：针对已评审（非 PENDING）记录修改评审结论
+   * 后端刚性校验：
+   *  1. 记录必须不是 PENDING 状态
+   *  2. 必须是该分支下最新的记录（防止基于旧记录修改）
+   * 适用于主干评审和商分评审的结论变更
+   *
+   * @param id - 评审记录ID
+   * @param data - 评审结论DTO，包含状态、评审意见和可选的带入天数
+   * @param userId - 当前操作用户ID
+   */
   async modifyConclusion(
     id: bigint,
-    data: {
-      status: string;
-      content?: string;
-    },
+    data: ReviewConclusionDto,
     userId: string,
   ) {
     // 1. 获取评审记录，包含评审人信息
@@ -1088,6 +1104,7 @@ export class ReviewsService {
           branchType: 'HIONE_MAIN',
           status: data.status as any,
           content: data.content,
+          mouseDays: data.mouseDays,
           reviewTime: new Date(),
           reviewers: {
             create: review.reviewers.map((r) => ({ reviewerId: r.reviewerId })),
@@ -1445,7 +1462,7 @@ export class ReviewsService {
   private async handleCommercialReviewApproved(
     reviewId: bigint,
     mrRecordId: bigint,
-    data: { status: string; content?: string },
+    data: ReviewConclusionDto,
   ) {
     // 先查询当前评审记录，判断是首次评审还是修改结论
     const review = await this.prisma.reviewRecord.findUnique({
@@ -1473,6 +1490,7 @@ export class ReviewsService {
             branchType: 'COMMERCIAL',
             status: data.status as any,
             content: data.content,
+            mouseDays: data.mouseDays,
             reviewTime: new Date(),
             reviewers: {
               create: review.reviewers.map((r) => ({ reviewerId: r.reviewerId })),
@@ -1486,6 +1504,7 @@ export class ReviewsService {
           data: {
             status: data.status as any,
             content: data.content,
+            mouseDays: data.mouseDays,
             reviewTime: new Date(),
           },
         });
@@ -1535,7 +1554,7 @@ export class ReviewsService {
   private async handleCommercialReviewRejected(
     reviewId: bigint,
     mrRecordId: bigint,
-    data: { status: string; content?: string },
+    data: ReviewConclusionDto,
   ) {
     // 先查询当前评审记录，判断是首次评审还是修改结论
     const review = await this.prisma.reviewRecord.findUnique({
@@ -1563,6 +1582,7 @@ export class ReviewsService {
             branchType: 'COMMERCIAL',
             status: data.status as any,
             content: data.content,
+            mouseDays: data.mouseDays,
             reviewTime: new Date(),
             reviewers: {
               create: review.reviewers.map((r) => ({ reviewerId: r.reviewerId })),
@@ -1576,6 +1596,7 @@ export class ReviewsService {
           data: {
             status: data.status as any,
             content: data.content,
+            mouseDays: data.mouseDays,
             reviewTime: new Date(),
           },
         });
@@ -2213,5 +2234,81 @@ export class ReviewsService {
       },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  // ========== 仅带小白鼠评审有效期查询（公开接口） ==========
+
+  /**
+   * 获取当前处于有效期内的"仅带小白鼠"主干评审的 change_id 列表
+   *
+   * 有效期计算与页面 reviewTime 筛选逻辑保持一致：
+   * - reviewTime 和当前日期均在 SQL 层截断为纯日期（::date）
+   * - 截止日期 = reviewTime::date + (mouseDays - 1)
+   * - 当前日期 <= 截止日期 时有效
+   *
+   * @returns change_id 字符串数组，无符合条件时返回空数组
+   */
+  async findActiveMouseOnlyChangeIds(): Promise<string[]> {
+    // 当前日期字符串，格式与页面 reviewTimeStart 传参一致（YYYY-MM-DD）
+    const today = new Date().toISOString().split('T')[0];
+
+    const rawResults = await this.prisma.$queryRaw<Array<{
+      id: bigint;
+      mrRecordId: bigint;
+      reviewTime: Date;
+      mouseDays: number;
+      mrUrl: string;
+    }>>`
+      WITH latest_main_reviews AS (
+        SELECT DISTINCT ON ("mrRecordId") *
+        FROM "ReviewRecord"
+        WHERE "branchType" = 'HIONE_MAIN'
+        ORDER BY "mrRecordId", "createdAt" DESC
+      )
+      SELECT
+        lr.id,
+        lr."mrRecordId",
+        lr."reviewTime",
+        lr."mouseDays",
+        mr."mrUrl"
+      FROM latest_main_reviews lr
+      INNER JOIN "MRRecord" mr ON lr."mrRecordId" = mr.id
+      WHERE lr.status = 'REVIEW_WITH_MOUSE_ONLY'
+        AND lr."mouseDays" IS NOT NULL
+        AND lr."reviewTime" IS NOT NULL
+        AND lr."reviewTime"::date + (lr."mouseDays" - 1) >= ${today}::timestamp::date
+    `;
+
+    return rawResults
+      .map((r) => this.extractChangeId(r.mrUrl))
+      .filter((id): id is string => id !== null);
+  }
+
+  /**
+   * 从 MR URL 的 hash query string 中解析 change_id
+   *
+   * mrUrl 格式示例：
+   * https://kirin-ci.hisi.huawei.com/#/report/report?change_id=xxx
+   *
+   * 注意：change_id 位于 URL hash 的 query string 中，
+   * 标准 URL 解析器不会自动解析 hash 后的参数，需手动提取。
+   *
+   * @param mrUrl - MR 的 URL 地址
+   * @returns change_id 字符串，解析失败时返回 null
+   */
+  private extractChangeId(mrUrl: string): string | null {
+    try {
+      const hashIndex = mrUrl.indexOf('#');
+      if (hashIndex === -1) return null;
+
+      const hashPart = mrUrl.substring(hashIndex + 1);
+      const queryIndex = hashPart.indexOf('?');
+      if (queryIndex === -1) return null;
+
+      const queryString = hashPart.substring(queryIndex + 1);
+      return new URLSearchParams(queryString).get('change_id');
+    } catch {
+      return null;
+    }
   }
 }

@@ -248,6 +248,7 @@ export interface Review {
   status: ReviewStatus
   reviewTime?: string
   content?: string
+  mouseDays?: number
   createdAt?: string
   updatedAt?: string
   /** 主干评审信息（商分评审页面使用） */
