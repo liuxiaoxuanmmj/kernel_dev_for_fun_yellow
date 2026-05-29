@@ -269,14 +269,21 @@ function CommercialReviewsPage() {
     const key = record.id
     if (expanded) {
       setExpandedRowKeys([...expandedRowKeys, key])
-      if (!historyMap[key] && (record.historyCount || 0) > 0) {
+      if (!historyMap[key]) {
         setHistoryLoadingMap({ ...historyLoadingMap, [key]: true })
         try {
-          const history = await reviewsService.getCommercialReviewHistory(
-            record.mrRecordId,
-            String(record.branchId)
-          )
-          setHistoryMap({ ...historyMap, [key]: history })
+          const [commercialRes, mainBranchRes] = await Promise.allSettled([
+            reviewsService.getCommercialReviewHistory(record.mrRecordId, String(record.branchId)),
+            reviewsService.getMainBranchReviewHistory(record.mrRecordId),
+          ])
+          const commercialHistory = commercialRes.status === 'fulfilled' ? commercialRes.value : []
+          const mainBranchHistory = mainBranchRes.status === 'fulfilled' ? mainBranchRes.value : []
+          const merged = [...commercialHistory, ...mainBranchHistory].sort((a, b) => {
+            const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0
+            const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0
+            return timeB - timeA
+          })
+          setHistoryMap({ ...historyMap, [key]: merged })
         } catch (error) {
           message.error('加载历史记录失败')
         } finally {
@@ -558,7 +565,8 @@ function CommercialReviewsPage() {
       ? `${description.slice(0, maxLength)}...` 
       : description
     
-    const hasHistory = (review?.historyCount || 0) > 0
+    // 所有 MR 都允许展开查看历史，因为主干和商分都可能有历史记录
+    const hasHistory = true
     const isExpanded = hasHistory && expandedRowKeys.includes(review?.id || '')
     
     const linkElement = (
@@ -886,46 +894,7 @@ function CommercialReviewsPage() {
         return <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>
       },
     },
-    {
-      title: '主干评审人',
-      key: 'mainBranchReviewers',
-      width: 160,
-      ellipsis: true,
-      render: (_: any, record: Review) => {
-        const reviewers = record.mainBranchReview?.reviewers
-        if (!reviewers || reviewers.length === 0) return '-'
-        return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            {reviewers.map((r, index) => {
-              const reviewer = r.reviewer
-              const text = reviewer ? `${reviewer.username} ${reviewer.id}` : r.reviewerId
-              return (
-                <div key={index} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {text}
-                </div>
-              )
-            })}
-          </div>
-        )
-      },
-    },
-    {
-      title: '主干评审意见',
-      key: 'mainBranchContent',
-      width: 200,
-      ellipsis: true,
-      render: (_: any, record: Review) => {
-        const content = record.mainBranchReview?.content
-        if (!content) return '-'
-        return (
-          <Tooltip title={content} placement="topLeft">
-            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
-              {content}
-            </span>
-          </Tooltip>
-        )
-      },
-    },
+
     {
       title: '创建人',
       key: 'mrCreator',
@@ -973,18 +942,29 @@ function CommercialReviewsPage() {
       ...reviewerColumnFilter,
       render: (_: any, record: Review) => {
         if (!record.reviewers || record.reviewers.length === 0) return '-'
+        const first = record.reviewers[0]
+        const firstText = first.reviewer
+          ? `${first.reviewer.username} ${first.reviewer.id}（${getRoleLabel(first.reviewer.role)}）`
+          : first.reviewerId
+        if (record.reviewers.length === 1) {
+          return (
+            <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {firstText}
+            </div>
+          )
+        }
+        const tooltipContent = record.reviewers.map((r) => {
+          return r.reviewer
+            ? `${r.reviewer.username} ${r.reviewer.id}（${getRoleLabel(r.reviewer.role)}）`
+            : r.reviewerId
+        }).join('\n')
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            {record.reviewers.map((r, index) => {
-              const reviewer = r.reviewer
-              const text = reviewer ? `${reviewer.username} ${reviewer.id}（${getRoleLabel(reviewer.role)}）` : r.reviewerId
-              return (
-                <div key={index} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {text}
-                </div>
-              )
-            })}
-          </div>
+          <Tooltip title={<div style={{ whiteSpace: 'pre-line' }}>{tooltipContent}</div>} placement="topLeft">
+            <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {firstText}
+              <span style={{ color: '#1890ff', marginLeft: 4 }}>+{record.reviewers.length - 1}</span>
+            </div>
+          </Tooltip>
         )
       },
     },
@@ -1030,16 +1010,30 @@ function CommercialReviewsPage() {
 
   // 历史记录表格列配置
   const historyColumns: TableColumnsType<Review> = [
+    { title: '评审分支', key: 'reviewBranch', width: 150, render: (_: any, record: Review) => {
+      if (record.ReviewBranch?.name) return record.ReviewBranch.name
+      if (record.branchType === 'HIONE_MAIN') return '主干'
+      if (record.branchType === 'COMMERCIAL') return '商分'
+      return record.branchType || '-'
+    } },
     { title: '评审状态', dataIndex: 'status', key: 'status', width: 120, render: (status: string) => <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag> },
     { title: '评审人', key: 'reviewers', width: 180, render: (_: any, record: Review) => {
       if (!record.reviewers || record.reviewers.length === 0) return '-'
+      const first = record.reviewers[0]
+      const firstText = first.reviewer ? `${first.reviewer.username}（${getRoleLabel(first.reviewer.role)}）` : first.reviewerId
+      if (record.reviewers.length === 1) {
+        return <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{firstText}</div>
+      }
+      const tooltipContent = record.reviewers.map((r) => {
+        return r.reviewer ? `${r.reviewer.username}（${getRoleLabel(r.reviewer.role)}）` : r.reviewerId
+      }).join('\n')
       return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          {record.reviewers.map((r, index) => {
-            const text = r.reviewer ? `${r.reviewer.username}（${getRoleLabel(r.reviewer.role)}）` : r.reviewerId
-            return <div key={index}>{text}</div>
-          })}
-        </div>
+        <Tooltip title={<div style={{ whiteSpace: 'pre-line' }}>{tooltipContent}</div>} placement="topLeft">
+          <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {firstText}
+            <span style={{ color: '#1890ff', marginLeft: 4 }}>+{record.reviewers.length - 1}</span>
+          </div>
+        </Tooltip>
       )
     } },
     { title: '评审时间', dataIndex: 'reviewTime', key: 'reviewTime', width: 150, render: (date: string) => formatDateOnly(date) },
