@@ -50,7 +50,7 @@ app.post('/build', (req, res) => {
   }
 
   // 从请求体中读取参数
-  const { branch, changeid } = req.body;
+  const { branch, changeid, project } = req.body;
 
   const record = {
     id: Date.now(), // 用时间戳作为简单唯一ID
@@ -58,6 +58,7 @@ app.post('/build', (req, res) => {
     token,
     branch: branch || '',
     changeId: changeid || '', // 注意：form 字段名是 changeid，但我们存储为 changeId
+    project: project || '',
     receivedAt: new Date().toLocaleString('zh-CN'),
   };
 
@@ -69,7 +70,7 @@ app.post('/build', (req, res) => {
     requests.shift();
   }
 
-  console.log(`[${new Date().toISOString()}] Build trigger received: user="${user}", branch="${branch || ''}", changeId="${changeid || ''}"`);
+  console.log(`[${new Date().toISOString()}] Build trigger received: user="${user}", branch="${branch || ''}", changeId="${changeid || ''}", project="${project || ''}"`);
 
   res.json({
     success: true,
@@ -97,6 +98,7 @@ app.get('/', (req, res) => {
       <td style="font-family: monospace; word-break: break-all;">${escapeHtml(r.token)}</td>
       <td>${escapeHtml(r.branch)}</td>
       <td>${escapeHtml(r.changeId)}</td>
+      <td>${escapeHtml(r.project)}</td>
     </tr>
   `).join('');
 
@@ -186,6 +188,7 @@ app.get('/', (req, res) => {
             <th>TOKEN</th>
             <th>branch</th>
             <th>changeId</th>
+            <th>project</th>
           </tr>
         </thead>
         <tbody>
@@ -239,7 +242,7 @@ app.get('/', (req, res) => {
 
       try {
         const payload = { change_id: changeId, result: result };
-        if (result === 'fail') {
+        if (reason) {
           payload.reason = reason;
         }
         const response = await fetch('http://localhost:3000/api/jenkins/patchset-check-result', {
@@ -379,7 +382,7 @@ app.get('/callback-form', (req, res) => {
 
       try {
         const payload = { change_id: changeId, result: result };
-        if (result === 'fail') {
+        if (reason) {
           payload.reason = reason;
         }
         const response = await fetch('http://localhost:3000/api/jenkins/patchset-check-result', {
@@ -456,7 +459,7 @@ app.listen(PORT, () => {
   console.log('');
   console.log('Example curl:');
   console.log('  curl -X POST -u ${USER}:${TOKEN} "http://localhost:' + PORT + '/build" \\');
-  console.log('    -d "branch=main&changeid=12345"');
+  console.log('    -d "branch=main&changeid=12345&project=my-project"');
   console.log('');
   console.log('Press Ctrl+C to stop');
 });

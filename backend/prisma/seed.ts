@@ -2603,28 +2603,45 @@ async function main() {
     const testServices: Record<string, any> = {};
     const allTestTypes = [...personalTestTypesConfig.functional, ...personalTestTypesConfig.performance, ...personalTestTypesConfig.stability];
     
-    // 随机选择部分测试类型，确保至少选择一个
-    let selectedTypes = allTestTypes.filter(() => Math.random() > 0.3);
-    if (selectedTypes.length === 0 && allTestTypes.length > 0) {
-      selectedTypes = [allTestTypes[Math.floor(Math.random() * allTestTypes.length)]];
+    // 每个任务只保留一个测试服务状态
+    const selectedType = allTestTypes[Math.floor(Math.random() * allTestTypes.length)];
+    
+    // 测试服务状态与任务状态对应
+    const isCompleted = status === 'COMPLETED';
+    const isFailed = status === 'FAILED' || status === 'ERROR';
+    const isPassed = Math.random() > 0.15; // 85%通过概率
+    
+    // 根据任务状态映射到测试服务状态
+    let serviceStatus: string;
+    let passedCount = 0;
+    let failedCount = 0;
+    
+    if (isCompleted) {
+      serviceStatus = 'COMPLETED';
+      passedCount = isPassed ? 1 : 0;
+      failedCount = isPassed ? 0 : 1;
+    } else if (isFailed) {
+      serviceStatus = 'ERROR';
+      failedCount = 1;
+    } else if (status === 'RUNNING') {
+      serviceStatus = 'EXECUTING';
+    } else if (status === 'PENDING' || status === 'QUEUED' || status === 'SCHEDULED') {
+      serviceStatus = 'WAITING';
+    } else if (status === 'CANCELLED' || status === 'TERMINATED') {
+      serviceStatus = 'TERMINATED';
+    } else {
+      serviceStatus = 'NOT_EXECUTED';
     }
     
-    selectedTypes.forEach((tc) => {
-      const isCompleted = status === 'COMPLETED';
-      const isPassed = Math.random() > 0.15; // 85%通过概率（参考 simulate-functional-test.ts）
-      const serviceStatus = isCompleted ? (isPassed ? 'FINISHED' : 'FINISHED') : 
-                           status === 'RUNNING' ? 'EXECUTING' : 
-                           status === 'CANCELLED' ? 'CANCELLED' : 'TERMINATED';
-      
-      testServices[tc.type] = {
-        status: serviceStatus,
-        passed: isCompleted ? (isPassed ? 1 : 0) : 0,
-        failed: isCompleted ? (isPassed ? 0 : 1) : 0,
-        total: 1,
-        level1: tc.level1,
-        level2: tc.type,
-      };
-    });
+    testServices[selectedType.type] = {
+      status: serviceStatus,
+      passed: passedCount,
+      failed: failedCount,
+      total: 1,
+      level1: selectedType.level1,
+      level2: selectedType.type,
+    };
+    const selectedTypes = [selectedType];
 
     const createdAt = generateRandomDate(new Date(2024, 0, 1), new Date());
     const completedAt = status === 'COMPLETED' ? new Date(createdAt.getTime() + Math.random() * 86400000) : null;
@@ -2691,31 +2708,47 @@ async function main() {
 
     // 生成测试服务数据（参考 simulate-*.ts 的结构）
     const testServices: Record<string, any> = {};
-    let selectedTestTypes = versionTestTypes.filter(() => Math.random() > 0.2);
-    // 确保至少选择一个测试类型
-    if (selectedTestTypes.length === 0 && versionTestTypes.length > 0) {
-      selectedTestTypes = [versionTestTypes[Math.floor(Math.random() * versionTestTypes.length)]];
+    
+    // 每个任务只保留一个测试服务状态
+    const selectedTestType = versionTestTypes[Math.floor(Math.random() * versionTestTypes.length)];
+    
+    // 测试服务状态与任务状态对应
+    const isCompleted = status === 'COMPLETED';
+    const isFailed = status === 'FAILED' || status === 'ERROR';
+    const isPassed = Math.random() > 0.1; // 90%通过概率
+    
+    // 根据任务状态映射到测试服务状态
+    let serviceStatus: string;
+    let passedCount = 0;
+    let failedCount = 0;
+    
+    if (isCompleted) {
+      serviceStatus = 'COMPLETED';
+      passedCount = isPassed ? 1 : 0;
+      failedCount = isPassed ? 0 : 1;
+    } else if (isFailed) {
+      serviceStatus = 'ERROR';
+      failedCount = 1;
+    } else if (status === 'RUNNING') {
+      serviceStatus = 'EXECUTING';
+    } else if (status === 'PENDING' || status === 'QUEUED' || status === 'SCHEDULED') {
+      serviceStatus = 'WAITING';
+    } else if (status === 'CANCELLED' || status === 'TERMINATED') {
+      serviceStatus = 'TERMINATED';
+    } else {
+      serviceStatus = 'NOT_EXECUTED';
     }
     
-    selectedTestTypes.forEach((tc) => {
-      const isCompleted = status === 'COMPLETED';
-      const isFailed = status === 'FAILED';
-      const isPassed = Math.random() > 0.1; // 90%通过概率（参考 simulate-performance-test.ts）
-      const serviceStatus = isCompleted || isFailed ? (isPassed ? 'FINISHED' : 'FINISHED') : 
-                           status === 'RUNNING' ? 'EXECUTING' : 'NOT_EXECUTED';
-      
-      const passedCount = isCompleted && isPassed ? 1 : 0;
-      const failedCount = (isCompleted && !isPassed) || isFailed ? 1 : 0;
-      
-      testServices[tc.type] = {
-        status: serviceStatus,
-        passed: passedCount,
-        failed: failedCount,
-        total: 1,
-        level1: tc.level1,
-        level2: tc.type,
-      };
-    });
+    testServices[selectedTestType.type] = {
+      status: serviceStatus,
+      passed: passedCount,
+      failed: failedCount,
+      total: 1,
+      level1: selectedTestType.level1,
+      level2: selectedTestType.type,
+    };
+    
+    const selectedTestTypes = [selectedTestType];
 
     // 生成测试结果数据
     const testResults: Record<string, string> = {};

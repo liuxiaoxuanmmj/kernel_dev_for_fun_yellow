@@ -120,10 +120,10 @@ const TaskListPage = () => {
     taskName: 120,
     creatorName: 80,
     deviceSn: 150,
-    createdAt: 120,
-    currentDuration: 90,
-    testServices: 240,
-    status: 120,
+    createdAt: 110,
+    currentDuration: 80,
+    testServices: 140,
+    status: 110,
     progress: 100,
     action: 120,
   })
@@ -136,8 +136,8 @@ const TaskListPage = () => {
     versionType: 110,
     createdAt: 130,
     scheduleDate: 110,
-    status: 90,
-    testResults: 280,
+    status: 80,
+    testResults: 140,
     action: 120,
   })
 
@@ -653,7 +653,7 @@ const TaskListPage = () => {
         return '#faad14' // 黄色 - 等待中
       case TestServiceStatus.EXECUTING:
         return '#1890ff' // 蓝色 - 执行中
-      case TestServiceStatus.FINISHED:
+      case TestServiceStatus.COMPLETED:
         return '#52c41a' // 绿色 - 执行结束
       case TestServiceStatus.TERMINATED:
         return '#ff7a45' // 橙色 - 执行终止
@@ -791,13 +791,13 @@ const TaskListPage = () => {
       if (Array.isArray(serviceObj)) {
         serviceObj.forEach((status) => {
           total++
-          if (status === TestServiceStatus.FINISHED) {
+          if (status === TestServiceStatus.COMPLETED) {
             completed++
           }
         })
       } else if (serviceObj?.status) {
         total++
-        if (serviceObj.status === TestServiceStatus.FINISHED) {
+        if (serviceObj.status === TestServiceStatus.COMPLETED) {
           completed++
         }
       }
@@ -819,13 +819,13 @@ const TaskListPage = () => {
       if (Array.isArray(serviceObj)) {
         serviceObj.forEach((status) => {
           total++
-          if (status === TestServiceStatus.FINISHED) {
+          if (status === TestServiceStatus.COMPLETED) {
             completed++
           }
         })
       } else if (serviceObj?.status) {
         total++
-        if (serviceObj.status === TestServiceStatus.FINISHED) {
+        if (serviceObj.status === TestServiceStatus.COMPLETED) {
           completed++
         }
       }
@@ -985,7 +985,7 @@ const TaskListPage = () => {
     [TestServiceStatus.EXECUTING]: 4,
     [TestServiceStatus.TERMINATED]: 3,
     [TestServiceStatus.WAITING]: 2,
-    [TestServiceStatus.FINISHED]: 1,
+    [TestServiceStatus.COMPLETED]: 1,
     [TestServiceStatus.NOT_EXECUTED]: 0,
   }
 
@@ -1013,7 +1013,7 @@ const TaskListPage = () => {
         result[category] = { status: TestServiceStatus.NOT_EXECUTED, total: 0, completed: 0 }
       }
       result[category].total++
-      if (status === TestServiceStatus.FINISHED) {
+      if (status === TestServiceStatus.COMPLETED) {
         result[category].completed++
       }
       if ((CATEGORY_STATUS_PRIORITY[status] || 0) > (CATEGORY_STATUS_PRIORITY[result[category].status] || 0)) {
@@ -2030,7 +2030,7 @@ const TaskListPage = () => {
         }
         placement="bottom"
         size={400}
-        open={testExecutionDrawer.visible && testExecutionDrawer.status !== TestServiceStatus.FINISHED}
+        open={testExecutionDrawer.visible && testExecutionDrawer.status !== TestServiceStatus.COMPLETED}
         onClose={() => setTestExecutionDrawer({ ...testExecutionDrawer, visible: false })}
       >
         <div style={{ display: 'flex', gap: 24 }}>
@@ -2072,7 +2072,7 @@ const TaskListPage = () => {
         }
         placement="bottom"
         size={600}
-        open={testExecutionDrawer.visible && testExecutionDrawer.status === TestServiceStatus.FINISHED}
+        open={testExecutionDrawer.visible && testExecutionDrawer.status === TestServiceStatus.COMPLETED}
         onClose={() => setTestExecutionDrawer({ ...testExecutionDrawer, visible: false })}
       >
         <Spin spinning={false}>

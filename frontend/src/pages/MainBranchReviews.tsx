@@ -384,6 +384,7 @@ function MainBranchReviewsPage() {
       form.setFieldsValue({
         conclusion: review.status,
         comment: review.content || '',
+        mouseDays: review.mouseDays ?? 1,
       })
     } else {
       form.resetFields()
@@ -391,7 +392,7 @@ function MainBranchReviewsPage() {
     setReviewModalVisible(true)
   }
 
-  const handleReviewSubmit = async (values: { conclusion: ReviewStatus; comment: string }) => {
+  const handleReviewSubmit = async (values: { conclusion: ReviewStatus; comment: string; mouseDays?: number }) => {
     if (!reviewingRecord) return
 
     try {
@@ -404,6 +405,8 @@ function MainBranchReviewsPage() {
       await apiMethod(reviewingRecord.id, {
         status: values.conclusion,
         content: values.comment,
+        // 仅当结论为"仅带小白鼠"时传递带入天数
+        mouseDays: values.conclusion === 'REVIEW_WITH_MOUSE_ONLY' ? values.mouseDays : undefined,
       })
       message.success(isReviewed(reviewingRecord) ? '修改结论成功' : '评审提交成功')
       setReviewModalVisible(false)
@@ -980,7 +983,14 @@ function MainBranchReviewsPage() {
       width: 160,
       // 展开受控筛选项
       ...reviewStatusColumnFilter,
-      render: (status: string) => <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>,
+      render: (status: string, record: Review) => (
+        <Space>
+          <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>
+          {status === 'REVIEW_WITH_MOUSE_ONLY' && record.mouseDays != null && (
+            <Tag color="orange">{record.mouseDays}天</Tag>
+          )}
+        </Space>
+      ),
     },
     {
       title: '评审人',
@@ -1065,7 +1075,14 @@ function MainBranchReviewsPage() {
       key: 'status',
       // 【修复】增加列宽从120到160，与主表格保持一致，避免文字重叠
       width: 160,
-      render: (status: string) => <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>,
+      render: (status: string, record: Review) => (
+        <Space>
+          <Tag color={getStatusColor(status)}>{formatReviewStatus(status)}</Tag>
+          {status === 'REVIEW_WITH_MOUSE_ONLY' && record.mouseDays != null && (
+            <Tag color="orange">{record.mouseDays}天</Tag>
+          )}
+        </Space>
+      ),
     },
     {
       title: '评审人',
@@ -1426,7 +1443,12 @@ function MainBranchReviewsPage() {
             <div className="review-detail-item">
               <div className="review-detail-label">评审状态</div>
               <div className="review-detail-value">
-                <Tag color={getStatusColor(viewingReview.status)}>{formatReviewStatus(viewingReview.status)}</Tag>
+                <Space>
+                  <Tag color={getStatusColor(viewingReview.status)}>{formatReviewStatus(viewingReview.status)}</Tag>
+                  {viewingReview.status === 'REVIEW_WITH_MOUSE_ONLY' && viewingReview.mouseDays != null && (
+                    <Tag color="orange">{viewingReview.mouseDays}天</Tag>
+                  )}
+                </Space>
               </div>
             </div>
             <div className="review-detail-item">
@@ -1525,6 +1547,29 @@ function MainBranchReviewsPage() {
               showCount
               maxLength={2000}
             />
+          </Form.Item>
+          {/* [2026-05-28] 仅带小白鼠时显示带入天数字段 */}
+          <Form.Item
+            noStyle
+            shouldUpdate={(prev, curr) => prev.conclusion !== curr.conclusion}
+          >
+            {({ getFieldValue }) =>
+              getFieldValue('conclusion') === 'REVIEW_WITH_MOUSE_ONLY' ? (
+                <Form.Item
+                  name="mouseDays"
+                  label="带入天数"
+                  initialValue={1}
+                  rules={[{ required: false }]}
+                >
+                  <Select placeholder="请选择带入天数">
+                    <Select.Option value={1}>1天</Select.Option>
+                    <Select.Option value={3}>3天</Select.Option>
+                    <Select.Option value={5}>5天</Select.Option>
+                    <Select.Option value={7}>7天</Select.Option>
+                  </Select>
+                </Form.Item>
+              ) : null
+            }
           </Form.Item>
         </Form>
       </Modal>

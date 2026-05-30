@@ -12,6 +12,8 @@ import {
 } from '@nestjs/common';
 import { ReviewsService } from './reviews.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { Public } from '../auth/decorators/public.decorator.js';
+import { ReviewConclusionDto } from './dto/review-conclusion.dto.js';
 
 @Controller('reviews')
 @UseGuards(JwtAuthGuard)
@@ -150,6 +152,21 @@ export class ReviewsController {
   @Get('main-branch/history/:mrRecordId')
   getMainBranchReviewHistory(@Param('mrRecordId') mrRecordId: string) {
     return this.reviewsService.getMainBranchReviewHistory(BigInt(mrRecordId));
+  }
+
+  /**
+   * 获取当前处于有效期内的"仅带小白鼠"主干评审的 change_id 列表
+   *
+   * 供外部系统调用，无需认证。
+   * 返回仍在带入有效期内的 MR 的 change_id 字符串数组。
+   *
+   * 有效期计算与页面 reviewTime 筛选逻辑保持一致：
+   * reviewTime::date + (mouseDays - 1) >= 当前日期
+   */
+  @Public()
+  @Get('main-branch/active-mouse-only')
+  findActiveMouseOnlyChangeIds() {
+    return this.reviewsService.findActiveMouseOnlyChangeIds();
   }
 
   @Get('mr/:mrRecordId')
@@ -353,7 +370,7 @@ export class ReviewsController {
   @Put(':id/review')
   review(
     @Param('id') id: string,
-    @Body() body: { status: string; content?: string },
+    @Body() body: ReviewConclusionDto,
     @Request() req,
   ) {
     return this.reviewsService.review(BigInt(id), body, req.user.userId);
@@ -366,7 +383,7 @@ export class ReviewsController {
   @Put(':id/modify-conclusion')
   modifyConclusion(
     @Param('id') id: string,
-    @Body() body: { status: string; content?: string },
+    @Body() body: ReviewConclusionDto,
     @Request() req,
   ) {
     return this.reviewsService.modifyConclusion(BigInt(id), body, req.user.userId);

@@ -179,6 +179,23 @@ const IssueTracker: React.FC = () => {
   // 编辑弹框状态
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [addModalVisible, setAddModalVisible] = useState(false);
+  const [addMenuVisible, setAddMenuVisible] = useState(false);
+  const [syncFromDtsModalVisible, setSyncFromDtsModalVisible] = useState(false);
+  const [syncFromDtsForm] = Form.useForm();
+  const addMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+        setAddMenuVisible(false);
+      }
+    };
+    if (addMenuVisible) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [addMenuVisible]);
   const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
   const [form] = Form.useForm();
   const [addForm] = Form.useForm();
@@ -1167,6 +1184,25 @@ const IssueTracker: React.FC = () => {
     }
   };
 
+  // 从DTS同步问题单
+  const handleSyncFromDts = async () => {
+    try {
+      const values = await syncFromDtsForm.validateFields();
+      const issueNumber = values.issueNumber;
+      
+      message.loading({ content: '正在从DTS同步...', key: 'sync' });
+      
+      const result = await issueService.syncIssueFromDts(issueNumber);
+      
+      message.success({ content: `同步成功: ${result.message}`, key: 'sync' });
+      setSyncFromDtsModalVisible(false);
+      syncFromDtsForm.resetFields();
+      actionRef.current?.reload();
+    } catch (error: any) {
+      message.error({ content: error.response?.data?.message || '同步失败', key: 'sync' });
+    }
+  };
+
   // 导出
   const handleExport = async () => {
     try {
@@ -1597,14 +1633,52 @@ const IssueTracker: React.FC = () => {
               onChange={(value) => setTagsFilter(value)}
               options={tagsOptions}
             />
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={handleAdd}
-              style={{ borderRadius: 6, backgroundColor: '#1890ff' }}
-            >
-              新增
-            </Button>
+            <div ref={addMenuRef} style={{ position: 'relative', display: 'inline-block' }}>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => setAddMenuVisible(!addMenuVisible)}
+                style={{ borderRadius: 6, backgroundColor: '#1890ff' }}
+              >
+                新增
+              </Button>
+              {addMenuVisible && (
+                <div style={{
+                  position: 'absolute',
+                  top: '100%',
+                  left: 0,
+                  marginTop: 4,
+                  zIndex: 1000,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  background: '#fff',
+                  padding: 12,
+                  borderRadius: 8,
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
+                  minWidth: 'max-content',
+                }}>
+                  <Button
+                    style={{ backgroundColor: '#52c41a', color: '#fff', whiteSpace: 'nowrap', borderRadius: 6 }}
+                    onClick={() => {
+                      setAddMenuVisible(false);
+                      setSyncFromDtsModalVisible(true);
+                    }}
+                  >
+                    从问题单库更新
+                  </Button>
+                  <Button
+                    style={{ backgroundColor: '#1890ff', color: '#fff', whiteSpace: 'nowrap', borderRadius: 6 }}
+                    onClick={() => {
+                      setAddMenuVisible(false);
+                      handleAdd();
+                    }}
+                  >
+                    自定义添加
+                  </Button>
+                </div>
+              )}
+            </div>
             <Button
               icon={<ExportOutlined />}
               onClick={handleExport}
@@ -1810,9 +1884,41 @@ const IssueTracker: React.FC = () => {
           <Form.Item name="plannedResolutionTime" label="计划解决时间" rules={[{ required: true, message: '请选择计划解决时间' }]}>
             <DatePicker placement='topRight' style={{ width: '100%' }} />
           </Form.Item>
-        </Form>
-      </Modal>
-    </div>
+          </Form>
+        </Modal>
+
+        {/* 从DTS同步问题单弹框 */}
+        <Modal
+          title="从问题单库更新"
+          open={syncFromDtsModalVisible}
+          onCancel={() => {
+            setSyncFromDtsModalVisible(false);
+            syncFromDtsForm.resetFields();
+          }}
+          footer={[
+            <Button key="cancel" onClick={() => {
+              setSyncFromDtsModalVisible(false);
+              syncFromDtsForm.resetFields();
+            }}>
+              取消
+            </Button>,
+            <Button key="sync" type="primary" onClick={handleSyncFromDts}>
+              同步
+            </Button>,
+          ]}
+          width={400}
+        >
+          <Form form={syncFromDtsForm} layout="vertical">
+            <Form.Item 
+              name="issueNumber" 
+              label="问题单号" 
+              rules={[{ required: true, message: '请输入问题单号' }]}
+            >
+              <Input placeholder="请输入问题单号（从问题单库更新到系统）" />
+            </Form.Item>
+          </Form>
+        </Modal>
+      </div>
   );
 };
 

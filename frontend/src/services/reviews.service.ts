@@ -46,7 +46,11 @@ export const reviewsService = {
    * [2026-04-17] 首次评审：针对待评审（PENDING）记录提交评审结论
    * 前端点击"评审"按钮时调用
    */
-  async review(id: string, data: { status: string; content: string }) {
+  /**
+   * [2026-04-17] 首次评审：针对待评审（PENDING）记录提交评审结论
+   * 前端点击"评审"按钮时调用
+   */
+  async review(id: string, data: { status: string; content: string; mouseDays?: number }) {
     const response = await api.put<Review>(`/reviews/${id}/review`, data)
     return response.data
   },
@@ -55,7 +59,11 @@ export const reviewsService = {
    * [2026-04-17] 修改结论：针对已评审（非 PENDING）记录修改评审结论
    * 前端点击"修改结论"按钮时调用
    */
-  async modifyConclusion(id: string, data: { status: string; content: string }) {
+  /**
+   * [2026-04-17] 修改结论：针对已评审（非 PENDING）记录修改评审结论
+   * 前端点击"修改结论"按钮时调用
+   */
+  async modifyConclusion(id: string, data: { status: string; content: string; mouseDays?: number }) {
     const response = await api.put<Review>(`/reviews/${id}/modify-conclusion`, data)
     return response.data
   },

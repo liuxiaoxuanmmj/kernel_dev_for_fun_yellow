@@ -18,11 +18,38 @@ import {
 } from '../../generated/prisma';
 import { VersionTestResult } from './version-task.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { mapDbStatusToServiceStatus } from '../dispatcher/status-mapper';
 
 @Controller('version-tasks')
 @UseGuards(JwtAuthGuard)
 export class VersionTaskController {
   constructor(private readonly versionTaskService: VersionTaskService) {}
+
+  private transformTestServicesStatus(testServices: Record<string, any> | null | undefined): Record<string, any> | null {
+    if (!testServices) return null;
+    
+    const transformed: Record<string, any> = {};
+    for (const [key, value] of Object.entries(testServices)) {
+      if (Array.isArray(value)) {
+        transformed[key] = value.map((status: string) => mapDbStatusToServiceStatus(status));
+      } else if (typeof value === 'object' && value !== null) {
+        transformed[key] = {
+          ...value,
+          status: mapDbStatusToServiceStatus(value.status || 'NOT_EXECUTED'),
+        };
+      } else {
+        transformed[key] = value;
+      }
+    }
+    return transformed;
+  }
+
+  private transformTask(task: any): any {
+    return {
+      ...task,
+      testServices: this.transformTestServicesStatus(task.testServices),
+    };
+  }
 
   // 获取版本任务列表
   @Get()
@@ -72,7 +99,7 @@ export class VersionTaskController {
     });
 
     return {
-      tasks: result.tasks,
+      tasks: result.tasks.map((task: any) => this.transformTask(task)),
       total: result.total,
       page,
       pageSize,
@@ -114,7 +141,7 @@ export class VersionTaskController {
     if (!task) {
       return { error: 'Task not found', statusCode: HttpStatus.NOT_FOUND };
     }
-    return task;
+    return this.transformTask(task);
   }
 
   // 创建版本任务
