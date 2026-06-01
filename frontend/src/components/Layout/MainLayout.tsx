@@ -202,6 +202,10 @@ const hasMenuPermission = (menuKey: string): boolean => {
           label: '问题单',
         },
         {
+          key: 'inner-issue',
+          label: '内部问题',
+        },
+        {
           key: 'versions',
           label: '版本管理',
         },

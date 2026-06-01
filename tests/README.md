@@ -1371,6 +1371,32 @@ cd /home/guoxuenan/kernel_dev_for_fun
 cd /home/chen/kernel_dev_for_fun
 ./tests/api/api-review-schedule-crud.sh
 
+#### 内部问题管理API测试 (api/api-inner-issue.sh)
+
+**功能描述：**
+测试内部问题管理接口，包括创建问题和查询问题列表。
+
+**测试内容：**
+- 测试创建问题接口HTTP状态码（201）
+- 验证响应数据是有效的JSON格式
+- 验证必要字段存在（id, version, sn, innerIssueTrackings）
+- 验证task字段为null（问题独立于任务）
+- 验证issueAbstract和remark字段正确
+- 测试查询问题列表接口HTTP状态码（200）
+- 验证刚创建的问题在列表中
+
+**使用方法：**
+```bash
+cd /home/huawei/chenlong/kernel_dev_for_fun
+./tests/api/api-inner-issue.sh
+```
+
+**预期结果：**
+- POST接口返回HTTP 201
+- task字段为null
+- GET接口返回HTTP 200
+- 查询列表包含刚创建的问题
+
 #### 仪表盘统计API测试 (api/api-dashboard-stats.sh)
 
 **测试内容：**

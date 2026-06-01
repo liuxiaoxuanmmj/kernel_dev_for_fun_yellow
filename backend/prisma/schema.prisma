@@ -312,14 +312,14 @@ model TestResult {
 // 基础测试结果表 - 记录基础测试相关测试结果
 model BaseTestResult {
   id            BigInt          @id @unique // 结果序号，主键，唯一且不会变更
-  task          BigInt          // 关联测试任务id
+  task          BigInt?         // 关联测试任务id（可选）
   version       String          // 版本信息
   deviceType    String          @map("device_type")// 设备型号
   sn            String          // SN（16位数字和大写英文组合）
   testcaseId    BigInt          @map("testcase_id")// 测试用例编号
   testsuite     String          // 测试套/测试范围
   testcase      String          // 测试用例/测试应用
-  log           String?         // 测试结果日志链接
+  log           String?         @unique // 测试结果日志链接（唯一）
   startTime     DateTime        @map("start_time") // 测试开始时间
   testTime      Int             @map("test_time") // 有效测试时常
   poweroffTimes Int             @default(0) @map("power_off_times") // 累计掉电次数
@@ -330,9 +330,10 @@ model BaseTestResult {
   module        ModuleType      // 测试模块类型
 
   // 关联关系
-  job         TaskStatus   @relation(fields: [task], references: [id])
-  device      Device       @relation(fields: [sn], references: [sn])
-  case        TestCase     @relation(fields: [testcaseId], references: [id])
+  job           TaskStatus?     @relation(fields: [task], references: [id])
+  device        Device          @relation(fields: [sn], references: [sn])
+  case          TestCase        @relation(fields: [testcaseId], references: [id])
+  innerIssueTrackings InnerIssueTracking[] // 关联的问题跟踪记录
 
   // 定义索引
   @@index([id]) // 按ID索引，用于快速查询单条测试结果
@@ -1460,6 +1461,35 @@ model Version {
   @@unique([version])
   @@index([isActive])
   @@index([versionType])
+}
+
+// 测试问题跟踪状态枚举
+enum InnerIssueTrackingStatus {
+  PENDING         // 待处理
+  PROCESSED       // 已处理
+}
+
+model InnerIssueTracking {
+  id               BigInt                   @id @default(autoincrement())
+  baseTestResultId BigInt                   @map("base_test_result_id")
+
+  handlerName     String?                  @map("handler_name")
+  expectedTime    DateTime?                @map("expected_time")
+  relatedUrl      String?                  @map("related_url") @db.VarChar(500)
+  issueAbstract   String?                  @map("issue_abstract") @db.Text
+  status          InnerIssueTrackingStatus  @default(PENDING) @map("status")
+  remark          String?                  @db.Text @map("remark")
+
+  createdAt       DateTime                 @default(now()) @map("created_at")
+  updatedAt       DateTime                 @updatedAt @map("updated_at")
+
+  baseTestResult BaseTestResult           @relation(fields: [baseTestResultId], references: [id], onDelete: Cascade)
+
+  @@index([baseTestResultId])
+  @@index([status])
+  @@index([expectedTime])
+  @@index([createdAt])
+  @@map("test_issue_tracking")
 }
 
 // 问题单表 - 记录问题单详细信息
