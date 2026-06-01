@@ -116,12 +116,6 @@ const TaskDispatchPage = () => {
     { device_id: 'Qemu32levirt', device_name: 'Qemu32levirt', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
   ]
 
-  // 功能测试配置状态
-  const [funcTestModalVisible, setFuncTestModalVisible] = useState<boolean>(false)
-  const [funcTestLevel, setFuncTestLevel] = useState<string>('All')
-  const [funcTestModules, setFuncTestModules] = useState<string[]>([])
-  const [funcTestCases, setFuncTestCases] = useState<string[]>([])
-
   // 稳定性测试配置状态
   const [stabilityTestModalVisible, setStabilityTestModalVisible] = useState<boolean>(false)
   const [stabilityTestType, setStabilityTestType] = useState<'kernel' | 'system' | null>(null)
@@ -789,10 +783,7 @@ const TaskDispatchPage = () => {
       message.warning('请先选择设备')
       return
     }
-    setFuncTestLevel('All')
-    setFuncTestModules([])
-    setFuncTestCases([])
-    setFuncTestModalVisible(true)
+    setFuncTestcaseModalVisible(true)
   }
 
   const openStabilityTestModal = () => {
@@ -2127,82 +2118,6 @@ const TaskDispatchPage = () => {
         backlist={funcBacklist}
         testcaseId={funcTestcaseId}
       />
-
-      {/* 功能测试配置弹窗 - 单界面显示所有配置 */}
-      <Modal
-        className="dispatch-modal"
-        title="功能测试配置"
-        open={funcTestModalVisible}
-        onCancel={() => setFuncTestModalVisible(false)}
-        footer={[
-          <Button key="cancel" onClick={() => setFuncTestModalVisible(false)}>
-            取消
-          </Button>,
-          <Button key="submit" type="primary" onClick={handleFuncTestSubmit}>
-            确定
-          </Button>,
-        ]}
-        width={1200}
-        style={{ top: 10 }}
-        bodyStyle={{ padding: 24 }}
-      >
-        <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: 24, minHeight: 500 }}>
-          <div>
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ marginBottom: 10, fontWeight: 600, fontSize: 14 }}>用例等级</div>
-              <Radio.Group
-                value={funcTestLevel}
-                onChange={(e) => setFuncTestLevel(e.target.value)}
-                style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-              >
-                <Radio.Button value="All" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>All Level</Radio.Button>
-                <Radio.Button value="L0" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>L0</Radio.Button>
-                <Radio.Button value="L1" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>L1</Radio.Button>
-                <Radio.Button value="L2" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>L2</Radio.Button>
-              </Radio.Group>
-            </div>
-
-            <div>
-              <div style={{ marginBottom: 10, fontWeight: 600, fontSize: 14 }}>模块选择</div>
-              <Checkbox.Group
-                value={funcTestModules}
-                onChange={(values) => setFuncTestModules(values as string[])}
-              >
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                  <Checkbox value="MEMORY">内存</Checkbox>
-                  <Checkbox value="STORAGE">存储</Checkbox>
-                  <Checkbox value="NETWORK">网络</Checkbox>
-                  <Checkbox value="DRIVER">驱动&驱动框架</Checkbox>
-                  <Checkbox value="SCHEDULE">调度</Checkbox>
-                  <Checkbox value="POWER">功耗</Checkbox>
-                  <Checkbox value="DFX">DFX</Checkbox>
-                  <Checkbox value="SECURITY">安全</Checkbox>
-                  <Checkbox value="MICROKERNEL">微核</Checkbox>
-                </div>
-              </Checkbox.Group>
-            </div>
-          </div>
-
-          <div>
-            <div style={{ marginBottom: 10, fontWeight: 600, fontSize: 14 }}>用例选择</div>
-            <div style={{ padding: 16, border: '1px solid #d9d9d9', borderRadius: 8, background: '#fafafa', height: 480, overflow: 'auto' }}>
-              {funcTestModules.length === 0 ? (
-                <div style={{ color: '#999', textAlign: 'center', paddingTop: 200, fontSize: 14 }}>
-                  请先在左侧选择模块
-                </div>
-              ) : (
-                <Tree
-                  checkable
-                  blockNode
-                  expandedKeys={expandedKeys}
-                  onExpand={(keys) => setExpandedKeys(keys as string[])}
-                  treeData={memoizedTreeData as TreeDataNode[]}
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      </Modal>
 
       {/* 稳定性测试配置弹窗 - 单界面显示所有配置 */}
       <Modal
