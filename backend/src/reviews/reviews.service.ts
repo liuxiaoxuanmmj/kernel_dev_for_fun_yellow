@@ -1872,7 +1872,7 @@ export class ReviewsService {
    * 查询指定 MR 在 HIONE_MAIN 分支下的历史评审记录
    * 返回除最新记录外的所有历史记录，按创建时间倒序排列
    */
-  async getMainBranchReviewHistory(mrRecordId: bigint) {
+  async getMainBranchReviewHistory(mrRecordId: bigint, includeLatest = false) {
     // 先获取该 MR 在 HIONE_MAIN 下最新记录的 ID
     const latest = await this.prisma.reviewRecord.findFirst({
       where: {
@@ -1891,7 +1891,7 @@ export class ReviewsService {
       where: {
         mrRecordId,
         branchType: 'HIONE_MAIN',
-        id: { not: latest.id },
+        ...(includeLatest ? {} : { id: { not: latest.id } }),
       },
       include: {
         MRRecord: {
