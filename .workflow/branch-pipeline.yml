@@ -17,13 +17,19 @@ stages:
       - step: build@nodejs
         name: build_nodejs
         displayName: Nodejs 构建
-        nodeVersion: 14.16.0
+        nodeVersion: 22.22.0
         commands:
-          - npm install && rm -rf ./dist && npm run build
+          - npm install && ./manage.sh restart
         artifacts:
           - name: BUILD_ARTIFACT
             path:
               - ./dist
+        strategy:
+          timeout: 15
+          retry: '1'
+          resource:
+            cpu: 2
+            memory: 4
       - step: publish@general_artifacts
         name: publish_general_artifacts
         displayName: 上传制品
