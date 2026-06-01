@@ -30,11 +30,23 @@ stages:
           resource:
             cpu: 2
             memory: 4
-      - step: publish@general_artifacts
-        name: publish_general_artifacts
-        displayName: 上传制品
-        dependArtifact: BUILD_ARTIFACT
-        artifactName: output
+      - step: ut@nodejs
+        name: unit_test_nodejs
+        displayName: 执行测试用例
+        nodeVersion: 22.22.0
+        commands:
+          - ./tests/run-all-tests.sh
+        report:
+          path: mochawesome-report
+          file: mochawesome.json
+          index: mochawesome.html
+        checkpoints: []
+        caches:
+          - ~/.npm
+          - ~/.yarn
+        notify: []
+        strategy:
+          retry: '0'
         dependsOn: build_nodejs
   - name: release
     displayName: 发布
@@ -47,3 +59,4 @@ stages:
         dependArtifact: output
         version: 1.0.0.0
         autoIncrement: true
+        strategy: {}
