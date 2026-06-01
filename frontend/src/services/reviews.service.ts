@@ -221,8 +221,10 @@ export const reviewsService = {
   /**
    * 获取指定 MR 在 HIONE_MAIN 分支下的历史评审记录
    */
-  async getMainBranchReviewHistory(mrRecordId: string) {
-    const response = await api.get<Review[]>(`/reviews/main-branch/history/${mrRecordId}`)
+  async getMainBranchReviewHistory(mrRecordId: string, includeLatest = false) {
+    const response = await api.get<Review[]>(`/reviews/main-branch/history/${mrRecordId}`, {
+      params: includeLatest ? { includeLatest: 'true' } : undefined,
+    })
     return response.data
   },
 

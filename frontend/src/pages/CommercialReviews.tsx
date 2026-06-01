@@ -274,7 +274,7 @@ function CommercialReviewsPage() {
         try {
           const [commercialRes, mainBranchRes] = await Promise.allSettled([
             reviewsService.getCommercialReviewHistory(record.mrRecordId, String(record.branchId)),
-            reviewsService.getMainBranchReviewHistory(record.mrRecordId),
+            reviewsService.getMainBranchReviewHistory(record.mrRecordId, true),
           ])
           const commercialHistory = commercialRes.status === 'fulfilled' ? commercialRes.value : []
           const mainBranchHistory = mainBranchRes.status === 'fulfilled' ? mainBranchRes.value : []

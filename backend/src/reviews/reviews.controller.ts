@@ -147,11 +147,18 @@ export class ReviewsController {
 
   /**
    * 获取指定 MR 在 HIONE_MAIN 分支下的历史评审记录
-   * 返回除最新记录外的所有历史记录
+   * 默认返回除最新记录外的所有历史记录
+   * 传入 includeLatest=true 时返回所有主干评审记录（包含最新）
    */
   @Get('main-branch/history/:mrRecordId')
-  getMainBranchReviewHistory(@Param('mrRecordId') mrRecordId: string) {
-    return this.reviewsService.getMainBranchReviewHistory(BigInt(mrRecordId));
+  getMainBranchReviewHistory(
+    @Param('mrRecordId') mrRecordId: string,
+    @Query('includeLatest') includeLatest?: string,
+  ) {
+    return this.reviewsService.getMainBranchReviewHistory(
+      BigInt(mrRecordId),
+      includeLatest === 'true',
+    );
   }
 
   /**
