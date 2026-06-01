@@ -85,7 +85,7 @@ CREATE_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d '{
-        "scheduleDate": "2026-12-25",
+        "scheduleDate": "2099-12-30",
         "branchIds": ["1", "2"],
         "projectManager": ["productpm@example.com"],
         "se": ["xmuser@example.com"],
@@ -463,7 +463,7 @@ DEPRECATED_FIELD_RESPONSE=$(curl -s -X POST "${BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d '{
-        "scheduleDate": "2026-07-17",
+        "scheduleDate": "2099-12-31",
         "isRoutineReview": true,
         "branchIds": ["1"],
         "projectManager": ["productpm@example.com"],
