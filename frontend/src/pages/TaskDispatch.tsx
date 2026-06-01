@@ -5,6 +5,7 @@ import type { TreeDataNode } from 'antd'
 import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import api from '../services/api'
 import devicesService, { LocalDevice, RemoteDevice, DevicePoolInfo, DevicePoolDetail, Device } from '../services/devices.service'
 import testCasesService, { SelectionScope } from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
@@ -126,6 +127,17 @@ const TaskDispatchPage = () => {
   const [stabilityTestType, setStabilityTestType] = useState<'kernel' | 'system' | null>(null)
   const [stabilityTestSubType, setStabilityTestSubType] = useState<string>('')
   const [stabilityTestSubmitting, setStabilityTestSubmitting] = useState<boolean>(false)
+  const [stabilityTestCase, setStabilityTestCase] = useState<string>('')
+
+  // 加载内核压测用例数据
+  useEffect(() => {
+    if (stabilityTestType === 'kernel' && stabilityTestSubType) {
+      setSelectedTestCaseType(stabilityTestSubType)
+      if (!prefixesByType[stabilityTestSubType]) {
+        fetchPrefixesByFilter(stabilityTestSubType)
+      }
+    }
+  }, [stabilityTestType, stabilityTestSubType, prefixesByType])
 
   const fetchDevices = async () => {
     if (refreshing) {
@@ -164,17 +176,49 @@ const TaskDispatchPage = () => {
         const deviceSns = localData.map(d => d.device_sn)
         const deviceStatuses = await devicesService.checkDevicesStatus(deviceSns)
         
+        const devicesBySn: Record<string, any> = {}
+        if (deviceSns.length > 0) {
+          try {
+            const snQuery = deviceSns.join(',')
+            const response = await api.get(`/devices?sn=${encodeURIComponent(snQuery)}`)
+            if (response.data?.data) {
+              response.data.data.forEach((device: any) => {
+                devicesBySn[device.sn] = device
+              })
+            }
+          } catch (err) {
+            console.warn('Failed to fetch device details from Device model:', err)
+          }
+        }
+        
         updatedLocalDevices = localData.map(device => {
           const statusInfo = deviceStatuses[device.device_sn]
+          const deviceDetail = devicesBySn[device.device_sn]
+          
+          let updatedDevice = { ...device }
+          
           if (statusInfo) {
             if (statusInfo.in_pool && (statusInfo.status === 'BUSY' || statusInfo.status === 'busy')) {
-              return {
-                ...device,
-                status: 'busy'
-              }
+              updatedDevice.status = 'busy'
             }
           }
-          return device
+          
+          if (deviceDetail) {
+            updatedDevice = {
+              ...updatedDevice,
+              device_name: deviceDetail.deviceName || updatedDevice.device_name,
+              device_model: deviceDetail.deviceModel || updatedDevice.device_model,
+              cpu: deviceDetail.cpu,
+              ram: deviceDetail.ram,
+              rom: deviceDetail.rom,
+              ohosVersion: deviceDetail.ohosVersion,
+              internalVersion: deviceDetail.internalVersion,
+              batteryLevel: deviceDetail.batteryLevel,
+              assetCode: deviceDetail.assetCode,
+            }
+          }
+          
+          return updatedDevice
         })
       }
 
@@ -521,13 +565,23 @@ const TaskDispatchPage = () => {
   }
 
   const localDeviceColumns = [
-    { title: '设备SN', dataIndex: 'device_sn', key: 'device_sn' },
-    { title: '设备型号', dataIndex: 'device_model', key: 'device_model' },
-    { title: 'IP地址', dataIndex: 'ip_address', key: 'ip_address' },
-    { title: '状态', dataIndex: 'status', key: 'status', render: (status: string) => <Tag color={getStatusColor(status)}>{status}</Tag> },
+    { title: '设备SN', dataIndex: 'device_sn', key: 'device_sn', width: 150 },
+    { title: '设备名称', dataIndex: 'device_name', key: 'device_name', width: 120 },
+    { title: '设备型号', dataIndex: 'device_model', key: 'device_model', width: 100 },
+    { title: '资产编码', dataIndex: 'assetCode', key: 'assetCode', width: 120 },
+    { title: 'IP地址', dataIndex: 'ip_address', key: 'ip_address', width: 120 },
+    { title: 'CPU', dataIndex: 'cpu', key: 'cpu', width: 80 },
+    { title: 'RAM', dataIndex: 'ram', key: 'ram', width: 70 },
+    { title: 'ROM', dataIndex: 'rom', key: 'rom', width: 70 },
+    { title: '存储器件', dataIndex: 'storageDevice', key: 'storageDevice', width: 90, render: (val: string) => val || '-' },
+    { title: 'OHOS版本', dataIndex: 'ohosVersion', key: 'ohosVersion', width: 120, render: (val: string) => val || '-' },
+    { title: '内部版本', dataIndex: 'internalVersion', key: 'internalVersion', width: 100, render: (val: string) => val || '-' },
+    { title: '电量', dataIndex: 'batteryLevel', key: 'batteryLevel', width: 60, render: (val: number) => val !== undefined ? `${val}%` : '-' },
+    { title: '状态', dataIndex: 'status', key: 'status', width: 80, render: (status: string) => <Tag color={getStatusColor(status)}>{status}</Tag> },
     {
       title: '操作',
       key: 'action',
+      width: 100,
       render: (_: any, record: LocalDevice) => {
         const isSelected = selectedDevice?.device_id === record.device_id
         return isSelected ? (
@@ -1166,7 +1220,14 @@ const TaskDispatchPage = () => {
                     } 
                   />
                 ) : (
-                  <Table columns={localDeviceColumns} dataSource={localDevices} rowKey="device_id" pagination={false} size="small" />
+                  <Table 
+                    columns={localDeviceColumns} 
+                    dataSource={localDevices} 
+                    rowKey="device_id" 
+                    pagination={false} 
+                    size="small"
+                    scroll={{ x: 1400 }}
+                  />
                 )
               ) : deviceType === 'remote' ? (
                 <DevicePoolList 
@@ -2151,24 +2212,30 @@ const TaskDispatchPage = () => {
         onCancel={() => {
           setStabilityTestModalVisible(false)
           setStabilityTestType(null)
+          setStabilityTestSubType('')
+          setStabilityTestCase('')
         }}
         footer={[
           <Button key="cancel" onClick={() => {
             setStabilityTestModalVisible(false)
             setStabilityTestType(null)
+            setStabilityTestSubType('')
+            setStabilityTestCase('')
           }}>
             取消
           </Button>,
-          <Button 
-            key="submit" 
-            type="primary" 
-            disabled={!stabilityTestType || !stabilityTestSubType}
-            loading={stabilityTestSubmitting}
-            onClick={handleStabilityTestSubmit}
-          >
-            确认
-          </Button>,
-        ]}
+          stabilityTestType === 'kernel' && (
+            <Button 
+              key="submit" 
+              type="primary" 
+              disabled={!stabilityTestType || !stabilityTestSubType || !stabilityTestCase}
+              loading={stabilityTestSubmitting}
+              onClick={handleStabilityTestSubmit}
+            >
+              确认
+            </Button>
+          ),
+        ].filter(Boolean)}
         width={1100}
         style={{ top: 10 }}
         bodyStyle={{ padding: 24 }}
@@ -2204,7 +2271,10 @@ const TaskDispatchPage = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
                   <div
                     className={`testcase-card ${stabilityTestSubType === 'KERNEL_STABILITY_STORAGE' ? 'selected' : ''}`}
-                    onClick={() => setStabilityTestSubType('KERNEL_STABILITY_STORAGE')}
+                    onClick={() => {
+                      setStabilityTestSubType('KERNEL_STABILITY_STORAGE')
+                      setStabilityTestCase('')
+                    }}
                   >
                     <h3 className="testcase-card-title">存储一致性</h3>
                     <p className="testcase-card-desc">存储一致性压测</p>
@@ -2238,28 +2308,44 @@ const TaskDispatchPage = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
                   <div
                     className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_KINGKONG' ? 'selected' : ''}`}
-                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_KINGKONG')}
+                    onClick={() => {
+                      setStabilityTestModalVisible(false)
+                      setStressSubTypeModalVisible(false)
+                      handleStressSubTypeSelect('SYSTEM_STABILITY_KINGKONG')
+                    }}
                   >
                     <h3 className="testcase-card-title">kingkong</h3>
                     <p className="testcase-card-desc">kingkong压测</p>
                   </div>
                   <div
                     className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_MTBF' ? 'selected' : ''}`}
-                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_MTBF')}
+                    onClick={() => {
+                      setStabilityTestModalVisible(false)
+                      setStressSubTypeModalVisible(false)
+                      handleStressSubTypeSelect('SYSTEM_STABILITY_MTBF')
+                    }}
                   >
                     <h3 className="testcase-card-title">MTBF</h3>
                     <p className="testcase-card-desc">MTBF压测</p>
                   </div>
                   <div
                     className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_REBOOT' ? 'selected' : ''}`}
-                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_REBOOT')}
+                    onClick={() => {
+                      setStabilityTestModalVisible(false)
+                      setStressSubTypeModalVisible(false)
+                      handleStressSubTypeSelect('SYSTEM_STABILITY_REBOOT')
+                    }}
                   >
                     <h3 className="testcase-card-title">开关机</h3>
                     <p className="testcase-card-desc">开关机压测</p>
                   </div>
                   <div
                     className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_SLEEP_WAKE' ? 'selected' : ''}`}
-                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_SLEEP_WAKE')}
+                    onClick={() => {
+                      setStabilityTestModalVisible(false)
+                      setStressSubTypeModalVisible(false)
+                      handleStressSubTypeSelect('SYSTEM_STABILITY_SLEEP_WAKE')
+                    }}
                   >
                     <h3 className="testcase-card-title">休眠唤醒</h3>
                     <p className="testcase-card-desc">休眠唤醒压测</p>
@@ -2268,6 +2354,63 @@ const TaskDispatchPage = () => {
               )}
             </div>
           )}
+
+          {stabilityTestType === 'kernel' && stabilityTestSubType && (
+            <div style={{ marginTop: 28 }}>
+              <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>
+                测试用例选择（单选）
+              </div>
+              <div style={{ 
+                maxHeight: 400,
+                overflowY: 'auto',
+                padding: '8px',
+                background: '#fafafa',
+                borderRadius: 8
+              }}>
+                <Tree
+                  blockNode
+                  expandedKeys={expandedKeys}
+                  autoExpandParent={true}
+                  onExpand={(keys) => {
+                    const stringKeys = keys.map(k => String(k))
+                    setExpandedKeys(stringKeys)
+                    stringKeys.forEach(key => {
+                      if (key.startsWith('prefix::')) {
+                        const prefixName = key.replace('prefix::', '')
+                        if (!suitesByPrefix[`${stabilityTestSubType}-${prefixName}`]) {
+                          fetchSuitesForPrefix(stabilityTestSubType, prefixName)
+                        }
+                      } else if (key.startsWith('suite::')) {
+                        const parts = key.replace('suite::', '').split('::')
+                        const prefixName = parts[0]
+                        const suiteName = parts[1]
+                        if (!casesBySuite[`${stabilityTestSubType}-${prefixName}-${suiteName}`]) {
+                          fetchCasesForSuite(stabilityTestSubType, prefixName, suiteName)
+                        }
+                      }
+                    })
+                  }}
+                  onSelect={(selectedKeys: any, info: any) => {
+                    const nodeKey = String(info.node.key)
+                    if (nodeKey.startsWith('case-')) {
+                      setStabilityTestCase(nodeKey)
+                      setSelectedScopes([{
+                        type: 'case',
+                        caseId: nodeKey.replace('case-', ''),
+                        caseCount: 1
+                      }])
+                    } else {
+                      setStabilityTestCase('')
+                    }
+                  }}
+                  selectedKeys={stabilityTestCase ? [stabilityTestCase] : []}
+                  treeData={memoizedTreeData as TreeDataNode[]}
+                />
+              </div>
+            </div>
+          )}
+
+
         </div>
       </Modal>
     </div>
