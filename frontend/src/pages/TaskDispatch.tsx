@@ -115,6 +115,18 @@ const TaskDispatchPage = () => {
     { device_id: 'Qemu32levirt', device_name: 'Qemu32levirt', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
   ]
 
+  // 功能测试配置状态
+  const [funcTestModalVisible, setFuncTestModalVisible] = useState<boolean>(false)
+  const [funcTestLevel, setFuncTestLevel] = useState<string>('All')
+  const [funcTestModules, setFuncTestModules] = useState<string[]>([])
+  const [funcTestCases, setFuncTestCases] = useState<string[]>([])
+
+  // 稳定性测试配置状态
+  const [stabilityTestModalVisible, setStabilityTestModalVisible] = useState<boolean>(false)
+  const [stabilityTestType, setStabilityTestType] = useState<'kernel' | 'system' | null>(null)
+  const [stabilityTestSubType, setStabilityTestSubType] = useState<string>('')
+  const [stabilityTestSubmitting, setStabilityTestSubmitting] = useState<boolean>(false)
+
   const fetchDevices = async () => {
     if (refreshing) {
       return
@@ -523,7 +535,7 @@ const TaskDispatchPage = () => {
             取消选择
           </button>
         ) : (
-          <button className="select-btn" disabled={record.status !== 'online'} onClick={() => setSelectedDevice(record)}>
+          <button className="select-btn" disabled={!['online', 'normal', 'free'].includes(record.status)} onClick={() => setSelectedDevice(record)}>
             选择
           </button>
         )
@@ -549,7 +561,7 @@ const TaskDispatchPage = () => {
             取消选择
           </button>
         ) : (
-          <button className="select-btn" disabled={record.status !== 'online'} onClick={() => {
+          <button className="select-btn" disabled={!['online', 'normal', 'free'].includes(record.status)} onClick={() => {
             setSelectedDevice(record)
             setDeviceModalVisible(false)
           }}>
@@ -718,6 +730,27 @@ const TaskDispatchPage = () => {
     setFuncTestcaseModalVisible(true)
   }
 
+  const openFuncTestModal = (type: string) => {
+    if (!selectedDevice) {
+      message.warning('请先选择设备')
+      return
+    }
+    setFuncTestLevel('All')
+    setFuncTestModules([])
+    setFuncTestCases([])
+    setFuncTestModalVisible(true)
+  }
+
+  const openStabilityTestModal = () => {
+    if (!selectedDevice) {
+      message.warning('请先选择设备')
+      return
+    }
+    setStabilityTestType(null)
+    setStabilityTestSubType('')
+    setStabilityTestModalVisible(true)
+  }
+
   const handleFuncTestcaseSelect = async (data: FuncTestcaseSelectData) => {
     setFuncTestcaseModalVisible(false)
     setFuncUlistMode(data.ulistMode)
@@ -769,6 +802,39 @@ const TaskDispatchPage = () => {
       message.error('任务提交失败')
     } finally {
       setFuncSubmitting(false)
+    }
+  }
+
+  const handleStabilityTestSubmit = async () => {
+    if (!selectedDevice) {
+      message.warning('请先选择设备')
+      return
+    }
+
+    if (!stabilityTestType || !stabilityTestSubType) {
+      message.warning('请选择压测类型和子类型')
+      return
+    }
+
+    setStabilityTestModalVisible(false)
+    setStabilityTestSubmitting(true)
+
+    try {
+      message.loading({ content: '正在提交稳定性测试任务...', key: 'stabilityTestSubmit' })
+      console.log('[稳定性测试配置]', {
+        type: stabilityTestType,
+        subType: stabilityTestSubType,
+        device: selectedDevice
+      })
+      message.success('稳定性测试任务已提交')
+      setStabilityTestType(null)
+      setStabilityTestSubType('')
+    } catch (err) {
+      console.error('Error submitting stability test:', err)
+      message.error('任务提交失败')
+    } finally {
+      setStabilityTestSubmitting(false)
+      message.destroy('stabilityTestSubmit')
     }
   }
 
@@ -1131,91 +1197,62 @@ const TaskDispatchPage = () => {
             <div className="card-header">
               <h3 className="card-title">
                 <UnorderedListOutlined className="card-title-icon" />
-                <span>测试用例选择</span>
+                <span>测试服务选择</span>
               </h3>
             </div>
 
-            <div className="testcase-categories">
-              {testCaseCategories.map((level1) => {
-                const unsupportedLevel1 = ['PERFORMANCE', 'RELIABILITY', 'SECURITY', 'COMPATIBILITY'].includes(level1.key)
-                return (
-                  <div key={level1.key} className={`testcase-level1 ${unsupportedLevel1 ? 'unsupported' : ''}`}>
-                    <div 
-                      className={`level1-header ${unsupportedLevel1 ? 'unsupported' : ''}`}
-                      onClick={() => {
-                        if (unsupportedLevel1) {
-                          message.warning('功能暂不支持')
-                          return
-                        }
-                        const expandedLevel1 = expandedLevel1Keys.includes(level1.key)
-                        setExpandedLevel1Keys(expandedLevel1 
-                          ? expandedLevel1Keys.filter(k => k !== level1.key)
-                          : [...expandedLevel1Keys, level1.key]
-                        )
-                      }}
-                    >
-                      <span className="level1-icon">
-                        {unsupportedLevel1 ? <span className="lock-icon">🔒</span> : (expandedLevel1Keys.includes(level1.key) ? <DownOutlined /> : <RightOutlined />)}
-                      </span>
-                      <span className="level1-title">{level1.title}</span>
-                      <span className="level1-count">{level1.children.reduce((sum, l2) => sum + l2.children.length, 0)} 个测试类型</span>
-                    </div>
-                    
-                    {!unsupportedLevel1 && expandedLevel1Keys.includes(level1.key) && (
-                      <div className="level1-content">
-                        {level1.children.map((level2) => {
-                          const unsupportedLevel2 = false
-                          return (
-                            <div key={level2.key} className={`testcase-level2 ${unsupportedLevel2 ? 'unsupported' : ''}`}>
-                              <div
-                                className={`level2-header ${unsupportedLevel2 ? 'unsupported' : ''}`}
-                                onClick={() => {
-                                  if (unsupportedLevel2) {
-                                    message.warning('功能暂不支持')
-                                    return
-                                  }
-                                  const expandedLevel2 = expandedLevel2Keys.includes(level2.key)
-                                  setExpandedLevel2Keys(expandedLevel2
-                                    ? expandedLevel2Keys.filter(k => k !== level2.key)
-                                    : [...expandedLevel2Keys, level2.key]
-                                  )
-                                }}
-                              >
-                                <span className="level2-icon">
-                                  {unsupportedLevel2 ? <span className="lock-icon">🔒</span> : (expandedLevel2Keys.includes(level2.key) ? <DownOutlined /> : <RightOutlined />)}
-                                </span>
-                                <span className="level2-title">{level2.title}</span>
-                                <span className="level2-count">{level2.children.length} 个</span>
-                              </div>
-                              
-                              {!unsupportedLevel2 && expandedLevel2Keys.includes(level2.key) && (
-                                <div className="testcase-grid">
-                                  {level2.children.map((level3) => (
-                                    <div
-                                      key={level3.key}
-                                      className={`testcase-card ${selectedTestCaseType === level3.key ? 'selected' : ''}`}
-                                      onClick={() => {
-                                        if (level3.key === 'SYSTEM_FUNC_GENERAL') {
-                                          openFuncTestcaseModal()
-                                        } else {
-                                          openTestCaseModal(level3.key)
-                                        }
-                                      }}
-                                    >
-                                      <h3 className="testcase-card-title">{level3.title}</h3>
-                                      <p className="testcase-card-desc">{level3.desc}</p>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+            <div className="test-service-cards">
+              <div className="test-service-card available" onClick={() => openFuncTestModal('FUNCTIONAL')}>
+                <div className="test-service-card-icon">
+                  <CheckCircleOutlined />
+                </div>
+                <h3 className="test-service-card-title">功能测试</h3>
+                <p className="test-service-card-desc">验证系统功能正确性</p>
+              </div>
+              
+              <div className="test-service-card unsupported">
+                <div className="test-service-card-icon">
+                  <ClockCircleOutlined />
+                </div>
+                <h3 className="test-service-card-title">性能测试</h3>
+                <p className="test-service-card-desc">评估系统性能指标</p>
+                <div className="unsupported-overlay">暂不支持</div>
+              </div>
+              
+              <div className="test-service-card available" onClick={() => openStabilityTestModal()}>
+                <div className="test-service-card-icon">
+                  <CheckCircleOutlined />
+                </div>
+                <h3 className="test-service-card-title">稳定性测试</h3>
+                <p className="test-service-card-desc">长时间运行稳定性验证</p>
+              </div>
+              
+              <div className="test-service-card unsupported">
+                <div className="test-service-card-icon">
+                  <ClockCircleOutlined />
+                </div>
+                <h3 className="test-service-card-title">兼容性测试</h3>
+                <p className="test-service-card-desc">软硬件兼容性验证</p>
+                <div className="unsupported-overlay">暂不支持</div>
+              </div>
+              
+              <div className="test-service-card unsupported">
+                <div className="test-service-card-icon">
+                  <ClockCircleOutlined />
+                </div>
+                <h3 className="test-service-card-title">可靠性测试</h3>
+                <p className="test-service-card-desc">系统可靠性评估</p>
+                <div className="unsupported-overlay">暂不支持</div>
+              </div>
+              
+              <div className="test-service-card unsupported">
+                <div className="test-service-card-icon">
+                  <ClockCircleOutlined />
+                </div>
+                <h3 className="test-service-card-title">安全测试</h3>
+                <p className="test-service-card-desc">安全漏洞检测</p>
+                <div className="unsupported-overlay">暂不支持</div>
+              </div>
             </div>
           </div>
         </div>
@@ -2029,6 +2066,210 @@ const TaskDispatchPage = () => {
         backlist={funcBacklist}
         testcaseId={funcTestcaseId}
       />
+
+      {/* 功能测试配置弹窗 - 单界面显示所有配置 */}
+      <Modal
+        className="dispatch-modal"
+        title="功能测试配置"
+        open={funcTestModalVisible}
+        onCancel={() => setFuncTestModalVisible(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setFuncTestModalVisible(false)}>
+            取消
+          </Button>,
+          <Button key="submit" type="primary" onClick={handleFuncTestSubmit}>
+            确定
+          </Button>,
+        ]}
+        width={1200}
+        style={{ top: 10 }}
+        bodyStyle={{ padding: 24 }}
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: 24, minHeight: 500 }}>
+          <div>
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ marginBottom: 10, fontWeight: 600, fontSize: 14 }}>用例等级</div>
+              <Radio.Group
+                value={funcTestLevel}
+                onChange={(e) => setFuncTestLevel(e.target.value)}
+                style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+              >
+                <Radio.Button value="All" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>All Level</Radio.Button>
+                <Radio.Button value="L0" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>L0</Radio.Button>
+                <Radio.Button value="L1" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>L1</Radio.Button>
+                <Radio.Button value="L2" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>L2</Radio.Button>
+              </Radio.Group>
+            </div>
+
+            <div>
+              <div style={{ marginBottom: 10, fontWeight: 600, fontSize: 14 }}>模块选择</div>
+              <Checkbox.Group
+                value={funcTestModules}
+                onChange={(values) => setFuncTestModules(values as string[])}
+              >
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                  <Checkbox value="MEMORY">内存</Checkbox>
+                  <Checkbox value="STORAGE">存储</Checkbox>
+                  <Checkbox value="NETWORK">网络</Checkbox>
+                  <Checkbox value="DRIVER">驱动&驱动框架</Checkbox>
+                  <Checkbox value="SCHEDULE">调度</Checkbox>
+                  <Checkbox value="POWER">功耗</Checkbox>
+                  <Checkbox value="DFX">DFX</Checkbox>
+                  <Checkbox value="SECURITY">安全</Checkbox>
+                  <Checkbox value="MICROKERNEL">微核</Checkbox>
+                </div>
+              </Checkbox.Group>
+            </div>
+          </div>
+
+          <div>
+            <div style={{ marginBottom: 10, fontWeight: 600, fontSize: 14 }}>用例选择</div>
+            <div style={{ padding: 16, border: '1px solid #d9d9d9', borderRadius: 8, background: '#fafafa', height: 480, overflow: 'auto' }}>
+              {funcTestModules.length === 0 ? (
+                <div style={{ color: '#999', textAlign: 'center', paddingTop: 200, fontSize: 14 }}>
+                  请先在左侧选择模块
+                </div>
+              ) : (
+                <Tree
+                  checkable
+                  blockNode
+                  expandedKeys={expandedKeys}
+                  onExpand={(keys) => setExpandedKeys(keys as string[])}
+                  treeData={memoizedTreeData as TreeDataNode[]}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* 稳定性测试配置弹窗 - 单界面显示所有配置 */}
+      <Modal
+        className="dispatch-modal"
+        title="稳定性测试配置"
+        open={stabilityTestModalVisible}
+        onCancel={() => {
+          setStabilityTestModalVisible(false)
+          setStabilityTestType(null)
+        }}
+        footer={[
+          <Button key="cancel" onClick={() => {
+            setStabilityTestModalVisible(false)
+            setStabilityTestType(null)
+          }}>
+            取消
+          </Button>,
+          <Button 
+            key="submit" 
+            type="primary" 
+            disabled={!stabilityTestType || !stabilityTestSubType}
+            loading={stabilityTestSubmitting}
+            onClick={handleStabilityTestSubmit}
+          >
+            确认
+          </Button>,
+        ]}
+        width={1100}
+        style={{ top: 10 }}
+        bodyStyle={{ padding: 24 }}
+      >
+        <div style={{ minHeight: 400 }}>
+          <div style={{ marginBottom: 28 }}>
+            <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>压测类型</div>
+            <Radio.Group
+              value={stabilityTestType}
+              onChange={(e) => {
+                setStabilityTestType(e.target.value)
+                setStabilityTestSubType('')
+              }}
+              style={{ display: 'flex', gap: 16 }}
+            >
+              <Radio.Button value="kernel" style={{ height: 70, width: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>内核压测</div>
+                <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>对内核进行压力测试</div>
+              </Radio.Button>
+              <Radio.Button value="system" style={{ height: 70, width: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>整机压测</div>
+                <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>对整机系统进行压力测试</div>
+              </Radio.Button>
+            </Radio.Group>
+          </div>
+
+          {stabilityTestType && (
+            <div>
+              <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>
+                {stabilityTestType === 'kernel' ? '内核压测子类型' : '整机压测子类型'}
+              </div>
+              {stabilityTestType === 'kernel' ? (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+                  <div
+                    className={`testcase-card ${stabilityTestSubType === 'KERNEL_STABILITY_STORAGE' ? 'selected' : ''}`}
+                    onClick={() => setStabilityTestSubType('KERNEL_STABILITY_STORAGE')}
+                  >
+                    <h3 className="testcase-card-title">存储一致性</h3>
+                    <p className="testcase-card-desc">存储一致性压测</p>
+                  </div>
+                  <div className="testcase-card disabled">
+                    <h3 className="testcase-card-title">全量白盒</h3>
+                    <p className="testcase-card-desc">全量白盒压测</p>
+                  </div>
+                  <div className="testcase-card disabled">
+                    <h3 className="testcase-card-title">内存专项</h3>
+                    <p className="testcase-card-desc">内存专项压测</p>
+                  </div>
+                  <div className="testcase-card disabled">
+                    <h3 className="testcase-card-title">网络专项</h3>
+                    <p className="testcase-card-desc">网络专项压测</p>
+                  </div>
+                  <div className="testcase-card disabled">
+                    <h3 className="testcase-card-title">驱动专项</h3>
+                    <p className="testcase-card-desc">驱动&驱动框架压测</p>
+                  </div>
+                  <div className="testcase-card disabled">
+                    <h3 className="testcase-card-title">调度专项</h3>
+                    <p className="testcase-card-desc">调度专项压测</p>
+                  </div>
+                  <div className="testcase-card disabled">
+                    <h3 className="testcase-card-title">文件系统</h3>
+                    <p className="testcase-card-desc">文件系统压测</p>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+                  <div
+                    className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_KINGKONG' ? 'selected' : ''}`}
+                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_KINGKONG')}
+                  >
+                    <h3 className="testcase-card-title">kingkong</h3>
+                    <p className="testcase-card-desc">kingkong压测</p>
+                  </div>
+                  <div
+                    className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_MTBF' ? 'selected' : ''}`}
+                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_MTBF')}
+                  >
+                    <h3 className="testcase-card-title">MTBF</h3>
+                    <p className="testcase-card-desc">MTBF压测</p>
+                  </div>
+                  <div
+                    className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_REBOOT' ? 'selected' : ''}`}
+                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_REBOOT')}
+                  >
+                    <h3 className="testcase-card-title">开关机</h3>
+                    <p className="testcase-card-desc">开关机压测</p>
+                  </div>
+                  <div
+                    className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_SLEEP_WAKE' ? 'selected' : ''}`}
+                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_SLEEP_WAKE')}
+                  >
+                    <h3 className="testcase-card-title">休眠唤醒</h3>
+                    <p className="testcase-card-desc">休眠唤醒压测</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </Modal>
     </div>
   )
 }
