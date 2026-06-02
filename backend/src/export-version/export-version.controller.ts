@@ -116,4 +116,26 @@ export class ExportVersionController {
   ) {
     return this.exportVersionService.update(BigInt(id), updateDto);
   }
+
+  /**
+   * 获取准出版本的测试情况
+   * 
+   * @param id 准出版本ID
+   * @returns 测试情况数据（按TestType分组）
+   */
+  @Get(':id/test-status')
+  getTestStatus(@Param('id') id: string) {
+    return this.exportVersionService.getTestStatus(id);
+  }
+
+  /**
+   * 获取任务的测试结果数据
+   * 
+   * @param taskId 任务ID
+   * @returns BaseTestResult数据列表
+   */
+  @Get('task/:taskId/test-results')
+  getTaskTestResults(@Param('taskId') taskId: string) {
+    return this.exportVersionService.getTaskTestResults(taskId);
+  }
 }
