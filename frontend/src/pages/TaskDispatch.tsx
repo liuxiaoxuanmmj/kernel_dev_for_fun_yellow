@@ -90,9 +90,13 @@ const TaskDispatchPage = () => {
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tasksPollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  // ============ 整机功能测试相关状态 ============
-  const [funcTestConfig, setFuncTestConfig] = useState<FuncTestConfig | null>(null)
+  // ============ 功能测试相关状态 ============
+  const [funcTestModalVisible, setFuncTestModalVisible] = useState<boolean>(false)
   const [funcTestcaseModalVisible, setFuncTestcaseModalVisible] = useState<boolean>(false)
+  const [selectedFuncTestType, setSelectedFuncTestType] = useState<'kernel' | 'system' | null>(null)
+  const [selectedKernelModule, setSelectedKernelModule] = useState<string>('')
+  const [selectedFuncTestCase, setSelectedFuncTestCase] = useState<string>('')
+  const [funcTestConfig, setFuncTestConfig] = useState<FuncTestConfig | null>(null)
   const [funcConfigModalVisible, setFuncConfigModalVisible] = useState<boolean>(false)
   const [funcUlistMode, setFuncUlistMode] = useState<FuncUlistMode>('all')
   const [funcUlistUrl, setFuncUlistUrl] = useState<string>('')
@@ -783,7 +787,10 @@ const TaskDispatchPage = () => {
       message.warning('请先选择设备')
       return
     }
-    setFuncTestcaseModalVisible(true)
+    setSelectedFuncTestType(null)
+    setSelectedKernelModule('')
+    setSelectedScopes([])
+    setFuncTestModalVisible(true)
   }
 
   const openStabilityTestModal = () => {
@@ -2095,6 +2102,383 @@ const TaskDispatchPage = () => {
           }}>
             {generatedYaml}
           </pre>
+        </div>
+      </Modal>
+
+      {/* 功能测试配置弹窗 - 合并所有步骤到一个弹窗 */}
+      <Modal
+        className="dispatch-modal"
+        title="功能测试配置"
+        open={funcTestModalVisible}
+        onCancel={() => {
+          setFuncTestModalVisible(false)
+          setSelectedFuncTestType(null)
+          setSelectedKernelModule('')
+          setSelectedScopes([])
+        }}
+        footer={[
+          <Button key="cancel" onClick={() => {
+            setFuncTestModalVisible(false)
+            setSelectedFuncTestType(null)
+            setSelectedKernelModule('')
+            setSelectedScopes([])
+          }}>
+            取消
+          </Button>,
+          (selectedFuncTestType === 'kernel' && selectedKernelModule && selectedScopes.length > 0) && (
+            <Button 
+              key="submit" 
+              type="primary" 
+              onClick={() => {
+                setFuncTestModalVisible(false)
+              }}>
+              确认
+            </Button>
+          ),
+          selectedFuncTestType === 'system' && (
+            <Button 
+              key="submit" 
+              type="primary" 
+              onClick={() => {
+                setFuncTestModalVisible(false)
+                setFuncTestcaseModalVisible(true)
+              }}>
+              下一步
+            </Button>
+          ),
+        ].filter(Boolean)}
+        width={1100}
+        style={{ top: 10 }}
+        bodyStyle={{ padding: 24 }}
+      >
+        <div style={{ minHeight: 400 }}>
+          {/* 第一步：选择测试类型 */}
+          <div style={{ marginBottom: 28 }}>
+            <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>测试类型</div>
+            <Radio.Group
+              value={selectedFuncTestType}
+              onChange={(e) => {
+                setSelectedFuncTestType(e.target.value)
+                setSelectedKernelModule('')
+                setSelectedFuncTestCase('')
+              }}
+              style={{ display: 'flex', gap: 16 }}
+            >
+              <Radio.Button value="kernel" style={{ height: 70, width: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>内核功能测试</div>
+                <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>验证内核各模块功能正确性</div>
+              </Radio.Button>
+              <Radio.Button value="system" style={{ height: 70, width: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>整机功能测试</div>
+                <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>验证整机系统基础功能（通用）</div>
+              </Radio.Button>
+            </Radio.Group>
+          </div>
+
+          {/* 第二步：选择模块 */}
+          {selectedFuncTestType && (
+            <div>
+              <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>
+                {selectedFuncTestType === 'kernel' ? '内核功能模块' : '整机功能模式'}
+              </div>
+              {selectedFuncTestType === 'kernel' ? (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+                  {[
+                    { key: 'KERNEL_FUNC_MEMORY', title: '内存', desc: '内核内存功能验证' },
+                    { key: 'KERNEL_FUNC_STORAGE', title: '存储', desc: '内核存储功能验证' },
+                    { key: 'KERNEL_FUNC_NETWORK', title: '网络', desc: '内核网络功能验证' },
+                    { key: 'KERNEL_FUNC_DRIVER', title: '驱动&驱动框架', desc: '内核驱动及驱动框架功能验证' },
+                    { key: 'KERNEL_FUNC_SCHEDULE', title: '调度', desc: '内核调度功能验证' },
+                    { key: 'KERNEL_FUNC_POWER', title: '功耗', desc: '内核功耗功能验证' },
+                    { key: 'KERNEL_FUNC_DFX', title: 'DFX', desc: '内核DFX功能验证' },
+                    { key: 'KERNEL_FUNC_SECURITY', title: '安全', desc: '内核安全功能验证' },
+                    { key: 'KERNEL_FUNC_MICROKERNEL', title: '微核', desc: '内核微核功能验证' },
+                  ].map(module => (
+                    <div
+                      key={module.key}
+                      className={`testcase-card ${selectedKernelModule === module.key ? 'selected' : ''}`}
+                      onClick={() => {
+                        setSelectedKernelModule(module.key)
+                        setSelectedFuncTestCase('')
+                        if (!prefixesByType[module.key]) {
+                          fetchPrefixesByFilter(module.key)
+                        }
+                      }}
+                    >
+                      <h3 className="testcase-card-title">{module.title}</h3>
+                      <p className="testcase-card-desc">{module.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+                  <div
+                    className={`testcase-card ${selectedKernelModule === 'SYSTEM_FUNC_GENERAL' ? 'selected' : ''}`}
+                    onClick={() => {
+                      setSelectedKernelModule('SYSTEM_FUNC_GENERAL')
+                    }}
+                  >
+                    <h3 className="testcase-card-title">通用</h3>
+                    <p className="testcase-card-desc">整机系统基础功能验证</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 第三步：内核功能测试用例选择（多选） */}
+          {selectedFuncTestType === 'kernel' && selectedKernelModule && (
+            <div style={{ marginTop: 28 }}>
+              <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>
+                测试用例选择（多选）
+              </div>
+              <div style={{ 
+                maxHeight: 400,
+                overflowY: 'auto',
+                padding: '8px',
+                background: '#fafafa',
+                borderRadius: 8
+              }}>
+                <Tree
+                  checkable
+                  blockNode
+                  expandedKeys={expandedKeys}
+                  autoExpandParent={true}
+                  onExpand={(keys) => {
+                    const stringKeys = keys.map(k => String(k))
+                    setExpandedKeys(stringKeys)
+                    stringKeys.forEach(key => {
+                      if (key.startsWith('prefix::')) {
+                        const prefixName = key.replace('prefix::', '')
+                        if (!suitesByPrefix[`${selectedKernelModule}-${prefixName}`]) {
+                          fetchSuitesForPrefix(selectedKernelModule, prefixName)
+                        }
+                      } else if (key.startsWith('suite::')) {
+                        const parts = key.replace('suite::', '').split('::')
+                        const prefixName = parts[0]
+                        const suiteName = parts[1]
+                        if (!casesBySuite[`${selectedKernelModule}-${prefixName}-${suiteName}`]) {
+                          fetchCasesForSuite(selectedKernelModule, prefixName, suiteName)
+                        }
+                      }
+                    })
+                  }}
+                  onCheck={async (checkedKeys: any, info: any) => {
+                    const checked = Array.isArray(checkedKeys) ? checkedKeys : (checkedKeys.checked || [])
+                    const nodeKey = info.node.key as string
+                    const isChecked = info.checked
+                    
+                    let newScopes = [...selectedScopes]
+                    
+                    if (nodeKey.startsWith('prefix::')) {
+                      const prefixName = nodeKey.replace('prefix::', '')
+                      
+                      if (isChecked) {
+                        newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                        const prefix = prefixesByType[selectedKernelModule]?.find((p: any) => p.name === prefixName)
+                        newScopes.push({
+                          type: 'prefix',
+                          prefix: prefixName,
+                          caseCount: prefix?.case_count || 0
+                        })
+                      } else {
+                        newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                      }
+                    } else if (nodeKey.startsWith('suite::')) {
+                      const parts = nodeKey.replace('suite::', '').split('::')
+                      const prefixName = parts[0]
+                      const suiteName = parts[1]
+                      
+                      if (isChecked) {
+                        newScopes = newScopes.filter(s => !(s.prefix === prefixName && (s.type === 'suite' || s.type === 'case') && (!s.suite || s.suite === suiteName)))
+                        newScopes = newScopes.filter(s => !(s.prefix === prefixName && s.type === 'prefix'))
+                        
+                        let suites = suitesByPrefix[`${selectedKernelModule}-${prefixName}`] || []
+                        if (suites.length === 0) {
+                          suites = await fetchSuitesForPrefix(selectedKernelModule, prefixName)
+                        }
+                        
+                        const selectedSuitesInPrefix = newScopes.filter(s => s.prefix === prefixName && s.type === 'suite')
+                        const allSuiteNames = suites.map((s: any) => s.name)
+                        const selectedSuiteNames = selectedSuitesInPrefix.map(s => s.suite)
+                        
+                        selectedSuiteNames.push(suiteName)
+                        
+                        const allSelected = allSuiteNames.every((name: string) => selectedSuiteNames.includes(name))
+                        
+                        if (allSelected && allSuiteNames.length > 0) {
+                          const prefix = prefixesByType[selectedKernelModule]?.find((p: any) => p.name === prefixName)
+                          newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                          newScopes.push({
+                            type: 'prefix',
+                            prefix: prefixName,
+                            caseCount: prefix?.case_count || 0
+                          })
+                        } else {
+                          const suite = suites.find((s: any) => s.name === suiteName)
+                          newScopes.push({
+                            type: 'suite',
+                            prefix: prefixName,
+                            suite: suiteName,
+                            caseCount: suite?.case_count || 0
+                          })
+                        }
+                      } else {
+                        const hasPrefixScope = newScopes.some(s => s.prefix === prefixName && s.type === 'prefix')
+                        const hasSuiteScope = newScopes.some(s => s.prefix === prefixName && s.suite === suiteName && s.type === 'suite')
+                        
+                        if (hasPrefixScope) {
+                          let suites = suitesByPrefix[`${selectedKernelModule}-${prefixName}`] || []
+                          if (suites.length === 0) {
+                            suites = await fetchSuitesForPrefix(selectedKernelModule, prefixName)
+                          }
+                          
+                          newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                          suites.forEach((suite: any) => {
+                            if (suite.name !== suiteName) {
+                              newScopes.push({
+                                type: 'suite',
+                                prefix: prefixName,
+                                suite: suite.name,
+                                caseCount: suite.case_count || 0
+                              })
+                            }
+                          })
+                        } else if (hasSuiteScope) {
+                          newScopes = newScopes.filter(s => !(s.prefix === prefixName && s.suite === suiteName))
+                        }
+                      }
+                    } else if (nodeKey.startsWith('case-')) {
+                      const caseId = nodeKey.replace('case-', '')
+                      
+                      if (isChecked) {
+                        const cases = Object.values(casesBySuite).flat()
+                        const targetCase = cases.find((c: any) => `${c.test_case_id || c.id}` === caseId)
+                        
+                        if (targetCase) {
+                          const prefixName = targetCase.prefix
+                          const suiteName = targetCase.suiteName
+                          
+                          let suiteCases = casesBySuite[`${selectedKernelModule}-${prefixName}-${suiteName}`] || []
+                          if (suiteCases.length === 0) {
+                            suiteCases = await fetchCasesForSuite(selectedKernelModule, prefixName, suiteName)
+                          }
+                          
+                          newScopes = newScopes.filter(s => !(s.prefix === prefixName && (s.type === 'prefix' || (s.type === 'suite' && s.suite === suiteName) || (s.type === 'case' && s.caseId === caseId))))
+                          
+                          const selectedCasesInSuite = newScopes.filter(s => s.prefix === prefixName && s.type === 'case')
+                          const allCaseIds = suiteCases.map((c: any) => `${c.test_case_id || c.id}`)
+                          const selectedCaseIds = selectedCasesInSuite.map(s => s.caseId)
+                          
+                          selectedCaseIds.push(caseId)
+                          
+                          const allCasesSelected = allCaseIds.every((id: string) => selectedCaseIds.includes(id))
+                          
+                          if (allCasesSelected && allCaseIds.length > 0) {
+                            const suites = suitesByPrefix[`${selectedKernelModule}-${prefixName}`] || []
+                            const suite = suites.find((s: any) => s.name === suiteName)
+                            newScopes.push({
+                              type: 'suite',
+                              prefix: prefixName,
+                              suite: suiteName,
+                              caseCount: suite?.case_count || 0
+                            })
+                          } else {
+                            newScopes.push({
+                              type: 'case',
+                              caseId: caseId,
+                              caseCount: 1
+                            })
+                          }
+                        } else {
+                          newScopes = newScopes.filter(s => s.caseId !== caseId)
+                          newScopes.push({
+                            type: 'case',
+                            caseId: caseId,
+                            caseCount: 1
+                          })
+                        }
+                      } else {
+                        const parentScope = newScopes.find(s => s.caseId === caseId)
+                        
+                        if (parentScope) {
+                          newScopes = newScopes.filter(s => s.caseId !== caseId)
+                        } else {
+                          const cases = Object.values(casesBySuite).flat()
+                          const targetCase = cases.find((c: any) => `${c.test_case_id || c.id}` === caseId)
+                          
+                          if (targetCase) {
+                            const prefixName = targetCase.prefix
+                            const suiteName = targetCase.suiteName
+                            
+                            const hasPrefixScope = newScopes.some(s => s.prefix === prefixName && s.type === 'prefix')
+                            const hasSuiteScope = newScopes.some(s => s.prefix === prefixName && s.suite === suiteName && s.type === 'suite')
+                            
+                            if (hasPrefixScope) {
+                              let suites = suitesByPrefix[`${selectedKernelModule}-${prefixName}`] || []
+                              if (suites.length === 0) {
+                                suites = await fetchSuitesForPrefix(selectedKernelModule, prefixName)
+                              }
+                              
+                              newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                              
+                              for (const suite of suites) {
+                                if (suite.name === suiteName) {
+                                  let suiteCases = casesBySuite[`${selectedKernelModule}-${prefixName}-${suite.name}`] || []
+                                  if (suiteCases.length === 0) {
+                                    suiteCases = await fetchCasesForSuite(selectedKernelModule, prefixName, suite.name)
+                                  }
+                                  
+                                  suiteCases.forEach((c: any) => {
+                                    if (`${c.test_case_id || c.id}` !== caseId) {
+                                      newScopes.push({
+                                        type: 'case',
+                                        caseId: `${c.test_case_id || c.id}`,
+                                        caseCount: 1
+                                      })
+                                    }
+                                  })
+                                } else {
+                                  newScopes.push({
+                                    type: 'suite',
+                                    prefix: prefixName,
+                                    suite: suite.name,
+                                    caseCount: suite.case_count || 0
+                                  })
+                                }
+                              }
+                            } else if (hasSuiteScope) {
+                              let suiteCases = casesBySuite[`${selectedKernelModule}-${prefixName}-${suiteName}`] || []
+                              if (suiteCases.length === 0) {
+                                suiteCases = await fetchCasesForSuite(selectedKernelModule, prefixName, suiteName)
+                              }
+                              
+                              newScopes = newScopes.filter(s => !(s.prefix === prefixName && s.suite === suiteName))
+                              
+                              suiteCases.forEach((c: any) => {
+                                if (`${c.test_case_id || c.id}` !== caseId) {
+                                  newScopes.push({
+                                    type: 'case',
+                                    caseId: `${c.test_case_id || c.id}`,
+                                    caseCount: 1
+                                  })
+                                }
+                              })
+                            }
+                          }
+                        }
+                      }
+                    }
+                    
+                    setSelectedScopes(newScopes)
+                  }}
+                  checkStrictly
+                  checkedKeys={memoizedCheckedKeys}
+                  treeData={memoizedTreeData as TreeDataNode[]}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
 
