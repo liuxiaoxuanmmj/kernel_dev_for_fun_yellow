@@ -1187,10 +1187,20 @@ export class DispatcherController {
     this.logger.log('开始检测本地HDC设备...');
 
     const getClientIP = (request: Request): string => {
-      return request.headers['x-forwarded-for'] as string ||
-             request.headers['x-real-ip'] as string ||
-             request.connection.remoteAddress ||
-             '127.0.0.1';
+      let ip = request.headers['x-forwarded-for'] as string ||
+               request.headers['x-real-ip'] as string ||
+               request.connection.remoteAddress ||
+               '127.0.0.1';
+      
+      // 处理IPv6格式的本地回环地址，转换为IPv4格式
+      if (ip === '::1' || ip === '::ffff:127.0.0.1' || ip.startsWith('::ffff:')) {
+        if (ip.startsWith('::ffff:')) {
+          return ip.slice(7); // 去掉::ffff:前缀
+        }
+        return '127.0.0.1';
+      }
+      
+      return ip;
     };
 
     const clientIP = getClientIP(req);
@@ -1263,7 +1273,7 @@ export class DispatcherController {
       };
     } catch (error) {
       this.logger.error('检测本地HDC设备失败:', error);
-      
+
       return {
         success: false,
         message: '检测本地HDC设备失败',
