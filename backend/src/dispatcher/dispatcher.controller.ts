@@ -1263,55 +1263,10 @@ export class DispatcherController {
       };
     } catch (error) {
       this.logger.error('检测本地HDC设备失败:', error);
-      this.logger.warn('使用模拟设备数据...');
       
-      const mockDevices = [
-        {
-          device_id: 'LOCAL_MOCK_001',
-          device_sn: 'LOCAL_SN_MOCK_001',
-          device_name: 'Mock Device 1',
-          device_model: 'MOCK_MODEL',
-          ip_address: '192.168.1.100',
-          status: 'online',
-        },
-        {
-          device_id: 'LOCAL_MOCK_002',
-          device_sn: 'LOCAL_SN_MOCK_002',
-          device_name: 'Mock Device 2',
-          device_model: 'MOCK_MODEL',
-          ip_address: '192.168.1.101',
-          status: 'online',
-        },
-        {
-          device_id: 'LOCAL_MOCK_003',
-          device_sn: 'LOCAL_SN_MOCK_003',
-          device_name: 'Mock Device 3',
-          device_model: 'MOCK_MODEL',
-          ip_address: '192.168.1.102',
-          status: 'online',
-        },
-        {
-          device_id: 'LOCAL_MOCK_004',
-          device_sn: 'LOCAL_SN_MOCK_004',
-          device_name: 'Mock Device 4',
-          device_model: 'MOCK_MODEL',
-          ip_address: '192.168.1.103',
-          status: 'online',
-        },
-        {
-          device_id: 'LOCAL_MOCK_005',
-          device_sn: 'LOCAL_SN_MOCK_005',
-          device_name: 'Mock Device 5',
-          device_model: 'MOCK_MODEL',
-          ip_address: '192.168.1.104',
-          status: 'online',
-        },
-      ];
-
       return {
-        success: true,
-        message: '使用模拟设备数据',
-        devices: mockDevices,
+        success: false,
+        message: '检测本地HDC设备失败',
       };
     }
   }
