@@ -292,12 +292,36 @@ echo "MR URL唯一性测试"
 echo "========================================="
 
 print_step 14 "异常场景-使用重复的MR URL创建..."
+# 先创建一个MR
+FIRST_MR_URL=$(generate_valid_mr_url "dup")
+MR_DATA_FIRST=$(cat <<EOF
+{
+  "arOrDtsNumbers": ["AR222221"],
+  "projectId": "$PROJECT_ID",
+  "description": "Test MR with first URL",
+  "mrUrl": "$FIRST_MR_URL",
+  "mrTypes": ["BUGFIX"],
+  "selfTestResult": "自测通过",
+  "impactFactors": ["POWER"],
+  "createdBy": "$TEST_USER_EMAIL",
+  "plannedCommercialReviewDate": "$SCHEDULE_DATE",
+  "plannedMainReviewDate": "$MAIN_REVIEW_DATE"
+}
+EOF
+)
+
+CREATE_MR_FIRST_RESPONSE=$(api_request_with_status "POST" "/mr" "$TOKEN" "$MR_DATA_FIRST")
+HTTP_CODE_FIRST=$(extract_http_code "$CREATE_MR_FIRST_RESPONSE")
+FIRST_MR_ID=$(extract_response_body "$CREATE_MR_FIRST_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+[ -n "$FIRST_MR_ID" ] && CLEANUP_MR_IDS+=("$FIRST_MR_ID")
+
+# 再用相同的URL创建第二个MR，应该返回409
 MR_DATA_DUPLICATE_URL=$(cat <<EOF
 {
   "arOrDtsNumbers": ["AR222222"],
   "projectId": "$PROJECT_ID",
   "description": "Test MR with duplicate URL",
-  "mrUrl": "$(generate_valid_mr_url "dup")",
+  "mrUrl": "$FIRST_MR_URL",
   "mrTypes": ["BUGFIX"],
   "selfTestResult": "自测通过",
   "impactFactors": ["POWER"],

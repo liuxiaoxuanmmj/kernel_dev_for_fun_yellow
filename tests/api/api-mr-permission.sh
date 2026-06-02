@@ -42,23 +42,24 @@ print_success "DEVELOPER ID: $DEV_ID, 角色: $DEV_ROLE"
 
 # 4. 获取项目列表
 print_step 4 "获取项目列表"
-PROJECTS_RESPONSE=$(api_request GET "/projects" "$ADMIN_TOKEN")
-PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[0-9]*"' | head -1 | sed 's/"id":"\([0-9]*\)"/\1/')
-
+PROJECT_ID=$(ensure_test_project "$ADMIN_TOKEN")
+ensure_test_branches "$ADMIN_TOKEN"
+ensure_test_group "$ADMIN_TOKEN" > /dev/null
 
 print_success "获取项目ID: $PROJECT_ID"
 
 # 获取动态日期并确保排班存在
 SCHEDULE_DATE=$(get_test_isolated_date "api-mr-permission")
 ensure_schedule_exists "$SCHEDULE_DATE" "$ADMIN_TOKEN"
-MAIN_REVIEW_DATE=$(get_main_review_date
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+
 CLEANUP_MR_IDS=()
 cleanup() {
   for id in "${CLEANUP_MR_IDS[@]}"; do
-    delete_test_mr "$id" "$TOKEN" 2>/dev/null || true
+    delete_test_mr "$id" "$ADMIN_TOKEN" 2>/dev/null || true
   done
 }
-trap cleanup EXIT "$SCHEDULE_DATE")
+trap cleanup EXIT
 print_info "使用排班日期: $SCHEDULE_DATE"
 
 # 5. DEVELOPER创建MR

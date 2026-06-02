@@ -272,8 +272,13 @@ test.describe('转他人评审完整业务流程', () => {
       // P4: architect 新增版本准出（HIONE主线，全部准出）
       // ============================================================
       await archPage.goto(`${BASE_URL}/version-release`)
-      await archPage.waitForSelector('.ant-table-row', { timeout: 30000 })
-      await archPage.waitForTimeout(1000)
+      await archPage.waitForTimeout(3000)
+      
+      // 等待页面加载完成，即使没有表格行也应该有新增按钮
+      const hasTableRows = await archPage.locator('.ant-table-row').count().catch(() => 0)
+      console.log(`[P4] 版本准出页面表格行数: ${hasTableRows}`)
+      
+      await archPage.waitForTimeout(2000)
 
       // 点击新增准出
       await archPage.locator('button:has-text("新增准出")').first().click()

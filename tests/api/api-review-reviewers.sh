@@ -21,35 +21,43 @@ if [ -z "$TOKEN" ]; then
 fi
 
 echo ""
-print_step 2 "获取用户列表（用于选择评审人）..."
-USER_RESPONSE=$(api_request_with_status "GET" "/users?pageSize=5" "$TOKEN")
-USER_HTTP_CODE=$(extract_http_code "$USER_RESPONSE")
-USER_RESPONSE_BODY=$(extract_response_body "$USER_RESPONSE")
+print_step 2 "准备测试数据..."
+ensure_required_users "$TOKEN"
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN" > /dev/null
 
-if [ "$USER_HTTP_CODE" != "200" ]; then
-  print_failure "步骤2失败: 获取用户列表失败！"
-  echo "HTTP状态码: $USER_HTTP_CODE"
-  print_test_failed "评审人管理API测试"
-  exit 1
-fi
-
-print_success "步骤2通过: 成功获取用户列表！"
-
-# 提取用户邮箱
-REVIEWER_EMAIL_1=$(echo "$USER_RESPONSE_BODY" | grep -o '"email":"[^"]*"' | head -1 | sed 's/"email":"//;s/"//')
-REVIEWER_EMAIL_2=$(echo "$USER_RESPONSE_BODY" | grep -o '"email":"[^"]*"' | head -2 | tail -1 | sed 's/"email":"//;s/"//')
-
-if [ -z "$REVIEWER_EMAIL_1" ] || [ -z "$REVIEWER_EMAIL_2" ]; then
-  print_failure "无法提取用户邮箱"
-  print_test_failed "评审人管理API测试"
-  exit 1
-fi
-
-echo "选择的评审人1: $REVIEWER_EMAIL_1"
-echo "选择的评审人2: $REVIEWER_EMAIL_2"
+print_success "步骤2通过: 成功准备测试数据！"
 
 echo ""
-print_step 3 "获取主干评审列表（查找可用的评审记录）..."
+print_step 3 "创建测试MR和评审记录..."
+SCHEDULE_DATE=$(get_test_isolated_date "api-review-reviewers")
+ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+
+MR_URL=$(generate_valid_mr_url "reviewer")
+CREATE_RESPONSE=$(api_request POST "/mr" "$TOKEN" "{
+  \"projectId\": \"$PROJECT_ID\",
+  \"description\": \"测试评审人管理-$(date +%Y%m%d%H%M%S)\",
+  \"mrUrl\": \"$MR_URL\",
+  \"mrTypes\": [\"BUGFIX\"],
+  \"selfTestResult\": \"自测通过\",
+  \"plannedCommercialReviewDate\": \"$SCHEDULE_DATE\",
+  \"plannedMainReviewDate\": \"$MAIN_REVIEW_DATE\"
+}")
+
+MR_ID=$(echo "$CREATE_RESPONSE" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')
+
+if [ -z "$MR_ID" ]; then
+  print_failure "步骤3失败: 创建MR失败！"
+  print_test_failed "评审人管理API测试"
+  exit 1
+fi
+
+print_success "步骤3通过: 成功创建MR！"
+
+echo ""
+print_step 4 "获取主干评审列表（查找可用的评审记录）..."
 # 使用主干评审专用接口 /reviews/main-branch（原 /reviews 接口已删除）
 REVIEW_RESPONSE=$(api_request_with_status "GET" "/reviews/main-branch?pageSize=5" "$TOKEN")
 REVIEW_HTTP_CODE=$(extract_http_code "$REVIEW_RESPONSE")

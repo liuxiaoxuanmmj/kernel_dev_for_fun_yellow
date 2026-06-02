@@ -14,28 +14,12 @@ if [ -z "$TOKEN" ]; then
 fi
 
 echo ""
-print_step 2 "获取项目列表..."
-PROJECTS_RESPONSE=$(api_request_with_status "GET" "/projects?page=1&pageSize=1" "$TOKEN")
+print_step 2 "准备测试数据..."
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
 
-HTTP_CODE=$(extract_http_code "$PROJECTS_RESPONSE")
-RESPONSE_BODY=$(extract_response_body "$PROJECTS_RESPONSE")
-
-if [ "$HTTP_CODE" = "200" ]; then
-  print_success "步骤2通过: 获取项目列表成功！"
-  PROJECT_ID=$(echo "$RESPONSE_BODY" | jq -r '.data[0].id // empty')
-  PROJECT_NAME=$(echo "$RESPONSE_BODY" | jq -r '.data[0].name // empty')
-  if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
-    print_failure "步骤2失败: 没有找到项目！"
-    print_test_failed "项目MR导出API测试"
-    exit 1
-  fi
-  echo "项目ID: $PROJECT_ID"
-  echo "项目名称: $PROJECT_NAME"
-else
-  print_failure "步骤2失败: 获取项目列表失败！"
-  print_test_failed "项目MR导出API测试"
-  exit 1
-fi
+print_success "步骤2通过: 成功准备测试数据！"
+echo "项目ID: $PROJECT_ID"
 
 echo ""
 print_step 3 "获取项目MR列表（分页）..."

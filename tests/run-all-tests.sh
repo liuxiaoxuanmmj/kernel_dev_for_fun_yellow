@@ -16,6 +16,8 @@ PASSED_TESTS=0
 FAILED_TESTS=0
 FAILED_TESTS_LIST=()
 
+OVERALL_START_TIME=$(date +%s)
+
 function parse_jest_json() {
   local json_file=$1
   local output_file=$2
@@ -163,6 +165,7 @@ function run_tests_sequential() {
   
   for dir in "$TESTS_DIR"/*/; do
     if [ -d "$dir" ]; then
+      local dir_start_time=$(date +%s)
       echo "扫描目录: $dir"
       echo ""
       
@@ -171,6 +174,11 @@ function run_tests_sequential() {
           run_test_sequential "$file"
         fi
       done
+      
+      local dir_end_time=$(date +%s)
+      local dir_duration=$((dir_end_time - dir_start_time))
+      echo "目录 $(basename "$dir") 执行耗时: ${dir_duration}s"
+      echo ""
     fi
   done
 }
@@ -179,6 +187,7 @@ function run_specific_dirs_sequential() {
   for dir_name in "$@"; do
     local full_path="$TESTS_DIR/$dir_name"
     if [ -d "$full_path" ]; then
+      local dir_start_time=$(date +%s)
       echo "扫描目录: $full_path"
       echo ""
       
@@ -187,6 +196,11 @@ function run_specific_dirs_sequential() {
           run_test_sequential "$file"
         fi
       done
+      
+      local dir_end_time=$(date +%s)
+      local dir_duration=$((dir_end_time - dir_start_time))
+      echo "目录 $dir_name 执行耗时: ${dir_duration}s"
+      echo ""
     else
       echo "警告: 目录 $dir_name 不存在，跳过"
     fi
@@ -205,6 +219,7 @@ function generate_summary() {
   echo "总测试用例数: $TOTAL_TESTS" >> "$summary_file"
   echo "通过: $PASSED_TESTS" >> "$summary_file"
   echo "失败: $FAILED_TESTS" >> "$summary_file"
+  echo "总体耗时: ${OVERALL_DURATION}s" >> "$summary_file"
   echo "" >> "$summary_file"
   
   if [ $FAILED_TESTS -gt 0 ]; then
@@ -238,12 +253,16 @@ else
   run_specific_dirs_sequential "$@"
 fi
 
+OVERALL_END_TIME=$(date +%s)
+OVERALL_DURATION=$((OVERALL_END_TIME - OVERALL_START_TIME))
+
 echo "========================================="
 echo "测试执行报告"
 echo "========================================="
 echo "总测试用例数: $TOTAL_TESTS"
 echo "通过: $PASSED_TESTS"
 echo "失败: $FAILED_TESTS"
+echo "总体耗时: ${OVERALL_DURATION}s"
 echo ""
 
 if [ $FAILED_TESTS -gt 0 ]; then

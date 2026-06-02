@@ -122,7 +122,7 @@ import openpyxl
 wb = openpyxl.Workbook()
 ws = wb.active
 ws.append(['日期', '评审分支', '项目经理', 'SE', '安全SE', 'TSE'])
-ws.append(['${DYNAMIC_DATE_3}', 'hione_dev', 'productpm PRODUCTPM001\ntestuser TESTUSER001', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
+ws.append(['${DYNAMIC_DATE_3}', 'hione_dev', 'productpm PRODUCTPM001\ntestuser testuser', 'xmuser XMUSER001', 'developer DEVELOPER001', 'pluser PLUSER001'])
 
 wb.save('/tmp/test_import_multi_person.xlsx')
 print('Excel文件已创建')

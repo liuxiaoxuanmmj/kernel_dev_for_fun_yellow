@@ -21,7 +21,28 @@ if [ -z "$TOKEN" ]; then
 fi
 
 echo ""
-print_step 2 "获取主干评审列表..."
+print_step 2 "准备测试数据..."
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN" > /dev/null
+
+SCHEDULE_DATE=$(get_test_isolated_date "api-reviews-data")
+ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+
+MR_URL=$(generate_valid_mr_url "reviewsdata")
+MR_ID=$(create_test_mr "$TOKEN" "$PROJECT_ID" "测试评审数据验证" "$MR_URL" "$SCHEDULE_DATE" "$MAIN_REVIEW_DATE")
+
+if [ -z "$MR_ID" ]; then
+  print_failure "步骤2失败: 创建MR失败！"
+  print_test_failed "评审管理页面数据验证"
+  exit 1
+fi
+
+print_success "步骤2通过: 成功准备测试数据！MR ID: $MR_ID"
+
+echo ""
+print_step 3 "获取主干评审列表..."
 # 使用主干评审专用接口 /reviews/main-branch（原 /reviews 接口已删除）
 REVIEWS_RESPONSE=$(api_request_with_status "GET" "/reviews/main-branch?pageSize=10" "$TOKEN")
 

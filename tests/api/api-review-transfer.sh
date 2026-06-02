@@ -54,13 +54,9 @@ fi
 print_success "测试用户(testuser)登录成功"
 
 # 获取项目信息（创建 MR 需要 projectId）
-PROJECTS=$(api_request "GET" "/projects" "$TESTER_TOKEN")
-PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
-
-if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
-  print_failure "无法获取项目ID"
-  exit 1
-fi
+PROJECT_ID=$(ensure_test_project "$TESTER_TOKEN")
+ensure_test_branches "$TESTER_TOKEN"
+ensure_test_group "$TESTER_TOKEN" > /dev/null
 
 # 获取一个 COMMERCIAL 分支（步骤2需要创建带商分的 MR）
 BRANCHES=$(api_request "GET" "/branches?pageSize=100" "$TESTER_TOKEN")

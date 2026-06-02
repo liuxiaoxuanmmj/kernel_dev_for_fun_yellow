@@ -29,14 +29,18 @@ print_success "获取项目ID: $PROJECT_ID"
 # 获取动态日期并确保排班存在
 SCHEDULE_DATE=$(get_test_isolated_date "api-mr-impact-factors-fix")
 ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
-MAIN_REVIEW_DATE=$(get_main_review_date
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
+
+# 确保责任组存在
+ensure_test_group "$TOKEN" > /dev/null
+
 CLEANUP_MR_IDS=()
 cleanup() {
   for id in "${CLEANUP_MR_IDS[@]}"; do
     delete_test_mr "$id" "$TOKEN" 2>/dev/null || true
   done
 }
-trap cleanup EXIT "$SCHEDULE_DATE")
+trap cleanup EXIT
 print_info "使用排班日期: $SCHEDULE_DATE"
 
 # 3. 创建MR - 测试兼容性影响因素

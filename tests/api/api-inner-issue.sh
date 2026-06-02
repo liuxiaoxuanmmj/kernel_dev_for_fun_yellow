@@ -1,7 +1,7 @@
 #!/bin/bash
 
 BASE_URL="http://localhost:3000"
-TEST_TIMESTAMP=$(date +%Y%m%d%H%M%S)
+TEST_TIMESTAMP=$(date +%Y%m%d%H%M%S)_$$
 TEST_SN="TEST${TEST_TIMESTAMP}"
 TEST_LOG="\\\\\\\\10.175.114.160\\\\shared2\\\\device_test_log\\\\log\\\\${TEST_TIMESTAMP}"
 

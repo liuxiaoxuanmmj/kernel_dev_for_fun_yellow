@@ -32,15 +32,11 @@ fi
 print_success "测试用户(testuser)登录成功"
 
 # 获取项目/分支信息
-PROJECTS=$(api_request "GET" "/projects" "$TESTER_TOKEN")
-PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
-BRANCHES=$(api_request "GET" "/branches?pageSize=100" "$TESTER_TOKEN")
-HIONE_MAIN_ID=$(echo "$BRANCHES" | jq -r '.data[]? | select(.type == "HIONE_MAIN") | .id' | head -1)
+PROJECT_ID=$(ensure_test_project "$TESTER_TOKEN")
+ensure_test_branches "$TESTER_TOKEN"
+ensure_test_group "$TESTER_TOKEN" > /dev/null
 
-if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
-  print_failure "无法获取项目ID"
-  exit 1
-fi
+print_success "成功准备测试数据"
 
 # 确保排班存在
 SCHEDULE_DATE=$(get_test_isolated_date "api-review-submit")

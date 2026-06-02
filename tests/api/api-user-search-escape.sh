@@ -15,6 +15,16 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "用户搜索下划线转义验证（含域账号搜索）"
 
+# 等待后端服务就绪
+print_info "等待后端服务就绪..."
+for i in {1..30}; do
+  if curl -s -o /dev/null -w "%{http_code}" "${API_BASE_URL}/projects" 2>/dev/null | grep -q "200\|401"; then
+    print_success "后端服务已就绪"
+    break
+  fi
+  sleep 1
+done
+
 TIMESTAMP=$(date +%s%N)
 RAND=$(($RANDOM % 10000))
 
@@ -68,10 +78,26 @@ TEST_PASSWORD="search_pass_123"
 TEST_DOMAIN_ACCOUNT="test_domain_${TIMESTAMP}_${RAND}"
 
 print_step 3 "创建含下划线的测试用户"
-CREATE_RESPONSE=$(api_request_with_status "POST" "/users" "$TOKEN" "{\"id\":\"${TEST_USER_ID}\",\"username\":\"${TEST_USERNAME}\",\"email\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\",\"role\":\"DEVELOPER\",\"domainAccount\":\"${TEST_DOMAIN_ACCOUNT}\"}")
-HTTP_CODE=$(extract_http_code "$CREATE_RESPONSE")
+# 增加重试逻辑，应对数据库重置后服务不稳定
+CREATE_SUCCESS=false
+for retry in {1..5}; do
+  CREATE_RESPONSE=$(api_request_with_status "POST" "/users" "$TOKEN" "{\"id\":\"${TEST_USER_ID}\",\"username\":\"${TEST_USERNAME}\",\"email\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\",\"role\":\"DEVELOPER\",\"domainAccount\":\"${TEST_DOMAIN_ACCOUNT}\"}")
+  HTTP_CODE=$(extract_http_code "$CREATE_RESPONSE")
+  
+  if [ "$HTTP_CODE" = "201" ] || [ "$HTTP_CODE" = "200" ]; then
+    CREATE_SUCCESS=true
+    break
+  fi
+  
+  if [ "$HTTP_CODE" = "000" ]; then
+    print_info "第${retry}次尝试失败（连接失败），等待后重试..."
+    sleep 2
+  else
+    break
+  fi
+done
 
-if [ "$HTTP_CODE" = "201" ] || [ "$HTTP_CODE" = "200" ]; then
+if [ "$CREATE_SUCCESS" = true ]; then
   print_success "测试用户创建成功"
 else
   print_failure "测试用户创建失败，HTTP: $HTTP_CODE"
