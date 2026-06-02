@@ -244,7 +244,7 @@ const FuncTestcaseSelectModal = ({
   return (
     <Modal
       className="dispatch-modal"
-      title="整机功能测试 - 用例清单选择"
+      title="内核功能测试 - 用例清单选择"
       open={visible}
       onCancel={handleCancel}
       onOk={handleConfirm}

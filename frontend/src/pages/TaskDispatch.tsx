@@ -2482,12 +2482,12 @@ const TaskDispatchPage = () => {
         </div>
       </Modal>
 
-      {/* 整机功能测试 - 用例清单选择 Modal */}
+      {/* 内核功能测试 - 用例清单选择 Modal */}
       <FuncTestcaseSelectModal
         visible={funcTestcaseModalVisible}
         onCancel={() => setFuncTestcaseModalVisible(false)}
         onConfirm={handleFuncTestcaseSelect}
-        selectedTestCaseType="SYSTEM_FUNC_GENERAL"
+        selectedTestCaseType="KERNEL_FUNC"
       />
 
       {/* 整机功能测试 - 配置 Modal */}
