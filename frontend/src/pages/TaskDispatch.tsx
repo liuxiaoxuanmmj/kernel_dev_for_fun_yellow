@@ -5,6 +5,7 @@ import type { TreeDataNode } from 'antd'
 import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import api from '../services/api'
 import devicesService, { LocalDevice, RemoteDevice, DevicePoolInfo, DevicePoolDetail, Device } from '../services/devices.service'
 import testCasesService, { SelectionScope } from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
@@ -89,9 +90,13 @@ const TaskDispatchPage = () => {
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tasksPollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  // ============ 整机功能测试相关状态 ============
-  const [funcTestConfig, setFuncTestConfig] = useState<FuncTestConfig | null>(null)
+  // ============ 功能测试相关状态 ============
+  const [funcTestModalVisible, setFuncTestModalVisible] = useState<boolean>(false)
   const [funcTestcaseModalVisible, setFuncTestcaseModalVisible] = useState<boolean>(false)
+  const [selectedFuncTestType, setSelectedFuncTestType] = useState<'kernel' | 'system' | null>(null)
+  const [selectedKernelModule, setSelectedKernelModule] = useState<string>('')
+  const [selectedFuncTestCase, setSelectedFuncTestCase] = useState<string>('')
+  const [funcTestConfig, setFuncTestConfig] = useState<FuncTestConfig | null>(null)
   const [funcConfigModalVisible, setFuncConfigModalVisible] = useState<boolean>(false)
   const [funcUlistMode, setFuncUlistMode] = useState<FuncUlistMode>('all')
   const [funcUlistUrl, setFuncUlistUrl] = useState<string>('')
@@ -115,17 +120,22 @@ const TaskDispatchPage = () => {
     { device_id: 'Qemu32levirt', device_name: 'Qemu32levirt', device_model: 'QEMU Virtual', ip_address: 'virtual', status: 'online' },
   ]
 
-  // 功能测试配置状态
-  const [funcTestModalVisible, setFuncTestModalVisible] = useState<boolean>(false)
-  const [funcTestLevel, setFuncTestLevel] = useState<string>('All')
-  const [funcTestModules, setFuncTestModules] = useState<string[]>([])
-  const [funcTestCases, setFuncTestCases] = useState<string[]>([])
-
   // 稳定性测试配置状态
   const [stabilityTestModalVisible, setStabilityTestModalVisible] = useState<boolean>(false)
   const [stabilityTestType, setStabilityTestType] = useState<'kernel' | 'system' | null>(null)
   const [stabilityTestSubType, setStabilityTestSubType] = useState<string>('')
   const [stabilityTestSubmitting, setStabilityTestSubmitting] = useState<boolean>(false)
+  const [stabilityTestCase, setStabilityTestCase] = useState<string>('')
+
+  // 加载内核压测用例数据
+  useEffect(() => {
+    if (stabilityTestType === 'kernel' && stabilityTestSubType) {
+      setSelectedTestCaseType(stabilityTestSubType)
+      if (!prefixesByType[stabilityTestSubType]) {
+        fetchPrefixesByFilter(stabilityTestSubType)
+      }
+    }
+  }, [stabilityTestType, stabilityTestSubType, prefixesByType])
 
   const fetchDevices = async () => {
     if (refreshing) {
@@ -164,17 +174,49 @@ const TaskDispatchPage = () => {
         const deviceSns = localData.map(d => d.device_sn)
         const deviceStatuses = await devicesService.checkDevicesStatus(deviceSns)
         
+        const devicesBySn: Record<string, any> = {}
+        if (deviceSns.length > 0) {
+          try {
+            const snQuery = deviceSns.join(',')
+            const response = await api.get(`/devices?sn=${encodeURIComponent(snQuery)}`)
+            if (response.data?.data) {
+              response.data.data.forEach((device: any) => {
+                devicesBySn[device.sn] = device
+              })
+            }
+          } catch (err) {
+            console.warn('Failed to fetch device details from Device model:', err)
+          }
+        }
+        
         updatedLocalDevices = localData.map(device => {
           const statusInfo = deviceStatuses[device.device_sn]
+          const deviceDetail = devicesBySn[device.device_sn]
+          
+          let updatedDevice = { ...device }
+          
           if (statusInfo) {
             if (statusInfo.in_pool && (statusInfo.status === 'BUSY' || statusInfo.status === 'busy')) {
-              return {
-                ...device,
-                status: 'busy'
-              }
+              updatedDevice.status = 'busy'
             }
           }
-          return device
+          
+          if (deviceDetail) {
+            updatedDevice = {
+              ...updatedDevice,
+              device_name: deviceDetail.deviceName || updatedDevice.device_name,
+              device_model: deviceDetail.deviceModel || updatedDevice.device_model,
+              cpu: deviceDetail.cpu,
+              ram: deviceDetail.ram,
+              rom: deviceDetail.rom,
+              ohosVersion: deviceDetail.ohosVersion,
+              internalVersion: deviceDetail.internalVersion,
+              batteryLevel: deviceDetail.batteryLevel,
+              assetCode: deviceDetail.assetCode,
+            }
+          }
+          
+          return updatedDevice
         })
       }
 
@@ -521,13 +563,23 @@ const TaskDispatchPage = () => {
   }
 
   const localDeviceColumns = [
-    { title: '设备SN', dataIndex: 'device_sn', key: 'device_sn' },
-    { title: '设备型号', dataIndex: 'device_model', key: 'device_model' },
-    { title: 'IP地址', dataIndex: 'ip_address', key: 'ip_address' },
-    { title: '状态', dataIndex: 'status', key: 'status', render: (status: string) => <Tag color={getStatusColor(status)}>{status}</Tag> },
+    { title: '设备SN', dataIndex: 'device_sn', key: 'device_sn', width: 150 },
+    { title: '设备名称', dataIndex: 'device_name', key: 'device_name', width: 120 },
+    { title: '设备型号', dataIndex: 'device_model', key: 'device_model', width: 100 },
+    { title: '资产编码', dataIndex: 'assetCode', key: 'assetCode', width: 120 },
+    { title: 'IP地址', dataIndex: 'ip_address', key: 'ip_address', width: 120 },
+    { title: 'CPU', dataIndex: 'cpu', key: 'cpu', width: 80 },
+    { title: 'RAM', dataIndex: 'ram', key: 'ram', width: 70 },
+    { title: 'ROM', dataIndex: 'rom', key: 'rom', width: 70 },
+    { title: '存储器件', dataIndex: 'storageDevice', key: 'storageDevice', width: 90, render: (val: string) => val || '-' },
+    { title: 'OHOS版本', dataIndex: 'ohosVersion', key: 'ohosVersion', width: 120, render: (val: string) => val || '-' },
+    { title: '内部版本', dataIndex: 'internalVersion', key: 'internalVersion', width: 100, render: (val: string) => val || '-' },
+    { title: '电量', dataIndex: 'batteryLevel', key: 'batteryLevel', width: 60, render: (val: number) => val !== undefined ? `${val}%` : '-' },
+    { title: '状态', dataIndex: 'status', key: 'status', width: 80, render: (status: string) => <Tag color={getStatusColor(status)}>{status}</Tag> },
     {
       title: '操作',
       key: 'action',
+      width: 100,
       render: (_: any, record: LocalDevice) => {
         const isSelected = selectedDevice?.device_id === record.device_id
         return isSelected ? (
@@ -735,9 +787,9 @@ const TaskDispatchPage = () => {
       message.warning('请先选择设备')
       return
     }
-    setFuncTestLevel('All')
-    setFuncTestModules([])
-    setFuncTestCases([])
+    setSelectedFuncTestType(null)
+    setSelectedKernelModule('')
+    setSelectedScopes([])
     setFuncTestModalVisible(true)
   }
 
@@ -1166,7 +1218,14 @@ const TaskDispatchPage = () => {
                     } 
                   />
                 ) : (
-                  <Table columns={localDeviceColumns} dataSource={localDevices} rowKey="device_id" pagination={false} size="small" />
+                  <Table 
+                    columns={localDeviceColumns} 
+                    dataSource={localDevices} 
+                    rowKey="device_id" 
+                    pagination={false} 
+                    size="small"
+                    scroll={{ x: 1400 }}
+                  />
                 )
               ) : deviceType === 'remote' ? (
                 <DevicePoolList 
@@ -2046,6 +2105,383 @@ const TaskDispatchPage = () => {
         </div>
       </Modal>
 
+      {/* 功能测试配置弹窗 - 合并所有步骤到一个弹窗 */}
+      <Modal
+        className="dispatch-modal"
+        title="功能测试配置"
+        open={funcTestModalVisible}
+        onCancel={() => {
+          setFuncTestModalVisible(false)
+          setSelectedFuncTestType(null)
+          setSelectedKernelModule('')
+          setSelectedScopes([])
+        }}
+        footer={[
+          <Button key="cancel" onClick={() => {
+            setFuncTestModalVisible(false)
+            setSelectedFuncTestType(null)
+            setSelectedKernelModule('')
+            setSelectedScopes([])
+          }}>
+            取消
+          </Button>,
+          (selectedFuncTestType === 'kernel' && selectedKernelModule && selectedScopes.length > 0) && (
+            <Button 
+              key="submit" 
+              type="primary" 
+              onClick={() => {
+                setFuncTestModalVisible(false)
+              }}>
+              确认
+            </Button>
+          ),
+          selectedFuncTestType === 'system' && (
+            <Button 
+              key="submit" 
+              type="primary" 
+              onClick={() => {
+                setFuncTestModalVisible(false)
+                setFuncTestcaseModalVisible(true)
+              }}>
+              下一步
+            </Button>
+          ),
+        ].filter(Boolean)}
+        width={1100}
+        style={{ top: 10 }}
+        bodyStyle={{ padding: 24 }}
+      >
+        <div style={{ minHeight: 400 }}>
+          {/* 第一步：选择测试类型 */}
+          <div style={{ marginBottom: 28 }}>
+            <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>测试类型</div>
+            <Radio.Group
+              value={selectedFuncTestType}
+              onChange={(e) => {
+                setSelectedFuncTestType(e.target.value)
+                setSelectedKernelModule('')
+                setSelectedFuncTestCase('')
+              }}
+              style={{ display: 'flex', gap: 16 }}
+            >
+              <Radio.Button value="kernel" style={{ height: 70, width: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>内核功能测试</div>
+                <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>验证内核各模块功能正确性</div>
+              </Radio.Button>
+              <Radio.Button value="system" style={{ height: 70, width: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>整机功能测试</div>
+                <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>验证整机系统基础功能（通用）</div>
+              </Radio.Button>
+            </Radio.Group>
+          </div>
+
+          {/* 第二步：选择模块 */}
+          {selectedFuncTestType && (
+            <div>
+              <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>
+                {selectedFuncTestType === 'kernel' ? '内核功能模块' : '整机功能模式'}
+              </div>
+              {selectedFuncTestType === 'kernel' ? (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+                  {[
+                    { key: 'KERNEL_FUNC_MEMORY', title: '内存', desc: '内核内存功能验证' },
+                    { key: 'KERNEL_FUNC_STORAGE', title: '存储', desc: '内核存储功能验证' },
+                    { key: 'KERNEL_FUNC_NETWORK', title: '网络', desc: '内核网络功能验证' },
+                    { key: 'KERNEL_FUNC_DRIVER', title: '驱动&驱动框架', desc: '内核驱动及驱动框架功能验证' },
+                    { key: 'KERNEL_FUNC_SCHEDULE', title: '调度', desc: '内核调度功能验证' },
+                    { key: 'KERNEL_FUNC_POWER', title: '功耗', desc: '内核功耗功能验证' },
+                    { key: 'KERNEL_FUNC_DFX', title: 'DFX', desc: '内核DFX功能验证' },
+                    { key: 'KERNEL_FUNC_SECURITY', title: '安全', desc: '内核安全功能验证' },
+                    { key: 'KERNEL_FUNC_MICROKERNEL', title: '微核', desc: '内核微核功能验证' },
+                  ].map(module => (
+                    <div
+                      key={module.key}
+                      className={`testcase-card ${selectedKernelModule === module.key ? 'selected' : ''}`}
+                      onClick={() => {
+                        setSelectedKernelModule(module.key)
+                        setSelectedFuncTestCase('')
+                        if (!prefixesByType[module.key]) {
+                          fetchPrefixesByFilter(module.key)
+                        }
+                      }}
+                    >
+                      <h3 className="testcase-card-title">{module.title}</h3>
+                      <p className="testcase-card-desc">{module.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+                  <div
+                    className={`testcase-card ${selectedKernelModule === 'SYSTEM_FUNC_GENERAL' ? 'selected' : ''}`}
+                    onClick={() => {
+                      setSelectedKernelModule('SYSTEM_FUNC_GENERAL')
+                    }}
+                  >
+                    <h3 className="testcase-card-title">通用</h3>
+                    <p className="testcase-card-desc">整机系统基础功能验证</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 第三步：内核功能测试用例选择（多选） */}
+          {selectedFuncTestType === 'kernel' && selectedKernelModule && (
+            <div style={{ marginTop: 28 }}>
+              <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>
+                测试用例选择（多选）
+              </div>
+              <div style={{ 
+                maxHeight: 400,
+                overflowY: 'auto',
+                padding: '8px',
+                background: '#fafafa',
+                borderRadius: 8
+              }}>
+                <Tree
+                  checkable
+                  blockNode
+                  expandedKeys={expandedKeys}
+                  autoExpandParent={true}
+                  onExpand={(keys) => {
+                    const stringKeys = keys.map(k => String(k))
+                    setExpandedKeys(stringKeys)
+                    stringKeys.forEach(key => {
+                      if (key.startsWith('prefix::')) {
+                        const prefixName = key.replace('prefix::', '')
+                        if (!suitesByPrefix[`${selectedKernelModule}-${prefixName}`]) {
+                          fetchSuitesForPrefix(selectedKernelModule, prefixName)
+                        }
+                      } else if (key.startsWith('suite::')) {
+                        const parts = key.replace('suite::', '').split('::')
+                        const prefixName = parts[0]
+                        const suiteName = parts[1]
+                        if (!casesBySuite[`${selectedKernelModule}-${prefixName}-${suiteName}`]) {
+                          fetchCasesForSuite(selectedKernelModule, prefixName, suiteName)
+                        }
+                      }
+                    })
+                  }}
+                  onCheck={async (checkedKeys: any, info: any) => {
+                    const checked = Array.isArray(checkedKeys) ? checkedKeys : (checkedKeys.checked || [])
+                    const nodeKey = info.node.key as string
+                    const isChecked = info.checked
+                    
+                    let newScopes = [...selectedScopes]
+                    
+                    if (nodeKey.startsWith('prefix::')) {
+                      const prefixName = nodeKey.replace('prefix::', '')
+                      
+                      if (isChecked) {
+                        newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                        const prefix = prefixesByType[selectedKernelModule]?.find((p: any) => p.name === prefixName)
+                        newScopes.push({
+                          type: 'prefix',
+                          prefix: prefixName,
+                          caseCount: prefix?.case_count || 0
+                        })
+                      } else {
+                        newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                      }
+                    } else if (nodeKey.startsWith('suite::')) {
+                      const parts = nodeKey.replace('suite::', '').split('::')
+                      const prefixName = parts[0]
+                      const suiteName = parts[1]
+                      
+                      if (isChecked) {
+                        newScopes = newScopes.filter(s => !(s.prefix === prefixName && (s.type === 'suite' || s.type === 'case') && (!s.suite || s.suite === suiteName)))
+                        newScopes = newScopes.filter(s => !(s.prefix === prefixName && s.type === 'prefix'))
+                        
+                        let suites = suitesByPrefix[`${selectedKernelModule}-${prefixName}`] || []
+                        if (suites.length === 0) {
+                          suites = await fetchSuitesForPrefix(selectedKernelModule, prefixName)
+                        }
+                        
+                        const selectedSuitesInPrefix = newScopes.filter(s => s.prefix === prefixName && s.type === 'suite')
+                        const allSuiteNames = suites.map((s: any) => s.name)
+                        const selectedSuiteNames = selectedSuitesInPrefix.map(s => s.suite)
+                        
+                        selectedSuiteNames.push(suiteName)
+                        
+                        const allSelected = allSuiteNames.every((name: string) => selectedSuiteNames.includes(name))
+                        
+                        if (allSelected && allSuiteNames.length > 0) {
+                          const prefix = prefixesByType[selectedKernelModule]?.find((p: any) => p.name === prefixName)
+                          newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                          newScopes.push({
+                            type: 'prefix',
+                            prefix: prefixName,
+                            caseCount: prefix?.case_count || 0
+                          })
+                        } else {
+                          const suite = suites.find((s: any) => s.name === suiteName)
+                          newScopes.push({
+                            type: 'suite',
+                            prefix: prefixName,
+                            suite: suiteName,
+                            caseCount: suite?.case_count || 0
+                          })
+                        }
+                      } else {
+                        const hasPrefixScope = newScopes.some(s => s.prefix === prefixName && s.type === 'prefix')
+                        const hasSuiteScope = newScopes.some(s => s.prefix === prefixName && s.suite === suiteName && s.type === 'suite')
+                        
+                        if (hasPrefixScope) {
+                          let suites = suitesByPrefix[`${selectedKernelModule}-${prefixName}`] || []
+                          if (suites.length === 0) {
+                            suites = await fetchSuitesForPrefix(selectedKernelModule, prefixName)
+                          }
+                          
+                          newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                          suites.forEach((suite: any) => {
+                            if (suite.name !== suiteName) {
+                              newScopes.push({
+                                type: 'suite',
+                                prefix: prefixName,
+                                suite: suite.name,
+                                caseCount: suite.case_count || 0
+                              })
+                            }
+                          })
+                        } else if (hasSuiteScope) {
+                          newScopes = newScopes.filter(s => !(s.prefix === prefixName && s.suite === suiteName))
+                        }
+                      }
+                    } else if (nodeKey.startsWith('case-')) {
+                      const caseId = nodeKey.replace('case-', '')
+                      
+                      if (isChecked) {
+                        const cases = Object.values(casesBySuite).flat()
+                        const targetCase = cases.find((c: any) => `${c.test_case_id || c.id}` === caseId)
+                        
+                        if (targetCase) {
+                          const prefixName = targetCase.prefix
+                          const suiteName = targetCase.suiteName
+                          
+                          let suiteCases = casesBySuite[`${selectedKernelModule}-${prefixName}-${suiteName}`] || []
+                          if (suiteCases.length === 0) {
+                            suiteCases = await fetchCasesForSuite(selectedKernelModule, prefixName, suiteName)
+                          }
+                          
+                          newScopes = newScopes.filter(s => !(s.prefix === prefixName && (s.type === 'prefix' || (s.type === 'suite' && s.suite === suiteName) || (s.type === 'case' && s.caseId === caseId))))
+                          
+                          const selectedCasesInSuite = newScopes.filter(s => s.prefix === prefixName && s.type === 'case')
+                          const allCaseIds = suiteCases.map((c: any) => `${c.test_case_id || c.id}`)
+                          const selectedCaseIds = selectedCasesInSuite.map(s => s.caseId)
+                          
+                          selectedCaseIds.push(caseId)
+                          
+                          const allCasesSelected = allCaseIds.every((id: string) => selectedCaseIds.includes(id))
+                          
+                          if (allCasesSelected && allCaseIds.length > 0) {
+                            const suites = suitesByPrefix[`${selectedKernelModule}-${prefixName}`] || []
+                            const suite = suites.find((s: any) => s.name === suiteName)
+                            newScopes.push({
+                              type: 'suite',
+                              prefix: prefixName,
+                              suite: suiteName,
+                              caseCount: suite?.case_count || 0
+                            })
+                          } else {
+                            newScopes.push({
+                              type: 'case',
+                              caseId: caseId,
+                              caseCount: 1
+                            })
+                          }
+                        } else {
+                          newScopes = newScopes.filter(s => s.caseId !== caseId)
+                          newScopes.push({
+                            type: 'case',
+                            caseId: caseId,
+                            caseCount: 1
+                          })
+                        }
+                      } else {
+                        const parentScope = newScopes.find(s => s.caseId === caseId)
+                        
+                        if (parentScope) {
+                          newScopes = newScopes.filter(s => s.caseId !== caseId)
+                        } else {
+                          const cases = Object.values(casesBySuite).flat()
+                          const targetCase = cases.find((c: any) => `${c.test_case_id || c.id}` === caseId)
+                          
+                          if (targetCase) {
+                            const prefixName = targetCase.prefix
+                            const suiteName = targetCase.suiteName
+                            
+                            const hasPrefixScope = newScopes.some(s => s.prefix === prefixName && s.type === 'prefix')
+                            const hasSuiteScope = newScopes.some(s => s.prefix === prefixName && s.suite === suiteName && s.type === 'suite')
+                            
+                            if (hasPrefixScope) {
+                              let suites = suitesByPrefix[`${selectedKernelModule}-${prefixName}`] || []
+                              if (suites.length === 0) {
+                                suites = await fetchSuitesForPrefix(selectedKernelModule, prefixName)
+                              }
+                              
+                              newScopes = newScopes.filter(s => s.prefix !== prefixName)
+                              
+                              for (const suite of suites) {
+                                if (suite.name === suiteName) {
+                                  let suiteCases = casesBySuite[`${selectedKernelModule}-${prefixName}-${suite.name}`] || []
+                                  if (suiteCases.length === 0) {
+                                    suiteCases = await fetchCasesForSuite(selectedKernelModule, prefixName, suite.name)
+                                  }
+                                  
+                                  suiteCases.forEach((c: any) => {
+                                    if (`${c.test_case_id || c.id}` !== caseId) {
+                                      newScopes.push({
+                                        type: 'case',
+                                        caseId: `${c.test_case_id || c.id}`,
+                                        caseCount: 1
+                                      })
+                                    }
+                                  })
+                                } else {
+                                  newScopes.push({
+                                    type: 'suite',
+                                    prefix: prefixName,
+                                    suite: suite.name,
+                                    caseCount: suite.case_count || 0
+                                  })
+                                }
+                              }
+                            } else if (hasSuiteScope) {
+                              let suiteCases = casesBySuite[`${selectedKernelModule}-${prefixName}-${suiteName}`] || []
+                              if (suiteCases.length === 0) {
+                                suiteCases = await fetchCasesForSuite(selectedKernelModule, prefixName, suiteName)
+                              }
+                              
+                              newScopes = newScopes.filter(s => !(s.prefix === prefixName && s.suite === suiteName))
+                              
+                              suiteCases.forEach((c: any) => {
+                                if (`${c.test_case_id || c.id}` !== caseId) {
+                                  newScopes.push({
+                                    type: 'case',
+                                    caseId: `${c.test_case_id || c.id}`,
+                                    caseCount: 1
+                                  })
+                                }
+                              })
+                            }
+                          }
+                        }
+                      }
+                    }
+                    
+                    setSelectedScopes(newScopes)
+                  }}
+                  checkStrictly
+                  checkedKeys={memoizedCheckedKeys}
+                  treeData={memoizedTreeData as TreeDataNode[]}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </Modal>
+
       {/* 整机功能测试 - 用例清单选择 Modal */}
       <FuncTestcaseSelectModal
         visible={funcTestcaseModalVisible}
@@ -2067,82 +2503,6 @@ const TaskDispatchPage = () => {
         testcaseId={funcTestcaseId}
       />
 
-      {/* 功能测试配置弹窗 - 单界面显示所有配置 */}
-      <Modal
-        className="dispatch-modal"
-        title="功能测试配置"
-        open={funcTestModalVisible}
-        onCancel={() => setFuncTestModalVisible(false)}
-        footer={[
-          <Button key="cancel" onClick={() => setFuncTestModalVisible(false)}>
-            取消
-          </Button>,
-          <Button key="submit" type="primary" onClick={handleFuncTestSubmit}>
-            确定
-          </Button>,
-        ]}
-        width={1200}
-        style={{ top: 10 }}
-        bodyStyle={{ padding: 24 }}
-      >
-        <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: 24, minHeight: 500 }}>
-          <div>
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ marginBottom: 10, fontWeight: 600, fontSize: 14 }}>用例等级</div>
-              <Radio.Group
-                value={funcTestLevel}
-                onChange={(e) => setFuncTestLevel(e.target.value)}
-                style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-              >
-                <Radio.Button value="All" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>All Level</Radio.Button>
-                <Radio.Button value="L0" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>L0</Radio.Button>
-                <Radio.Button value="L1" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>L1</Radio.Button>
-                <Radio.Button value="L2" style={{ textAlign: 'center', height: 36, lineHeight: '36px' }}>L2</Radio.Button>
-              </Radio.Group>
-            </div>
-
-            <div>
-              <div style={{ marginBottom: 10, fontWeight: 600, fontSize: 14 }}>模块选择</div>
-              <Checkbox.Group
-                value={funcTestModules}
-                onChange={(values) => setFuncTestModules(values as string[])}
-              >
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                  <Checkbox value="MEMORY">内存</Checkbox>
-                  <Checkbox value="STORAGE">存储</Checkbox>
-                  <Checkbox value="NETWORK">网络</Checkbox>
-                  <Checkbox value="DRIVER">驱动&驱动框架</Checkbox>
-                  <Checkbox value="SCHEDULE">调度</Checkbox>
-                  <Checkbox value="POWER">功耗</Checkbox>
-                  <Checkbox value="DFX">DFX</Checkbox>
-                  <Checkbox value="SECURITY">安全</Checkbox>
-                  <Checkbox value="MICROKERNEL">微核</Checkbox>
-                </div>
-              </Checkbox.Group>
-            </div>
-          </div>
-
-          <div>
-            <div style={{ marginBottom: 10, fontWeight: 600, fontSize: 14 }}>用例选择</div>
-            <div style={{ padding: 16, border: '1px solid #d9d9d9', borderRadius: 8, background: '#fafafa', height: 480, overflow: 'auto' }}>
-              {funcTestModules.length === 0 ? (
-                <div style={{ color: '#999', textAlign: 'center', paddingTop: 200, fontSize: 14 }}>
-                  请先在左侧选择模块
-                </div>
-              ) : (
-                <Tree
-                  checkable
-                  blockNode
-                  expandedKeys={expandedKeys}
-                  onExpand={(keys) => setExpandedKeys(keys as string[])}
-                  treeData={memoizedTreeData as TreeDataNode[]}
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      </Modal>
-
       {/* 稳定性测试配置弹窗 - 单界面显示所有配置 */}
       <Modal
         className="dispatch-modal"
@@ -2151,24 +2511,30 @@ const TaskDispatchPage = () => {
         onCancel={() => {
           setStabilityTestModalVisible(false)
           setStabilityTestType(null)
+          setStabilityTestSubType('')
+          setStabilityTestCase('')
         }}
         footer={[
           <Button key="cancel" onClick={() => {
             setStabilityTestModalVisible(false)
             setStabilityTestType(null)
+            setStabilityTestSubType('')
+            setStabilityTestCase('')
           }}>
             取消
           </Button>,
-          <Button 
-            key="submit" 
-            type="primary" 
-            disabled={!stabilityTestType || !stabilityTestSubType}
-            loading={stabilityTestSubmitting}
-            onClick={handleStabilityTestSubmit}
-          >
-            确认
-          </Button>,
-        ]}
+          stabilityTestType === 'kernel' && (
+            <Button 
+              key="submit" 
+              type="primary" 
+              disabled={!stabilityTestType || !stabilityTestSubType || !stabilityTestCase}
+              loading={stabilityTestSubmitting}
+              onClick={handleStabilityTestSubmit}
+            >
+              确认
+            </Button>
+          ),
+        ].filter(Boolean)}
         width={1100}
         style={{ top: 10 }}
         bodyStyle={{ padding: 24 }}
@@ -2204,7 +2570,10 @@ const TaskDispatchPage = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
                   <div
                     className={`testcase-card ${stabilityTestSubType === 'KERNEL_STABILITY_STORAGE' ? 'selected' : ''}`}
-                    onClick={() => setStabilityTestSubType('KERNEL_STABILITY_STORAGE')}
+                    onClick={() => {
+                      setStabilityTestSubType('KERNEL_STABILITY_STORAGE')
+                      setStabilityTestCase('')
+                    }}
                   >
                     <h3 className="testcase-card-title">存储一致性</h3>
                     <p className="testcase-card-desc">存储一致性压测</p>
@@ -2238,28 +2607,44 @@ const TaskDispatchPage = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
                   <div
                     className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_KINGKONG' ? 'selected' : ''}`}
-                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_KINGKONG')}
+                    onClick={() => {
+                      setStabilityTestModalVisible(false)
+                      setStressSubTypeModalVisible(false)
+                      handleStressSubTypeSelect('SYSTEM_STABILITY_KINGKONG')
+                    }}
                   >
                     <h3 className="testcase-card-title">kingkong</h3>
                     <p className="testcase-card-desc">kingkong压测</p>
                   </div>
                   <div
                     className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_MTBF' ? 'selected' : ''}`}
-                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_MTBF')}
+                    onClick={() => {
+                      setStabilityTestModalVisible(false)
+                      setStressSubTypeModalVisible(false)
+                      handleStressSubTypeSelect('SYSTEM_STABILITY_MTBF')
+                    }}
                   >
                     <h3 className="testcase-card-title">MTBF</h3>
                     <p className="testcase-card-desc">MTBF压测</p>
                   </div>
                   <div
                     className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_REBOOT' ? 'selected' : ''}`}
-                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_REBOOT')}
+                    onClick={() => {
+                      setStabilityTestModalVisible(false)
+                      setStressSubTypeModalVisible(false)
+                      handleStressSubTypeSelect('SYSTEM_STABILITY_REBOOT')
+                    }}
                   >
                     <h3 className="testcase-card-title">开关机</h3>
                     <p className="testcase-card-desc">开关机压测</p>
                   </div>
                   <div
                     className={`testcase-card ${stabilityTestSubType === 'SYSTEM_STABILITY_SLEEP_WAKE' ? 'selected' : ''}`}
-                    onClick={() => setStabilityTestSubType('SYSTEM_STABILITY_SLEEP_WAKE')}
+                    onClick={() => {
+                      setStabilityTestModalVisible(false)
+                      setStressSubTypeModalVisible(false)
+                      handleStressSubTypeSelect('SYSTEM_STABILITY_SLEEP_WAKE')
+                    }}
                   >
                     <h3 className="testcase-card-title">休眠唤醒</h3>
                     <p className="testcase-card-desc">休眠唤醒压测</p>
@@ -2268,6 +2653,63 @@ const TaskDispatchPage = () => {
               )}
             </div>
           )}
+
+          {stabilityTestType === 'kernel' && stabilityTestSubType && (
+            <div style={{ marginTop: 28 }}>
+              <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>
+                测试用例选择（单选）
+              </div>
+              <div style={{ 
+                maxHeight: 400,
+                overflowY: 'auto',
+                padding: '8px',
+                background: '#fafafa',
+                borderRadius: 8
+              }}>
+                <Tree
+                  blockNode
+                  expandedKeys={expandedKeys}
+                  autoExpandParent={true}
+                  onExpand={(keys) => {
+                    const stringKeys = keys.map(k => String(k))
+                    setExpandedKeys(stringKeys)
+                    stringKeys.forEach(key => {
+                      if (key.startsWith('prefix::')) {
+                        const prefixName = key.replace('prefix::', '')
+                        if (!suitesByPrefix[`${stabilityTestSubType}-${prefixName}`]) {
+                          fetchSuitesForPrefix(stabilityTestSubType, prefixName)
+                        }
+                      } else if (key.startsWith('suite::')) {
+                        const parts = key.replace('suite::', '').split('::')
+                        const prefixName = parts[0]
+                        const suiteName = parts[1]
+                        if (!casesBySuite[`${stabilityTestSubType}-${prefixName}-${suiteName}`]) {
+                          fetchCasesForSuite(stabilityTestSubType, prefixName, suiteName)
+                        }
+                      }
+                    })
+                  }}
+                  onSelect={(selectedKeys: any, info: any) => {
+                    const nodeKey = String(info.node.key)
+                    if (nodeKey.startsWith('case-')) {
+                      setStabilityTestCase(nodeKey)
+                      setSelectedScopes([{
+                        type: 'case',
+                        caseId: nodeKey.replace('case-', ''),
+                        caseCount: 1
+                      }])
+                    } else {
+                      setStabilityTestCase('')
+                    }
+                  }}
+                  selectedKeys={stabilityTestCase ? [stabilityTestCase] : []}
+                  treeData={memoizedTreeData as TreeDataNode[]}
+                />
+              </div>
+            </div>
+          )}
+
+
         </div>
       </Modal>
     </div>

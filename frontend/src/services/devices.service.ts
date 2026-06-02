@@ -19,6 +19,13 @@ export interface RemoteDevice extends Device {
 export interface LocalDevice extends Device {
   device_name?: string
   device_model?: string
+  cpu?: string
+  ram?: string
+  rom?: string
+  ohosVersion?: string
+  internalVersion?: string
+  batteryLevel?: number
+  assetCode?: string
 }
 
 export interface Forwarder {

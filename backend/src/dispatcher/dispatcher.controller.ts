@@ -1263,10 +1263,10 @@ export class DispatcherController {
       };
     } catch (error) {
       this.logger.error('检测本地HDC设备失败:', error);
+      
       return {
         success: false,
         message: '检测本地HDC设备失败',
-        error: error.message,
       };
     }
   }
