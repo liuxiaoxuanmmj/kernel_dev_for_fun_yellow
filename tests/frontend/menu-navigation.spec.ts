@@ -26,27 +26,28 @@ test.describe('菜单导航功能', () => {
     await page.waitForURL(`${FRONTEND_BASE_URL}/dashboard`, { timeout: 30000 })
   })
 
-  test('三级菜单能正常展开和折叠', async ({ page }) => {
-    const testServiceMenu = page.locator('.menu-item', { hasText: '测试服务' })
-    await testServiceMenu.click()
+  test('测试管理菜单能正常展开，显示设备管理、用例管理、测试看板', async ({ page }) => {
+    const testManagementMenu = page.locator('.menu-item', { hasText: '测试管理' })
+    await expect(testManagementMenu).toBeVisible()
+    await testManagementMenu.click()
 
-    const taskManagementSubMenu = page.locator('.sub-menu-item', { hasText: '任务管理' })
-    await expect(taskManagementSubMenu).toBeVisible()
+    const deviceManagementSubMenu = page.locator('.sub-menu-item', { hasText: '设备管理' })
+    await expect(deviceManagementSubMenu).toBeVisible()
 
-    await taskManagementSubMenu.click()
+    const testCaseManagementSubMenu = page.locator('.sub-menu-item', { hasText: '用例管理' })
+    await expect(testCaseManagementSubMenu).toBeVisible()
 
-    const taskDispatchMenu = page.locator('.sub-sub-menu-item', { hasText: '任务下发' })
-    await expect(taskDispatchMenu).toBeVisible()
+    const testBoardSubMenu = page.locator('.sub-menu-item', { hasText: '测试看板' })
+    await expect(testBoardSubMenu).toBeVisible()
   })
 
-  test('三级菜单项点击能正确导航', async ({ page }) => {
+  test('测试服务菜单能展开并正确导航到任务下发页面', async ({ page }) => {
     const testServiceMenu = page.locator('.menu-item', { hasText: '测试服务' })
+    await expect(testServiceMenu).toBeVisible()
     await testServiceMenu.click()
 
-    const taskManagementSubMenu = page.locator('.sub-menu-item', { hasText: '任务管理' })
-    await taskManagementSubMenu.click()
-
-    const taskDispatchMenu = page.locator('.sub-sub-menu-item', { hasText: '任务下发' })
+    const taskDispatchMenu = page.locator('.sub-menu-item', { hasText: '任务下发' })
+    await expect(taskDispatchMenu).toBeVisible()
     await taskDispatchMenu.click()
 
     await page.waitForURL('**/task-dispatch')
