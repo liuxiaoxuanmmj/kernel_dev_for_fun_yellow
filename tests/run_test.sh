@@ -19,7 +19,7 @@ function reset_database() {
   echo ""
   
   cd "$BACKEND_DIR"
-  npx prisma migrate reset --skip-seed --force 2>&1 | tail -10
+  npx prisma migrate reset --skip-seed --force >/dev/null  2>&1 | tail -10
   
   if [ $? -ne 0 ]; then
     echo "✗ 数据库重置失败"
@@ -62,6 +62,13 @@ function run_test_sequential() {
   local test_name=$(basename "$test_file")
   local test_dir=$(dirname "$test_file")
   
+  if [ "$DO_RESET_DB" = true ]; then
+      cd "$BACKEND_DIR"
+      npx prisma migrate reset --skip-seed --force > /dev/null  2>&1
+  else
+    echo -n "跳过数据库重置"
+    echo -n " "
+  fi
   echo -n "执行测试: "
   
   ((TOTAL_TESTS++))
@@ -186,6 +193,7 @@ function show_usage() {
   echo "选项:"
   echo "  -h, --help     显示此帮助信息"
   echo "  -l, --list     列出所有可用测试"
+  echo "  --all          执行所有测试用例"
   echo "  --no-reset     不重置数据库"
   echo ""
   echo "测试路径:"
@@ -196,6 +204,7 @@ function show_usage() {
   echo ""
   echo "示例:"
   echo "  $0                                    # 执行所有测试"
+  echo "  $0 --all                              # 显式执行所有测试"
   echo "  $0 api/api-login.sh                   # 执行单个测试"
   echo "  $0 frontend/bs-approval.spec.ts       # 执行Playwright测试"
   echo "  $0 api frontend                       # 执行api和frontend目录的测试"
@@ -259,6 +268,7 @@ echo ""
 
 DO_RESET_DB=true
 TEST_PATHS=()
+RUN_ALL=false
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -269,6 +279,10 @@ while [[ $# -gt 0 ]]; do
     -l|--list)
       list_all_tests
       exit 0
+      ;;
+    --all)
+      RUN_ALL=true
+      shift
       ;;
     --no-reset)
       DO_RESET_DB=false
@@ -288,7 +302,7 @@ else
   echo ""
 fi
 
-if [ ${#TEST_PATHS[@]} -eq 0 ]; then
+if [ "$RUN_ALL" = true ] || [ ${#TEST_PATHS[@]} -eq 0 ]; then
   run_tests_sequential
 else
   run_specific_tests "${TEST_PATHS[@]}"
