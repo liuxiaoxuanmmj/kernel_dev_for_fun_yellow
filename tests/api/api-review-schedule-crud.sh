@@ -87,7 +87,9 @@ fi
 
 # 2. 创建排班记录 - 必填字段
 test_case "创建排班记录（必填字段）"
-SCHEDULE_CREATE_DATA="{\"scheduleDate\":\"2026-12-25\",\"branchIds\":[\"$FIRST_BRANCH_ID\",\"$SECOND_BRANCH_ID\"],\"projectManager\":[\"productpm@example.com\"],\"se\":[\"xmuser@example.com\"],\"securitySe\":[\"developer@example.com\"],\"tes\":[\"pluser@example.com\"]}"
+SCHEDULE_TEST_DATE=$(date -d "+36601 days" +%Y%m%d 2>/dev/null || date -d "+36501 days" +%Y%m%d)
+SCHEDULE_TEST_DATE="${SCHEDULE_TEST_DATE:0:4}-${SCHEDULE_TEST_DATE:4:2}-${SCHEDULE_TEST_DATE:6:2}"
+SCHEDULE_CREATE_DATA="{\"scheduleDate\":\"${SCHEDULE_TEST_DATE}\",\"branchIds\":[\"$FIRST_BRANCH_ID\",\"$SECOND_BRANCH_ID\"],\"projectManager\":[\"productpm@example.com\"],\"se\":[\"xmuser@example.com\"],\"securitySe\":[\"developer@example.com\"],\"tes\":[\"pluser@example.com\"]}"
 CREATE_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
@@ -441,11 +443,13 @@ fi
 
 # 16. 测试携带已废弃的 isRoutineReview 字段
 test_case "创建排班 - 携带已废弃的isRoutineReview字段"
+SCHEDULE_DATE_100Y=$(date -d "+36600 days" +%Y%m%d 2>/dev/null || date -d "+36500 days" +%Y%m%d)
+SCHEDULE_DATE_100Y="${SCHEDULE_DATE_100Y:0:4}-${SCHEDULE_DATE_100Y:4:2}-${SCHEDULE_DATE_100Y:6:2}"
 DEPRECATED_FIELD_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
-        \"scheduleDate\": \"2026-07-17\",
+        \"scheduleDate\": \"${SCHEDULE_DATE_100Y}\",
         \"isRoutineReview\": true,
         \"branchIds\": [\"$FIRST_BRANCH_ID\"],
         \"projectManager\": [\"productpm@example.com\"],
