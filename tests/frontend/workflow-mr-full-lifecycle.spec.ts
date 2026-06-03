@@ -28,6 +28,7 @@
 import { test, expect } from '@playwright/test'
 import { USERS } from './helpers/login.js'
 import {
+  setupTestEnvironment,
   apiLogin,
   ensureSchedule,
   deleteMR,
@@ -56,8 +57,17 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('MR全生命周期流程', () => {
+  let createdMRId: string | null = null
+  let token: string
+
   test.beforeEach(async ({}, testInfo) => {
     testInfo.setTimeout(120000)
+    await setupTestEnvironment()
+    token = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+  })
+
+  test.afterEach(async () => {
+    if (createdMRId) await deleteMR(createdMRId, token)
   })
 
   /**
@@ -84,7 +94,7 @@ test.describe('MR全生命周期流程', () => {
     const scheduleDate = tomorrow.toISOString().split('T')[0]
     const mainDateStr = nextWeek.toISOString().split('T')[0]
 
-    const testuserToken = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+    const testuserToken = token
     await ensureSchedule(scheduleDate, testuserToken)
 
     const devToken = await apiLogin(USERS.developer.email, USERS.developer.password)
@@ -97,123 +107,88 @@ test.describe('MR全生命周期流程', () => {
     const commercialBranch1Id = String(commercialBranches[0].id)
     const commercialBranch2Id = String(commercialBranches[1].id)
 
-    let createdMRId: string | null = null
-
-    try {
-      // 阶段1: developer 通过API创建MR（2个商分分支）
-      console.log(`[LC-001 阶段1] developer 创建MR`)
-      const commercialBranchUrls: Record<string, string> = {
-        [commercialBranch1Id]: generateMrUrl(),
-        [commercialBranch2Id]: generateMrUrl(),
-      }
-
-      createdMRId = await createMRViaAPI(devToken, {
-        projectId,
-        description: `E2E-${uid}`,
-        mrUrl,
-        commercialBranchUrls,
-        plannedCommercialReviewDate: `${scheduleDate}T00:00:00.000Z`,
-        plannedMainReviewDate: `${mainDateStr}T00:00:00.000Z`,
-      })
-      console.log(`[LC-001 阶段1] MR创建成功: id=${createdMRId}`)
-
-      // 验证：MR状态=PENDING 主干待评审，只有主干ReviewRecord，无商分ReviewRecord
-      await verifyMRStatus(createdMRId, devToken, 'PENDING')
-      await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 1, expectedLatestStatus: 'PENDING' })
-      const reviews1 = await getReviewRecords(createdMRId, devToken)
-      expect(reviews1.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
-
-      // 阶段2: localchiefse 主干评审通过
-      console.log('[LC-001 阶段2] localchiefse 主干评审通过')
-      const reviews2 = await getReviewRecords(createdMRId, devToken)
-      const mainReview2 = reviews2.find((r: any) => r.branchType === 'HIONE_MAIN')
-      await reviewViaAPI(String(mainReview2.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-LC001-主干评审通过')
-
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
-
-      // 验证：MR状态=MOUSE_REVIEW_APPROVED 补丁集校验通过，仍无商分ReviewRecord
-      await verifyMRStatus(createdMRId, devToken, 'MOUSE_REVIEW_APPROVED')
-      await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 1, expectedLatestStatus: 'MOUSE_REVIEW_APPROVED' })
-      const reviews2b = await getReviewRecords(createdMRId, devToken)
-      expect(reviews2b.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
-
-      // 阶段3: architect 主干小白鼠准出（全部准出）
-      console.log('[LC-001 阶段3] architect 主干小白鼠准出')
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl(uid),
-        remark: generateTestUrl(uid),
-        allowedMrUrls: [mrUrl],
-      })
-
-      // 验证：MR状态=COMMERCIAL_PENDING 商分待评审，自动创建2条商分ReviewRecord
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_PENDING')
-      await verifyReviewRecords(createdMRId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_PENDING' })
-
-      // 阶段4: localchiefse 商分评审通过（2个分支）
-      console.log('[LC-001 阶段4] localchiefse 商分评审通过')
-      const reviews4 = await waitForAsyncOperation(
-        async () => {
-          const r = await getReviewRecords(createdMRId, devToken)
-          return r.filter((r: any) => r.branchType === 'COMMERCIAL')
-        },
-        2,
-      )
-      for (const cr of reviews4) {
-        await reviewViaAPI(String(cr.id), seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E测试-LC001-商分评审通过')
-      }
-
-      // 验证：MR状态=COMMERCIAL_REVIEW_APPROVED 商分评审全部通过
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_REVIEW_APPROVED')
-      await verifyReviewRecords(createdMRId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_REVIEW_APPROVED' })
-
-      // 阶段5: architect 商分小白鼠准出（全部准出）
-      console.log('[LC-001 阶段5] architect 商分小白鼠准出')
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'COMMERCIAL',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl(`${uid}-comm`),
-        remark: generateTestUrl(`${uid}-comm`),
-        allowedMrUrls: [mrUrl],
-      })
-
-      // 验证：MR状态=COMMERCIAL_MOUSE_RELEASE_APPROVED 商分小白鼠准出通过，自动创建ApprovalRecord
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-      const approvals5 = await waitForAsyncOperation(
-        () => getApprovalsByMR(createdMRId, devToken),
-        1,
-      )
-      expect(approvals5.length).toBeGreaterThan(0)
-      const targetApproval = approvals5.find((a: any) => a.branchOwnerIds?.includes('branchowner@example.com')) || approvals5[0]
-      const targetApprovalId = String(targetApproval.id)
-      expect(targetApproval.status).toBe('PENDING')
-
-      // 阶段6a: architect 审批通过
-      console.log('[LC-001 阶段6a] architect 审批通过')
-      await approveViaAPI(targetApprovalId, archToken, true, 'E2E测试-架构师审批通过')
-
-      // 验证：MR状态不变，ApprovalRecord仍为PENDING（单方通过）
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-      await verifyApprovalStatus(createdMRId, devToken, 'PENDING', targetApprovalId)
-
-      // 阶段6b: branchowner 审批通过
-      console.log('[LC-001 阶段6b] branchowner 审批通过')
-      await approveViaAPI(targetApprovalId, ownerToken, true, 'E2E测试-Owner审批通过')
-
-      // 验证：MR状态不变（审批不影响MR状态），ApprovalRecord=APPROVED
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-      await verifyApprovalStatus(createdMRId, devToken, 'APPROVED', targetApprovalId)
-
-      console.log('[LC-001] 全流程-全部通过 测试完成 ✓')
-
-    } finally {
-      if (createdMRId) {
-        console.log(`[LC-001 Cleanup] 删除测试 MR: ${createdMRId}`)
-        await deleteMR(createdMRId, testuserToken)
-      }
+    const commercialBranchUrls: Record<string, string> = {
+      [commercialBranch1Id]: generateMrUrl(),
+      [commercialBranch2Id]: generateMrUrl(),
     }
+
+    createdMRId = await createMRViaAPI(devToken, {
+      projectId,
+      description: `E2E-${uid}`,
+      mrUrl,
+      commercialBranchUrls,
+      plannedCommercialReviewDate: `${scheduleDate}T00:00:00.000Z`,
+      plannedMainReviewDate: `${mainDateStr}T00:00:00.000Z`,
+    })
+
+    await verifyMRStatus(createdMRId, devToken, 'PENDING')
+    await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 1, expectedLatestStatus: 'PENDING' })
+    const reviews1 = await getReviewRecords(createdMRId, devToken)
+    expect(reviews1.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
+
+    const reviews2 = await getReviewRecords(createdMRId, devToken)
+    const mainReview2 = reviews2.find((r: any) => r.branchType === 'HIONE_MAIN')
+    await reviewViaAPI(String(mainReview2.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-LC001-主干评审通过')
+
+    await mockJenkinsCallback(mrUrl, 'pass')
+
+    await verifyMRStatus(createdMRId, devToken, 'MOUSE_REVIEW_APPROVED')
+    await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 1, expectedLatestStatus: 'MOUSE_REVIEW_APPROVED' })
+    const reviews2b = await getReviewRecords(createdMRId, devToken)
+    expect(reviews2b.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
+
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'HIONE_MAIN',
+      exportStatus: 'ALL_ALLOWED',
+      versionLink: generateVersionUrl(uid),
+      remark: generateTestUrl(uid),
+      allowedMrUrls: [mrUrl],
+    })
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_PENDING')
+    await verifyReviewRecords(createdMRId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_PENDING' })
+
+    const reviews4 = await waitForAsyncOperation(
+      async () => {
+        const r = await getReviewRecords(createdMRId, devToken)
+        return r.filter((r: any) => r.branchType === 'COMMERCIAL')
+      },
+      2,
+    )
+    for (const cr of reviews4) {
+      await reviewViaAPI(String(cr.id), seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E测试-LC001-商分评审通过')
+    }
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_REVIEW_APPROVED')
+    await verifyReviewRecords(createdMRId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_REVIEW_APPROVED' })
+
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'COMMERCIAL',
+      exportStatus: 'ALL_ALLOWED',
+      versionLink: generateVersionUrl(`${uid}-comm`),
+      remark: generateTestUrl(`${uid}-comm`),
+      allowedMrUrls: [mrUrl],
+    })
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+    const approvals5 = await waitForAsyncOperation(
+      () => getApprovalsByMR(createdMRId, devToken),
+      1,
+    )
+    expect(approvals5.length).toBeGreaterThan(0)
+    const targetApproval = approvals5.find((a: any) => a.branchOwnerIds?.includes('branchowner@example.com')) || approvals5[0]
+    const targetApprovalId = String(targetApproval.id)
+    expect(targetApproval.status).toBe('PENDING')
+
+    await approveViaAPI(targetApprovalId, archToken, true, 'E2E测试-架构师审批通过')
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+    await verifyApprovalStatus(createdMRId, devToken, 'PENDING', targetApprovalId)
+
+    await approveViaAPI(targetApprovalId, ownerToken, true, 'E2E测试-Owner审批通过')
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+    await verifyApprovalStatus(createdMRId, devToken, 'APPROVED', targetApprovalId)
   })
 
   /**
@@ -238,7 +213,7 @@ test.describe('MR全生命周期流程', () => {
     const scheduleDate = tomorrow.toISOString().split('T')[0]
     const mainDateStr = nextWeek.toISOString().split('T')[0]
 
-    const testuserToken = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+    const testuserToken = token
     await ensureSchedule(scheduleDate, testuserToken)
 
     const devToken = await apiLogin(USERS.developer.email, USERS.developer.password)
@@ -251,124 +226,95 @@ test.describe('MR全生命周期流程', () => {
     const commercialBranch1Id = String(commercialBranches[0].id)
     const commercialBranch2Id = String(commercialBranches[1].id)
 
-    let createdMRId: string | null = null
-
-    try {
-      // 阶段1: developer 通过API创建MR（2个商分分支）
-      console.log('[LC-002 阶段1] developer 创建MR')
-      const commercialBranchUrls: Record<string, string> = {
-        [commercialBranch1Id]: generateMrUrl(),
-        [commercialBranch2Id]: generateMrUrl(),
-      }
-
-      createdMRId = await createMRViaAPI(devToken, {
-        projectId,
-        description: `E2E-${uid}`,
-        mrUrl,
-        commercialBranchUrls,
-        plannedCommercialReviewDate: `${scheduleDate}T00:00:00.000Z`,
-        plannedMainReviewDate: `${mainDateStr}T00:00:00.000Z`,
-      })
-      console.log(`[LC-002 阶段1] MR创建成功: id=${createdMRId}`)
-
-      await verifyMRStatus(createdMRId, devToken, 'PENDING')
-      await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 1, expectedLatestStatus: 'PENDING' })
-
-      // 阶段2a: localchiefse 主干评审拒绝
-      console.log('[LC-002 阶段2a] localchiefse 主干评审拒绝')
-      const reviews2a = await getReviewRecords(createdMRId, devToken)
-      const mainReview2a = reviews2a.find((r: any) => r.branchType === 'HIONE_MAIN')
-      await reviewViaAPI(String(mainReview2a.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E测试-主干评审拒绝')
-
-      await verifyMRStatus(createdMRId, devToken, 'MOUSE_REVIEW_REJECTED')
-      await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 1, expectedLatestStatus: 'MOUSE_REVIEW_REJECTED' })
-
-      // 阶段2b: developer 编辑MR重新提交（通过API修改描述，触发recreateRejectedReviews）
-      console.log('[LC-002 阶段2b] developer 编辑MR重新提交')
-      const mrDetail = await getMRDetail(createdMRId, devToken)
-      const mrData = mrDetail.data || mrDetail
-      await updateMRViaAPI(createdMRId, devToken, {
-        description: `E2E-${uid}-edited`,
-        plannedMainReviewDate: mrData.plannedMainReviewDate,
-        plannedCommercialReviewDate: mrData.plannedCommercialReviewDate,
-        otherMrUrls: mrData.otherMrUrls || {},
-      })
-
-      // 验证：MR状态=PENDING，主干ReviewRecord共2条（原MOUSE_REVIEW_REJECTED + 新增PENDING）
-      await verifyMRStatus(createdMRId, devToken, 'PENDING')
-      await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'PENDING' })
-
-      // 阶段2c: localchiefse 再次主干评审通过
-      console.log('[LC-002 阶段2c] localchiefse 再次主干评审通过')
-      const reviews2c = await getReviewRecords(createdMRId, devToken)
-      const mainPendingReviews = reviews2c.filter((r: any) => r.branchType === 'HIONE_MAIN' && r.status === 'PENDING')
-      const latestMainReview = mainPendingReviews[mainPendingReviews.length - 1]
-      await reviewViaAPI(String(latestMainReview.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-LC002-再次主干评审通过')
-
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
-
-      await verifyMRStatus(createdMRId, devToken, 'MOUSE_REVIEW_APPROVED')
-      await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'MOUSE_REVIEW_APPROVED' })
-
-      // 阶段3-6: 同LC-001（主干准出→商分评审→商分准出→审批）
-      console.log('[LC-002 阶段3] architect 主干准出')
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl(uid),
-        remark: generateTestUrl(uid),
-        allowedMrUrls: [mrUrl],
-      })
-
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_PENDING')
-      await verifyReviewRecords(createdMRId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_PENDING' })
-
-      console.log('[LC-002 阶段4] localchiefse 商分评审通过')
-      const reviews4 = await getReviewRecords(createdMRId, devToken)
-      const commercialReviews4 = reviews4.filter((r: any) => r.branchType === 'COMMERCIAL')
-      for (const cr of commercialReviews4) {
-        await reviewViaAPI(String(cr.id), seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E测试-LC002-商分评审通过')
-      }
-
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_REVIEW_APPROVED')
-
-      console.log('[LC-002 阶段5] architect 商分准出')
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'COMMERCIAL',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl(`${uid}-comm`),
-        remark: generateTestUrl(`${uid}-comm`),
-        allowedMrUrls: [mrUrl],
-      })
-
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-
-      console.log('[LC-002 阶段6] 双方审批通过')
-      const approvals6 = await waitForAsyncOperation(
-        () => getApprovalsByMR(createdMRId, devToken),
-        1,
-      )
-      const targetApproval6 = approvals6.find((a: any) => a.branchOwnerIds?.includes('branchowner@example.com')) || approvals6[0]
-      const approvalId = String(targetApproval6.id)
-
-      await approveViaAPI(approvalId, archToken, true, 'E2E测试-架构师审批通过')
-      await verifyApprovalStatus(createdMRId, devToken, 'PENDING', approvalId)
-
-      await approveViaAPI(approvalId, ownerToken, true, 'E2E测试-Owner审批通过')
-      await verifyApprovalStatus(createdMRId, devToken, 'APPROVED', approvalId)
-
-      // 验证：审批不影响MR状态
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-
-      console.log('[LC-002] 全流程-主干评审拒绝后重新通过 测试完成 ✓')
-
-    } finally {
-      if (createdMRId) {
-        console.log(`[LC-002 Cleanup] 删除测试 MR: ${createdMRId}`)
-        await deleteMR(createdMRId, testuserToken)
-      }
+    const commercialBranchUrls: Record<string, string> = {
+      [commercialBranch1Id]: generateMrUrl(),
+      [commercialBranch2Id]: generateMrUrl(),
     }
+
+    createdMRId = await createMRViaAPI(devToken, {
+      projectId,
+      description: `E2E-${uid}`,
+      mrUrl,
+      commercialBranchUrls,
+      plannedCommercialReviewDate: `${scheduleDate}T00:00:00.000Z`,
+      plannedMainReviewDate: `${mainDateStr}T00:00:00.000Z`,
+    })
+
+    await verifyMRStatus(createdMRId, devToken, 'PENDING')
+    await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 1, expectedLatestStatus: 'PENDING' })
+
+    const reviews2a = await getReviewRecords(createdMRId, devToken)
+    const mainReview2a = reviews2a.find((r: any) => r.branchType === 'HIONE_MAIN')
+    await reviewViaAPI(String(mainReview2a.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E测试-主干评审拒绝')
+
+    await verifyMRStatus(createdMRId, devToken, 'MOUSE_REVIEW_REJECTED')
+    await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 1, expectedLatestStatus: 'MOUSE_REVIEW_REJECTED' })
+
+    const mrDetail = await getMRDetail(createdMRId, devToken)
+    const mrData = mrDetail.data || mrDetail
+    await updateMRViaAPI(createdMRId, devToken, {
+      description: `E2E-${uid}-edited`,
+      plannedMainReviewDate: mrData.plannedMainReviewDate,
+      plannedCommercialReviewDate: mrData.plannedCommercialReviewDate,
+      otherMrUrls: mrData.otherMrUrls || {},
+    })
+
+    await verifyMRStatus(createdMRId, devToken, 'PENDING')
+    await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'PENDING' })
+
+    const reviews2c = await getReviewRecords(createdMRId, devToken)
+    const mainPendingReviews = reviews2c.filter((r: any) => r.branchType === 'HIONE_MAIN' && r.status === 'PENDING')
+    const latestMainReview = mainPendingReviews[mainPendingReviews.length - 1]
+    await reviewViaAPI(String(latestMainReview.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-LC002-再次主干评审通过')
+
+    await mockJenkinsCallback(mrUrl, 'pass')
+
+    await verifyMRStatus(createdMRId, devToken, 'MOUSE_REVIEW_APPROVED')
+    await verifyReviewRecords(createdMRId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'MOUSE_REVIEW_APPROVED' })
+
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'HIONE_MAIN',
+      exportStatus: 'ALL_ALLOWED',
+      versionLink: generateVersionUrl(uid),
+      remark: generateTestUrl(uid),
+      allowedMrUrls: [mrUrl],
+    })
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_PENDING')
+    await verifyReviewRecords(createdMRId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_PENDING' })
+
+    const reviews4 = await getReviewRecords(createdMRId, devToken)
+    const commercialReviews4 = reviews4.filter((r: any) => r.branchType === 'COMMERCIAL')
+    for (const cr of commercialReviews4) {
+      await reviewViaAPI(String(cr.id), seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E测试-LC002-商分评审通过')
+    }
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_REVIEW_APPROVED')
+
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'COMMERCIAL',
+      exportStatus: 'ALL_ALLOWED',
+      versionLink: generateVersionUrl(`${uid}-comm`),
+      remark: generateTestUrl(`${uid}-comm`),
+      allowedMrUrls: [mrUrl],
+    })
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+
+    const approvals6 = await waitForAsyncOperation(
+      () => getApprovalsByMR(createdMRId, devToken),
+      1,
+    )
+    const targetApproval6 = approvals6.find((a: any) => a.branchOwnerIds?.includes('branchowner@example.com')) || approvals6[0]
+    const approvalId = String(targetApproval6.id)
+
+    await approveViaAPI(approvalId, archToken, true, 'E2E测试-架构师审批通过')
+    await verifyApprovalStatus(createdMRId, devToken, 'PENDING', approvalId)
+
+    await approveViaAPI(approvalId, ownerToken, true, 'E2E测试-Owner审批通过')
+    await verifyApprovalStatus(createdMRId, devToken, 'APPROVED', approvalId)
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
   })
 
   /**
@@ -395,7 +341,7 @@ test.describe('MR全生命周期流程', () => {
     const scheduleDate = tomorrow.toISOString().split('T')[0]
     const mainDateStr = nextWeek.toISOString().split('T')[0]
 
-    const testuserToken = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+    const testuserToken = token
     await ensureSchedule(scheduleDate, testuserToken)
 
     const devToken = await apiLogin(USERS.developer.email, USERS.developer.password)
@@ -408,140 +354,105 @@ test.describe('MR全生命周期流程', () => {
     const commercialBranch1Id = String(commercialBranches[0].id)
     const commercialBranch2Id = String(commercialBranches[1].id)
 
-    let createdMRId: string | null = null
-
-    try {
-      // 阶段1-3: 通过API准备到商分待评审状态
-      console.log('[LC-003 阶段1-3] 准备MR到商分待评审状态')
-      const commercialBranchUrls: Record<string, string> = {
-        [commercialBranch1Id]: generateMrUrl(),
-        [commercialBranch2Id]: generateMrUrl(),
-      }
-
-      createdMRId = await createMRViaAPI(devToken, {
-        projectId,
-        description: `E2E-${uid}`,
-        mrUrl,
-        commercialBranchUrls,
-        plannedCommercialReviewDate: `${scheduleDate}T00:00:00.000Z`,
-        plannedMainReviewDate: `${mainDateStr}T00:00:00.000Z`,
-      })
-
-      // 主干评审通过
-      const reviews1 = await getReviewRecords(createdMRId, devToken)
-      const mainReview1 = reviews1.find((r: any) => r.branchType === 'HIONE_MAIN')
-      await reviewViaAPI(String(mainReview1.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-主干评审通过')
-
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
-
-      // 主干准出通过
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl(uid),
-        remark: generateTestUrl(uid),
-        allowedMrUrls: [mrUrl],
-      })
-
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_PENDING')
-      console.log(`[LC-003 阶段1-3] MR已到商分待评审: id=${createdMRId}`)
-
-      // 阶段4a: localchiefse 商分评审拒绝（2个分支都拒绝）
-      console.log('[LC-003 阶段4a] localchiefse 商分评审拒绝')
-      const reviews4a = await getReviewRecords(createdMRId, devToken)
-      const commercialReviews4a = reviews4a.filter((r: any) => r.branchType === 'COMMERCIAL')
-      for (const cr of commercialReviews4a) {
-        await reviewViaAPI(String(cr.id), seToken, 'COMMERCIAL_REVIEW_REJECTED', 'E2E测试-商分评审拒绝')
-      }
-
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_REVIEW_REJECTED')
-      await verifyReviewRecords(createdMRId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_REVIEW_REJECTED' })
-
-      // 阶段4b: localchiefse 撤回分支A评审（通过API）
-      console.log('[LC-003 阶段4b] localchiefse 撤回分支A评审')
-      const reviews4b = await getReviewRecords(createdMRId, devToken)
-      const branchARejected = reviews4b.find(
-        (r: any) => String(r.branchId) === commercialBranch1Id && r.status === 'COMMERCIAL_REVIEW_REJECTED',
-      )
-      if (branchARejected) {
-        await withdrawReviewViaAPI(String(branchARejected.id), seToken, 'E2E测试-撤回分支A评审')
-      }
-
-      // 验证：MR状态=COMMERCIAL_PENDING（分支A已撤回产生新PENDING）
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_PENDING')
-
-      // 验证：分支A的ReviewRecord=3条（原1条REJECTED + 撤回标记1条REJECTED + 新1条PENDING）
-      // 分支B的ReviewRecord=1条REJECTED不变
-      const reviews4bAfter = await getReviewRecords(createdMRId, devToken)
-      const branchAReviews = reviews4bAfter.filter((r: any) => String(r.branchId) === commercialBranch1Id)
-      const branchBReviews = reviews4bAfter.filter((r: any) => String(r.branchId) === commercialBranch2Id)
-      expect(branchAReviews.length).toBe(3)
-      expect(branchBReviews.length).toBe(1)
-
-      // 阶段4c: developer 编辑MR直接提交（不改日期，触发recreateRejectedReviews）
-      console.log('[LC-003 阶段4c] developer 编辑MR直接提交')
-      const mrDetail4c = await getMRDetail(createdMRId, devToken)
-      const mrData4c = mrDetail4c.data || mrDetail4c
-      // 受限编辑状态：只允许编辑 plannedCommercialReviewDate 和 otherMrUrls
-      await updateMRViaAPI(createdMRId, devToken, {
-        plannedCommercialReviewDate: mrData4c.plannedCommercialReviewDate,
-        otherMrUrls: mrData4c.otherMrUrls || {},
-      })
-
-      // 验证：MR状态=COMMERCIAL_PENDING
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_PENDING')
-
-      // 验证：分支B新增1条COMMERCIAL_PENDING（recreateRejectedReviews为被拒绝的分支创建新记录）
-      const reviews4c = await getReviewRecords(createdMRId, devToken)
-      const branchBReviews4c = reviews4c.filter((r: any) => String(r.branchId) === commercialBranch2Id)
-      expect(branchBReviews4c.length).toBe(2)
-
-      // 阶段4d: localchiefse 商分评审通过（2个分支的PENDING记录）
-      console.log('[LC-003 阶段4d] localchiefse 商分评审通过')
-      const reviews4d = await getReviewRecords(createdMRId, devToken)
-      const commercialPending4d = reviews4d.filter((r: any) => r.branchType === 'COMMERCIAL' && r.status === 'COMMERCIAL_PENDING')
-      for (const cr of commercialPending4d) {
-        await reviewViaAPI(String(cr.id), seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E测试-LC003-商分评审通过')
-      }
-
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_REVIEW_APPROVED')
-
-      // 阶段5-6: 商分准出→审批
-      console.log('[LC-003 阶段5] architect 商分准出')
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'COMMERCIAL',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl(`${uid}-comm`),
-        remark: generateTestUrl(`${uid}-comm`),
-        allowedMrUrls: [mrUrl],
-      })
-
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-
-      console.log('[LC-003 阶段6] 双方审批通过')
-      const approvals6 = await waitForAsyncOperation(
-        () => getApprovalsByMR(createdMRId, devToken),
-        1,
-      )
-      const targetApproval6 = approvals6.find((a: any) => a.branchOwnerIds?.includes('branchowner@example.com')) || approvals6[0]
-      const approvalId = String(targetApproval6.id)
-
-      await approveViaAPI(approvalId, archToken, true, 'E2E测试-架构师审批通过')
-      await verifyApprovalStatus(createdMRId, devToken, 'PENDING', approvalId)
-
-      await approveViaAPI(approvalId, ownerToken, true, 'E2E测试-Owner审批通过')
-      await verifyApprovalStatus(createdMRId, devToken, 'APPROVED', approvalId)
-
-      await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-
-      console.log('[LC-003] 全流程-商分评审拒绝后重新通过 测试完成 ✓')
-
-    } finally {
-      if (createdMRId) {
-        console.log(`[LC-003 Cleanup] 删除测试 MR: ${createdMRId}`)
-        await deleteMR(createdMRId, testuserToken)
-      }
+    const commercialBranchUrls: Record<string, string> = {
+      [commercialBranch1Id]: generateMrUrl(),
+      [commercialBranch2Id]: generateMrUrl(),
     }
+
+    createdMRId = await createMRViaAPI(devToken, {
+      projectId,
+      description: `E2E-${uid}`,
+      mrUrl,
+      commercialBranchUrls,
+      plannedCommercialReviewDate: `${scheduleDate}T00:00:00.000Z`,
+      plannedMainReviewDate: `${mainDateStr}T00:00:00.000Z`,
+    })
+
+    const reviews1 = await getReviewRecords(createdMRId, devToken)
+    const mainReview1 = reviews1.find((r: any) => r.branchType === 'HIONE_MAIN')
+    await reviewViaAPI(String(mainReview1.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-主干评审通过')
+
+    await mockJenkinsCallback(mrUrl, 'pass')
+
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'HIONE_MAIN',
+      exportStatus: 'ALL_ALLOWED',
+      versionLink: generateVersionUrl(uid),
+      remark: generateTestUrl(uid),
+      allowedMrUrls: [mrUrl],
+    })
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_PENDING')
+
+    const reviews4a = await getReviewRecords(createdMRId, devToken)
+    const commercialReviews4a = reviews4a.filter((r: any) => r.branchType === 'COMMERCIAL')
+    for (const cr of commercialReviews4a) {
+      await reviewViaAPI(String(cr.id), seToken, 'COMMERCIAL_REVIEW_REJECTED', 'E2E测试-商分评审拒绝')
+    }
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_REVIEW_REJECTED')
+    await verifyReviewRecords(createdMRId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_REVIEW_REJECTED' })
+
+    const reviews4b = await getReviewRecords(createdMRId, devToken)
+    const branchARejected = reviews4b.find(
+      (r: any) => String(r.branchId) === commercialBranch1Id && r.status === 'COMMERCIAL_REVIEW_REJECTED',
+    )
+    if (branchARejected) {
+      await withdrawReviewViaAPI(String(branchARejected.id), seToken, 'E2E测试-撤回分支A评审')
+    }
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_PENDING')
+
+    const reviews4bAfter = await getReviewRecords(createdMRId, devToken)
+    const branchAReviews = reviews4bAfter.filter((r: any) => String(r.branchId) === commercialBranch1Id)
+    const branchBReviews = reviews4bAfter.filter((r: any) => String(r.branchId) === commercialBranch2Id)
+    expect(branchAReviews.length).toBe(3)
+    expect(branchBReviews.length).toBe(1)
+
+    const mrDetail4c = await getMRDetail(createdMRId, devToken)
+    const mrData4c = mrDetail4c.data || mrDetail4c
+    await updateMRViaAPI(createdMRId, devToken, {
+      plannedCommercialReviewDate: mrData4c.plannedCommercialReviewDate,
+      otherMrUrls: mrData4c.otherMrUrls || {},
+    })
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_PENDING')
+
+    const reviews4c = await getReviewRecords(createdMRId, devToken)
+    const branchBReviews4c = reviews4c.filter((r: any) => String(r.branchId) === commercialBranch2Id)
+    expect(branchBReviews4c.length).toBe(2)
+
+    const reviews4d = await getReviewRecords(createdMRId, devToken)
+    const commercialPending4d = reviews4d.filter((r: any) => r.branchType === 'COMMERCIAL' && r.status === 'COMMERCIAL_PENDING')
+    for (const cr of commercialPending4d) {
+      await reviewViaAPI(String(cr.id), seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E测试-LC003-商分评审通过')
+    }
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_REVIEW_APPROVED')
+
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'COMMERCIAL',
+      exportStatus: 'ALL_ALLOWED',
+      versionLink: generateVersionUrl(`${uid}-comm`),
+      remark: generateTestUrl(`${uid}-comm`),
+      allowedMrUrls: [mrUrl],
+    })
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+
+    const approvals6 = await waitForAsyncOperation(
+      () => getApprovalsByMR(createdMRId, devToken),
+      1,
+    )
+    const targetApproval6 = approvals6.find((a: any) => a.branchOwnerIds?.includes('branchowner@example.com')) || approvals6[0]
+    const approvalId = String(targetApproval6.id)
+
+    await approveViaAPI(approvalId, archToken, true, 'E2E测试-架构师审批通过')
+    await verifyApprovalStatus(createdMRId, devToken, 'PENDING', approvalId)
+
+    await approveViaAPI(approvalId, ownerToken, true, 'E2E测试-Owner审批通过')
+    await verifyApprovalStatus(createdMRId, devToken, 'APPROVED', approvalId)
+
+    await verifyMRStatus(createdMRId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
   })
 })

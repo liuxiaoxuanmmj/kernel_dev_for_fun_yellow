@@ -7,12 +7,8 @@ print_header "测试用例: MR创建时无排班报错验证"
 # ========== 测试准备 ==========
 print_step "准备" "登录获取Token..."
 
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "登录成功"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
   exit 1
 fi
@@ -21,13 +17,8 @@ fi
 print_step "1" "测试使用无排班的日期创建MR..."
 
 # 获取一个项目ID
-PROJECTS_RESPONSE=$(api_request "GET" "/projects?pageSize=1" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
-
-if [ -z "$PROJECT_ID" ]; then
-  print_failure "步骤1失败: 无法获取项目ID"
-  exit 1
-fi
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
 
 print_info "使用项目ID: $PROJECT_ID"
 

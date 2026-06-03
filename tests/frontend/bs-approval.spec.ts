@@ -20,6 +20,7 @@
 import { test, expect } from '@playwright/test'
 import { USERS } from './helpers/login.js'
 import {
+  setupTestEnvironment,
   apiLogin,
   approveViaAPI,
   verifyMRStatus,
@@ -32,8 +33,17 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('审批分支场景', () => {
+  let mrId: string
+  let token: string
+
   test.beforeEach(async ({}, testInfo) => {
     testInfo.setTimeout(60000)
+    await setupTestEnvironment()
+    token = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+  })
+
+  test.afterEach(async () => {
+    if (mrId) await deleteMR(mrId, token)
   })
 
   /**
@@ -45,26 +55,18 @@ test.describe('审批分支场景', () => {
    * - ApprovalRecord.status = REJECTED 已拒绝
    */
   test('BS-016: 审批-架构师拒绝', async () => {
-    const { mrId, approvalId, testuserToken, devToken } = await prepareMRToApproval()
+    const { mrId: _mrId, approvalId, devToken } = await prepareMRToApproval()
+    mrId = _mrId
 
     const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
-    try {
-      // 验证初始状态
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-      await verifyApprovalStatus(mrId, devToken, 'PENDING', approvalId)
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+    await verifyApprovalStatus(mrId, devToken, 'PENDING', approvalId)
 
-      // architect拒绝
-      await approveViaAPI(approvalId, archToken, false, 'E2E测试-架构师拒绝')
+    await approveViaAPI(approvalId, archToken, false, 'E2E测试-架构师拒绝')
 
-      // 验证：MR状态不变（审批不影响MR状态）
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-      // 验证：ApprovalRecord=REJECTED（指定approvalId避免验证到其他审批记录）
-      await verifyApprovalStatus(mrId, devToken, 'REJECTED', approvalId)
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+    await verifyApprovalStatus(mrId, devToken, 'REJECTED', approvalId)
   })
 
   /**
@@ -76,22 +78,15 @@ test.describe('审批分支场景', () => {
    * - ApprovalRecord.status = REJECTED 已拒绝
    */
   test('BS-017: 审批-Owner拒绝', async () => {
-    const { mrId, approvalId, testuserToken, devToken } = await prepareMRToApproval()
+    const { mrId: _mrId, approvalId, devToken } = await prepareMRToApproval()
+    mrId = _mrId
 
     const ownerToken = await apiLogin(USERS.branchowner.email, USERS.branchowner.password)
 
-    try {
-      // branchowner拒绝
-      await approveViaAPI(approvalId, ownerToken, false, 'E2E测试-Owner拒绝')
+    await approveViaAPI(approvalId, ownerToken, false, 'E2E测试-Owner拒绝')
 
-      // 验证：MR状态不变
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-      // 验证：ApprovalRecord=REJECTED
-      await verifyApprovalStatus(mrId, devToken, 'REJECTED', approvalId)
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+    await verifyApprovalStatus(mrId, devToken, 'REJECTED', approvalId)
   })
 
   /**
@@ -103,28 +98,20 @@ test.describe('审批分支场景', () => {
    * - branchowner拒绝后：MR状态不变，ApprovalRecord=REJECTED（任一方拒绝立即整体拒绝）
    */
   test('BS-018: 审批-架构师通过后Owner拒绝', async () => {
-    const { mrId, approvalId, testuserToken, devToken } = await prepareMRToApproval()
+    const { mrId: _mrId, approvalId, devToken } = await prepareMRToApproval()
+    mrId = _mrId
 
     const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
     const ownerToken = await apiLogin(USERS.branchowner.email, USERS.branchowner.password)
 
-    try {
-      // architect通过
-      await approveViaAPI(approvalId, archToken, true, 'E2E测试-架构师通过')
+    await approveViaAPI(approvalId, archToken, true, 'E2E测试-架构师通过')
 
-      // 验证：MR状态不变，ApprovalRecord=PENDING（单方通过仍PENDING）
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-      await verifyApprovalStatus(mrId, devToken, 'PENDING', approvalId)
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+    await verifyApprovalStatus(mrId, devToken, 'PENDING', approvalId)
 
-      // branchowner拒绝
-      await approveViaAPI(approvalId, ownerToken, false, 'E2E测试-Owner拒绝')
+    await approveViaAPI(approvalId, ownerToken, false, 'E2E测试-Owner拒绝')
 
-      // 验证：MR状态不变，ApprovalRecord=REJECTED（任一方拒绝立即整体拒绝）
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-      await verifyApprovalStatus(mrId, devToken, 'REJECTED', approvalId)
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+    await verifyApprovalStatus(mrId, devToken, 'REJECTED', approvalId)
   })
 })

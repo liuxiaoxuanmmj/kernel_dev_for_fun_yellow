@@ -8,12 +8,9 @@ TEST_USER_EMAIL="testuser@example.com"
 TEST_ID=$(date +%s%N | tail -c 6)
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
   print_test_failed "商分小白鼠准出功能测试"
   exit 1
@@ -25,10 +22,10 @@ PROJECTS_RESPONSE=$(api_request "GET" "/projects" "$TOKEN")
 PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -z "$PROJECT_ID" ]; then
-  print_failure "步骤2失败: 无法获取项目ID！"
-  print_test_failed "商分小白鼠准出功能测试"
-  exit 1
+  PROJECT_ID=$(ensure_test_project "$TOKEN")
 fi
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN"
 
 BRANCHES_RESPONSE=$(api_request "GET" "/branches?status=ACTIVE" "$TOKEN")
 COMMERCIAL_BRANCH=$(echo "$BRANCHES_RESPONSE" | grep -o '"id":"[^"]*"[^}]*"type":"COMMERCIAL"' | head -1)
@@ -48,10 +45,7 @@ ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
 MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
 
 # 获取SE用户Token
-SE_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"seuser@example.com","password":"test123456"}')
-SE_TOKEN=$(echo "$SE_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+SE_TOKEN=$(ensure_user_and_login "seuser@example.com" "test123456" "seuser" "SE")
 
 
 # [2026-05-07] 辅助函数：准备MR到商分评审通过状态

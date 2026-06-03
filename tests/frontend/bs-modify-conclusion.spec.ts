@@ -26,6 +26,7 @@
 import { test, expect } from '@playwright/test'
 import { USERS } from './helpers/login.js'
 import {
+  setupTestEnvironment,
   apiLogin,
   deleteMR,
   getReviewRecords,
@@ -50,8 +51,17 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('修改评审结论分支场景', () => {
+  let mrIds: string[] = []
+  let token: string
+
   test.beforeEach(async ({}, testInfo) => {
     testInfo.setTimeout(60000)
+    await setupTestEnvironment()
+    token = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+  })
+
+  test.afterEach(async () => {
+    for (const id of mrIds) await deleteMR(id, token)
   })
 
   /**
@@ -66,12 +76,10 @@ test.describe('修改评审结论分支场景', () => {
    * - 商分ReviewRecord的content包含"主干评审结论修改为拒绝"
    */
   test('BS-013: 修改结论-主干评审从通过改为拒绝', async () => {
-    // 使用 prepareMRToCommercialPending 准备 MR 到商分待评审状态
-    // 这样商分 ReviewRecord 已经存在
-    const { mrId, commercialBranchIds, testuserToken, devToken } =
+    const { mrId, commercialBranchIds, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 2 })
+    mrIds.push(mrId)
 
-    // 获取主干评审记录ID
     const reviews = await getReviewRecords(mrId, devToken)
     const mainReview = reviews.find((r: any) => r.branchType === 'HIONE_MAIN')
     if (!mainReview) throw new Error('找不到主干评审记录')
@@ -79,29 +87,19 @@ test.describe('修改评审结论分支场景', () => {
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      // 修改结论：从通过改为拒绝
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E测试-修改结论为拒绝')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E测试-修改结论为拒绝')
 
-      // 验证：MR状态=MOUSE_REVIEW_REJECTED
-      await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
-      // 验证：主干ReviewRecord共2条（原MOUSE_REVIEW_APPROVED + 新MOUSE_REVIEW_REJECTED）
-      await verifyReviewRecords(mrId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'MOUSE_REVIEW_REJECTED' })
+    await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
+    await verifyReviewRecords(mrId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'MOUSE_REVIEW_REJECTED' })
 
-      // 验证：商分ReviewRecord被自动拒绝
-      for (const branchId of commercialBranchIds) {
-        const records = await getReviewRecords(mrId, devToken)
-        const commercialRecords = records.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
-        // 按 ID 降序排序，取最新记录
-        const sorted = [...commercialRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
-        expect(sorted.length).toBeGreaterThan(0)
-        const latest = sorted[0]
-        expect(latest.status).toBe('COMMERCIAL_REVIEW_REJECTED')
-        expect(latest.content).toContain('主干评审结论修改为拒绝')
-      }
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
+    for (const branchId of commercialBranchIds) {
+      const records = await getReviewRecords(mrId, devToken)
+      const commercialRecords = records.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
+      const sorted = [...commercialRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
+      expect(sorted.length).toBeGreaterThan(0)
+      const latest = sorted[0]
+      expect(latest.status).toBe('COMMERCIAL_REVIEW_REJECTED')
+      expect(latest.content).toContain('主干评审结论修改为拒绝')
     }
   })
 
@@ -116,10 +114,10 @@ test.describe('修改评审结论分支场景', () => {
    * - [2026-05-27] 商分ReviewRecord不被自动拒绝，保持COMMERCIAL_PENDING
    */
   test('BS-014: 修改结论-主干评审从通过改为仅带小白鼠', async () => {
-    const { mrId, mrUrl, commercialBranchIds, testuserToken, devToken } =
+    const { mrId, commercialBranchIds, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 2 })
+    mrIds.push(mrId)
 
-    // 获取主干评审记录ID
     const reviews = await getReviewRecords(mrId, devToken)
     const mainReview = reviews.find((r: any) => r.branchType === 'HIONE_MAIN')
     if (!mainReview) throw new Error('找不到主干评审记录')
@@ -127,9 +125,7 @@ test.describe('修改评审结论分支场景', () => {
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      // 修改结论：从通过改为仅带小白鼠
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-修改结论为仅带小白鼠')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-修改结论为仅带小白鼠')
 
       // [2026-05-27] REVIEW_WITH_MOUSE_ONLY 与 APPROVED 同等对待，有商分历史时触发同步
       // MR状态保持COMMERCIAL_PENDING（商分评审仍在进行中）
@@ -146,10 +142,6 @@ test.describe('修改评审结论分支场景', () => {
         const latest = sorted[0]
         expect(latest.status).toBe('COMMERCIAL_PENDING')
       }
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
   })
 
   /**
@@ -165,44 +157,34 @@ test.describe('修改评审结论分支场景', () => {
    * - 每个关联商分分支自动创建COMMERCIAL_PENDING的ReviewRecord
    */
   test('BS-015: 修改结论-主干评审从仅带小白鼠改为通过', async () => {
-    const { mrId, mrUrl, mainReviewId, testuserToken, devToken, commercialBranchIds } =
+    const { mrId, mrUrl, mainReviewId, devToken, commercialBranchIds } =
       await prepareMRToMouseOnlyReleaseApproved()
+    mrIds.push(mrId)
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
     const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
-    try {
-      // 修改结论：从仅带小白鼠改为通过
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-修改结论为通过')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-修改结论为通过')
 
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
+    await mockJenkinsCallback(mrUrl, 'pass')
 
-      // 主干准出通过（补丁集校验通过后再次准出，触发商分评审创建）
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl('bs015'),
-        remark: generateTestUrl('bs015'),
-        allowedMrUrls: [mrUrl],
-      })
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'HIONE_MAIN',
+      exportStatus: 'ALL_ALLOWED',
+      versionLink: generateVersionUrl('bs015'),
+      remark: generateTestUrl('bs015'),
+      allowedMrUrls: [mrUrl],
+    })
 
-      // 验证：MR状态=COMMERCIAL_PENDING（已流转到商分待评审）
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
-      // 验证：主干ReviewRecord共2条（原REVIEW_WITH_MOUSE_ONLY + 新MOUSE_REVIEW_APPROVED）
-      await verifyReviewRecords(mrId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'MOUSE_REVIEW_APPROVED' })
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
+    await verifyReviewRecords(mrId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 2, expectedLatestStatus: 'MOUSE_REVIEW_APPROVED' })
 
-      // 验证：自动创建商分ReviewRecord（每个关联商分分支都有COMMERCIAL_PENDING）
-      const reviews = await getReviewRecords(mrId, devToken)
-      for (const branchId of commercialBranchIds) {
-        const branchRecords = reviews.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
-        const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
-        expect(sorted.length).toBeGreaterThan(0)
-        expect(sorted[0].status).toBe('COMMERCIAL_PENDING')
-      }
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
+    const reviews = await getReviewRecords(mrId, devToken)
+    for (const branchId of commercialBranchIds) {
+      const branchRecords = reviews.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
+      const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
+      expect(sorted.length).toBeGreaterThan(0)
+      expect(sorted[0].status).toBe('COMMERCIAL_PENDING')
     }
   })
 
@@ -219,7 +201,6 @@ test.describe('修改评审结论分支场景', () => {
    * - 无商分ReviewRecord创建
    */
   test('BS-015-1: 修改结论-主干从仅带小白鼠改为通过（无商分分支）', async () => {
-    const testuserToken = await apiLogin(USERS.testuser.email, USERS.testuser.password)
     const devToken = await apiLogin(USERS.developer.email, USERS.developer.password)
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
     const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
@@ -227,29 +208,25 @@ test.describe('修改评审结论分支场景', () => {
     const projectId = await getFirstProjectId(devToken)
     const mrUrl = generateMrUrl()
 
-    // 1. 创建MR（无商分分支）
-    // [2026-04-28] 使用未来日期避免"不能选择过去的日期"校验失败
     const tomorrow = new Date()
     tomorrow.setDate(tomorrow.getDate() + 1)
-    const mrId = await createMRViaAPI(devToken, {
+    const _mrId = await createMRViaAPI(devToken, {
       projectId,
       description: `E2E-NOCOMM-ONLY-${Date.now()}`,
       mrUrl,
       plannedMainReviewDate: `${tomorrow.toISOString().split('T')[0]}T00:00:00.000Z`,
     })
+    mrIds.push(_mrId)
 
-    // 2. 主干评审：仅带小白鼠
-    const reviews = await getReviewRecords(mrId, devToken)
+    const reviews = await getReviewRecords(_mrId, devToken)
     const mainReview = reviews
       .filter((r: any) => r.branchType === 'HIONE_MAIN')
       .sort((a: any, b: any) => Number(b.id) - Number(a.id))[0]
     if (!mainReview) throw new Error('找不到主干评审记录')
     await reviewViaAPI(String(mainReview.id), seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-仅带小白鼠')
 
-    // [2026-05-07] 模拟 Jenkins 补丁集校验通过
     await mockJenkinsCallback(mrUrl, 'pass')
 
-    // 3. 主干准出通过
     await createExportVersionViaAPI(archToken, {
       branchType: 'HIONE_MAIN',
       exportStatus: 'ALL_ALLOWED',
@@ -258,34 +235,23 @@ test.describe('修改评审结论分支场景', () => {
       allowedMrUrls: [mrUrl],
     })
 
-    // 验证MR状态=MOUSE_RELEASE_APPROVED
-    await verifyMRStatus(mrId, devToken, 'MOUSE_RELEASE_APPROVED')
+    await verifyMRStatus(_mrId, devToken, 'MOUSE_RELEASE_APPROVED')
 
-    try {
-      // 4. 修改主干结论为通过（此时MR已准出通过，无商分分支）
-      await modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-改回通过')
+    await modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-改回通过')
 
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
+    await mockJenkinsCallback(mrUrl, 'pass')
 
-      // 再次准出（补丁集校验通过后）
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl('bs015-1'),
-        remark: generateTestUrl('bs015-1'),
-        allowedMrUrls: [mrUrl],
-      })
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'HIONE_MAIN',
+      exportStatus: 'ALL_ALLOWED',
+      versionLink: generateVersionUrl('bs015-1'),
+      remark: generateTestUrl('bs015-1'),
+      allowedMrUrls: [mrUrl],
+    })
 
-      // 验证：MR状态保持MOUSE_RELEASE_APPROVED（准出状态不被覆盖）
-      await verifyMRStatus(mrId, devToken, 'MOUSE_RELEASE_APPROVED')
-      // 验证：无商分ReviewRecord
-      const allReviews = await getReviewRecords(mrId, devToken)
-      expect(allReviews.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await verifyMRStatus(_mrId, devToken, 'MOUSE_RELEASE_APPROVED')
+    const allReviews = await getReviewRecords(_mrId, devToken)
+    expect(allReviews.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
   })
 
   /**
@@ -298,10 +264,10 @@ test.describe('修改评审结论分支场景', () => {
    * - 尝试提交商分评审应返回409错误
    */
   test('BS-018: 修改结论-主干修改结论后，商分评审提交被拦截', async () => {
-    const { mrId, commercialBranchIds, testuserToken, devToken } =
+    const { mrId, commercialBranchIds, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 1 })
+    mrIds.push(mrId)
 
-    // 获取主干评审记录ID
     const reviews = await getReviewRecords(mrId, devToken)
     const mainReview = reviews.find((r: any) => r.branchType === 'HIONE_MAIN')
     if (!mainReview) throw new Error('找不到主干评审记录')
@@ -309,35 +275,25 @@ test.describe('修改评审结论分支场景', () => {
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      // 修改主干结论：从通过改为拒绝
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E测试-修改结论为拒绝')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E测试-修改结论为拒绝')
 
-      // 验证：商分评审已被自动拒绝
-      const branchId = commercialBranchIds[0]
-      const records = await getReviewRecords(mrId, devToken)
-      const commercialRecords = records.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
-      const sorted = [...commercialRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
-      expect(sorted.length).toBeGreaterThan(0)
-      const latest = sorted[0]
-      expect(latest.status).toBe('COMMERCIAL_REVIEW_REJECTED')
+    const branchId = commercialBranchIds[0]
+    const records = await getReviewRecords(mrId, devToken)
+    const commercialRecords = records.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
+    const sorted = [...commercialRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
+    expect(sorted.length).toBeGreaterThan(0)
+    const latest = sorted[0]
+    expect(latest.status).toBe('COMMERCIAL_REVIEW_REJECTED')
 
-      // 尝试提交商分评审（应被拦截）
-      // 409: MR已不在商分评审阶段；403: 当前用户不是评审人
-      // 两种都说明操作被拦截
-      const resp = await fetch(`${process.env.API_URL || 'http://localhost:3000/api'}/reviews/${latest.id}/review`, {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${testuserToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ status: 'COMMERCIAL_REVIEW_APPROVED', content: '尝试提交' }),
-      })
-      expect([403, 409]).toContain(resp.status)
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    const resp = await fetch(`${process.env.API_URL || 'http://localhost:3000/api'}/reviews/${latest.id}/review`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ status: 'COMMERCIAL_REVIEW_APPROVED', content: '尝试提交' }),
+    })
+    expect([403, 409]).toContain(resp.status)
   })
 
   /**
@@ -355,10 +311,10 @@ test.describe('修改评审结论分支场景', () => {
    * - 商分ReviewRecord总条数不变
    */
   test('BS-019: 主干改拒绝后编辑MR不重建商分评审', async () => {
-    const { mrId, commercialBranchIds, testuserToken, devToken } =
+    const { mrId, commercialBranchIds, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 2 })
+    mrIds.push(mrId)
 
-    // 获取主干评审记录ID
     const reviews = await getReviewRecords(mrId, devToken)
     const mainReview = reviews.find((r: any) => r.branchType === 'HIONE_MAIN')
     if (!mainReview) throw new Error('找不到主干评审记录')
@@ -366,49 +322,35 @@ test.describe('修改评审结论分支场景', () => {
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      // 1. 修改结论：从通过改为拒绝
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E测试-BS019-修改结论为拒绝')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E测试-BS019-修改结论为拒绝')
 
-      // 验证：MR状态=MOUSE_REVIEW_REJECTED
-      await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
+    await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
 
-      // 记录编辑前的商分评审数量
-      const reviewsBefore = await getReviewRecords(mrId, devToken)
-      const commercialCountBefore = reviewsBefore.filter((r: any) => r.branchType === 'COMMERCIAL').length
+    const reviewsBefore = await getReviewRecords(mrId, devToken)
+    const commercialCountBefore = reviewsBefore.filter((r: any) => r.branchType === 'COMMERCIAL').length
 
-      // 2. 编辑MR（触发recreateRejectedReviews）
-      const mrDetail = await getMRDetail(mrId, devToken)
-      const mrData = mrDetail.data || mrDetail
-      await updateMRViaAPI(mrId, devToken, {
-        description: 'E2E-BS019-edited',
-        plannedMainReviewDate: mrData.plannedMainReviewDate,
-        plannedCommercialReviewDate: mrData.plannedCommercialReviewDate,
-        otherMrUrls: mrData.otherMrUrls || {},
-      })
+    const mrDetail = await getMRDetail(mrId, devToken)
+    const mrData = mrDetail.data || mrDetail
+    await updateMRViaAPI(mrId, devToken, {
+      description: 'E2E-BS019-edited',
+      plannedMainReviewDate: mrData.plannedMainReviewDate,
+      plannedCommercialReviewDate: mrData.plannedCommercialReviewDate,
+      otherMrUrls: mrData.otherMrUrls || {},
+    })
 
-      // 3. 验证MR状态回退为PENDING
-      await verifyMRStatus(mrId, devToken, 'PENDING')
+    await verifyMRStatus(mrId, devToken, 'PENDING')
 
-      // 4. 验证主干评审新增PENDING记录（原MOUSE_REVIEW_APPROVED + 修改结论的MOUSE_REVIEW_REJECTED + 新建的PENDING = 3条）
-      // 注意：prepareMRToCommercialPending 已让主干评审通过，modifyConclusion 又新建了1条REJECTED，
-      // 编辑MR后又新建了1条PENDING，所以主干共3条记录
-      await verifyReviewRecords(mrId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 3, expectedLatestStatus: 'PENDING' })
+    await verifyReviewRecords(mrId, devToken, { branchType: 'HIONE_MAIN', expectedCount: 3, expectedLatestStatus: 'PENDING' })
 
-      // 5. 验证商分评审没有被重建（记录总数不变，最新仍为COMMERCIAL_REVIEW_REJECTED）
-      const reviewsAfter = await getReviewRecords(mrId, devToken)
-      const commercialCountAfter = reviewsAfter.filter((r: any) => r.branchType === 'COMMERCIAL').length
-      expect(commercialCountAfter).toBe(commercialCountBefore)
+    const reviewsAfter = await getReviewRecords(mrId, devToken)
+    const commercialCountAfter = reviewsAfter.filter((r: any) => r.branchType === 'COMMERCIAL').length
+    expect(commercialCountAfter).toBe(commercialCountBefore)
 
-      for (const branchId of commercialBranchIds) {
-        const branchRecords = reviewsAfter.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
-        const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
-        expect(sorted.length).toBeGreaterThan(0)
-        expect(sorted[0].status).toBe('COMMERCIAL_REVIEW_REJECTED')
-      }
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
+    for (const branchId of commercialBranchIds) {
+      const branchRecords = reviewsAfter.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
+      const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
+      expect(sorted.length).toBeGreaterThan(0)
+      expect(sorted[0].status).toBe('COMMERCIAL_REVIEW_REJECTED')
     }
   })
 
@@ -430,11 +372,10 @@ test.describe('修改评审结论分支场景', () => {
    * - 每个商分分支始终只有1条记录（原PENDING）
    */
   test('BS-020: 修改结论-主干从仅带小白鼠改回通过（有商分历史）', async () => {
-    // 1. 准备MR到商分待评审状态
-    const { mrId, mrUrl, commercialBranchIds, testuserToken, devToken } =
+    const { mrId, mrUrl, commercialBranchIds, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 2 })
+    mrIds.push(mrId)
 
-    // 2. 获取主干评审记录ID
     let reviews = await getReviewRecords(mrId, devToken)
     let mainReview = reviews.find((r: any) => r.branchType === 'HIONE_MAIN')
     if (!mainReview) throw new Error('找不到主干评审记录')
@@ -442,9 +383,7 @@ test.describe('修改评审结论分支场景', () => {
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      // 3. 第一次修改结论：从通过改为仅带小白鼠
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-BS020-改为仅带小白鼠')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E测试-BS020-改为仅带小白鼠')
 
       // [2026-05-27] 有商分历史时，REVIEW_WITH_MOUSE_ONLY 触发同步，商分保持 PENDING，MR 状态不变
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
@@ -466,8 +405,7 @@ test.describe('修改评审结论分支场景', () => {
       if (!mainReview) throw new Error('修改结论后找不到主干评审记录')
       mainReviewId = String(mainReview.id)
 
-      // 5. 第二次修改结论：从仅带小白鼠改回通过
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS020-改回通过')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS020-改回通过')
 
       // [2026-05-27] 改回通过后，商分评审仍为 PENDING，MR 状态保持 COMMERCIAL_PENDING
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
@@ -483,10 +421,6 @@ test.describe('修改评审结论分支场景', () => {
         expect(sorted.length).toBe(1)
         expect(sorted[0].status).toBe('COMMERCIAL_PENDING')
       }
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
   })
 
   /**
@@ -495,8 +429,9 @@ test.describe('修改评审结论分支场景', () => {
    * 与BS-020类似，中间状态改为MOUSE_REVIEW_REJECTED，验证同样适用。
    */
   test('BS-021: 修改结论-主干从拒绝改回通过（有商分历史）', async () => {
-    const { mrId, mrUrl, commercialBranchIds, testuserToken, devToken } =
+    const { mrId, mrUrl, commercialBranchIds, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 2 })
+    mrIds.push(mrId)
 
     let reviews = await getReviewRecords(mrId, devToken)
     let mainReview = reviews.find((r: any) => r.branchType === 'HIONE_MAIN')
@@ -506,55 +441,42 @@ test.describe('修改评审结论分支场景', () => {
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
     const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
-    try {
-      // 第一次修改结论：从通过改为拒绝
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E测试-BS021-改为拒绝')
-      await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E测试-BS021-改为拒绝')
+    await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
 
-      // 验证：商分评审被自动拒绝
-      let allReviews = await getReviewRecords(mrId, devToken)
-      for (const branchId of commercialBranchIds) {
-        const branchRecords = allReviews.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
-        const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
-        expect(sorted[0].status).toBe('COMMERCIAL_REVIEW_REJECTED')
-        expect(sorted[0].content).toContain('主干评审结论修改为拒绝')
-      }
+    let allReviews = await getReviewRecords(mrId, devToken)
+    for (const branchId of commercialBranchIds) {
+      const branchRecords = allReviews.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
+      const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
+      expect(sorted[0].status).toBe('COMMERCIAL_REVIEW_REJECTED')
+      expect(sorted[0].content).toContain('主干评审结论修改为拒绝')
+    }
 
-      // 重新获取最新主干评审记录
-      reviews = await getReviewRecords(mrId, devToken)
-      mainReview = reviews
-        .filter((r: any) => r.branchType === 'HIONE_MAIN')
-        .sort((a: any, b: any) => Number(b.id) - Number(a.id))[0]
-      mainReviewId = String(mainReview.id)
+    reviews = await getReviewRecords(mrId, devToken)
+    mainReview = reviews
+      .filter((r: any) => r.branchType === 'HIONE_MAIN')
+      .sort((a: any, b: any) => Number(b.id) - Number(a.id))[0]
+    mainReviewId = String(mainReview.id)
 
-      // 第二次修改结论：从拒绝改回通过
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS021-改回通过')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS021-改回通过')
 
-      // [2026-05-07] 模拟 Jenkins 补丁集校验通过
-      await mockJenkinsCallback(mrUrl, 'pass')
+    await mockJenkinsCallback(mrUrl, 'pass')
 
-      // 再次准出（补丁集校验通过后，触发商分评审重建）
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl('bs021'),
-        remark: generateTestUrl('bs021'),
-        allowedMrUrls: [mrUrl],
-      })
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'HIONE_MAIN',
+      exportStatus: 'ALL_ALLOWED',
+      versionLink: generateVersionUrl('bs021'),
+      remark: generateTestUrl('bs021'),
+      allowedMrUrls: [mrUrl],
+    })
 
-      // 验证：MR状态重新变为COMMERCIAL_PENDING
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
 
-      // 验证：每个商分分支最新为COMMERCIAL_PENDING
-      allReviews = await getReviewRecords(mrId, devToken)
-      for (const branchId of commercialBranchIds) {
-        const branchRecords = allReviews.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
-        const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
-        expect(sorted[0].status).toBe('COMMERCIAL_PENDING')
-      }
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
+    allReviews = await getReviewRecords(mrId, devToken)
+    for (const branchId of commercialBranchIds) {
+      const branchRecords = allReviews.filter((r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId)
+      const sorted = [...branchRecords].sort((a: any, b: any) => Number(b.id) - Number(a.id))
+      expect(sorted[0].status).toBe('COMMERCIAL_PENDING')
     }
   })
 
@@ -567,6 +489,7 @@ test.describe('修改评审结论分支场景', () => {
   test('BS-022: 修改结论-主干结论切换后商分评审可正常提交', async () => {
     const { mrId, mrUrl, commercialBranchIds, commercialReviewIds, testuserToken, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 1 })
+    mrIds.push(mrId)
 
     let reviews = await getReviewRecords(mrId, devToken)
     let mainReview = reviews.find((r: any) => r.branchType === 'HIONE_MAIN')
@@ -582,12 +505,11 @@ test.describe('修改评审结论分支场景', () => {
       // [2026-05-27] 商分保持待评审，MR 状态不变
       await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
 
-      // 重新获取最新主干评审记录
-      reviews = await getReviewRecords(mrId, devToken)
-      mainReview = reviews
-        .filter((r: any) => r.branchType === 'HIONE_MAIN')
-        .sort((a: any, b: any) => Number(b.id) - Number(a.id))[0]
-      mainReviewId = String(mainReview.id)
+    reviews = await getReviewRecords(mrId, devToken)
+    mainReview = reviews
+      .filter((r: any) => r.branchType === 'HIONE_MAIN')
+      .sort((a: any, b: any) => Number(b.id) - Number(a.id))[0]
+    mainReviewId = String(mainReview.id)
 
       // 改回通过
       await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_APPROVED', 'E2E测试-BS022-改回通过')

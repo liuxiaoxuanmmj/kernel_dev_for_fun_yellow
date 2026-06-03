@@ -22,22 +22,15 @@ fi
 # 准备测试数据
 print_step 2 "准备测试数据 - 获取项目和分支信息..."
 
-PROJECTS_RESPONSE=$(api_request "GET" "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
-
-if [ -z "$PROJECT_ID" ]; then
-  print_failure "步骤2失败: 无法获取项目ID！"
-  print_test_failed "主干小白鼠准出功能测试"
-  exit 1
-fi
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN"
 print_success "获取到项目ID: $PROJECT_ID"
 
-# 获取分支信息
 BRANCHES_RESPONSE=$(api_request "GET" "/branches?status=ACTIVE" "$TOKEN")
-HIONE_DEV_ID=$(echo "$BRANCHES_RESPONSE" | grep -o '"id":"[^"]*"[^}]*"name":"hione_dev"' | head -1 | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
-HIONE_MAIN_ID=$(echo "$BRANCHES_RESPONSE" | grep -o '"id":"[^"]*"[^}]*"name":"hione_main"' | head -1 | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
-COMMERCIAL_BRANCH=$(echo "$BRANCHES_RESPONSE" | grep -o '"id":"[^"]*"[^}]*"type":"COMMERCIAL"' | head -1)
-COMMERCIAL_ID=$(echo "$COMMERCIAL_BRANCH" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+HIONE_DEV_ID=$(echo "$BRANCHES_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); items=d.get('data',d) if isinstance(d,dict) else d; print(next((str(b['id']) for b in items if b.get('name')=='hione_dev'),''))" 2>/dev/null)
+HIONE_MAIN_ID=$(echo "$BRANCHES_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); items=d.get('data',d) if isinstance(d,dict) else d; print(next((str(b['id']) for b in items if b.get('name')=='hione_main'),''))" 2>/dev/null)
+COMMERCIAL_ID=$(echo "$BRANCHES_RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); items=d.get('data',d) if isinstance(d,dict) else d; print(next((str(b['id']) for b in items if b.get('type')=='COMMERCIAL'),''))" 2>/dev/null)
 
 if [ -z "$HIONE_MAIN_ID" ]; then
   print_failure "步骤2失败: 无法获取hione_main分支ID！"

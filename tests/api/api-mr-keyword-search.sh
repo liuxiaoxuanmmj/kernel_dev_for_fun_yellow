@@ -7,15 +7,12 @@ print_header "测试用例: MR关键词搜索"
 # ========== 测试准备 ==========
 print_step "准备" "登录获取Token..."
 
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "登录成功"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
   exit 1
 fi
+print_success "登录成功"
 
 # ========== 测试1: 关键词搜索description ==========
 print_step "1" "测试按description关键词搜索..."

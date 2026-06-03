@@ -17,14 +17,9 @@ print_header "测试用例: 审批管理页面审批人数据验证（多级审�
 # 步骤1: 登录获取Token
 # ============================================
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "审批人数据验证"
   exit 1
 fi
@@ -180,22 +175,13 @@ echo ""
 # ============================================
 print_step 7 "使用首席架构师账号验证权限..."
 
-# 首席架构师登录
-ARCHITECT_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"architect@example.com","password":"test123456"}')
-
-if echo "$ARCHITECT_LOGIN_RESPONSE" | grep -q "access_token"; then
-  ARCHITECT_TOKEN=$(echo "$ARCHITECT_LOGIN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+ARCHITECT_TOKEN=$(ensure_user_and_login "architect@example.com" "test123456" "architect" "CHIEF_ARCHITECT")
+if [ -n "$ARCHITECT_TOKEN" ]; then
   print_success "首席架构师登录成功！"
-  
-  # 获取审批列表
   ARCHITECT_APPROVALS=$(api_request_with_status "GET" "/approvals?page=1&pageSize=5" "$ARCHITECT_TOKEN")
   ARCHITECT_HTTP_CODE=$(extract_http_code "$ARCHITECT_APPROVALS")
   ARCHITECT_BODY=$(extract_response_body "$ARCHITECT_APPROVALS")
-  
   if [ "$ARCHITECT_HTTP_CODE" = "200" ]; then
-    # 验证首席架构师的 canCurrentUserReview.asArchitect 权限
     HAS_ARCHITECT_PERMISSION=$(echo "$ARCHITECT_BODY" | grep -q '"asArchitect":true' && echo "true" || echo "false")
     echo "  - 首席架构师 asArchitect 权限: $HAS_ARCHITECT_PERMISSION"
     print_success "步骤7通过: 首席架构师权限验证完成！"
@@ -204,7 +190,6 @@ if echo "$ARCHITECT_LOGIN_RESPONSE" | grep -q "access_token"; then
   fi
 else
   print_failure "步骤7失败: 首席架构师登录失败"
-  echo "响应: $ARCHITECT_LOGIN_RESPONSE"
 fi
 
 echo ""
@@ -214,22 +199,13 @@ echo ""
 # ============================================
 print_step 8 "使用分支Owner账号验证权限..."
 
-# 分支Owner登录
-OWNER_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"branchowner@example.com","password":"test123456"}')
-
-if echo "$OWNER_LOGIN_RESPONSE" | grep -q "access_token"; then
-  OWNER_TOKEN=$(echo "$OWNER_LOGIN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+OWNER_TOKEN=$(ensure_user_and_login "branchowner@example.com" "test123456" "branchowner" "PLATFORM_PM")
+if [ -n "$OWNER_TOKEN" ]; then
   print_success "分支Owner登录成功！"
-  
-  # 获取审批列表
   OWNER_APPROVALS=$(api_request_with_status "GET" "/approvals?page=1&pageSize=5" "$OWNER_TOKEN")
   OWNER_HTTP_CODE=$(extract_http_code "$OWNER_APPROVALS")
   OWNER_BODY=$(extract_response_body "$OWNER_APPROVALS")
-  
   if [ "$OWNER_HTTP_CODE" = "200" ]; then
-    # 验证分支Owner的 canCurrentUserReview.asOwner 权限
     HAS_OWNER_PERMISSION=$(echo "$OWNER_BODY" | grep -q '"asOwner":true' && echo "true" || echo "false")
     echo "  - 分支Owner asOwner 权限: $HAS_OWNER_PERMISSION"
     print_success "步骤8通过: 分支Owner权限验证完成！"
@@ -238,7 +214,6 @@ if echo "$OWNER_LOGIN_RESPONSE" | grep -q "access_token"; then
   fi
 else
   print_failure "步骤8失败: 分支Owner登录失败"
-  echo "响应: $OWNER_LOGIN_RESPONSE"
 fi
 
 echo ""

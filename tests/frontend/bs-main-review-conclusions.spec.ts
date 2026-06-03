@@ -15,6 +15,7 @@
 import { test, expect } from '@playwright/test'
 import { USERS } from './helpers/login.js'
 import {
+  setupTestEnvironment,
   apiLogin,
   deleteMR,
   generateMrUrl,
@@ -30,8 +31,17 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('主干评审结论分支场景', () => {
+  let mrId: string
+  let token: string
+
   test.beforeEach(async ({}, testInfo) => {
     testInfo.setTimeout(60000)
+    await setupTestEnvironment()
+    token = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+  })
+
+  test.afterEach(async () => {
+    if (mrId) await deleteMR(mrId, token)
   })
 
   /**
@@ -45,6 +55,7 @@ test.describe('主干评审结论分支场景', () => {
   test('BS-001: 主干评审-仅带小白鼠', async () => {
     const { mrId, mrUrl, commercialBranchIds, testuserToken, devToken } =
       await prepareMRToMouseOnlyReleaseApproved()
+
 
     try {
       // [2026-05-27] 有商分分支时，REVIEW_WITH_MOUSE_ONLY 准出后自动创建商分评审

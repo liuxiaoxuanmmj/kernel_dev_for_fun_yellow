@@ -11,7 +11,19 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../common.sh"
 
-BASE_URL="${BASE_URL:-http://localhost:3000}"
+CREATED_MR_IDS=()
+
+cleanup() {
+    if [ ${#CREATED_MR_IDS[@]} -gt 0 ] && [ -n "$TOKEN" ]; then
+        for mr_id in "${CREATED_MR_IDS[@]}"; do
+            curl -s -X DELETE "$API_BASE_URL/mr/$mr_id" \
+                -H "Authorization: Bearer $TOKEN" > /dev/null 2>&1
+        done
+    fi
+}
+trap cleanup EXIT
+
+
 RESULTS_DIR="$SCRIPT_DIR/../results"
 RESULT_FILE="$RESULTS_DIR/api-mr-auto-create-review.result"
 
@@ -26,32 +38,24 @@ echo "MR创建自动创建主干评审记录测试" | tee -a "$RESULT_FILE"
 echo "测试时间: $(date)" | tee -a "$RESULT_FILE"
 echo "========================================" | tee -a "$RESULT_FILE"
 
-# 登录获取token
 echo -e "\n[1] 登录获取Token..." | tee -a "$RESULT_FILE"
-LOGIN_RESPONSE=$(curl -s -X POST "$BASE_URL/api/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username": "testuser@example.com", "password": "test123456"}')
-
-TOKEN=$(echo "$LOGIN_RESPONSE" | jq -r '.access_token // .token // empty')
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 if [ -z "$TOKEN" ] || [ "$TOKEN" = "null" ]; then
     echo "❌ 登录失败，无法获取token" | tee -a "$RESULT_FILE"
-    echo "登录响应: $LOGIN_RESPONSE" >> "$RESULT_FILE"
     exit 1
 fi
 echo "✅ 登录成功" | tee -a "$RESULT_FILE"
 
 # 获取测试用户信息
 echo -e "\n[2] 获取测试用户信息..." | tee -a "$RESULT_FILE"
-USER_INFO=$(curl -s -X GET "$BASE_URL/api/auth/me" \
+USER_INFO=$(curl -s -X GET "$API_BASE_URL/auth/me" \
   -H "Authorization: Bearer $TOKEN")
 USER_EMAIL=$(echo "$USER_INFO" | jq -r '.email')
 echo "当前用户: $USER_EMAIL" | tee -a "$RESULT_FILE"
 
 # 获取项目列表
 echo -e "\n[3] 获取项目列表..." | tee -a "$RESULT_FILE"
-PROJECTS=$(curl -s -X GET "$BASE_URL/api/projects" \
-  -H "Authorization: Bearer $TOKEN")
-PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
+PROJECT_ID=$(ensure_test_project "$TOKEN")
 if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
     echo "❌ 没有可用的项目" | tee -a "$RESULT_FILE"
     exit 1
@@ -60,8 +64,8 @@ echo "使用项目ID: $PROJECT_ID" | tee -a "$RESULT_FILE"
 
 # 获取hione_main分支ID
 echo -e "\n[4] 获取hione_main分支ID..." | tee -a "$RESULT_FILE"
-# 使用分页接口获取分支列表
-BRANCHES=$(curl -s -X GET "$BASE_URL/api/branches?pageSize=100" \
+ensure_test_branches "$TOKEN"
+BRANCHES=$(curl -s -X GET "$API_BASE_URL/branches?pageSize=100" \
   -H "Authorization: Bearer $TOKEN")
 # 尝试从不同格式解析分支ID
 HIONE_MAIN_ID=$(echo "$BRANCHES" | jq -r '.data[]? // .[]? | select(.name == "hione_main" or .name == "HIONE_MAIN") | .id' | head -1)
@@ -79,7 +83,8 @@ fi
 
 # 获取责任组信息
 echo -e "\n[5] 获取责任组信息..." | tee -a "$RESULT_FILE"
-GROUPS=$(curl -s -X GET "$BASE_URL/api/groups" \
+ensure_test_group "$TOKEN"
+GROUPS=$(curl -s -X GET "$API_BASE_URL/groups" \
   -H "Authorization: Bearer $TOKEN")
 echo "责任组列表:" >> "$RESULT_FILE"
 echo "$GROUPS" | jq -r '.data[]? // .[]? | "  - \(.name): SE=\(.se?.email // "未配置")"' >> "$RESULT_FILE"
@@ -97,7 +102,7 @@ PLANNED_COMMERCIAL_DATE=$(date -d '+7 days' +%Y-%m-%d)
 PLANNED_MAIN_DATE=$(date -d '+14 days' +%Y-%m-%d)
 
 echo "创建MR..." | tee -a "$RESULT_FILE"
-CREATE_MR_RESPONSE=$(curl -s -X POST "$BASE_URL/api/mr" \
+CREATE_MR_RESPONSE=$(curl -s -X POST "$API_BASE_URL/mr" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "{
@@ -127,6 +132,7 @@ if [ -z "$MR_ID" ] || [ "$MR_ID" = "null" ]; then
     fi
 else
     echo "✅ MR创建成功，ID: $MR_ID" | tee -a "$RESULT_FILE"
+    CREATED_MR_IDS+=("$MR_ID")
     
     # 验证评审记录是否自动创建
     echo -e "\n验证评审记录..." | tee -a "$RESULT_FILE"
@@ -134,7 +140,7 @@ else
     
     # 获取该MR的主干评审记录
     # 使用主干评审专用接口 /reviews/main-branch（原 /reviews 接口已删除）
-    REVIEWS_RESPONSE=$(curl -s -X GET "$BASE_URL/api/reviews/main-branch?mrRecordIds=$MR_ID&pageSize=10" \
+    REVIEWS_RESPONSE=$(curl -s -X GET "$API_BASE_URL/reviews/main-branch?mrRecordIds=$MR_ID&pageSize=10" \
       -H "Authorization: Bearer $TOKEN")
     
     echo "评审记录响应:" >> "$RESULT_FILE"
@@ -200,11 +206,7 @@ echo "========================================" | tee -a "$RESULT_FILE"
 
 # 使用一个可能没有责任组的用户登录
 echo "尝试使用developuser登录..." | tee -a "$RESULT_FILE"
-DEV_LOGIN=$(curl -s -X POST "$BASE_URL/api/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username": "developer@example.com", "password": "test123456"}')
-
-DEV_TOKEN=$(echo "$DEV_LOGIN" | jq -r '.access_token // .token // empty')
+DEV_TOKEN=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
 if [ -n "$DEV_TOKEN" ] && [ "$DEV_TOKEN" != "null" ]; then
     echo "✅ developuser登录成功" | tee -a "$RESULT_FILE"
     
@@ -212,7 +214,7 @@ if [ -n "$DEV_TOKEN" ] && [ "$DEV_TOKEN" != "null" ]; then
     MR_URL2=$(generate_valid_mr_url "auto2")
     PLANNED_COMMERCIAL_DATE2=$(date -d '+7 days' +%Y-%m-%d)
     PLANNED_MAIN_DATE2=$(date -d '+14 days' +%Y-%m-%d)
-    CREATE_MR2=$(curl -s -X POST "$BASE_URL/api/mr" \
+    CREATE_MR2=$(curl -s -X POST "$API_BASE_URL/mr" \
       -H "Authorization: Bearer $DEV_TOKEN" \
       -H "Content-Type: application/json" \
       -d "{
@@ -257,7 +259,7 @@ echo "========================================" | tee -a "$RESULT_FILE"
 
 if [ -n "$MR_ID" ] && [ "$MR_ID" != "null" ]; then
     # 获取MR详情
-    MR_DETAIL=$(curl -s -X GET "$BASE_URL/api/mr/$MR_ID" \
+    MR_DETAIL=$(curl -s -X GET "$API_BASE_URL/mr/$MR_ID" \
       -H "Authorization: Bearer $TOKEN")
     
     PLANNED_MAIN_DATE=$(echo "$MR_DETAIL" | jq -r '.plannedMainReviewDate')
@@ -265,7 +267,7 @@ if [ -n "$MR_ID" ] && [ "$MR_ID" != "null" ]; then
     
     # 获取主干评审记录
     # 使用主干评审专用接口 /reviews/main-branch
-    REVIEW_DETAIL=$(curl -s -X GET "$BASE_URL/api/reviews/main-branch?mrRecordIds=$MR_ID&pageSize=10" \
+    REVIEW_DETAIL=$(curl -s -X GET "$API_BASE_URL/reviews/main-branch?mrRecordIds=$MR_ID&pageSize=10" \
       -H "Authorization: Bearer $TOKEN")
     
     REVIEW_TIME=$(echo "$REVIEW_DETAIL" | jq -r '.data[0].reviewTime // empty')

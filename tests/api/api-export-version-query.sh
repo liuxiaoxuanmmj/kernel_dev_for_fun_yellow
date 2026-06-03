@@ -8,12 +8,9 @@ TEST_USER_EMAIL="testuser@example.com"
 TEST_ID=$(date +%s%N | tail -c 6)
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
   print_test_failed "准出版本查询接口测试"
   exit 1
@@ -33,10 +30,7 @@ ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
 MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
 
 # 获取SE用户Token
-SE_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"seuser@example.com","password":"test123456"}')
-SE_TOKEN=$(echo "$SE_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+SE_TOKEN=$(ensure_user_and_login "seuser@example.com" "test123456" "seuser" "SE")
 
 # 创建测试MR
 create_mr_for_query() {

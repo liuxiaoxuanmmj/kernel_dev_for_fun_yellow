@@ -4,9 +4,9 @@
 # 测试内容：Excel导出功能，包括格式验证、筛选条件导出等
 # 更新：新格式7列（日期、星期、评审分支、项目经理、SE、安全SE、TSE），移除 isRoutineReview 和基础平台
 
-BASE_URL="http://localhost:3000/api"
+source "$(dirname "$0")/../common.sh"
+
 TOKEN=""
-# 测试统计
 TOTAL_TESTS=0
 PASSED_TESTS=0
 FAILED_TESTS=0
@@ -35,14 +35,7 @@ test_case() {
 
 # 1. 登录获取TOKEN (PRODUCT_PM用户)
 test_case "登录获取TOKEN (PRODUCT_PM用户)"
-LOGIN_RESPONSE=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "productpm@example.com",
-        "password": "test123456"
-    }')
-
-TOKEN=$(echo $LOGIN_RESPONSE | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+TOKEN=$(ensure_user_and_login "productpm@example.com" "test123456" "productpm" "PRODUCT_PM")
 
 if [ -n "$TOKEN" ]; then
     log_success "登录成功，获取到TOKEN"
@@ -57,7 +50,7 @@ test_case "创建测试数据（新格式）"
 # 创建多条排班记录用于导出测试
 for i in {1..5}; do
     DATE=$(date -d "2026-08-0$i" +%Y-%m-%d)
-    curl -s -X POST "${BASE_URL}/review-schedules" \
+    curl -s -X POST "${API_BASE_URL}/review-schedules" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{
@@ -76,7 +69,7 @@ log_success "测试数据创建完成"
 # 3. 测试基本导出
 test_case "基本导出功能"
 EXPORT_FILE="/tmp/test_export_basic.xlsx"
-HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export" \
+HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/export" \
     -H "Authorization: Bearer $TOKEN" \
     -o "$EXPORT_FILE")
 
@@ -272,7 +265,7 @@ fi
 # 9. 测试按日期范围筛选导出
 test_case "按日期范围筛选导出"
 EXPORT_FILE="/tmp/test_export_date_range.xlsx"
-HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export?startDate=2026-08-01&endDate=2026-08-03" \
+HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/export?startDate=2026-08-01&endDate=2026-08-03" \
     -H "Authorization: Bearer $TOKEN" \
     -o "$EXPORT_FILE")
 
@@ -293,7 +286,7 @@ fi
 # 10. 测试按分支筛选导出
 test_case "按分支筛选导出"
 EXPORT_FILE="/tmp/test_export_branch.xlsx"
-HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export?branchIds=1" \
+HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/export?branchIds=1" \
     -H "Authorization: Bearer $TOKEN" \
     -o "$EXPORT_FILE")
 
@@ -305,18 +298,11 @@ fi
 
 # 11. 测试无权限用户导出 (所有认证用户都可以导出)
 test_case "无权限用户导出 (DEVELOPER用户)"
-DEV_LOGIN=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "developer@example.com",
-        "password": "test123456"
-    }')
-
-DEV_TOKEN=$(echo $DEV_LOGIN | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+DEV_TOKEN=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
 
 if [ -n "$DEV_TOKEN" ]; then
     EXPORT_FILE="/tmp/test_export_dev.xlsx"
-    HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export" \
+    HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/export" \
         -H "Authorization: Bearer $DEV_TOKEN" \
         -o "$EXPORT_FILE")
     
@@ -332,7 +318,7 @@ fi
 # 12. 测试空结果导出
 test_case "空结果导出"
 EXPORT_FILE="/tmp/test_export_empty.xlsx"
-HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export?startDate=2099-01-01&endDate=2099-12-31" \
+HTTP_CODE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/export?startDate=2099-01-01&endDate=2099-12-31" \
     -H "Authorization: Bearer $TOKEN" \
     -o "$EXPORT_FILE")
 
@@ -381,7 +367,7 @@ fi
 
 # 清理测试数据
 test_case "清理测试数据"
-DELETE_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=2026-08-01&endDate=2026-08-31&pageSize=100" \
+DELETE_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?startDate=2026-08-01&endDate=2026-08-31&pageSize=100" \
     -H "Authorization: Bearer $TOKEN")
 
 TEST_IDS=$(echo "$DELETE_RESPONSE" | python3 -c "
@@ -395,7 +381,7 @@ print(','.join(ids))
 if [ -n "$TEST_IDS" ]; then
     IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/' 2>/dev/null || echo "[]")
     
-    BATCH_DELETE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/batch" \
+    BATCH_DELETE=$(curl -s -X DELETE "${API_BASE_URL}/review-schedules/batch" \
         -H "Authorization: Bearer $TOKEN" \
         -H "Content-Type: application/json" \
         -d "{\"ids\": $IDS_JSON}")

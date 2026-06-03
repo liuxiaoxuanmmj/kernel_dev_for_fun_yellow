@@ -20,51 +20,24 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "用户更新功能测试（含域账号）"
 
-API_BASE_URL="http://localhost:3000/api"
 TIMESTAMP=$(date +%s%N)
 RAND=$(($RANDOM % 10000))
 
-# ============================================================================
-# 步骤1：注册唯一管理员
-# ============================================================================
-ADMIN_ID="admin_update_${TIMESTAMP}_${RAND}"
+print_step 1 "注册测试管理员并登录"
 ADMIN_EMAIL="admin_update_${TIMESTAMP}_${RAND}@example.com"
 ADMIN_PASSWORD="admin_pass_123"
 ADMIN_USERNAME="管理员更新测试"
+TOKEN=$(ensure_user_and_login "$ADMIN_EMAIL" "$ADMIN_PASSWORD" "$ADMIN_USERNAME" "ADMINISTRATOR")
 
-print_step 1 "注册测试管理员"
-REGISTER_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/register" \
-  -H "Content-Type: application/json" \
-  -d "{\"id\":\"${ADMIN_ID}\",\"username\":\"${ADMIN_USERNAME}\",\"email\":\"${ADMIN_EMAIL}\",\"password\":\"${ADMIN_PASSWORD}\",\"role\":\"ADMINISTRATOR\"}")
-
-if echo "$REGISTER_RESPONSE" | grep -q "\"id\""; then
-  print_success "管理员注册成功"
-else
-  print_failure "管理员注册失败: $REGISTER_RESPONSE"
-  print_test_failed "用户更新测试"
-  exit 1
-fi
-
-# ============================================================================
-# 步骤2：管理员登录
-# ============================================================================
-print_step 2 "管理员登录"
-LOGIN_RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
-  -H "Content-Type: application/json" \
-  -d "{\"username\":\"${ADMIN_EMAIL}\",\"password\":\"${ADMIN_PASSWORD}\"}")
-
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "管理员登录成功"
-else
+if [ -z "$TOKEN" ]; then
   print_failure "管理员登录失败"
   print_test_failed "用户更新测试"
   exit 1
 fi
+print_success "管理员登录成功"
 
 # ============================================================================
-# 步骤3：创建测试用户（带初始 domainAccount）
+# 步骤2：创建测试用户（带初始 domainAccount）
 # ============================================================================
 TEST_USER_ID="test_update_${TIMESTAMP}_${RAND}"
 TEST_USERNAME="testupdateuser_${TIMESTAMP}"
@@ -73,7 +46,7 @@ TEST_PASSWORD="original_password"
 TEST_ROLE="DEVELOPER"
 TEST_DOMAIN_ACCOUNT="domain_original_${TIMESTAMP}_${RAND}"
 
-print_step 3 "创建测试用户"
+print_step 2 "创建测试用户"
 CREATE_RESPONSE=$(api_request_with_status "POST" "/users" "$TOKEN" "{\"id\":\"${TEST_USER_ID}\",\"username\":\"${TEST_USERNAME}\",\"email\":\"${TEST_EMAIL}\",\"password\":\"${TEST_PASSWORD}\",\"role\":\"${TEST_ROLE}\",\"domainAccount\":\"${TEST_DOMAIN_ACCOUNT}\"}")
 HTTP_CODE=$(extract_http_code "$CREATE_RESPONSE")
 
@@ -88,7 +61,7 @@ fi
 # ============================================================================
 # 步骤4：编辑用户（不传 password 字段）——模拟前端留空不修改密码
 # ============================================================================
-print_step 4 "编辑用户（不传密码字段）"
+print_step 3 "编辑用户（不传密码字段）"
 UPDATE_RESPONSE=$(api_request_with_status "PATCH" "/users/${TEST_USER_ID}" "$TOKEN" "{\"username\":\"${TEST_USERNAME}_updated1\"}")
 HTTP_CODE=$(extract_http_code "$UPDATE_RESPONSE")
 

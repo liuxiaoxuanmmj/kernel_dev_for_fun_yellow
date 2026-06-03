@@ -5,7 +5,6 @@ source "$SCRIPT_DIR/../common.sh"
 
 print_header "Syscall Support CRUD完整功能测试"
 
-BASE_URL="http://localhost:3000/api"
 TOKEN=""
 TOTAL=0
 PASSED=0
@@ -39,7 +38,7 @@ do_request() {
   method="$1"
   endpoint="$2"
   data="$3"
-  url="${BASE_URL}${endpoint}"
+  url="${API_BASE_URL}${endpoint}"
 
   if [ "$method" = "GET" ]; then
     response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$url" \
@@ -85,12 +84,11 @@ log "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
 log "========================================="
 
 print_step 1 "登录获取Token"
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
   exit 1
 fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 log "✓ 登录成功"
 
 print_step 2 "创建测试syscall详情记录1"

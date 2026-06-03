@@ -77,28 +77,27 @@ function api_request() {
   local token="$3"
   local data="$4"
   
-  # 【兼容】自动为创建准出版本的请求补充版本日期（旧测试脚本未传versionTime）
   if [ "$method" = "POST" ] && [ "$endpoint" = "/export-versions" ] && [ -n "$data" ]; then
     data=$(echo "$data" | sed 's/"branchType"/"versionTime":"'"$(date +%Y-%m-%d)"'","branchType"/')
   fi
   
   if [ -n "$token" ]; then
     if [ -n "$data" ]; then
-      curl -s -X "$method" "$API_BASE_URL$endpoint" \
+      curl -s --connect-timeout 5 --max-time 15 -X "$method" "$API_BASE_URL$endpoint" \
         -H "Authorization: Bearer $token" \
         -H "Content-Type: application/json" \
         -d "$data"
     else
-      curl -s -X "$method" "$API_BASE_URL$endpoint" \
+      curl -s --connect-timeout 5 --max-time 15 -X "$method" "$API_BASE_URL$endpoint" \
         -H "Authorization: Bearer $token"
     fi
   else
     if [ -n "$data" ]; then
-      curl -s -X "$method" "$API_BASE_URL$endpoint" \
+      curl -s --connect-timeout 5 --max-time 15 -X "$method" "$API_BASE_URL$endpoint" \
         -H "Content-Type: application/json" \
         -d "$data"
     else
-      curl -s -X "$method" "$API_BASE_URL$endpoint"
+      curl -s --connect-timeout 5 --max-time 15 -X "$method" "$API_BASE_URL$endpoint"
     fi
   fi
 }
@@ -109,28 +108,27 @@ function api_request_with_status() {
   local token="$3"
   local data="$4"
   
-  # 【兼容】自动为创建准出版本的请求补充版本日期（旧测试脚本未传versionTime）
   if [ "$method" = "POST" ] && [ "$endpoint" = "/export-versions" ] && [ -n "$data" ]; then
     data=$(echo "$data" | sed 's/"branchType"/"versionTime":"'"$(date +%Y-%m-%d)"'","branchType"/')
   fi
   
   if [ -n "$token" ]; then
     if [ -n "$data" ]; then
-      curl -s -w "\nHTTP_CODE:%{http_code}" -X "$method" "$API_BASE_URL$endpoint" \
+      curl -s --connect-timeout 5 --max-time 15 -w "\nHTTP_CODE:%{http_code}" -X "$method" "$API_BASE_URL$endpoint" \
         -H "Authorization: Bearer $token" \
         -H "Content-Type: application/json" \
         -d "$data"
     else
-      curl -s -w "\nHTTP_CODE:%{http_code}" -X "$method" "$API_BASE_URL$endpoint" \
+      curl -s --connect-timeout 5 --max-time 15 -w "\nHTTP_CODE:%{http_code}" -X "$method" "$API_BASE_URL$endpoint" \
         -H "Authorization: Bearer $token"
     fi
   else
     if [ -n "$data" ]; then
-      curl -s -w "\nHTTP_CODE:%{http_code}" -X "$method" "$API_BASE_URL$endpoint" \
+      curl -s --connect-timeout 5 --max-time 15 -w "\nHTTP_CODE:%{http_code}" -X "$method" "$API_BASE_URL$endpoint" \
         -H "Content-Type: application/json" \
         -d "$data"
     else
-      curl -s -w "\nHTTP_CODE:%{http_code}" -X "$method" "$API_BASE_URL$endpoint"
+      curl -s --connect-timeout 5 --max-time 15 -w "\nHTTP_CODE:%{http_code}" -X "$method" "$API_BASE_URL$endpoint"
     fi
   fi
 }
@@ -166,24 +164,40 @@ function get_test_isolated_date() {
 function ensure_schedule_exists() {
   local schedule_date="$1"
   local token="$2"
+  ensure_required_users "$token"
   
   # 查询指定日期是否已有排班
   local check_response=$(curl -s -X GET "$API_BASE_URL/review-schedules?startDate=${schedule_date}&endDate=${schedule_date}" \
     -H "Authorization: Bearer $token")
   
   # 如果已有排班记录，直接返回
-  if echo "$check_response" | grep -q '"id":"'; then
+  if echo "$check_response" | grep -q '"id"'; then
     return 0
   fi
   
-  # 创建排班记录
+  local branch_response=$(api_request "GET" "/branches?pageSize=100&types=COMMERCIAL" "$token")
+  local comm_branch_id=$(echo "$branch_response" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['data'][0]['id'] if d.get('data') else '1')" 2>/dev/null || echo "1")
+  
+  # 创建排班记录（包含participants字段）
   curl -s -X POST "$API_BASE_URL/review-schedules" \
     -H "Authorization: Bearer $token" \
     -H "Content-Type: application/json" \
     -d "{
       \"scheduleDate\": \"${schedule_date}\",
       \"isRoutineReview\": true,
-      \"branchIds\": [\"1\"]
+      \"branchIds\": [\"${comm_branch_id:-1}\"],
+      \"projectManager\": [\"productpm@example.com\"],
+      \"platformPm\": [\"branchowner@example.com\"],
+      \"se\": [\"developer@example.com\"],
+      \"securitySe\": [\"securityse@example.com\"],
+      \"tes\": [\"tse@example.com\"],
+      \"participants\": [
+        {\"userEmail\": \"productpm@example.com\", \"participantType\": \"PRODUCT_PM\"},
+        {\"userEmail\": \"developer@example.com\", \"participantType\": \"SE\"},
+        {\"userEmail\": \"architect@example.com\", \"participantType\": \"CHIEF_ARCHITECT\"},
+        {\"userEmail\": \"localchiefse@example.com\", \"participantType\": \"LOCAL_CHIEF_SE\"},
+        {\"userEmail\": \"branchowner@example.com\", \"participantType\": \"PLATFORM_PM\"}
+      ]
     }" > /dev/null 2>&1
 }
 
@@ -231,8 +245,7 @@ ensure_user_and_login() {
   local username="$3"
   local role="$4"
   
-  # 先尝试登录
-  local login_resp=$(curl -s -X POST "$API_BASE_URL/auth/login" \
+  local login_resp=$(curl -s --connect-timeout 5 --max-time 10 -X POST "$API_BASE_URL/auth/login" \
     -H "Content-Type: application/json" \
     -d "{\"username\":\"$email\",\"password\":\"$password\"}")
   
@@ -241,15 +254,49 @@ ensure_user_and_login() {
     return 0
   fi
   
-  # 登录失败，尝试注册（幂等：若用户已存在后端通常返回 409，忽略即可）
-  curl -s -X POST "$API_BASE_URL/auth/register" \
+  local emp_id=""
+  case "$username" in
+    branchowner) emp_id="BRANCHOWNER001" ;;
+    architect) emp_id="ARCHITECT001" ;;
+    developer) emp_id="DEVELOPER001" ;;
+    localchiefse) emp_id="LOCALCHIEFSE001" ;;
+    productpm) emp_id="PRODUCTPM001" ;;
+    pluser) emp_id="PLUSER001" ;;
+    xmuser) emp_id="XMUSER001" ;;
+    securityse) emp_id="SECURITYSE001" ;;
+    tse) emp_id="TSE001" ;;
+    testuser) emp_id="TESTUSER001" ;;
+    seuser) emp_id="SEUSER001" ;;
+    *) emp_id="" ;;
+  esac
+  local reg_body="{\"username\":\"$username\",\"email\":\"$email\",\"password\":\"$password\",\"role\":\"$role\""
+  if [ -n "$emp_id" ]; then
+    reg_body="${reg_body},\"id\":\"$emp_id\"}"
+  else
+    reg_body="${reg_body}}"
+  fi
+  curl -s --connect-timeout 5 --max-time 10 -X POST "$API_BASE_URL/auth/register" \
     -H "Content-Type: application/json" \
-    -d "{\"username\":\"$username\",\"email\":\"$email\",\"password\":\"$password\",\"role\":\"$role\"}" > /dev/null 2>&1
+    -d "$reg_body" > /dev/null 2>&1
   
-  # 注册后再尝试登录
-  login_resp=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-    -H "Content-Type: application/json" \
-    -d "{\"username\":\"$email\",\"password\":\"$password\"}")
+  sleep 1
+
+  local retry=0
+  while [ $retry -lt 15 ]; do
+    login_resp=$(curl -s --connect-timeout 10 --max-time 15 -X POST "$API_BASE_URL/auth/login" \
+      -H "Content-Type: application/json" \
+      -d "{\"username\":\"$email\",\"password\":\"$password\"}")
+    if echo "$login_resp" | grep -q "access_token"; then
+      echo "$login_resp" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
+      return 0
+    fi
+    if [ ${#login_resp} -eq 0 ]; then
+      sleep 1
+    else
+      sleep 0.3
+    fi
+    retry=$((retry + 1))
+  done
   
   echo "$login_resp" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
 }
@@ -261,6 +308,31 @@ ensure_user_and_login() {
 # 生成唯一标识符
 generate_unique_id() {
   echo "test_$(date +%s)_$(openssl rand -hex 4)"
+}
+
+reset_db_and_wait() {
+  (cd "${TESTS_DIR:-$HOME/kernel_dev_for_fun}/backend" && npx prisma migrate reset --skip-seed --force > /dev/null 2>&1) &
+  local pid=$!
+  wait $pid 2>/dev/null
+  for i in $(seq 1 15); do
+    sleep 1
+    local code=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 http://localhost:3000/api/projects 2>/dev/null)
+    if [ -n "$code" ] && [ "$code" != "000" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+wait_for_server() {
+  for i in $(seq 1 15); do
+    sleep 1
+    local code=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 http://localhost:3000/api/projects 2>/dev/null)
+    if [ -n "$code" ] && [ "$code" != "000" ]; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 # 创建测试用户
@@ -364,4 +436,371 @@ with_test_user() {
   
   # 执行回调函数
   $callback "$user_id" "$username" "$token"
+}
+
+# ============================================
+# P0: 自包含环境准备函数（不依赖seed数据）
+# ============================================
+
+# 确保测试项目存在（幂等）
+# 参数: $1: token
+# 返回值: 项目ID（stdout）
+ensure_test_project() {
+  local token="$1"
+  ensure_required_users "$token"
+  local response=$(api_request "GET" "/projects?pageSize=1" "$token")
+  local first_id=$(echo "$response" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  if [ -n "$first_id" ]; then
+    echo "$first_id"
+    return 0
+  fi
+  local test_id=$(generate_unique_id)
+  local create_response=$(api_request "POST" "/projects" "$token" "{\"name\":\"E2E-Test-Project-${test_id}\",\"description\":\"Auto-created by test\"}")
+  local project_id=$(echo "$create_response" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  if [ -z "$project_id" ]; then
+    local response2=$(api_request "GET" "/projects?pageSize=1" "$token")
+    project_id=$(echo "$response2" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  fi
+  echo "$project_id"
+}
+
+ensure_required_users() {
+  local token="$1"
+  local users=(
+    "testuser@example.com:testuser:ADMINISTRATOR:TESTUSER001"
+    "branchowner@example.com:branchowner:PLATFORM_PM:BRANCHOWNER001"
+    "architect@example.com:architect:CHIEF_ARCHITECT:ARCHITECT001"
+    "developer@example.com:developer:DEVELOPER:DEVELOPER001"
+    "localchiefse@example.com:localchiefse:LOCAL_CHIEF_SE:LOCALCHIEFSE001"
+    "productpm@example.com:productpm:PRODUCT_PM:PRODUCTPM001"
+    "pluser@example.com:pluser:PL:PLUSER001"
+    "xmuser@example.com:xmuser:XM:XMUSER001"
+    "securityse@example.com:securityse:SECURITY_SE:SECURITYSE001"
+    "tse@example.com:tse:TSE:TSE001"
+    "seuser@example.com:seuser:SE:SEUSER001"
+  )
+  for entry in "${users[@]}"; do
+    local email="${entry%%:*}"
+    local rest="${entry#*:}"
+    local username="${rest%%:*}"
+    local rest2="${rest#*:}"
+    local role="${rest2%%:*}"
+    local emp_id="${rest2#*:}"
+    curl -s -X POST "$API_BASE_URL/auth/register" \
+      -H "Content-Type: application/json" \
+      -d "{\"username\":\"$username\",\"email\":\"$email\",\"password\":\"test123456\",\"role\":\"$role\",\"id\":\"$emp_id\"}" > /dev/null 2>&1
+  done
+}
+
+ensure_test_branches() {
+  local token="$1"
+  ensure_required_users "$token"
+  local response=$(api_request "GET" "/branches?pageSize=100" "$token")
+  local existing_main=$(echo "$response" | grep -o '"type":"HIONE_MAIN"' | head -1)
+  if [ -z "$existing_main" ]; then
+    api_request "POST" "/branches" "$token" '{"name":"hione_main","branchName":"master","type":"HIONE_MAIN","description":"HIONE主线分支","pmOwnerIds":["branchowner@example.com"]}' > /dev/null 2>&1
+  fi
+  local existing_dev=$(echo "$response" | grep -o '"type":"HIONE_DEV"' | head -1)
+  if [ -z "$existing_dev" ]; then
+    api_request "POST" "/branches" "$token" '{"name":"hione_dev","branchName":"develop","type":"HIONE_DEV","description":"HIONE开发分支"}' > /dev/null 2>&1
+  fi
+  local existing_hmcc=$(echo "$response" | grep -o '"name":"hmcc"' | head -1)
+  if [ -z "$existing_hmcc" ]; then
+    api_request "POST" "/branches" "$token" '{"name":"hmcc","branchName":"hmcc","type":"INTERNAL","description":"HMCC分支"}' > /dev/null 2>&1
+  fi
+  local commercial_count=$(echo "$response" | grep -o '"type":"COMMERCIAL"' | wc -l)
+  local needed=$((3 - commercial_count))
+  if [ "$needed" -gt 0 ]; then
+    local existing_comm_names=$(echo "$response" | grep -o '"name":"e2e_commercial_[0-9]*"' | sed 's/.*"\(.*\)"/\1/' | grep -o '[0-9]*' | sort -n | tail -1)
+    local start_idx=$((${existing_comm_names:-0} + 1))
+    for i in $(seq $start_idx $((start_idx + needed - 1))); do
+      api_request "POST" "/branches" "$token" "{\"name\":\"e2e_commercial_${i}\",\"branchName\":\"release/v${i}\",\"type\":\"COMMERCIAL\",\"description\":\"E2E测试商分分支${i}\",\"pmOwnerIds\":[\"branchowner@example.com\"]}" > /dev/null 2>&1
+    done
+  fi
+}
+
+# 获取指定类型的分支ID列表
+# 参数: $1: token, $2: branch_type (e.g., HIONE_MAIN, COMMERCIAL)
+# 返回值: 分支ID列表，逗号分隔（stdout）
+get_branch_ids_by_type() {
+  local token="$1"
+  local branch_type="$2"
+  local response=$(api_request "GET" "/branches?pageSize=100&types=${branch_type}" "$token")
+  local ids=$(echo "$response" | python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+    print(','.join(str(b['id']) for b in d.get('data', [])))
+except:
+    print('')
+" 2>/dev/null)
+  echo "$ids"
+}
+
+# 确保测试XM团队存在（幂等）
+# 参数: $1: token
+# 返回值: XM团队ID（stdout）
+ensure_test_xmteam() {
+  local token="$1"
+  ensure_required_users "$token"
+  local response=$(api_request "GET" "/xmteams?pageSize=10" "$token")
+  local first_id=$(echo "$response" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  if [ -n "$first_id" ]; then
+    echo "$first_id"
+    return 0
+  fi
+  local create_response=$(api_request "POST" "/xmteams" "$token" '{"name":"E2E-Test-Team","description":"Auto-created by test"}')
+  local xmteam_id=$(echo "$create_response" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  if [ -z "$xmteam_id" ]; then
+    local response2=$(api_request "GET" "/xmteams?pageSize=10" "$token")
+    xmteam_id=$(echo "$response2" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  fi
+  echo "$xmteam_id"
+}
+
+# 确保测试责任组存在（幂等）
+# 参数: $1: token, $2: group_name(可选默认E2E-Test-Group), $3: pl_email(可选), $4: se_email(可选), $5: local_chief_se_email(可选)
+# 返回值: 责任组ID（stdout）
+ensure_test_group() {
+  local token="$1"
+  local group_name="${2:-E2E-Test-Group}"
+  local pl_email="${3:-testuser@example.com}"
+  local se_email="${4:-developer@example.com}"
+  local local_chief_se_email="${5:-localchiefse@example.com}"
+  ensure_required_users "$token"
+  local response=$(api_request "GET" "/groups?pageSize=10" "$token")
+  local first_id=$(echo "$response" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  if [ -n "$first_id" ]; then
+    echo "$first_id"
+    return 0
+  fi
+  local xmteam_id=$(ensure_test_xmteam "$token")
+  local create_data="{\"name\":\"${group_name}\",\"plId\":\"${pl_email}\",\"seId\":\"${se_email}\",\"localChiefSeId\":\"${local_chief_se_email}\",\"xmteamId\":\"${xmteam_id}\",\"memberIds\":[\"${pl_email}\",\"${se_email}\",\"${local_chief_se_email}\",\"architect@example.com\",\"branchowner@example.com\",\"productpm@example.com\"],\"description\":\"Auto-created by test\"}"
+  local create_response=$(api_request "POST" "/groups" "$token" "$create_data")
+  local group_id=$(echo "$create_response" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  if [ -z "$group_id" ]; then
+    local response2=$(api_request "GET" "/groups?pageSize=10" "$token")
+    group_id=$(echo "$response2" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  fi
+  echo "$group_id"
+}
+
+# 创建测试MR
+# 参数: $1: token, $2: project_id, $3: description(可选), $4: mr_url(可选), $5: commercial_date(可选), $6: main_review_date(可选)
+# 返回值: MR ID（stdout）
+create_test_mr() {
+  local token="$1"
+  local project_id="$2"
+  local description="${3:-Test MR $(generate_unique_id)}"
+  local mr_url="${4:-$(generate_valid_mr_url)}"
+  local commercial_date="${5:-$(get_dynamic_date 1)}"
+  local main_review_date="${6:-$(get_dynamic_date 8)}"
+  local other_mr_urls="$7"
+  if [ -z "$project_id" ] || [ "$project_id" = "null" ]; then
+    project_id=$(ensure_test_project "$token")
+  fi
+  ensure_test_branches "$token"
+  ensure_test_group "$token" > /dev/null
+  local schedule_date="$commercial_date"
+  ensure_schedule_exists "$schedule_date" "$token"
+  local test_id=$(generate_unique_id)
+  local create_data="{\"projectId\":\"${project_id}\",\"arOrDtsNumbers\":[\"E2E-${test_id}\"],\"description\":\"${description}\",\"mrUrl\":\"${mr_url}\",\"selfTestResult\":\"自测通过\",\"impactFactors\":[\"COMPATIBILITY\"],\"mrTypes\":[\"BUGFIX\"],\"plannedCommercialReviewDate\":\"${commercial_date}T00:00:00.000Z\",\"plannedMainReviewDate\":\"${main_review_date}T00:00:00.000Z\""
+  if [ -n "$other_mr_urls" ]; then
+    create_data="${create_data},\"otherMrUrls\":${other_mr_urls}"
+  else
+    local commercial_branch_ids=$(get_branch_ids_by_type "$token" "COMMERCIAL")
+    local first_comm_branch_id=$(echo "$commercial_branch_ids" | cut -d',' -f1)
+    if [ -n "$first_comm_branch_id" ]; then
+      create_data="${create_data},\"otherMrUrls\":{\"${first_comm_branch_id}\":\"$(generate_valid_mr_url "comm")\"}"
+    fi
+  fi
+  create_data="${create_data}}"
+  local create_response=$(api_request "POST" "/mr" "$token" "$create_data")
+  local mr_id=$(echo "$create_response" | python3 -c "import sys,json; print(json.load(sys.stdin).get('id',''))" 2>/dev/null)
+  echo "$mr_id"
+}
+
+# 删除测试MR（安全清理）
+# 参数: $1: mr_id, $2: token
+# 清理失败仅记录警告，不影响用例结果
+delete_test_mr() {
+  local mr_id="$1"
+  local token="$2"
+  if [ -z "$mr_id" ]; then
+    return 0
+  fi
+  local response=$(api_request_with_status "DELETE" "/mr/$mr_id" "$token")
+  local http_code=$(extract_http_code "$response")
+  if [ "$http_code" != "200" ] && [ "$http_code" != "204" ]; then
+    print_info "清理MR $mr_id 失败(HTTP $http_code)，不影响用例结果"
+  fi
+}
+
+# ============================================
+# P1: 高级数据创建/清理函数
+# ============================================
+
+# 创建测试评审排班
+# 参数: $1: token, $2: schedule_date, $3: branch_ids(逗号分隔), $4: is_routine(可选默认true)
+# 返回值: 排班ID（stdout）
+create_test_review_schedule() {
+  local token="$1"
+  local schedule_date="$2"
+  local branch_ids="$3"
+  local is_routine="${4:-true}"
+  ensure_required_users "$token"
+  local branch_array=$(echo "$branch_ids" | sed 's/,/","/g' | sed 's/^/"/;s/$/"/')
+  local create_data="{\"scheduleDate\":\"${schedule_date}\",\"isRoutineReview\":${is_routine},\"branchIds\":[${branch_array}],\"projectManager\":[\"productpm@example.com\"],\"platformPm\":[\"branchowner@example.com\"],\"se\":[\"developer@example.com\"],\"securitySe\":[\"securityse@example.com\"],\"tes\":[\"tse@example.com\"],\"participants\":[{\"userEmail\":\"productpm@example.com\",\"participantType\":\"PRODUCT_PM\"},{\"userEmail\":\"developer@example.com\",\"participantType\":\"SE\"},{\"userEmail\":\"architect@example.com\",\"participantType\":\"CHIEF_ARCHITECT\"},{\"userEmail\":\"localchiefse@example.com\",\"participantType\":\"LOCAL_CHIEF_SE\"},{\"userEmail\":\"branchowner@example.com\",\"participantType\":\"PLATFORM_PM\"}]}"
+  local create_response=$(api_request "POST" "/review-schedules" "$token" "$create_data")
+  local schedule_id=$(echo "$create_response" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  echo "$schedule_id"
+}
+
+# 删除测试评审排班（安全清理）
+# 参数: $1: schedule_id, $2: token
+delete_test_review_schedule() {
+  local schedule_id="$1"
+  local token="$2"
+  if [ -z "$schedule_id" ]; then
+    return 0
+  fi
+  local response=$(api_request_with_status "DELETE" "/review-schedules/$schedule_id" "$token")
+  local http_code=$(extract_http_code "$response")
+  if [ "$http_code" != "200" ] && [ "$http_code" != "204" ]; then
+    print_info "清理排班 $schedule_id 失败(HTTP $http_code)，不影响用例结果"
+  fi
+}
+
+# 创建测试准出版本
+# 参数: $1: token, $2: branch_type, $3: export_status, $4: version_link(可选), $5: allowed_mr_urls(可选逗号分隔)
+# 返回值: 准出版本ID（stdout）
+create_test_export_version() {
+  local token="$1"
+  local branch_type="${2:-HIONE_MAIN}"
+  local export_status="${3:-ALL_ALLOWED}"
+  local version_link="${4:-https://example.com/version/$(generate_unique_id)}"
+  local allowed_mr_urls="$5"
+  local create_data="{\"branchType\":\"${branch_type}\",\"exportStatus\":\"${export_status}\",\"versionLink\":\"${version_link}\",\"versionTime\":\"$(date +%Y-%m-%d)\""
+  if [ -n "$allowed_mr_urls" ]; then
+    local urls_array=$(echo "$allowed_mr_urls" | sed 's/,/","/g' | sed 's/^/"/;s/$/"/')
+    create_data="${create_data},\"allowedMrUrls\":[${urls_array}]"
+  fi
+  create_data="${create_data}}"
+  local create_response=$(api_request "POST" "/export-versions" "$token" "$create_data")
+  local version_id=$(echo "$create_response" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  echo "$version_id"
+}
+
+# 删除测试准出版本（安全清理）
+# 参数: $1: version_id, $2: token
+delete_test_export_version() {
+  local version_id="$1"
+  local token="$2"
+  if [ -z "$version_id" ]; then
+    return 0
+  fi
+  local response=$(api_request_with_status "DELETE" "/export-versions/$version_id" "$token")
+  local http_code=$(extract_http_code "$response")
+  if [ "$http_code" != "200" ] && [ "$http_code" != "204" ]; then
+    print_info "清理准出版本 $version_id 失败(HTTP $http_code)，不影响用例结果"
+  fi
+}
+
+# 管理MR生命周期（自动创建+清理）
+# 参数: $1: token, $2: project_id, $3: callback函数名, $4+: 传给callback的额外参数
+# 返回值: 回调函数的返回值
+with_test_mr() {
+  local token="$1"
+  local project_id="$2"
+  local callback="$3"
+  shift 3
+  local mr_id=$(create_test_mr "$token" "$project_id")
+  trap "delete_test_mr $mr_id $token" EXIT
+  $callback "$mr_id" "$token" "$@"
+}
+
+# 创建测试评审记录
+# 参数: $1: token, $2: mr_id, $3: branch_id, $4: branch_type(可选默认HIONE_MAIN), $5: reviewer_ids(可选逗号分隔)
+# 返回值: 评审记录ID（stdout）
+create_test_review() {
+  local token="$1"
+  local mr_id="$2"
+  local branch_id="$3"
+  local branch_type="${4:-HIONE_MAIN}"
+  local reviewer_ids="$5"
+  local create_data="{\"mrRecordId\":\"${mr_id}\",\"branchId\":\"${branch_id}\",\"branchType\":\"${branch_type}\""
+  if [ -n "$reviewer_ids" ]; then
+    local ids_array=$(echo "$reviewer_ids" | sed 's/,/","/g' | sed 's/^/"/;s/$/"/')
+    create_data="${create_data},\"reviewerIds\":[${ids_array}]"
+  fi
+  create_data="${create_data}}"
+  local create_response=$(api_request "POST" "/reviews" "$token" "$create_data")
+  local review_id=$(echo "$create_response" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  echo "$review_id"
+}
+
+# 删除测试评审记录（安全清理）
+# 参数: $1: review_id, $2: token
+delete_test_review() {
+  local review_id="$1"
+  local token="$2"
+  if [ -z "$review_id" ]; then
+    return 0
+  fi
+  api_request "DELETE" "/reviews/$review_id" "$token" > /dev/null 2>&1
+}
+
+# 准备MR到审批阶段（封装完整链路）
+# 流程: 创建MR → 主干评审通过 → Mock Jenkins → 主干准出 → 商分评审通过 → 商分准出 → 审批记录生成
+# 参数: $1: token
+# 返回值: "mr_id approval_id"（空格分隔，stdout）
+prepare_mr_to_approval() {
+  local token="$1"
+  local project_id=$(ensure_test_project "$token")
+  ensure_test_branches "$token"
+  local group_id=$(ensure_test_group "$token")
+  local localchiefse_token=$(ensure_user_and_login "localchiefse@example.com" "test123456" "localchiefse" "LOCAL_CHIEF_SE")
+  local se_token=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
+  local commercial_branch_ids=$(get_branch_ids_by_type "$token" "COMMERCIAL")
+  local first_comm_branch_id=$(echo "$commercial_branch_ids" | cut -d',' -f1)
+  local schedule_date=$(get_dynamic_date 1)
+  ensure_schedule_exists "$schedule_date" "$token"
+  local commercial_date=$(get_dynamic_date 1)
+  local main_review_date=$(get_dynamic_date 8)
+  local mr_url=$(generate_valid_mr_url)
+  if [ -n "$first_comm_branch_id" ]; then
+    local other_urls="{\"${first_comm_branch_id}\":\"$(generate_valid_mr_url "comm")\"}"
+  else
+    local other_urls=""
+  fi
+  local mr_id=$(create_test_mr "$token" "$project_id" "E2E-Approval-Test-$(generate_unique_id)" "$mr_url" "$commercial_date" "$main_review_date" "$other_urls")
+  if [ -z "$mr_id" ]; then
+    echo " "
+    return 1
+  fi
+  local reviews_response=$(api_request "GET" "/reviews/mr/$mr_id" "$token")
+  local main_review_id=$(echo "$reviews_response" | python3 -c "import sys,json; data=json.load(sys.stdin); print(next((r['id'] for r in data if r.get('branchType')=='HIONE_MAIN'), ''))" 2>/dev/null)
+  if [ -n "$main_review_id" ]; then
+    api_request "PUT" "/reviews/$main_review_id/review" "$localchiefse_token" '{"status":"MOUSE_REVIEW_APPROVED","content":"E2E测试-主干评审通过"}' > /dev/null 2>&1
+  fi
+  local change_id=$(echo "$mr_url" | grep -o 'change_id=[a-zA-Z0-9]*' | cut -d'=' -f2)
+  if [ -n "$change_id" ]; then
+    curl -s -X POST "$API_BASE_URL/jenkins/patchset-check-result" -H "Content-Type: application/json" -d "{\"change_id\":\"${change_id}\",\"result\":\"pass\"}" > /dev/null 2>&1
+  fi
+  sleep 1
+  create_test_export_version "$token" "HIONE_MAIN" "ALL_ALLOWED" "https://example.com/version/$(generate_unique_id)" "$mr_url" > /dev/null 2>&1
+  sleep 2
+  api_request "PUT" "/mr/$mr_id/status" "$token" '{"status":"COMMERCIAL_PENDING"}' > /dev/null 2>&1
+  api_request "POST" "/reviews/commercial" "$token" "{\"mrRecordId\":\"${mr_id}\",\"reviewerIds\":[\"developer@example.com\"]}" > /dev/null 2>&1
+  sleep 1
+  local comm_reviews_response=$(api_request "GET" "/reviews/mr/$mr_id" "$token")
+  local comm_review_ids=$(echo "$comm_reviews_response" | python3 -c "import sys,json; data=json.load(sys.stdin); print(' '.join(str(r['id']) for r in data if r.get('branchType')=='COMMERCIAL'))" 2>/dev/null)
+  for comm_review_id in $comm_review_ids; do
+    api_request "PUT" "/reviews/$comm_review_id/review" "$se_token" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"E2E测试-商分评审通过"}' > /dev/null 2>&1
+  done
+  create_test_export_version "$token" "COMMERCIAL" "ALL_ALLOWED" "https://example.com/version/$(generate_unique_id)" "$mr_url" > /dev/null 2>&1
+  sleep 2
+  local approvals_response=$(api_request "GET" "/approvals?mrRecordIds=${mr_id}" "$token")
+  local approval_id=$(echo "$approvals_response" | python3 -c "import sys,json; data=json.load(sys.stdin); items=data if isinstance(data,list) else data.get('list',[]); print(items[0].get('id','') if items else '')" 2>/dev/null)
+  echo "$mr_id $approval_id"
 }

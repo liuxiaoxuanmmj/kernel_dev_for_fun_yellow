@@ -23,13 +23,12 @@ echo "========================================"
 
 # 1. 登录
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
   print_test_failed "PL/SE 自动加入成员测试"
   exit 1
 fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 print_success "登录成功"
 
 # 2. 注册测试用户（PL、SE、普通成员）

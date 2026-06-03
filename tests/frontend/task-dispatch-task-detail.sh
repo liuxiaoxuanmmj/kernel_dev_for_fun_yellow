@@ -9,14 +9,12 @@ print_header "$TEST_NAME"
 print_test_info
 
 print_step 1 "登录获取Token"
-login_response=$(login_and_get_token)
+token=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
-if check_login_success "$login_response"; then
+if [ -n "$token" ]; then
     print_success "登录成功"
-    token=$(extract_token "$login_response")
 else
     print_failure "登录失败"
-    echo "响应: $login_response"
     print_test_failed "$TEST_NAME"
     exit 1
 fi

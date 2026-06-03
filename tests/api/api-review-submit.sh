@@ -15,38 +15,28 @@ print_header "测试用例: 评审提交/修改结论/撤回评审（主干评�
 print_step "准备" "登录获取Token..."
 
 # 获取SE用户Token（作为评审人）
-SE_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"seuser@example.com","password":"test123456"}')
-
-if ! echo "$SE_LOGIN_RESPONSE" | grep -q "access_token"; then
+SE_TOKEN=$(ensure_user_and_login "seuser@example.com" "test123456" "seuser" "SE")
+if [ -z "$SE_TOKEN" ]; then
   print_failure "准备失败: SE用户(seuser)登录失败！"
   print_test_failed "评审功能测试"
   exit 1
 fi
-SE_TOKEN=$(echo "$SE_LOGIN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
 print_success "SE用户(seuser)登录成功"
 
-# 获取普通测试用户Token
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TESTER_TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TESTER_TOKEN" ]; then
   print_failure "准备失败: 测试用户(testuser)登录失败！"
   print_test_failed "评审功能测试"
   exit 1
 fi
-TESTER_TOKEN=$(extract_token "$LOGIN_RESPONSE")
 print_success "测试用户(testuser)登录成功"
 
 # 获取项目/分支信息
-PROJECTS=$(api_request "GET" "/projects" "$TESTER_TOKEN")
-PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
-BRANCHES=$(api_request "GET" "/branches?pageSize=100" "$TESTER_TOKEN")
-HIONE_MAIN_ID=$(echo "$BRANCHES" | jq -r '.data[]? | select(.type == "HIONE_MAIN") | .id' | head -1)
+PROJECT_ID=$(ensure_test_project "$TESTER_TOKEN")
+ensure_test_branches "$TESTER_TOKEN"
+ensure_test_group "$TESTER_TOKEN" > /dev/null
 
-if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
-  print_failure "无法获取项目ID"
-  exit 1
-fi
+print_success "成功准备测试数据"
 
 # 确保排班存在
 SCHEDULE_DATE=$(get_test_isolated_date "api-review-submit")

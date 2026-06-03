@@ -7,7 +7,6 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../common.sh"
 
-API_BASE_URL="http://localhost:3000/api"
 TEST_TAG_NAME_1="测试标签1_$(date +%s)"
 TEST_TAG_NAME_2="测试标签2_$(date +%s)"
 TEST_TAG_COLOR_1="#FF5733"
@@ -23,11 +22,7 @@ PAPER_ID=""
 print_header "论文标签管理功能测试"
 
 print_step 1 "登录获取Token"
-RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"testuser@example.com","password":"test123456"}')
-
-TOKEN=$(extract_token "${RESPONSE}")
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
 if [ -n "${TOKEN}" ]; then
   print_success "登录成功，获取Token: ${TOKEN:0:20}..."

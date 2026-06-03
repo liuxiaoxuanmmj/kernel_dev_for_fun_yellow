@@ -5,7 +5,6 @@ source "$SCRIPT_DIR/../common.sh"
 
 print_header "Syscall导入Excel含自定义字段列测试"
 
-BASE_URL="http://localhost:3000/api"
 TOKEN=""
 TOTAL=0
 PASSED=0
@@ -41,7 +40,7 @@ do_request() {
   method="$1"
   endpoint="$2"
   data="$3"
-  url="${BASE_URL}${endpoint}"
+  url="${API_BASE_URL}${endpoint}"
 
   if [ "$method" = "GET" ]; then
     response=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "$url" \
@@ -82,7 +81,7 @@ extract_id() {
 get_field_id_by_name() {
   field_name="$1"
   list_resp
-  list_resp=$(curl -s -X GET "$BASE_URL/syscall-detail/custom-fields" \
+  list_resp=$(curl -s -X GET "$API_BASE_URL/syscall-detail/custom-fields" \
     -H "Authorization: Bearer $TOKEN")
   echo "$list_resp" | python3 -c "
 import sys, json
@@ -102,12 +101,11 @@ log "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
 log "========================================="
 
 print_step 1 "登录获取Token"
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
   exit 1
 fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 log "✓ 登录成功"
 
 print_step 2 "创建自定义字段import_test_field"

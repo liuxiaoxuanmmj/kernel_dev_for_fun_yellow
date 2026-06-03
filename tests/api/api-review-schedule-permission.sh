@@ -4,8 +4,7 @@
 # 测试内容：权限控制，只有PRODUCT_PM和ADMINISTRATOR可以增删改和导入
 # 更新：移除 isRoutineReview 字段，项目经理和SE必填，安全SE和TSE非必填
 
-BASE_URL="http://localhost:3000/api"
-
+source "$(dirname "$0")/../common.sh"
 # 颜色定义
 GREEN='\033[0;32m'
 RED='\033[0;31m'
@@ -57,14 +56,7 @@ date_offset() {
 
 # 1. 登录各角色用户
 test_case "登录ADMINISTRATOR用户"
-ADMIN_LOGIN=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "testuser@example.com",
-        "password": "test123456"
-    }')
-
-ADMIN_TOKEN=$(echo $ADMIN_LOGIN | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+ADMIN_TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
 if [ -n "$ADMIN_TOKEN" ]; then
     log_success "ADMINISTRATOR登录成功"
@@ -73,15 +65,16 @@ else
     echo "响应: $ADMIN_LOGIN"
 fi
 
-test_case "登录PRODUCT_PM用户"
-PM_LOGIN=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "productpm@example.com",
-        "password": "test123456"
-    }')
+ensure_required_users "$ADMIN_TOKEN"
+ensure_test_branches "$ADMIN_TOKEN"
+PERM_BRANCH_IDS=$(get_branch_ids_by_type "$ADMIN_TOKEN" "COMMERCIAL")
+PERM_BRANCH_ID=$(echo "$PERM_BRANCH_IDS" | cut -d',' -f1)
+PERM_BRANCH_ID2=$(echo "$PERM_BRANCH_IDS" | cut -d',' -f2)
+if [ -z "$PERM_BRANCH_ID" ]; then PERM_BRANCH_ID="1"; fi
+if [ -z "$PERM_BRANCH_ID2" ]; then PERM_BRANCH_ID2="2"; fi
 
-PM_TOKEN=$(echo $PM_LOGIN | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+test_case "登录PRODUCT_PM用户"
+PM_TOKEN=$(ensure_user_and_login "productpm@example.com" "test123456" "productpm" "PRODUCT_PM")
 
 if [ -n "$PM_TOKEN" ]; then
     log_success "PRODUCT_PM登录成功"
@@ -91,14 +84,7 @@ else
 fi
 
 test_case "登录DEVELOPER用户"
-DEV_LOGIN=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "developer@example.com",
-        "password": "test123456"
-    }')
-
-DEV_TOKEN=$(echo $DEV_LOGIN | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+DEV_TOKEN=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
 
 if [ -n "$DEV_TOKEN" ]; then
     log_success "DEVELOPER登录成功"
@@ -108,14 +94,7 @@ else
 fi
 
 test_case "登录XM用户"
-XM_LOGIN=$(curl -s -X POST "${BASE_URL}/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{
-        "username": "xmuser@example.com",
-        "password": "test123456"
-    }')
-
-XM_TOKEN=$(echo $XM_LOGIN | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+XM_TOKEN=$(ensure_user_and_login "xmuser@example.com" "test123456" "xmuser" "XM")
 
 if [ -n "$XM_TOKEN" ]; then
     log_success "XM登录成功"
@@ -143,12 +122,12 @@ DATE_4_FMT="${DATE_4:0:4}-${DATE_4:4:2}-${DATE_4:6:2}"
 
 # 2. ADMINISTRATOR创建排班 (应该成功)
 test_case "ADMINISTRATOR创建排班 (应该成功)"
-CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
+CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $ADMIN_TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${DATE_1_FMT}\",
-        \"branchIds\": [\"1\"],
+        \"branchIds\": [\"$PERM_BRANCH_ID\"],
         \"projectManager\": [\"productpm@example.com\"],
         \"platformPm\": [\"testuser@example.com\"],
         \"se\": [\"xmuser@example.com\"],
@@ -169,12 +148,12 @@ fi
 
 # 3. PRODUCT_PM创建排班 (应该成功)
 test_case "PRODUCT_PM创建排班 (应该成功)"
-CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
+CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $PM_TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${DATE_2_FMT}\",
-        \"branchIds\": [\"1\"],
+        \"branchIds\": [\"$PERM_BRANCH_ID\"],
         \"projectManager\": [\"productpm@example.com\"],
         \"platformPm\": [\"testuser@example.com\"],
         \"se\": [\"xmuser@example.com\"],
@@ -194,12 +173,12 @@ fi
 
 # 4. DEVELOPER创建排班 (应该失败，返回403)
 test_case "DEVELOPER创建排班 (应该失败，返回403)"
-CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
+CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $DEV_TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${DATE_3_FMT}\",
-        \"branchIds\": [\"1\"],
+        \"branchIds\": [\"$PERM_BRANCH_ID\"],
         \"projectManager\": [\"productpm@example.com\"],
         \"platformPm\": [\"testuser@example.com\"],
         \"se\": [\"xmuser@example.com\"],
@@ -219,12 +198,12 @@ fi
 
 # 5. XM创建排班 (应该失败，返回403)
 test_case "XM创建排班 (应该失败，返回403)"
-CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules" \
+CREATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/review-schedules" \
     -H "Authorization: Bearer $XM_TOKEN" \
     -H "Content-Type: application/json" \
     -d "{
         \"scheduleDate\": \"${DATE_4_FMT}\",
-        \"branchIds\": [\"1\"],
+        \"branchIds\": [\"$PERM_BRANCH_ID\"],
         \"projectManager\": [\"productpm@example.com\"],
         \"platformPm\": [\"testuser@example.com\"],
         \"se\": [\"xmuser@example.com\"],
@@ -249,7 +228,7 @@ echo "========================================"
 
 # 6. 所有角色查询排班 (都应该成功)
 test_case "ADMINISTRATOR查询排班 (应该成功)"
-QUERY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${BASE_URL}/review-schedules?page=1&pageSize=10" \
+QUERY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${API_BASE_URL}/review-schedules?page=1&pageSize=10" \
     -H "Authorization: Bearer $ADMIN_TOKEN")
 
 HTTP_CODE=$(echo "$QUERY_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -261,7 +240,7 @@ else
 fi
 
 test_case "PRODUCT_PM查询排班 (应该成功)"
-QUERY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${BASE_URL}/review-schedules?page=1&pageSize=10" \
+QUERY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${API_BASE_URL}/review-schedules?page=1&pageSize=10" \
     -H "Authorization: Bearer $PM_TOKEN")
 
 HTTP_CODE=$(echo "$QUERY_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -273,7 +252,7 @@ else
 fi
 
 test_case "DEVELOPER查询排班 (应该成功)"
-QUERY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${BASE_URL}/review-schedules?page=1&pageSize=10" \
+QUERY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${API_BASE_URL}/review-schedules?page=1&pageSize=10" \
     -H "Authorization: Bearer $DEV_TOKEN")
 
 HTTP_CODE=$(echo "$QUERY_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -285,7 +264,7 @@ else
 fi
 
 test_case "XM查询排班 (应该成功)"
-QUERY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${BASE_URL}/review-schedules?page=1&pageSize=10" \
+QUERY_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X GET "${API_BASE_URL}/review-schedules?page=1&pageSize=10" \
     -H "Authorization: Bearer $XM_TOKEN")
 
 HTTP_CODE=$(echo "$QUERY_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -304,17 +283,11 @@ echo "========================================"
 # 7. 更新排班权限测试
 if [ -n "$SCHEDULE_ID" ]; then
     test_case "ADMINISTRATOR更新排班 (应该成功)"
-    UPDATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PATCH "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
+    PERM_UPDATE_DATA1="{\"branchIds\":[\"$PERM_BRANCH_ID\",\"$PERM_BRANCH_ID2\"],\"projectManager\":[\"productpm@example.com\"],\"se\":[\"xmuser@example.com\"],\"securitySe\":[\"developer@example.com\"],\"tes\":[\"pluser@example.com\"]}"
+    UPDATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PATCH "${API_BASE_URL}/review-schedules/${SCHEDULE_ID}" \
         -H "Authorization: Bearer $ADMIN_TOKEN" \
         -H "Content-Type: application/json" \
-        -d '{
-            "branchIds": ["1","2"],
-            "projectManager": ["productpm@example.com"],
-            
-            "se": ["xmuser@example.com"],
-            "securitySe": ["developer@example.com"],
-            "tes": ["pluser@example.com"]
-        }')
+        -d "$PERM_UPDATE_DATA1")
 
     HTTP_CODE=$(echo "$UPDATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
     BODY=$(echo "$UPDATE_RESPONSE" | grep -v "HTTP_CODE")
@@ -327,17 +300,11 @@ if [ -n "$SCHEDULE_ID" ]; then
     fi
 
     test_case "PRODUCT_PM更新排班 (应该成功)"
-    UPDATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PATCH "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
+    PERM_UPDATE_DATA2="{\"branchIds\":[\"$PERM_BRANCH_ID\"],\"projectManager\":[\"productpm@example.com\"],\"se\":[\"xmuser@example.com\"],\"securitySe\":[\"developer@example.com\"],\"tes\":[\"pluser@example.com\"]}"
+    UPDATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PATCH "${API_BASE_URL}/review-schedules/${SCHEDULE_ID}" \
         -H "Authorization: Bearer $PM_TOKEN" \
         -H "Content-Type: application/json" \
-        -d '{
-            "branchIds": ["1"],
-            "projectManager": ["productpm@example.com"],
-            
-            "se": ["xmuser@example.com"],
-            "securitySe": ["developer@example.com"],
-            "tes": ["pluser@example.com"]
-        }')
+        -d "$PERM_UPDATE_DATA2")
 
     HTTP_CODE=$(echo "$UPDATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
     BODY=$(echo "$UPDATE_RESPONSE" | grep -v "HTTP_CODE")
@@ -350,12 +317,11 @@ if [ -n "$SCHEDULE_ID" ]; then
     fi
 
     test_case "DEVELOPER更新排班 (应该失败，返回403)"
-    UPDATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PATCH "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
+    PERM_UPDATE_DATA3="{\"branchIds\":[\"$PERM_BRANCH_ID2\"]}"
+    UPDATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PATCH "${API_BASE_URL}/review-schedules/${SCHEDULE_ID}" \
         -H "Authorization: Bearer $DEV_TOKEN" \
         -H "Content-Type: application/json" \
-        -d '{
-            "branchIds": ["2"]
-        }')
+        -d "$PERM_UPDATE_DATA3")
 
     HTTP_CODE=$(echo "$UPDATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
     BODY=$(echo "$UPDATE_RESPONSE" | grep -v "HTTP_CODE")
@@ -368,12 +334,11 @@ if [ -n "$SCHEDULE_ID" ]; then
     fi
 
     test_case "XM更新排班 (应该失败，返回403)"
-    UPDATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PATCH "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
+    PERM_UPDATE_DATA4="{\"branchIds\":[\"$PERM_BRANCH_ID2\"]}"
+    UPDATE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X PATCH "${API_BASE_URL}/review-schedules/${SCHEDULE_ID}" \
         -H "Authorization: Bearer $XM_TOKEN" \
         -H "Content-Type: application/json" \
-        -d '{
-            "branchIds": ["2"]
-        }')
+        -d "$PERM_UPDATE_DATA4")
 
     HTTP_CODE=$(echo "$UPDATE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
     BODY=$(echo "$UPDATE_RESPONSE" | grep -v "HTTP_CODE")
@@ -393,7 +358,7 @@ echo "========================================"
 
 # 8. 删除排班权限测试
 test_case "DEVELOPER删除排班 (应该失败，返回403)"
-DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
+DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${API_BASE_URL}/review-schedules/${SCHEDULE_ID}" \
     -H "Authorization: Bearer $DEV_TOKEN")
 
 HTTP_CODE=$(echo "$DELETE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -407,7 +372,7 @@ else
 fi
 
 test_case "XM删除排班 (应该失败，返回403)"
-DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${BASE_URL}/review-schedules/${SCHEDULE_ID}" \
+DELETE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X DELETE "${API_BASE_URL}/review-schedules/${SCHEDULE_ID}" \
     -H "Authorization: Bearer $XM_TOKEN")
 
 HTTP_CODE=$(echo "$DELETE_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
@@ -445,7 +410,7 @@ print('Excel文件已创建')
 PYEOF
 
 test_case "ADMINISTRATOR导入Excel (应该成功)"
-IMPORT_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $ADMIN_TOKEN" \
     -F "file=@/tmp/test_permission_import.xlsx")
 
@@ -470,7 +435,7 @@ ws.cell(row=2, column=1).value = '${IMPORT_DATE_2}'
 wb.save('/tmp/test_permission_import.xlsx')
 PYEOF
 
-IMPORT_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $PM_TOKEN" \
     -F "file=@/tmp/test_permission_import.xlsx")
 
@@ -485,7 +450,7 @@ else
 fi
 
 test_case "DEVELOPER导入Excel (应该失败，返回403)"
-IMPORT_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $DEV_TOKEN" \
     -F "file=@/tmp/test_permission_import.xlsx")
 
@@ -500,7 +465,7 @@ else
 fi
 
 test_case "XM导入Excel (应该失败，返回403)"
-IMPORT_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${BASE_URL}/review-schedules/import" \
+IMPORT_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "${API_BASE_URL}/review-schedules/import" \
     -H "Authorization: Bearer $XM_TOKEN" \
     -F "file=@/tmp/test_permission_import.xlsx")
 
@@ -521,7 +486,7 @@ echo "========================================"
 
 # 10. 导出权限测试 (所有认证用户都可以导出)
 test_case "ADMINISTRATOR导出Excel (应该成功)"
-EXPORT_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export" \
+EXPORT_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/export" \
     -H "Authorization: Bearer $ADMIN_TOKEN" \
     -o /tmp/test_export_admin.xlsx)
 
@@ -532,7 +497,7 @@ else
 fi
 
 test_case "PRODUCT_PM导出Excel (应该成功)"
-EXPORT_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export" \
+EXPORT_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/export" \
     -H "Authorization: Bearer $PM_TOKEN" \
     -o /tmp/test_export_pm.xlsx)
 
@@ -543,7 +508,7 @@ else
 fi
 
 test_case "DEVELOPER导出Excel (应该成功)"
-EXPORT_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export" \
+EXPORT_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/export" \
     -H "Authorization: Bearer $DEV_TOKEN" \
     -o /tmp/test_export_dev.xlsx)
 
@@ -554,7 +519,7 @@ else
 fi
 
 test_case "XM导出Excel (应该成功)"
-EXPORT_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/export" \
+EXPORT_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/export" \
     -H "Authorization: Bearer $XM_TOKEN" \
     -o /tmp/test_export_xm.xlsx)
 
@@ -571,7 +536,7 @@ echo "========================================"
 
 # 11. 下载模板权限测试 (所有认证用户都可以下载)
 test_case "ADMINISTRATOR下载模板 (应该成功)"
-TEMPLATE_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/template" \
+TEMPLATE_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/template" \
     -H "Authorization: Bearer $ADMIN_TOKEN" \
     -o /tmp/test_template_admin.xlsx)
 
@@ -582,7 +547,7 @@ else
 fi
 
 test_case "DEVELOPER下载模板 (应该成功)"
-TEMPLATE_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${BASE_URL}/review-schedules/template" \
+TEMPLATE_RESPONSE=$(curl -s -w "%{http_code}" -X GET "${API_BASE_URL}/review-schedules/template" \
     -H "Authorization: Bearer $DEV_TOKEN" \
     -o /tmp/test_template_dev.xlsx)
 
@@ -599,7 +564,7 @@ CLEAN_START_DATE="${BASE_DATE_100Y:0:4}-${BASE_DATE_100Y:4:2}-${BASE_DATE_100Y:6
 CLEAN_END_YEAR=$((BASE_DATE_100Y / 10000 + 1))
 CLEAN_END_DATE="${CLEAN_END_YEAR}-${BASE_DATE_100Y:4:2}-${BASE_DATE_100Y:6:2}"
 
-DELETE_RESPONSE=$(curl -s -X GET "${BASE_URL}/review-schedules?startDate=${CLEAN_START_DATE}&endDate=${CLEAN_END_DATE}&pageSize=100" \
+DELETE_RESPONSE=$(curl -s -X GET "${API_BASE_URL}/review-schedules?startDate=${CLEAN_START_DATE}&endDate=${CLEAN_END_DATE}&pageSize=100" \
     -H "Authorization: Bearer $ADMIN_TOKEN")
 
 TEST_IDS=$(echo "$DELETE_RESPONSE" | python3 -c "
@@ -613,7 +578,7 @@ print(','.join(ids))
 if [ -n "$TEST_IDS" ]; then
     IDS_JSON=$(echo "[$TEST_IDS]" | sed 's/,/","/g' | sed 's/\[/["/' | sed 's/\]/"]/' 2>/dev/null || echo "[]")
 
-    BATCH_DELETE=$(curl -s -X DELETE "${BASE_URL}/review-schedules/batch" \
+    BATCH_DELETE=$(curl -s -X DELETE "${API_BASE_URL}/review-schedules/batch" \
         -H "Authorization: Bearer $ADMIN_TOKEN" \
         -H "Content-Type: application/json" \
         -d "{\"ids\": $IDS_JSON}")
