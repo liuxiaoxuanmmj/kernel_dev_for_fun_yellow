@@ -144,6 +144,28 @@ export const exportVersionService = {
     const response = await api.put<ExportVersion>(`/export-versions/${id}`, data);
     return response.data;
   },
+
+  /**
+   * 获取准出版本的测试情况
+   * 
+   * @param id 准出版本ID
+   * @returns 测试情况数据（按TestType分组）
+   */
+  async getTestStatus(id: string) {
+    const response = await api.get<Record<string, any[]>>(`/export-versions/${id}/test-status`);
+    return response.data;
+  },
+
+  /**
+   * 获取任务的测试结果数据
+   * 
+   * @param taskId 任务ID
+   * @returns BaseTestResult数据列表
+   */
+  async getTaskTestResults(taskId: string) {
+    const response = await api.get<any[]>(`/export-versions/task/${taskId}/test-results`);
+    return response.data;
+  },
 };
 
 /**
