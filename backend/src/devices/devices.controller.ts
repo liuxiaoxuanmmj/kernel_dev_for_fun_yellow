@@ -72,6 +72,15 @@ export class DevicesController {
     return this.devicesService.batchCreate(devices);
   }
 
+  // 根据SN新增或更新设备（UPSERT操作）
+  @Post('upsert')
+  async upsertBySn(@Body() deviceData: Prisma.DeviceCreateInput) {
+    if (!deviceData.sn) {
+      throw new BadRequestException('SN字段不能为空');
+    }
+    return this.devicesService.upsertBySn(deviceData.sn, deviceData);
+  }
+
   // 批量更新设备
   @Patch('batch')
   async batchUpdate(

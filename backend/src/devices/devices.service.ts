@@ -125,6 +125,15 @@ export class DevicesService {
     });
   }
 
+  // 根据SN新增或更新设备（UPSERT操作）
+  async upsertBySn(sn: string, data: Prisma.DeviceCreateInput) {
+    return this.prisma.device.upsert({
+      where: { sn },
+      update: data,
+      create: data,
+    });
+  }
+
   // 批量更新设备
   async batchUpdate(updates: Array<{ id: bigint; data: Prisma.DeviceUpdateInput }>) {
     const results = await Promise.all(
