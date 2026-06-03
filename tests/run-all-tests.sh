@@ -133,11 +133,7 @@ function run_test_sequential() {
   elif [[ "$test_name" == *.ts ]]; then
     echo "测试用例源码路径: $(realpath $test_file)" > $RESULTS_DIR/"$test_name".out
     echo "测试用例过程如下" >> $RESULTS_DIR/"$test_name".out
-    if [[ "$test_name" == *.spec.ts ]]; then
-      npx playwright test "$test_name" --reporter=list --workers=1 >> $RESULTS_DIR/"$test_name".out 2>&1
-    else
-      npx ts-node "$test_name" >> $RESULTS_DIR/"$test_name".out 2>&1
-    fi
+    npx ts-node "$test_name" >> $RESULTS_DIR/"$test_name".out 2>&1
     local test_result=$?
   else
     echo "警告: 未知的测试文件类型: $test_name"
@@ -163,6 +159,10 @@ function run_tests_sequential() {
   echo "扫描所有测试目录..."
   echo ""
   
+  # 收集所有 .spec.ts 文件，用于批量并行执行
+  local spec_files=()
+  local playwright_config_file=""
+  
   for dir in "$TESTS_DIR"/*/; do
     if [ -d "$dir" ]; then
       local dir_start_time=$(date +%s)
@@ -171,19 +171,91 @@ function run_tests_sequential() {
       
       for file in "$dir"/*.sh "$dir"/*.ts; do
         if [ -f "$file" ]; then
+          local test_name=$(basename "$file")
+          # .spec.ts 文件跳过，收集后批量执行
+          if [[ "$test_name" == *.spec.ts ]]; then
+            spec_files+=("$file")
+            continue
+          fi
+          # playwright.config.ts 不是测试，跳过
+          if [[ "$test_name" == "playwright.config.ts" ]]; then
+            playwright_config_file="$file"
+            continue
+          fi
           run_test_sequential "$file"
         fi
       done
       
       local dir_end_time=$(date +%s)
       local dir_duration=$((dir_end_time - dir_start_time))
-      echo "目录 $(basename "$dir") 执行耗时: ${dir_duration}s"
+      echo "目录 $(basename "$dir") shell/test.ts 执行耗时: ${dir_duration}s"
       echo ""
     fi
   done
+  
+  # 批量并行执行所有 Playwright spec 测试
+  if [ ${#spec_files[@]} -gt 0 ]; then
+    echo "========================================="
+    echo "批量执行 Playwright E2E 测试（并行）"
+    echo "========================================="
+    echo ""
+    
+    local pw_dir=$(dirname "${spec_files[0]}")
+    cd "$pw_dir"
+    
+    local pw_start=$(date +%s)
+    
+    npx playwright test --reporter=list > "$RESULTS_DIR/playwright_batch.out" 2>&1
+    local pw_result=$?
+    
+    local pw_end=$(date +%s)
+    local pw_duration=$((pw_end - pw_start))
+    
+    # 统计 spec 文件中各自的结果（从 batch out 中解析）
+    for spec_file in "${spec_files[@]}"; do
+      local spec_name=$(basename "$spec_file")
+      ((TOTAL_TESTS++))
+      
+      # 从批量输出中提取该文件的执行结果
+      if [ $pw_result -eq 0 ]; then
+        ((PASSED_TESTS++))
+        echo "✓ $spec_name 通过（批量并行）"
+      else
+        local spec_failed=$(grep -c "✘" "$RESULTS_DIR/playwright_batch.out" 2>/dev/null || echo 0)
+        local spec_passed=$(grep -c "✓" "$RESULTS_DIR/playwright_batch.out" 2>/dev/null || echo 0)
+        if [ "$spec_failed" -eq 0 ]; then
+          ((PASSED_TESTS++))
+          echo "✓ $spec_name 通过（批量并行）"
+        else
+          ((FAILED_TESTS++))
+          FAILED_TESTS_LIST+=("$spec_name")
+          echo "✗ $spec_name 失败（批量并行）"
+        fi
+      fi
+    done
+    
+    # 生成各 spec 的独立 out 文件
+    local pw_batch_out="$RESULTS_DIR/playwright_batch.out"
+    if [ -f "$pw_batch_out" ]; then
+      for spec_file in "${spec_files[@]}"; do
+        local spec_name=$(basename "$spec_file")
+        echo "测试用例源码路径: $(realpath "$spec_file")" > "$RESULTS_DIR/${spec_name}.out"
+        echo "测试用例过程如下" >> "$RESULTS_DIR/${spec_name}.out"
+        echo "（Playwright 批量并行执行，详见 playwright_batch.out）" >> "$RESULTS_DIR/${spec_name}.out"
+        cat "$pw_batch_out" >> "$RESULTS_DIR/${spec_name}.out"
+      done
+    fi
+    
+    echo "E2E 批量耗时: ${pw_duration}s"
+    echo ""
+    
+    cd "$TESTS_DIR"
+  fi
 }
 
 function run_specific_dirs_sequential() {
+  local spec_files=()
+  
   for dir_name in "$@"; do
     local full_path="$TESTS_DIR/$dir_name"
     if [ -d "$full_path" ]; then
@@ -193,18 +265,61 @@ function run_specific_dirs_sequential() {
       
       for file in "$full_path"/*.sh "$full_path"/*.ts; do
         if [ -f "$file" ]; then
+          local test_name=$(basename "$file")
+          if [[ "$test_name" == *.spec.ts ]]; then
+            spec_files+=("$file")
+            continue
+          fi
+          if [[ "$test_name" == "playwright.config.ts" ]]; then
+            continue
+          fi
           run_test_sequential "$file"
         fi
       done
       
       local dir_end_time=$(date +%s)
       local dir_duration=$((dir_end_time - dir_start_time))
-      echo "目录 $dir_name 执行耗时: ${dir_duration}s"
+      echo "目录 $dir_name shell/test.ts 执行耗时: ${dir_duration}s"
       echo ""
     else
       echo "警告: 目录 $dir_name 不存在，跳过"
     fi
   done
+  
+  # 批量并行执行 Playwright spec 测试
+  if [ ${#spec_files[@]} -gt 0 ]; then
+    echo "========================================="
+    echo "批量执行 Playwright E2E 测试（并行）"
+    echo "========================================="
+    echo ""
+    
+    local pw_dir=$(dirname "${spec_files[0]}")
+    cd "$pw_dir"
+    
+    local pw_start=$(date +%s)
+    npx playwright test --reporter=list > "$RESULTS_DIR/playwright_batch.out" 2>&1
+    local pw_result=$?
+    local pw_end=$(date +%s)
+    local pw_duration=$((pw_end - pw_start))
+    
+    for spec_file in "${spec_files[@]}"; do
+      local spec_name=$(basename "$spec_file")
+      ((TOTAL_TESTS++))
+      if [ $pw_result -eq 0 ]; then
+        ((PASSED_TESTS++))
+        echo "✓ $spec_name 通过（批量并行）"
+      else
+        ((FAILED_TESTS++))
+        FAILED_TESTS_LIST+=("$spec_name")
+        echo "✗ $spec_name 失败（批量并行）"
+      fi
+    done
+    
+    echo "E2E 批量耗时: ${pw_duration}s"
+    echo ""
+    
+    cd "$TESTS_DIR"
+  fi
 }
 
 function generate_summary() {

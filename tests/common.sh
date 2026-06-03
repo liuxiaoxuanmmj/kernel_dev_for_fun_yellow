@@ -760,7 +760,6 @@ prepare_mr_to_approval() {
   ensure_test_branches "$token"
   local group_id=$(ensure_test_group "$token")
   local localchiefse_token=$(ensure_user_and_login "localchiefse@example.com" "test123456" "localchiefse" "LOCAL_CHIEF_SE")
-  local se_token=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
   local commercial_branch_ids=$(get_branch_ids_by_type "$token" "COMMERCIAL")
   local first_comm_branch_id=$(echo "$commercial_branch_ids" | cut -d',' -f1)
   local schedule_date=$(get_dynamic_date 1)
@@ -791,12 +790,20 @@ prepare_mr_to_approval() {
   create_test_export_version "$token" "HIONE_MAIN" "ALL_ALLOWED" "https://example.com/version/$(generate_unique_id)" "$mr_url" > /dev/null 2>&1
   sleep 2
   api_request "PUT" "/mr/$mr_id/status" "$token" '{"status":"COMMERCIAL_PENDING"}' > /dev/null 2>&1
-  api_request "POST" "/reviews/commercial" "$token" "{\"mrRecordId\":\"${mr_id}\",\"reviewerIds\":[\"developer@example.com\"]}" > /dev/null 2>&1
   sleep 1
+  # 检查商分评审是否已自动创建
   local comm_reviews_response=$(api_request "GET" "/reviews/mr/$mr_id" "$token")
   local comm_review_ids=$(echo "$comm_reviews_response" | python3 -c "import sys,json; data=json.load(sys.stdin); print(' '.join(str(r['id']) for r in data if r.get('branchType')=='COMMERCIAL'))" 2>/dev/null)
+  # 如果没有自动创建，则手动创建
+  if [ -z "$comm_review_ids" ]; then
+    api_request "POST" "/reviews/commercial" "$token" "{\"mrRecordId\":\"${mr_id}\",\"reviewerIds\":[\"developer@example.com\"]}" > /dev/null 2>&1
+    sleep 1
+    comm_reviews_response=$(api_request "GET" "/reviews/mr/$mr_id" "$token")
+    comm_review_ids=$(echo "$comm_reviews_response" | python3 -c "import sys,json; data=json.load(sys.stdin); print(' '.join(str(r['id']) for r in data if r.get('branchType')=='COMMERCIAL'))" 2>/dev/null)
+  fi
+  # 商分评审审核权限已改为 LOCAL_CHIEF_SE，使用 localchiefse_token 进行审核
   for comm_review_id in $comm_review_ids; do
-    api_request "PUT" "/reviews/$comm_review_id/review" "$se_token" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"E2E测试-商分评审通过"}' > /dev/null 2>&1
+    api_request "PUT" "/reviews/$comm_review_id/review" "$localchiefse_token" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"E2E测试-商分评审通过"}' > /dev/null 2>&1
   done
   create_test_export_version "$token" "COMMERCIAL" "ALL_ALLOWED" "https://example.com/version/$(generate_unique_id)" "$mr_url" > /dev/null 2>&1
   sleep 2
