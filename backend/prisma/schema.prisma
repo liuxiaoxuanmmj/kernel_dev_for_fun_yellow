@@ -518,21 +518,21 @@ model Group {
 model Device {
   id              BigInt       @id @default(autoincrement()) // 序号，自增主键
   sn              String       @unique // SN（16位数字和大写英文组合），唯一约束
-  executor        String       // 执行机（IP/用户名:xxx.xxx.xxx.xxx/root）
-  status          DeviceStatus @default(NORMAL) // 设备状态：NORMAL/FASTBOOT/RECOVERY/OFFLINE
-  assetCode       String       // 资产编码(一位大写英文开头+10位数字或者IMEI1号或者SN号)
-  deviceName      String       // 设备名（HUAWEI Mate 70/HUAWEI MateBook Pro/HUAWEI WATCH 5/HUAWEI Nova 15...）
-  deviceModel     String       // 设备型号(ABC-XX00...)
-  cpu             String       // CPU(Kirin9210/KirinX90/KirinW80/Kirin8000)
-  ram             String       // RAM(12G/32G/2G/12G)
-  rom             String       // ROM(256G/2T/64G/512G)
+  executor        String?      // 执行机（IP/用户名:xxx.xxx.xxx.xxx/root）
+  status          DeviceStatus? @default(NORMAL) // 设备状态：NORMAL/FASTBOOT/RECOVERY/OFFLINE
+  assetCode       String?      // 资产编码(一位大写英文开头+10位数字或者IMEI1号或者SN号)
+  deviceName      String?      // 设备名（HUAWEI Mate 70/HUAWEI MateBook Pro/HUAWEI WATCH 5/HUAWEI Nova 15...）
+  deviceModel     String?      // 设备型号(ABC-XX00...)
+  cpu             String?      // CPU(Kirin9210/KirinX90/KirinW80/Kirin8000)
+  ram             String?      // RAM(12G/32G/2G/12G)
+  rom             String?      // ROM(256G/2T/64G/512G)
   storageDevice   String?      // 存储器件（THR935GFCV00YCF/...）
   ohosVersion     String?      // ohos版本号（Open Harmony-5.1.0.51/...）
   internalVersion String?      // 内部版本号(xxxx)
-  batteryLevel    Int          @default(100) // 电量(100/90/10/0/50)
+  batteryLevel    Int?         @default(100) // 电量(100/90/10/0/50)
   remark          String?      @db.Text // 备注（可打开编辑问题填写备注说明）
-  createdAt       DateTime     @default(now()) // 创建时间
-  updatedAt       DateTime     @updatedAt // 更新时间
+  createdAt       DateTime?    @default(now()) // 创建时间
+  updatedAt       DateTime?    @updatedAt // 更新时间
 
   baseResult    BaseTestResult[]
   performanceTestResult PerformanceTestResult[]
