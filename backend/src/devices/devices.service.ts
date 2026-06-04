@@ -207,8 +207,8 @@ export class DevicesService {
         internalVersion: device.internalVersion,
         batteryLevel: device.batteryLevel,
         remark: device.remark,
-        createdAt: device.createdAt.toISOString(),
-        updatedAt: device.updatedAt.toISOString(),
+        createdAt: device.createdAt?.toISOString() || '',
+        updatedAt: device.updatedAt?.toISOString() || '',
       });
     });
 
