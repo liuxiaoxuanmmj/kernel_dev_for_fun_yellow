@@ -1043,12 +1043,16 @@ export class IssuesService {
         });
       } else {
         // 创建IssueGroup记录
-        const existingVersion = await this.prisma.version.findFirst();
+        const versionForGroup = await this.prisma.version.findFirst();
+        if (!versionForGroup) {
+          throw new Error('系统中不存在版本数据，无法创建IssueGroup');
+        }
+        
         issueGroup = await this.prisma.issueGroup.create({
           data: {
             familyId,
             issueNumber,
-            problemVersion: existingVersion?.version || '',
+            problemVersion: versionForGroup.version,
           },
         });
       }
@@ -1102,6 +1106,12 @@ export class IssuesService {
         });
         action = '更新';
       } else {
+        // 查找一个存在的Version记录
+        const existingVersion = await this.prisma.version.findFirst();
+        if (!existingVersion) {
+          throw new Error('系统中不存在版本数据，请先创建版本');
+        }
+        
         issue = await this.prisma.issue.create({
           data: {
             issueNumber,
@@ -1114,7 +1124,7 @@ export class IssuesService {
             plId: issueData.plId,
             xmId: issueData.xmId,
             domain: 'OTHER',
-            versionId: 1,
+            versionId: existingVersion.id,
             tags: [],
             impactScope: '',
             rootCause: '',
@@ -1150,12 +1160,16 @@ export class IssuesService {
         });
       } else {
         // 创建IssueGroup记录
-        const existingVersion = await this.prisma.version.findFirst();
+        const versionForGroup = await this.prisma.version.findFirst();
+        if (!versionForGroup) {
+          throw new Error('系统中不存在版本数据，无法创建IssueGroup');
+        }
+        
         issueGroup = await this.prisma.issueGroup.create({
           data: {
             familyId,
             issueNumber,
-            problemVersion: existingVersion?.version || '',
+            problemVersion: versionForGroup.version,
           },
         });
       }
