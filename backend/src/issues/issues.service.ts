@@ -902,7 +902,21 @@ export class IssuesService {
 
     const status = result[columnMap['status']] || result['status'];
     const description = result[columnMap['description']] || result['description'] || '';
-    const severity = result[columnMap['severity']] || result['severity'] || 'GENERAL';
+    const severityRaw = result[columnMap['severity']] || result['severity'] || 'GENERAL';
+    
+    // 映射severity到有效的枚举值
+    const severityMap: Record<string, string> = {
+      '提示': 'HINT',
+      '一般': 'GENERAL',
+      '严重': 'SEVERE',
+      '致命': 'FATAL',
+      'HINT': 'HINT',
+      'GENERAL': 'GENERAL',
+      'SEVERE': 'SEVERE',
+      'FATAL': 'FATAL',
+    };
+    const severity = severityMap[severityRaw] || 'GENERAL';
+    
     const bVersion = result[columnMap['bVersion']] || result['bVersion'] || '';
     
     const matchedUserId = await this.extractMatchedUserId(result);
@@ -1078,7 +1092,7 @@ export class IssuesService {
           data: {
             status: issueData.status,
             description: issueData.description,
-            severity: issueData.severity,
+            severity: issueData.severity as any,
             bVersion: issueData.bVersion,
             assigneeId: issueData.assigneeId || null,
             assigneeName: issueData.assigneeName,
@@ -1093,7 +1107,7 @@ export class IssuesService {
             issueNumber,
             description: issueData.description,
             status: issueData.status,
-            severity: issueData.severity,
+            severity: issueData.severity as any,
             bVersion: issueData.bVersion,
             assigneeId: issueData.assigneeId || null,
             assigneeName: issueData.assigneeName,
