@@ -137,6 +137,9 @@ export class CallbackService {
     if (status === 'COMPLETED' || status === 'FAILED') {
       await this.updateBaseTestResultsOnTaskComplete(task.id, data);
       
+      // 任务完成时更新 worker 节点状态（减少任务数、更新心跳和评分）
+      await this.updateWorkerNodeOnTaskComplete(task.id);
+      
       // 任务完成后自动更新统计信息（错误次数等）
       try {
         this.logger.log(`[handleTaskCallback] 任务完成，开始更新统计信息, taskId: ${task.id}`);
@@ -325,5 +328,100 @@ export class CallbackService {
       success: true,
       message: 'Forwarder callback handled successfully',
     };
+  }
+
+  /**
+   * 任务完成时更新 worker 节点状态
+   * @param taskId 任务ID
+   */
+  private async updateWorkerNodeOnTaskComplete(taskId: number) {
+    this.logger.log(`[updateWorkerNodeOnTaskComplete] 任务完成，更新 worker 节点状态, taskId: ${taskId}`);
+    
+    try {
+      // 获取任务信息，找到对应的 worker_ip 和设备ID
+      const task = await this.taskStatusService.findOne(taskId);
+      if (!task) {
+        this.logger.warn(`[updateWorkerNodeOnTaskComplete] 任务不存在, taskId: ${taskId}`);
+        return;
+      }
+      
+      // 从任务数据中获取 worker_ip
+      const taskData = task.data as Record<string, any>;
+      const workerIp = taskData?.workerIp || taskData?.worker_ip;
+      
+      // 更新设备状态为NORMAL（释放设备）
+      await this.releaseDeviceOnTaskComplete(taskId);
+      
+      if (!workerIp) {
+        this.logger.warn(`[updateWorkerNodeOnTaskComplete] 任务没有关联的 worker_ip, taskId: ${taskId}`);
+        return;
+      }
+      
+      // 根据 worker_ip 查找节点
+      const workerNode = await this.prisma.node.findFirst({
+        where: { ipAddress: workerIp },
+        select: { id: true, currentDeviceCount: true, maxConcurrentDevices: true }
+      });
+      
+      if (!workerNode) {
+        this.logger.warn(`[updateWorkerNodeOnTaskComplete] 未找到IP为 ${workerIp} 的节点`);
+        return;
+      }
+      
+      // 减少任务数（最小为0）
+      const newDeviceCount = Math.max(0, (workerNode.currentDeviceCount || 1) - 1);
+      
+      await this.prisma.node.update({
+        where: { id: workerNode.id },
+        data: {
+          currentDeviceCount: newDeviceCount,
+          lastHeartbeat: new Date(), // 更新心跳时间
+        },
+      });
+      
+      this.logger.log(`[updateWorkerNodeOnTaskComplete] worker节点状态更新成功: currentDeviceCount=${newDeviceCount}`);
+      
+      // 重新计算负载评分
+      const maxDevices = workerNode.maxConcurrentDevices || 4;
+      const loadScore = Math.round(100 - (newDeviceCount / maxDevices) * 50);
+      
+      await this.prisma.node.update({
+        where: { id: workerNode.id },
+        data: { loadScore },
+      });
+      
+      this.logger.log(`[updateWorkerNodeOnTaskComplete] worker节点负载评分更新成功: loadScore=${loadScore}`);
+      
+    } catch (error) {
+      this.logger.error(`[updateWorkerNodeOnTaskComplete] 更新 worker 节点状态失败: ${error.message}`);
+    }
+  }
+
+  /**
+   * 任务完成时释放设备（更新设备状态为NORMAL）
+   * @param taskId 任务ID
+   */
+  private async releaseDeviceOnTaskComplete(taskId: number) {
+    this.logger.log(`[releaseDeviceOnTaskComplete] 任务完成，释放设备, taskId: ${taskId}`);
+    
+    try {
+      // 获取任务关联的设备ID列表
+      const deviceIds = await this.prisma.taskStatus.findUnique({
+        where: { id: taskId },
+        select: { deviceIdArray: true },
+      });
+      
+      if (deviceIds?.deviceIdArray && deviceIds.deviceIdArray.length > 0) {
+        for (const deviceId of deviceIds.deviceIdArray) {
+          await this.prisma.device.update({
+            where: { id: deviceId },
+            data: { status: 'NORMAL' },
+          });
+          this.logger.log(`[releaseDeviceOnTaskComplete] 设备状态已更新为NORMAL: deviceId=${deviceId}`);
+        }
+      }
+    } catch (error) {
+      this.logger.error(`[releaseDeviceOnTaskComplete] 释放设备失败: ${error.message}`);
+    }
   }
 }

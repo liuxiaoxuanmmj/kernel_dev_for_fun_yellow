@@ -47,6 +47,7 @@ export interface FlashOptions {
 }
 
 export interface TaskSubmitRequest {
+  worker_ip?: string
   device_id: string
   device_sn: string
   device_model?: string

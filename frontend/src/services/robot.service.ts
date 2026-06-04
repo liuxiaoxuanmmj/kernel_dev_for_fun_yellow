@@ -85,6 +85,7 @@ export const STABILITY_TEST_TYPES = [
  */
 export const LONGRUN_TEST_TYPES = [
   { key: 'KERNEL_STABILITY_MEMORY', title: '内存压测', desc: '内存压力测试', module: 'MemStress' },
+  { key: 'KERNEL_STABILITY_STORAGE', title: '存储一致性压测', desc: '存储一致性压测', module: 'StorageConsistencyTest' },
 ] as const;
 
 /**
@@ -228,4 +229,4 @@ export default {
   getTestTypeName,
   getMonitorName,
   getDefaultMonitors,
-}
+}

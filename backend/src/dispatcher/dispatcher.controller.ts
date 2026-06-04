@@ -799,6 +799,7 @@ export class DispatcherController {
         getDeviceId: () => taskData.deviceId || taskData.device_id || '',
         getDeviceSn: () => taskData.deviceSn || taskData.device_sn || '',
         getDeviceIp: () => taskData.deviceIp || taskData.device_ip || '',
+        getWorkerIp: () => taskData.workerIp || taskData.worker_ip || '',
         getDeviceModel: () => taskData.deviceModel || taskData.device_model || '',
         getTestCases: () => testCases || [],
         getTestType: () => testType || '',

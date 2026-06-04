@@ -433,6 +433,7 @@ const TestCasesPage = () => {
       title: '操作',
       key: 'actions',
       width: 120,
+      fixed: 'right' as const,
       render: (_, record: CustomTestCase) => (
         <div style={{ display: 'flex', gap: '8px' }}>
           <Button 
@@ -539,7 +540,7 @@ const TestCasesPage = () => {
   ]
 
   return (
-    <div className="test-cases-page" style={{ padding: '24px', maxWidth: '100%', overflowX: 'hidden' }}>
+    <div className="test-cases-page" style={{ padding: '24px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
         <div>
           <h1 style={{ fontSize: '24px', fontWeight: 'bold', marginBottom: '8px' }}>测试用例管理</h1>
@@ -567,7 +568,7 @@ const TestCasesPage = () => {
         </div>
       </div>
 
-      <Card>
+      <Card style={{ overflow: 'hidden' }}>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
           <div style={{ display: 'flex', background: '#f5f5f5', borderRadius: '8px', padding: '4px' }}>
             <Button
@@ -599,7 +600,7 @@ const TestCasesPage = () => {
                   showSizeChanger: true,
                   showTotal: (total) => `共 ${total} 条记录`,
                 }}
-                scroll={{ x: 'max-content' }}
+                scroll={{ x: 1100 }}
               />
             ) : (
               <Empty description="暂无自定义测试用例" />
@@ -615,7 +616,7 @@ const TestCasesPage = () => {
                   showSizeChanger: true,
                   showTotal: (total) => `共 ${total} 条记录`,
                 }}
-                scroll={{ x: 'max-content' }}
+                scroll={{ x: 1200 }}
               />
             ) : (
               <Empty description="暂无CIDA同步测试用例" />
