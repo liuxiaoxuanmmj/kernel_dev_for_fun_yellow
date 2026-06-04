@@ -658,8 +658,8 @@ export class TaskStatusService {
           
           this.logger.log(`[updateSupertestInfo] 设备IP列表: ${JSON.stringify(deviceIps)}`);
           
-          if (deviceIps.length > 0) {
-            logHost = deviceIps[0];
+          if (deviceIps.length > 0 && deviceIps[0]) {
+            logHost = deviceIps[0]!;
             this.logger.log(`[updateSupertestInfo] 使用第一个设备IP作为日志主机: ${logHost}`);
           } else {
             logHost = process.env.SUPERTEST_LOG_HOST || '10.30.221.182';

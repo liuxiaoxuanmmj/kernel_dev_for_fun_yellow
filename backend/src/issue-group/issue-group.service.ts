@@ -36,10 +36,25 @@ export class IssueGroupService {
       throw new NotFoundException('问题版本不存在');
     }
 
+    // 确定familyId：检查parentNo是否存在对应的IssueGroup
+    let familyId = dto.issueNumber; // 默认使用自己的issueNumber
+    
+    if (existingIssue.parentNo) {
+      // 查找parentNo对应的IssueGroup
+      const parentIssueGroup = await this.prisma.issueGroup.findUnique({
+        where: { issueNumber: existingIssue.parentNo },
+      });
+      
+      if (parentIssueGroup) {
+        // parentNo存在对应的IssueGroup，使用其familyId
+        familyId = parentIssueGroup.familyId ?? familyId;
+      }
+    }
+
     const result = await this.prisma.$transaction(async (tx) => {
       const issueGroup = await tx.issueGroup.create({
         data: {
-          familyId: dto.issueNumber,
+          familyId: familyId,
           issueNumber: dto.issueNumber,
           problemVersion: dto.problemVersion,
           reviewConclusion: dto.reviewConclusion || null,
@@ -167,6 +182,11 @@ export class IssueGroupService {
     const issues = await this.prisma.issue.findMany({
       where: { family: null },
       take: issueCount,
+      select: {
+        id: true,
+        issueNumber: true,
+        parentNo: true,
+      },
     });
 
     if (issues.length === 0) {
@@ -174,9 +194,10 @@ export class IssueGroupService {
     }
 
     const versionStrings = versions.map((v) => v.version);
-    let currentFamilyId = 1;
-
+    
     const createdRecords: any[] = [];
+    const issueNumberToFamilyId = new Map<string, string>(); // issueNumber -> familyId映射
+    
     for (let i = 0; i < Math.min(groupCount, issues.length); i++) {
       const issue = issues[i];
       const problemVersion =
@@ -190,10 +211,19 @@ export class IssueGroupService {
       const isWarning = Math.random() > 0.5 ? Math.random() > 0.5 : null;
       const legacyIssue = Math.random() > 0.5 ? '遗留问题描述' : null;
 
-      const familyIdStr = `family_${currentFamilyId++}`;
+      // 确定familyId：检查parentNo是否存在对应的familyId
+      let familyId: string;
+      if (issue.parentNo && issueNumberToFamilyId.has(issue.parentNo)) {
+        // parentNo存在，使用其对应的familyId
+        familyId = issueNumberToFamilyId.get(issue.parentNo)!;
+      } else {
+        // parentNo不存在或为空，创建新的familyId
+        familyId = issue.issueNumber;
+      }
+      
       const record = await this.prisma.issueGroup.create({
         data: {
-          familyId: familyIdStr,
+          familyId: familyId,
           issueNumber: issue.issueNumber,
           problemVersion,
           reviewConclusion,
@@ -203,6 +233,7 @@ export class IssueGroupService {
         },
       });
       createdRecords.push(record);
+      issueNumberToFamilyId.set(issue.issueNumber, familyId);
     }
 
     const updatePromises: Promise<any>[] = [];

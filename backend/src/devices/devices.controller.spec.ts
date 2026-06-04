@@ -86,6 +86,37 @@ describe('DevicesController', () => {
       expect(result).toEqual(mockUpdated);
     });
 
+    it('当仅提供必填字段(sn)时应创建设备', async () => {
+      const minimalData = {
+        sn: 'SN1234567890123457',
+      };
+      const mockCreated = {
+        id: BigInt(2),
+        sn: 'SN1234567890123457',
+        executor: null,
+        status: 'NORMAL',
+        assetCode: null,
+        deviceName: null,
+        deviceModel: null,
+        cpu: null,
+        ram: null,
+        rom: null,
+        storageDevice: null,
+        ohosVersion: null,
+        internalVersion: null,
+        batteryLevel: 100,
+        remark: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      mockDevicesService.upsertBySn.mockResolvedValue(mockCreated);
+
+      const result = await controller.upsertBySn(minimalData as any);
+
+      expect(service.upsertBySn).toHaveBeenCalledWith(minimalData.sn, minimalData);
+      expect(result).toEqual(mockCreated);
+    });
+
     it('当SN为空时应抛出 BadRequestException', async () => {
       const invalidData = {
         executor: '192.168.1.100/root',

@@ -1,16 +1,44 @@
 #!/bin/bash
 
+# =========================================
+# 服务端口配置（可根据需要修改）
+# =========================================
+BACKEND_PORT=3000
+FRONTEND_PORT=3001
+MOCK_OAUTH_PORT=3456
+NOTIFICATION_PORT=3457
+JENKINS_MOCK_PORT=3458
+
+# =========================================
 # 颜色定义
+# =========================================
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
+# =========================================
 # 项目根目录
+# =========================================
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# =========================================
+# PID 文件路径
+# =========================================
+PID_DIR="$PROJECT_ROOT/.pids"
+BACKEND_PID_FILE="$PID_DIR/backend.pid"
+FRONTEND_PID_FILE="$PID_DIR/frontend.pid"
+MOCK_OAUTH_PID_FILE="$PID_DIR/mock-oauth.pid"
+NOTIFICATION_PID_FILE="$PID_DIR/notification.pid"
+JENKINS_MOCK_PID_FILE="$PID_DIR/jenkins-mock.pid"
+
+# 确保 PID 目录存在
+mkdir -p "$PID_DIR"
+
+# =========================================
 # 日志函数
+# =========================================
 log_info() {
     echo -e "${BLUE}[INFO]${NC} $1"
 }
@@ -27,108 +55,175 @@ log_error() {
     echo -e "${RED}[ERROR]${NC} $1"
 }
 
-# 杀掉占用端口的进程
-kill_port_process() {
+# =========================================
+# PID 文件操作函数
+# =========================================
+read_pid() {
+    local pid_file=$1
+    if [ -f "$pid_file" ]; then
+        cat "$pid_file" 2>/dev/null | tr -d '[:space:]'
+    fi
+}
+
+write_pid() {
+    local pid_file=$1
+    local pid=$2
+    echo "$pid" > "$pid_file"
+}
+
+remove_pid_file() {
+    local pid_file=$1
+    if [ -f "$pid_file" ]; then
+        rm -f "$pid_file"
+    fi
+}
+
+process_exists() {
+    local pid=$1
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+        return 0
+    fi
+    return 1
+}
+
+# =========================================
+# 进程清理函数
+# =========================================
+kill_by_name() {
+    local pattern=$1
+    local service_name=$2
+    
+    local pids=$(pgrep -f "$pattern" 2>/dev/null)
+    if [ -n "$pids" ]; then
+        log_info "发现 $service_name 进程: $pids"
+        kill -9 $pids 2>/dev/null || true
+        log_success "已杀掉所有 $service_name 进程"
+    fi
+}
+
+kill_by_port() {
     local port=$1
     local service_name=$2
     
-    log_info "检查端口 $port 是否被占用..."
-    
-    # 使用多种方式确保进程被杀掉
-    # 方法1: 使用fuser
-    if bash -c "fuser -k $port/tcp 2>/dev/null"; then
-        log_success "已杀掉占用端口 $port 的进程 (fuser)"
-    fi
-    
-    # 方法2: 使用lsof
-    local pid=$(bash -c "lsof -ti :$port 2>/dev/null" || true)
-    if [ ! -z "$pid" ]; then
+    local pid=$(lsof -ti :$port 2>/dev/null)
+    if [ -n "$pid" ]; then
         log_info "发现进程 PID: $pid 占用端口 $port"
-        bash -c "kill -9 $pid 2>/dev/null" || true
-        log_success "已杀掉进程 PID: $pid (lsof)"
-    fi
-    
-    # 方法3: 使用netstat查找进程
-    local netstat_pid=$(bash -c "netstat -tulpn 2>/dev/null | grep :$port | awk '{print \$7}' | cut -d'/' -f1" || true)
-    if [ ! -z "$netstat_pid" ] && [ "$netstat_pid" != "-" ]; then
-        log_info "发现进程 PID: $netstat_pid 占用端口 $port (netstat)"
-        bash -c "kill -9 $netstat_pid 2>/dev/null" || true
-        log_success "已杀掉进程 PID: $netstat_pid (netstat)"
-    fi
-    
-    # 等待端口释放
-    sleep 2
-    
-    # 验证端口是否已释放
-    local check_pid=$(bash -c "lsof -ti :$port 2>/dev/null" || true)
-    if [ -z "$check_pid" ]; then
-        log_success "端口 $port 已释放"
-    else
-        log_warning "端口 $port 仍被占用，尝试强制清理..."
-        bash -c "kill -9 $check_pid 2>/dev/null" || true
-        sleep 1
+        kill -9 $pid 2>/dev/null || true
+        log_success "已杀掉占用端口 $port 的进程"
     fi
 }
 
+kill_by_pid_file() {
+    local pid_file=$1
+    local service_name=$2
+    
+    local pid=$(read_pid "$pid_file")
+    if [ -n "$pid" ] && process_exists "$pid"; then
+        log_info "发现 $service_name 进程 PID: $pid (来自 PID 文件)"
+        kill -9 "$pid" 2>/dev/null || true
+        log_success "已杀掉 $service_name 进程 PID: $pid"
+    fi
+    remove_pid_file "$pid_file"
+}
+
+kill_service_process() {
+    local port=$1
+    local service_name=$2
+    local pid_file=$3
+    local name_pattern=$4
+    
+    log_info "停止 $service_name..."
+    
+    kill_by_pid_file "$pid_file" "$service_name"
+    kill_by_port "$port" "$service_name"
+    
+    if [ -n "$name_pattern" ]; then
+        kill_by_name "$name_pattern" "$service_name"
+    fi
+    
+    sleep 1
+    
+    local remaining=$(lsof -ti :$port 2>/dev/null)
+    if [ -z "$remaining" ]; then
+        log_success "$service_name 已停止，端口 $port 已释放"
+    else
+        log_warning "$service_name 仍有残留进程，端口 $port 可能仍被占用"
+    fi
+}
+
+# =========================================
 # 停止所有服务
+# =========================================
 stop_services() {
-    log_info "停止所有服务..."
+    log_info "========================================="
+    log_info "停止所有服务"
+    log_info "========================================="
+    echo ""
     
-    # 杀掉后端进程
-    kill_port_process 3000 "后端"
+    kill_service_process "$BACKEND_PORT" "后端服务" "$BACKEND_PID_FILE" "nest start"
+    echo ""
     
-    # 杀掉前端进程
-    kill_port_process 3001 "前端"
+    kill_service_process "$FRONTEND_PORT" "前端服务" "$FRONTEND_PID_FILE" "vite"
+    echo ""
     
-    # 杀掉Mock OAuth进程
-    kill_port_process 3456 "Mock OAuth"
+    kill_service_process "$MOCK_OAUTH_PORT" "Mock OAuth" "$MOCK_OAUTH_PID_FILE" "mock-oauth-server"
+    echo ""
     
-    # 杀掉通知服务进程
-    kill_port_process 3457 "通知服务"
+    kill_service_process "$NOTIFICATION_PORT" "通知服务" "$NOTIFICATION_PID_FILE" "notification-server"
+    echo ""
     
-    # 杀掉 Mock Jenkins 进程
-    kill_port_process 3458 "Jenkins Mock"
+    kill_service_process "$JENKINS_MOCK_PORT" "Jenkins Mock" "$JENKINS_MOCK_PID_FILE" "mock-jenkins-server"
+    echo ""
     
+    local project_node_pids=$(ps aux | grep "node.*kernel_dev_for_fun" | grep -v grep | awk '{print $2}')
+    if [ -n "$project_node_pids" ]; then
+        log_warning "发现残留的项目 node 进程，强制清理..."
+        kill -9 $project_node_pids 2>/dev/null || true
+        log_success "已强制清理所有项目 node 进程"
+    fi
+    
+    rm -rf "$PID_DIR"
+    mkdir -p "$PID_DIR"
+    
+    echo ""
     log_success "所有服务已停止"
 }
 
+# =========================================
 # 清理编译结果
+# =========================================
 clean_build() {
     log_info "清理编译结果..."
     
-    # 清理后端
     if [ -d "$PROJECT_ROOT/backend/dist" ]; then
         rm -rf "$PROJECT_ROOT/backend/dist"
         log_success "后端编译结果已清理"
     fi
     
-    # 清理前端
     if [ -d "$PROJECT_ROOT/frontend/dist" ]; then
         rm -rf "$PROJECT_ROOT/frontend/dist"
         log_success "前端编译结果已清理"
     fi
     
-    # 清理前端缓存
     if [ -d "$PROJECT_ROOT/frontend/node_modules/.vite" ]; then
         rm -rf "$PROJECT_ROOT/frontend/node_modules/.vite"
         log_success "前端Vite缓存已清理"
     fi
 }
 
+# =========================================
 # 构建后端
+# =========================================
 build_backend() {
     log_info "prisma migrate..."
-    # 执行数据库迁移
-    log_info "执行数据库迁移..."
     cd "$PROJECT_ROOT/backend"
-    if npx prisma migrate deploy 2>&1;  then
+    if npx prisma migrate deploy 2>&1; then
         log_info "数据库迁移成功"
     else
         log_error "数据库迁移失败"
         exit 1
     fi
     
-    # 生成 Prisma Client
     log_info "生成 Prisma Client..."
     if npx prisma generate 2>&1; then
         log_info "Prisma Client 生成成功"
@@ -148,7 +243,9 @@ build_backend() {
     fi
 }
 
+# =========================================
 # 构建前端
+# =========================================
 build_frontend() {
     log_info "构建前端..."
     cd "$PROJECT_ROOT"
@@ -161,88 +258,92 @@ build_frontend() {
     fi
 }
 
-# 启动Mock OAuth服务器
+# =========================================
+# 启动服务函数
+# =========================================
 start_mock_oauth() {
     log_info "启动Mock OAuth服务器..."
+    kill_service_process "$MOCK_OAUTH_PORT" "Mock OAuth" "$MOCK_OAUTH_PID_FILE" "mock-oauth-server"
     
-    # 确保端口未被占用
-    kill_port_process 3456 "Mock OAuth"
-    
-    # 启动Mock OAuth
     cd "$PROJECT_ROOT"
     bash -c "nohup node scripts/mock-oauth-server.js > mock-oauth.log 2>&1 &"
     sleep 1
     
-    # 验证启动
-    if curl -s http://localhost:3456/authorize > /dev/null 2>&1; then
-        log_success "Mock OAuth服务器启动成功 (端口: 3456)"
+    local pid=$(lsof -ti :$MOCK_OAUTH_PORT)
+    if [ -n "$pid" ]; then
+        write_pid "$MOCK_OAUTH_PID_FILE" "$pid"
+    fi
+    
+    if curl -s http://localhost:$MOCK_OAUTH_PORT/authorize > /dev/null 2>&1; then
+        log_success "Mock OAuth服务器启动成功 (端口: $MOCK_OAUTH_PORT)"
     else
         log_warning "Mock OAuth服务器启动中，请稍候..."
     fi
 }
 
-# 启动通知服务
 start_notification_server() {
     log_info "启动通知服务..."
+    kill_service_process "$NOTIFICATION_PORT" "通知服务" "$NOTIFICATION_PID_FILE" "notification-server"
     
-    # 确保端口未被占用
-    kill_port_process 3457 "通知服务"
-    
-    # 启动通知服务
     cd "$PROJECT_ROOT"
     bash -c "nohup node scripts/notification-server.js > notification.log 2>&1 &"
     sleep 1
     
-    # 验证启动
-    if curl -s http://localhost:3457/health > /dev/null 2>&1; then
-        log_success "通知服务启动成功 (端口: 3457)"
+    local pid=$(lsof -ti :$NOTIFICATION_PORT)
+    if [ -n "$pid" ]; then
+        write_pid "$NOTIFICATION_PID_FILE" "$pid"
+    fi
+    
+    if curl -s http://localhost:$NOTIFICATION_PORT/health > /dev/null 2>&1; then
+        log_success "通知服务启动成功 (端口: $NOTIFICATION_PORT)"
     else
         log_warning "通知服务启动中，请稍候..."
     fi
 }
 
-# 启动 Mock Jenkins 服务器
 start_jenkins_mock() {
     log_info "启动 Mock Jenkins 服务器..."
+    kill_service_process "$JENKINS_MOCK_PORT" "Jenkins Mock" "$JENKINS_MOCK_PID_FILE" "mock-jenkins-server"
     
-    # 确保端口未被占用
-    kill_port_process 3458 "Jenkins Mock"
-    
-    # 启动 Mock Jenkins
     cd "$PROJECT_ROOT"
     bash -c "nohup node scripts/mock-jenkins-server.js > jenkins-mock.log 2>&1 &"
     sleep 1
     
-    # 验证启动
-    if curl -s http://localhost:3458/health > /dev/null 2>&1; then
-        log_success "Mock Jenkins 服务器启动成功 (端口: 3458)"
+    local pid=$(lsof -ti :$JENKINS_MOCK_PORT)
+    if [ -n "$pid" ]; then
+        write_pid "$JENKINS_MOCK_PID_FILE" "$pid"
+    fi
+    
+    if curl -s http://localhost:$JENKINS_MOCK_PORT/health > /dev/null 2>&1; then
+        log_success "Mock Jenkins 服务器启动成功 (端口: $JENKINS_MOCK_PORT)"
     else
         log_warning "Mock Jenkins 服务器启动中，请稍候..."
     fi
 }
 
-# 启动后端服务
 start_backend() {
     local start_time=$(date +%s)
     log_info "启动后端服务..."
 
-    # 确保端口未被占用
-    kill_port_process 3000 "后端"
+    kill_service_process "$BACKEND_PORT" "后端服务" "$BACKEND_PID_FILE" "nest start"
 
-    # 启动后端
     cd "$PROJECT_ROOT"
     bash -c "cd $PROJECT_ROOT/backend && nohup npm run start:dev > $PROJECT_ROOT/backend/backend.log 2>&1 &"
 
-    # 等待并验证启动
     log_info "等待后端服务启动..."
     local max_attempts=30
     local attempt=0
 
     while [ $attempt -lt $max_attempts ]; do
-        if curl -s http://localhost:3000/api > /dev/null 2>&1; then
+        if curl -s http://localhost:$BACKEND_PORT/api > /dev/null 2>&1; then
+            local pid=$(lsof -ti :$BACKEND_PORT)
+            if [ -n "$pid" ]; then
+                write_pid "$BACKEND_PID_FILE" "$pid"
+            fi
+            
             local end_time=$(date +%s)
             local duration=$((end_time - start_time))
-            log_success "后端服务启动成功 (端口: 3000)"
+            log_success "后端服务启动成功 (端口: $BACKEND_PORT)"
             log_info "后端服务启动耗时: ${duration} 秒"
             return 0
         fi
@@ -258,26 +359,27 @@ start_backend() {
     return 1
 }
 
-# 启动前端服务
 start_frontend() {
-    local port=${1:-3001}  # 默认端口为3001
+    local port=${1:-$FRONTEND_PORT}
     local start_time=$(date +%s)
     log_info "启动前端服务 (端口: $port)..."
 
-    # 确保端口未被占用
-    kill_port_process $port "前端"
+    kill_service_process "$port" "前端服务" "$FRONTEND_PID_FILE" "vite"
 
-    # 启动前端
     cd "$PROJECT_ROOT"
     bash -c "cd $PROJECT_ROOT/frontend && nohup npm run dev -- --port $port > $PROJECT_ROOT/frontend/frontend.log 2>&1 &"
 
-    # 等待并验证启动
     log_info "等待前端服务启动..."
     local max_attempts=30
     local attempt=0
 
     while [ $attempt -lt $max_attempts ]; do
         if curl -s http://localhost:$port > /dev/null 2>&1; then
+            local pid=$(lsof -ti :$port)
+            if [ -n "$pid" ]; then
+                write_pid "$FRONTEND_PID_FILE" "$pid"
+            fi
+            
             local end_time=$(date +%s)
             local duration=$((end_time - start_time))
             log_success "前端服务启动成功 (端口: $port)"
@@ -296,43 +398,40 @@ start_frontend() {
     return 1
 }
 
+# =========================================
 # 显示服务状态
+# =========================================
 show_status() {
     echo ""
     log_info "服务状态:"
     echo "========================================="
     
-    # Mock OAuth
-    if curl -s http://localhost:3456/authorize > /dev/null 2>&1; then
-        echo -e "Mock OAuth:  ${GREEN}运行中${NC} (http://localhost:3456)"
+    if curl -s http://localhost:$MOCK_OAUTH_PORT/authorize > /dev/null 2>&1; then
+        echo -e "Mock OAuth:  ${GREEN}运行中${NC} (http://localhost:$MOCK_OAUTH_PORT)"
     else
         echo -e "Mock OAuth:  ${RED}未运行${NC}"
     fi
     
-    # 通知服务
-    if curl -s http://localhost:3457/health > /dev/null 2>&1; then
-        echo -e "通知服务:    ${GREEN}运行中${NC} (http://localhost:3457)"
+    if curl -s http://localhost:$NOTIFICATION_PORT/health > /dev/null 2>&1; then
+        echo -e "通知服务:    ${GREEN}运行中${NC} (http://localhost:$NOTIFICATION_PORT)"
     else
         echo -e "通知服务:    ${RED}未运行${NC}"
     fi
     
-    # Mock Jenkins
-    if curl -s http://localhost:3458/health > /dev/null 2>&1; then
-        echo -e "Jenkins Mock: ${GREEN}运行中${NC} (http://localhost:3458)"
+    if curl -s http://localhost:$JENKINS_MOCK_PORT/health > /dev/null 2>&1; then
+        echo -e "Jenkins Mock: ${GREEN}运行中${NC} (http://localhost:$JENKINS_MOCK_PORT)"
     else
         echo -e "Jenkins Mock: ${RED}未运行${NC}"
     fi
     
-    # 后端
-    if curl -s http://localhost:3000/api > /dev/null 2>&1; then
-        echo -e "后端服务:   ${GREEN}运行中${NC} (http://localhost:3000)"
+    if curl -s http://localhost:$BACKEND_PORT/api > /dev/null 2>&1; then
+        echo -e "后端服务:   ${GREEN}运行中${NC} (http://localhost:$BACKEND_PORT)"
     else
         echo -e "后端服务:   ${RED}未运行${NC}"
     fi
     
-    # 前端
-    if curl -s http://localhost:3001 > /dev/null 2>&1; then
-        echo -e "前端服务:   ${GREEN}运行中${NC} (http://localhost:3001)"
+    if curl -s http://localhost:$FRONTEND_PORT > /dev/null 2>&1; then
+        echo -e "前端服务:   ${GREEN}运行中${NC} (http://localhost:$FRONTEND_PORT)"
     else
         echo -e "前端服务:   ${RED}未运行${NC}"
     fi
@@ -340,21 +439,24 @@ show_status() {
     echo "========================================="
     echo ""
     log_info "访问地址:"
-    echo "  - 前端应用: http://localhost:3001"
-    echo "  - 后端API:  http://localhost:3000/api"
-    echo "  - Mock OAuth: http://localhost:3456"
-    echo "  - 通知服务: http://localhost:3457"
-    echo "  - Jenkins Mock: http://localhost:3458"
+    echo "  - 前端应用: http://localhost:$FRONTEND_PORT"
+    echo "  - 后端API:  http://localhost:$BACKEND_PORT/api"
+    echo "  - Mock OAuth: http://localhost:$MOCK_OAUTH_PORT"
+    echo "  - 通知服务: http://localhost:$NOTIFICATION_PORT"
+    echo "  - Jenkins Mock: http://localhost:$JENKINS_MOCK_PORT"
     echo ""
     log_info "日志文件:"
-    echo "  - 后端日志: tail -f backend.log"
-    echo "  - 前端日志: tail -f frontend.log"
+    echo "  - 后端日志: tail -f backend/backend.log"
+    echo "  - 前端日志: tail -f frontend/frontend.log"
     echo "  - Mock OAuth日志: tail -f mock-oauth.log"
     echo "  - 通知服务日志: tail -f notification.log"
     echo "  - Jenkins Mock日志: tail -f jenkins-mock.log"
     echo ""
 }
 
+# =========================================
+# 初始化环境
+# =========================================
 init_env() {
     log_info "========================================="
     log_info "初始化环境变量文件"
@@ -365,78 +467,63 @@ init_env() {
     cp env.example .env
 }
 
-# 重启前端服务
+# =========================================
+# 重启服务函数
+# =========================================
 restart_frontend() {
     log_info "========================================="
     log_info "重启前端服务"
     log_info "========================================="
     echo ""
 
-    # 停止前端服务
-    kill_port_process 3001 "前端"
+    kill_service_process "$FRONTEND_PORT" "前端服务" "$FRONTEND_PID_FILE" "vite"
 
-    # 清理前端编译结果
     if [ -d "$PROJECT_ROOT/frontend/dist" ]; then
         rm -rf "$PROJECT_ROOT/frontend/dist"
         log_success "前端编译结果已清理"
     fi
 
-    # 清理前端缓存
     if [ -d "$PROJECT_ROOT/frontend/node_modules/.vite" ]; then
         rm -rf "$PROJECT_ROOT/frontend/node_modules/.vite"
         log_success "前端Vite缓存已清理"
     fi
 
-    # 重新构建前端
     build_frontend
     echo ""
 
-    # 启动前端服务
-    start_frontend $port
+    start_frontend "$FRONTEND_PORT"
     echo ""
 
-    show_status $port
+    show_status
 }
 
-# 重启后端服务
 restart_backend() {
     log_info "========================================="
     log_info "重启后端服务"
     log_info "========================================="
     echo ""
 
-    # 停止后端服务
-    kill_port_process 3000 "后端"
+    kill_service_process "$BACKEND_PORT" "后端服务" "$BACKEND_PID_FILE" "nest start"
 
-    # 清理后端编译结果
     if [ -d "$PROJECT_ROOT/backend/dist" ]; then
         rm -rf "$PROJECT_ROOT/backend/dist"
         log_success "后端编译结果已清理"
     fi
 
-    # 重新构建后端
     build_backend
     echo ""
 
-    # 启动后端服务
     start_backend
     echo ""
 
     show_status
 }
 
-# 启动所有服务
 start_all() {
     log_info "========================================="
     log_info "启动所有服务"
     log_info "========================================="
-    echo ""# 验证启动
-    	if curl -s http://localhost:3001 > /dev/null 2>&1; then
-	log_success "前端服务启动成功 (端口: 3001)"
-    else
-        log_warning "前端服务启动中，请稍候..."
-    fi
-
+    echo ""
 
     start_mock_oauth
     echo ""
@@ -446,45 +533,42 @@ start_all() {
     echo ""
     start_backend
     echo ""
-    start_frontend $frontend_port
+    start_frontend "$FRONTEND_PORT"
     echo ""
 
-    show_status $frontend_port
+    show_status
 }
 
-# 重启所有服务（包含清理和重新构建）
 restart_all() {
     log_info "========================================="
     log_info "重启所有服务（包含清理和重新构建）"
     log_info "========================================="
     echo ""
     
-    # 1. 停止所有服务（会自动杀掉占用端口的进程）
     stop_services
     echo ""
     
-    # 2. 清理编译结果
     clean_build
     echo ""
     
-    # 3. 重新构建
     build_backend &
     build_frontend &
 
     wait
     
-    # 4. 启动所有服务（会自动杀掉占用端口的进程）
     start_mock_oauth &
     start_notification_server &
     start_jenkins_mock &
     start_backend &
-    start_frontend $frontend_port &
+    start_frontend "$FRONTEND_PORT" &
 
     wait
-    show_status $frontend_port
+    show_status
 }
 
+# =========================================
 # 查看日志
+# =========================================
 view_logs() {
     local service=$1
     
@@ -521,7 +605,9 @@ view_logs() {
     esac
 }
 
+# =========================================
 # 主函数
+# =========================================
 main() {
     local command=$1
     local port=$2
@@ -531,23 +617,32 @@ main() {
             init_env
             ;;
         start)
-            start_all $port
+            if [ -n "$port" ]; then
+                FRONTEND_PORT=$port
+            fi
+            start_all
             ;;
         stop)
             stop_services
             show_status
             ;;
         restart)
-            restart_all $port
+            if [ -n "$port" ]; then
+                FRONTEND_PORT=$port
+            fi
+            restart_all
             ;;
         front)
-            restart_frontend $port
+            if [ -n "$port" ]; then
+                FRONTEND_PORT=$port
+            fi
+            restart_frontend
             ;;
         backend)
             restart_backend
             ;;
         status)
-            show_status $port
+            show_status
             ;;
         logs)
             view_logs $2
@@ -574,23 +669,29 @@ main() {
             echo ""
             echo "命令说明:"
             echo "  init          - 初始化环境变量" 
-            echo "  start         - 启动所有服务 (可选: 指定前端端口，默认3001)"
+            echo "  start         - 启动所有服务 (可选: 指定前端端口，默认$FRONTEND_PORT)"
             echo "  stop          - 停止所有服务"
-            echo "  restart       - 重启所有服务（包含清理和重新构建）(可选: 指定前端端口，默认3001)"
-            echo "  front         - 重启前端服务（包含清理和重新构建）(可选: 指定端口，默认3001)"
+            echo "  restart       - 重启所有服务（包含清理和重新构建）(可选: 指定前端端口，默认$FRONTEND_PORT)"
+            echo "  front         - 重启前端服务（包含清理和重新构建）(可选: 指定端口，默认$FRONTEND_PORT)"
             echo "  backend       - 重启后端服务（包含清理和重新构建）"
-            echo "  status        - 查看服务状态 (可选: 指定前端端口，默认3001)"
-            echo "  logs          - 查看日志 (backend|frontend|mock|notification|all)"
+            echo "  status        - 查看服务状态"
+            echo "  logs          - 查看日志 (backend|frontend|mock|notification|jenkins|all)"
             echo "  build         - 清理并重新构建前后端"
             echo "  clean         - 清理编译结果"
             echo "  mock          - 重启 Mock OAuth 服务器"
             echo "  notification  - 重启通知服务"
             echo "  jenkins       - 重启 Mock Jenkins 服务器"
             echo ""
+            echo "端口配置（在脚本开头修改）:"
+            echo "  BACKEND_PORT       - 后端服务端口 (当前: $BACKEND_PORT)"
+            echo "  FRONTEND_PORT      - 前端服务端口 (当前: $FRONTEND_PORT)"
+            echo "  MOCK_OAUTH_PORT    - Mock OAuth 端口 (当前: $MOCK_OAUTH_PORT)"
+            echo "  NOTIFICATION_PORT  - 通知服务端口 (当前: $NOTIFICATION_PORT)"
+            echo "  JENKINS_MOCK_PORT  - Jenkins Mock 端口 (当前: $JENKINS_MOCK_PORT)"
+            echo ""
             echo "示例:"
-            echo "  $0 start        # 启动所有服务，前端使用默认端口3001"
-            echo "  $0 start 3002   # 启动所有服务，前端使用端口3002"
-            echo "  $0 front 3003   # 重启前端服务，使用端口3003"
+            echo "  $0 start                   # 启动所有服务，使用默认端口"
+            echo "  $0 start 3002              # 启动所有服务，前端使用端口3002"
             exit 1
             ;;
     esac
