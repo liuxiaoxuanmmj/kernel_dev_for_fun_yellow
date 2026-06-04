@@ -985,6 +985,7 @@ export class IssuesService {
         throw new NotFoundException(`问题单 ${issueNumber} 不存在`);
       }
 
+      // 更新Issue
       const updated = await this.prisma.issue.update({
         where: { id: issue.id },
         data: {
@@ -999,6 +1000,49 @@ export class IssuesService {
           pl: { select: { email: true, username: true, displayName: true } },
           xm: { select: { email: true, username: true, displayName: true } },
         },
+      });
+
+      // 处理IssueGroup和family字段
+      // 查找或创建IssueGroup记录
+      let issueGroup = await this.prisma.issueGroup.findUnique({
+        where: { issueNumber },
+      });
+
+      // 确定familyId：检查parentNo是否存在对应的IssueGroup
+      let familyId = issueNumber; // 默认使用自己的issueNumber
+      
+      if (updated.parentNo) {
+        const parentIssueGroup = await this.prisma.issueGroup.findUnique({
+          where: { issueNumber: updated.parentNo },
+        });
+        
+        if (parentIssueGroup) {
+          familyId = parentIssueGroup.familyId;
+        }
+      }
+
+      if (issueGroup) {
+        // 更新IssueGroup的familyId
+        issueGroup = await this.prisma.issueGroup.update({
+          where: { issueNumber },
+          data: { familyId },
+        });
+      } else {
+        // 创建IssueGroup记录
+        const existingVersion = await this.prisma.version.findFirst();
+        issueGroup = await this.prisma.issueGroup.create({
+          data: {
+            familyId,
+            issueNumber,
+            problemVersion: existingVersion?.version || '',
+          },
+        });
+      }
+
+      // 更新Issue的family字段
+      await this.prisma.issue.update({
+        where: { id: issue.id },
+        data: { family: issueGroup.id },
       });
 
       const serializedData = JSON.parse(JSON.stringify(updated, (key, value) =>
@@ -1064,6 +1108,49 @@ export class IssuesService {
         });
         action = '新增';
       }
+
+      // 处理IssueGroup和family字段
+      // 查找或创建IssueGroup记录
+      let issueGroup = await this.prisma.issueGroup.findUnique({
+        where: { issueNumber },
+      });
+
+      // 确定familyId：检查parentNo是否存在对应的IssueGroup
+      let familyId = issueNumber; // 默认使用自己的issueNumber
+      
+      if (issue.parentNo) {
+        const parentIssueGroup = await this.prisma.issueGroup.findUnique({
+          where: { issueNumber: issue.parentNo },
+        });
+        
+        if (parentIssueGroup) {
+          familyId = parentIssueGroup.familyId;
+        }
+      }
+
+      if (issueGroup) {
+        // 更新IssueGroup的familyId
+        issueGroup = await this.prisma.issueGroup.update({
+          where: { issueNumber },
+          data: { familyId },
+        });
+      } else {
+        // 创建IssueGroup记录
+        const existingVersion = await this.prisma.version.findFirst();
+        issueGroup = await this.prisma.issueGroup.create({
+          data: {
+            familyId,
+            issueNumber,
+            problemVersion: existingVersion?.version || '',
+          },
+        });
+      }
+
+      // 更新Issue的family字段
+      issue = await this.prisma.issue.update({
+        where: { id: issue.id },
+        data: { family: issueGroup.id },
+      });
 
       const serializedData = JSON.parse(JSON.stringify(issue, (key, value) =>
         typeof value === 'bigint' ? value.toString() : value
