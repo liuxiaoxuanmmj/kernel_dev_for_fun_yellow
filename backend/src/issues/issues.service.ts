@@ -1017,7 +1017,7 @@ export class IssuesService {
         });
         
         if (parentIssueGroup) {
-          familyId = parentIssueGroup.familyId;
+          familyId = parentIssueGroup.familyId ?? familyId;
         }
       }
 
@@ -1124,7 +1124,7 @@ export class IssuesService {
         });
         
         if (parentIssueGroup) {
-          familyId = parentIssueGroup.familyId;
+          familyId = parentIssueGroup.familyId ?? familyId;
         }
       }
 
