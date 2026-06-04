@@ -293,19 +293,20 @@ export class RobotService {
       const creatorName = userName;
 
       // ========== 1. 创建任务记录 ==========
+      const effectiveTestType = dto.taskType || 'SYSTEM_FUNC_GENERAL';
       const tempTaskId = `func_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
       const createResult = await this.taskStatusService.create({
         taskId: tempTaskId,
         status: 'CREATED',
-        testType: 'SYSTEM_FUNC_GENERAL',
+        testType: effectiveTestType,
         isLocal: dto.deviceType === 'local',
         createdBy: userId,
         creatorId: creatorId,
         creatorName: creatorName,
-        taskName: `整机功能测试 - ${dto.version}`,
+        taskName: `功能测试 - ${effectiveTestType} - ${dto.version}`,
         submittedAt: new Date(),
         testServices: {
-          'SYSTEM_FUNC_GENERAL': {
+          [effectiveTestType]: {
             status: 'PENDING',
             passed: 0,
             failed: 0,
@@ -343,7 +344,7 @@ export class RobotService {
           deviceModel: dto.deviceModel || null,
         },
         currentTest: {
-          subType: dto.taskType || 'SYSTEM_FUNC_GENERAL',
+          subType: effectiveTestType,
           version: dto.version,
           versionSystem: dto.versionSystem,
           buildType: dto.buildType,

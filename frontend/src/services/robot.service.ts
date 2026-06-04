@@ -91,6 +91,15 @@ export const LONGRUN_TEST_TYPES = [
  * 整机功能测试子类型
  */
 export const FUNC_TEST_TYPES = [
+  { key: 'KERNEL_FUNC_MEMORY', title: '内存', desc: '内核内存功能验证', module: 'KernelFuncMemory' },
+  { key: 'KERNEL_FUNC_STORAGE', title: '存储', desc: '内核存储功能验证', module: 'KernelFuncStorage' },
+  { key: 'KERNEL_FUNC_NETWORK', title: '网络', desc: '内核网络功能验证', module: 'KernelFuncNetwork' },
+  { key: 'KERNEL_FUNC_DRIVER', title: '驱动&驱动框架', desc: '内核驱动及驱动框架功能验证', module: 'KernelFuncDriver' },
+  { key: 'KERNEL_FUNC_SCHEDULE', title: '调度', desc: '内核调度功能验证', module: 'KernelFuncSchedule' },
+  { key: 'KERNEL_FUNC_POWER', title: '功耗', desc: '内核功耗功能验证', module: 'KernelFuncPower' },
+  { key: 'KERNEL_FUNC_DFX', title: 'DFX', desc: '内核DFX功能验证', module: 'KernelFuncDFX' },
+  { key: 'KERNEL_FUNC_SECURITY', title: '安全', desc: '内核安全功能验证', module: 'KernelFuncSecurity' },
+  { key: 'KERNEL_FUNC_MICROKERNEL', title: '微核', desc: '内核微核功能验证', module: 'KernelFuncMicroKernel' },
   { key: 'SYSTEM_FUNC_GENERAL', title: '整机功能测试', desc: '整机系统基础功能验证', module: 'TerminalFuncTest' },
 ] as const;
 
@@ -144,38 +153,10 @@ export function getDefaultMonitors(testType: string): string[] {
 }
 
 /**
- * Robot 测试类型对应的用例信息映射
- * 
- * 说明：
- * - 每个 Robot 测试类型对应一个专属的测试用例
- * - 用例创建时按照 name/suiteName/prefix 创建
- * - 查询对应 ID 时用这个结构查询 TestCase 表
- * 
- * 映射关系：
- * - SYSTEM_STABILITY_KINGKONG -> kingkong/kingkong/robot
- * - SYSTEM_STABILITY_MTBF -> mtbf/mtbf/robot
- * - SYSTEM_STABILITY_REBOOT -> reboot/reboot/robot
- * - SYSTEM_STABILITY_SLEEP_WAKE -> sleepwake/sleepwake/robot
- * - KERNEL_STABILITY_MEMORY -> memstress/memstress/robot
+ * 用例 ID 统一从用例树选择结果获取（selectedScopes 中的 caseId 即数据库 id），
+ * 不再需要前端硬编码 name/suiteName/prefix 映射关系。
+ * ROBOT_TESTCASE_INFO_MAP 和 getTestcaseInfo 已删除。
  */
-export const ROBOT_TESTCASE_INFO_MAP: Record<string, { name: string; suiteName: string; prefix: string }> = {
-  // 整机稳定性压测
-  SYSTEM_STABILITY_KINGKONG: { name: 'kingkong', suiteName: 'kingkong', prefix: 'robot' },
-  SYSTEM_STABILITY_MTBF: { name: 'mtbf', suiteName: 'mtbf', prefix: 'robot' },
-  SYSTEM_STABILITY_REBOOT: { name: 'reboot', suiteName: 'reboot', prefix: 'robot' },
-  SYSTEM_STABILITY_SLEEP_WAKE: { name: 'sleepwake', suiteName: 'sleepwake', prefix: 'robot' },
-  // 底层长稳压测
-  KERNEL_STABILITY_MEMORY: { name: 'memstress', suiteName: 'memstress', prefix: 'robot' },
-  // 整机功能测试
-  SYSTEM_FUNC_GENERAL: { name: 'func', suiteName: 'func', prefix: 'robot' },
-};
-
-/**
- * 获取测试类型的用例信息
- */
-export function getTestcaseInfo(testType: string): { name: string; suiteName: string; prefix: string } | null {
-  return ROBOT_TESTCASE_INFO_MAP[testType] || null;
-}
 
 import api from './api.js';
 
@@ -247,5 +228,4 @@ export default {
   getTestTypeName,
   getMonitorName,
   getDefaultMonitors,
-  getTestcaseInfo,
 }

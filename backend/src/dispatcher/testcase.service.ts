@@ -82,13 +82,23 @@ export class TestcaseService {
     return this.prisma.testCase.delete({ where: { id } });
   }
 
+  /**
+   * 根据 prefix 推断 testType。
+   * 当前 CIDA 同步为全量拉取，无法从 prefix 准确区分子类型，
+   * 默认标记为 KERNEL_FUNC_MEMORY。
+   * 后续改为按 testType 参数同步时，此方法可移除。
+   */
+  private inferTestTypeFromPrefix(prefix: string): string {
+    return prefix
+  }
+
   async getPrefixes(filter?: string): Promise<{ prefixes: { name: string; suite_count: number; case_count: number }[]; total: number }> {
     this.logger.log(`开始获取测试用例前缀列表，filter: ${filter || '无'}`);
-    
+
     if (filter && !Object.values(TestType).includes(filter as TestType)) {
-      throw new Error(`Invalid test type: ${filter}. Valid types are: ${Object.values(TestType).join(', ')}`);
+      throw new Error('Invalid test type');
     }
-    
+
     const where = filter ? { testType: filter as TestType } : {};
     
     const prefixStats = await this.prisma.testCase.groupBy({
@@ -108,7 +118,7 @@ export class TestcaseService {
       return {
         name: item.prefix || '',
         suite_count: suiteCount.length,
-        case_count: item._count.id,
+        case_count: typeof item._count === 'object' ? item._count.id ?? 0 : 0,
       };
     });
 
@@ -328,11 +338,14 @@ export class TestcaseService {
           };
           
           if (existingCaseMap.has(key)) {
-            casesToUpdate.push(commonData);
+            casesToUpdate.push({
+              ...commonData,
+              testType: this.inferTestTypeFromPrefix(testcase.prefix)
+            });
           } else {
             casesToCreate.push({
               ...commonData,
-              testType: 'KERNEL_FUNC_MEMORY'
+              testType: this.inferTestTypeFromPrefix(testcase.prefix)
             });
           }
         });

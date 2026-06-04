@@ -647,29 +647,10 @@ const TaskDispatchPage = () => {
       return
     }
     setSelectedStressTestType(type)
-    // 设置 selectedTestCaseType，与普通测试用例选择流程一致
     setSelectedTestCaseType(type)
-    // 设置默认监控器
     setSelectedMonitors(getDefaultMonitors(type))
 
-    // 查询用例 ID
-    const testcaseInfo = robotService.getTestcaseInfo(type)
-    if (testcaseInfo) {
-      try {
-        const result = await testCasesService.getTestcaseIdByName(
-          testcaseInfo.name,
-          testcaseInfo.suiteName,
-          testcaseInfo.prefix
-        )
-        setStressTestcaseId(result.id)
-        console.log(`[openStressTestModal] 查询用例 ID: ${type} -> ${result.id}`)
-      } catch (err) {
-        console.error('[openStressTestModal] 查询用例 ID 失败:', err)
-        setStressTestcaseId(null)
-      }
-    } else {
-      setStressTestcaseId(null)
-    }
+    // 用例 ID 从用例树选择结果获取（stressTestcaseId 已在弹窗确定按钮中设值）
 
     // 如果已有保存的配置，加载它；否则初始化为空
     if (savedStressConfig && savedStressConfig.taskType === type) {
@@ -760,9 +741,14 @@ const TaskDispatchPage = () => {
         setSelectedScopes([])
         setSelectedTestCaseType('')
         setStressTestcaseId(null)
-        // 刷新任务列表和设备列表
+        // 提交成功后保持loaidng，等待后端完成设备锁定后刷新设备列表
         fetchTasks()
-        fetchDevices()
+        setTimeout(() => {
+          fetchDevices().finally(() => {
+            setStressSubmitting(false)
+          })
+        }, 2000)
+        return // 提前返回，loading 在 fetchDevices 完成后关闭
       } else {
         message.error(result.message || '压测任务提交失败')
       }
@@ -810,20 +796,6 @@ const TaskDispatchPage = () => {
     setFuncUlistCustomCases(data.ulistCustomCases)
     setFuncBacklist(data.backlist || [])
 
-    try {
-      const testcaseInfo = robotService.getTestcaseInfo('SYSTEM_FUNC_GENERAL')
-      if (testcaseInfo) {
-        const result = await testCasesService.getTestcaseIdByName(
-          testcaseInfo.name,
-          testcaseInfo.suiteName,
-          testcaseInfo.prefix
-        )
-        setFuncTestcaseId(result.id)
-      }
-    } catch {
-      setFuncTestcaseId(null)
-    }
-
     setFuncConfigModalVisible(true)
   }
 
@@ -845,8 +817,14 @@ const TaskDispatchPage = () => {
         message.success(`整机功能测试任务已提交（任务ID: ${result.task_id || '-'}）`)
         setFuncTestConfig(null)
         setSelectedDevice(null)
+        // 提交成功后保持loaidng，等待后端完成设备锁定后刷新设备列表
         fetchTasks()
-        fetchDevices()
+        setTimeout(() => {
+          fetchDevices().finally(() => {
+            setFuncSubmitting
+          })
+        }, 2000)
+        return // 提前返回，loading 在 fetchDevices 完成后关闭
       } else {
         message.error(result.message || '任务提交失败')
       }
@@ -1667,7 +1645,9 @@ const TaskDispatchPage = () => {
               const nodeKey = info.node.key as string
               const isChecked = info.checked
               
-              let newScopes = [...selectedScopes]
+              // 整机稳定性压测仅支持单选：勾选时先清空已有选择
+              const isStressSingleSelect = selectedTestCaseType.startsWith('SYSTEM_STABILITY_') || selectedTestCaseType === 'KERNEL_STABILITY_MEMORY'
+              let newScopes = isStressSingleSelect ? [] : [...selectedScopes]
               
               if (nodeKey.startsWith('prefix::')) {
                 const prefixName = nodeKey.replace('prefix::', '')
