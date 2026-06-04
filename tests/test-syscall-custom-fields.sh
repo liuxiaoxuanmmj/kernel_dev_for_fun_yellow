@@ -5,7 +5,6 @@ if [ -f "$SCRIPT_DIR/common.sh" ]; then
   source "$SCRIPT_DIR/common.sh"
 fi
 
-BASE_URL="http://localhost:3000/api"
 TOKEN=""
 TOTAL=0
 PASSED=0
@@ -41,7 +40,7 @@ do_request() {
   local endpoint="$2"
   local data="$3"
 
-  local url="${BASE_URL}${endpoint}"
+  local url="${API_BASE_URL}${endpoint}"
   local response
 
   if [ "$method" = "GET" ]; then
@@ -76,7 +75,7 @@ extract_id_from_body() {
 get_field_id_by_name() {
   local field_name="$1"
   local list_resp
-  list_resp=$(curl -s -X GET "$BASE_URL/syscall-detail/custom-fields" \
+  list_resp=$(curl -s -X GET "$API_BASE_URL/syscall-detail/custom-fields" \
     -H "Authorization: Bearer $TOKEN")
   echo "$list_resp" | python3 -c "
 import sys, json
@@ -93,13 +92,13 @@ for f in data:
 log "========================================="
 log "Syscall自定义字段API测试"
 log "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
-log "后端地址: $BASE_URL"
+log "后端地址: $API_BASE_URL"
 log "========================================="
 
 # 登录
 log ""
 log "--- 登录获取Token ---"
-LOGIN_RESP=$(curl -s -X POST "$BASE_URL/auth/login" \
+LOGIN_RESP=$(curl -s -X POST "$API_BASE_URL/auth/login" \
   -H "Content-Type: application/json" \
   -d '{"username":"testuser@example.com","password":"test123456"}')
 
@@ -300,7 +299,7 @@ log "--- (k) 删除自定义字段值 ---"
 if [ -z "$VALUE_ID" ] && [ -n "$DETAIL_ID" ] && [ -n "$FIELD1_ID" ]; then
   log "  无VALUE_ID，尝试通过查询获取"
   local detail_resp
-  detail_resp=$(curl -s -X GET "$BASE_URL/syscall-detail" \
+  detail_resp=$(curl -s -X GET "$API_BASE_URL/syscall-detail" \
     -H "Authorization: Bearer $TOKEN")
   VALUE_ID=$(echo "$detail_resp" | python3 -c "
 import sys, json

@@ -14,75 +14,29 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: 审批权限验证测试"
 
-# ============================================
-# 步骤1: 首席架构师登录
-# ============================================
-print_step 1 "首席架构师(CHIEF_ARCHITECT)登录..."
-
-ARCHITECT_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"architect@example.com","password":"test123456"}')
-
-if echo "$ARCHITECT_LOGIN" | grep -q "access_token"; then
-  ARCHITECT_TOKEN=$(echo "$ARCHITECT_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
-  print_success "步骤1通过: 首席架构师登录成功！"
-else
-  print_failure "步骤1失败: 首席架构师登录失败！"
-  echo "响应: $ARCHITECT_LOGIN"
+ARCHITECT_TOKEN=$(ensure_user_and_login "architect@example.com" "test123456" "architect" "CHIEF_ARCHITECT")
+if [ -z "$ARCHITECT_TOKEN" ]; then
+  print_failure "架构师登录失败！"
   print_test_failed "审批权限验证测试"
   exit 1
 fi
+print_success "架构师登录成功！"
 
-echo ""
-
-# ============================================
-# 步骤2: 分支Owner登录
-# ============================================
-print_step 2 "分支Owner登录..."
-
-OWNER_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"branchowner@example.com","password":"test123456"}')
-
-if echo "$OWNER_LOGIN" | grep -q "access_token"; then
-  OWNER_TOKEN=$(echo "$OWNER_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
-  print_success "步骤2通过: 分支Owner登录成功！"
-else
-  print_failure "步骤2失败: 分支Owner登录失败！"
-  echo "响应: $OWNER_LOGIN"
+OWNER_TOKEN=$(ensure_user_and_login "branchowner@example.com" "test123456" "branchowner" "PLATFORM_PM")
+if [ -z "$OWNER_TOKEN" ]; then
+  print_failure "分支Owner登录失败！"
   print_test_failed "审批权限验证测试"
   exit 1
 fi
+print_success "分支Owner登录成功！"
 
-echo ""
-
-# ============================================
-# 步骤3: 普通用户(DEVELOPER)登录
-# ============================================
-print_step 3 "普通用户(DEVELOPER)登录..."
-
-DEVELOPER_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"developer@example.com","password":"test123456"}')
-
-if echo "$DEVELOPER_LOGIN" | grep -q "access_token"; then
-  DEVELOPER_TOKEN=$(echo "$DEVELOPER_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
-  print_success "步骤3通过: 普通用户登录成功！"
-else
-  # 尝试使用testuser作为普通用户
-  NORMAL_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{"username":"testuser@example.com","password":"test123456"}')
-  
-  if echo "$NORMAL_LOGIN" | grep -q "access_token"; then
-    DEVELOPER_TOKEN=$(echo "$NORMAL_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
-    print_success "步骤3通过: 使用testuser作为普通用户登录成功！"
-  else
-    print_failure "步骤3失败: 普通用户登录失败！"
-    print_test_failed "审批权限验证测试"
-    exit 1
-  fi
+DEVELOPER_TOKEN=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
+if [ -z "$DEVELOPER_TOKEN" ]; then
+  print_failure "普通用户登录失败！"
+  print_test_failed "审批权限验证测试"
+  exit 1
 fi
+print_success "普通用户登录成功！"
 
 echo ""
 

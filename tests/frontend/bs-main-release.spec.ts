@@ -21,6 +21,7 @@
 import { test, expect } from '@playwright/test'
 import { USERS } from './helpers/login.js'
 import {
+  setupTestEnvironment,
   apiLogin,
   deleteMR,
   generateMrUrl,
@@ -41,8 +42,17 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('主干小白鼠准出分支场景', () => {
+  let mrIds: string[] = []
+  let token: string
+
   test.beforeEach(async ({}, testInfo) => {
     testInfo.setTimeout(60000)
+    await setupTestEnvironment()
+    token = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+  })
+
+  test.afterEach(async () => {
+    for (const id of mrIds) await deleteMR(id, token)
   })
 
 
@@ -57,33 +67,27 @@ test.describe('主干小白鼠准出分支场景', () => {
    * 注意：rejectedMrUrls 必须是系统中已存在的MR链接，所以需要创建第二个MR
    */
   test('BS-003: 主干准出-部分准出（有商分分支）', async () => {
-    const { mrId, mrUrl, testuserToken, devToken } =
+    const { mrId, mrUrl, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 2 })
+    mrIds.push(mrId)
 
     const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
-    // 创建第二个MR作为被拒绝的MR（部分准出需要另一个MR链接）
     const { mrId: mrId2, mrUrl: mrUrl2 } = await prepareMRToMainReviewApproved({ commercialBranchCount: 0 })
+    mrIds.push(mrId2)
 
-    try {
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'PARTIAL_ALLOWED',
-        versionLink: generateVersionUrl('bs003'),
-        remark: generateTestUrl('bs003'),
-        allowedMrUrls: [mrUrl],
-        rejectedMrUrls: [mrUrl2],
-        reviewComments: 'E2E测试-部分准出评审意见',
-      })
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'HIONE_MAIN',
+      exportStatus: 'PARTIAL_ALLOWED',
+      versionLink: generateVersionUrl('bs003'),
+      remark: generateTestUrl('bs003'),
+      allowedMrUrls: [mrUrl],
+      rejectedMrUrls: [mrUrl2],
+      reviewComments: 'E2E测试-部分准出评审意见',
+    })
 
-      // 验证：MR状态=COMMERCIAL_PENDING（PARTIAL_ALLOWED也创建商分ReviewRecord）
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
-      await verifyReviewRecords(mrId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_PENDING' })
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-      await deleteMR(mrId2, testuserToken)
-    }
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
+    await verifyReviewRecords(mrId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_PENDING' })
   })
 
   /**
@@ -95,29 +99,24 @@ test.describe('主干小白鼠准出分支场景', () => {
    * - 无商分ReviewRecord
    */
   test('BS-004: 主干准出-全部拒绝', async () => {
-    const { mrId, mrUrl, testuserToken, devToken } =
+    const { mrId, mrUrl, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 2 })
+    mrIds.push(mrId)
 
     const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
-    try {
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_REJECTED',
-        versionLink: generateVersionUrl('bs004'),
-        remark: generateTestUrl('bs004'),
-        rejectedMrUrls: [mrUrl],
-        reviewComments: 'E2E测试-全部拒绝评审意见',
-      })
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'HIONE_MAIN',
+      exportStatus: 'ALL_REJECTED',
+      versionLink: generateVersionUrl('bs004'),
+      remark: generateTestUrl('bs004'),
+      rejectedMrUrls: [mrUrl],
+      reviewComments: 'E2E测试-全部拒绝评审意见',
+    })
 
-      // 验证：MR状态=MOUSE_RELEASE_REJECTED
-      await verifyMRStatus(mrId, devToken, 'MOUSE_RELEASE_REJECTED')
-      const reviews = await getReviewRecords(mrId, devToken)
-      expect(reviews.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await verifyMRStatus(mrId, devToken, 'MOUSE_RELEASE_REJECTED')
+    const reviews = await getReviewRecords(mrId, devToken)
+    expect(reviews.filter((r: any) => r.branchType === 'COMMERCIAL').length).toBe(0)
   })
 
   /**
@@ -129,46 +128,37 @@ test.describe('主干小白鼠准出分支场景', () => {
    * - 第2次：商分ReviewRecord数量不变（已存在不重复创建）
    */
   test('BS-005: 主干准出-一个MR被多个准出记录关联', async () => {
-    const { mrId, mrUrl, testuserToken, devToken } =
+    const { mrId, mrUrl, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 2 })
+    mrIds.push(mrId)
 
     const archToken = await apiLogin(USERS.architect.email, USERS.architect.password)
 
-    // 创建第二个MR作为部分准出中被拒绝的MR
     const { mrId: mrId2, mrUrl: mrUrl2 } = await prepareMRToMainReviewApproved({ commercialBranchCount: 0 })
+    mrIds.push(mrId2)
 
-    try {
-      // 第1次：全部准出
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'ALL_ALLOWED',
-        versionLink: generateVersionUrl('bs005-1'),
-        remark: generateTestUrl('bs005-1'),
-        allowedMrUrls: [mrUrl],
-      })
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'HIONE_MAIN',
+      exportStatus: 'ALL_ALLOWED',
+      versionLink: generateVersionUrl('bs005-1'),
+      remark: generateTestUrl('bs005-1'),
+      allowedMrUrls: [mrUrl],
+    })
 
-      // 验证第1次：MR状态=COMMERCIAL_PENDING，2条商分ReviewRecord
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
-      await verifyReviewRecords(mrId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_PENDING' })
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
+    await verifyReviewRecords(mrId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_PENDING' })
 
-      // 第2次：部分准出（同一个MR链接准出，mrUrl2拒绝）
-      await createExportVersionViaAPI(archToken, {
-        branchType: 'HIONE_MAIN',
-        exportStatus: 'PARTIAL_ALLOWED',
-        versionLink: generateVersionUrl('bs005-2'),
-        remark: generateTestUrl('bs005-2'),
-        allowedMrUrls: [mrUrl],
-        rejectedMrUrls: [mrUrl2],
-        reviewComments: 'E2E测试-第2次部分准出',
-      })
+    await createExportVersionViaAPI(archToken, {
+      branchType: 'HIONE_MAIN',
+      exportStatus: 'PARTIAL_ALLOWED',
+      versionLink: generateVersionUrl('bs005-2'),
+      remark: generateTestUrl('bs005-2'),
+      allowedMrUrls: [mrUrl],
+      rejectedMrUrls: [mrUrl2],
+      reviewComments: 'E2E测试-第2次部分准出',
+    })
 
-      // 验证第2次：商分ReviewRecord数量不变（已存在不重复创建）
-      await verifyReviewRecords(mrId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_PENDING' })
-
-    } finally {
-      await deleteMR(mrId, testuserToken)
-      await deleteMR(mrId2, testuserToken)
-    }
+    await verifyReviewRecords(mrId, devToken, { branchType: 'COMMERCIAL', expectedCount: 2, expectedLatestStatus: 'COMMERCIAL_PENDING' })
   })
 
 
@@ -183,6 +173,7 @@ test.describe('主干小白鼠准出分支场景', () => {
   test('BS-007: 主干准出-全部准出（REVIEW_WITH_MOUSE_ONLY）', async () => {
     const { mrId, mrUrl, commercialBranchIds, testuserToken, devToken } =
       await prepareMRToMouseOnlyReleaseApproved()
+    mrIds.push(mrId)
 
     try {
       // [2026-05-27] 有商分分支时，REVIEW_WITH_MOUSE_ONLY 准出后自动创建商分评审

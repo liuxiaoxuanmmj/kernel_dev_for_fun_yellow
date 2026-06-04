@@ -14,18 +14,14 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: 主干评审拒绝后的行为验证"
 
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
   print_test_failed "主干评审拒绝级联测试"
   exit 1
 fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 
-SE_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"seuser@example.com","password":"test123456"}')
-SE_TOKEN=$(echo "$SE_LOGIN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+SE_TOKEN=$(ensure_user_and_login "seuser@example.com" "test123456" "seuser" "SE")
 
 PROJECTS=$(api_request "GET" "/projects" "$TOKEN")
 PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')

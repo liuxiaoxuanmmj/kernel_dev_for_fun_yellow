@@ -14,15 +14,11 @@ print_header "测试文件分析导出功能"
 
 # 1. 登录获取token
 print_step 1 "登录获取token"
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
-  echo "$LOGIN_RESPONSE"
   exit 1
 fi
-
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 print_success "登录成功，获取到token"
 
 # 2. 获取文件分析列表

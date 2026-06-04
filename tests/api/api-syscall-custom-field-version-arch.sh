@@ -5,7 +5,6 @@ source "$SCRIPT_DIR/../common.sh"
 
 print_header "Syscall自定义字段值版本架构维度测试"
 
-BASE_URL="http://localhost:3000/api"
 TOKEN=""
 TOTAL=0
 PASSED=0
@@ -45,7 +44,7 @@ do_request() {
   local method="$1"
   local endpoint="$2"
   local data="$3"
-  local url="${BASE_URL}${endpoint}"
+  local url="${API_BASE_URL}${endpoint}"
   local response
 
   if [ "$method" = "GET" ]; then
@@ -80,7 +79,7 @@ extract_id() {
 get_field_id_by_name() {
   local field_name="$1"
   local list_resp
-  list_resp=$(curl -s -X GET "$BASE_URL/syscall-detail/custom-fields" \
+  list_resp=$(curl -s -X GET "$API_BASE_URL/syscall-detail/custom-fields" \
     -H "Authorization: Bearer $TOKEN")
   echo "$list_resp" | python3 -c "
 import sys, json
@@ -100,12 +99,11 @@ log "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
 log "========================================="
 
 print_step 1 "登录获取Token"
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
   exit 1
 fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 log "✓ 登录成功"
 
 print_step 2 "创建自定义字段test_va_field"

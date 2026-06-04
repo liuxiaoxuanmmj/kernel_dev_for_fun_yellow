@@ -527,27 +527,72 @@ export class DispatcherController {
 
   @Post('tasks/:task_id/cancel')
   @Post('tasks/:task_id/cancel/')
-  async cancelTask(@Param('task_id') taskId: number) {
-    this.logger.log(`[cancelTask] 收到取消任务请求, taskId: ${taskId}`);
-    const result = await this.customTaskSenderService.stopTask(taskId);
+  async cancelTask(@Param('task_id') taskIdStr: string) {
+    this.logger.log(`[cancelTask] 收到取消任务请求, taskId: ${taskIdStr}`);
+    
+    let numericId: number;
+    
+    const parsedId = parseInt(taskIdStr, 10);
+    if (!isNaN(parsedId)) {
+      numericId = parsedId;
+    } else {
+      const task = await this.taskStatusService.findByTaskId(taskIdStr);
+      if (!task) {
+        this.logger.warn(`[cancelTask] 任务不存在, taskId: ${taskIdStr}`);
+        return { success: false, message: 'Task not found' };
+      }
+      numericId = task.id;
+    }
+    
+    const result = await this.customTaskSenderService.stopTask(numericId);
     this.logger.log(`[cancelTask] 取消任务结果: ${JSON.stringify(result)}`);
     return result;
   }
 
   @Post('tasks/:task_id/pause')
   @Post('tasks/:task_id/pause/')
-  async pauseTask(@Param('task_id') taskId: number) {
-    this.logger.log(`[pauseTask] 收到暂停任务请求, taskId: ${taskId}`);
-    const result = await this.customTaskSenderService.pauseTask(taskId);
+  async pauseTask(@Param('task_id') taskIdStr: string) {
+    this.logger.log(`[pauseTask] 收到暂停任务请求, taskId: ${taskIdStr}`);
+    
+    let numericId: number;
+    
+    const parsedId = parseInt(taskIdStr, 10);
+    if (!isNaN(parsedId)) {
+      numericId = parsedId;
+    } else {
+      const task = await this.taskStatusService.findByTaskId(taskIdStr);
+      if (!task) {
+        this.logger.warn(`[pauseTask] 任务不存在, taskId: ${taskIdStr}`);
+        return { success: false, message: 'Task not found' };
+      }
+      numericId = task.id;
+    }
+    
+    const result = await this.customTaskSenderService.pauseTask(numericId);
     this.logger.log(`[pauseTask] 暂停任务结果: ${JSON.stringify(result)}`);
     return result;
   }
 
   @Post('tasks/:task_id/resume')
   @Post('tasks/:task_id/resume/')
-  async resumeTask(@Param('task_id') taskId: number) {
-    this.logger.log(`[resumeTask] 收到恢复任务请求, taskId: ${taskId}`);
-    const result = await this.customTaskSenderService.resumeTask(taskId);
+  async resumeTask(@Param('task_id') taskIdStr: string) {
+    this.logger.log(`[resumeTask] 收到恢复任务请求, taskId: ${taskIdStr}`);
+    
+    let numericId: number;
+    
+    const parsedId = parseInt(taskIdStr, 10);
+    if (!isNaN(parsedId)) {
+      numericId = parsedId;
+    } else {
+      const task = await this.taskStatusService.findByTaskId(taskIdStr);
+      if (!task) {
+        this.logger.warn(`[resumeTask] 任务不存在, taskId: ${taskIdStr}`);
+        return { success: false, message: 'Task not found' };
+      }
+      numericId = task.id;
+    }
+    
+    const result = await this.customTaskSenderService.resumeTask(numericId);
     this.logger.log(`[resumeTask] 恢复任务结果: ${JSON.stringify(result)}`);
     return result;
   }
@@ -1142,10 +1187,20 @@ export class DispatcherController {
     this.logger.log('开始检测本地HDC设备...');
 
     const getClientIP = (request: Request): string => {
-      return request.headers['x-forwarded-for'] as string ||
-             request.headers['x-real-ip'] as string ||
-             request.connection.remoteAddress ||
-             '127.0.0.1';
+      let ip = request.headers['x-forwarded-for'] as string ||
+               request.headers['x-real-ip'] as string ||
+               request.connection.remoteAddress ||
+               '127.0.0.1';
+      
+      // 处理IPv6格式的本地回环地址，转换为IPv4格式
+      if (ip === '::1' || ip === '::ffff:127.0.0.1' || ip.startsWith('::ffff:')) {
+        if (ip.startsWith('::ffff:')) {
+          return ip.slice(7); // 去掉::ffff:前缀
+        }
+        return '127.0.0.1';
+      }
+      
+      return ip;
     };
 
     const clientIP = getClientIP(req);
@@ -1218,10 +1273,10 @@ export class DispatcherController {
       };
     } catch (error) {
       this.logger.error('检测本地HDC设备失败:', error);
+
       return {
         success: false,
         message: '检测本地HDC设备失败',
-        error: error.message,
       };
     }
   }

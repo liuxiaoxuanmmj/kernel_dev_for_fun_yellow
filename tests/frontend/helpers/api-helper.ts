@@ -45,6 +45,11 @@ let envSetupPromise: Promise<void> | null = null
  *
  * 幂等设计：如果 seed 已运行或数据已存在，则跳过创建。
  */
+export function resetTestEnvironment(): void {
+  isEnvironmentReady = false
+  envSetupPromise = null
+}
+
 export async function setupTestEnvironment(): Promise<void> {
   if (isEnvironmentReady) return
   if (envSetupPromise) return envSetupPromise
@@ -56,8 +61,10 @@ export async function setupTestEnvironment(): Promise<void> {
     await ensureTestBranches(testuserToken)
     const xmteamId = await ensureTestXmTeam(testuserToken)
     await ensureTestGroups(testuserToken, xmteamId)
+    // 强制更新所有未来排班，确保SE角色正确
+    await ensureTestSchedules(testuserToken)
+    // 标记环境已就绪
     isEnvironmentReady = true
-    console.log('[TestEnv] 测试环境准备完成')
   })()
 
   return envSetupPromise
@@ -70,11 +77,17 @@ async function ensureTestUsers(): Promise<void> {
     { email: 'localchiefse@example.com', password: 'test123456', username: 'localchiefse', role: 'LOCAL_CHIEF_SE', id: 'LOCALCHIEFSE001' },
     { email: 'architect@example.com', password: 'test123456', username: 'architect', role: 'CHIEF_ARCHITECT', id: 'CHIEF_ARCHITECT001' },
     { email: 'branchowner@example.com', password: 'test123456', username: 'branchowner', role: 'PRODUCT_PM', id: 'BRANCH_OWNER001' },
+    { email: 'seuser@example.com', password: 'test123456', username: 'seuser', role: 'SE', id: 'SEUSER001' },
+    { email: 'productpm@example.com', password: 'test123456', username: 'productpm', role: 'PRODUCT_PM', id: 'PRODUCTPM001' },
+    { email: 'pluser@example.com', password: 'test123456', username: 'pluser', role: 'PL', id: 'PLUSER001' },
+    { email: 'xmuser@example.com', password: 'test123456', username: 'xmuser', role: 'XM', id: 'XMUSER001' },
+    { email: 'securityse@example.com', password: 'test123456', username: 'securityse', role: 'SECURITY_SE', id: 'SECURITYSE001' },
+    { email: 'tse@example.com', password: 'test123456', username: 'tse', role: 'TSE', id: 'TSE001' },
   ]
 
   for (const user of usersToCreate) {
     try {
-      await apiLogin(user.email, user.password)
+      const token = await apiLogin(user.email, user.password, 2)
       continue
     } catch {
       // 用户不存在，尝试注册
@@ -88,17 +101,32 @@ async function ensureTestUsers(): Promise<void> {
       })
       if (!resp.ok) {
         const data = await resp.json().catch(() => ({}))
-        // 忽略唯一约束冲突（并发注册或 seed 已创建）
         if (resp.status === 409 || data.message?.includes('Unique constraint') || data.message?.includes('already exists')) {
-          await apiLogin(user.email, user.password)
           continue
         }
         throw new Error(`注册测试用户 ${user.email} 失败: ${JSON.stringify(data)}`)
       }
       console.log(`[TestEnv] 注册用户: ${user.email}`)
     } catch (regErr: any) {
-      // 可能是并发冲突，最后再试一次登录
-      await apiLogin(user.email, user.password)
+      // 可能是并发冲突，忽略
+    }
+    // 注册后等待一下让数据库同步
+    await new Promise(resolve => setTimeout(resolve, 200))
+  }
+  // 最后统一验证所有用户能登录
+  for (const user of usersToCreate) {
+    try {
+      await apiLogin(user.email, user.password, 3)
+    } catch {
+      // 如果某个用户登录失败，再试一次注册
+      try {
+        await fetch(`${API_URL}/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(user),
+        })
+      } catch {}
+      await apiLogin(user.email, user.password, 3)
     }
   }
 }
@@ -144,58 +172,46 @@ async function ensureTestProject(token: string): Promise<void> {
 }
 
 async function ensureTestBranches(token: string): Promise<void> {
-  const allBranches = await getBranches(token)
+  let allBranches = await getBranches(token)
 
-  const mainBranch = allBranches.find((b: any) => b.type === 'HIONE_MAIN')
-  if (!mainBranch) {
-    const createResp = await fetchWithRetry(`${API_URL}/branches`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: 'hione_main',
-        branchName: 'master',
-        type: 'HIONE_MAIN',
-        description: 'HIONE主线分支',
-        pmOwnerIds: ['branchowner@example.com'],
-      }),
-    })
-    if (createResp.ok) {
-      console.log('[TestEnv] 创建 HIONE_MAIN 分支')
-    } else if (createResp.status !== 409 && createResp.status !== 400) {
-      const errData = await createResp.json().catch(() => ({}))
-      throw new Error(`创建 HIONE_MAIN 失败: ${createResp.status} - ${JSON.stringify(errData)}`)
-    }
-  }
+  const branchesToCreate = [
+    { name: 'hione_dev', branchName: 'dev', type: 'HIONE_DEV', description: 'HIONE开发分支' },
+    { name: 'hione_main', branchName: 'master', type: 'HIONE_MAIN', description: 'HIONE主线分支' },
+    { name: 'e2e_commercial_1', branchName: 'release/v1', type: 'COMMERCIAL', description: 'E2E测试商分分支1' },
+    { name: 'e2e_commercial_2', branchName: 'release/v2', type: 'COMMERCIAL', description: 'E2E测试商分分支2' },
+    { name: 'e2e_commercial_3', branchName: 'release/v3', type: 'COMMERCIAL', description: 'E2E测试商分分支3' },
+  ]
 
-  const commercialBranches = allBranches.filter((b: any) => b.type === 'COMMERCIAL')
-  const needed = 2 - commercialBranches.length
-  for (let i = 0; i < needed; i++) {
-    const idx = commercialBranches.length + i + 1
-    const createResp = await fetchWithRetry(`${API_URL}/branches`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: `e2e_commercial_${idx}`,
-        branchName: `release/v${idx}`,
-        type: 'COMMERCIAL',
-        description: `E2E测试商分分支${idx}`,
-        pmOwnerIds: ['branchowner@example.com'],
-      }),
-    })
-    if (createResp.ok) {
-      console.log(`[TestEnv] 创建 COMMERCIAL 分支: e2e_commercial_${idx}`)
-    } else if (createResp.status === 409 || createResp.status === 400) {
-      console.log(`[TestEnv] COMMERCIAL 分支 e2e_commercial_${idx} 已存在`)
-    } else {
-      const errData = await createResp.json().catch(() => ({}))
-      throw new Error(`创建 COMMERCIAL 分支失败: ${createResp.status} - ${JSON.stringify(errData)}`)
+  for (const branchDef of branchesToCreate) {
+    const exists = allBranches.some((b: any) => b.name === branchDef.name)
+    if (exists) continue
+
+    try {
+      const createResp = await fetchWithRetry(`${API_URL}/branches`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...branchDef,
+          pmOwnerIds: ['branchowner@example.com'],
+        }),
+      })
+      if (createResp.ok) {
+        console.log(`[TestEnv] 创建分支: ${branchDef.name}`)
+      } else {
+        const errData = await createResp.json().catch(() => ({}))
+        const isConflict = createResp.status === 409 || createResp.status === 400 || (createResp.status === 500 && JSON.stringify(errData).includes('Unique constraint'))
+        if (!isConflict) {
+          throw new Error(`创建分支 ${branchDef.name} 失败: ${createResp.status} - ${JSON.stringify(errData)}`)
+        }
+      }
+    } catch (e: any) {
+      if (!e.message?.includes('Unique constraint')) throw e
     }
+
+    allBranches = await getBranches(token)
   }
 }
 
@@ -268,6 +284,8 @@ async function ensureTestGroups(token: string, xmteamId: number): Promise<void> 
         'localchiefse@example.com',
         'architect@example.com',
         'branchowner@example.com',
+        'productpm@example.com',
+        'seuser@example.com',
       ],
       description: 'Auto-created by E2E test setup',
     }),
@@ -291,6 +309,21 @@ async function ensureTestGroups(token: string, xmteamId: number): Promise<void> 
 
   const errData = await createResp.json().catch(() => ({}))
   throw new Error(`创建测试组失败: ${createResp.status} - ${JSON.stringify(errData)}`)
+}
+
+async function ensureTestSchedules(token: string): Promise<void> {
+  const today = new Date()
+  for (let offset = 1; offset <= 14; offset++) {
+    const date = new Date(today)
+    date.setDate(date.getDate() + offset)
+    const dateStr = date.toISOString().split('T')[0]
+    try {
+      await ensureSchedule(dateStr, token)
+    } catch (e) {
+      // 排班创建/更新失败不阻塞环境准备，打印日志
+      console.log(`[ensureTestSchedules] 排班 ${dateStr} 处理失败:`, e)
+    }
+  }
 }
 
 /**
@@ -440,8 +473,38 @@ export async function ensureSchedule(date: string, token: string): Promise<void>
     { headers: { Authorization: `Bearer ${token}` } },
   )
   const checkData = await checkResp.json()
+  
+  // 如果排班已存在，检查是否包含必要的评审人（localchiefse@example.com）
+  // 注意：API返回的是se字段（数组），不是participants字段
   if (checkData.data && checkData.data.length > 0) {
-    return
+    const schedule = checkData.data[0]
+    const hasRequiredReviewer = schedule.se?.some(
+      (p: any) => p.email === 'localchiefse@example.com'
+    )
+    if (hasRequiredReviewer) {
+      return
+    }
+    // 排班存在但不包含必要评审人，需要更新
+    const scheduleId = String(schedule.id)
+    try {
+      await fetchWithRetry(`${API_URL}/review-schedules/${scheduleId}`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          projectManager: ['branchowner@example.com'],
+          platformPm: ['branchowner@example.com'],
+          se: ['localchiefse@example.com'],
+          securitySe: ['localchiefse@example.com'],
+          tes: ['developer@example.com'],
+        }),
+      })
+      return
+    } catch (e) {
+      // 更新失败，继续尝试创建新排班
+    }
   }
 
   const branchResp = await fetchWithRetry(`${API_URL}/branches?pageSize=100`, {
@@ -462,19 +525,30 @@ export async function ensureSchedule(date: string, token: string): Promise<void>
         scheduleDate: date,
         isRoutineReview: true,
         branchIds: commercialBranch ? [String(commercialBranch.id)] : ['3'],
+        projectManager: ['branchowner@example.com'],
+        platformPm: ['branchowner@example.com'],
+        se: ['localchiefse@example.com'],
+        securitySe: ['localchiefse@example.com'],
+        tes: ['developer@example.com'],
       }),
     })
   } catch (e) {
-    // 创建失败可能是并发冲突（其他测试已创建），再次检查确认排班存在
+    // 创建失败可能是并发冲突（其他测试已创建），再次检查确认排班存在且包含必要评审人
     const recheckResp = await fetchWithRetry(
       `${API_URL}/review-schedules?startDate=${date}&endDate=${date}`,
       { headers: { Authorization: `Bearer ${token}` } },
     )
     const recheckData = await recheckResp.json()
     if (recheckData.data && recheckData.data.length > 0) {
-      return
+      const schedule = recheckData.data[0]
+      const hasRequiredReviewer = schedule.se?.some(
+        (p: any) => p.email === 'localchiefse@example.com'
+      )
+      if (hasRequiredReviewer) {
+        return
+      }
     }
-    // 排班确实不存在且创建失败，抛出异常
+    // 排班确实不存在或不包含必要评审人，且创建失败，抛出异常
     throw e
   }
 }

@@ -1,0 +1,62 @@
+version: '1.0'
+name: branch-pipeline
+displayName: BranchPipeline
+triggers:
+  trigger: auto
+  pr:
+    branches:
+      precise:
+        - dev
+        - master
+stages:
+  - name: compile
+    displayName: 编译
+    strategy: naturally
+    trigger: auto
+    steps:
+      - step: build@nodejs
+        name: build_nodejs
+        displayName: Nodejs 构建
+        nodeVersion: 22.22.0
+        commands:
+          - npm install && ./manage.sh restart
+        artifacts:
+          - name: BUILD_ARTIFACT
+            path:
+              - ./dist
+        strategy:
+          timeout: 15
+          retry: '1'
+          resource:
+            cpu: 2
+            memory: 4
+      - step: ut@nodejs
+        name: unit_test_nodejs
+        displayName: 执行测试用例
+        nodeVersion: 22.22.0
+        commands:
+          - ./tests/run-all-tests.sh
+        report:
+          path: mochawesome-report
+          file: mochawesome.json
+          index: mochawesome.html
+        checkpoints: []
+        caches:
+          - ~/.npm
+          - ~/.yarn
+        notify: []
+        strategy:
+          retry: '0'
+        dependsOn: build_nodejs
+  - name: release
+    displayName: 发布
+    strategy: naturally
+    trigger: auto
+    steps:
+      - step: publish@release_artifacts
+        name: publish_release_artifacts
+        displayName: 发布
+        dependArtifact: output
+        version: 1.0.0.0
+        autoIncrement: true
+        strategy: {}

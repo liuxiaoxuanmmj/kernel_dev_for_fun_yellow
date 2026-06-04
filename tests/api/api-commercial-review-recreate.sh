@@ -11,16 +11,17 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: 商分评审拒绝后重新发起（commit a6c380e0）"
 
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
   print_test_failed "商分评审重新发起测试"
   exit 1
 fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 
-PROJECTS=$(api_request "GET" "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
+ensure_required_users "$TOKEN"
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN" > /dev/null
 BRANCHES=$(api_request "GET" "/branches?pageSize=100" "$TOKEN")
 COMMERCIAL_BRANCH_ID=$(echo "$BRANCHES" | jq -r '.data[]? | select(.type == "COMMERCIAL") | .id' | head -1)
 
@@ -67,7 +68,7 @@ MR_ID2=$(create_mr "02")
 api_request_with_status "PUT" "/mr/$MR_ID2" "$TOKEN" "{\"reviewStatus\":\"COMMERCIAL_PENDING\"}" > /dev/null 2>&1
 api_request "POST" "/reviews/commercial" "$TOKEN" "{\"mrRecordId\":\"$MR_ID2\",\"reviewerIds\":[\"testuser@example.com\"]}" > /dev/null 2>&1
 COMM_REVIEWS=$(api_request "GET" "/reviews/commercial/mr/$MR_ID2" "$TOKEN")
-COMM_REVIEW_ID=$(echo "$COMM_REVIEWS" | jq -r '.[0].id // empty')
+COMM_REVIEW_ID=$(echo "$COMM_REVIEWS" | jq -r 'if type == "array" then .[0].id else .data[0].id end // empty')
 if [ -n "$COMM_REVIEW_ID" ] && [ "$COMM_REVIEW_ID" != "null" ]; then
   api_request "POST" "/reviews/${COMM_REVIEW_ID}/reviewers" "$TOKEN" "{\"reviewerId\":\"testuser@example.com\"}" > /dev/null 2>&1
   api_request "PUT" "/reviews/${COMM_REVIEW_ID}/review" "$TOKEN" "{\"status\":\"COMMERCIAL_REVIEW_REJECTED\",\"content\":\"拒绝\"}" > /dev/null 2>&1
@@ -93,7 +94,7 @@ fi
 
 # 验证新的商分评审已创建（存在 PENDING 状态的记录）
 COMM_AFTER=$(api_request "GET" "/reviews/commercial/mr/$MR_ID2" "$TOKEN")
-PENDING_COUNT=$(echo "$COMM_AFTER" | jq -r '[.[]? | select(.status == "COMMERCIAL_PENDING")] | length')
+PENDING_COUNT=$(echo "$COMM_AFTER" | jq -r 'if type == "array" then [.[]? | select(.status == "COMMERCIAL_PENDING")] else [.data[]? | select(.status == "COMMERCIAL_PENDING")] end | length')
 if [ "$PENDING_COUNT" -gt 0 ] 2>/dev/null; then
   print_success "新的商分评审记录已创建"
 else

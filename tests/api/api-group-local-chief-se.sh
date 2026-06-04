@@ -17,8 +17,7 @@ FAILED=0
 
 # 获取token
 print_step 1 "获取认证token"
-LOGIN_RESPONSE=$(login_and_get_token)
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
 if [ -z "$TOKEN" ]; then
     print_failure "登录失败，无法获取token"
@@ -26,7 +25,10 @@ if [ -z "$TOKEN" ]; then
 fi
 print_success "成功获取token"
 
-# 获取属地SE用户邮箱（使用seed中创建的localchiefse用户）
+ensure_required_users "$TOKEN"
+
+SE_USER_TOKEN=$(ensure_user_and_login "seuser@example.com" "test123456" "seuser" "SE")
+
 LOCAL_CHIEF_SE_EMAIL="localchiefse@example.com"
 SE_EMAIL="seuser@example.com"
 PL_EMAIL="pluser@example.com"

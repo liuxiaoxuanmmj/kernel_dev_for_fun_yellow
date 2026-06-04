@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { setupTestEnvironment } from './helpers/api-helper.js';
 
 /**
  * 用户管理页面批量导入功能E2E测试
@@ -54,6 +55,9 @@ async function login(page: Page, email: string, password: string) {
 }
 
 test.describe('用户管理批量导入功能', () => {
+  test.beforeEach(async () => {
+    await setupTestEnvironment()
+  })
   test.describe('下载模板功能', () => {
     test.setTimeout(60000);
     test('USR-IMP-001: 下载模板按钮在批量导入按钮左边', async ({ page }) => {

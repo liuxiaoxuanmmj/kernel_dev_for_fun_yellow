@@ -5,17 +5,13 @@ source "$(dirname "$0")/../common.sh"
 print_header "测试用例: 检查审批与用户关联关系"
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "检查审批与用户关联关系"
   exit 1
 fi
+print_success "步骤1通过: 登录成功！"
 
 echo ""
 print_step 2 "获取审批列表并检查User关联..."

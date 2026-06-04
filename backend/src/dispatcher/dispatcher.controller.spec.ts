@@ -19,8 +19,31 @@ import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
 import type { Request } from 'express';
 
+const mockExecRef = {
+  implementation: (_cmd: string, _opts: any, callback: any) => {
+    if (typeof _opts === 'function') {
+      callback = _opts;
+    }
+    callback(null, { stdout: '', stderr: '' });
+  },
+};
+
 jest.mock('child_process', () => ({
-  exec: jest.fn(),
+  exec: jest.fn((...args: any[]) => {
+    mockExecRef.implementation(...args);
+  }),
+}));
+
+jest.mock('util', () => ({
+  ...jest.requireActual('util'),
+  promisify: (fn: any) => (...args: any[]) => {
+    return new Promise((resolve, reject) => {
+      fn(...args, (err: any, result: any) => {
+        if (err) reject(err);
+        else resolve(result);
+      });
+    });
+  },
 }));
 
 class MockDispatcherService {}
@@ -745,6 +768,13 @@ describe('DispatcherController', () => {
 
   describe('detectLocalHdcDevices', () => {
     it('should handle detect local HDC devices error', async () => {
+      mockExecRef.implementation = (_cmd: string, _opts: any, callback: any) => {
+        if (typeof _opts === 'function') {
+          callback = _opts;
+        }
+        callback(new Error('HDC connection failed'), { stdout: '', stderr: '' });
+      };
+
       const mockReq = {
         headers: {
           'x-forwarded-for': '127.0.0.1',
@@ -754,18 +784,17 @@ describe('DispatcherController', () => {
         },
       } as unknown as Request;
 
-      const { exec } = require('child_process');
-      jest.mocked(exec).mockImplementation(((_cmd: string, _opts: any, callback: any) => {
-        if (typeof _opts === 'function') {
-          callback = _opts;
-        }
-        callback(new Error('HDC connection failed'), { stdout: '', stderr: '' });
-      }) as any);
-
       const result = await controller.detectLocalHdcDevices(mockReq);
 
       expect(result).toHaveProperty('success', false);
       expect((result as any).message).toContain('检测本地HDC设备失败');
+
+      mockExecRef.implementation = (_cmd: string, _opts: any, callback: any) => {
+        if (typeof _opts === 'function') {
+          callback = _opts;
+        }
+        callback(null, { stdout: '', stderr: '' });
+      };
     });
   });
 

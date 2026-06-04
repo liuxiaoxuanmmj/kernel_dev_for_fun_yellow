@@ -7,32 +7,31 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "MR hmcc分支独立输入框测试"
 
-TEST_USER_EMAIL="testuser@example.com"
 
-# 1. 登录获取Token
-print_step 1 "登录获取Token"
-LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d "{\"username\":\"$TEST_USER_EMAIL\",\"password\":\"test123456\"}")
-
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
-
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 if [ -z "$TOKEN" ]; then
   print_failure "登录失败"
-  echo "$LOGIN_RESPONSE"
+  print_test_failed "MR hmcc分支独立输入框测试"
   exit 1
 fi
-print_success "登录成功"
 
 # 2. 获取项目列表和分支信息
 print_step 2 "获取项目列表和分支信息"
-PROJECTS_RESPONSE=$(api_request GET "/projects" "$TOKEN")
-PROJECT_ID=$(echo "$PROJECTS_RESPONSE" | python3 -c "import sys,json; data=json.load(sys.stdin); print(data.get('data', [{}])[0].get('id',''))")
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN"
+SCHEDULE_DATE=$(get_test_isolated_date "api-mr-hmcc-validation")
+ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
+MAIN_REVIEW_DATE=$(get_main_review_date
+CLEANUP_MR_IDS=()
+cleanup() {
+  for id in "${CLEANUP_MR_IDS[@]}"; do
+    delete_test_mr "$id" "$TOKEN" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT "$SCHEDULE_DATE")
 
-if [ -z "$PROJECT_ID" ]; then
-  print_failure "获取项目ID失败"
-  exit 1
-fi
+
 print_success "获取项目ID: $PROJECT_ID"
 
 BRANCHES_RESPONSE=$(api_request GET "/branches?status=ACTIVE" "$TOKEN")

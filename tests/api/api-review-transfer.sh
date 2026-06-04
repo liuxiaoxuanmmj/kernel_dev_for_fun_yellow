@@ -37,36 +37,26 @@ print_header "测试用例: 转他人评审功能"
 print_step "准备" "登录获取Token..."
 
 # 获取SE用户Token（作为评审人执行转移操作）
-SE_LOGIN_RESPONSE=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"seuser@example.com","password":"test123456"}')
-
-if ! echo "$SE_LOGIN_RESPONSE" | grep -q "access_token"; then
+SE_TOKEN=$(ensure_user_and_login "seuser@example.com" "test123456" "seuser" "SE")
+if [ -z "$SE_TOKEN" ]; then
   print_failure "准备失败: SE用户(seuser)登录失败！"
   print_test_failed "转他人评审功能测试"
   exit 1
 fi
-SE_TOKEN=$(echo "$SE_LOGIN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
 print_success "SE用户(seuser)登录成功"
 
-# 获取普通测试用户Token（用于创建 MR 和查询验证）
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TESTER_TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TESTER_TOKEN" ]; then
   print_failure "准备失败: 测试用户(testuser)登录失败！"
   print_test_failed "转他人评审功能测试"
   exit 1
 fi
-TESTER_TOKEN=$(extract_token "$LOGIN_RESPONSE")
 print_success "测试用户(testuser)登录成功"
 
 # 获取项目信息（创建 MR 需要 projectId）
-PROJECTS=$(api_request "GET" "/projects" "$TESTER_TOKEN")
-PROJECT_ID=$(echo "$PROJECTS" | jq -r '.data[0].id // empty')
-
-if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
-  print_failure "无法获取项目ID"
-  exit 1
-fi
+PROJECT_ID=$(ensure_test_project "$TESTER_TOKEN")
+ensure_test_branches "$TESTER_TOKEN"
+ensure_test_group "$TESTER_TOKEN" > /dev/null
 
 # 获取一个 COMMERCIAL 分支（步骤2需要创建带商分的 MR）
 BRANCHES=$(api_request "GET" "/branches?pageSize=100" "$TESTER_TOKEN")

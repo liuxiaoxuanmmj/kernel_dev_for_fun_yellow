@@ -13,12 +13,13 @@ import { ReloadOutlined,
   CloseCircleOutlined,
   MinusCircleOutlined,
   LoadingOutlined,
-CalendarOutlined,
+  CalendarOutlined,
   FileTextOutlined,
   DownloadOutlined,
   ArrowUpOutlined,
   ArrowDownOutlined,
   InfoCircleOutlined,
+  StopOutlined,
 } from '@ant-design/icons'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import personalTasksService, {
@@ -125,7 +126,7 @@ const TaskListPage = () => {
     testServices: 140,
     status: 110,
     progress: 100,
-    action: 120,
+    action: 180,
   })
 
   // 版本任务列宽状态
@@ -138,7 +139,7 @@ const TaskListPage = () => {
     scheduleDate: 110,
     status: 80,
     testResults: 140,
-    action: 120,
+    action: 180,
   })
 
   const searchBoxRef = useRef<HTMLDivElement>(null)
@@ -1448,41 +1449,72 @@ const TaskListPage = () => {
       width: personalColumnWidths.action,
       fixed: 'right',
       align: 'center',
-      render: (_, record) => (
-        <div className="action-buttons">
-          <Button
-            type="link"
-            size="small"
-            icon={<FileTextOutlined />}
-            onClick={() => {
-              const params = new URLSearchParams()
-              params.set('tab', 'personal')
-              params.set('page', String(personalPagination.current))
-              params.set('pageSize', String(personalPagination.pageSize))
-              navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
-            }}
-            disabled={!record.taskId}
-          >
-            日志
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<DownloadOutlined />}
-            onClick={() => {
-              console.log('[TaskList] 点击报告按钮, taskId:', record.taskId, 'record:', record);
-              if (!record.taskId) {
-                message.error('任务ID不存在');
-                return;
-              }
-              navigate(`/test-report/${record.taskId}`)
-            }}
-            disabled={!record.taskId}
-          >
-            报告
-          </Button>
-        </div>
-      ),
+      render: (_, record) => {
+        const canStop = record.status && ['RUNNING', 'PENDING', 'QUEUED', 'SCHEDULED', 'CREATED'].includes(record.status)
+        return (
+          <div className="action-buttons">
+            <Button
+              type="link"
+              size="small"
+              icon={<FileTextOutlined />}
+              onClick={() => {
+                const params = new URLSearchParams()
+                params.set('tab', 'personal')
+                params.set('page', String(personalPagination.current))
+                params.set('pageSize', String(personalPagination.pageSize))
+                navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
+              }}
+              disabled={!record.taskId}
+            >
+              日志
+            </Button>
+            <Button
+              type="link"
+              size="small"
+              icon={<DownloadOutlined />}
+              onClick={() => {
+                console.log('[TaskList] 点击报告按钮, taskId:', record.taskId, 'record:', record);
+                if (!record.taskId) {
+                  message.error('任务ID不存在');
+                  return;
+                }
+                navigate(`/test-report/${record.taskId}`)
+              }}
+              disabled={!record.taskId}
+            >
+              报告
+            </Button>
+            <Button
+              type="link"
+              size="small"
+              danger
+              icon={<StopOutlined />}
+              disabled={!canStop}
+              onClick={async () => {
+                console.log('[TaskList] 点击停止按钮, taskId:', record.taskId, 'status:', record.status);
+                if (!record.taskId) {
+                  message.error('任务ID不存在');
+                  return;
+                }
+                try {
+                  const result = await personalTasksService.stopTask(record.taskId)
+                  if (result.success) {
+                    message.success('任务已停止')
+                    fetchPersonalTasks(personalPagination.current, personalPagination.pageSize)
+                  } else {
+                    message.error(result.message || '停止任务失败')
+                  }
+                } catch (error) {
+                  console.error('[TaskList] 停止任务失败:', error)
+                  message.error('停止任务失败')
+                }
+              }}
+            >
+              停止
+            </Button>
+          </div>
+        )
+      },
     },
   ]
 
@@ -1855,41 +1887,72 @@ const TaskListPage = () => {
       width: versionColumnWidths.action,
       fixed: 'right',
       align: 'center',
-      render: (_, record) => (
-        <div className="action-buttons">
-          <Button
-            type="link"
-            size="small"
-            icon={<FileTextOutlined />}
-            onClick={() => {
-              const params = new URLSearchParams()
-              params.set('tab', 'personal')
-              params.set('page', String(personalPagination.current))
-              params.set('pageSize', String(personalPagination.pageSize))
-              navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
-            }}
-            disabled={!record.taskId}
-          >
-            日志
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<DownloadOutlined />}
-            onClick={() => {
-              console.log('[TaskList] 点击报告按钮, taskId:', record.taskId, 'record:', record);
-              if (!record.taskId) {
-                message.error('任务ID不存在');
-                return;
-              }
-              navigate(`/test-report/${record.taskId}`)
-            }}
-            disabled={!record.taskId}
-          >
-            报告
-          </Button>
-        </div>
-      ),
+      render: (_, record) => {
+        const canStop = record.status && ['RUNNING', 'PENDING', 'QUEUED', 'SCHEDULED', 'CREATED'].includes(record.status)
+        return (
+          <div className="action-buttons">
+            <Button
+              type="link"
+              size="small"
+              icon={<FileTextOutlined />}
+              onClick={() => {
+                const params = new URLSearchParams()
+                params.set('tab', 'personal')
+                params.set('page', String(personalPagination.current))
+                params.set('pageSize', String(personalPagination.pageSize))
+                navigate(`/personal-task-detail/${record.taskId}?${params.toString()}`)
+              }}
+              disabled={!record.taskId}
+            >
+              日志
+            </Button>
+            <Button
+              type="link"
+              size="small"
+              icon={<DownloadOutlined />}
+              onClick={() => {
+                console.log('[TaskList] 点击报告按钮, taskId:', record.taskId, 'record:', record);
+                if (!record.taskId) {
+                  message.error('任务ID不存在');
+                  return;
+                }
+                navigate(`/test-report/${record.taskId}`)
+              }}
+              disabled={!record.taskId}
+            >
+              报告
+            </Button>
+            <Button
+              type="link"
+              size="small"
+              danger
+              icon={<StopOutlined />}
+              disabled={!canStop}
+              onClick={async () => {
+                console.log('[TaskList] 点击停止按钮, taskId:', record.taskId, 'status:', record.status);
+                if (!record.taskId) {
+                  message.error('任务ID不存在');
+                  return;
+                }
+                try {
+                  const result = await personalTasksService.stopTask(record.taskId)
+                  if (result.success) {
+                    message.success('任务已停止')
+                    fetchVersionTasks(versionPagination.current, versionPagination.pageSize)
+                  } else {
+                    message.error(result.message || '停止任务失败')
+                  }
+                } catch (error) {
+                  console.error('[TaskList] 停止任务失败:', error)
+                  message.error('停止任务失败')
+                }
+              }}
+            >
+              停止
+            </Button>
+          </div>
+        )
+      },
     },
   ]
 

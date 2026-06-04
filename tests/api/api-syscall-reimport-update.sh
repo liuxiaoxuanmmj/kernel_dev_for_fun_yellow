@@ -19,8 +19,7 @@ DETAIL_ID=""
 cleanup() {
     print_step "清理" "删除测试数据和临时文件"
     if [ -n "$DETAIL_ID" ]; then
-        LOGIN_RESPONSE=$(login_and_get_token)
-        TOKEN=$(extract_token "$LOGIN_RESPONSE")
+        TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
         api_request "DELETE" "/syscall-detail/$DETAIL_ID" "$TOKEN" > /dev/null 2>&1
     fi
     rm -f "$TEMP_FILE1" "$TEMP_FILE2"
@@ -30,12 +29,11 @@ trap cleanup EXIT
 
 # 步骤1: 登录获取Token
 print_step 1 "登录获取Token"
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
     print_failure "登录失败"
     exit 1
 fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 print_success "登录成功"
 
 # 步骤2: 创建初始Excel文件并导入

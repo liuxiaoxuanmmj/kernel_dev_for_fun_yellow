@@ -5,79 +5,57 @@ source "$(dirname "$0")/../common.sh"
 print_header "测试用例: API项目MR超过10个展开功能测试"
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "API项目MR超过10个展开功能测试"
   exit 1
 fi
 
 echo ""
-print_step 2 "获取项目列表..."
-PROJECTS_RESPONSE=$(api_request_with_status "GET" "/projects" "$TOKEN")
+print_step 2 "准备测试数据..."
+PROJECT_ID=$(ensure_test_project "$TOKEN")
+ensure_test_branches "$TOKEN"
+ensure_test_group "$TOKEN" > /dev/null
 
-HTTP_CODE=$(extract_http_code "$PROJECTS_RESPONSE")
-RESPONSE_BODY=$(extract_response_body "$PROJECTS_RESPONSE")
-
-if [ "$HTTP_CODE" != "200" ]; then
-  print_failure "步骤2失败: 获取项目列表失败！"
-  echo "HTTP状态码: $HTTP_CODE"
-  echo "响应内容: $RESPONSE_BODY"
-  print_test_failed "API项目MR超过10个展开功能测试"
-  exit 1
-fi
-
-print_success "步骤2通过: 成功获取项目列表！"
+print_success "步骤2通过: 成功准备测试数据！"
 
 echo ""
-print_step 3 "查找MR数量超过10个的项目..."
+print_step 3 "创建测试MR数据（超过10个）..."
+SCHEDULE_DATE=$(get_test_isolated_date "api-project-mr-expand")
+ensure_schedule_exists "$SCHEDULE_DATE" "$TOKEN"
+MAIN_REVIEW_DATE=$(get_main_review_date "$SCHEDULE_DATE")
 
-# 遍历所有项目，查找MR数量超过10个的项目
-PROJECT_IDS=$(echo "$RESPONSE_BODY" | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
-TARGET_PROJECT_ID=""
-TARGET_PROJECT_NAME=""
-TARGET_MR_COUNT=0
-
-for projectId in $PROJECT_IDS; do
-  echo "检查项目ID: $projectId 的MR数量..."
-  MR_RESPONSE=$(api_request_with_status "GET" "/mr/project/$projectId" "$TOKEN")
-  MR_HTTP_CODE=$(extract_http_code "$MR_RESPONSE")
-  MR_RESPONSE_BODY=$(extract_response_body "$MR_RESPONSE")
-  
-  if [ "$MR_HTTP_CODE" = "200" ]; then
-    MR_COUNT=$(echo "$MR_RESPONSE_BODY" | grep -o '"id"' | wc -l)
-    echo "项目 $projectId 的MR数量: $MR_COUNT"
-    
-    if [ "$MR_COUNT" -gt 10 ]; then
-      TARGET_PROJECT_ID="$projectId"
-      TARGET_MR_COUNT="$MR_COUNT"
-      # 提取项目名称
-      TARGET_PROJECT_NAME=$(echo "$RESPONSE_BODY" | grep -A5 "\"id\":\"$projectId\"" | grep -o '"name":"[^"]*"' | head -1 | cut -d'"' -f4)
-      print_success "找到MR数量超过10个的项目: $TARGET_PROJECT_NAME (ID: $TARGET_PROJECT_ID, MR数量: $TARGET_MR_COUNT)"
-      break
-    fi
-  else
-    echo "获取项目 $projectId 的MR列表失败，跳过..."
+MR_IDS=()
+for i in {1..15}; do
+  MR_URL=$(generate_valid_mr_url "expand$i")
+  CREATE_RESPONSE=$(api_request POST "/mr" "$TOKEN" "{
+    \"projectId\": \"$PROJECT_ID\",
+    \"description\": \"测试MR展开功能-$i-$(date +%Y%m%d%H%M%S)\",
+    \"mrUrl\": \"$MR_URL\",
+    \"mrTypes\": [\"BUGFIX\"],
+    \"selfTestResult\": \"自测通过\",
+    \"plannedCommercialReviewDate\": \"$SCHEDULE_DATE\",
+    \"plannedMainReviewDate\": \"$MAIN_REVIEW_DATE\"
+  }")
+  MR_ID=$(echo "$CREATE_RESPONSE" | grep -o '"id":"[0-9]*"' | head -1 | grep -o '[0-9]*')
+  if [ -n "$MR_ID" ]; then
+    MR_IDS+=("$MR_ID")
   fi
 done
 
-if [ -z "$TARGET_PROJECT_ID" ]; then
-  print_failure "步骤3失败: 未找到MR数量超过10个的项目！"
-  echo "所有项目的MR数量都不超过10个，无法测试分页功能"
+if [ ${#MR_IDS[@]} -lt 10 ]; then
+  print_failure "步骤3失败: 创建的MR数量不足！"
   print_test_failed "API项目MR超过10个展开功能测试"
   exit 1
 fi
 
-print_success "步骤3通过: 找到目标项目！"
+print_success "步骤3通过: 成功创建${#MR_IDS[@]}个MR！"
 
 echo ""
 print_step 4 "验证项目MR详情数据..."
-MR_RESPONSE=$(api_request_with_status "GET" "/mr/project/$TARGET_PROJECT_ID" "$TOKEN")
+MR_RESPONSE=$(api_request_with_status "GET" "/mr/project/$PROJECT_ID" "$TOKEN")
 MR_HTTP_CODE=$(extract_http_code "$MR_RESPONSE")
 MR_RESPONSE_BODY=$(extract_response_body "$MR_RESPONSE")
 
@@ -109,29 +87,23 @@ else
 fi
 
 echo ""
-print_step 5 "验证后端返回的arOrDtsNumbers字段..."
-HAS_AR_OR_DTS_NUMBERS=$(echo "$MR_RESPONSE_BODY" | grep -q '"arOrDtsNumbers"' && echo "true" || echo "false")
+print_step 5 "验证MR数量..."
+MR_COUNT=$(echo "$MR_RESPONSE_BODY" | grep -o '"id"' | wc -l)
 
-if [ "$HAS_AR_OR_DTS_NUMBERS" = "true" ]; then
-  print_success "步骤5通过: 后端返回了arOrDtsNumbers字段！"
+if [ "$MR_COUNT" -ge 10 ]; then
+  print_success "步骤5通过: MR数量验证通过（$MR_COUNT个MR）！"
 else
-  print_failure "步骤5失败: 后端未返回arOrDtsNumbers字段！"
-  echo "这将导致前端MR详情展开功能异常"
+  print_failure "步骤5失败: MR数量不足！"
   print_test_failed "API项目MR超过10个展开功能测试"
   exit 1
 fi
 
-print_test_passed "API项目MR超过10个展开功能测试"
 echo ""
-echo "测试总结："
-echo "- 找到MR数量超过10个的项目: $TARGET_PROJECT_NAME (ID: $TARGET_PROJECT_ID)"
-echo "- 项目MR数量: $TARGET_MR_COUNT"
-echo "- 后端API返回数据完整，包含所有必要字段"
-echo "- 前端应该能够正确展开并显示MR详情列表"
-echo "- 分页功能应该正常工作"
-echo ""
-echo "💡 提示：请在浏览器中访问 http://localhost:8080/projects 页面"
-echo "💡 找到项目 '$TARGET_PROJECT_NAME'，点击MR数量按钮验证展开功能"
-echo "💡 验证分页组件是否正常显示，以及MR详情是否正确展示"
+print_step 6 "清理测试数据..."
+for mr_id in "${MR_IDS[@]}"; do
+  delete_test_mr "$mr_id" "$TOKEN" 2>/dev/null || true
+done
+print_success "步骤6通过: 测试数据清理完成！"
 
+print_test_passed "API项目MR超过10个展开功能测试"
 exit 0

@@ -2778,6 +2778,7 @@ async function main() {
         taskSource: 'VERSION',
         scheduleDate: scheduleDate,
         createdAt: createdAt,
+
         testStrategy: {
           testItems: selectedTestTypes.map(t => t.type),
           priority: Math.random() > 0.5 ? 'HIGH' : 'NORMAL',
@@ -2822,11 +2823,12 @@ async function main() {
     console.log(`  已创建 ${testCaseIds.length} 个测试用例`);
   }
   
-  // 检查是否已有数据
+  // 检查是否已有数据，如果有则清理后重新生成
   const existingBaseTestResults = await prisma.baseTestResult.count();
   if (existingBaseTestResults > 0) {
-    console.log(`✓ 已存在 ${existingBaseTestResults} 条基础测试结果数据，跳过生成`);
-  } else {
+    console.log(`⚠ 已存在 ${existingBaseTestResults} 条基础测试结果数据，将清理后重新生成`);
+    await prisma.baseTestResult.deleteMany({});
+  }
     const baseTestResultCount = 500;
     const baseTestResults: any[] = [];
     const baseTestResultStatuses = ['PASS', 'FAIL', 'TIMEOUT', 'UNEXECUTED'];
@@ -2849,66 +2851,65 @@ async function main() {
     ];
 
     for (let i = 0; i < baseTestResultCount; i++) {
-    const task = [...personalTasks, ...versionTasks][Math.floor(Math.random() * (personalTasks.length + versionTasks.length))];
-    const device = devices[Math.floor(Math.random() * devices.length)];
-    const result = baseTestResultStatuses[Math.floor(Math.random() * baseTestResultStatuses.length)];
-    const testcase = testCases[Math.floor(Math.random() * testCases.length)];
-    const createdAt = generateRandomDate(new Date(2024, 0, 1), new Date());
-    
-    // 确保 deviceSn 存在
-    const deviceSn = device.deviceSn || device.sn || `SN${Math.random().toString(36).substring(2, 18).toUpperCase()}`;
-    
-    // 根据测试结果决定 issueType
-    let issueType: string | null = null;
-    if (result === 'FAIL') {
-      // 稳定性测试：随机分配 PANIC/FSCK/CONSISTENCY
-      if (testcase.includes('存储一致性压测')) {
-        const stabilityIssues = ['PANIC', 'FSCK', 'CONSISTENCY'];
-        issueType = stabilityIssues[Math.floor(Math.random() * stabilityIssues.length)];
-      } else {
-        // 其他测试：随机分配 TESTCASE/VERSION/ENVIRONMENT
-        const otherIssues = ['TESTCASE', 'VERSION', 'ENVIRONMENT'];
-        issueType = otherIssues[Math.floor(Math.random() * otherIssues.length)];
+      const task = [...personalTasks, ...versionTasks][Math.floor(Math.random() * (personalTasks.length + versionTasks.length))];
+      const device = devices[Math.floor(Math.random() * devices.length)];
+      const result = baseTestResultStatuses[Math.floor(Math.random() * baseTestResultStatuses.length)];
+      const testcase = testCases[Math.floor(Math.random() * testCases.length)];
+      const createdAt = generateRandomDate(new Date(2024, 0, 1), new Date());
+      
+      // 确保 deviceSn 存在
+      const deviceSn = device.deviceSn || device.sn || `SN${Math.random().toString(36).substring(2, 18).toUpperCase()}`;
+      
+      // 根据测试结果决定 issueType
+      let issueType: string | null = null;
+      if (result === 'FAIL') {
+        // 稳定性测试：随机分配 PANIC/FSCK/CONSISTENCY
+        if (testcase.includes('存储一致性压测')) {
+          const stabilityIssues = ['PANIC', 'FSCK', 'CONSISTENCY'];
+          issueType = stabilityIssues[Math.floor(Math.random() * stabilityIssues.length)];
+        } else {
+          // 其他测试：随机分配 TESTCASE/VERSION/ENVIRONMENT
+          const otherIssues = ['TESTCASE', 'VERSION', 'ENVIRONMENT'];
+          issueType = otherIssues[Math.floor(Math.random() * otherIssues.length)];
+        }
       }
-    }
-    
-    // 根据测试用例名称映射到 ModuleType
-    let moduleType: string = 'FUNCTION';
-    if (testcase.includes('性能')) {
-      moduleType = 'BENCHMARK';
-    } else if (testcase.includes('压测') || testcase.includes('稳定性')) {
-      moduleType = 'LONGSTRESS';
-    } else if (testcase.includes('整机')) {
-      moduleType = 'SYSTEM';
-    } else if (testcase.includes('XTS') || testcase.includes('兼容')) {
-      moduleType = 'XTS';
-    }
+      
+      // 根据测试用例名称映射到 ModuleType
+      let moduleType: string = 'FUNCTION';
+      if (testcase.includes('性能')) {
+        moduleType = 'BENCHMARK';
+      } else if (testcase.includes('压测') || testcase.includes('稳定性')) {
+        moduleType = 'LONGSTRESS';
+      } else if (testcase.includes('整机')) {
+        moduleType = 'SYSTEM';
+      } else if (testcase.includes('XTS') || testcase.includes('兼容')) {
+        moduleType = 'XTS';
+      }
 
-    const baseTestResult = await prisma.baseTestResult.create({
-      data: {
-        id: BigInt(1776687919260000 + i),
-        task: task.id,
-        version: task.versionAlias || 'v1.0.0',
-        deviceType: device.deviceModel || 'Unknown',
-        sn: deviceSn,
-        testcaseId: testCaseIds[Math.floor(Math.random() * testCaseIds.length)],
-        testsuite: testcase.split('-')[0],
-        testcase: testcase,
-        log: `http://logs.example.com/${task.taskId}/${testcase}.log`,
-        startTime: createdAt,
-        testTime: Math.floor(Math.random() * 300) + 10,
-        poweroffTimes: testcase.includes('异常掉电') ? Math.floor(Math.random() * 5) : 0,
-        result: result as any,
-        conclusion: result === 'PASS' ? '测试通过' : (result === 'FAIL' ? `测试失败: ${issueType || '未知问题'}` : result),
-        issueType: issueType as any,
-        dts: `DTS_${Math.floor(Math.random() * 10000)}`,
-        module: moduleType as any,
-      },
-    });
-    baseTestResults.push(baseTestResult);
-  }
-  console.log(`✓ 已生成 ${baseTestResults.length} 条基础测试结果数据`);
-  }
+      const baseTestResult = await prisma.baseTestResult.create({
+        data: {
+          id: BigInt(1776687919260000 + i),
+          task: task.id,
+          version: task.versionAlias || 'v1.0.0',
+          deviceType: device.deviceModel || 'Unknown',
+          sn: deviceSn,
+          testcaseId: testCaseIds[Math.floor(Math.random() * testCaseIds.length)],
+          testsuite: testcase.split('-')[0],
+          testcase: testcase,
+          log: `http://logs.example.com/${task.taskId}/${testcase}/${i}.log`,
+          startTime: createdAt,
+          testTime: Math.floor(Math.random() * 300) + 10,
+          poweroffTimes: testcase.includes('异常掉电') ? Math.floor(Math.random() * 5) : 0,
+          result: result as any,
+          conclusion: Math.random() < 0.3 ? null : (result === 'PASS' ? '测试通过' : (result === 'FAIL' ? `测试失败: ${issueType || '未知问题'}` : result)),
+          issueType: issueType as any,
+          dts: `DTS_${Math.floor(Math.random() * 10000)}`,
+          module: moduleType as any,
+        },
+      });
+      baseTestResults.push(baseTestResult);
+    }
+    console.log(`✓ 已生成 ${baseTestResults.length} 条基础测试结果数据`);
 
   // 18. 生成性能测试结果数据 (PerformanceTestResult)
   console.log('📝 生成性能测试结果数据...');
@@ -2972,7 +2973,7 @@ async function main() {
 
   // 19. 生成准出版本数据
   console.log('📝 生成准出版本数据...');
-  const exportVersionCount = 150;
+  const exportVersionCount = 50;
   const exportVersions: any[] = [];
 
   // 准出状态分布：全部准出 60%, 部分准出 25%, 全部拒绝 15%
@@ -3063,6 +3064,68 @@ async function main() {
     // 随机选择评审人
     const reviewer = reviewers[Math.floor(Math.random() * reviewers.length)];
 
+    // 选择一个BuildTask并创建对应的版本任务
+    const selectedBuildTask = buildTasks.length > 0 ? buildTasks[i % buildTasks.length] : null;
+    
+    // 为这个ExportVersion创建对应的版本任务（TaskStatus）
+    const versionTaskId = `VERSION-EXPORT-${createdAt.toISOString().split('T')[0].replace(/-/g, '')}-${String(i + 1).padStart(3, '0')}`;
+    const testTypes = ['KERNEL_FUNC_MEMORY', 'MICRO_PERF_LMBENCH', 'KERNEL_STABILITY_STORAGE'];
+    const selectedTestType = testTypes[Math.floor(Math.random() * testTypes.length)];
+    
+    let createdTaskId: string | null = null;
+    if (selectedBuildTask) {
+      const versionTask = await prisma.taskStatus.upsert({
+        where: { taskId: versionTaskId },
+        update: {},
+        create: {
+          taskId: versionTaskId,
+          versionAlias: `v${Math.floor(Math.random() * 10)}.${Math.floor(Math.random() * 10)}.${Math.floor(Math.random() * 10)}`,
+          versionType: 'HMDEV' as any,
+          createdBy: reviewer?.email || 'admin@example.com',
+          taskSource: 'VERSION',
+          scheduleDate: createdAt,
+          createdAt: createdAt,
+          constructionId: selectedBuildTask.id.toString(),
+          testType: selectedTestType as any,
+          status: 'COMPLETED' as any,
+          startedAt: createdAt,
+          completedAt: new Date(createdAt.getTime() + Math.random() * 86400000),
+        },
+      });
+      createdTaskId = versionTask.taskId;
+      
+      // 为这个任务创建BaseTestResult数据
+      const baseTestResultCount = Math.floor(Math.random() * 10) + 5; // 5-15条测试结果
+      for (let j = 0; j < baseTestResultCount; j++) {
+        const result = Math.random() > 0.2 ? 'PASS' : 'FAIL';
+        const testcase = ['存储一致性压测-元数据一致性', '内核功能测试-基础功能', '微观性能-lmbench'][j % 3];
+        const device = devices[Math.floor(Math.random() * devices.length)];
+        const deviceSn = device.deviceSn || device.sn;
+        
+        await prisma.baseTestResult.upsert({
+          where: { id: BigInt(1886687919260000 + i * 100 + j) },
+          update: {},
+          create: {
+            id: BigInt(1886687919260000 + i * 100 + j),
+            task: versionTask.id,
+            version: versionTask.versionAlias || 'v1.0.0',
+            deviceType: device.deviceModel || 'Unknown',
+            sn: deviceSn,
+            testcaseId: testCaseIds[Math.floor(Math.random() * testCaseIds.length)],
+            testsuite: testcase.split('-')[0],
+            testcase: testcase,
+            log: `http://logs.example.com/${versionTask.taskId}/${testcase}/${j}.log`,
+            startTime: createdAt,
+            testTime: Math.floor(Math.random() * 300) + 10,
+            poweroffTimes: 0,
+            result: result as any,
+            conclusion: Math.random() < 0.3 ? null : (result === 'PASS' ? '测试通过' : '测试失败: TESTCASE'),
+            module: 'FUNCTION' as any,
+          },
+        });
+      }
+    }
+
     // 生成评审意见
     const reviewComments =
       exportStatus === 'ALL_ALLOWED'
@@ -3087,6 +3150,7 @@ async function main() {
     // 创建准出版本
     const exportVersion = await prisma.exportVersion.create({
       data: {
+        buildTaskId: selectedBuildTask?.id || null,
         branchType: branchType as any,
         exportStatus: exportStatus as any,
         versionTime: createdAt, // 版本日期（使用创建时间作为版本日期）
@@ -3164,12 +3228,19 @@ async function main() {
 
               // 创建评审人关联
               for (const participant of schedule.participants.slice(0, 3)) {
-                await prisma.reviewRecordReviewer.create({
-                  data: {
-                    reviewRecordId: reviewRecord.id,
-                    reviewerId: participant.userEmail,
-                  },
-                });
+                try {
+                  await prisma.reviewRecordReviewer.create({
+                    data: {
+                      reviewRecordId: reviewRecord.id,
+                      reviewerId: participant.userEmail,
+                    },
+                  });
+                } catch (error: any) {
+                  // 如果已存在则忽略
+                  if (error.code !== 'P2002') {
+                    throw error;
+                  }
+                }
               }
             }
           }
@@ -3500,8 +3571,10 @@ async function main() {
         const isWarning = Math.random() > 0.5 ? Math.random() > 0.5 : null;
         const legacyIssue = Math.random() > 0.5 ? '遗留问题描述示例' : null;
         
-        const issueGroup = await prisma.issueGroup.create({
-          data: {
+        const issueGroup = await prisma.issueGroup.upsert({
+          where: { issueNumber: issue.issueNumber },
+          update: {},
+          create: {
             familyId: familyIdForGroup, // String类型：使用第一个issue的issueNumber
             issueNumber: issue.issueNumber,
             problemVersion,

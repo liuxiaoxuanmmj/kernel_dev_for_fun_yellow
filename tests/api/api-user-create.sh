@@ -14,9 +14,8 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "用户新增功能测试（含域账号）"
 
-# 使用默认管理员用户登录获取token
-login_response=$(login_and_get_token)
-TOKEN=$(extract_token "$login_response")
+print_step 1 "管理员登录"
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
 if [ -z "$TOKEN" ]; then
   print_failure "登录失败，无法获取token"

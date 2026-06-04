@@ -15,14 +15,10 @@ print_header "测试用例: 主干评审列表组合筛选验证"
 # 步骤1: 登录
 # ----------------------------
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "主干评审列表组合筛选验证"
   exit 1
 fi

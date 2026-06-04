@@ -11,18 +11,14 @@ TEST_DIR="/tmp/upload_test_$$"
 mkdir -p "$TEST_DIR"
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "文件上传功能测试"
   rm -rf "$TEST_DIR"
   exit 1
 fi
+print_success "步骤1通过: 登录成功！"
 
 echo ""
 echo "========================================="

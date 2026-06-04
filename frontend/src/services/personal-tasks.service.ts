@@ -206,6 +206,16 @@ const personalTasksService = {
   },
 
   /**
+   * 停止/终止任务
+   */
+  stopTask: async (taskId: string): Promise<{ success: boolean; message?: string }> => {
+    console.log('[personalTasksService.stopTask] 停止任务, taskId:', taskId)
+    const response = await api.post(`/dispatcher/tasks/${taskId}/cancel`)
+    console.log('[personalTasksService.stopTask] 停止任务响应:', response.data)
+    return response.data
+  },
+
+  /**
    * 获取统计信息
    */
   getStatistics: async (creatorId?: string): Promise<PersonalTaskStatistics> => {

@@ -698,6 +698,31 @@
   font-size: 13px;
 }
 
+.sub-sub-menu {
+  margin-left: 12px;
+  border-left: 2px solid;
+  padding-left: 8px;
+  animation: subMenuFadeIn 0.2s ease-out;
+}
+
+.sub-sub-menu {
+  border-color: rgba(102, 126, 234, 0.15);
+}
+
+.sub-sub-menu-item {
+  padding: 8px 16px;
+  margin: 2px 0;
+}
+
+.sub-sub-menu-item .menu-label {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.sub-sub-menu-item.active .menu-label {
+  color: #667eea;
+}
+
 .menu-arrow {
   display: flex;
   align-items: center;

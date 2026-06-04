@@ -10,8 +10,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../common.sh"
 
 # 测试配置
-API_BASE_URL="http://localhost:3000/api"
-
 # 全局变量
 TOKEN=""
 PAPER_IDS=()
@@ -22,11 +20,7 @@ print_header "论文过滤功能测试"
 
 # 登录获取Token
 print_step 1 "登录获取Token"
-RESPONSE=$(curl -s -X POST "${API_BASE_URL}/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"testuser@example.com","password":"test123456"}')
-
-TOKEN=$(extract_token "${RESPONSE}")
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
 
 if [ -n "${TOKEN}" ]; then
   print_success "登录成功，获取Token: ${TOKEN:0:20}..."

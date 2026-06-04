@@ -20,6 +20,7 @@ import {
   Card,
   Tooltip,
   DatePicker,
+  Progress,
 } from 'antd'
 import {
   FilterOutlined,
@@ -71,6 +72,8 @@ interface VersionRecord {
   }
   /** 关联的 MR 记录 */
   mrRecords: ExportVersionMRRecord[]
+  /** 测试情况数据 */
+  testStatus?: Record<string, any[]>
 }
 
 /**
@@ -207,6 +210,14 @@ function VersionReleasePage() {
   // 当前展开的行 key 列表
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
 
+  // 测试情况弹窗状态
+  const [testStatusModalVisible, setTestStatusModalVisible] = useState(false)
+  const [testStatusData, setTestStatusData] = useState<Record<string, any[]>>({})
+  const [testStatusLoading, setTestStatusLoading] = useState(false)
+  
+  // 测试结果缓存
+  const [testResultsCache, setTestResultsCache] = useState<Record<string, any[]>>({})
+
   // 请求锁，防止重复请求
   const isRequesting = useRef(false)
 
@@ -243,6 +254,33 @@ function VersionReleasePage() {
 
       setData(records)
       setTotal(result.total)
+      
+      // 异步获取每条记录的测试情况（不阻塞主数据展示）
+      records.forEach(async (record) => {
+        try {
+          const testStatus = await exportVersionService.getTestStatus(record.id)
+          setData(prev => prev.map(r => r.id === record.id ? { ...r, testStatus } : r))
+          
+          // 获取每个任务的测试结果数据
+          for (const [, tasks] of Object.entries(testStatus)) {
+            for (const task of tasks) {
+              if (task.status === 'COMPLETED') {
+                try {
+                  const results = await exportVersionService.getTaskTestResults(task.id)
+                  setTestResultsCache(prev => {
+                    if (prev[task.id]) return prev
+                    return { ...prev, [task.id]: results }
+                  })
+                } catch {
+                  // 忽略单个任务获取失败
+                }
+              }
+            }
+          }
+        } catch {
+          // 忽略单个记录获取失败
+        }
+      })
     } catch (error) {
       message.error('获取准出版本数据失败')
     } finally {
@@ -403,6 +441,155 @@ function VersionReleasePage() {
   }
 
   /**
+   * TestType 枚举映射（根据schema.prisma注释）
+   */
+  const TestTypeMap: Record<string, string> = {
+    KERNEL_FUNC_MEMORY: '内核功能-内存',
+    KERNEL_FUNC_STORAGE: '内核功能-存储',
+    KERNEL_FUNC_NETWORK: '内核功能-网络',
+    KERNEL_FUNC_DRIVER: '内核功能-驱动',
+    KERNEL_FUNC_SCHEDULE: '内核功能-调度',
+    KERNEL_FUNC_POWER: '内核功能-功耗',
+    KERNEL_FUNC_DFX: '内核功能-DFX',
+    KERNEL_FUNC_SECURITY: '内核功能-安全',
+    KERNEL_FUNC_MICROKERNEL: '内核功能-微核',
+    SYSTEM_FUNC_GENERAL: '整机功能-通用',
+    MICRO_PERF_HMBENCHMARK: '微观性能-hmbenchmark',
+    MICRO_PERF_MUSL_BENCHMARK: '微观性能-musl-benchmark',
+    MICRO_PERF_LMBENCH: '微观性能-lmbench',
+    MICRO_PERF_NETPERF: '微观性能-netperf',
+    MICRO_PERF_FIO: '微观性能-fio',
+    MICRO_PERF_FS_MARK: '微观性能-fs-mark',
+    MICRO_PERF_IOZONE: '微观性能-iozone',
+    MICRO_PERF_IPERF: '微观性能-iperf',
+    MICRO_PERF_LIBMICRO: '微观性能-libmicro',
+    MICRO_PERF_SYSBENCH: '微观性能-sysbench',
+    MICRO_PERF_RT_TESTS: '微观性能-rt-tests',
+    MICRO_PERF_MIMALLOC_BENCH: '微观性能-mimalloc-bench',
+    MICRO_PERF_LIBC_BENCH: '微观性能-libc-bench',
+    MICRO_PERF_VIRTUALIZATION: '微观性能-虚拟化',
+    SYSTEM_PERF_STORAGE_AGING: '整机性能-存储老化',
+    SYSTEM_PERF_LONG_RELOAD: '整机性能-长时重载',
+    SYSTEM_PERF_DYNAMIC: '整机性能-动态性能',
+    SYSTEM_PERF_STATIC: '整机性能-静态性能',
+    SYSTEM_PERF_MEMORY_NOISE: '整机性能-内存底噪',
+    SYSTEM_PERF_LOAD_REDUCTION: '整机性能-降负载',
+    SYSTEM_PERF_POWER_DYNAMIC: '整机性能-动态功耗',
+    KERNEL_STABILITY_STORAGE: '内核压测-存储一致性',
+    KERNEL_STABILITY_WHITEBOX: '内核压测-全量白盒',
+    KERNEL_STABILITY_MEMORY: '内核压测-内存专项',
+    KERNEL_STABILITY_NETWORK: '内核压测-网络专项',
+    KERNEL_STABILITY_DRIVER: '内核压测-驱动',
+    KERNEL_STABILITY_SCHEDULE: '内核压测-调度专项',
+    KERNEL_STABILITY_LTP: '内核压测-LTP',
+    KERNEL_STABILITY_SYSCALL: '内核压测-系统调用',
+    SYSTEM_STABILITY_ROBUSTNESS: '整机压测-鲁棒性',
+    SYSTEM_STABILITY_AGING: '整机压测-老化',
+    SYSTEM_STABILITY_STRESS: '整机压测-压力',
+    SYSTEM_STABILITY_LONG_TERM: '整机压测-长稳',
+    SYSTEM_STABILITY_COMPATIBILITY: '整机压测-兼容性',
+    SYSTEM_STABILITY_SECURITY: '整机压测-安全',
+  }
+
+  /**
+   * TestResultType 枚举映射（根据schema.prisma注释）
+   */
+  const TestResultTypeMap: Record<string, string> = {
+    PASS: '成功',
+    FAIL: '失败',
+    TIMEOUT: '超时',
+    UNEXECUTED: '未执行',
+    PANIC: 'panic',
+    FSCK: '元数据一致性fsck失败',
+    CONSISTENCY: '数据一致性问题',
+  }
+
+  /**
+   * TaskStatusEnum 枚举映射（根据schema.prisma注释）
+   */
+  const TaskStatusEnumMap: Record<string, string> = {
+    CREATED: '创建',
+    PENDING: '待处理',
+    QUEUED: '排队中',
+    SCHEDULED: '已调度',
+    RUNNING: '运行中',
+    TERMINATED: '终止',
+    COMPLETED: '已完成',
+    FAILED: '失败',
+    CANCELLED: '已取消',
+    ERROR: '错误',
+  }
+
+  /**
+   * 获取TestType中文标签
+   */
+  const getTestTypeLabel = (testType: string): string => {
+    return TestTypeMap[testType] || testType
+  }
+
+  /**
+   * 获取TestResultType中文标签
+   */
+  const getTestResultTypeLabel = (result: string): string => {
+    return TestResultTypeMap[result] || result
+  }
+
+  /**
+   * 获取TaskStatusEnum中文标签
+   */
+  const getTaskStatusLabel = (status: string): string => {
+    return TaskStatusEnumMap[status] || status
+  }
+
+  /**
+   * 计算测试进度
+   */
+  const calculateTestProgress = (testStatus: Record<string, any[]>) => {
+    const total = Object.keys(testStatus).length
+    let completed = 0
+    Object.values(testStatus).forEach(tasks => {
+      // 所有任务都是COMPLETED状态
+      const allTasksCompleted = tasks.every(t => t.status === 'COMPLETED')
+      
+      if (allTasksCompleted) {
+        // 检查每个任务的测试结果进度是否为100%
+        const allResultsAnalyzed = tasks.every(task => {
+          const results = testResultsCache[task.id] || []
+          if (results.length === 0) return false
+          // 所有测试结果的conclusion都不为空
+          return results.every(r => r.conclusion)
+        })
+        
+        if (allResultsAnalyzed) {
+          completed += 1
+        }
+      }
+    })
+    return { total, completed }
+  }
+
+  /**
+   * 获取并展示测试情况
+   */
+  const handleViewTestStatus = async (exportVersionId: string, cachedData?: Record<string, any[]>) => {
+    try {
+      setTestStatusLoading(true)
+      setTestStatusModalVisible(true)
+      
+      if (cachedData) {
+        setTestStatusData(cachedData)
+      } else {
+        const data = await exportVersionService.getTestStatus(exportVersionId)
+        setTestStatusData(data)
+      }
+    } catch {
+      message.error('获取测试情况失败')
+    } finally {
+      setTestStatusLoading(false)
+    }
+  }
+
+  /**
    * 打开编辑备注弹窗
    */
   const handleEditRemark = (record: VersionRecord) => {
@@ -559,8 +746,27 @@ function VersionReleasePage() {
     {
       title: '测试情况',
       key: 'testStatus',
-      width: '8%',
-      render: () => <span>NA</span>,
+      width: '10%',
+      render: (_: any, record: VersionRecord) => {
+        const testStatus = record.testStatus
+        if (!testStatus || Object.keys(testStatus).length === 0) {
+          return <span style={{ color: '#999' }}>NA</span>
+        }
+        const { total, completed } = calculateTestProgress(testStatus)
+        const percent = Math.round((completed / total) * 100)
+        return (
+          <div 
+            onClick={() => handleViewTestStatus(record.id, testStatus)}
+            style={{ cursor: 'pointer' }}
+          >
+            <Progress 
+              percent={percent} 
+              size="small"
+              style={{ width: '100%' }}
+            />
+          </div>
+        )
+      },
     },
     {
       title: '准出状态',
@@ -818,6 +1024,127 @@ function VersionReleasePage() {
             />
           </Form.Item>
         </Form>
+      </Modal>
+
+      {/* 测试情况弹窗 */}
+      <Modal
+        title="测试情况"
+        open={testStatusModalVisible}
+        onCancel={() => setTestStatusModalVisible(false)}
+        footer={null}
+        width={800}
+        styles={{ body: { maxHeight: 600, overflowY: 'auto' } }}
+      >
+        {testStatusLoading ? (
+          <div style={{ textAlign: 'center', padding: 20 }}>加载中...</div>
+        ) : (
+          <>
+            {Object.keys(testStatusData).length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 20, color: '#999' }}>暂无测试数据</div>
+            ) : (
+              <>
+                <div style={{ marginBottom: 16 }}>
+                  <span>进度: </span>
+                  <Progress
+                    percent={Math.round((calculateTestProgress(testStatusData).completed / calculateTestProgress(testStatusData).total) * 100)}
+                    style={{ width: 200, display: 'inline-block', marginLeft: 8 }}
+                  />
+                  <span style={{ marginLeft: 8 }}>
+                    {calculateTestProgress(testStatusData).completed} / {calculateTestProgress(testStatusData).total} 组完成
+                  </span>
+                </div>
+                {Object.entries(testStatusData).map(([testType, tasks]) => {
+                  const allCompleted = tasks.every(task => task.status === 'COMPLETED')
+                  return (
+                    <Card
+                      key={testType}
+                      title={
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Tag color={allCompleted ? 'success' : 'default'}>{getTestTypeLabel(testType)}</Tag>
+                          <span style={{ fontSize: 12, color: '#999' }}>
+                            ({tasks.filter(t => t.status === 'COMPLETED').length}/{tasks.length} 完成)
+                          </span>
+                        </div>
+                      }
+                      style={{ marginBottom: 16 }}
+                      size="small"
+                    >
+                      <Table
+                        dataSource={tasks}
+                        rowKey="id"
+                        pagination={false}
+                        size="small"
+                        columns={[
+                          {
+                            title: '任务名称',
+                            dataIndex: 'taskName',
+                            key: 'taskName',
+                            render: (name: string) => name || '-',
+                          },
+                          {
+                            title: '测试状态',
+                            dataIndex: 'status',
+                            key: 'status',
+                            render: (status: string) => {
+                              const colorMap: Record<string, string> = {
+                                COMPLETED: 'success',
+                                RUNNING: 'processing',
+                                FAILED: 'error',
+                                CREATED: 'default',
+                              }
+                              return <Tag color={colorMap[status] || 'default'}>{getTaskStatusLabel(status)}</Tag>
+                            },
+                          },
+                          {
+                            title: '分析进度',
+                            key: 'testResults',
+                            render: (_: any, record) => {
+                              if (record.status !== 'COMPLETED') return '-'
+                              const results = testResultsCache[record.id] || []
+                              if (results.length === 0) {
+                                return (
+                                  <Progress 
+                                    percent={0} 
+                                    size="small"
+                                    style={{ width: 80 }}
+                                  />
+                                )
+                              }
+                              const completed = results.filter(r => r.conclusion).length
+                              const percent = Math.round((completed / results.length) * 100)
+                              return (
+                                <Progress 
+                                  percent={percent} 
+                                  size="small"
+                                  style={{ width: 80 }}
+                                />
+                              )
+                            },
+                          },
+                          {
+                            title: '测试详情',
+                            key: 'testDetail',
+                            render: (_: any, record) => {
+                              if (!record.taskId) return '-'
+                              return (
+                                <a 
+                                  onClick={() => window.open(`/test-report/${record.taskId}`, '_blank')}
+                                  style={{ cursor: 'pointer' }}
+                                >
+                                  查看
+                                </a>
+                              )
+                            },
+                          },
+                        ]}
+                      />
+                    </Card>
+                  )
+                })}
+              </>
+            )}
+          </>
+        )}
       </Modal>
     </div>
   )

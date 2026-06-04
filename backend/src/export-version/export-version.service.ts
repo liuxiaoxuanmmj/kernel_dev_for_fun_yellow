@@ -1519,4 +1519,96 @@ export class ExportVersionService {
 
     return result;
   }
+
+  /**
+   * 获取准出版本的测试情况
+   * 
+   * 查询逻辑：
+   * 1. 根据exportVersionId查询ExportVersion，获取buildTaskId
+   * 2. 根据buildTaskId查询TaskStatus表中constructionId等于buildTaskId的记录
+   * 3. 按testType分组返回
+   * 
+   * @param exportVersionId 准出版本ID
+   * @returns 测试情况数据（按TestType分组）
+   */
+  async getTestStatus(exportVersionId: string) {
+    const id = BigInt(exportVersionId);
+    
+    const exportVersion = await this.prisma.exportVersion.findUnique({
+      where: { id },
+      select: { buildTaskId: true },
+    });
+    
+    if (!exportVersion || !exportVersion.buildTaskId) {
+      return {};
+    }
+    
+    const buildTaskId = exportVersion.buildTaskId.toString();
+    
+    const tasks = await this.prisma.taskStatus.findMany({
+      where: {
+        constructionId: buildTaskId,
+        testType: { not: null },
+      },
+      select: {
+        id: true,
+        taskId: true,
+        taskName: true,
+        status: true,
+        testType: true,
+      },
+    });
+    
+    const testStatusMap: Record<string, any[]> = {};
+    
+    for (const task of tasks) {
+      const testType = task.testType;
+      if (!testType) continue;
+      
+      if (!testStatusMap[testType]) {
+        testStatusMap[testType] = [];
+      }
+      
+      testStatusMap[testType].push({
+        id: task.id.toString(),
+        taskId: task.taskId,
+        taskName: task.taskName,
+        status: task.status,
+      });
+    }
+    
+    return testStatusMap;
+  }
+
+  /**
+   * 获取任务的测试结果数据
+   * 
+   * @param taskId 任务ID
+   * @returns BaseTestResult数据列表
+   */
+  async getTaskTestResults(taskId: string) {
+    const id = BigInt(taskId);
+    
+    const results = await this.prisma.baseTestResult.findMany({
+      where: { task: id },
+      select: {
+        id: true,
+        testsuite: true,
+        testcase: true,
+        result: true,
+        conclusion: true,
+        log: true,
+      },
+      orderBy: { id: 'asc' },
+    });
+    
+    return results.map(r => ({
+      id: r.id.toString(),
+      testsuite: r.testsuite,
+      testcase: r.testcase,
+      result: r.result,
+      conclusion: r.conclusion,
+      log: r.log,
+    }));
+  }
 }

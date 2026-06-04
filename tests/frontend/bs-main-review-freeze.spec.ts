@@ -40,6 +40,7 @@
 import { test, expect, Page } from '@playwright/test'
 import { USERS, pageLogin, BASE_URL } from './helpers/login.js'
 import {
+  setupTestEnvironment,
   apiLogin,
   deleteMR,
   getReviewRecords,
@@ -199,8 +200,17 @@ async function prepareMRToCommercialMouseReleasePartial(): Promise<{
 test.describe.configure({ mode: 'serial' })
 
 test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
+  let mrIds: string[] = []
+  let token: string
+
   test.beforeEach(async ({}, testInfo) => {
     testInfo.setTimeout(60000)
+    await setupTestEnvironment()
+    token = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+  })
+
+  test.afterEach(async () => {
+    for (const id of mrIds) await deleteMR(id, token)
   })
 
   // ---------- 测试集 A：修改结论 - 冻结状态拦截 ----------
@@ -223,21 +233,18 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：成功，MR 状态更新，新建评审记录
    */
   test('C1: 主干评审通过但未进入商分，修改结论成功', async () => {
-    const { mrId, mainReviewId, testuserToken, devToken } =
+    const { mrId, mainReviewId, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 0 })
+    mrIds.push(mrId)
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-修改结论')
-      await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
-      await verifyReviewRecords(mrId, devToken, {
-        branchType: 'HIONE_MAIN',
-        expectedCount: 2,
-        expectedLatestStatus: 'MOUSE_REVIEW_REJECTED',
-      })
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-修改结论')
+    await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
+    await verifyReviewRecords(mrId, devToken, {
+      branchType: 'HIONE_MAIN',
+      expectedCount: 2,
+      expectedLatestStatus: 'MOUSE_REVIEW_REJECTED',
+    })
   })
 
   /**
@@ -248,25 +255,18 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：成功，MR 状态更新
    */
   test('C2: 主干评审拒绝后，修改结论成功', async () => {
-    const { mrId, mrUrl, mainReviewId, testuserToken, devToken } =
+    const { mrId, mainReviewId, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 0 })
+    mrIds.push(mrId)
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      // 先改为拒绝
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-改为拒绝')
-      await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-改为拒绝')
+    await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
 
-      // 再改为仅带小白鼠（基于最新记录）
-      const mainReview = await getMainReview(mrId, devToken)
-      await modifyConclusionViaAPI(String(mainReview.id), seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E-改为仅带小白鼠')
+    const mainReview = await getMainReview(mrId, devToken)
+    await modifyConclusionViaAPI(String(mainReview.id), seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E-改为仅带小白鼠')
 
-      // [2026-05-12] patchset 校验三态已回退，Jenkins 回调接口空转不修改 MR 状态
-      // 修改结论为 REVIEW_WITH_MOUSE_ONLY 后，MR 状态直接同步为新结论
-      await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await verifyMRStatus(mrId, devToken, 'REVIEW_WITH_MOUSE_ONLY')
   })
 
   /**
@@ -276,21 +276,18 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：撤回成功，MR 状态回退为 PENDING，产生 3 条主干记录
    */
   test('C3: 主干评审通过后，撤回成功', async () => {
-    const { mrId, mainReviewId, testuserToken, devToken } =
+    const { mrId, mainReviewId, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 0 })
+    mrIds.push(mrId)
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      await withdrawReviewViaAPI(mainReviewId, seToken)
-      await verifyMRStatus(mrId, devToken, 'PENDING')
+    await withdrawReviewViaAPI(mainReviewId, seToken)
+    await verifyMRStatus(mrId, devToken, 'PENDING')
 
-      const reviews = await getReviewRecords(mrId, devToken)
-      const mainReviews = reviews.filter((r: any) => r.branchType === 'HIONE_MAIN')
-      expect(mainReviews.length).toBe(3) // 原APPROVED + 撤回标记REJECTED + 新PENDING
-      expect(mainReviews.sort((a: any, b: any) => Number(new Date(b.createdAt)) - Number(new Date(a.createdAt)))[0].status).toBe('PENDING')
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    const reviews = await getReviewRecords(mrId, devToken)
+    const mainReviews = reviews.filter((r: any) => r.branchType === 'HIONE_MAIN')
+    expect(mainReviews.length).toBe(3)
+    expect(mainReviews.sort((a: any, b: any) => Number(new Date(b.createdAt)) - Number(new Date(a.createdAt)))[0].status).toBe('PENDING')
   })
 
   /**
@@ -300,21 +297,16 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：撤回成功，MR 状态回退为 PENDING
    */
   test('C4: 主干评审拒绝后，撤回成功', async () => {
-    const { mrId, mainReviewId, testuserToken, devToken } =
+    const { mrId, mainReviewId, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 0 })
+    mrIds.push(mrId)
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      // 先改为拒绝
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-改为拒绝')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-改为拒绝')
 
-      // 再撤回（基于最新记录）
-      const mainReview = await getMainReview(mrId, devToken)
-      await withdrawReviewViaAPI(String(mainReview.id), seToken)
-      await verifyMRStatus(mrId, devToken, 'PENDING')
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    const mainReview = await getMainReview(mrId, devToken)
+    await withdrawReviewViaAPI(String(mainReview.id), seToken)
+    await verifyMRStatus(mrId, devToken, 'PENDING')
   })
 
   /**
@@ -324,18 +316,14 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：修改结论成功，不影响其他数据
    */
   test('C5: 主干准出通过时，修改结论成功', async () => {
-    const { mrId, testuserToken, devToken } = await prepareMRToMainReleaseApprovedNoCommercial()
+    const { mrId, devToken } = await prepareMRToMainReleaseApprovedNoCommercial()
+    mrIds.push(mrId)
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      await verifyMRStatus(mrId, devToken, 'MOUSE_RELEASE_APPROVED')
-      // [2026-04-23] prepareMRToMainReleaseApprovedNoCommercial 不返回 mainReviewId，需动态获取
-      const mainReview = await getMainReview(mrId, devToken)
-      await modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-修改结论')
-      await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await verifyMRStatus(mrId, devToken, 'MOUSE_RELEASE_APPROVED')
+    const mainReview = await getMainReview(mrId, devToken)
+    await modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-修改结论')
+    await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
   })
 
   /**
@@ -346,28 +334,24 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：成功，MR 状态更新，所有商分评审自动被拒绝
    */
   test('C6: 商分待评审时，修改结论成功', async () => {
-    const { mrId, commercialBranchIds, testuserToken, devToken } =
+    const { mrId, commercialBranchIds, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 2 })
+    mrIds.push(mrId)
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_PENDING')
 
-      const mainReview = await getMainReview(mrId, devToken)
-      await modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-修改结论')
-      await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
+    const mainReview = await getMainReview(mrId, devToken)
+    await modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-修改结论')
+    await verifyMRStatus(mrId, devToken, 'MOUSE_REVIEW_REJECTED')
 
-      // 验证商分评审被自动拒绝
-      const reviews = await getReviewRecords(mrId, devToken)
-      for (const branchId of commercialBranchIds) {
-        const commercialRecords = reviews.filter(
-          (r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId,
-        )
-        const latest = commercialRecords.sort((a: any, b: any) => Number(new Date(b.createdAt)) - Number(new Date(a.createdAt)))[0]
-        expect(latest.status).toBe('COMMERCIAL_REVIEW_REJECTED')
-      }
-    } finally {
-      await deleteMR(mrId, testuserToken)
+    const reviews = await getReviewRecords(mrId, devToken)
+    for (const branchId of commercialBranchIds) {
+      const commercialRecords = reviews.filter(
+        (r: any) => r.branchType === 'COMMERCIAL' && String(r.branchId) === branchId,
+      )
+      const latest = commercialRecords.sort((a: any, b: any) => Number(new Date(b.createdAt)) - Number(new Date(a.createdAt)))[0]
+      expect(latest.status).toBe('COMMERCIAL_REVIEW_REJECTED')
     }
   })
 
@@ -380,29 +364,25 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：被拦截，提示仍为待评审状态
    */
   test('D1: 待评审状态不能修改结论', async () => {
-    const testuserToken = await apiLogin(USERS.testuser.email, USERS.testuser.password)
     const devToken = await apiLogin(USERS.developer.email, USERS.developer.password)
     const projectId = await getFirstProjectId(devToken)
 
     const mrUrl = generateMrUrl()
-    const mrId = await createMRViaAPI(devToken, {
+    const _mrId = await createMRViaAPI(devToken, {
       projectId,
       description: genDesc('D1'),
       mrUrl,
       plannedMainReviewDate: `${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]}T00:00:00.000Z`,
     })
+    mrIds.push(_mrId)
 
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      const mainReview = await getMainReview(mrId, devToken)
-      await expectApiRejected(
-        () => modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-尝试修改'),
-        '当前评审记录仍为待评审状态',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    const mainReview = await getMainReview(_mrId, devToken)
+    await expectApiRejected(
+      () => modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-尝试修改'),
+      '当前评审记录仍为待评审状态',
+    )
   })
 
   /**
@@ -412,19 +392,15 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：权限校验拦截（403）
    */
   test('D2: 非评审人尝试修改结论被拦截', async () => {
-    const { mrId, mainReviewId, testuserToken, devToken } =
+    const { mrId, mainReviewId, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 0 })
+    mrIds.push(mrId)
 
-    try {
-      // developer 不是主干评审人（评审人是 localchiefse）
-      const devToken2 = await apiLogin(USERS.developer.email, USERS.developer.password)
-      await expectApiRejected(
-        () => modifyConclusionViaAPI(mainReviewId, devToken2, 'MOUSE_REVIEW_REJECTED', 'E2E-越权修改'),
-        '只有评审人才能修改结论',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    const devToken2 = await apiLogin(USERS.developer.email, USERS.developer.password)
+    await expectApiRejected(
+      () => modifyConclusionViaAPI(mainReviewId, devToken2, 'MOUSE_REVIEW_REJECTED', 'E2E-越权修改'),
+      '只有评审人才能修改结论',
+    )
   })
 
   /**
@@ -434,18 +410,15 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：权限校验拦截（403）
    */
   test('D3: 非评审人尝试撤回被拦截', async () => {
-    const { mrId, mainReviewId, testuserToken, devToken } =
+    const { mrId, mainReviewId, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 0 })
+    mrIds.push(mrId)
 
-    try {
-      const devToken2 = await apiLogin(USERS.developer.email, USERS.developer.password)
-      await expectApiRejected(
-        () => withdrawReviewViaAPI(mainReviewId, devToken2),
-        '只有评审人才能撤回评审',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    const devToken2 = await apiLogin(USERS.developer.email, USERS.developer.password)
+    await expectApiRejected(
+      () => withdrawReviewViaAPI(mainReviewId, devToken2),
+      '只有评审人才能撤回评审',
+    )
   })
 
   /**
@@ -458,22 +431,17 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：第二次被拦截，提示不是最新记录
    */
   test('D4: 基于旧记录修改结论被拦截', async () => {
-    const { mrId, mainReviewId, testuserToken, devToken } =
+    const { mrId, mainReviewId, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 0 })
+    mrIds.push(mrId)
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      // 第一次修改成功（创建了新记录，mainReviewId 对应的记录已不是最新）
-      await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-第一次修改')
+    await modifyConclusionViaAPI(mainReviewId, seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-第一次修改')
 
-      // 使用旧的 mainReviewId 再次修改
-      await expectApiRejected(
-        () => modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E-基于旧记录修改'),
-        '评审记录已变更，请刷新页面后重试',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await expectApiRejected(
+      () => modifyConclusionViaAPI(mainReviewId, seToken, 'REVIEW_WITH_MOUSE_ONLY', 'E2E-基于旧记录修改'),
+      '评审记录已变更，请刷新页面后重试',
+    )
   })
 
   /**
@@ -486,22 +454,17 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：第二次被拦截
    */
   test('D5: 基于旧记录撤回被拦截', async () => {
-    const { mrId, mainReviewId, testuserToken, devToken } =
+    const { mrId, mainReviewId, devToken } =
       await prepareMRToMainReviewApproved({ commercialBranchCount: 0 })
+    mrIds.push(mrId)
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      // 第一次撤回成功
-      await withdrawReviewViaAPI(mainReviewId, seToken)
+    await withdrawReviewViaAPI(mainReviewId, seToken)
 
-      // 使用旧的 mainReviewId 再次撤回
-      await expectApiRejected(
-        () => withdrawReviewViaAPI(mainReviewId, seToken),
-        '评审记录已变更，请刷新页面后重试',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await expectApiRejected(
+      () => withdrawReviewViaAPI(mainReviewId, seToken),
+      '评审记录已变更，请刷新页面后重试',
+    )
   })
 
   /**
@@ -512,24 +475,19 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：仅 MR 状态和主干评审记录变更，无其他副作用
    */
   test('D6: 主干准出通过修改结论无副作用', async () => {
-    const { mrId, testuserToken, devToken } = await prepareMRToMainReleaseApprovedNoCommercial()
+    const { mrId, devToken } = await prepareMRToMainReleaseApprovedNoCommercial()
+    mrIds.push(mrId)
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      const reviewsBefore = await getReviewRecords(mrId, devToken)
-      const commercialCountBefore = reviewsBefore.filter((r: any) => r.branchType === 'COMMERCIAL').length
+    const reviewsBefore = await getReviewRecords(mrId, devToken)
+    const commercialCountBefore = reviewsBefore.filter((r: any) => r.branchType === 'COMMERCIAL').length
 
-      // [2026-04-23] prepareMRToMainReleaseApprovedNoCommercial 不返回 mainReviewId，需动态获取
-      const mainReview = await getMainReview(mrId, devToken)
-      await modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-修改结论')
+    const mainReview = await getMainReview(mrId, devToken)
+    await modifyConclusionViaAPI(String(mainReview.id), seToken, 'MOUSE_REVIEW_REJECTED', 'E2E-修改结论')
 
-      // 验证无商分评审记录被创建/修改
-      const reviewsAfter = await getReviewRecords(mrId, devToken)
-      const commercialCountAfter = reviewsAfter.filter((r: any) => r.branchType === 'COMMERCIAL').length
-      expect(commercialCountAfter).toBe(commercialCountBefore)
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    const reviewsAfter = await getReviewRecords(mrId, devToken)
+    const commercialCountAfter = reviewsAfter.filter((r: any) => r.branchType === 'COMMERCIAL').length
+    expect(commercialCountAfter).toBe(commercialCountBefore)
   })
 
   /**
@@ -542,51 +500,39 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    *   - 点击评审人打开弹窗后，"撤回评审"按钮不存在
    */
   test('D7: 前端按钮显示一致性-冻结状态隐藏操作按钮', async ({ page }) => {
-    const { mrId, commercialReviewIds, testuserToken, devToken } =
+    const { mrId, commercialReviewIds, devToken } =
       await prepareMRToCommercialPending({ commercialBranchCount: 2 })
+    mrIds.push(mrId)
     const seToken = await apiLogin(USERS.localchiefse.email, USERS.localchiefse.password)
 
-    try {
-      // 商分评审全部通过，使 MR 进入冻结状态
-      for (const reviewId of commercialReviewIds) {
-        await reviewViaAPI(reviewId, seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E-商分通过')
-      }
-
-      // 登录页面
-      await pageLogin(page, USERS.localchiefse.email, USERS.localchiefse.password)
-
-      // 查找包含 MR 描述的行
-      const mrDetail = await getMRDetail(mrId, devToken)
-      const mrData = mrDetail.data || mrDetail
-      const description = mrData.description || ''
-
-      // [2026-04-23] 访问主干评审页面
-      await page.goto(`${BASE_URL}/mainbranch-reviews`)
-      await page.waitForSelector('.ant-table-row', { timeout: 30000 })
-      await page.waitForTimeout(1500)
-
-      // [2026-04-23] 表格中 MR 描述超过 30 字符会被截断，使用前缀匹配查找行
-      const descPrefix = description.slice(0, 25)
-      const row = page.locator('.ant-table-row').filter({ hasText: descPrefix })
-      await row.waitFor({ timeout: 10000 })
-
-      // 验证该行操作列没有"修改结论"按钮
-      const modifyBtn = row.locator('button', { hasText: '修改结论' })
-      await expect(modifyBtn).toHaveCount(0)
-
-      // 点击"查看"按钮打开弹窗
-      const viewBtn = row.locator('button', { hasText: '查看' })
-      await viewBtn.click()
-
-      // 等待弹窗出现
-      await page.locator('.main-branch-modal').waitFor({ timeout: 5000 })
-
-      // 验证弹窗中没有"撤回评审"按钮
-      const withdrawBtn = page.locator('.main-branch-modal button', { hasText: '撤回评审' })
-      await expect(withdrawBtn).toHaveCount(0)
-    } finally {
-      await deleteMR(mrId, testuserToken)
+    for (const reviewId of commercialReviewIds) {
+      await reviewViaAPI(reviewId, seToken, 'COMMERCIAL_REVIEW_APPROVED', 'E2E-商分通过')
     }
+
+    await pageLogin(page, USERS.localchiefse.email, USERS.localchiefse.password)
+
+    const mrDetail = await getMRDetail(mrId, devToken)
+    const mrData = mrDetail.data || mrDetail
+    const description = mrData.description || ''
+
+    await page.goto(`${BASE_URL}/mainbranch-reviews`)
+    await page.waitForSelector('.ant-table-row', { timeout: 30000 })
+    await page.waitForTimeout(1500)
+
+    const descPrefix = description.slice(0, 25)
+    const row = page.locator('.ant-table-row').filter({ hasText: descPrefix })
+    await row.waitFor({ timeout: 10000 })
+
+    const modifyBtn = row.locator('button', { hasText: '修改结论' })
+    await expect(modifyBtn).toHaveCount(0)
+
+    const viewBtn = row.locator('button', { hasText: '查看' })
+    await viewBtn.click()
+
+    await page.locator('.main-branch-modal').waitFor({ timeout: 5000 })
+
+    const withdrawBtn = page.locator('.main-branch-modal button', { hasText: '撤回评审' })
+    await expect(withdrawBtn).toHaveCount(0)
   })
 
   // ---------- 测试集 E：MR 编辑权限补齐 ----------
@@ -598,17 +544,14 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：编辑 MR 被拦截
    */
   test('E1: 商分小白鼠准出通过时，禁止编辑MR', async () => {
-    const { mrId, testuserToken, devToken } = await prepareMRToApproval()
+    const { mrId, devToken } = await prepareMRToApproval()
+    mrIds.push(mrId)
 
-    try {
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-      await expectApiRejected(
-        () => updateMRViaAPI(mrId, devToken, { description: 'E2E-尝试编辑' }),
-        '当前MR已进入后续流程，禁止编辑',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+    await expectApiRejected(
+      () => updateMRViaAPI(mrId, devToken, { description: 'E2E-尝试编辑' }),
+      '当前MR已进入后续流程，禁止编辑',
+    )
   })
 
   /**
@@ -618,17 +561,14 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：编辑 MR 被拦截
    */
   test('E2: 商分小白鼠准出拒绝时，禁止编辑MR', async () => {
-    const { mrId, testuserToken, devToken } = await prepareMRToCommercialMouseReleaseRejected()
+    const { mrId, devToken } = await prepareMRToCommercialMouseReleaseRejected()
+    mrIds.push(mrId)
 
-    try {
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_REJECTED')
-      await expectApiRejected(
-        () => updateMRViaAPI(mrId, devToken, { description: 'E2E-尝试编辑' }),
-        '当前MR已进入后续流程，禁止编辑',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_REJECTED')
+    await expectApiRejected(
+      () => updateMRViaAPI(mrId, devToken, { description: 'E2E-尝试编辑' }),
+      '当前MR已进入后续流程，禁止编辑',
+    )
   })
 
   /**
@@ -638,17 +578,14 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：编辑 MR 被拦截
    */
   test('E3: 商分小白鼠准出部分通过时，禁止编辑MR', async () => {
-    const { mrId, testuserToken, devToken } = await prepareMRToCommercialMouseReleasePartial()
+    const { mrId, devToken } = await prepareMRToCommercialMouseReleasePartial()
+    mrIds.push(mrId)
 
-    try {
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED')
-      await expectApiRejected(
-        () => updateMRViaAPI(mrId, devToken, { description: 'E2E-尝试编辑' }),
-        '当前MR已进入后续流程，禁止编辑',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_PARTIAL_APPROVED')
+    await expectApiRejected(
+      () => updateMRViaAPI(mrId, devToken, { description: 'E2E-尝试编辑' }),
+      '当前MR已进入后续流程，禁止编辑',
+    )
   })
 
   /**
@@ -659,17 +596,14 @@ test.describe('主干评审冻结 + MR 编辑权限补齐', () => {
    * 预期：后端刚性校验拦截
    */
   test('E4: 绕过前端直接调接口-编辑MR被拦截', async () => {
-    const { mrId, testuserToken, devToken } = await prepareMRToApproval()
+    const { mrId, devToken } = await prepareMRToApproval()
+    mrIds.push(mrId)
 
-    try {
-      await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
-      await expectApiRejected(
-        () => updateMRViaAPI(mrId, devToken, { description: 'E2E-绕过前端编辑' }),
-        '当前MR已进入后续流程，禁止编辑',
-      )
-    } finally {
-      await deleteMR(mrId, testuserToken)
-    }
+    await verifyMRStatus(mrId, devToken, 'COMMERCIAL_MOUSE_RELEASE_APPROVED')
+    await expectApiRejected(
+      () => updateMRViaAPI(mrId, devToken, { description: 'E2E-绕过前端编辑' }),
+      '当前MR已进入后续流程，禁止编辑',
+    )
   })
 
 

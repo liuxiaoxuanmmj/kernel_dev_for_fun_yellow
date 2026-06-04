@@ -3,22 +3,15 @@
 # hione_main分支从可用分支列表中排除测试
 # 验证其他分支MR选择器中不包含hione_main分支
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../common.sh"
+source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: hione_main分支排除验证测试"
 
-TEST_USER_EMAIL="testuser@example.com"
 
 print_step 1 "登录获取Token..."
-LOGIN_RESPONSE=$(login_and_get_token)
-
-if check_login_success "$LOGIN_RESPONSE"; then
-  print_success "步骤1通过: 登录成功！"
-  TOKEN=$(extract_token "$LOGIN_RESPONSE")
-else
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
   print_failure "步骤1失败: 登录失败！"
-  echo "登录响应: $LOGIN_RESPONSE"
   print_test_failed "hione_main分支排除验证测试"
   exit 1
 fi

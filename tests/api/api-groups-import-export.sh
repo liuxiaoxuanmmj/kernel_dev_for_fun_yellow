@@ -5,7 +5,8 @@
 
 # set -e  # 暂时禁用，以便看到所有测试结果
 
-BASE_URL="${1:-http://localhost:3000/api}"
+source "$(dirname "$0")/../common.sh"
+
 TOKEN="${2:-}"
 
 # 颜色定义
@@ -57,12 +58,7 @@ get_token() {
         return
     fi
     
-    # 尝试登录获取token
-    local response=$(curl -s -X POST "$BASE_URL/auth/login" \
-        -H "Content-Type: application/json" \
-        -d '{"username":"testuser@example.com","password":"test123456"}')
-    
-    echo "$response" | jq -r '.access_token // empty'
+    ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR"
 }
 
 # 测试导出功能 - 正常场景
@@ -70,7 +66,7 @@ test_export_normal() {
     local token=$(get_token)
     [ -z "$token" ] && return 1
     
-    local response=$(curl -s -w "\n%{http_code}" -X GET "$BASE_URL/groups/export" \
+    local response=$(curl -s -w "\n%{http_code}" -X GET "${API_BASE_URL}/groups/export" \
         -H "Authorization: Bearer $token")
     
     local http_code=$(echo "$response" | tail -n1)
@@ -82,7 +78,7 @@ test_export_with_filter() {
     local token=$(get_token)
     [ -z "$token" ] && return 1
     
-    local response=$(curl -s -w "\n%{http_code}" -X GET "$BASE_URL/groups/export?active=true" \
+    local response=$(curl -s -w "\n%{http_code}" -X GET "${API_BASE_URL}/groups/export?active=true" \
         -H "Authorization: Bearer $token")
     
     local http_code=$(echo "$response" | tail -n1)
@@ -91,7 +87,7 @@ test_export_with_filter() {
 
 # 测试导出功能 - 无权限（未登录）
 test_export_no_auth() {
-    local response=$(curl -s -w "\n%{http_code}" -X GET "$BASE_URL/groups/export")
+    local response=$(curl -s -w "\n%{http_code}" -X GET "${API_BASE_URL}/groups/export")
     local http_code=$(echo "$response" | tail -n1)
     # 期望返回401或500（当前JWT守卫返回500），如果返回401或500则测试通过（返回非0让run_test显示"通过 (期望失败)"）
     [ "$http_code" = "401" ] || [ "$http_code" = "500" ] && return 1 || return 0
@@ -102,7 +98,7 @@ test_download_template() {
     local token=$(get_token)
     [ -z "$token" ] && return 1
     
-    local response=$(curl -s -w "\n%{http_code}" -X GET "$BASE_URL/groups/template" \
+    local response=$(curl -s -w "\n%{http_code}" -X GET "${API_BASE_URL}/groups/template" \
         -H "Authorization: Bearer $token")
     
     local http_code=$(echo "$response" | tail -n1)
@@ -120,7 +116,7 @@ test_import_normal() {
     
     # 使用空文件测试会返回400错误
     local temp_file=$(mktemp)
-    local response=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/groups/import" \
+    local response=$(curl -s -w "\n%{http_code}" -X POST "${API_BASE_URL}/groups/import" \
         -H "Authorization: Bearer $token" \
         -F "file=@$temp_file;type=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     
@@ -134,7 +130,7 @@ test_import_normal() {
 # 测试导入功能 - 无权限
 test_import_no_auth() {
     local temp_file=$(mktemp)
-    local response=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/groups/import" \
+    local response=$(curl -s -w "\n%{http_code}" -X POST "${API_BASE_URL}/groups/import" \
         -F "file=@$temp_file")
 
     rm -f "$temp_file"
@@ -147,16 +143,11 @@ test_import_no_auth() {
 # 测试导入功能 - 非授权角色（DEVELOPER角色）
 # 【修复】修正测试逻辑：当DEVELOPER返回403时，测试应该通过（返回1让run_test显示"通过(期望失败)"）
 test_import_no_permission() {
-    # 使用DEVELOPER角色用户登录
-    local response=$(curl -s -X POST "$BASE_URL/auth/login" \
-        -H "Content-Type: application/json" \
-        -d '{"username":"developer@example.com","password":"test123456"}')
-    
-    local token=$(echo "$response" | jq -r '.access_token // empty')
+    local token=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
     [ -z "$token" ] && return 1
     
     local temp_file=$(mktemp)
-    local response=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/groups/import" \
+    local response=$(curl -s -w "\n%{http_code}" -X POST "${API_BASE_URL}/groups/import" \
         -H "Authorization: Bearer $token" \
         -F "file=@$temp_file")
     
@@ -177,7 +168,7 @@ test_import_no_permission() {
 main() {
     echo "======================================"
     echo "PL组导入导出功能API测试"
-    echo "BASE_URL: $BASE_URL"
+    echo "BASE_URL: ${API_BASE_URL}"
     echo "======================================"
     echo
     

@@ -12,107 +12,22 @@
  */
 
 import { test, expect, Page } from '@playwright/test'
-import { setupTestEnvironment } from './helpers/api-helper.js'
+import {
+  setupTestEnvironment,
+  apiLogin,
+  ensureSchedule,
+  deleteMR,
+  getFirstProjectId,
+  getSortedCommercialBranches,
+  createMRViaAPI,
+  generateMrUrl,
+  getReviewRecords,
+  mockJenkinsCallback,
+} from './helpers/api-helper.js'
+import { USERS, pageLogin, BASE_URL } from './helpers/login.js'
 
-const BASE_URL = 'http://localhost:3001'
 const API_URL = 'http://localhost:3000/api'
 
-const USERS = {
-  developer: { email: 'developer@example.com', password: 'test123456' },
-  localchiefse: { email: 'localchiefse@example.com', password: 'test123456' },
-  architect: { email: 'architect@example.com', password: 'test123456' },
-  testuser: { email: 'testuser@example.com', password: 'test123456' },
-}
-
-/**
- * API 登录获取 token
- */
-async function apiLogin(email: string, password: string): Promise<string> {
-  const resp = await fetch(`${API_URL}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: email, password }),
-  })
-  const data = await resp.json()
-  if (!data.access_token) {
-    throw new Error(`API 登录失败: ${email}`)
-  }
-  return data.access_token
-}
-
-/**
- * 确保指定日期有评审排班
- */
-async function ensureSchedule(date: string, token: string): Promise<void> {
-  const checkResp = await fetch(
-    `${API_URL}/review-schedules?startDate=${date}&endDate=${date}`,
-    { headers: { Authorization: `Bearer ${token}` } },
-  )
-  const checkData = await checkResp.json()
-  if (checkData.data && checkData.data.length > 0) {
-    return
-  }
-
-  // 获取一个 COMMERCIAL 分支
-  const branchResp = await fetch(`${API_URL}/branches?pageSize=100`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  const branchData = await branchResp.json()
-  const commercialBranch = branchData.data?.find((b: any) => b.type === 'COMMERCIAL')
-
-  await fetch(`${API_URL}/review-schedules`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      scheduleDate: date,
-      isRoutineReview: true,
-      branchIds: commercialBranch ? [String(commercialBranch.id)] : ['3'],
-    }),
-  })
-}
-
-/**
- * 删除 MR（清理用）
- */
-async function deleteMR(mrId: string, token: string): Promise<void> {
-  await fetch(`${API_URL}/mr/${mrId}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
-  })
-}
-
-/**
- * 在浏览器页面中登录指定用户
- */
-async function pageLogin(page: Page, email: string, password: string): Promise<void> {
-  await page.goto(`${BASE_URL}/login`, { timeout: 30000 })
-  await page.waitForLoadState('domcontentloaded')
-
-  const passwordTab = page.locator('.ant-tabs-tab', { hasText: '密码登录' })
-  await passwordTab.waitFor({ state: 'visible', timeout: 10000 })
-  await passwordTab.click()
-
-  await page.waitForFunction(() => {
-    const inputs = document.querySelectorAll('input')
-    for (const input of inputs) {
-      if (input.placeholder === '邮箱') return true
-    }
-    return false
-  }, { timeout: 30000 })
-
-  await page.locator('input[placeholder="邮箱"]').first().fill(email)
-  await page.locator('input[placeholder="密码"]').first().fill(password)
-  await page.locator('button[type="submit"]').first().click()
-
-  await page.waitForURL(`${BASE_URL}/dashboard`, { timeout: 30000 })
-}
-
-/**
- * 生成指定长度的随机 change_id
- */
 function generateChangeId(length: number = 41): string {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
   let result = ''
@@ -195,13 +110,23 @@ async function findTableRowByDescription(page: Page, description: string) {
 }
 
 test.describe('转他人评审完整业务流程', () => {
-  test('developer创建MR → localchiefse转移主干评审 → architect评审 → architect版本准出 → localchiefse转移商分评审', async ({ browser }) => {
-    test.setTimeout(120000)
+  let createdMRId: string | null = null
+  let token: string
 
-    // [2026-05-12] 空数据库时自动准备测试环境
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.setTimeout(120000)
     await setupTestEnvironment()
+    token = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+  })
 
-    // ==================== 测试数据准备 ====================
+  test.afterEach(async () => {
+    if (createdMRId) {
+      await deleteMR(createdMRId, token)
+    }
+  })
+
+  test('developer创建MR → localchiefse转移主干评审 → architect评审 → architect版本准出 → localchiefse转移商分评审', async ({ browser }) => {
+
     const timestamp = Date.now()
     const testDescription = `E2E-TRANSFER-${timestamp}`
     const changeId = generateChangeId(41)
@@ -217,84 +142,42 @@ test.describe('转他人评审完整业务流程', () => {
     mainReviewDate.setDate(mainReviewDate.getDate() + 7)
     const mainDateStr = mainReviewDate.toISOString().split('T')[0]
 
-    // API token（用于准备数据和清理）
-    const testuserToken = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+    const testuserToken = token
     await ensureSchedule(scheduleDate, testuserToken)
 
-    // 获取项目 ID 和分支信息
-    const projectsResp = await fetch(`${API_URL}/projects`, {
-      headers: { Authorization: `Bearer ${testuserToken}` },
-    })
-    const projectsData = await projectsResp.json()
-    const projectId = projectsData.data?.[0]?.id
-    if (!projectId) throw new Error('无法获取项目ID')
+    const projectId = await getFirstProjectId(testuserToken)
+    const commercialBranches = await getSortedCommercialBranches(testuserToken)
+    const commercialBranchId = String(commercialBranches[0]?.id || '3')
 
-    const branchesResp = await fetch(`${API_URL}/branches?pageSize=100`, {
-      headers: { Authorization: `Bearer ${testuserToken}` },
-    })
-    const branchesData = await branchesResp.json()
-    const commercialBranch = branchesData.data?.find((b: any) => b.type === 'COMMERCIAL')
-    const commercialBranchId = commercialBranch?.id || '3'
-
-    // 创建独立的 browser contexts
     const devContext = await browser.newContext()
     const seContext = await browser.newContext()
     const archContext = await browser.newContext()
 
-    let createdMRId: string | null = null
+    const devToken = await apiLogin(USERS.developer.email, USERS.developer.password)
 
-    try {
-      // ============================================================
-      // P1: developer 创建 MR（带商分分支）—— 使用 API 绕过前端表单不稳定性
-      // ============================================================
-      console.log('[P1] 开始: developer 登录并通过 API 创建 MR')
-      const devToken = await apiLogin(USERS.developer.email, USERS.developer.password)
+    const commercialBranchUrls: Record<string, string> = {
+      [commercialBranchId]: commercialMrUrl,
+    }
 
-      const createBody = {
-        projectId: String(projectId),
-        arOrDtsNumbers: [`E2E-${timestamp}`],
-        plannedMainReviewDate: `${mainDateStr}T00:00:00.000Z`,
-        plannedCommercialReviewDate: `${scheduleDate}T00:00:00.000Z`,
-        mrTypes: ['BUGFIX'],
-        description: testDescription,
-        selfTestResult: '自测通过',
-        mrUrl,
-        otherMrUrls: { [String(commercialBranchId)]: commercialMrUrl },
-      }
+    createdMRId = await createMRViaAPI(devToken, {
+      projectId: String(projectId),
+      description: testDescription,
+      mrUrl,
+      commercialBranchUrls,
+      plannedCommercialReviewDate: `${scheduleDate}T00:00:00.000Z`,
+      plannedMainReviewDate: `${mainDateStr}T00:00:00.000Z`,
+    })
 
-      const createResp = await fetch(`${API_URL}/mr`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${devToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(createBody),
-      })
-      const createData = await createResp.json()
-      if (!createData.id && !createData.data?.id) {
-        console.error('[P1] API 创建 MR 失败:', createData)
-        throw new Error(`API 创建 MR 失败: ${JSON.stringify(createData)}`)
-      }
-      createdMRId = String(createData.id || createData.data?.id)
-      console.log(`[P1] MR 创建成功: id=${createdMRId}`)
+    const reviewsResp = await fetch(`${API_URL}/reviews/mr/${createdMRId}`, {
+      headers: { Authorization: `Bearer ${devToken}` },
+    })
+    const reviewsData = await reviewsResp.json()
 
-      // 通过 API 查询 review records，确认 reviewer 信息
-      const reviewsResp = await fetch(`${API_URL}/reviews/mr/${createdMRId}`, {
-        headers: { Authorization: `Bearer ${devToken}` },
-      })
-      const reviewsData = await reviewsResp.json()
-      console.log('[P1] MR 关联评审记录:', JSON.stringify(reviewsData?.map?.((r: any) => ({ id: String(r.id), status: r.status, branchType: r.branchType, reviewers: r.reviewers?.map((rv: any) => rv.reviewerId) })) || reviewsData))
+    const devPage = await devContext.newPage()
+    await pageLogin(devPage, USERS.developer.email, USERS.developer.password)
 
-      // developer 仍需登录前端，以便测试场景完整性
-      const devPage = await devContext.newPage()
-      await pageLogin(devPage, USERS.developer.email, USERS.developer.password)
-      console.log('[P1] developer 前端登录成功')
-
-      // ============================================================
-      // P2: localchiefse 转移主干评审
-      // ============================================================
-      const sePage = await seContext.newPage()
-      await pageLogin(sePage, USERS.localchiefse.email, USERS.localchiefse.password)
+    const sePage = await seContext.newPage()
+    await pageLogin(sePage, USERS.localchiefse.email, USERS.localchiefse.password)
 
       await sePage.goto(`${BASE_URL}/mainbranch-reviews`)
       await sePage.waitForSelector('.ant-table-row', { timeout: 30000 })
@@ -318,10 +201,9 @@ test.describe('转他人评审完整业务流程', () => {
       // 搜索 architect
       const searchInput = sePage.locator('.ant-modal:has-text("转他人评审") .ant-select-show-search input').first()
       await searchInput.fill('architect')
-      await sePage.waitForTimeout(800) // 等待防抖搜索
+      await sePage.waitForTimeout(1500)
 
-      // 选择首席架构师
-      const archOption = sePage.locator('.ant-select-dropdown .ant-select-item', { hasText: '首席架构师' }).first()
+      const archOption = sePage.locator('.ant-select-dropdown .ant-select-item', { hasText: 'architect' }).first()
       await archOption.waitFor({ state: 'visible', timeout: 10000 })
       await archOption.click()
       await sePage.waitForTimeout(500)
@@ -390,8 +272,13 @@ test.describe('转他人评审完整业务流程', () => {
       // P4: architect 新增版本准出（HIONE主线，全部准出）
       // ============================================================
       await archPage.goto(`${BASE_URL}/version-release`)
-      await archPage.waitForSelector('.ant-table-row', { timeout: 30000 })
-      await archPage.waitForTimeout(1000)
+      await archPage.waitForTimeout(3000)
+      
+      // 等待页面加载完成，即使没有表格行也应该有新增按钮
+      const hasTableRows = await archPage.locator('.ant-table-row').count().catch(() => 0)
+      console.log(`[P4] 版本准出页面表格行数: ${hasTableRows}`)
+      
+      await archPage.waitForTimeout(2000)
 
       // 点击新增准出
       await archPage.locator('button:has-text("新增准出")').first().click()
@@ -462,10 +349,9 @@ test.describe('转他人评审完整业务流程', () => {
       // 搜索 architect
       const commSearchInput = sePage.locator('.ant-modal:has-text("转他人评审") .ant-select-show-search input').first()
       await commSearchInput.fill('architect')
-      await sePage.waitForTimeout(800)
+      await sePage.waitForTimeout(1500)
 
-      // 选择首席架构师
-      const commArchOption = sePage.locator('.ant-select-dropdown .ant-select-item', { hasText: '首席架构师' }).first()
+      const commArchOption = sePage.locator('.ant-select-dropdown .ant-select-item', { hasText: 'architect' }).first()
       await commArchOption.waitFor({ state: 'visible', timeout: 10000 })
       await commArchOption.click()
       await sePage.waitForTimeout(500)
@@ -479,19 +365,8 @@ test.describe('转他人评审完整业务流程', () => {
       })
       console.log('[P5] 商分评审转移成功 —— 全流程测试通过')
 
-    } finally {
-      // ==================== 数据清理 ====================
-      if (createdMRId) {
-        console.log(`[Cleanup] 删除测试 MR: ${createdMRId}`)
-        try {
-          await deleteMR(createdMRId, testuserToken)
-        } catch (e) {
-          console.log('[Cleanup] 删除 MR 失败（可能已被删除或不存在）:', e)
-        }
-      }
-      await devContext.close()
-      await seContext.close()
-      await archContext.close()
-    }
+    await devContext.close()
+    await seContext.close()
+    await archContext.close()
   })
 })

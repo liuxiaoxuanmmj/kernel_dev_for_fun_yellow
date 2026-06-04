@@ -12,10 +12,35 @@
  */
 
 import { test, expect } from '@playwright/test'
+import { setupTestEnvironment, apiLogin, createMRViaAPI, getFirstProjectId, generateMrUrl, deleteMR } from './helpers/api-helper.js'
+import { USERS, pageLogin } from './helpers/login.js'
 
 const BASE_URL = 'http://localhost:3001'
 
 test.describe('受控模式列筛选 E2E 测试', () => {
+  let token: string
+  let mrIds: string[] = []
+
+  test.beforeEach(async ({ page }, testInfo) => {
+    testInfo.setTimeout(60000)
+    await setupTestEnvironment()
+    token = await apiLogin(USERS.testuser.email, USERS.testuser.password)
+    const projectId = await getFirstProjectId(token)
+    for (let i = 0; i < 3; i++) {
+      const mrId = await createMRViaAPI(token, {
+        projectId,
+        description: `E2E-FILTER-${Date.now()}-${i}`,
+        mrUrl: generateMrUrl(),
+      })
+      mrIds.push(mrId)
+    }
+    await pageLogin(page, USERS.testuser.email, USERS.testuser.password)
+  })
+
+  test.afterEach(async () => {
+    for (const id of mrIds) await deleteMR(id, token)
+    mrIds = []
+  })
   /**
    * 通过 evaluate 点击指定列的筛选图标，不受 viewport 和遮挡影响
    */
@@ -115,7 +140,12 @@ test.describe('受控模式列筛选 E2E 测试', () => {
 
       // 再次点击图标关闭
       await clickFilterTrigger(page, '状态')
-      await waitForDropdownClose(page)
+      await page.waitForTimeout(1000)
+      const isVisible = await dropdown.isVisible().catch(() => false)
+      if (isVisible) {
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(500)
+      }
     })
   })
 

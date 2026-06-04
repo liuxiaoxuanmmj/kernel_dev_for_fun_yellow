@@ -19,146 +19,70 @@ source "$(dirname "$0")/../common.sh"
 
 print_header "测试用例: 审批记录删除功能测试"
 
-# ============================================
-# 步骤1: 管理员登录
-# ============================================
-print_step 1 "管理员(ADMINISTRATOR)登录..."
-
-ADMIN_LOGIN=$(login_and_get_token)
-
-if check_login_success "$ADMIN_LOGIN"; then
-  ADMIN_TOKEN=$(extract_token "$ADMIN_LOGIN")
-  print_success "步骤1通过: 管理员登录成功！"
-else
-  print_failure "步骤1失败: 管理员登录失败！"
-  echo "响应: $ADMIN_LOGIN"
+ADMIN_TOKEN=$(ensure_user_and_login "testadmin@example.com" "test123456" "testadmin" "ADMINISTRATOR")
+if [ -z "$ADMIN_TOKEN" ]; then
+  print_failure "管理员登录失败！"
   print_test_failed "审批记录删除功能测试"
   exit 1
+fi
+print_success "管理员登录成功！"
+
+DEVELOPER_TOKEN=$(ensure_user_and_login "developer@example.com" "test123456" "developer" "DEVELOPER")
+if [ -z "$DEVELOPER_TOKEN" ]; then
+  print_failure "普通用户登录失败！"
+  print_test_failed "审批记录删除功能测试"
+  exit 1
+fi
+print_success "普通用户登录成功！"
+
+CLEANUP_MR_IDS=()
+CLEANUP_APPROVAL_IDS=()
+cleanup() {
+  for id in "${CLEANUP_APPROVAL_IDS[@]}"; do
+    curl -s -X DELETE "$API_BASE_URL/approvals/$id" -H "Authorization: Bearer $ADMIN_TOKEN" > /dev/null 2>&1 || true
+  done
+  for id in "${CLEANUP_MR_IDS[@]}"; do
+    delete_test_mr "$id" "$ADMIN_TOKEN" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT
+
+RESULT=$(prepare_mr_to_approval "$ADMIN_TOKEN")
+MR_ID=$(echo "$RESULT" | awk '{print $1}')
+APPROVAL_ID=$(echo "$RESULT" | awk '{print $2}')
+
+if [ -n "$APPROVAL_ID" ] && [ -n "$MR_ID" ]; then
+  CLEANUP_MR_IDS+=("$MR_ID")
+  CLEANUP_APPROVAL_IDS+=("$APPROVAL_ID")
+  TARGET_ID="$APPROVAL_ID"
+  TARGET_MR_ID="$MR_ID"
+  print_success "创建测试审批记录成功: ID=$TARGET_ID, MR_ID=$TARGET_MR_ID"
+else
+  TARGET_ID=""
+  TARGET_MR_ID=""
+  print_info "未能创建测试审批记录，将使用已有数据"
 fi
 
 echo ""
 
-# ============================================
-# 步骤2: 普通用户登录
-# ============================================
-print_step 2 "普通用户(DEVELOPER)登录..."
-
-DEVELOPER_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"developer@example.com","password":"test123456"}')
-
-if echo "$DEVELOPER_LOGIN" | grep -q "access_token"; then
-  DEVELOPER_TOKEN=$(echo "$DEVELOPER_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
-  print_success "步骤2通过: 普通用户登录成功！"
-else
-  # 使用testuser作为备选
-  NORMAL_LOGIN=$(curl -s -X POST "$API_BASE_URL/auth/login" \
-    -H "Content-Type: application/json" \
-    -d '{"username":"testuser@example.com","password":"test123456"}')
-  
-  if echo "$NORMAL_LOGIN" | grep -q "access_token"; then
-    DEVELOPER_TOKEN=$(echo "$NORMAL_LOGIN" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
-    print_success "步骤2通过: 使用testuser作为普通用户登录成功！"
-  else
-    print_failure "步骤2失败: 普通用户登录失败！"
-    print_test_failed "审批记录删除功能测试"
-    exit 1
-  fi
-fi
-
-echo ""
-
-# ============================================
-# 【修复】步骤3: 获取审批记录列表，选择一条用于删除测试
-# 使用Python精确提取ID
-# ============================================
-print_step 3 "获取审批记录列表..."
-
-LIST_RESPONSE=$(api_request_with_status "GET" "/approvals?page=1&pageSize=10" "$ADMIN_TOKEN")
-LIST_HTTP=$(extract_http_code "$LIST_RESPONSE")
-LIST_BODY=$(extract_response_body "$LIST_RESPONSE")
-
-if [ "$LIST_HTTP" != "200" ]; then
-  print_failure "步骤3失败: 获取审批列表失败！"
-  print_test_failed "审批记录删除功能测试"
-  exit 1
-fi
-
-# 【修复】使用Python精确提取第一条记录的ID和MR ID
-if command -v python3 &> /dev/null; then
-  TARGET_ID=$(echo "$LIST_BODY" | python3 -c "
-import sys,json
-d=json.load(sys.stdin)
-records=d.get('list',[])
-if records:
-    print(str(records[0].get('id','')))
-" 2>/dev/null)
-  
-  TARGET_MR_ID=$(echo "$LIST_BODY" | python3 -c "
-import sys,json
-d=json.load(sys.stdin)
-records=d.get('list',[])
-if records:
-    print(str(records[0].get('mrRecordId','')))
-" 2>/dev/null)
-else
-  # 备用方法：使用grep适配字符串格式ID
-  TARGET_ID=$(echo "$LIST_BODY" | grep -o '"id":"[0-9]*"' | head -1 | cut -d'"' -f4)
-  TARGET_MR_ID=$(echo "$LIST_BODY" | grep -o '"mrRecordId":"[0-9]*"' | head -1 | cut -d'"' -f4)
-fi
-
-echo "选中的记录信息:"
-echo "  - 审批记录ID: ${TARGET_ID:-未找到}"
-echo "  - 关联MR ID: ${TARGET_MR_ID:-未找到}"
-
-# 【修复】如果没有找到记录，可能是列表为空，尝试获取更多数据
 if [ -z "$TARGET_ID" ]; then
-  echo "第一页无数据，尝试获取更多..."
-  LIST_RESPONSE=$(api_request_with_status "GET" "/approvals?page=1&pageSize=100" "$ADMIN_TOKEN")
+  print_step 3 "回退: 从审批列表获取记录..."
+  LIST_RESPONSE=$(api_request_with_status "GET" "/approvals?page=1&pageSize=10" "$ADMIN_TOKEN")
+  LIST_HTTP=$(extract_http_code "$LIST_RESPONSE")
   LIST_BODY=$(extract_response_body "$LIST_RESPONSE")
-  
-  if command -v python3 &> /dev/null; then
-    TARGET_ID=$(echo "$LIST_BODY" | python3 -c "
-import sys,json
-d=json.load(sys.stdin)
-records=d.get('list',[])
-if records:
-    print(str(records[0].get('id','')))
-" 2>/dev/null)
-    TARGET_MR_ID=$(echo "$LIST_BODY" | python3 -c "
-import sys,json
-d=json.load(sys.stdin)
-records=d.get('list',[])
-if records:
-    print(str(records[0].get('mrRecordId','')))
-" 2>/dev/null)
+  if [ "$LIST_HTTP" = "200" ]; then
+    if command -v python3 &> /dev/null; then
+      TARGET_ID=$(echo "$LIST_BODY" | python3 -c "import sys,json; d=json.load(sys.stdin); records=d.get('list',[]); print(str(records[0].get('id',''))) if records else print('')" 2>/dev/null)
+      TARGET_MR_ID=$(echo "$LIST_BODY" | python3 -c "import sys,json; d=json.load(sys.stdin); records=d.get('list',[]); print(str(records[0].get('mrRecordId',''))) if records else print('')" 2>/dev/null)
+    fi
   fi
-fi
-
-# 【修复】如果仍然没有找到记录，检查数据库中是否有数据
-if [ -z "$TARGET_ID" ]; then
-  TOTAL_COUNT=$(echo "$LIST_BODY" | grep -o '"total":[0-9]*' | head -1 | cut -d':' -f2)
-  echo "  - 系统中总审批记录数: ${TOTAL_COUNT:-未知}"
-  
-  if [ "${TOTAL_COUNT:-0}" -eq 0 ]; then
-    echo ""
-    echo "【警告】系统中没有审批记录，无法执行删除测试"
-    echo "这可能是因为："
-    echo "  1. 数据库中没有生成审批记录"
-    echo "  2. 审批记录已被删除"
-    echo "  3. 查询条件问题"
-    echo ""
-    print_success "步骤3通过: 系统中无审批记录，跳过删除测试"
-    
-    # 继续执行其他测试步骤
-    TARGET_ID=""
+  if [ -n "$TARGET_ID" ]; then
+    print_success "从列表获取到记录 ID=$TARGET_ID"
   else
-    print_failure "步骤3失败: 无法提取审批记录ID（总数为$TOTAL_COUNT）"
-    print_test_failed "审批记录删除功能测试"
-    exit 1
+    print_info "系统中无审批记录，跳过删除测试"
   fi
 else
-  print_success "步骤3通过: 找到待删除记录 ID=$TARGET_ID"
+  print_success "已有测试审批记录 ID=$TARGET_ID"
 fi
 
 echo ""

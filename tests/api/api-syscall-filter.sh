@@ -24,12 +24,11 @@ trap cleanup EXIT
 
 # 步骤1: 登录获取Token
 print_step 1 "登录获取Token"
-LOGIN_RESPONSE=$(login_and_get_token)
-if ! check_login_success "$LOGIN_RESPONSE"; then
+TOKEN=$(ensure_user_and_login "testuser@example.com" "test123456" "testuser" "ADMINISTRATOR")
+if [ -z "$TOKEN" ]; then
     print_failure "登录失败"
     exit 1
 fi
-TOKEN=$(extract_token "$LOGIN_RESPONSE")
 print_success "登录成功"
 
 # 步骤2: 创建不同模块的测试数据
