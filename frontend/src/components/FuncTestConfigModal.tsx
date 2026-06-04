@@ -15,6 +15,7 @@ interface FuncTestConfigModalProps {
   onCancel: () => void
   onSave: (config: FuncTestConfig) => void
   selectedDevice: any
+  deviceType: 'local' | 'remote' | 'virtual'
   ulistMode: FuncUlistMode
   ulistUrl?: string
   ulistCustomCases?: string[]
@@ -27,6 +28,7 @@ const FuncTestConfigModal = ({
   onCancel,
   onSave,
   selectedDevice,
+  deviceType,
   ulistMode,
   ulistUrl,
   ulistCustomCases,
@@ -67,7 +69,7 @@ const FuncTestConfigModal = ({
       return
     }
 
-    const isRemote = 'forwarder_id' in selectedDevice && !!selectedDevice.forwarder_id
+    const isRemote = deviceType === 'remote' || deviceType === 'virtual'
 
     const config: FuncTestConfig = {
       taskType: 'SYSTEM_FUNC_GENERAL',
@@ -163,25 +165,15 @@ const FuncTestConfigModal = ({
           items={[
             {
               key: 'coderepo',
-              label: `用例仓设置（分支: ${coderepoBranch}）`,
+              label: `用例仓分支设置（当前: ${coderepoBranch}）`,
               children: (
                 <div>
-                  <div style={{ marginBottom: 12 }}>
-                    <div style={{ marginBottom: 4, fontWeight: 500 }}>Git 地址</div>
-                    <Input
-                      placeholder="请输入 hm-test 的 git 仓库 URL"
-                      value={coderepoUrl}
-                      onChange={e => setCoderepoUrl(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <div style={{ marginBottom: 4, fontWeight: 500 }}>分支</div>
-                    <Input
-                      placeholder="请输入分支名"
-                      value={coderepoBranch}
-                      onChange={e => setCoderepoBranch(e.target.value)}
-                    />
-                  </div>
+                  <div style={{ marginBottom: 4, fontWeight: 500 }}>分支</div>
+                  <Input
+                    placeholder="请输入分支名"
+                    value={coderepoBranch}
+                    onChange={e => setCoderepoBranch(e.target.value)}
+                  />
                 </div>
               ),
             },

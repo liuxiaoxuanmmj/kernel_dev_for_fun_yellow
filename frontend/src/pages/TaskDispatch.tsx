@@ -84,8 +84,6 @@ const TaskDispatchPage = () => {
     monitorList: string[]
   } | null>(null)
 
-  const [darkMode, setDarkMode] = useState(false)
-  const [syncingCIDA, setSyncingCIDA] = useState<boolean>(false)
   const [refreshing, setRefreshing] = useState<boolean>(false)
   const refreshAbortControllerRef = useRef<AbortController | null>(null)
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -96,7 +94,6 @@ const TaskDispatchPage = () => {
   const [funcTestcaseModalVisible, setFuncTestcaseModalVisible] = useState<boolean>(false)
   const [selectedFuncTestType, setSelectedFuncTestType] = useState<'kernel' | 'system' | null>(null)
   const [selectedKernelModule, setSelectedKernelModule] = useState<string>('')
-  const [selectedFuncTestCase, setSelectedFuncTestCase] = useState<string>('')
   const [funcTestConfig, setFuncTestConfig] = useState<FuncTestConfig | null>(null)
   const [funcConfigModalVisible, setFuncConfigModalVisible] = useState<boolean>(false)
   const [funcUlistMode, setFuncUlistMode] = useState<FuncUlistMode>('all')
@@ -795,11 +792,12 @@ const TaskDispatchPage = () => {
     }
   }
 
-  const openFuncTestcaseModal = () => {
+  const openFuncTestcaseModal = (type: string) => {
     if (!selectedDevice) {
       message.warning('请先选择设备')
       return
     }
+    setSelectedTestCaseType(type)
     setFuncTestcaseModalVisible(true)
   }
 
@@ -909,13 +907,15 @@ const TaskDispatchPage = () => {
   }
 
   const handleSelectDevicePool = async (pool: DevicePoolInfo) => {
-    // 获取设备池详情，找到一个可用的设备
     const result = await devicesService.getDevicePoolByModel(pool.device_model)
     if (result.success && result.data?.devices?.length > 0) {
-      // 选择第一个可用设备（状态为 normal/online/free）
       const availableDevice = result.data.devices.find(d => 
         d.status === 'normal' || d.status === 'online' || d.status === 'free'
-      ) || result.data.devices[0]
+      )
+      if (!availableDevice) {
+        message.warning('该设备池中所有设备均处于忙碌状态，请稍后再试')
+        return
+      }
       setSelectedDevice({
         device_id: availableDevice.device_id,
         device_sn: availableDevice.device_sn,
@@ -933,6 +933,10 @@ const TaskDispatchPage = () => {
   }
 
   const handleSelectDeviceFromPool = (device: Device) => {
+    if (!['online', 'normal', 'free'].includes(device.status)) {
+      message.warning('该设备处于忙碌状态，无法选择')
+      return
+    }
     setSelectedDevice({
       device_id: device.device_id,
       device_sn: device.device_sn,
@@ -1210,7 +1214,7 @@ const TaskDispatchPage = () => {
               <Radio.Button value="virtual"><DesktopOutlined /> 虚拟设备</Radio.Button>
             </Radio.Group>
 
-            {error && <Alert title={error} type="error" showIcon style={{ marginBottom: 16 }} />}
+            {error && <Alert message={error} type="error" showIcon style={{ marginBottom: 16 }} />}
 
             <Spin spinning={loading}>
               {deviceType === 'local' ? (
@@ -2210,6 +2214,7 @@ const TaskDispatchPage = () => {
               type="primary" 
               onClick={() => {
                 setFuncTestModalVisible(false)
+                setSelectedTestCaseType('SYSTEM_FUNC_GENERAL')
                 setFuncTestcaseModalVisible(true)
               }}>
               下一步
@@ -2229,7 +2234,6 @@ const TaskDispatchPage = () => {
               onChange={(e) => {
                 setSelectedFuncTestType(e.target.value)
                 setSelectedKernelModule('')
-                setSelectedFuncTestCase('')
               }}
               style={{ display: 'flex', gap: 16 }}
             >
@@ -2268,10 +2272,8 @@ const TaskDispatchPage = () => {
                       className={`testcase-card ${selectedKernelModule === module.key ? 'selected' : ''}`}
                       onClick={() => {
                         setSelectedKernelModule(module.key)
-                        setSelectedFuncTestCase('')
-                        if (!prefixesByType[module.key]) {
-                          fetchPrefixesByFilter(module.key)
-                        }
+                        setFuncTestModalVisible(false)
+                        openFuncTestcaseModal(module.key)
                       }}
                     >
                       <h3 className="testcase-card-title">{module.title}</h3>
@@ -2312,11 +2314,12 @@ const TaskDispatchPage = () => {
                   checkable
                   blockNode
                   expandedKeys={expandedKeys}
-                  autoExpandParent={true}
-                  onExpand={(keys) => {
-                    const stringKeys = keys.map(k => String(k))
+                  autoExpandParent={false}
+                  onExpand={(keys: any, info: any) => {
+                    const stringKeys = (Array.isArray(keys) ? keys : []).map(k => String(k))
                     setExpandedKeys(stringKeys)
-                    stringKeys.forEach(key => {
+                    if (info.expanded) {
+                      const key = String(info.node.key)
                       if (key.startsWith('prefix::')) {
                         const prefixName = key.replace('prefix::', '')
                         if (!suitesByPrefix[`${selectedKernelModule}-${prefixName}`]) {
@@ -2330,7 +2333,7 @@ const TaskDispatchPage = () => {
                           fetchCasesForSuite(selectedKernelModule, prefixName, suiteName)
                         }
                       }
-                    })
+                    }
                   }}
                   onCheck={async (checkedKeys: any, info: any) => {
                     const checked = Array.isArray(checkedKeys) ? checkedKeys : (checkedKeys.checked || [])
@@ -2556,7 +2559,7 @@ const TaskDispatchPage = () => {
         visible={funcTestcaseModalVisible}
         onCancel={() => setFuncTestcaseModalVisible(false)}
         onConfirm={handleFuncTestcaseSelect}
-        selectedTestCaseType="KERNEL_FUNC"
+        selectedTestCaseType={selectedTestCaseType}
       />
 
       {/* 整机功能测试 - 配置 Modal */}
@@ -2565,6 +2568,7 @@ const TaskDispatchPage = () => {
         onCancel={() => setFuncConfigModalVisible(false)}
         onSave={handleFuncConfigSave}
         selectedDevice={selectedDevice}
+        deviceType={deviceType}
         ulistMode={funcUlistMode}
         ulistUrl={funcUlistUrl}
         ulistCustomCases={funcUlistCustomCases}

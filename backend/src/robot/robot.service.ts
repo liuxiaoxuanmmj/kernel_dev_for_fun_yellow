@@ -214,10 +214,12 @@ export class RobotService {
         test_commands: [],
         run_duration: (dto.longestTime || 12) * 3600,
         device_type: dto.deviceType,
+        device_ip: dto.deviceIp || undefined,
+        device_sn: primaryDeviceSn || undefined,
         robot_config: robotConfig,
       };
 
-      this.logger.log(`[submitTask] 发送任务到 Master: tempTaskId=${tempTaskId}, test_type=ROBOT`);
+      this.logger.log(`[submitTask] 发送任务到 Master: tempTaskId=${tempTaskId}, test_type=ROBOT, device_ip=${dto.deviceIp || 'N/A'}, device_sn=${primaryDeviceSn || 'N/A'}`);
 
       const masterResult = await this.externalServiceClient.submitTaskToMaster(masterRequest);
 
@@ -398,10 +400,12 @@ export class RobotService {
         test_commands: [],
         run_duration: (dto.longestTime || 12) * 3600,
         device_type: dto.deviceType,
+        device_ip: dto.deviceIp || undefined,
+        device_sn: funcPrimaryDeviceSn || undefined,
         robot_config: funcConfig,
       };
 
-      this.logger.log(`[submitFuncTask] 发送功能测试任务到 Master: tempTaskId=${tempTaskId}`);
+      this.logger.log(`[submitFuncTask] 发送功能测试任务到 Master: tempTaskId=${tempTaskId}, device_ip=${dto.deviceIp || 'N/A'}, device_sn=${funcPrimaryDeviceSn || 'N/A'}`);
 
       const masterResult = await this.externalServiceClient.submitTaskToMaster(masterRequest);
 
