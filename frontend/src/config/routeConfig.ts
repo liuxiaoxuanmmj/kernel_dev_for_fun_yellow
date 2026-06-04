@@ -23,6 +23,7 @@ export const routeConfig: RouteConfig[] = [
   { path: 'version-release', menuKey: 'version-release' },
   { path: 'task-dispatch', menuKey: 'task-dispatch' },
   { path: 'tasks', menuKey: 'tasks' },
+  { path: 'nodes', menuKey: 'nodes' },
   { path: 'test-cases', menuKey: 'test-cases' },
   { path: 'devices', menuKey: 'devices' },
   { path: 'tests', menuKey: 'tests' },

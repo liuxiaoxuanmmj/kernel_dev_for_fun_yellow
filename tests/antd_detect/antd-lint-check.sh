@@ -3,6 +3,8 @@
 # antd lint 代码规范检查测试
 # 使用 @ant-design/cli 扫描前端代码中的废弃 API 和性能问题
 
+set +H
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 FRONTEND_SRC="$PROJECT_ROOT/frontend/src"

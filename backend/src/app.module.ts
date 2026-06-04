@@ -40,6 +40,7 @@ import { JenkinsModule } from './jenkins/jenkins.module.js';
 import { IssueGroupModule } from './issue-group/issue-group.module.js';
 import { IssueTrackingModule } from './issue-tracking/issue-tracking.module.js';
 import { InnerIssueModule } from './inner-issue/inner-issue.module.js';
+import { NodesModule } from './nodes/nodes.module.js';
 
 @Module({
   imports: [
@@ -84,6 +85,7 @@ import { InnerIssueModule } from './inner-issue/inner-issue.module.js';
     IssueGroupModule,
     IssueTrackingModule,
     InnerIssueModule,
+    NodesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 
 interface PollingTask {
   taskId: number;
@@ -12,6 +13,7 @@ import { DeviceStatusService } from './device-status.service';
 import { ExternalServiceClient, TaskSubmitRequest } from './external-service.client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DeviceStatus } from '../../generated/prisma';
+import type { ForwarderService } from './forwarder.service';
 
 @Injectable()
 export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
@@ -19,12 +21,14 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
   private pollingTasks: Map<number, PollingTask> = new Map();
   private readonly pollingInterval = 10000;
   private readonly defaultTimeout = 3600000;
+  private forwarderService: ForwarderService | null = null;
   
   constructor(
     private readonly taskStatusService: TaskStatusService,
     private readonly deviceStatusService: DeviceStatusService,
     private readonly externalServiceClient: ExternalServiceClient,
     private readonly prisma: PrismaService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   // 根据testType获取一级分类
@@ -103,6 +107,17 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     this.logger.log('CustomTaskSenderService initialized');
+    // 延迟获取 ForwarderService，避免循环依赖
+    try {
+      this.forwarderService = this.moduleRef.get('ForwarderService', { strict: false }) as ForwarderService;
+      if (this.forwarderService) {
+        this.logger.log('ForwarderService 初始化成功');
+      } else {
+        this.logger.warn('ForwarderService 未找到，将在运行时跳过相关操作');
+      }
+    } catch (error) {
+      this.logger.warn(`ForwarderService 获取失败: ${error.message}，将在运行时跳过相关操作`);
+    }
   }
 
   onModuleDestroy() {
@@ -210,6 +225,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       const deviceModel = taskData.getDeviceModel?.() || taskData.deviceModel || taskData.device_model;
       const deviceId = taskData.getDeviceId?.() || taskData.deviceId || taskData.device_id;
       const deviceIp = taskData.getDeviceIp?.() || taskData.deviceIp || taskData.device_ip;
+      const workerIp = taskData.getWorkerIp?.() || taskData.workerIp || taskData.worker_ip;
       const deviceType = taskData.getDeviceType?.() ?? taskData.deviceType ?? taskData.device_type;
       const isLocal = deviceType === 'local';
       const testCases = taskData.getTestCases?.() || taskData.testCases || taskData.test_cases;
@@ -463,6 +479,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         run_duration: runDuration,
         is_remote: !isLocal,
         device_type: deviceType,
+        ...(workerIp && { worker_ip: workerIp }),
         ...(deviceIp && { device_ip: deviceIp }),
         ...(deviceSn && { device_sn: deviceSn }),
       };
@@ -484,6 +501,50 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       
       this.logger.log(`[submitTaskToMaster] Master返回的任务ID: ${masterTaskId}`);
       this.logger.log(`[submitTaskToMaster] Master返回的设备ID: ${masterDeviceId}`);
+      
+      // 根据worker_ip查找节点并更新设备计数、心跳和评分
+      if (workerIp) {
+        try {
+          this.logger.log(`[submitTaskToMaster] 根据worker_ip查找节点: ${workerIp}`);
+          
+          const workerNode = await this.prisma.node.findFirst({
+            where: { ipAddress: workerIp },
+            select: { id: true, currentDeviceCount: true, maxConcurrentDevices: true }
+          });
+          
+          if (workerNode) {
+            this.logger.log(`[submitTaskToMaster] 找到worker节点: id=${workerNode.id}`);
+            
+            const newDeviceCount = (workerNode.currentDeviceCount || 0) + 1;
+            
+            await this.prisma.node.update({
+              where: { id: workerNode.id },
+              data: {
+                currentDeviceCount: newDeviceCount,
+                lastHeartbeat: new Date(), // 更新心跳时间
+              },
+            });
+            
+            this.logger.log(`[submitTaskToMaster] worker节点状态更新成功: currentDeviceCount=${newDeviceCount}`);
+            
+            // 计算新的负载评分（基于当前任务数）
+            const maxDevices = workerNode.maxConcurrentDevices || 4;
+            // 如果任务数已达最大，评分设为0，使其不会被选中
+            const loadScore = newDeviceCount >= maxDevices ? 0 : Math.round(100 - (newDeviceCount / maxDevices) * 50);
+            
+            await this.prisma.node.update({
+              where: { id: workerNode.id },
+              data: { loadScore },
+            });
+            
+            this.logger.log(`[submitTaskToMaster] worker节点负载评分更新成功: loadScore=${loadScore}`);
+          } else {
+            this.logger.warn(`[submitTaskToMaster] 未找到IP为 ${workerIp} 的节点`);
+          }
+        } catch (error) {
+          this.logger.error(`[submitTaskToMaster] 更新worker节点状态失败: ${error.message}`);
+        }
+      }
 
       const deviceIdArray: bigint[] = [];
       
@@ -508,6 +569,13 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
           if (device) {
             this.logger.log(`[submitTaskToMaster] 在数据库中找到设备: id=${device.id}, sn=${device.sn}`);
             deviceIdArray.push(device.id);
+            
+            // 更新设备状态为"测试中"
+            await this.prisma.device.update({
+              where: { id: device.id },
+              data: { status: 'TESTING' },
+            });
+            this.logger.log(`[submitTaskToMaster] 设备状态更新为测试中: id=${device.id}`);
           } else {
             this.logger.warn(`[submitTaskToMaster] 在数据库中未找到SN为 ${extractedDeviceSn} 的设备，自动创建新设备`);
             
@@ -523,7 +591,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
                   cpu: 'unknown',
                   ram: 'unknown',
                   rom: 'unknown',
-                  status: DeviceStatus.NORMAL,
+                  status: 'TESTING', // 新创建的设备直接设置为测试中
                 },
               });
               
@@ -565,6 +633,40 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(`[submitTaskToMaster] 更新设备ID数组成功`);
       }
 
+      if (masterResponse?.worker_node) {
+        const workerNode = masterResponse.worker_node;
+        const workerNodeId = workerNode.id;
+        
+        if (workerNodeId) {
+          try {
+            this.logger.log(`[submitTaskToMaster] 步骤4.5: 更新worker节点状态和设备计数`);
+            this.logger.log(`[submitTaskToMaster] worker节点ID: ${workerNodeId}, 名称: ${workerNode.name}`);
+            
+            const nodeIdBigInt = BigInt(workerNodeId);
+            
+            const currentNode = await this.prisma.node.findUnique({
+              where: { id: nodeIdBigInt },
+              select: { currentDeviceCount: true, maxConcurrentDevices: true }
+            });
+            
+            if (currentNode) {
+              const newDeviceCount = (currentNode.currentDeviceCount || 0) + 1;
+              
+              await this.prisma.node.update({
+                where: { id: nodeIdBigInt },
+                data: {
+                  currentDeviceCount: newDeviceCount,
+                },
+              });
+              
+              this.logger.log(`[submitTaskToMaster] worker节点状态更新成功: currentDeviceCount=${newDeviceCount}`);
+            }
+          } catch (error) {
+            this.logger.error(`[submitTaskToMaster] 更新worker节点状态失败: ${error.message}`);
+          }
+        }
+      }
+
       this.logger.log(`[submitTaskToMaster] 步骤5: 启动任务轮询`);
       this.startPolling(createdTaskId);
 
@@ -601,6 +703,24 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
 
     this.logger.log(`[stopTask] 当前任务状态: ${taskStatus.status}`);
 
+    // 尝试通过 forwarder service 停止任务（使用任务关联的 worker IP）
+    const taskData = taskStatus.data as Record<string, any>;
+    const workerIp = taskData?.workerIp || taskData?.worker_ip;
+    
+    if (workerIp && this.forwarderService) {
+      try {
+        this.logger.log(`[stopTask] 通过 forwarder service 停止任务, taskId: ${taskId}, workerIp: ${workerIp}`);
+        await this.forwarderService.stopTask(workerIp, taskId);
+        this.logger.log(`[stopTask] forwarder service 停止请求发送成功`);
+      } catch (error) {
+        this.logger.warn(`[stopTask] forwarder service 停止请求失败: ${error.message}`);
+        // 继续尝试其他方式
+      }
+    } else if (!this.forwarderService) {
+      this.logger.warn(`[stopTask] forwarder service 未初始化，跳过该停止方式`);
+    }
+    
+    // 同时尝试通过主 task service 停止任务
     try {
       this.logger.log(`[stopTask] 发送取消请求到Master, taskId: ${taskId}`);
       await this.externalServiceClient.forwardToTaskService('POST', `/master/task/${taskId}/cancel`);
@@ -609,14 +729,108 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       this.logger.warn(`[stopTask] Master取消请求失败: ${error.message}`);
     }
 
+    // 手动停止任务时，更新 worker 节点状态
+    await this.updateWorkerNodeOnTaskStop(taskId);
+
     this.logger.log(`[stopTask] 更新任务状态为CANCELLED`);
     await this.taskStatusService.update(taskId, {
       status: 'CANCELLED',
       completedAt: new Date(),
     });
 
+    // 停止轮询
+    this.stopPolling(taskId);
+
     this.logger.log(`[stopTask] 任务停止完成, taskId: ${taskId}`);
     return { success: true, message: 'Task stopped' };
+  }
+
+  /**
+   * 手动停止任务时更新 worker 节点状态
+   */
+  private async updateWorkerNodeOnTaskStop(taskId: number) {
+    this.logger.log(`[updateWorkerNodeOnTaskStop] 手动停止任务，更新 worker 节点状态, taskId: ${taskId}`);
+    
+    try {
+      const task = await this.taskStatusService.findOne(taskId);
+      if (!task) {
+        this.logger.warn(`[updateWorkerNodeOnTaskStop] 任务不存在, taskId: ${taskId}`);
+        return;
+      }
+      
+      const taskData = task.data as Record<string, any>;
+      const workerIp = taskData?.workerIp || taskData?.worker_ip;
+      
+      // 更新设备状态为NORMAL（释放设备）
+      await this.releaseDeviceOnTaskStop(taskId);
+      
+      if (!workerIp) {
+        this.logger.warn(`[updateWorkerNodeOnTaskStop] 任务没有关联的 worker_ip, taskId: ${taskId}`);
+        return;
+      }
+      
+      const workerNode = await this.prisma.node.findFirst({
+        where: { ipAddress: workerIp },
+        select: { id: true, currentDeviceCount: true, maxConcurrentDevices: true }
+      });
+      
+      if (!workerNode) {
+        this.logger.warn(`[updateWorkerNodeOnTaskStop] 未找到IP为 ${workerIp} 的节点`);
+        return;
+      }
+      
+      const newDeviceCount = Math.max(0, (workerNode.currentDeviceCount || 1) - 1);
+      
+      await this.prisma.node.update({
+        where: { id: workerNode.id },
+        data: {
+          currentDeviceCount: newDeviceCount,
+          lastHeartbeat: new Date(),
+        },
+      });
+      
+      this.logger.log(`[updateWorkerNodeOnTaskStop] worker节点状态更新成功: currentDeviceCount=${newDeviceCount}`);
+      
+      const maxDevices = workerNode.maxConcurrentDevices || 4;
+      const loadScore = Math.round(100 - (newDeviceCount / maxDevices) * 50);
+      
+      await this.prisma.node.update({
+        where: { id: workerNode.id },
+        data: { loadScore },
+      });
+      
+      this.logger.log(`[updateWorkerNodeOnTaskStop] worker节点负载评分更新成功: loadScore=${loadScore}`);
+      
+    } catch (error) {
+      this.logger.error(`[updateWorkerNodeOnTaskStop] 更新 worker 节点状态失败: ${error.message}`);
+    }
+  }
+
+  /**
+   * 手动停止任务时释放设备（更新设备状态为NORMAL）
+   * @param taskId 任务ID
+   */
+  private async releaseDeviceOnTaskStop(taskId: number) {
+    this.logger.log(`[releaseDeviceOnTaskStop] 手动停止任务，释放设备, taskId: ${taskId}`);
+    
+    try {
+      const deviceIds = await this.prisma.taskStatus.findUnique({
+        where: { id: taskId },
+        select: { deviceIdArray: true },
+      });
+      
+      if (deviceIds?.deviceIdArray && deviceIds.deviceIdArray.length > 0) {
+        for (const deviceId of deviceIds.deviceIdArray) {
+          await this.prisma.device.update({
+            where: { id: deviceId },
+            data: { status: 'NORMAL' },
+          });
+          this.logger.log(`[releaseDeviceOnTaskStop] 设备状态已更新为NORMAL: deviceId=${deviceId}`);
+        }
+      }
+    } catch (error) {
+      this.logger.error(`[releaseDeviceOnTaskStop] 释放设备失败: ${error.message}`);
+    }
   }
 
   async pauseTask(taskId: number): Promise<any> {
