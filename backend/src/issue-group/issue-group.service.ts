@@ -47,7 +47,7 @@ export class IssueGroupService {
       
       if (parentIssueGroup) {
         // parentNo存在对应的IssueGroup，使用其familyId
-        familyId = parentIssueGroup.familyId;
+        familyId = parentIssueGroup.familyId ?? familyId;
       }
     }
 

@@ -1176,9 +1176,9 @@ export class ForwarderService {
             if (kernelFuncTypes.includes(taskStatus.testType as string)) {
               // 构建 kernel-func 测试类型的日志访问 URL
               let logHost: string;
-              if (!taskStatus.isLocal && device?.executor.split('/')[0]) {
+              if (!taskStatus.isLocal && device?.executor && device.executor.split('/')[0]) {
                 // 对于远程任务，使用远程设备的 IP
-                logHost = device?.executor.split('/')[0];
+                logHost = device.executor.split('/')[0];
               } else {
                 // 对于本地任务，从配置中读取
                 logHost = process.env.SUPERTEST_LOG_HOST || '10.30.221.182';
