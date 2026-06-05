@@ -11,9 +11,12 @@ export interface BuildListResponse {
 export const buildsService = {
   async getAll(params?: {
     mrRecordId?: string
-    buildType?: string
+    branchId?: string
     status?: string
     createdBy?: string
+    remark?: string
+    createdAtStart?: string
+    createdAtEnd?: string
     page?: number
     pageSize?: number
   }): Promise<BuildListResponse> {
@@ -27,19 +30,18 @@ export const buildsService = {
   },
 
   async create(data: {
-    mrRecordIds?: string[]
-    mrRecordId?: string
-    buildType: string
-    createdBy: string
+    mrRecordIds: string[]
   }) {
     const response = await api.post<Build>('/builds', data)
     return response.data
   },
 
   async update(id: string, data: {
-    buildType?: string
+    branchId?: string
     status?: string
     buildUrl?: string
+    jenkinsTaskUrl?: string
+    remark?: string
   }) {
     const response = await api.put<Build>(`/builds/${id}`, data)
     return response.data

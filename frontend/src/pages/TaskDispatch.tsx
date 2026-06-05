@@ -2218,7 +2218,7 @@ const TaskDispatchPage = () => {
         ].filter(Boolean)}
         width={1100}
         style={{ top: 10 }}
-        bodyStyle={{ padding: 24 }}
+        styles={{ body: { padding: 24 } }}
       >
         <div style={{ minHeight: 400 }}>
           {/* 第一步：选择测试类型 */}
@@ -2606,7 +2606,7 @@ const TaskDispatchPage = () => {
         ].filter(Boolean)}
         width={1100}
         style={{ top: 10 }}
-        bodyStyle={{ padding: 24 }}
+        styles={{ body: { padding: 24 } }}
       >
         <div style={{ minHeight: 400 }}>
           <div style={{ marginBottom: 28 }}>

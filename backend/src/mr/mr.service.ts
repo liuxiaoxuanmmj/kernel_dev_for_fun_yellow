@@ -1757,6 +1757,115 @@ export class MRService {
   }
 
   /**
+   * 查询可用于主干小白鼠构建的 MR 列表
+   *
+   * 分为固定带入和可选两类：
+   * - 固定带入：当天主干评审通过（MOUSE_REVIEW_APPROVED）的 MR；
+   *           以及以往主干评审仅带小白鼠（REVIEW_WITH_MOUSE_ONLY）且在 mouseDays 有效期内的 MR。
+   * - 可选：主干评审通过或仅带小白鼠，但不符合固定带入条件的 MR。
+   *
+   * 以 reviewTime 为时间判定基准。
+   *
+   * @returns { fixedMRs: 固定带入MR列表, optionalMRs: 可选MR列表 }
+   */
+  async findBuildAvailableMRs(keyword?: string): Promise<{
+    fixedMRs: any[];
+    optionalMRs: any[];
+  }> {
+    // 1. 查询 HIONE_MAIN 分支下所有评审记录（不限状态），按创建时间倒序
+    // 必须查全部状态，否则 MR 先通过后又拒绝时，拒绝记录不会被查到，
+    // 旧通过记录仍被当成"最新"而错误地固定带入。
+    const reviews = await this.prisma.reviewRecord.findMany({
+      where: {
+        branchType: 'HIONE_MAIN',
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        MRRecord: {
+          include: {
+            User: true,
+            Project: true,
+          },
+        },
+      },
+    });
+
+    // 2. 按 mrRecordId 去重，只保留每个 MR 的最新评审记录
+    const latestReviewMap = new Map<bigint, (typeof reviews)[0]>();
+    for (const review of reviews) {
+      if (!latestReviewMap.has(review.mrRecordId)) {
+        latestReviewMap.set(review.mrRecordId, review);
+      }
+    }
+
+    // 3. 计算今天零点（UTC 对齐，与数据库日期比较保持一致性）
+    const todayStr = new Date().toISOString().split('T')[0];
+    const today = new Date(`${todayStr}T00:00:00.000Z`);
+
+    const fixedMRs: any[] = [];
+    const optionalMRs: any[] = [];
+
+    const buildMRWithReview = (mr: any, review: any) => ({
+      ...this.transformMRData(mr),
+      reviewInfo: {
+        reviewTime: review.reviewTime,
+        status: review.status,
+        mouseDays: review.mouseDays,
+      },
+    });
+
+    for (const [, review] of latestReviewMap) {
+      const mr = review.MRRecord;
+      if (!mr) continue;
+
+      if (review.status === 'MOUSE_REVIEW_APPROVED') {
+        // 主干评审通过：仅当天评审的固定带入（以 reviewTime 为准）
+        const reviewTime = review.reviewTime;
+        if (reviewTime) {
+          const reviewDateStr = new Date(reviewTime).toISOString().split('T')[0];
+          const reviewDate = new Date(`${reviewDateStr}T00:00:00.000Z`);
+          if (reviewDate.getTime() === today.getTime()) {
+            fixedMRs.push(buildMRWithReview(mr, review));
+            continue;
+          }
+        }
+        // 非当天的 APPROVED 放入可选池
+        optionalMRs.push(buildMRWithReview(mr, review));
+      } else if (
+        review.status === 'REVIEW_WITH_MOUSE_ONLY' &&
+        review.mouseDays &&
+        review.mouseDays > 0
+      ) {
+        // 仅带小白鼠：判断是否在 mouseDays 有效期内
+        const timeRef = review.reviewTime || review.createdAt;
+        const reviewDateStr = new Date(timeRef).toISOString().split('T')[0];
+        const reviewDate = new Date(`${reviewDateStr}T00:00:00.000Z`);
+        const diffMs = today.getTime() - reviewDate.getTime();
+        const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+        if (diffDays < review.mouseDays) {
+          fixedMRs.push(buildMRWithReview(mr, review));
+        } else {
+          optionalMRs.push(buildMRWithReview(mr, review));
+        }
+      }
+    }
+
+    // 4. 未提供关键词时 optionalMRs 返回空数组，避免数据量过大导致前端卡死
+    if (!keyword || keyword.trim() === '') {
+      return { fixedMRs, optionalMRs: [] };
+    }
+
+    // 5. 按关键词过滤 optionalMRs 的描述（case-insensitive）
+    const lowerKeyword = keyword.trim().toLowerCase();
+    const filteredOptionalMRs = optionalMRs.filter((mr) =>
+      mr.description && mr.description.toLowerCase().includes(lowerKeyword),
+    );
+
+    return { fixedMRs, optionalMRs: filteredOptionalMRs };
+  }
+
+  /**
    * 获取 MR URL 校验配置
    *
    * 用于前端动态获取校验规则，实现前后端配置同步

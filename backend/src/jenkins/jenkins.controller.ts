@@ -191,4 +191,46 @@ export class JenkinsController {
   ) {
     return this.jenkinsService.findPatchsetChecksByMR(BigInt(mrId));
   }
+
+  /**
+   * 接收 Jenkins 构建任务执行结果
+   *
+   * 对 BuildTask 做 upsert：
+   * - 存在则更新（按 qualityservice_id 或 job_url 查找）
+   * - 不存在则新建
+   *
+   * 请求体格式：
+   * {
+   *   "status": "SUCCESS",
+   *   "remark": "",
+   *   "branch": "hione_main",
+   *   "change_id": ["12345"],
+   *   "qualityservice_id": "",
+   *   "job_url": "https://jenkins/...",
+   *   "product": "https://build/..."
+   * }
+   *
+   * @param body - Jenkins 上报的构建结果
+   * @returns { success: true, action: 'created' | 'updated', buildTaskId: string }
+   */
+  @Post('build-result')
+  async handleBuildResult(
+    @Body()
+    body: {
+      status: string;
+      remark: string | null;
+      branch: string;
+      change_id: string[];
+      qualityservice_id: string;
+      job_url: string;
+      product: string | null;
+    },
+  ) {
+    const result = await this.jenkinsService.handleBuildResult(body);
+
+    return {
+      success: true,
+      ...result,
+    };
+  }
 }

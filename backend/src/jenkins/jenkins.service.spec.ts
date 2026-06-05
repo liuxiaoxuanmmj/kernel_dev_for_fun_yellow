@@ -477,10 +477,10 @@ describe('JenkinsService', () => {
     beforeEach(() => {
       process.env = {
         ...originalEnv,
-        JENKINS_TRIGGER_URL: 'http://jenkins.example.com/job/test/build',
-        JENKINS_TRIGGER_USER: 'admin',
-        JENKINS_TRIGGER_USER_TOKEN: 'token123',
-        JENKINS_TRIGGER_BRANCH: 'main',
+        JENKINS_PATCHSET_CHECK_URL: 'http://jenkins.example.com/job/test/build',
+        JENKINS_PATCHSET_CHECK_USER: 'admin',
+        JENKINS_PATCHSET_CHECK_USER_TOKEN: 'token123',
+        JENKINS_PATCHSET_CHECK_BRANCH: 'main',
       };
     });
 
@@ -518,9 +518,9 @@ describe('JenkinsService', () => {
     });
 
     it('Jenkins 配置缺失时应抛出 BadRequestException', async () => {
-      delete process.env.JENKINS_TRIGGER_URL;
-      delete process.env.JENKINS_TRIGGER_USER;
-      delete process.env.JENKINS_TRIGGER_USER_TOKEN;
+      delete process.env.JENKINS_PATCHSET_CHECK_URL;
+      delete process.env.JENKINS_PATCHSET_CHECK_USER;
+      delete process.env.JENKINS_PATCHSET_CHECK_USER_TOKEN;
 
       mockPrismaService.project.findUnique.mockResolvedValue({
         id: BigInt(1),
