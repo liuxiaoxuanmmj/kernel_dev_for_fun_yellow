@@ -89,6 +89,7 @@ export class BuildsService {
     status?: string;
     createdBy?: string;
     remark?: string;
+    buildUrl?: string;
     createdAtStart?: Date;
     createdAtEnd?: Date;
     page?: number;
@@ -119,6 +120,13 @@ export class BuildsService {
     if (filters?.remark) {
       where.remark = {
         contains: filters.remark,
+        mode: 'insensitive',
+      };
+    }
+
+    if (filters?.buildUrl) {
+      where.buildUrl = {
+        contains: filters.buildUrl,
         mode: 'insensitive',
       };
     }
