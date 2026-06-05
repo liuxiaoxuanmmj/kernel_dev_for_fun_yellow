@@ -920,6 +920,20 @@ export class IssuesService {
     const bVersion = result[columnMap['bVersion']] || result['bVersion'] || '';
     const parentNo = result[columnMap['parentNo']] || result['parentNo'] || '';
     
+    // 获取影响版本（可能是逗号分隔的字符串或数组）
+    let affectedVersions: string[] = [];
+    const affectedVersionsRaw = result[columnMap['affectedVersions']] || result['affectedVersions'];
+    if (affectedVersionsRaw) {
+      if (Array.isArray(affectedVersionsRaw)) {
+        affectedVersions = affectedVersionsRaw;
+      } else if (typeof affectedVersionsRaw === 'string') {
+        affectedVersions = affectedVersionsRaw.split(',').map(v => v.trim()).filter(v => v);
+      }
+    }
+    
+    // 获取问题版本
+    const problemVersion = result[columnMap['problemVersion']] || result['problemVersion'] || '';
+    
     const matchedUserId = await this.extractMatchedUserId(result);
     
     let assigneeId: string | null = null;
@@ -977,6 +991,8 @@ export class IssuesService {
       severity,
       bVersion,
       parentNo,
+      affectedVersions,
+      problemVersion,
       assigneeId,
       assigneeName,
       plId,
@@ -1040,23 +1056,32 @@ export class IssuesService {
       }
 
       if (issueGroup) {
-        // 更新IssueGroup的familyId
+        // 更新IssueGroup的familyId和problemVersion
         issueGroup = await this.prisma.issueGroup.update({
           where: { issueNumber },
-          data: { familyId },
+          data: { 
+            familyId,
+            ...(issueData.problemVersion && { problemVersion: issueData.problemVersion }),
+          },
         });
       } else {
         // 创建IssueGroup记录
-        const versionForGroup = await this.prisma.version.findFirst();
-        if (!versionForGroup) {
-          throw new Error('系统中不存在版本数据，无法创建IssueGroup');
+        let problemVersionForGroup = issueData.problemVersion;
+        
+        // 如果DTS没有返回problemVersion，使用一个默认版本
+        if (!problemVersionForGroup) {
+          const versionForGroup = await this.prisma.version.findFirst();
+          if (!versionForGroup) {
+            throw new Error('系统中不存在版本数据，无法创建IssueGroup');
+          }
+          problemVersionForGroup = versionForGroup.version;
         }
         
         issueGroup = await this.prisma.issueGroup.create({
           data: {
             familyId,
             issueNumber,
-            problemVersion: versionForGroup.version,
+            problemVersion: problemVersionForGroup,
           },
         });
       }
@@ -1103,6 +1128,7 @@ export class IssuesService {
             severity: issueData.severity as any,
             bVersion: issueData.bVersion,
             parentNo: issueData.parentNo || existingIssue.parentNo,
+            affectedVersions: issueData.affectedVersions.length > 0 ? issueData.affectedVersions : existingIssue.affectedVersions,
             assigneeId: issueData.assigneeId || null,
             assigneeName: issueData.assigneeName,
             plId: issueData.plId,
@@ -1125,6 +1151,7 @@ export class IssuesService {
             severity: issueData.severity as any,
             bVersion: issueData.bVersion,
             parentNo: issueData.parentNo,
+            affectedVersions: issueData.affectedVersions,
             assigneeId: issueData.assigneeId || null,
             assigneeName: issueData.assigneeName,
             plId: issueData.plId,
@@ -1160,23 +1187,32 @@ export class IssuesService {
       }
 
       if (issueGroup) {
-        // 更新IssueGroup的familyId
+        // 更新IssueGroup的familyId和problemVersion
         issueGroup = await this.prisma.issueGroup.update({
           where: { issueNumber },
-          data: { familyId },
+          data: { 
+            familyId,
+            ...(issueData.problemVersion && { problemVersion: issueData.problemVersion }),
+          },
         });
       } else {
         // 创建IssueGroup记录
-        const versionForGroup = await this.prisma.version.findFirst();
-        if (!versionForGroup) {
-          throw new Error('系统中不存在版本数据，无法创建IssueGroup');
+        let problemVersionForGroup = issueData.problemVersion;
+        
+        // 如果DTS没有返回problemVersion，使用一个默认版本
+        if (!problemVersionForGroup) {
+          const versionForGroup = await this.prisma.version.findFirst();
+          if (!versionForGroup) {
+            throw new Error('系统中不存在版本数据，无法创建IssueGroup');
+          }
+          problemVersionForGroup = versionForGroup.version;
         }
         
         issueGroup = await this.prisma.issueGroup.create({
           data: {
             familyId,
             issueNumber,
-            problemVersion: versionForGroup.version,
+            problemVersion: problemVersionForGroup,
           },
         });
       }
