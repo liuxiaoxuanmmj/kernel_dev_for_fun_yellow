@@ -141,6 +141,20 @@ export const mrService = {
   },
 
   /**
+   * 获取可用于主干小白鼠构建的 MR 列表
+   * 返回固定带入和可选两类 MR
+   */
+  async getBuildAvailable(params?: { keyword?: string }) {
+    const queryParams: Record<string, any> = {}
+    if (params?.keyword) queryParams.keyword = params.keyword
+    const response = await api.get<{
+      fixedMRs: MR[]
+      optionalMRs: MR[]
+    }>('/mr/build-available', { params: queryParams })
+    return response.data
+  },
+
+  /**
    * 获取 MR URL 校验配置
    * 用于前端动态获取后端配置的 URL 校验规则
    */

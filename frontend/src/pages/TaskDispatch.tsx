@@ -10,6 +10,7 @@ import devicesService, { LocalDevice, RemoteDevice, DevicePoolInfo, DevicePoolDe
 import testCasesService, { SelectionScope } from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
 import robotService, { STABILITY_TEST_TYPES, LONGRUN_TEST_TYPES, STRESS_TEST_TYPES, MONITORS, getDefaultMonitors, RobotTaskSubmitRequest, FuncTestConfig, FuncUlistMode } from '../services/robot.service'
+import { nodesService, type Node } from '../services/nodes.service'
 import DevicePoolList from '../components/DevicePoolList'
 import DeviceDetailModal from '../components/DeviceDetailModal'
 import FuncTestcaseSelectModal, { FuncTestcaseSelectData } from '../components/FuncTestcaseSelectModal'
@@ -104,6 +105,10 @@ const TaskDispatchPage = () => {
   const [funcBacklist, setFuncBacklist] = useState<string[]>([])
   const [funcSubmitting, setFuncSubmitting] = useState<boolean>(false)
   const [funcTestcaseId, setFuncTestcaseId] = useState<number | null>(null)
+
+  // 最优worker节点
+  const [bestWorker, setBestWorker] = useState<Node | null>(null)
+  const [bestWorkerLoading, setBestWorkerLoading] = useState<boolean>(false)
 
   // 虚拟设备列表
   const virtualDevices = [
@@ -254,6 +259,20 @@ const TaskDispatchPage = () => {
     }
   }
 
+  // 获取最优worker节点
+  const fetchBestWorker = async () => {
+    setBestWorkerLoading(true)
+    try {
+      const worker = await nodesService.selectBestWorker()
+      setBestWorker(worker)
+    } catch (err) {
+      console.error('Error fetching best worker:', err)
+      setBestWorker(null)
+    } finally {
+      setBestWorkerLoading(false)
+    }
+  }
+
   const fetchPrefixesByFilter = async (filter: string) => {
     setTreeLoading(true)
     try {
@@ -343,12 +362,21 @@ const TaskDispatchPage = () => {
     }
   }, [fetchTasks])
 
+  // 当选择设备或测试类型变化时，获取最优worker节点（仅在本地设备+稳定性压测场景）
+  useEffect(() => {
+    if (selectedDevice && deviceType === 'local' && selectedTestCaseType.startsWith('KERNEL_STABILITY')) {
+      fetchBestWorker()
+    } else {
+      setBestWorker(null)
+    }
+  }, [selectedDevice, deviceType, selectedTestCaseType])
+
   const memoizedCheckedKeys = useMemo(() => {
     const checkedKeys: string[] = []
     const halfCheckedKeys: string[] = []
     
     const selectedPrefixes = new Set(selectedScopes.filter(s => s.type === 'prefix').map(s => s.prefix))
-    const selectedSuites = new Set(selectedScopes.filter(s => s.type === 'suite').map(s => `${s.prefix}::${s.suite}`))
+    const selectedSuites = new Set(selectedScopes.filter(s => s.type === 'suite').map(s => `${s.prefix}::::${s.suite}`))
     const selectedCases = new Set(selectedScopes.filter(s => s.type === 'case').map(s => s.caseId))
     
     const prefixes = prefixesByType[selectedTestCaseType] || []
@@ -360,7 +388,7 @@ const TaskDispatchPage = () => {
       if (selectedPrefixes.has(prefix.name)) {
         checkedKeys.push(prefixKey)
         suites.forEach((suite: any) => {
-          checkedKeys.push(`suite::${prefix.name}::${suite.name}`)
+          checkedKeys.push(`suite::${prefix.name}::::${suite.name}`)
           const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`] || []
           cases.forEach((testCase: any) => {
             checkedKeys.push(`case-${testCase.test_case_id || testCase.id}`)
@@ -371,10 +399,10 @@ const TaskDispatchPage = () => {
         let hasUnselectedSuite = false
         
         suites.forEach((suite: any) => {
-          const suiteKey = `suite::${prefix.name}::${suite.name}`
+          const suiteKey = `suite::${prefix.name}::::${suite.name}`
           const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`] || []
-          
-          if (selectedSuites.has(`${prefix.name}::${suite.name}`)) {
+
+          if (selectedSuites.has(`${prefix.name}::::${suite.name}`)) {
             hasSelectedSuite = true
             checkedKeys.push(suiteKey)
             cases.forEach((testCase: any) => {
@@ -432,7 +460,7 @@ const TaskDispatchPage = () => {
         key: prefixKey,
         isLeaf: false,
         children: hasSuites ? suites.map((suite: any) => {
-          const suiteKey = `suite::${prefix.name}::${suite.name}`
+          const suiteKey = `suite::${prefix.name}::::${suite.name}`
           const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`]
           const hasCases = cases && cases.length > 0
           const suiteDisplayName = suite.name.startsWith(`${prefix.name}_`)
@@ -512,6 +540,9 @@ const TaskDispatchPage = () => {
         device_sn: isRemote ? selectedDevice!.device_id : selectedDevice!.device_sn,
         device_model: selectedDevice!.device_model,
         device_ip: selectedDevice!.ip_address,
+        worker_ip: (bestWorker && selectedTestCaseType.startsWith('KERNEL_STABILITY'))
+            ? bestWorker.ipAddress
+            : undefined,
         test_cases: formattedTestCases,
         test_type: selectedTestCaseType,
         is_remote: isRemote,
@@ -585,6 +616,10 @@ const TaskDispatchPage = () => {
         return isSelected ? (
           <button className="select-btn danger-btn" onClick={() => setSelectedDevice(null)}>
             取消选择
+          </button>
+        ) : record.status === 'TESTING' ? (
+          <button className="select-btn disabled-btn" disabled>
+            测试中
           </button>
         ) : (
           <button className="select-btn" disabled={!['online', 'normal', 'free'].includes(record.status)} onClick={() => setSelectedDevice(record)}>
@@ -1454,6 +1489,60 @@ const TaskDispatchPage = () => {
 
             <div className="divider" />
 
+            {/* 最优Worker卡片 - 本地设备+稳定性压测场景显示 */}
+            {deviceType === 'local' && selectedTestCaseType.startsWith('KERNEL_STABILITY') && (
+              <div className="best-worker-card glass-card" style={{ animationDelay: '0.35s' }}>
+                <div className="card-header">
+                  <h3 className="card-title">
+                    <CloudServerOutlined className="card-title-icon" />
+                    <span>最优Worker</span>
+                    {bestWorkerLoading && <LoadingOutlined spin style={{ fontSize: '14px', marginLeft: '8px' }} />}
+                  </h3>
+                </div>
+                <div className="best-worker-content">
+                  {bestWorkerLoading ? (
+                    <div className="loading-text">正在获取最优Worker...</div>
+                  ) : bestWorker ? (
+                    <div className="worker-info">
+                      <div className="worker-info-row">
+                        <span className="worker-info-label">IP地址</span>
+                        <span className="worker-info-value">{bestWorker.ipAddress}</span>
+                      </div>
+                      <div className="worker-info-row">
+                        <span className="worker-info-label">主机名</span>
+                        <span className="worker-info-value">{bestWorker.hostname || '-'}</span>
+                      </div>
+                      <div className="worker-info-row">
+                        <span className="worker-info-label">负载评分</span>
+                        <span className="worker-info-value score">
+                          <span className={`score-value ${bestWorker.loadScore && bestWorker.loadScore < 60 ? 'low' : bestWorker.loadScore < 80 ? 'medium' : 'high'}`}>
+                            {bestWorker.loadScore || 0}
+                          </span>
+                          <span className="score-desc">分</span>
+                        </span>
+                      </div>
+                      {bestWorker.cpuUsagePercent !== undefined && (
+                        <div className="worker-info-row">
+                          <span className="worker-info-label">CPU使用率</span>
+                          <span className="worker-info-value">{bestWorker.cpuUsagePercent}%</span>
+                        </div>
+                      )}
+                      {bestWorker.memoryUsagePercent !== undefined && (
+                        <div className="worker-info-row">
+                          <span className="worker-info-label">内存使用率</span>
+                          <span className="worker-info-value">{bestWorker.memoryUsagePercent}%</span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="empty-worker">暂无可用Worker节点</div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="divider" />
+
             <button
               className="submit-btn"
               onClick={async () => {
@@ -1619,9 +1708,9 @@ const TaskDispatchPage = () => {
                     await fetchSuitesForPrefix(selectedTestCaseType, prefixName)
                   }
                 } else if (key.startsWith('suite::')) {
-                  const parts = key.replace('suite::', '').split('::')
+                  const parts = key.replace('suite::', '').split('::::')
                   const prefixName = parts[0]
-                  const suiteName = parts[1]
+                  const suiteName = parts.slice(1).join('::::')
                   if (!casesBySuite[`${selectedTestCaseType}-${prefixName}-${suiteName}`]) {
                     await fetchCasesForSuite(selectedTestCaseType, prefixName, suiteName)
                   }
@@ -1631,7 +1720,7 @@ const TaskDispatchPage = () => {
                 const newKeys = keys.filter(k => {
                   if (collapsedKey.startsWith('prefix::')) {
                     const prefixName = collapsedKey.replace('prefix::', '')
-                    return !k.startsWith(`suite::${prefixName}::`)
+                    return !k.startsWith(`suite::${prefixName}::::`)
                   }
                   return true
                 })
@@ -1664,9 +1753,9 @@ const TaskDispatchPage = () => {
                   newScopes = newScopes.filter(s => s.prefix !== prefixName)
                 }
               } else if (nodeKey.startsWith('suite::')) {
-                const parts = nodeKey.replace('suite::', '').split('::')
+                const parts = nodeKey.replace('suite::', '').split('::::')
                 const prefixName = parts[0]
-                const suiteName = parts[1]
+                const suiteName = parts.slice(1).join('::::')
                 
                 if (isChecked) {
                   newScopes = newScopes.filter(s => !(s.prefix === prefixName && (s.type === 'suite' || s.type === 'case') && (!s.suite || s.suite === suiteName)))
@@ -2129,7 +2218,7 @@ const TaskDispatchPage = () => {
         ].filter(Boolean)}
         width={1100}
         style={{ top: 10 }}
-        bodyStyle={{ padding: 24 }}
+        styles={{ body: { padding: 24 } }}
       >
         <div style={{ minHeight: 400 }}>
           {/* 第一步：选择测试类型 */}
@@ -2234,9 +2323,9 @@ const TaskDispatchPage = () => {
                           fetchSuitesForPrefix(selectedKernelModule, prefixName)
                         }
                       } else if (key.startsWith('suite::')) {
-                        const parts = key.replace('suite::', '').split('::')
+                        const parts = key.replace('suite::', '').split('::::')
                         const prefixName = parts[0]
-                        const suiteName = parts[1]
+                        const suiteName = parts.slice(1).join('::::')
                         if (!casesBySuite[`${selectedKernelModule}-${prefixName}-${suiteName}`]) {
                           fetchCasesForSuite(selectedKernelModule, prefixName, suiteName)
                         }
@@ -2517,7 +2606,7 @@ const TaskDispatchPage = () => {
         ].filter(Boolean)}
         width={1100}
         style={{ top: 10 }}
-        bodyStyle={{ padding: 24 }}
+        styles={{ body: { padding: 24 } }}
       >
         <div style={{ minHeight: 400 }}>
           <div style={{ marginBottom: 28 }}>
@@ -2660,9 +2749,9 @@ const TaskDispatchPage = () => {
                           fetchSuitesForPrefix(stabilityTestSubType, prefixName)
                         }
                       } else if (key.startsWith('suite::')) {
-                        const parts = key.replace('suite::', '').split('::')
+                        const parts = key.replace('suite::', '').split('::::')
                         const prefixName = parts[0]
-                        const suiteName = parts[1]
+                        const suiteName = parts.slice(1).join('::::')
                         if (!casesBySuite[`${stabilityTestSubType}-${prefixName}-${suiteName}`]) {
                           fetchCasesForSuite(stabilityTestSubType, prefixName, suiteName)
                         }

@@ -918,6 +918,7 @@ export class IssuesService {
     const severity = severityMap[severityRaw] || 'GENERAL';
     
     const bVersion = result[columnMap['bVersion']] || result['bVersion'] || '';
+    const parentNo = result[columnMap['parentNo']] || result['parentNo'] || '';
     
     const matchedUserId = await this.extractMatchedUserId(result);
     
@@ -975,6 +976,7 @@ export class IssuesService {
       description,
       severity,
       bVersion,
+      parentNo,
       assigneeId,
       assigneeName,
       plId,
@@ -1004,6 +1006,7 @@ export class IssuesService {
         where: { id: issue.id },
         data: {
           status: issueData.status,
+          parentNo: issueData.parentNo || issue.parentNo,
           assigneeId: issueData.assigneeId || null,
           assigneeName: issueData.assigneeName,
           plId: issueData.plId,
@@ -1023,15 +1026,16 @@ export class IssuesService {
       });
 
       // 确定familyId：检查parentNo是否存在对应的IssueGroup
+      // 使用从DTS获取的最新parentNo，而不是updated对象中的parentNo
       let familyId = issueNumber; // 默认使用自己的issueNumber
       
-      if (updated.parentNo) {
+      if (issueData.parentNo) {
         const parentIssueGroup = await this.prisma.issueGroup.findUnique({
-          where: { issueNumber: updated.parentNo },
+          where: { issueNumber: issueData.parentNo },
         });
         
-        if (parentIssueGroup) {
-          familyId = parentIssueGroup.familyId ?? familyId;
+        if (parentIssueGroup && parentIssueGroup.familyId) {
+          familyId = parentIssueGroup.familyId;
         }
       }
 
@@ -1043,12 +1047,16 @@ export class IssuesService {
         });
       } else {
         // 创建IssueGroup记录
-        const existingVersion = await this.prisma.version.findFirst();
+        const versionForGroup = await this.prisma.version.findFirst();
+        if (!versionForGroup) {
+          throw new Error('系统中不存在版本数据，无法创建IssueGroup');
+        }
+        
         issueGroup = await this.prisma.issueGroup.create({
           data: {
             familyId,
             issueNumber,
-            problemVersion: existingVersion?.version || '',
+            problemVersion: versionForGroup.version,
           },
         });
       }
@@ -1094,6 +1102,7 @@ export class IssuesService {
             description: issueData.description,
             severity: issueData.severity as any,
             bVersion: issueData.bVersion,
+            parentNo: issueData.parentNo || existingIssue.parentNo,
             assigneeId: issueData.assigneeId || null,
             assigneeName: issueData.assigneeName,
             plId: issueData.plId,
@@ -1102,6 +1111,12 @@ export class IssuesService {
         });
         action = '更新';
       } else {
+        // 查找一个存在的Version记录
+        const existingVersion = await this.prisma.version.findFirst();
+        if (!existingVersion) {
+          throw new Error('系统中不存在版本数据，请先创建版本');
+        }
+        
         issue = await this.prisma.issue.create({
           data: {
             issueNumber,
@@ -1109,12 +1124,13 @@ export class IssuesService {
             status: issueData.status,
             severity: issueData.severity as any,
             bVersion: issueData.bVersion,
+            parentNo: issueData.parentNo,
             assigneeId: issueData.assigneeId || null,
             assigneeName: issueData.assigneeName,
             plId: issueData.plId,
             xmId: issueData.xmId,
             domain: 'OTHER',
-            versionId: 1,
+            versionId: existingVersion.id,
             tags: [],
             impactScope: '',
             rootCause: '',
@@ -1130,15 +1146,16 @@ export class IssuesService {
       });
 
       // 确定familyId：检查parentNo是否存在对应的IssueGroup
+      // 使用从DTS获取的最新parentNo，而不是issue对象中的parentNo
       let familyId = issueNumber; // 默认使用自己的issueNumber
       
-      if (issue.parentNo) {
+      if (issueData.parentNo) {
         const parentIssueGroup = await this.prisma.issueGroup.findUnique({
-          where: { issueNumber: issue.parentNo },
+          where: { issueNumber: issueData.parentNo },
         });
         
-        if (parentIssueGroup) {
-          familyId = parentIssueGroup.familyId ?? familyId;
+        if (parentIssueGroup && parentIssueGroup.familyId) {
+          familyId = parentIssueGroup.familyId;
         }
       }
 
@@ -1150,12 +1167,16 @@ export class IssuesService {
         });
       } else {
         // 创建IssueGroup记录
-        const existingVersion = await this.prisma.version.findFirst();
+        const versionForGroup = await this.prisma.version.findFirst();
+        if (!versionForGroup) {
+          throw new Error('系统中不存在版本数据，无法创建IssueGroup');
+        }
+        
         issueGroup = await this.prisma.issueGroup.create({
           data: {
             familyId,
             issueNumber,
-            problemVersion: existingVersion?.version || '',
+            problemVersion: versionForGroup.version,
           },
         });
       }

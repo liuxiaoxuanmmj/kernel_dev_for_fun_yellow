@@ -156,6 +156,19 @@ export class MRController {
     });
   }
 
+  /**
+   * 获取可用于主干小白鼠构建的 MR 列表
+   *
+   * 返回固定带入和可选两类 MR，供前端构建页面展示。
+   * 注意：必须放在 @Get(':id') 之前，避免被动态路由拦截。
+   */
+  @Get('build-available')
+  findBuildAvailableMRs(
+    @Query('keyword') keyword?: string,
+  ) {
+    return this.mrService.findBuildAvailableMRs(keyword);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.mrService.findOne(BigInt(id));

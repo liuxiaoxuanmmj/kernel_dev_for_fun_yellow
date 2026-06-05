@@ -1,4 +1,4 @@
-import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog, PatchsetCheckRecord } from '../generated/prisma';
+import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog, PatchsetCheckRecord, Node } from '../generated/prisma';
 import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus, TestType, DeviceStatus } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
@@ -1979,18 +1979,19 @@ async function main() {
   console.log('📝 生成构建任务数据...');
   const buildTasks: BuildTask[] = [];
   const buildStatuses = Object.values(BuildStatus);
+  const reviewBranches = await prisma.reviewBranch.findMany();
   let buildIdCounter = 1;
 
   for (let i = 0; i < mrRecords.length; i += 10) {
     const user = users[Math.floor(Math.random() * users.length)];
     const status = buildStatuses[Math.floor(Math.random() * buildStatuses.length)];
-    const buildType = generateRandomEnum<BranchType>(BranchType);
+    const branch = reviewBranches[Math.floor(Math.random() * reviewBranches.length)];
 
     const buildTask = await prisma.buildTask.upsert({
       where: { id: buildIdCounter },
       update: {},
       create: {
-        buildType: buildType,
+        branchId: branch.id,
         status: status,
         buildUrl: status === BuildStatus.SUCCESS ? `https://build.example.com/build/${generateRandomString(10)}` : undefined,
         createdBy: user.email,
@@ -2019,8 +2020,9 @@ async function main() {
     const mrCount = Math.floor(Math.random() * 3) + 1;
     const startIndex = i * 10;
     
-    for (let j = 0; j < mrCount && startIndex + j < mrRecords.length; j++) {
-      const mrRecord = mrRecords[startIndex + j];
+    for (let j = 0; j < mrCount; j++) {
+      const mrIndex = (startIndex + j) % mrRecords.length;
+      const mrRecord = mrRecords[mrIndex];
       const relationKey = `${buildTask.id}-${mrRecord.id}`;
       
       // 检查是否已存在该关联
@@ -2778,7 +2780,6 @@ async function main() {
         taskSource: 'VERSION',
         scheduleDate: scheduleDate,
         createdAt: createdAt,
-
         testStrategy: {
           testItems: selectedTestTypes.map(t => t.type),
           priority: Math.random() > 0.5 ? 'HIGH' : 'NORMAL',
@@ -2808,12 +2809,71 @@ async function main() {
   // 如果没有 TestCase，创建一些
   if (testCaseIds.length === 0) {
     console.log('  创建测试用例数据...');
-    for (let i = 0; i < 100; i++) {
+    
+    // 存储一致性测试用例 - 多级目录结构
+    const storageTestCases = [
+      { name: '元数据一致性-属性校验', suiteName: 'kernel-stability-storage/metadata/properties', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '元数据一致性-权限验证', suiteName: 'kernel-stability-storage/metadata/permissions', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '元数据一致性-时间戳', suiteName: 'kernel-stability-storage/metadata/timestamps', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '数据完整性-写入读取', suiteName: 'kernel-stability-storage/data-integrity/write-read', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '数据完整性-校验和', suiteName: 'kernel-stability-storage/data-integrity/checksum', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '数据完整性-损坏检测', suiteName: 'kernel-stability-storage/data-integrity/corruption', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '文件系统-fsck一致性', suiteName: 'kernel-stability-storage/filesystem/fsck', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '文件系统-日志恢复', suiteName: 'kernel-stability-storage/filesystem/journal', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '文件系统-挂载卸载', suiteName: 'kernel-stability-storage/filesystem/mount', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '压力测试-大文件写入', suiteName: 'kernel-stability-storage/stress/large-file', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '压力测试-并发写入', suiteName: 'kernel-stability-storage/stress/concurrent', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '压力测试-随机IO', suiteName: 'kernel-stability-storage/stress/random-io', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '压力测试-连续写入', suiteName: 'kernel-stability-storage/stress/sequential', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '异常掉电-强制断电', suiteName: 'kernel-stability-storage/power-loss/forced', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '异常掉电-系统崩溃', suiteName: 'kernel-stability-storage/power-loss/crash', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '异常掉电-IO中断', suiteName: 'kernel-stability-storage/power-loss/io-interrupt', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '长时间运行-24小时', suiteName: 'kernel-stability-storage/long-running/24h', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '长时间运行-7天', suiteName: 'kernel-stability-storage/long-running/7days', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '长时间运行-高负载', suiteName: 'kernel-stability-storage/long-running/high-load', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '多设备-主从同步', suiteName: 'kernel-stability-storage/multi-device/master-slave', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '多设备-集群一致性', suiteName: 'kernel-stability-storage/multi-device/cluster', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '多设备-故障切换', suiteName: 'kernel-stability-storage/multi-device/failover', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '恢复测试-数据回滚', suiteName: 'kernel-stability-storage/recovery/rollback', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '恢复测试-快照恢复', suiteName: 'kernel-stability-storage/recovery/snapshot', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '边界条件-磁盘满', suiteName: 'kernel-stability-storage/boundary/disk-full', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '边界条件-文件数量上限', suiteName: 'kernel-stability-storage/boundary/file-count', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '边界条件-文件大小限制', suiteName: 'kernel-stability-storage/boundary/file-size', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '边界条件-路径深度', suiteName: 'kernel-stability-storage/boundary/path-depth', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+      { name: '边界条件-特殊字符', suiteName: 'kernel-stability-storage/boundary/special-chars', testType: 'KERNEL_STABILITY_STORAGE' as TestType },
+    ];
+    
+    for (const tcData of storageTestCases) {
+      const tc = await prisma.testCase.create({
+        data: {
+          name: tcData.name,
+          suiteName: tcData.suiteName,
+          prefix: tcData.suiteName.split('/')[0],
+          testType: tcData.testType,
+          level: 'P0',
+          owner: 'team_kernel',
+          auto: true,
+        },
+      });
+      testCaseIds.push(tc.id);
+    }
+    console.log(`  已创建 ${testCaseIds.length} 个存储一致性测试用例`);
+    
+    // 再创建一些其他类型的测试用例
+    for (let i = 0; i < 50; i++) {
+      const suiteNames = [
+        'kernel-func-memory/basic',
+        'kernel-func-memory/advanced',
+        'kernel-perf-static/benchmark',
+        'kernel-perf-dynamic/runtime',
+      ];
+      const suiteName = suiteNames[Math.floor(i / 12.5)];
       const tc = await prisma.testCase.create({
         data: {
           name: `测试用例-${i + 1}`,
-          suiteName: `测试套-${Math.floor(i / 10) + 1}`,
-          testType: 'KERNEL_FUNC_MEMORY' as any,
+          suiteName: suiteName,
+          prefix: suiteName.split('/')[0],
+          testType: 'KERNEL_FUNC_MEMORY' as TestType,
           level: 'P0',
           owner: 'team_kernel',
         },
@@ -2901,7 +2961,7 @@ async function main() {
           testTime: Math.floor(Math.random() * 300) + 10,
           poweroffTimes: testcase.includes('异常掉电') ? Math.floor(Math.random() * 5) : 0,
           result: result as any,
-          conclusion: Math.random() < 0.3 ? null : (result === 'PASS' ? '测试通过' : (result === 'FAIL' ? `测试失败: ${issueType || '未知问题'}` : result)),
+          conclusion: result === 'PASS' ? '测试通过' : (result === 'FAIL' ? `测试失败: ${issueType || '未知问题'}` : result),
           issueType: issueType as any,
           dts: `DTS_${Math.floor(Math.random() * 10000)}`,
           module: moduleType as any,
@@ -2973,7 +3033,7 @@ async function main() {
 
   // 19. 生成准出版本数据
   console.log('📝 生成准出版本数据...');
-  const exportVersionCount = 50;
+  const exportVersionCount = 150;
   const exportVersions: any[] = [];
 
   // 准出状态分布：全部准出 60%, 部分准出 25%, 全部拒绝 15%
@@ -3064,68 +3124,6 @@ async function main() {
     // 随机选择评审人
     const reviewer = reviewers[Math.floor(Math.random() * reviewers.length)];
 
-    // 选择一个BuildTask并创建对应的版本任务
-    const selectedBuildTask = buildTasks.length > 0 ? buildTasks[i % buildTasks.length] : null;
-    
-    // 为这个ExportVersion创建对应的版本任务（TaskStatus）
-    const versionTaskId = `VERSION-EXPORT-${createdAt.toISOString().split('T')[0].replace(/-/g, '')}-${String(i + 1).padStart(3, '0')}`;
-    const testTypes = ['KERNEL_FUNC_MEMORY', 'MICRO_PERF_LMBENCH', 'KERNEL_STABILITY_STORAGE'];
-    const selectedTestType = testTypes[Math.floor(Math.random() * testTypes.length)];
-    
-    let createdTaskId: string | null = null;
-    if (selectedBuildTask) {
-      const versionTask = await prisma.taskStatus.upsert({
-        where: { taskId: versionTaskId },
-        update: {},
-        create: {
-          taskId: versionTaskId,
-          versionAlias: `v${Math.floor(Math.random() * 10)}.${Math.floor(Math.random() * 10)}.${Math.floor(Math.random() * 10)}`,
-          versionType: 'HMDEV' as any,
-          createdBy: reviewer?.email || 'admin@example.com',
-          taskSource: 'VERSION',
-          scheduleDate: createdAt,
-          createdAt: createdAt,
-          constructionId: selectedBuildTask.id.toString(),
-          testType: selectedTestType as any,
-          status: 'COMPLETED' as any,
-          startedAt: createdAt,
-          completedAt: new Date(createdAt.getTime() + Math.random() * 86400000),
-        },
-      });
-      createdTaskId = versionTask.taskId;
-      
-      // 为这个任务创建BaseTestResult数据
-      const baseTestResultCount = Math.floor(Math.random() * 10) + 5; // 5-15条测试结果
-      for (let j = 0; j < baseTestResultCount; j++) {
-        const result = Math.random() > 0.2 ? 'PASS' : 'FAIL';
-        const testcase = ['存储一致性压测-元数据一致性', '内核功能测试-基础功能', '微观性能-lmbench'][j % 3];
-        const device = devices[Math.floor(Math.random() * devices.length)];
-        const deviceSn = device.deviceSn || device.sn;
-        
-        await prisma.baseTestResult.upsert({
-          where: { id: BigInt(1886687919260000 + i * 100 + j) },
-          update: {},
-          create: {
-            id: BigInt(1886687919260000 + i * 100 + j),
-            task: versionTask.id,
-            version: versionTask.versionAlias || 'v1.0.0',
-            deviceType: device.deviceModel || 'Unknown',
-            sn: deviceSn,
-            testcaseId: testCaseIds[Math.floor(Math.random() * testCaseIds.length)],
-            testsuite: testcase.split('-')[0],
-            testcase: testcase,
-            log: `http://logs.example.com/${versionTask.taskId}/${testcase}/${j}.log`,
-            startTime: createdAt,
-            testTime: Math.floor(Math.random() * 300) + 10,
-            poweroffTimes: 0,
-            result: result as any,
-            conclusion: Math.random() < 0.3 ? null : (result === 'PASS' ? '测试通过' : '测试失败: TESTCASE'),
-            module: 'FUNCTION' as any,
-          },
-        });
-      }
-    }
-
     // 生成评审意见
     const reviewComments =
       exportStatus === 'ALL_ALLOWED'
@@ -3150,7 +3148,6 @@ async function main() {
     // 创建准出版本
     const exportVersion = await prisma.exportVersion.create({
       data: {
-        buildTaskId: selectedBuildTask?.id || null,
         branchType: branchType as any,
         exportStatus: exportStatus as any,
         versionTime: createdAt, // 版本日期（使用创建时间作为版本日期）
@@ -3573,16 +3570,22 @@ async function main() {
         
         const issueGroup = await prisma.issueGroup.upsert({
           where: { issueNumber: issue.issueNumber },
-          update: {},
+          update: {
+            problemVersion,
+            reviewConclusion,
+            reviewTime,
+            isWarning,
+            legacyIssue,
+          },
           create: {
-            familyId: familyIdForGroup, // String类型：使用第一个issue的issueNumber
+            familyId: familyIdForGroup,
             issueNumber: issue.issueNumber,
             problemVersion,
             reviewConclusion,
             reviewTime,
             isWarning,
             legacyIssue,
-            operationRecords: [], // 初始为空数组
+            operationRecords: [],
           },
         });
         
@@ -3762,6 +3765,14 @@ async function main() {
   console.log(`  ✓ 已生成 ${testSubCategoryData.length} 条测试类型二级分类`);
   console.log(`✓ 测试类型层级结构数据生成完成`);
   console.log('');
+
+  // 19. 清理节点数据（用户需从前端手动添加）
+  console.log('📝 清理节点数据...');
+  
+  await prisma.nodeLoadHistory.deleteMany({});
+  await prisma.node.deleteMany({});
+  console.log('  ✓ 已清理节点数据（用户需从前端手动添加）');
+
   console.log('总计数据:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length +
               problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length +
               buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length + totalDevices + personalTasks.length + versionTasks.length + exportVersions.length + issues.length, '条');

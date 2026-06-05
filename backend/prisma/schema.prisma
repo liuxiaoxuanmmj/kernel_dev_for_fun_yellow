@@ -116,21 +116,25 @@ model BuildTaskMRRecord {
 
 // 构建任务表 - 记录MR的构建任务信息
 model BuildTask {
-  id         BigInt     @id @default(autoincrement()) // 构建任务ID，自增主键
-  buildType  BranchType  // 构建类型（对应不同的）分支或版本）
-  status     BuildStatus @default(PENDING) // 构建状态：待构建、构建中、成功、失败
-  buildUrl   String?     // 构建结果URL
-  createdBy  String      // 创建人ID
-  createdAt  DateTime    @default(now()) // 创建时间
-  finishedAt DateTime?   // 构建完成时间
-  User       User        @relation(fields: [createdBy], references: [email], onDelete: Cascade) // 关联创建人
+  id             BigInt     @id @default(autoincrement()) // 构建任务ID，自增主键
+  status         BuildStatus @default(PENDING) // 构建状态：待构建、构建中、成功、失败
+  buildUrl       String?     // 构建结果URL
+  jenkinsTaskUrl String?     // Jenkins任务URL
+  remark         String?     // 备注说明
+  branchId       BigInt      // 关联分支ID
+  createdBy      String?     // 创建人ID（非必填）
+  createdAt      DateTime    @default(now()) // 创建时间
+  finishedAt     DateTime?   // 构建完成时间
+  ReviewBranch   ReviewBranch @relation(fields: [branchId], references: [id], onDelete: Cascade) // 关联分支
+  User           User?        @relation(fields: [createdBy], references: [email], onDelete: SetNull) // 关联创建人
 
   mrRecords  BuildTaskMRRecord[] // 关联的MR记录列表（多对多）
   exportVersions ExportVersion[] // 关联的准出版本列表
 
   // 索引定义
-  @@index([buildType])  // 按构建类型索引，用于快速查询特定类型的构建任务
+  @@index([branchId])   // 按分支ID索引，用于快速查询特定分支的构建任务
   @@index([status])     // 按构建状态索引，用于快速查询特定状态的构建任务
+  @@index([createdBy])  // 按创建人索引，用于快速查询特定用户的构建任务
 }
 
 // 分支表 - 存储所有商用分支和主线分支信息
@@ -146,6 +150,7 @@ model ReviewBranch {
   createdAt DateTime       @default(now()) // 创建时间
   ReviewRecords ReviewRecord[] // 关联的评审记录列表
   pmOwners  ReviewBranchPMOwner[] // 关联的PM Owner列表（多对多）
+  buildTasks BuildTask[] // 关联的构建任务列表
 
   // 索引定义
   @@index([type]) // 按分支类型索引，用于快速查询特定类型的分支
@@ -426,6 +431,7 @@ model User {
   FeedbackOperationLogs FeedbackOperationLog[] // 关联的操作日志列表
   FileAnalyses        FileAnalysis[] // 关联的文件分析记录列表
   userDeniedMenus      UserDeniedMenu[] // 用户被禁用的菜单列表
+  nodes               Node[]           // 关联的节点列表
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -591,6 +597,7 @@ enum DeviceStatus {
   FASTBOOT // Fastboot模式
   RECOVERY // Recovery模式
   OFFLINE  // 离线
+  TESTING  // 测试中
 }
 
 // MR类型枚举
@@ -635,6 +642,7 @@ enum BuildStatus {
   BUILDING // 构建中
   SUCCESS  // 构建成功
   FAILED   // 构建失败
+  TERMINATED  // 构建中止
 }
 
 // 影响因素枚举
@@ -1785,5 +1793,92 @@ model SyscallCustomFieldValue {
   @@index([version])
   @@index([architecture])
   @@map("syscall_custom_field_value")
+}
+
+// 节点表 - 管理测试节点信息（类似Jenkins节点管理）
+model Node {
+  id             BigInt     @id @default(autoincrement()) // 节点ID，自增主键
+  hostname       String     @map("hostname") // 主机名
+  ipAddress      String     @map("ip_address") // IP地址
+  description    String?    @db.Text @map("description") // 节点描述
+  lastHeartbeat  DateTime?  @map("last_heartbeat") // 最后心跳时间
+  createdBy      String?    @map("created_by") // 创建人邮箱（可选）
+  createdAt      DateTime   @default(now()) @map("created_at") // 创建时间
+  updatedAt      DateTime   @updatedAt @map("updated_at") // 更新时间
+
+  // SSH连接信息
+  sshUsername    String?    @map("ssh_username") // SSH用户名
+  sshPassword    String?    @map("ssh_password") // SSH密码
+  sshPort        Int        @default(22) @map("ssh_port") // SSH端口
+
+  // 系统信息
+  osType         String?    @map("os_type") // 操作系统类型: Linux/Windows
+
+  // Docker环境配置
+  isDocker       Boolean    @default(false) @map("is_docker") // 是否运行在Docker容器中
+  dockerContainerName String? @map("docker_container_name") // Docker容器名称
+
+  // 是否启用
+  enabled        Boolean    @default(true) @map("enabled") // 是否可用
+
+  // 关联关系
+  creator        User?      @relation(fields: [createdBy], references: [email], onDelete: Cascade)
+
+  // 索引定义
+  // 节点统计信息（用于负载计算）
+  totalCpuCores     Int?        @map("total_cpu_cores")     // CPU总核心数
+  totalMemoryBytes  BigInt?     @map("total_memory_bytes")  // 总内存字节数
+  totalStorageBytes BigInt?     @map("total_storage_bytes") // 总存储字节数
+  
+  // 最近负载评分（0-100，越高负载越大）
+  loadScore         Int?        @default(0) @map("load_score")
+  
+  // 实时统计信息
+  cpuUsagePercent    Float?      @map("cpu_usage_percent")    // CPU使用率(0-100)
+  usedMemoryBytes    BigInt?     @map("used_memory_bytes")    // 已使用内存字节数
+  usedStorageBytes   BigInt?     @map("used_storage_bytes")   // 已使用存储字节数
+  
+  // Worker能力配置
+  isWorkerEnabled       Boolean @default(true) @map("is_worker_enabled") // 是否启用worker功能
+  maxConcurrentDevices  Int     @default(4) @map("max_concurrent_devices") // 最大并发设备数
+  currentDeviceCount    Int     @default(0) @map("current_device_count") // 当前连接设备数
+  
+  // 节点类型标识
+  isMasterNode      Boolean @default(false) @map("is_master_node") // 是否为Master节点
+  masterIp          String? @map("master_ip") // Master节点IP地址（Worker节点填写）
+  
+  @@index([hostname])        // 按主机名索引
+  @@index([ipAddress])       // 按IP地址索引
+  @@index([lastHeartbeat])   // 按最后心跳时间索引，用于超时判断
+  @@index([createdBy])       // 按创建人索引
+  @@index([loadScore])       // 按负载评分索引，用于快速选择低负载节点
+  @@index([isWorkerEnabled]) // 按是否启用worker索引
+  @@map("nodes")
+  
+  // 关联负载历史记录
+  loadHistory      NodeLoadHistory[]
+}
+
+// 节点负载历史表 - 存储worker节点定时上报的负载信息
+model NodeLoadHistory {
+  id                 BigInt   @id @default(autoincrement()) // 记录ID，自增主键
+  nodeId             BigInt   // 关联的节点ID
+  timestamp          DateTime @default(now()) // 上报时间戳
+  cpuUsagePercent    Float    @map("cpu_usage_percent")    // CPU使用率(0-100)
+  memoryUsagePercent Float    @map("memory_usage_percent") // 内存使用率(0-100)
+  storageUsagePercent Float   @map("storage_usage_percent") // 存储使用率(0-100)
+  cpuCores           Int      @map("cpu_cores")             // CPU核心数
+  memoryUsedBytes    BigInt   @map("memory_used_bytes")     // 已使用内存字节数
+  memoryTotalBytes   BigInt   @map("memory_total_bytes")    // 总内存字节数
+  storageUsedBytes   BigInt   @map("storage_used_bytes")    // 已使用存储字节数
+  storageTotalBytes  BigInt   @map("storage_total_bytes")   // 总存储字节数
+  
+  // 关联关系
+  node               Node     @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  
+  // 索引定义
+  @@index([nodeId])      // 按节点ID索引
+  @@index([timestamp])   // 按时间戳索引，用于按时间范围查询
+  @@map("node_load_history")
 }
 

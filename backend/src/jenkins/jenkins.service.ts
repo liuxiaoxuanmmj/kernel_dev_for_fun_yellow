@@ -304,10 +304,10 @@ export class JenkinsService {
     }
 
     // 读取 Jenkins 配置
-    const jenkinsUrl = process.env.JENKINS_TRIGGER_URL;
-    const jenkinsUser = process.env.JENKINS_TRIGGER_USER;
-    const jenkinsToken = process.env.JENKINS_TRIGGER_USER_TOKEN;
-    const jenkinsBranch = process.env.JENKINS_TRIGGER_BRANCH;
+    const jenkinsUrl = process.env.JENKINS_PATCHSET_CHECK_URL;
+    const jenkinsUser = process.env.JENKINS_PATCHSET_CHECK_USER;
+    const jenkinsToken = process.env.JENKINS_PATCHSET_CHECK_USER_TOKEN;
+    const jenkinsBranch = process.env.JENKINS_PATCHSET_CHECK_BRANCH;
 
     if (!jenkinsUrl || !jenkinsUser || !jenkinsToken) {
       throw new BadRequestException(
@@ -369,6 +369,382 @@ export class JenkinsService {
     }
     const match = mrUrl.match(/change_id=([a-zA-Z0-9]+)/);
     return match ? match[1] : null;
+  }
+
+  /**
+   * 处理 Jenkins 构建结果回调
+   *
+   * 职责（单一职责原则 SRP）：接收 Jenkins 构建任务执行结果，对 BuildTask 做 upsert。
+   * 查找策略：① qualityservice_id → ② job_url → ③ 新建。
+   *
+   * @param dto - Jenkins 上报的构建结果
+   * @returns 操作结果 { action: 'created' | 'updated', buildTaskId }
+   */
+  async handleBuildResult(dto: {
+    status: string;
+    remark: string | null;
+    branch: string;
+    change_id: string[];
+    qualityservice_id: string;
+    job_url: string;
+    product: string | null;
+  }): Promise<{ action: 'created' | 'updated'; buildTaskId: string }> {
+    // 1. 参数基础校验
+    this.validateBuildResultDto(dto);
+
+    // 2. 定位目标 BuildTask（按优先级逐级查找）
+    const buildTask = await this.resolveBuildTask(dto);
+
+    const isTerminal = ['SUCCESS', 'FAILED', 'TERMINATED'].includes(dto.status);
+    const finishedAt = isTerminal ? new Date() : null;
+
+    if (buildTask) {
+      // 3. 更新现有 BuildTask
+      await this.updateBuildTask(buildTask.id, dto, finishedAt);
+      await this.syncMRRecords(buildTask.id, dto.change_id);
+
+      this.logger.log(
+        `Jenkins 构建结果已更新：BuildTask=${buildTask.id}, status=${dto.status}, jobUrl=${dto.job_url}`,
+      );
+
+      return { action: 'updated', buildTaskId: String(buildTask.id) };
+    } else {
+      // 4. 新建 BuildTask
+      const newTask = await this.createBuildTask(dto, finishedAt);
+      await this.syncMRRecords(newTask.id, dto.change_id);
+
+      this.logger.log(
+        `Jenkins 构建结果已创建：BuildTask=${newTask.id}, status=${dto.status}, jobUrl=${dto.job_url}`,
+      );
+
+      return { action: 'created', buildTaskId: String(newTask.id) };
+    }
+  }
+
+  // ==================== 私有方法（职责拆分，符合 SRP）====================
+
+  /**
+   * 校验 Jenkins 构建结果 DTO
+   *
+   * @param dto - 请求体
+   * @throws BadRequestException - 校验失败时抛出
+   */
+  private validateBuildResultDto(dto: {
+    status: string;
+    remark: string | null;
+    branch: string;
+    change_id: string[];
+    qualityservice_id: string;
+    job_url: string;
+    product: string | null;
+  }): void {
+    const validStatuses = ['PENDING', 'BUILDING', 'SUCCESS', 'FAILED', 'TERMINATED'];
+    if (!validStatuses.includes(dto.status)) {
+      throw new BadRequestException(
+        `status 必须为 ${validStatuses.join('、')} 之一`,
+      );
+    }
+
+    if (!dto.branch || dto.branch.trim() === '') {
+      throw new BadRequestException('branch 不能为空');
+    }
+
+    if (!Array.isArray(dto.change_id) || dto.change_id.length === 0) {
+      throw new BadRequestException('change_id 必须为长度 >= 1 的字符串数组');
+    }
+
+    for (const cid of dto.change_id) {
+      if (!cid || cid.trim() === '') {
+        throw new BadRequestException('change_id 数组元素不能为空字符串');
+      }
+    }
+
+    if (!dto.job_url || dto.job_url.trim() === '') {
+      throw new BadRequestException('job_url 不能为空');
+    }
+
+    if (dto.qualityservice_id === undefined || dto.qualityservice_id === null) {
+      throw new BadRequestException('qualityservice_id 必须存在于请求体中');
+    }
+
+    if (dto.remark === undefined || dto.remark === null) {
+      throw new BadRequestException('remark 必须存在于请求体中');
+    }
+
+    if (dto.product === undefined || dto.product === null) {
+      throw new BadRequestException('product 必须存在于请求体中');
+    }
+  }
+
+  /**
+   * 解析目标 BuildTask（查找策略：qualityservice_id → job_url）
+   *
+   * @param dto - 请求体
+   * @returns 查到的 BuildTask，未命中返回 null
+   */
+  private async resolveBuildTask(dto: {
+    qualityservice_id: string;
+    job_url: string;
+  }): Promise<any | null> {
+    // 优先级 ①：qualityservice_id 为非空字符串时，按 id 精确查找
+    if (dto.qualityservice_id && dto.qualityservice_id.trim() !== '') {
+      const task = await this.prisma.buildTask.findUnique({
+        where: { id: BigInt(dto.qualityservice_id) },
+      });
+      if (task) {
+        return task;
+      }
+      // 未命中不抛 404，降级到 job_url 搜索
+    }
+
+    // 优先级 ②：按 job_url 查找
+    if (dto.job_url) {
+      const task = await this.prisma.buildTask.findFirst({
+        where: { jenkinsTaskUrl: dto.job_url },
+      });
+      if (task) {
+        return task;
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * 更新现有 BuildTask
+   *
+   * @param id - BuildTask ID
+   * @param dto - 请求体
+   * @param finishedAt - 构建完成时间
+   */
+  private async updateBuildTask(
+    id: bigint,
+    dto: {
+      status: string;
+      job_url: string;
+      product: string | null;
+      remark: string | null;
+    },
+    finishedAt: Date | null,
+  ): Promise<void> {
+    await this.prisma.buildTask.update({
+      where: { id },
+      data: {
+        status: dto.status as any,
+        jenkinsTaskUrl: dto.job_url,
+        buildUrl: dto.product || null,
+        remark: dto.remark || null,
+        finishedAt,
+      },
+    });
+  }
+
+  /**
+   * 新建 BuildTask
+   *
+   * @param dto - 请求体
+   * @param finishedAt - 构建完成时间
+   * @returns 新建的 BuildTask
+   * @throws NotFoundException - branch 不存在或 change_id 找不到对应 MR 时抛出
+   */
+  private async createBuildTask(
+    dto: {
+      status: string;
+      branch: string;
+      job_url: string;
+      product: string | null;
+      remark: string | null;
+    },
+    finishedAt: Date | null,
+  ): Promise<any> {
+    const reviewBranch = await this.prisma.reviewBranch.findFirst({
+      where: { branchName: dto.branch },
+    });
+    if (!reviewBranch) {
+      throw new NotFoundException(`branchName 为 "${dto.branch}" 的分支不存在`);
+    }
+
+    return this.prisma.buildTask.create({
+      data: {
+        status: dto.status as any,
+        branchId: reviewBranch.id,
+        jenkinsTaskUrl: dto.job_url,
+        buildUrl: dto.product || null,
+        remark: dto.remark || null,
+        finishedAt,
+      },
+    });
+  }
+
+  /**
+   * 同步 BuildTask 与 MRRecord 的关联关系
+   *
+   * 以 change_id 查到的 MRRecord 集合为准，对中间表做增量同步：
+   * - 已关联但不在新集合中的 → 删除
+   * - 新集合中未关联的 → 新增
+   *
+   * @param buildTaskId - BuildTask ID
+   * @param changeIds - change_id 数组
+   */
+  private async syncMRRecords(
+    buildTaskId: bigint,
+    changeIds: string[],
+  ): Promise<void> {
+    // 通过 mrUrl 查找所有对应的 MRRecord
+    const mrRecords = await Promise.all(
+      changeIds.map((cid) =>
+        this.prisma.mRRecord.findFirst({
+          where: {
+            mrUrl: { endsWith: `change_id=${cid}` },
+          },
+        }),
+      ),
+    );
+
+    const validMRs = mrRecords.filter(Boolean);
+    if (validMRs.length !== changeIds.length) {
+      const missing = changeIds.filter(
+        (_, i) => !mrRecords[i],
+      );
+      throw new NotFoundException(
+        `部分 change_id 找不到对应 MR：${missing.join(', ')}`,
+      );
+    }
+
+    const mrIds = validMRs.map((mr) => mr!.id);
+
+    // 查询当前已关联的 MRRecord
+    const existingLinks = await this.prisma.buildTaskMRRecord.findMany({
+      where: { buildTaskId },
+    });
+    const existingMrIds = existingLinks.map((link) => link.mrRecordId);
+
+    // 差集：需要删除的（已关联但不在新集合中）
+    const toRemove = existingMrIds.filter(
+      (id) => !mrIds.includes(id),
+    );
+    if (toRemove.length > 0) {
+      await this.prisma.buildTaskMRRecord.deleteMany({
+        where: {
+          buildTaskId,
+          mrRecordId: { in: toRemove },
+        },
+      });
+    }
+
+    // 差集：需要新增的（新集合中未关联的）
+    const toAdd = mrIds.filter(
+      (id) => !existingMrIds.includes(id),
+    );
+    if (toAdd.length > 0) {
+      await this.prisma.buildTaskMRRecord.createMany({
+        data: toAdd.map((mrRecordId) => ({
+          buildTaskId,
+          mrRecordId,
+        })),
+        skipDuplicates: true,
+      });
+    }
+  }
+
+  /**
+   * 触发主干小白鼠构建（XBS Build）
+   *
+   * 在 BuildTask 创建成功后调用，向 Jenkins 提交构建请求。
+   * 按项目名区分 change_id 和 changeid_ldk6.6 两个字段：
+   * - 项目名为 "LKD6.6专项" 的 MR → changeid_ldk6.6
+   * - 其他项目 → changeid
+   *
+   * @param buildTask - 已创建的 BuildTask（需携带 mrRecords.MRRecord.Project）
+   * @throws BadRequestException - Jenkins 配置不完整或调用失败
+   */
+  async triggerXbsBuild(buildTask: any): Promise<void> {
+    const jenkinsUrl = process.env.JENKINS_XBS_BUILD_URL;
+    const jenkinsUser = process.env.JENKINS_XBS_BUILD_USER;
+    const jenkinsToken = process.env.JENKINS_XBS_BUILD_USER_TOKEN;
+
+    if (!jenkinsUrl || !jenkinsUser || !jenkinsToken) {
+      throw new BadRequestException(
+        'Jenkins XBS 构建配置不完整，请检查 .env 中的 JENKINS_XBS_BUILD_* 配置',
+      );
+    }
+
+    // 重新查询 BuildTask 以确保 MR 关联及 Project 被完整加载
+    const buildTaskWithMRs = await this.prisma.buildTask.findUnique({
+      where: { id: buildTask.id },
+      include: {
+        mrRecords: {
+          include: {
+            MRRecord: {
+              include: {
+                Project: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const mrRecords =
+      buildTaskWithMRs?.mrRecords
+        ?.map((link: any) => link.MRRecord)
+        .filter(Boolean) || [];
+
+    const normalChangeIds: string[] = [];
+    const lkdChangeIds: string[] = [];
+
+    for (const mr of mrRecords) {
+      const changeId = this.extractChangeIdFromMrUrl(mr.mrUrl);
+      if (!changeId) {
+        this.logger.warn(
+          `无法从 MR=${mr.id} 的 mrUrl 中提取 change_id，已跳过`,
+        );
+        continue;
+      }
+      const projectName = mr.Project?.name;
+      this.logger.log(
+        `MR=${mr.id}, project=${projectName || 'null'}, changeId=${changeId}`,
+      );
+      if (projectName === 'LDK6.6专项') {
+        lkdChangeIds.push(changeId);
+      } else {
+        normalChangeIds.push(changeId);
+      }
+    }
+
+    const auth = Buffer.from(`${jenkinsUser}:${jenkinsToken}`).toString(
+      'base64',
+    );
+
+    const params = new URLSearchParams();
+    params.append('qualityservice_id', String(buildTask.id));
+    params.append('changeid', normalChangeIds.join(' '));
+    params.append('changeid_ldk6.6', lkdChangeIds.join(' '));
+
+    this.logger.log(
+      `正在调用 Jenkins XBS 构建：BuildTask=${buildTask.id}, normal=${normalChangeIds.length}, lkd=${lkdChangeIds.length}, url=${jenkinsUrl}`,
+    );
+
+    try {
+      const response = await axios.post(jenkinsUrl, params.toString(), {
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Authorization: `Basic ${auth}`,
+        },
+        timeout: 30000,
+      });
+
+      this.logger.log(
+        `Jenkins XBS 构建调用成功：BuildTask=${buildTask.id}, status=${response.status}`,
+      );
+    } catch (error: any) {
+      this.logger.error(
+        `Jenkins XBS 构建调用失败：BuildTask=${buildTask.id}, error=${error.message}`,
+      );
+      throw new BadRequestException(
+        `调用 Jenkins 触发主干小白鼠构建失败：${error.message}`,
+      );
+    }
   }
 
   /**

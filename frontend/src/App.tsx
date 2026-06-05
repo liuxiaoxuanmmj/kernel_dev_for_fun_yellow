@@ -20,6 +20,7 @@ import TestsPage from './pages/Tests'
 import TaskDispatchPage from './pages/TaskDispatch'
 import TaskDetailPage from './pages/TaskDetail'
 import TaskListPage from './pages/TaskList'
+import NodesPage from './pages/Nodes'
 import PersonalTaskDetailPage from './pages/PersonalTaskDetail'
 import VersionReleasePage from './pages/VersionRelease'
 import IssueTrackerPage from './pages/IssueTracker'
@@ -83,6 +84,7 @@ function App() {
                   <Route path="devices" element={<PermissionGuard><DevicesPage /></PermissionGuard>} />
                   <Route path="task-dispatch" element={<PermissionGuard><TaskDispatchPage /></PermissionGuard>} />
                   <Route path="tasks" element={<PermissionGuard><TaskListPage /></PermissionGuard>} />
+                  <Route path="nodes" element={<PermissionGuard><NodesPage /></PermissionGuard>} />
                   <Route path="issues" element={<PermissionGuard><IssueTrackerPage /></PermissionGuard>} />
                   <Route path="inner-issue" element={<PermissionGuard><InnerIssuePage /></PermissionGuard>} />
                   <Route path="task-detail/:taskId" element={<PermissionGuard><TaskDetailPage /></PermissionGuard>} />

@@ -55,6 +55,7 @@ export const BUILD_STATUS_OPTIONS: { label: string; value: BuildStatus }[] = [
   { label: '构建中', value: 'BUILDING' },
   { label: '构建成功', value: 'SUCCESS' },
   { label: '构建失败', value: 'FAILED' },
+  { label: '构建终止', value: 'TERMINATED' },
 ]
 
 export const TEST_STATUS_OPTIONS: { label: string; value: TestStatus }[] = [
@@ -218,6 +219,7 @@ export const STATUS_COLORS: Record<string, string> = {
   BUILDING: 'orange',
   SUCCESS: 'green',
   FAILED: 'red',
+  TERMINATED: 'default',
   TESTING: 'orange',
   PASSED: 'green',
   ACTIVE: 'green',

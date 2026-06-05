@@ -988,18 +988,20 @@ export class ForwarderService {
     this.logger.log('Processing data consistency test task');
     
     // 1. 检查任务参数
-    const { device_sn, device_ip, test_cases, commands, command_args, run_duration } = task;
+    const { device_sn, device_ip, worker_ip, test_cases, commands, command_args, run_duration } = task;
     this.logger.log('Task parameters:');
     this.logger.log('  device_sn:', device_sn);
     this.logger.log('  device_ip:', device_ip);
+    this.logger.log('  worker_ip:', worker_ip);
     this.logger.log('  test_cases:', test_cases);
     this.logger.log('  commands:', commands);
     this.logger.log('  command_args:', command_args);
     this.logger.log('  run_duration:', run_duration);
     
-    // 2. 构建forwarder URL
+    // 2. 构建forwarder URL - 优先使用worker_ip连接到hdc_forwarder master
     this.logger.log('Building forwarder URL');
-    const forwarderUrl = `http://${device_ip}:8080`;
+    const forwarderIp = worker_ip || device_ip;
+    const forwarderUrl = `http://${forwarderIp}:8080`;
     this.logger.log('Forwarder URL:', forwarderUrl);
     
     // 3. 处理command_args和run_duration参数
@@ -1029,6 +1031,7 @@ export class ForwarderService {
            task_id: task.taskId,
            device_sn: device_sn,
            device_ip: device_ip,
+           worker_ip: worker_ip,
            commands: finalCommands,
            command_args: { run_duration: run_duration * 60 },
          };

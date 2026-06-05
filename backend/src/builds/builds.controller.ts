@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   UseGuards,
+  Request,
 } from '@nestjs/common';
 import { BuildsService } from './builds.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -22,38 +23,39 @@ export class BuildsController {
     @Body()
     createBuildDto: {
       mrRecordIds?: string[];
-      mrRecordId?: string;
-      buildType: string;
-      createdBy: string;
     },
+    @Request() req,
   ) {
     const mrRecordIds = createBuildDto.mrRecordIds
       ? createBuildDto.mrRecordIds.map((id) => BigInt(id))
-      : createBuildDto.mrRecordId
-        ? [BigInt(createBuildDto.mrRecordId)]
-        : [];
-    
+      : [];
+
     return this.buildsService.create({
       mrRecordIds,
-      buildType: createBuildDto.buildType,
-      createdBy: createBuildDto.createdBy,
+      createdBy: req.user.userId,
     });
   }
 
   @Get()
   findAll(
     @Query('mrRecordId') mrRecordId?: string,
-    @Query('buildType') buildType?: string,
+    @Query('branchId') branchId?: string,
     @Query('status') status?: string,
     @Query('createdBy') createdBy?: string,
+    @Query('remark') remark?: string,
+    @Query('createdAtStart') createdAtStart?: string,
+    @Query('createdAtEnd') createdAtEnd?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
   ) {
     return this.buildsService.findAll({
       mrRecordId: mrRecordId ? BigInt(mrRecordId) : undefined,
-      buildType,
+      branchId: branchId ? BigInt(branchId) : undefined,
       status,
       createdBy,
+      remark,
+      createdAtStart: createdAtStart ? new Date(createdAtStart) : undefined,
+      createdAtEnd: createdAtEnd ? new Date(createdAtEnd) : undefined,
       page: page ? parseInt(page, 10) : 1,
       pageSize: pageSize ? parseInt(pageSize, 10) : 10,
     });
@@ -84,12 +86,17 @@ export class BuildsController {
     @Param('id') id: string,
     @Body()
     updateBuildDto: {
-      buildType?: string;
+      branchId?: string;
       status?: string;
       buildUrl?: string;
+      jenkinsTaskUrl?: string;
+      remark?: string;
     },
   ) {
-    return this.buildsService.update(BigInt(id), updateBuildDto);
+    return this.buildsService.update(BigInt(id), {
+      ...updateBuildDto,
+      branchId: updateBuildDto.branchId ? BigInt(updateBuildDto.branchId) : undefined,
+    });
   }
 
   @Put(':id/status')

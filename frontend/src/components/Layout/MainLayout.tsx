@@ -317,6 +317,10 @@ const hasMenuPermission = (menuKey: string): boolean => {
           key: 'tests',
           label: '测试看板',
         },
+        {
+          key: 'nodes',
+          label: '节点管理',
+        },
       ],
     },
     {
