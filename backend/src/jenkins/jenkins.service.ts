@@ -109,7 +109,7 @@ export class JenkinsService {
   /**
    * 查询补丁集校验记录列表（分页）
    *
-   * 支持按 MR、结果、时间范围、关键词筛选，默认按创建时间倒序。
+   * 支持按 MR、结果、时间范围、关键词、项目、MR 状态、创建人筛选，默认按创建时间倒序。
    *
    * @param params - 查询参数
    * @returns 分页结果 { data, total, page, pageSize }
@@ -118,10 +118,14 @@ export class JenkinsService {
     page?: number;
     pageSize?: number;
     mrRecordId?: bigint;
+    mrRecordIds?: bigint[];
     success?: boolean;
     startDate?: Date;
     endDate?: Date;
     keyword?: string;
+    projectIds?: bigint[];
+    reviewStatuses?: string[];
+    createdByIds?: string[];
     sortField?: string;
     sortOrder?: string;
   }): Promise<{
@@ -134,10 +138,14 @@ export class JenkinsService {
       page = 1,
       pageSize = 20,
       mrRecordId,
+      mrRecordIds,
       success,
       startDate,
       endDate,
       keyword,
+      projectIds,
+      reviewStatuses,
+      createdByIds,
       sortField,
       sortOrder,
     } = params;
@@ -147,6 +155,8 @@ export class JenkinsService {
 
     if (mrRecordId !== undefined) {
       where.mrRecordId = mrRecordId;
+    } else if (mrRecordIds !== undefined && mrRecordIds.length > 0) {
+      where.mrRecordId = { in: mrRecordIds };
     }
 
     if (success !== undefined) {
@@ -163,14 +173,31 @@ export class JenkinsService {
       }
     }
 
+    // MR 关联字段统一合并到 where.MRRecord，避免覆盖
+    const mrRecordWhere: any = {};
+
     // 关键词模糊匹配 MR 描述
     if (keyword && keyword.trim()) {
-      where.MRRecord = {
-        description: {
-          contains: keyword.trim(),
-          mode: 'insensitive',
-        },
+      mrRecordWhere.description = {
+        contains: keyword.trim(),
+        mode: 'insensitive',
       };
+    }
+
+    if (projectIds !== undefined && projectIds.length > 0) {
+      mrRecordWhere.projectId = { in: projectIds };
+    }
+
+    if (reviewStatuses !== undefined && reviewStatuses.length > 0) {
+      mrRecordWhere.reviewStatus = { in: reviewStatuses };
+    }
+
+    if (createdByIds !== undefined && createdByIds.length > 0) {
+      mrRecordWhere.createdBy = { in: createdByIds };
+    }
+
+    if (Object.keys(mrRecordWhere).length > 0) {
+      where.MRRecord = mrRecordWhere;
     }
 
     // 查询总数

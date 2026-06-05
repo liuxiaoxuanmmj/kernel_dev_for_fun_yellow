@@ -568,18 +568,26 @@ function CommercialReviewsPage() {
     // 所有 MR 都允许展开查看历史，因为主干和商分都可能有历史记录
     const hasHistory = true
     const isExpanded = hasHistory && expandedRowKeys.includes(review?.id || '')
-    
+
+    // 已加载的历史记录条数（包含商分和主干），用于在 Tooltip 中展示准确数量
+    const loadedHistory = review ? historyMap[review.id] : undefined
+    const tooltipTitle = isExpanded
+      ? '收起历史记录'
+      : loadedHistory !== undefined
+        ? `展开查看历史记录 (${loadedHistory.length}条)`
+        : '展开查看历史记录'
+
     const linkElement = (
-      <a 
-        href={mr.mrUrl} 
-        target="_blank" 
+      <a
+        href={mr.mrUrl}
+        target="_blank"
         rel="noopener noreferrer"
         style={{ color: '#1890ff' }}
       >
         {displayText || `MR-${mr.id.slice(-6)}`}
       </a>
     )
-    
+
     // 使用 flex 布局确保 MR 链接和展开箭头始终在一行显示，不被截断
     return (
       <span style={{ display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
@@ -593,9 +601,9 @@ function CommercialReviewsPage() {
             linkElement
           )}
         </span>
-        {/* 展开/收起箭头：当 MR 有多个商分评审记录时显示，点击可查看历史记录 */}
+        {/* 展开/收起箭头：点击可查看该 MR 的商分 + 主干历史评审记录 */}
         {hasHistory && (
-          <Tooltip title={isExpanded ? '收起历史记录' : `展开查看历史记录 (${review?.historyCount}条)`}>
+          <Tooltip title={tooltipTitle}>
             <span 
               style={{ 
                 cursor: 'pointer', 
