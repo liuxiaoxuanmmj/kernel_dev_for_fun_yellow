@@ -129,10 +129,58 @@ export class IssueTrackingService {
     status?: string;
     remark?: string;
   }) {
+    // 默认处理人关键词映射配置
+    const handlerKeywordMap: { keywords: string[]; handlerName: string }[] = [
+      {
+        keywords: [
+          '发现hisi_logs异常',
+          '环境准备异常',
+          '一般性异常',
+          '设备侧异常',
+          '主动退出类异常',
+          '功能用例执行失败',
+        ],
+        handlerName: '王春福',
+      },
+      {
+        keywords: [
+          '发现fsck问题',
+          '发现db一致性问题',
+          '发现数据一致性问题',
+        ],
+        handlerName: '冯宇波',
+      },
+      {
+        keywords: [
+          '发现fsck问题(ext4)',
+        ],
+        handlerName: '高雷',
+      },
+    ];
+
+    let finalHandlerName = dto.handlerName;
+
+    // 检查是否需要设置默认处理人
+    if (!finalHandlerName && dto.issueAbstract) {
+      const issueAbstractLower = dto.issueAbstract.toLowerCase();
+      
+      // 将所有关键词展开并按长度从长到短排序，确保更具体的关键词优先匹配
+      const allKeywordsWithHandler = handlerKeywordMap.flatMap(({ keywords, handlerName }) =>
+        keywords.map(keyword => ({ keyword, handlerName }))
+      ).sort((a, b) => b.keyword.length - a.keyword.length);
+
+      for (const { keyword, handlerName } of allKeywordsWithHandler) {
+        if (issueAbstractLower.includes(keyword.toLowerCase())) {
+          finalHandlerName = handlerName;
+          break;
+        }
+      }
+    }
+
     return await this.prisma.innerIssueTracking.create({
       data: {
         baseTestResultId: BigInt(dto.baseTestResultId),
-        handlerName: dto.handlerName,
+        handlerName: finalHandlerName,
         expectedTime: dto.expectedTime,
         relatedUrl: dto.relatedUrl,
         issueAbstract: dto.issueAbstract,
