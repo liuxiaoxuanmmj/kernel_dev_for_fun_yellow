@@ -678,9 +678,7 @@ export class JenkinsService {
    * 触发主干小白鼠构建（XBS Build）
    *
    * 在 BuildTask 创建成功后调用，向 Jenkins 提交构建请求。
-   * 按项目名区分 change_id 和 changeid_ldk6.6 两个字段：
-   * - 项目名为 "LKD6.6专项" 的 MR → changeid_ldk6.6
-   * - 其他项目 → changeid
+   * 将所有 MR 的 change_id 统一放到 changeid 参数中。
    *
    * @param buildTask - 已创建的 BuildTask（需携带 mrRecords.MRRecord.Project）
    * @throws BadRequestException - Jenkins 配置不完整或调用失败
@@ -717,8 +715,7 @@ export class JenkinsService {
         ?.map((link: any) => link.MRRecord)
         .filter(Boolean) || [];
 
-    const normalChangeIds: string[] = [];
-    const lkdChangeIds: string[] = [];
+    const changeIds: string[] = [];
 
     for (const mr of mrRecords) {
       const changeId = this.extractChangeIdFromMrUrl(mr.mrUrl);
@@ -728,15 +725,7 @@ export class JenkinsService {
         );
         continue;
       }
-      const projectName = mr.Project?.name;
-      this.logger.log(
-        `MR=${mr.id}, project=${projectName || 'null'}, changeId=${changeId}`,
-      );
-      if (projectName === 'LDK6.6专项') {
-        lkdChangeIds.push(changeId);
-      } else {
-        normalChangeIds.push(changeId);
-      }
+      changeIds.push(changeId);
     }
 
     const auth = Buffer.from(`${jenkinsUser}:${jenkinsToken}`).toString(
@@ -745,11 +734,10 @@ export class JenkinsService {
 
     const params = new URLSearchParams();
     params.append('qualityservice_id', String(buildTask.id));
-    params.append('changeid', normalChangeIds.join(' '));
-    params.append('changeid_ldk6.6', lkdChangeIds.join(' '));
+    params.append('changeid', changeIds.join(' '));
 
     this.logger.log(
-      `正在调用 Jenkins XBS 构建：BuildTask=${buildTask.id}, normal=${normalChangeIds.length}, lkd=${lkdChangeIds.length}, url=${jenkinsUrl}`,
+      `正在调用 Jenkins XBS 构建：BuildTask=${buildTask.id}, changeIds=${changeIds.length}, url=${jenkinsUrl}`,
     );
 
     try {

@@ -15,6 +15,7 @@ export const buildsService = {
     status?: string
     createdBy?: string
     remark?: string
+    buildUrl?: string
     createdAtStart?: string
     createdAtEnd?: string
     page?: number

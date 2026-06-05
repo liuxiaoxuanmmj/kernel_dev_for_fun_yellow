@@ -90,8 +90,7 @@ app.post('/patchset-check', (req, res) => {
  * 认证方式: HTTP Basic Auth (Authorization: Basic base64(user:token))
  * 请求体(form-urlencoded):
  *   - qualityservice_id    string  质量服务ID
- *   - change_id            string  变更ID
- *   - changeid_ldk6.6      string  ldk6.6变更ID
+ *   - changeid             string  变更ID（多个以空格分隔）
  *
  * 成功响应: { success: true, message: 'Release build trigger received' }
  */
@@ -320,8 +319,8 @@ app.listen(PORT, () => {
   console.log('  curl -X POST -u ${USER}:${TOKEN} "http://localhost:' + PORT + '/build" \\');
   console.log('    -d "branch=main&changeid=12345&project=my-project"');
   console.log('');
-  console.log('  curl -X POST -u ${USER}:${TOKEN} "http://localhost:' + PORT + '/trigger-release-build" \\');
-  console.log('    -d "qualityservice_id=1&change_id=change_id1%20change_id2&changeid_ldk6.6=change_id3%20change_id4"');
+  console.log('  curl -X POST -u ${USER}:${TOKEN} "http://localhost:' + PORT + '/version-build" \\');
+  console.log('    -d "qualityservice_id=1&changeid=change_id1%20change_id2%20change_id3"');
   console.log('');
   console.log('Press Ctrl+C to stop');
 });

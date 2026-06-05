@@ -62,7 +62,7 @@ export function MRFilterDropdown({
   close,
   value,
   onChange,
-  placeholder = '搜索MR描述',
+  placeholder = '搜索MR描述或链接',
   width = 480,
 }: MRFilterDropdownProps) {
   /** 搜索文本状态 */
