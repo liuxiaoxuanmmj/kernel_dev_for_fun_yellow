@@ -116,21 +116,25 @@ model BuildTaskMRRecord {
 
 // 构建任务表 - 记录MR的构建任务信息
 model BuildTask {
-  id         BigInt     @id @default(autoincrement()) // 构建任务ID，自增主键
-  buildType  BranchType  // 构建类型（对应不同的）分支或版本）
-  status     BuildStatus @default(PENDING) // 构建状态：待构建、构建中、成功、失败
-  buildUrl   String?     // 构建结果URL
-  createdBy  String      // 创建人ID
-  createdAt  DateTime    @default(now()) // 创建时间
-  finishedAt DateTime?   // 构建完成时间
-  User       User        @relation(fields: [createdBy], references: [email], onDelete: Cascade) // 关联创建人
+  id             BigInt     @id @default(autoincrement()) // 构建任务ID，自增主键
+  status         BuildStatus @default(PENDING) // 构建状态：待构建、构建中、成功、失败
+  buildUrl       String?     // 构建结果URL
+  jenkinsTaskUrl String?     // Jenkins任务URL
+  remark         String?     // 备注说明
+  branchId       BigInt      // 关联分支ID
+  createdBy      String?     // 创建人ID（非必填）
+  createdAt      DateTime    @default(now()) // 创建时间
+  finishedAt     DateTime?   // 构建完成时间
+  ReviewBranch   ReviewBranch @relation(fields: [branchId], references: [id], onDelete: Cascade) // 关联分支
+  User           User?        @relation(fields: [createdBy], references: [email], onDelete: SetNull) // 关联创建人
 
   mrRecords  BuildTaskMRRecord[] // 关联的MR记录列表（多对多）
   exportVersions ExportVersion[] // 关联的准出版本列表
 
   // 索引定义
-  @@index([buildType])  // 按构建类型索引，用于快速查询特定类型的构建任务
+  @@index([branchId])   // 按分支ID索引，用于快速查询特定分支的构建任务
   @@index([status])     // 按构建状态索引，用于快速查询特定状态的构建任务
+  @@index([createdBy])  // 按创建人索引，用于快速查询特定用户的构建任务
 }
 
 // 分支表 - 存储所有商用分支和主线分支信息
@@ -146,6 +150,7 @@ model ReviewBranch {
   createdAt DateTime       @default(now()) // 创建时间
   ReviewRecords ReviewRecord[] // 关联的评审记录列表
   pmOwners  ReviewBranchPMOwner[] // 关联的PM Owner列表（多对多）
+  buildTasks BuildTask[] // 关联的构建任务列表
 
   // 索引定义
   @@index([type]) // 按分支类型索引，用于快速查询特定类型的分支
@@ -637,6 +642,7 @@ enum BuildStatus {
   BUILDING // 构建中
   SUCCESS  // 构建成功
   FAILED   // 构建失败
+  TERMINATED  // 构建中止
 }
 
 // 影响因素枚举

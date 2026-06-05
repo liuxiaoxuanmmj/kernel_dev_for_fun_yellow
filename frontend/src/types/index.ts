@@ -8,7 +8,7 @@ export type ProjectStatus = 'ACTIVE' | 'INACTIVE'
 
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
-export type BuildStatus = 'PENDING' | 'BUILDING' | 'SUCCESS' | 'FAILED'
+export type BuildStatus = 'PENDING' | 'BUILDING' | 'SUCCESS' | 'FAILED' | 'TERMINATED'
 
 export type ImpactFactor = 'POWER' | 'PERFORMANCE' | 'SECURITY' | 'COMPATIBILITY' | 'CONSISTENCY'
 
@@ -354,10 +354,13 @@ export interface Build {
   id: string
   mrRecordId: string
   mrRecord?: MR
-  buildType: BranchType
+  branchId: string
+  ReviewBranch?: Branch
   status: BuildStatus
   buildUrl?: string
-  createdBy: string
+  jenkinsTaskUrl?: string
+  remark?: string
+  createdBy?: string
   creator?: User
   createdAt?: string
   updatedAt?: string

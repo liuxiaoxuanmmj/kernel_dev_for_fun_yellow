@@ -1979,18 +1979,19 @@ async function main() {
   console.log('📝 生成构建任务数据...');
   const buildTasks: BuildTask[] = [];
   const buildStatuses = Object.values(BuildStatus);
+  const reviewBranches = await prisma.reviewBranch.findMany();
   let buildIdCounter = 1;
 
   for (let i = 0; i < mrRecords.length; i += 10) {
     const user = users[Math.floor(Math.random() * users.length)];
     const status = buildStatuses[Math.floor(Math.random() * buildStatuses.length)];
-    const buildType = generateRandomEnum<BranchType>(BranchType);
+    const branch = reviewBranches[Math.floor(Math.random() * reviewBranches.length)];
 
     const buildTask = await prisma.buildTask.upsert({
       where: { id: buildIdCounter },
       update: {},
       create: {
-        buildType: buildType,
+        branchId: branch.id,
         status: status,
         buildUrl: status === BuildStatus.SUCCESS ? `https://build.example.com/build/${generateRandomString(10)}` : undefined,
         createdBy: user.email,
@@ -2019,8 +2020,9 @@ async function main() {
     const mrCount = Math.floor(Math.random() * 3) + 1;
     const startIndex = i * 10;
     
-    for (let j = 0; j < mrCount && startIndex + j < mrRecords.length; j++) {
-      const mrRecord = mrRecords[startIndex + j];
+    for (let j = 0; j < mrCount; j++) {
+      const mrIndex = (startIndex + j) % mrRecords.length;
+      const mrRecord = mrRecords[mrIndex];
       const relationKey = `${buildTask.id}-${mrRecord.id}`;
       
       // 检查是否已存在该关联
