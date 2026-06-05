@@ -133,37 +133,18 @@ function PatchsetChecksPage() {
       const result = await patchsetChecksService.getAll({
         page: currentPage,
         pageSize: pageSize,
-        mrRecordId: filters.mrRecordIds.length === 1 ? filters.mrRecordIds[0] : undefined,
+        mrRecordIds: filters.mrRecordIds.length > 0 ? filters.mrRecordIds : undefined,
         success: filters.successValues.length === 1 ? filters.successValues[0] : undefined,
         startDate: filters.createdAtRange?.[0]?.toISOString(),
         endDate: filters.createdAtRange?.[1]?.toISOString(),
-        keyword: undefined, // MR 筛选通过 mrRecordIds 实现
+        projectIds: filters.projectIds.length > 0 ? filters.projectIds : undefined,
+        reviewStatuses: filters.reviewStatuses.length > 0 ? filters.reviewStatuses : undefined,
+        createdByIds: filters.createdByIds.length > 0 ? filters.createdByIds : undefined,
         sortField: sortField || undefined,
         sortOrder: sortOrder ? (sortOrder === 'ascend' ? 'asc' : 'desc') : undefined,
       })
-      // 前端二次过滤（项目、MR状态、创建人）—— 这些筛选条件需要在前端过滤
-      // 因为后端接口目前只支持 mrRecordId、success、时间范围、keyword
-      let filteredData = result.data
 
-      if (filters.projectIds.length > 0) {
-        filteredData = filteredData.filter(
-          r => r.MRRecord?.Project && filters.projectIds.includes(String(r.MRRecord.Project.id))
-        )
-      }
-
-      if (filters.reviewStatuses.length > 0) {
-        filteredData = filteredData.filter(
-          r => r.MRRecord?.reviewStatus && filters.reviewStatuses.includes(r.MRRecord.reviewStatus)
-        )
-      }
-
-      if (filters.createdByIds.length > 0) {
-        filteredData = filteredData.filter(
-          r => r.MRRecord?.createdBy && filters.createdByIds.includes(r.MRRecord.createdBy)
-        )
-      }
-
-      setRecords(filteredData)
+      setRecords(result.data)
       setTotal(result.total)
     } catch (error) {
       message.error('获取补丁集校验记录失败')

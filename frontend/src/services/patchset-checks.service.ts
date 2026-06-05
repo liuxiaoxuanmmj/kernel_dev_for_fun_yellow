@@ -18,14 +18,45 @@ export const patchsetChecksService = {
     page?: number
     pageSize?: number
     mrRecordId?: string
+    mrRecordIds?: string[]
     success?: string // 'true' | 'false'
     startDate?: string
     endDate?: string
     keyword?: string
+    projectIds?: string[]
+    reviewStatuses?: string[]
+    createdByIds?: string[]
     sortField?: string
     sortOrder?: string // 'asc' | 'desc'
   }): Promise<PaginatedResponse<PatchsetCheckRecord>> {
-    const response = await api.get<PaginatedResponse<PatchsetCheckRecord>>('/jenkins/patchset-checks', { params })
+    const query: Record<string, unknown> = { ...params }
+
+    // 将数组参数序列化为逗号分隔字符串，便于后端解析
+    if (Array.isArray(query.mrRecordIds) && query.mrRecordIds.length > 0) {
+      query.mrRecordIds = query.mrRecordIds.join(',')
+    } else {
+      delete query.mrRecordIds
+    }
+
+    if (Array.isArray(query.projectIds) && query.projectIds.length > 0) {
+      query.projectIds = query.projectIds.join(',')
+    } else {
+      delete query.projectIds
+    }
+
+    if (Array.isArray(query.reviewStatuses) && query.reviewStatuses.length > 0) {
+      query.reviewStatuses = query.reviewStatuses.join(',')
+    } else {
+      delete query.reviewStatuses
+    }
+
+    if (Array.isArray(query.createdByIds) && query.createdByIds.length > 0) {
+      query.createdByIds = query.createdByIds.join(',')
+    } else {
+      delete query.createdByIds
+    }
+
+    const response = await api.get<PaginatedResponse<PatchsetCheckRecord>>('/jenkins/patchset-checks', { params: query })
     return response.data
   },
 
