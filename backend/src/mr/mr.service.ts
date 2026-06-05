@@ -985,12 +985,23 @@ export class MRService {
       }
     }
 
-    // 关键词搜索（description）
+    // 关键词搜索（description 或 mrUrl）
     if (filters?.keyword && filters.keyword.trim()) {
-      where.description = {
-        contains: filters.keyword.trim(),
-        mode: 'insensitive',
-      };
+      const keyword = filters.keyword.trim();
+      where.OR = [
+        {
+          description: {
+            contains: keyword,
+            mode: 'insensitive',
+          },
+        },
+        {
+          mrUrl: {
+            contains: keyword,
+            mode: 'insensitive',
+          },
+        },
+      ];
     }
 
     // 描述模糊筛选
@@ -1856,10 +1867,11 @@ export class MRService {
       return { fixedMRs, optionalMRs: [] };
     }
 
-    // 5. 按关键词过滤 optionalMRs 的描述（case-insensitive）
+    // 5. 按关键词过滤 optionalMRs 的描述或 mrUrl（case-insensitive）
     const lowerKeyword = keyword.trim().toLowerCase();
     const filteredOptionalMRs = optionalMRs.filter((mr) =>
-      mr.description && mr.description.toLowerCase().includes(lowerKeyword),
+      (mr.description && mr.description.toLowerCase().includes(lowerKeyword)) ||
+      (mr.mrUrl && mr.mrUrl.toLowerCase().includes(lowerKeyword)),
     );
 
     return { fixedMRs, optionalMRs: filteredOptionalMRs };

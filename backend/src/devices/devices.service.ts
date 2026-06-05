@@ -117,12 +117,18 @@ export class DevicesService {
     });
   }
 
-  // 批量创建设备
+  // 批量创建设备（遇到重复SN则更新）
   async batchCreate(devices: Prisma.DeviceCreateInput[]) {
-    return this.prisma.device.createMany({
-      data: devices,
-      skipDuplicates: true,
-    });
+    const results = await Promise.all(
+      devices.map(device =>
+        this.prisma.device.upsert({
+          where: { sn: device.sn },
+          update: device,
+          create: device,
+        })
+      )
+    );
+    return { count: results.length };
   }
 
   // 根据SN新增或更新设备（UPSERT操作）

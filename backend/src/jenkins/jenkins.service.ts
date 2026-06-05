@@ -109,7 +109,7 @@ export class JenkinsService {
   /**
    * 查询补丁集校验记录列表（分页）
    *
-   * 支持按 MR、结果、时间范围、关键词筛选，默认按创建时间倒序。
+   * 支持按 MR、结果、时间范围、关键词、项目、MR 状态、创建人筛选，默认按创建时间倒序。
    *
    * @param params - 查询参数
    * @returns 分页结果 { data, total, page, pageSize }
@@ -118,10 +118,14 @@ export class JenkinsService {
     page?: number;
     pageSize?: number;
     mrRecordId?: bigint;
+    mrRecordIds?: bigint[];
     success?: boolean;
     startDate?: Date;
     endDate?: Date;
     keyword?: string;
+    projectIds?: bigint[];
+    reviewStatuses?: string[];
+    createdByIds?: string[];
     sortField?: string;
     sortOrder?: string;
   }): Promise<{
@@ -134,10 +138,14 @@ export class JenkinsService {
       page = 1,
       pageSize = 20,
       mrRecordId,
+      mrRecordIds,
       success,
       startDate,
       endDate,
       keyword,
+      projectIds,
+      reviewStatuses,
+      createdByIds,
       sortField,
       sortOrder,
     } = params;
@@ -147,6 +155,8 @@ export class JenkinsService {
 
     if (mrRecordId !== undefined) {
       where.mrRecordId = mrRecordId;
+    } else if (mrRecordIds !== undefined && mrRecordIds.length > 0) {
+      where.mrRecordId = { in: mrRecordIds };
     }
 
     if (success !== undefined) {
@@ -163,14 +173,31 @@ export class JenkinsService {
       }
     }
 
+    // MR 关联字段统一合并到 where.MRRecord，避免覆盖
+    const mrRecordWhere: any = {};
+
     // 关键词模糊匹配 MR 描述
     if (keyword && keyword.trim()) {
-      where.MRRecord = {
-        description: {
-          contains: keyword.trim(),
-          mode: 'insensitive',
-        },
+      mrRecordWhere.description = {
+        contains: keyword.trim(),
+        mode: 'insensitive',
       };
+    }
+
+    if (projectIds !== undefined && projectIds.length > 0) {
+      mrRecordWhere.projectId = { in: projectIds };
+    }
+
+    if (reviewStatuses !== undefined && reviewStatuses.length > 0) {
+      mrRecordWhere.reviewStatus = { in: reviewStatuses };
+    }
+
+    if (createdByIds !== undefined && createdByIds.length > 0) {
+      mrRecordWhere.createdBy = { in: createdByIds };
+    }
+
+    if (Object.keys(mrRecordWhere).length > 0) {
+      where.MRRecord = mrRecordWhere;
     }
 
     // 查询总数
@@ -651,9 +678,7 @@ export class JenkinsService {
    * 触发主干小白鼠构建（XBS Build）
    *
    * 在 BuildTask 创建成功后调用，向 Jenkins 提交构建请求。
-   * 按项目名区分 change_id 和 changeid_ldk6.6 两个字段：
-   * - 项目名为 "LKD6.6专项" 的 MR → changeid_ldk6.6
-   * - 其他项目 → changeid
+   * 将所有 MR 的 change_id 统一放到 changeid 参数中。
    *
    * @param buildTask - 已创建的 BuildTask（需携带 mrRecords.MRRecord.Project）
    * @throws BadRequestException - Jenkins 配置不完整或调用失败
@@ -690,8 +715,7 @@ export class JenkinsService {
         ?.map((link: any) => link.MRRecord)
         .filter(Boolean) || [];
 
-    const normalChangeIds: string[] = [];
-    const lkdChangeIds: string[] = [];
+    const changeIds: string[] = [];
 
     for (const mr of mrRecords) {
       const changeId = this.extractChangeIdFromMrUrl(mr.mrUrl);
@@ -701,15 +725,7 @@ export class JenkinsService {
         );
         continue;
       }
-      const projectName = mr.Project?.name;
-      this.logger.log(
-        `MR=${mr.id}, project=${projectName || 'null'}, changeId=${changeId}`,
-      );
-      if (projectName === 'LDK6.6专项') {
-        lkdChangeIds.push(changeId);
-      } else {
-        normalChangeIds.push(changeId);
-      }
+      changeIds.push(changeId);
     }
 
     const auth = Buffer.from(`${jenkinsUser}:${jenkinsToken}`).toString(
@@ -718,11 +734,10 @@ export class JenkinsService {
 
     const params = new URLSearchParams();
     params.append('qualityservice_id', String(buildTask.id));
-    params.append('changeid', normalChangeIds.join(' '));
-    params.append('changeid_ldk6.6', lkdChangeIds.join(' '));
+    params.append('changeid', changeIds.join(' '));
 
     this.logger.log(
-      `正在调用 Jenkins XBS 构建：BuildTask=${buildTask.id}, normal=${normalChangeIds.length}, lkd=${lkdChangeIds.length}, url=${jenkinsUrl}`,
+      `正在调用 Jenkins XBS 构建：BuildTask=${buildTask.id}, changeIds=${changeIds.length}, url=${jenkinsUrl}`,
     );
 
     try {

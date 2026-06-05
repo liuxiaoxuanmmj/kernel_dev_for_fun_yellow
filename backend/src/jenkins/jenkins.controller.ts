@@ -112,11 +112,15 @@ export class JenkinsController {
    *
    * @param page - 页码，默认 1
    * @param pageSize - 每页条数，默认 20
-   * @param mrRecordId - 按 MR ID 精确过滤
+   * @param mrRecordId - 按 MR ID 精确过滤（兼容旧版单选）
+   * @param mrRecordIds - 按 MR ID 多选过滤，逗号分隔
    * @param success - 按结果过滤："true" / "false"
    * @param startDate - 创建时间起始（ISO 日期）
    * @param endDate - 创建时间截止（ISO 日期）
    * @param keyword - 按 MR 描述模糊搜索
+   * @param projectIds - 按所属项目过滤，逗号分隔
+   * @param reviewStatuses - 按 MR 评审状态过滤，逗号分隔
+   * @param createdByIds - 按 MR 创建人过滤，逗号分隔
    * @param sortField - 排序字段
    * @param sortOrder - 排序方向：asc / desc
    * @returns 分页结果 { data, total, page, pageSize }
@@ -126,10 +130,14 @@ export class JenkinsController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('mrRecordId') mrRecordId?: string,
+    @Query('mrRecordIds') mrRecordIds?: string,
     @Query('success') success?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
     @Query('keyword') keyword?: string,
+    @Query('projectIds') projectIds?: string,
+    @Query('reviewStatuses') reviewStatuses?: string,
+    @Query('createdByIds') createdByIds?: string,
     @Query('sortField') sortField?: string,
     @Query('sortOrder') sortOrder?: string,
   ) {
@@ -154,6 +162,24 @@ export class JenkinsController {
       parsedMrRecordId = BigInt(mrRecordId);
     }
 
+    // 解析逗号分隔的 ID 列表
+    const parseBigIntList = (value?: string): bigint[] | undefined => {
+      if (!value || value.trim() === '') return undefined;
+      return value
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean)
+        .map((v) => BigInt(v));
+    };
+
+    const parseStringList = (value?: string): string[] | undefined => {
+      if (!value || value.trim() === '') return undefined;
+      return value
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean);
+    };
+
     // 解析日期参数
     let parsedStartDate: Date | undefined;
     let parsedEndDate: Date | undefined;
@@ -168,10 +194,14 @@ export class JenkinsController {
       page: parsedPage,
       pageSize: parsedPageSize,
       mrRecordId: parsedMrRecordId,
+      mrRecordIds: parseBigIntList(mrRecordIds),
       success: parsedSuccess,
       startDate: parsedStartDate,
       endDate: parsedEndDate,
       keyword: keyword,
+      projectIds: parseBigIntList(projectIds),
+      reviewStatuses: parseStringList(reviewStatuses),
+      createdByIds: parseStringList(createdByIds),
       sortField,
       sortOrder,
     });

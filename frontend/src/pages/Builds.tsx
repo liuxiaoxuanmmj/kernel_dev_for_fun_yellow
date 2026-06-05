@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Table, Button, Modal, Form, Select, message, Tag, Space, Spin } from 'antd'
-import { PlusOutlined, LinkOutlined, DownOutlined, RightOutlined, FilterOutlined } from '@ant-design/icons'
+import { PlusOutlined, LinkOutlined, FilterOutlined } from '@ant-design/icons'
 import { buildsService } from '../services/builds.service'
 import { mrService } from '../services/mr.service'
 import { branchesService } from '../services/branches.service'
@@ -24,6 +24,7 @@ function BuildsPage() {
   const [filterStatus, setFilterStatus] = useState<string | undefined>()
   const [filterBranchId, setFilterBranchId] = useState<string | undefined>()
   const [filterRemark, setFilterRemark] = useState<string | undefined>()
+  const [filterBuildUrl, setFilterBuildUrl] = useState<string | undefined>()
   const [filterCreatedBy, setFilterCreatedBy] = useState<string | undefined>()
   const [filterCreatedAt, setFilterCreatedAt] = useState<[string, string] | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
@@ -44,7 +45,7 @@ function BuildsPage() {
   useEffect(() => {
     fetchBuilds()
     fetchBranches()
-  }, [currentPage, pageSize, filterMR, filterStatus, filterBranchId, filterRemark, filterCreatedBy, filterCreatedAt])
+  }, [currentPage, pageSize, filterMR, filterStatus, filterBranchId, filterRemark, filterBuildUrl, filterCreatedBy, filterCreatedAt])
 
   const fetchBranches = async () => {
     try {
@@ -64,6 +65,7 @@ function BuildsPage() {
         branchId: filterBranchId,
         createdBy: filterCreatedBy,
         remark: filterRemark,
+        buildUrl: filterBuildUrl,
         createdAtStart: filterCreatedAt?.[0],
         createdAtEnd: filterCreatedAt?.[1],
         page: currentPage,
@@ -207,6 +209,22 @@ function BuildsPage() {
     ),
   })
 
+  const buildUrlColumnFilter = useControlledFilterColumn({
+    filteredValue: filterBuildUrl ? [filterBuildUrl] : null,
+    filterIcon: <FilterOutlined style={{ color: filterBuildUrl ? '#2563eb' : undefined }} />,
+    renderContent: (props) => (
+      <TextFilterDropdown
+        {...props}
+        placeholder="搜索构建URL"
+        width={200}
+        onChange={(value) => {
+          setFilterBuildUrl(value || undefined)
+          setCurrentPage(1)
+        }}
+      />
+    ),
+  })
+
   const createdByColumnFilter = useControlledFilterColumn({
     filteredValue: filterCreatedBy ? [filterCreatedBy] : null,
     filterIcon: getUserFilterIcon(!!filterCreatedBy),
@@ -288,7 +306,16 @@ function BuildsPage() {
       dataIndex: 'buildUrl',
       key: 'buildUrl',
       width: 150,
-      render: (url: string) => url ? <a href={url} target="_blank" rel="noopener noreferrer" className="build-link"><LinkOutlined /> 查看构建</a> : '-',
+      ...buildUrlColumnFilter,
+      render: (url: string) => {
+        if (!url) return '-'
+        const fileName = url.split('/').pop() || url
+        return (
+          <a href={url} target="_blank" rel="noopener noreferrer" className="build-link" title={url}>
+            <LinkOutlined /> {fileName}
+          </a>
+        )
+      },
     },
     {
       title: '备注',
@@ -304,7 +331,7 @@ function BuildsPage() {
       key: 'User',
       width: 120,
       ...createdByColumnFilter,
-      render: (user: any) => user?.username || '-',
+      render: (user: any) => user ? `${user.username || ''} ${user.id || ''}`.trim() || '-' : '-',
     },
     {
       title: '创建时间',
@@ -347,7 +374,7 @@ function BuildsPage() {
     </div>
   )
 
-  const hasFilters = filterMR || filterStatus || filterBranchId || filterRemark || filterCreatedBy || filterCreatedAt
+  const hasFilters = filterMR || filterStatus || filterBranchId || filterRemark || filterBuildUrl || filterCreatedBy || filterCreatedAt
 
   return (
     <div className="builds-container">
@@ -453,15 +480,7 @@ function BuildsPage() {
                 const mrRecords = (record as any).mrRecords
                 return mrRecords && mrRecords.length > 0
               },
-              expandIcon: ({ expanded, onExpand, record }: any) => {
-                const mrRecords = (record as any).mrRecords
-                if (!mrRecords || mrRecords.length <= 1) return null
-                return expanded ? (
-                  <DownOutlined onClick={(e) => onExpand(record, e)} style={{ cursor: 'pointer', color: '#2563eb' }} />
-                ) : (
-                  <RightOutlined onClick={(e) => onExpand(record, e)} style={{ cursor: 'pointer', color: '#666' }} />
-                )
-              },
+
             }}
           />
       </div>
