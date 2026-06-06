@@ -15,6 +15,7 @@ import { ReloadOutlined,
   DownloadOutlined,
   InfoCircleOutlined,
   StopOutlined,
+  UnorderedListOutlined,
 } from '@ant-design/icons'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import personalTasksService, {
@@ -2023,7 +2024,10 @@ const TaskListPage = () => {
     <div className="extended-task-list-container">
       <div className="task-list-header">
         <div className="task-list-header-left">
-          <h1 className="task-list-title">任务管理</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <UnorderedListOutlined style={{ fontSize: 32, color: '#2563eb' }} />
+            <h1 className="task-list-title" style={{ fontSize: 28, fontWeight: 700, letterSpacing: -0.5, margin: 0 }}>任务列表</h1>
+          </div>
         </div>
       </div>
 

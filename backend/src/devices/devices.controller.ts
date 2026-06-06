@@ -54,6 +54,12 @@ export class DevicesController {
     });
   }
 
+  // 获取设备统计数据
+  @Get('statistics')
+  async getStatistics() {
+    return this.devicesService.getStatistics();
+  }
+
   // 获取单个设备详情
   @Get(':id')
   async findOne(@Param('id') id: string) {

@@ -177,9 +177,6 @@ function DevicesPage() {
       setDevices(result.data);
       setTotal(result.total);
       setTotalPages(result.totalPages);
-      
-      // 计算统计数据
-      calculateStatistics(result.data, result.total);
     } catch (error) {
       console.error('获取设备列表失败:', error);
     } finally {
@@ -187,126 +184,21 @@ function DevicesPage() {
     }
   };
   
-  // 计算统计数据
-  const calculateStatistics = (deviceList: Device[], totalCount: number) => {
-    // 设备总数（使用总记录数）
-    const totalDevices = totalCount;
-    
-    // 设备型号总数
-    const modelSet = new Set(deviceList.map(d => d.deviceModel).filter(Boolean));
-    const totalModels = modelSet.size;
-    
-    // 计算连续一周未更新的设备数量
-    const oneWeekAgo = new Date();
-    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-    const weekNotUpdated = deviceList.filter(d => {
-      if (!d.updatedAt) return true;
-      return new Date(d.updatedAt) < oneWeekAgo;
-    }).length;
-    
-    // 计算连续一个月未更新的设备数量
-    const oneMonthAgo = new Date();
-    oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
-    const monthNotUpdated = deviceList.filter(d => {
-      if (!d.updatedAt) return true;
-      return new Date(d.updatedAt) < oneMonthAgo;
-    }).length;
-    
-    // 按设备状态统计
-    const statusMap: Record<string, number> = {};
-    deviceList.forEach(d => {
-      const status = d.status || '未知';
-      statusMap[status] = (statusMap[status] || 0) + 1;
-    });
-    const statusStats = Object.entries(statusMap).map(([name, count]) => ({ name, count }));
-    
-    // 按设备型号统计
-    const modelMap: Record<string, number> = {};
-    deviceList.forEach(d => {
-      const model = d.deviceModel || '未设置';
-      modelMap[model] = (modelMap[model] || 0) + 1;
-    });
-    const modelStats = Object.entries(modelMap).map(([name, count]) => ({ name, count }));
-    
-    // 按CPU统计
-    const cpuMap: Record<string, number> = {};
-    deviceList.forEach(d => {
-      const cpu = d.cpu || '未设置';
-      cpuMap[cpu] = (cpuMap[cpu] || 0) + 1;
-    });
-    const cpuStats = Object.entries(cpuMap).map(([name, count]) => ({ name, count }));
-    
-    // 按RAM统计
-    const ramMap: Record<string, number> = {};
-    deviceList.forEach(d => {
-      const ram = d.ram || '未设置';
-      ramMap[ram] = (ramMap[ram] || 0) + 1;
-    });
-    const ramStats = Object.entries(ramMap).map(([name, count]) => ({ name, count }));
-    
-    // 按ROM统计
-    const romMap: Record<string, number> = {};
-    deviceList.forEach(d => {
-      const rom = d.rom || '未设置';
-      romMap[rom] = (romMap[rom] || 0) + 1;
-    });
-    const romStats = Object.entries(romMap).map(([name, count]) => ({ name, count }));
-    
-    // 按存储器件统计
-    const storageMap: Record<string, number> = {};
-    deviceList.forEach(d => {
-      const storage = d.storageDevice || '未设置';
-      storageMap[storage] = (storageMap[storage] || 0) + 1;
-    });
-    const storageDeviceStats = Object.entries(storageMap).map(([name, count]) => ({ name, count }));
-    
-    // 按内部版本号统计
-    const versionMap: Record<string, number> = {};
-    deviceList.forEach(d => {
-      const version = d.internalVersion || '未设置';
-      versionMap[version] = (versionMap[version] || 0) + 1;
-    });
-    const internalVersionStats = Object.entries(versionMap).map(([name, count]) => ({ name, count }));
-    
-    // 按OHOS版本号统计
-    const ohosVersionMap: Record<string, number> = {};
-    deviceList.forEach(d => {
-      const ohosVersion = d.ohosVersion || '未设置';
-      ohosVersionMap[ohosVersion] = (ohosVersionMap[ohosVersion] || 0) + 1;
-    });
-    const ohosVersionStats = Object.entries(ohosVersionMap).map(([name, count]) => ({ name, count }));
-    
-    // 按备注统计（有备注/无备注）
-    const remarkMap: Record<string, number> = { '有备注': 0, '无备注': 0 };
-    deviceList.forEach(d => {
-      if (d.remark && d.remark.trim()) {
-        remarkMap['有备注']++;
-      } else {
-        remarkMap['无备注']++;
-      }
-    });
-    const remarkStats = Object.entries(remarkMap).map(([name, count]) => ({ name, count }));
-    
-    setStatistics({
-      totalDevices,
-      totalModels,
-      weekNotUpdated,
-      monthNotUpdated,
-      statusStats,
-      modelStats,
-      cpuStats,
-      ramStats,
-      romStats,
-      storageDeviceStats,
-      ohosVersionStats,
-      internalVersionStats,
-      remarkStats,
-    });
+  // 获取统计数据（全量）
+  const fetchStatistics = async () => {
+    try {
+      const response = await api.get('/devices/statistics');
+      const result = response.data;
+      setStatistics(result);
+    } catch (error) {
+      console.error('获取设备统计数据失败:', error);
+    }
   };
 
-  // 加载设备列表
+  // 加载设备列表和统计数据
   useEffect(() => {
     fetchDevices();
+    fetchStatistics();
   }, [page, pageSize]);
 
   // 处理列筛选变更
@@ -316,6 +208,7 @@ function DevicesPage() {
     localStorage.setItem('deviceFilters', JSON.stringify(newFilters));
     setPage(1);
     fetchDevices(newFilters);
+    fetchStatistics();
   }, [filters, page, pageSize]);
 
   // 处理多选列筛选变更
@@ -542,6 +435,7 @@ function DevicesPage() {
       const result = response.data;
       alert(`导入成功: ${result.success} 条\n失败: ${result.errors.length} 条`);
       fetchDevices();
+      fetchStatistics();
     } catch (error) {
       console.error('导入失败:', error);
       alert('导入失败');
@@ -568,6 +462,7 @@ function DevicesPage() {
       await api.patch(`/devices/${deviceId}`, { remark: remarkValue });
       setEditingRemark(null);
       fetchDevices();
+      fetchStatistics();
     } catch (error) {
       console.error('保存备注失败:', error);
       alert('保存备注失败');

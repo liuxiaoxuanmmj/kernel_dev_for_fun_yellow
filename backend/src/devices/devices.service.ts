@@ -3,6 +3,22 @@ import { PrismaService } from '../prisma/prisma.service';
 import { DeviceStatus, Prisma } from '../../generated/prisma';
 import * as ExcelJS from 'exceljs';
 
+export interface DeviceStatistics {
+  totalDevices: number;
+  totalModels: number;
+  weekNotUpdated: number;
+  monthNotUpdated: number;
+  statusStats: { name: string; count: number }[];
+  modelStats: { name: string; count: number }[];
+  cpuStats: { name: string; count: number }[];
+  ramStats: { name: string; count: number }[];
+  romStats: { name: string; count: number }[];
+  storageDeviceStats: { name: string; count: number }[];
+  ohosVersionStats: { name: string; count: number }[];
+  internalVersionStats: { name: string; count: number }[];
+  remarkStats: { name: string; count: number }[];
+}
+
 @Injectable()
 export class DevicesService {
   constructor(private prisma: PrismaService) {}
@@ -227,6 +243,114 @@ export class DevicesService {
     };
 
     return workbook;
+  }
+
+  // 获取设备统计数据（全量，不分页）
+  async getStatistics(): Promise<DeviceStatistics> {
+    const allDevices = await this.prisma.device.findMany({
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    const totalDevices = allDevices.length;
+
+    const modelSet = new Set(allDevices.map(d => d.deviceModel).filter(Boolean));
+    const totalModels = modelSet.size;
+
+    const oneWeekAgo = new Date();
+    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+    const weekNotUpdated = allDevices.filter(d => {
+      if (!d.updatedAt) return true;
+      return new Date(d.updatedAt) < oneWeekAgo;
+    }).length;
+
+    const oneMonthAgo = new Date();
+    oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
+    const monthNotUpdated = allDevices.filter(d => {
+      if (!d.updatedAt) return true;
+      return new Date(d.updatedAt) < oneMonthAgo;
+    }).length;
+
+    const statusMap: Record<string, number> = {};
+    allDevices.forEach(d => {
+      const status = d.status || '未知';
+      statusMap[status] = (statusMap[status] || 0) + 1;
+    });
+    const statusStats = Object.entries(statusMap).map(([name, count]) => ({ name, count }));
+
+    const modelMap: Record<string, number> = {};
+    allDevices.forEach(d => {
+      const model = d.deviceModel || '未设置';
+      modelMap[model] = (modelMap[model] || 0) + 1;
+    });
+    const modelStats = Object.entries(modelMap).map(([name, count]) => ({ name, count }));
+
+    const cpuMap: Record<string, number> = {};
+    allDevices.forEach(d => {
+      const cpu = d.cpu || '未设置';
+      cpuMap[cpu] = (cpuMap[cpu] || 0) + 1;
+    });
+    const cpuStats = Object.entries(cpuMap).map(([name, count]) => ({ name, count }));
+
+    const ramMap: Record<string, number> = {};
+    allDevices.forEach(d => {
+      const ram = d.ram || '未设置';
+      ramMap[ram] = (ramMap[ram] || 0) + 1;
+    });
+    const ramStats = Object.entries(ramMap).map(([name, count]) => ({ name, count }));
+
+    const romMap: Record<string, number> = {};
+    allDevices.forEach(d => {
+      const rom = d.rom || '未设置';
+      romMap[rom] = (romMap[rom] || 0) + 1;
+    });
+    const romStats = Object.entries(romMap).map(([name, count]) => ({ name, count }));
+
+    const storageMap: Record<string, number> = {};
+    allDevices.forEach(d => {
+      const storage = d.storageDevice || '未设置';
+      storageMap[storage] = (storageMap[storage] || 0) + 1;
+    });
+    const storageDeviceStats = Object.entries(storageMap).map(([name, count]) => ({ name, count }));
+
+    const versionMap: Record<string, number> = {};
+    allDevices.forEach(d => {
+      const version = d.internalVersion || '未设置';
+      versionMap[version] = (versionMap[version] || 0) + 1;
+    });
+    const internalVersionStats = Object.entries(versionMap).map(([name, count]) => ({ name, count }));
+
+    const ohosVersionMap: Record<string, number> = {};
+    allDevices.forEach(d => {
+      const ohosVersion = d.ohosVersion || '未设置';
+      ohosVersionMap[ohosVersion] = (ohosVersionMap[ohosVersion] || 0) + 1;
+    });
+    const ohosVersionStats = Object.entries(ohosVersionMap).map(([name, count]) => ({ name, count }));
+
+    const remarkMap: Record<string, number> = { '有备注': 0, '无备注': 0 };
+    allDevices.forEach(d => {
+      if (d.remark && d.remark.trim()) {
+        remarkMap['有备注']++;
+      } else {
+        remarkMap['无备注']++;
+      }
+    });
+    const remarkStats = Object.entries(remarkMap).map(([name, count]) => ({ name, count }));
+
+    return {
+      totalDevices,
+      totalModels,
+      weekNotUpdated,
+      monthNotUpdated,
+      statusStats,
+      modelStats,
+      cpuStats,
+      ramStats,
+      romStats,
+      storageDeviceStats,
+      ohosVersionStats,
+      internalVersionStats,
+      remarkStats,
+    };
   }
 
   // 导入Excel数据
