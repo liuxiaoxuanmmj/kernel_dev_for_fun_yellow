@@ -203,7 +203,7 @@ const TestCasesPage = () => {
     try {
       const [customResponse, cidaResponse] = await Promise.all([
         testCasesService.getCustomTestCases(),
-        testCasesService.getTestCases({ page: 1, page_size: 100 })
+        testCasesService.getTestCases({ page: 1, page_size: 20 })
       ])
       setCustomTestCases(customResponse.test_cases || [])
       setCidaTestCases(cidaResponse.test_cases || [])
@@ -212,6 +212,8 @@ const TestCasesPage = () => {
       message.error('获取测试用例失败')
     } finally {
       setLoading(false)
+      // 数据加载完成后刷新表格
+      setTimeout(() => actionRef.current?.reload(), 0)
     }
   }
 
@@ -577,20 +579,14 @@ const TestCasesPage = () => {
         }
         request={async (params) => {
           const { current, pageSize } = params;
-          try {
-            await fetchTestCases();
-            const data = activeTab === 'custom' ? filteredCustomCases : filteredCidaCases;
-            const start = (current - 1) * pageSize;
-            const end = start + pageSize;
-            return {
-              data: data.slice(start, end),
-              total: data.length,
-              success: true,
-            } as any;
-          } catch (error) {
-            message.error('查询失败');
-            return { data: [], total: 0, success: false } as any;
-          }
+          const data = activeTab === 'custom' ? filteredCustomCases : filteredCidaCases;
+          const start = (current - 1) * pageSize;
+          const end = start + pageSize;
+          return {
+            data: data.slice(start, end),
+            total: data.length,
+            success: true,
+          } as any;
         }}
         toolBarRender={() => [
           <Flex key="toolbar" gap="small" wrap="wrap" align="center">
@@ -636,7 +632,7 @@ const TestCasesPage = () => {
           showSizeChanger: true,
           showTotal: (total) => `共 ${total} 条`,
           pageSizeOptions: ['10', '20', '50', '100'],
-          pageSize: 100,
+          pageSize: 20,
         }}
         search={false}
         options={{
