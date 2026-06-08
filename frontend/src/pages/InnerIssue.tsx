@@ -1061,13 +1061,45 @@ const InnerIssuePage: React.FC = () => {
       render: (_, record) => {
         const logUrl = record.log;
         if (!logUrl) return '-';
-        const handleClick = async () => {
-          try {
-            await navigator.clipboard.writeText(logUrl);
-            message.success('已复制到剪贴板');
-          } catch (err) {
-            message.error('复制失败');
-          }
+        const handleClick = () => {
+          const copyText = async () => {
+            if (navigator.clipboard && window.isSecureContext) {
+              try {
+                await navigator.clipboard.writeText(logUrl);
+                message.success('已复制到剪贴板');
+                return true;
+              } catch {
+                return false;
+              }
+            }
+            return false;
+          };
+
+          const fallbackCopy = () => {
+            const textarea = document.createElement('textarea');
+            textarea.value = logUrl;
+            textarea.style.position = 'fixed';
+            textarea.style.left = '-9999px';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+              const successful = document.execCommand('copy');
+              if (successful) {
+                message.success('已复制到剪贴板');
+              } else {
+                message.error('复制失败');
+              }
+            } catch {
+              message.error('复制失败');
+            }
+            document.body.removeChild(textarea);
+          };
+
+          copyText().then((success) => {
+            if (!success) {
+              fallbackCopy();
+            }
+          });
         };
         return (
           <span
