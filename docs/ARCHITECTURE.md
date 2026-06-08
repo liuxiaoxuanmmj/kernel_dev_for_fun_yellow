@@ -95,6 +95,128 @@ AppModule
 - **令牌过期**: JWT令牌设置7天过期时间
 - **路由守卫**: 使用JwtAuthGuard保护受保护路由
 
+### 功能点级权限控制（Feature ACL）
+
+系统在传统"角色权限"（`User.role`）和"菜单权限"（`MenuConfig` + `UserDeniedMenu`）之外，新增了一套**用户-功能点级别的细粒度权限控制**机制。该机制用于管控特定用户能否调用某个具体接口或操作某个具体按钮。
+
+#### 核心设计原则
+
+| 原则 | 说明 |
+|------|------|
+| **代码定义功能** | 功能点（Feature）由代码中的 `@RequireFeature` / `@FeatureProtected` 装饰器声明，应用启动时自动同步到数据库 |
+| **数据库管理授权** | `UserFeature` 表记录谁被授予了哪些功能点，支持过期时间和软删除 |
+| **默认拒绝** | 未在 `UserFeature` 中显式授权 = 无权限 |
+| **前后端双校验** | 前端隐藏无权限的按钮，后端接口拒绝无权限的请求 |
+
+#### 数据模型
+
+```prisma
+model Feature {
+  id          BigInt   @id @default(autoincrement())
+  featureKey  String   @unique     // 功能标识，如 "mr:force-delete"
+  label       String                // 显示名称
+  description String?
+  moduleId    BigInt?               // 关联 FeedbackModuleConfig，管理员配置
+  isActive    Boolean  @default(true)
+}
+
+model UserFeature {
+  id          BigInt   @id @default(autoincrement())
+  userEmail   String
+  featureKey  String
+  grantedBy   String?   // 授权人
+  grantedAt   DateTime  @default(now())
+  expiresAt   DateTime? // 过期时间（可选）
+  isActive    Boolean   @default(true)
+
+  @@unique([userEmail, featureKey])
+}
+```
+
+#### 后端使用方式
+
+**方式一：组合装饰器（推荐，不会漏挂 Guard）**
+
+```typescript
+import { FeatureProtected } from '../features/decorators/feature-protected.decorator';
+
+@FeatureProtected({ key: 'mr:force-delete', label: '强制删除MR' })
+@Delete(':id/force')
+forceDelete(@Param('id') id: string) { ... }
+```
+
+`@FeatureProtected` 同时完成两件事：
+1. 将 `mr:force-delete` 注册到全局 `FeatureRegistry`
+2. 为接口挂载 `FeatureGuard` 进行权限校验
+
+**方式二：基础装饰器 + Guard**
+
+```typescript
+import { RequireFeature } from '../features/decorators/require-feature.decorator';
+import { FeatureGuard } from '../features/guards/feature.guard';
+
+@Delete(':id/force')
+@UseGuards(FeatureGuard)
+@RequireFeature({ key: 'mr:force-delete', label: '强制删除MR' })
+forceDelete(@Param('id') id: string) { ... }
+```
+
+#### 前端使用方式
+
+**Hook 方式（灵活）**
+
+```tsx
+import { useUserFeatures } from '../hooks/useUserFeatures';
+
+function MRDetail() {
+  const { hasFeature, loading } = useUserFeatures();
+
+  if (loading) return <Spin />;
+
+  return (
+    <Space>
+      <Button onClick={handleEdit}>编辑</Button>
+      {hasFeature('mr:force-delete') && (
+        <Button danger onClick={handleForceDelete}>强制删除</Button>
+      )}
+    </Space>
+  );
+}
+```
+
+**组件方式（简洁）**
+
+```tsx
+import { FeatureGuard } from '../components/FeatureGuard';
+
+function MRTable() {
+  return (
+    <Table ...>
+      <FeatureGuard featureKey="mr:force-delete">
+        <Column
+          title="操作"
+          render={(_, record) => (
+            <Button danger>强制删除</Button>
+          )}
+        />
+      </FeatureGuard>
+    </Table>
+  );
+}
+```
+
+#### 重要安全声明
+
+前端隐藏按钮仅用于**提升用户体验**，不能替代后端权限校验。任何敏感接口都必须在后端挂载 `FeatureGuard`，因为前端代码可被绕过，后端接口才是真正的安全边界。
+
+#### 管理入口
+
+功能权限管理入口位于：**意见箱后台 → 功能权限管理 Tab**
+
+该 Tab 仅对 `ADMINISTRATOR` 角色可见，提供两项能力：
+1. **功能点管理**：查看代码自动注册的功能点，为其分配所属模块（关联 `FeedbackModuleConfig`）
+2. **用户授权**：选择用户，按模块分组勾选功能点，授予或撤销权限
+
 ### 数据安全
 
 - **SQL注入防护**: Prisma ORM自动防止SQL注入

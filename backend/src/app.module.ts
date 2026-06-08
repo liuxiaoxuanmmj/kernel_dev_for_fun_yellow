@@ -34,6 +34,8 @@ import { DataComparisonModule } from './data-comparison/data-comparison.module.j
 import { VersionsModule } from './versions/versions.module.js';
 import { RobotModule } from './robot/robot.module.js';
 import { UserPermissionsModule } from './user-permissions/user-permissions.module.js';
+import { FeaturesModule } from './features/features.module.js';
+import { UserFeaturesModule } from './user-features/user-features.module.js';
 import { PaperModule } from './paper/paper.module.js';
 import { PaperTagModule } from './paper-tag/paper-tag.module.js';
 import { JenkinsModule } from './jenkins/jenkins.module.js';
@@ -79,6 +81,8 @@ import { NodesModule } from './nodes/nodes.module.js';
     VersionsModule,
     RobotModule,
     UserPermissionsModule,
+    FeaturesModule,
+    UserFeaturesModule,
     PaperModule,
     PaperTagModule,
     JenkinsModule,
