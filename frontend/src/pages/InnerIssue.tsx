@@ -1,8 +1,9 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Tag, Button, Modal, Form, Input, DatePicker, Select, message, Tooltip, Tabs, Space, Checkbox, Table, Row, Col, Card, Statistic, Popover } from 'antd';
 import { PlusOutlined, SearchOutlined, CloseOutlined, DatabaseOutlined, BarChartOutlined, EditOutlined, SaveOutlined, ClockCircleOutlined, SettingOutlined, DownOutlined, RightOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
 import type { FilterDropdownProps } from 'antd/es/table/interface';
+import { Resizable } from 'react-resizable';
 import dayjs from 'dayjs';
 import innerIssueService, { InnerIssueItem } from '../services/inner-issue.service';
 import { usersService } from '../services/users.service';
@@ -10,6 +11,37 @@ import api from '../services/api';
 import type { User } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import ReactECharts from 'echarts-for-react';
+
+interface ResizableTitleProps {
+  onResize: (e: React.SyntheticEvent, data: { size: { width: number } }) => void;
+  width: number;
+  [key: string]: any;
+}
+
+const ResizableTitle: React.FC<ResizableTitleProps> = (props) => {
+  const { onResize, width, ...restProps } = props;
+
+  if (!width) {
+    return <th {...restProps} />;
+  }
+
+  return (
+    <Resizable
+      width={width}
+      height={0}
+      handle={
+        <span
+          className="react-resizable-handle"
+          onClick={(e) => e.stopPropagation()}
+        />
+      }
+      onResize={onResize}
+      draggableOpts={{ enableUserSelectHack: false }}
+    >
+      <th {...restProps} />
+    </Resizable>
+  );
+};
 
 const { Option } = Select;
 
@@ -21,7 +53,7 @@ const InnerIssuePage: React.FC = () => {
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<InnerIssueItem | null>(null);
   const [users, setUsers] = useState<User[]>([]);
-  const [activeTabKey, setActiveTabKey] = useState('all');
+  const [activeTabKey, setActiveTabKey] = useState('related');
   const [innerIssueData, setInnerIssueData] = useState<InnerIssueItem[]>([]);
   const [myIssueData, setMyIssueData] = useState<InnerIssueItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -30,6 +62,31 @@ const InnerIssuePage: React.FC = () => {
   const [myPagination, setMyPagination] = useState({ current: 1, pageSize: 20, total: 0 });
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [myFilters, setMyFilters] = useState<Record<string, string>>({});
+  
+  const defaultColumnWidths: Record<string, number> = {
+    'checkbox': 50,
+    'sn': 120,
+    'issueType': 100,
+    'issueAbstract': 200,
+    'handlerName': 100,
+    'status': 100,
+    'version': 100,
+    'module': 100,
+    'createdAt': 150,
+    'updatedAt': 150,
+    'action': 80,
+    'log': 200,
+    'expectedTime': 100,
+    'relatedUrl': 100,
+    'remark': 120,
+  };
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(defaultColumnWidths);
+  
+  const handleResize = useCallback((key: string) => {
+    return (_e: React.SyntheticEvent, data: { size: { width: number } }) => {
+      setColumnWidths(prev => ({ ...prev, [key]: data.size.width }));
+    };
+  }, []);
   
   const allTableRef = useRef<any>(null);
   const myTableRef = useRef<any>(null);
@@ -967,9 +1024,10 @@ const InnerIssuePage: React.FC = () => {
       title: '问题概要',
       dataIndex: 'issueAbstract',
       key: 'issueAbstract',
-      width: 150,
+      width: columnWidths.issueAbstract || 200,
       ellipsis: true,
       ...getColumnSearchProps('issueAbstract', '搜索问题概要'),
+      onHeaderCell: () => ({ onResize: handleResize('issueAbstract'), width: columnWidths.issueAbstract }),
       render: (_, record) => {
         const trackings = record.innerIssueTrackings || [];
         if (trackings.length === 0) return '-';
@@ -980,34 +1038,47 @@ const InnerIssuePage: React.FC = () => {
       title: '设备SN',
       dataIndex: 'sn',
       key: 'sn',
-      width: 150,
+      width: columnWidths.sn || 120,
       ...getColumnSearchProps('sn', '搜索设备SN'),
+      onHeaderCell: () => ({ onResize: handleResize('sn'), width: columnWidths.sn }),
     },
     {
       title: '版本',
       dataIndex: 'version',
       key: 'version',
-      width: 120,
+      width: columnWidths.version || 100,
       ...getColumnSearchProps('version', '搜索版本'),
+      onHeaderCell: () => ({ onResize: handleResize('version'), width: columnWidths.version }),
     },
     {
       title: '日志路径',
       dataIndex: 'log',
       key: 'log',
-      width: 200,
+      width: columnWidths.log || 200,
       ellipsis: true,
       ...getColumnSearchProps('log', '搜索日志路径'),
+      onHeaderCell: () => ({ onResize: handleResize('log'), width: columnWidths.log }),
       render: (_, record) => {
         const logUrl = record.log;
         if (!logUrl) return '-';
+        const handleClick = async () => {
+          try {
+            await navigator.clipboard.writeText(logUrl);
+            message.success('已复制到剪贴板');
+          } catch (err) {
+            message.error('复制失败');
+          }
+        };
         return (
           <span
             style={{ color: '#1890ff', cursor: 'pointer', textDecoration: 'underline' }}
-            onDoubleClick={() => {
+            onClick={handleClick}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
               const url = logUrl.startsWith('http') ? logUrl : `http://${logUrl}`;
               window.open(url, '_blank');
             }}
-            title="双击打开链接"
+            title="单击复制，双击打开链接"
           >
             {logUrl}
           </span>
@@ -1018,8 +1089,9 @@ const InnerIssuePage: React.FC = () => {
       title: '处理人',
       dataIndex: 'handlerName',
       key: 'handlerName',
-      width: 100,
+      width: columnWidths.handlerName || 100,
       ...getHandlerSearchProps(),
+      onHeaderCell: () => ({ onResize: handleResize('handlerName'), width: columnWidths.handlerName }),
       render: (_, record) => {
         const trackings = record.innerIssueTrackings || [];
         if (trackings.length === 0) return '-';
@@ -1030,8 +1102,9 @@ const InnerIssuePage: React.FC = () => {
       title: '期望时间',
       dataIndex: 'expectedTime',
       key: 'expectedTime',
-      width: 100,
+      width: columnWidths.expectedTime || 100,
       ...getDateSearchProps('expectedTime'),
+      onHeaderCell: () => ({ onResize: handleResize('expectedTime'), width: columnWidths.expectedTime }),
       render: (_, record) => {
         const trackings = record.innerIssueTrackings || [];
         if (trackings.length === 0) return '-';
@@ -1042,8 +1115,9 @@ const InnerIssuePage: React.FC = () => {
       title: '处理状态',
       dataIndex: 'status',
       key: 'status',
-      width: 100,
+      width: columnWidths.status || 100,
       ...getStatusSearchProps(),
+      onHeaderCell: () => ({ onResize: handleResize('status'), width: columnWidths.status }),
       render: (_, record) => {
         const trackings = record.innerIssueTrackings || [];
         if (trackings.length === 0) return '-';
@@ -1080,9 +1154,10 @@ const InnerIssuePage: React.FC = () => {
       title: '跟踪号',
       dataIndex: 'relatedUrl',
       key: 'relatedUrl',
-      width: 100,
+      width: columnWidths.relatedUrl || 100,
       ellipsis: true,
       ...getColumnSearchProps('relatedUrl', '搜索跟踪号'),
+      onHeaderCell: () => ({ onResize: handleResize('relatedUrl'), width: columnWidths.relatedUrl }),
       render: (_, record) => {
         const trackings = record.innerIssueTrackings || [];
         if (trackings.length === 0) return '-';
@@ -1111,9 +1186,10 @@ const InnerIssuePage: React.FC = () => {
       title: '备注',
       dataIndex: 'remark',
       key: 'remark',
-      width: 120,
+      width: columnWidths.remark || 120,
       ellipsis: true,
       ...getColumnSearchProps('remark', '搜索备注'),
+      onHeaderCell: () => ({ onResize: handleResize('remark'), width: columnWidths.remark }),
       render: (_, record) => {
         const trackings = record.innerIssueTrackings || [];
         if (trackings.length === 0) return '-';
@@ -1124,8 +1200,9 @@ const InnerIssuePage: React.FC = () => {
       title: '创建时间',
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: 150,
+      width: columnWidths.createdAt || 150,
       ...getColumnSearchProps('createdAt', '搜索创建时间'),
+      onHeaderCell: () => ({ onResize: handleResize('createdAt'), width: columnWidths.createdAt }),
       render: (_, record) => {
         const trackings = record.innerIssueTrackings || [];
         if (trackings.length === 0) return '-';
@@ -1136,8 +1213,9 @@ const InnerIssuePage: React.FC = () => {
       title: '更新时间',
       dataIndex: 'updatedAt',
       key: 'updatedAt',
-      width: 150,
+      width: columnWidths.updatedAt || 150,
       ...getColumnSearchProps('updatedAt', '搜索更新时间'),
+      onHeaderCell: () => ({ onResize: handleResize('updatedAt'), width: columnWidths.updatedAt }),
       render: (_, record) => {
         const trackings = record.innerIssueTrackings || [];
         if (trackings.length === 0) return '-';
@@ -1147,7 +1225,7 @@ const InnerIssuePage: React.FC = () => {
     {
       title: '操作',
       key: 'action',
-      width: 80,
+      width: columnWidths.action || 80,
       fixed: 'right',
       render: (_, record) => (
         <Button
@@ -1272,6 +1350,11 @@ const InnerIssuePage: React.FC = () => {
     return !hiddenColumns.includes(key);
   });
 
+  const tableScrollX = visibleColumns.reduce((total, col) => {
+    const key = col.key as string || col.dataIndex as string;
+    return total + (columnWidths[key] || 150);
+  }, 0);
+
   const renderGroupHeader = (group: { name: string; prefix: string; columns: any[] }) => {
     const groupKeys = group.columns.map(col => col.key as string);
     const allVisible = groupKeys.every(key => !hiddenColumns.includes(key));
@@ -1365,60 +1448,18 @@ const InnerIssuePage: React.FC = () => {
       label: '全部问题',
       children: (
         <>
-          <Table<InnerIssueItem>
-            ref={allTableRef}
-            rowKey="id"
-            scroll={{ x: 1200 }}
-            size="small"
-            styles={{ 
-            body: { 
-              cell: { 
-                padding: '4px 8px', 
-                maxHeight: '35px', 
-                overflow: 'hidden', 
-                whiteSpace: 'nowrap',
-                textOverflow: 'ellipsis',
-                lineHeight: '27px'
-              },
-              row: { 
-                height: '35px',
-                maxHeight: '35px'
-              }
-            } 
-          }}
-            rowSelection={{
-              type: 'checkbox',
-              selectedRowKeys,
-              onChange: (newSelectedRowKeys) => {
-                setSelectedRowKeys(newSelectedRowKeys);
-              },
-            }}
-            dataSource={innerIssueData}
-            columns={visibleColumns}
-            loading={loading}
-            pagination={{
-              ...pagination,
-              defaultPageSize: 20,
-              showSizeChanger: true,
-              showQuickJumper: true,
-              showTotal: (total) => `共 ${total} 条记录`,
-              pageSizeOptions: ['10', '20', '50', '100'],
-            }}
-            onChange={handleTableChange}
-          />
-        </>
-      ),
-    },
-    {
-      key: 'related',
-      label: '待我处理',
-      children: (
-        <>
-          <Table<InnerIssueItem>
-            ref={myTableRef}
-            rowKey="id"
-            scroll={{ x: 1200 }}
-            size="small"
+          <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
+            <Table<InnerIssueItem>
+              ref={allTableRef}
+              rowKey="id"
+              tableLayout="fixed"
+              scroll={{ x: tableScrollX > 1200 ? tableScrollX : 1200 }}
+              size="small"
+              components={{
+                header: {
+                  cell: ResizableTitle,
+                },
+              }}
             styles={{ 
               body: { 
                 cell: { 
@@ -1442,32 +1483,90 @@ const InnerIssuePage: React.FC = () => {
                 setSelectedRowKeys(newSelectedRowKeys);
               },
             }}
-            dataSource={myIssueData}
+            dataSource={innerIssueData}
             columns={visibleColumns}
-            loading={myLoading}
+            loading={loading}
             pagination={{
-              ...myPagination,
+              ...pagination,
               defaultPageSize: 20,
               showSizeChanger: true,
               showQuickJumper: true,
               showTotal: (total) => `共 ${total} 条记录`,
               pageSizeOptions: ['10', '20', '50', '100'],
             }}
-            onChange={(paginationParams) => {
-              const newPagination = {
-                current: paginationParams.current,
-                pageSize: paginationParams.pageSize,
-                total: myIssueData.length,
-              };
-              setMyPagination(newPagination);
-              fetchMyData({ current: newPagination.current, pageSize: newPagination.pageSize });
-            }}
-          />
-        </>
-      ),
-    },
-    {
-      key: 'statistics',
+            onChange={handleTableChange}
+              />
+            </div>
+          </>
+        ),
+      },
+      {
+        key: 'related',
+        label: '待我处理',
+        children: (
+          <>
+            <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
+              <Table<InnerIssueItem>
+                ref={myTableRef}
+                rowKey="id"
+                tableLayout="fixed"
+                scroll={{ x: tableScrollX > 1200 ? tableScrollX : 1200 }}
+                size="small"
+                components={{
+                  header: {
+                    cell: ResizableTitle,
+                  },
+                }}
+                styles={{ 
+                  body: { 
+                    cell: { 
+                      padding: '4px 8px', 
+                      maxHeight: '35px', 
+                      overflow: 'hidden', 
+                      whiteSpace: 'nowrap',
+                      textOverflow: 'ellipsis',
+                      lineHeight: '27px'
+                    },
+                    row: { 
+                      height: '35px',
+                      maxHeight: '35px'
+                    }
+                  } 
+                }}
+                rowSelection={{
+                  type: 'checkbox',
+                  selectedRowKeys,
+                  onChange: (newSelectedRowKeys) => {
+                    setSelectedRowKeys(newSelectedRowKeys);
+                  },
+                }}
+                dataSource={myIssueData}
+                columns={visibleColumns}
+                loading={myLoading}
+                pagination={{
+                  ...myPagination,
+                  defaultPageSize: 20,
+                  showSizeChanger: true,
+                  showQuickJumper: true,
+                  showTotal: (total) => `共 ${total} 条记录`,
+                  pageSizeOptions: ['10', '20', '50', '100'],
+                }}
+                onChange={(paginationParams) => {
+                  const newPagination = {
+                    current: paginationParams.current,
+                    pageSize: paginationParams.pageSize,
+                    total: myIssueData.length,
+                  };
+                  setMyPagination(newPagination);
+                  fetchMyData({ current: newPagination.current, pageSize: newPagination.pageSize });
+                }}
+              />
+            </div>
+          </>
+        ),
+      },
+      {
+        key: 'statistics',
       label: '汇总统计',
       children: renderStatistics(),
     },
