@@ -80,7 +80,8 @@ export interface IssueProgress {
   id: number;
   issueId: number;
   content: string;
-  updatedBy: {
+  updatedBy: string;
+  user?: {
     email: string;
     username: string;
     displayName?: string;
