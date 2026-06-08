@@ -136,13 +136,18 @@ export class DevicesService {
   // 批量创建设备（遇到重复SN则更新）
   async batchCreate(devices: Prisma.DeviceCreateInput[]) {
     const results = await Promise.all(
-      devices.map(device =>
-        this.prisma.device.upsert({
-          where: { sn: device.sn },
-          update: device,
-          create: device,
-        })
-      )
+      devices.map(device => {
+        // 移除传入的 createdAt 和 updatedAt，让 Prisma 自动管理
+        const { createdAt, updatedAt, ...deviceData } = device as any;
+        return this.prisma.device.upsert({
+          where: { sn: deviceData.sn },
+          update: {
+            ...deviceData,
+            updatedAt: new Date(), // 强制更新 updatedAt
+          },
+          create: deviceData,
+        });
+      })
     );
     return { count: results.length };
   }
