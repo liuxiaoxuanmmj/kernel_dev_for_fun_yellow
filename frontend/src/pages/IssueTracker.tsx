@@ -429,6 +429,7 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'issueNumber',
       key: 'issueNumber',
       width: '9%',
+      disable: true,
       filteredValue: issueNumberFilter.length > 0 ? issueNumberFilter : null,
       filterDropdown: (props: any) => (
         <TextFilterDropdown
@@ -799,11 +800,12 @@ const IssueTracker: React.FC = () => {
       ellipsis: {
         showTitle: false,
       },
-      render: (text: string) => {
-        if (!text || text.trim() === '') return '-';
+      render: (text: any) => {
+        const textStr = typeof text === 'string' ? text : '';
+        if (!textStr || textStr.trim() === '') return '-';
         return (
           <Tooltip
-            title={<div className="issue-tooltip-content">{text}</div>}
+            title={<div className="issue-tooltip-content">{textStr}</div>}
             placement="topLeft"
             color="#1f1f1f"
             styles={{
@@ -817,7 +819,7 @@ const IssueTracker: React.FC = () => {
             },
             }}
           >
-            <span style={{ cursor: 'pointer' }}>{text}</span>
+            <span style={{ cursor: 'pointer' }}>{textStr}</span>
           </Tooltip>
         );
       },
@@ -887,7 +889,9 @@ const IssueTracker: React.FC = () => {
       dataIndex: 'progress',
       key: 'progress',
       width: '16%',
-      ellipsis: true,
+      ellipsis: {
+        showTitle: false,
+      },
       render: (text: string, record: Issue) => (
         <ProgressTooltip issueId={record.id} refreshKey={progressRefreshKey}>
           <ProgressEditor
@@ -912,14 +916,15 @@ const IssueTracker: React.FC = () => {
       render: (_: any, record: Issue) => {
         try {
           const text = record.fourElements;
+          const textStr = typeof text === 'string' ? text : '';
           
-          if (!text || text.trim() === '') {
+          if (!textStr || textStr.trim() === '') {
             return '-';
           }
           
           return (
             <Tooltip
-              title={<div className="issue-tooltip-content">{text}</div>}
+              title={<div className="issue-tooltip-content">{textStr}</div>}
               placement="topLeft"
               color="#1f1f1f"
               styles={{
@@ -933,7 +938,7 @@ const IssueTracker: React.FC = () => {
               },
               }}
             >
-              <span style={{ cursor: 'pointer' }}>{text}</span>
+              <span style={{ cursor: 'pointer' }}>{textStr}</span>
             </Tooltip>
           );
         } catch (error) {
@@ -953,10 +958,11 @@ const IssueTracker: React.FC = () => {
       },
       render: (_: any, record: Issue) => {
         const text = record.rootCause;
-        if (!text || text.trim() === '') return '-';
+        const textStr = typeof text === 'string' ? text : '';
+        if (!textStr || textStr.trim() === '') return '-';
         return (
           <Tooltip
-            title={<div className="issue-tooltip-content">{text}</div>}
+            title={<div className="issue-tooltip-content">{textStr}</div>}
             placement="topLeft"
             color="#1f1f1f"
             styles={{
@@ -970,7 +976,7 @@ const IssueTracker: React.FC = () => {
             },
             }}
           >
-            <span style={{ cursor: 'pointer' }}>{text}</span>
+            <span style={{ cursor: 'pointer' }}>{textStr}</span>
           </Tooltip>
         );
       },
@@ -986,10 +992,11 @@ const IssueTracker: React.FC = () => {
       },
       render: (_: any, record: Issue) => {
         const text = record.parentNo;
-        if (!text || text.trim() === '') return '-';
+        const textStr = typeof text === 'string' ? text : '';
+        if (!textStr || textStr.trim() === '') return '-';
         return (
           <Tooltip
-            title={<div className="issue-tooltip-content">{text}</div>}
+            title={<div className="issue-tooltip-content">{textStr}</div>}
             placement="topLeft"
             color="#1f1f1f"
             styles={{
@@ -1003,7 +1010,7 @@ const IssueTracker: React.FC = () => {
               },
             }}
           >
-            <span style={{ cursor: 'pointer' }}>{text}</span>
+            <span style={{ cursor: 'pointer' }}>{textStr}</span>
           </Tooltip>
         );
       },
@@ -1037,6 +1044,7 @@ const IssueTracker: React.FC = () => {
       key: 'action',
       width: '5%',
       fixed: 'right',
+      disable: true,
       render: (_, record) => {
         const canDelete = user?.role === 'ADMINISTRATOR';
         
@@ -1704,7 +1712,7 @@ const IssueTracker: React.FC = () => {
             listsHeight: 400,
           },
         }}
-        scroll={{ x: '100%', y: 'calc(100vh - 280px)' }}
+        scroll={{ x: '100%', y: 'calc(100vh - 320px)' }}
       />
 
       {/* 编辑弹框 */}

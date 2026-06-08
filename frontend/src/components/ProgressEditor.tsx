@@ -109,7 +109,7 @@ const ProgressEditor: React.FC<ProgressEditorProps> = ({
         textOverflow: 'ellipsis',
         lineHeight: 1.5
       }}
-      title={currentProgress || ''}
+
     >
       {currentProgress || ''}
     </div>
