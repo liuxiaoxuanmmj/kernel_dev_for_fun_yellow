@@ -204,17 +204,32 @@ const TaskDispatchPage = () => {
           }
           
           if (deviceDetail) {
+            const isAbnormal = (v: any): boolean => {
+              if (v === null || v === undefined || v === '') return true
+              if (typeof v === 'string') {
+                const l = v.toLowerCase()
+                if (l === 'unknown' || l === 'device not found' || l.startsWith('/bin/sh') || l.startsWith('/bin/bash')) return true
+                if (/get parameter.*fail!\s*errnum is/i.test(v)) return true
+              }
+              return false
+            }
+            const mergeBase = (dbVal: any, detectVal: any) =>
+              !isAbnormal(dbVal) ? dbVal : (isAbnormal(detectVal) ? dbVal : detectVal)
+            const mergeDynamic = (dbVal: any, detectVal: any) =>
+              !isAbnormal(detectVal) ? detectVal : dbVal
+
             updatedDevice = {
               ...updatedDevice,
-              device_name: deviceDetail.deviceName || updatedDevice.device_name,
-              device_model: deviceDetail.deviceModel || updatedDevice.device_model,
-              cpu: deviceDetail.cpu,
-              ram: deviceDetail.ram,
-              rom: deviceDetail.rom,
-              ohosVersion: deviceDetail.ohosVersion,
-              internalVersion: deviceDetail.internalVersion,
-              batteryLevel: deviceDetail.batteryLevel,
-              assetCode: deviceDetail.assetCode,
+              device_model: mergeBase(updatedDevice.device_model, deviceDetail.deviceModel),
+              device_name: mergeBase(updatedDevice.device_name, deviceDetail.deviceName),
+              cpu: mergeBase(updatedDevice.cpu, deviceDetail.cpu),
+              ram: mergeBase(updatedDevice.ram, deviceDetail.ram),
+              rom: mergeBase(updatedDevice.rom, deviceDetail.rom),
+              storageDevice: mergeBase(updatedDevice.storageDevice, deviceDetail.storageDevice),
+              assetCode: mergeBase(updatedDevice.assetCode, deviceDetail.assetCode),
+              ohosVersion: mergeDynamic(updatedDevice.ohosVersion, deviceDetail.ohosVersion),
+              internalVersion: mergeDynamic(updatedDevice.internalVersion, deviceDetail.internalVersion),
+              batteryLevel: mergeDynamic(updatedDevice.batteryLevel, deviceDetail.batteryLevel),
             }
           }
           
@@ -226,6 +241,54 @@ const TaskDispatchPage = () => {
       
       const remotePools = poolData.pools?.find(p => p.pool_type === 'remote')
       setDevicePool(remotePools?.device_pools || [])
+
+      // 异步检查设备详细信息并更新数据库（不阻塞 UI）
+      if (updatedLocalDevices.length > 0) {
+        const clientIp = updatedLocalDevices[0]?.ip_address || '127.0.0.1'
+        const sns = updatedLocalDevices.map(d => d.device_sn).filter(Boolean)
+        if (sns.length > 0) {
+          devicesService.checkDevicesInfo(clientIp, sns).then(checkResult => {
+            if (checkResult.success && checkResult.results?.some(r => r.updated)) {
+              // 有设备信息被更新，静默刷新本地设备列表中的 DB 数据
+              const snQuery = sns.join(',')
+              api.get(`/devices?sn=${encodeURIComponent(snQuery)}`).then(dbResp => {
+                if (dbResp.data?.data) {
+                  const dbBySn: Record<string, any> = {}
+                  dbResp.data.data.forEach((d: any) => { dbBySn[d.sn] = d })
+                  setLocalDevices(prev => prev.map(device => {
+                    const db = dbBySn[device.device_sn]
+                    if (!db) return device
+                    const isAbnormal = (v: any): boolean => {
+                      if (v === null || v === undefined || v === '') return true
+                      if (typeof v === 'string') {
+                        const l = v.toLowerCase()
+                        if (l === 'unknown' || l === 'device not found' || l.startsWith('/bin/sh') || l.startsWith('/bin/bash')) return true
+                if (/get parameter.*fail!\s*errnum is/i.test(v)) return true
+                      }
+                      return false
+                    }
+                    const mergeBase = (dbVal: any, detectVal: any) =>
+                      !isAbnormal(dbVal) ? dbVal : (isAbnormal(detectVal) ? dbVal : detectVal)
+                    const mergeDynamic = (dbVal: any, detectVal: any) =>
+                      !isAbnormal(detectVal) ? detectVal : dbVal
+                    return {
+                      ...device,
+                      device_model: mergeBase(device.device_model, db.deviceModel),
+                      device_name: mergeBase(device.device_name, db.deviceName),
+                      cpu: mergeBase(device.cpu, db.cpu),
+                      ram: mergeBase(device.ram, db.ram),
+                      rom: mergeBase(device.rom, db.rom),
+                      ohosVersion: mergeDynamic(device.ohosVersion, db.ohosVersion),
+                      internalVersion: mergeDynamic(device.internalVersion, db.internalVersion),
+                      batteryLevel: mergeDynamic(device.batteryLevel, db.batteryLevel),
+                    }
+                  }))
+                }
+              }).catch(() => {})
+            }
+          }).catch(() => {})
+        }
+      }
     } catch (err) {
       if (refreshAbortControllerRef.current?.signal.aborted) {
         return
@@ -1214,7 +1277,7 @@ const TaskDispatchPage = () => {
               <Radio.Button value="virtual"><DesktopOutlined /> 虚拟设备</Radio.Button>
             </Radio.Group>
 
-            {error && <Alert message={error} type="error" showIcon style={{ marginBottom: 16 }} />}
+            {error && <Alert title={error} type="error" showIcon style={{ marginBottom: 16 }} />}
 
             <Spin spinning={loading}>
               {deviceType === 'local' ? (

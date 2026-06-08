@@ -257,7 +257,7 @@ const FuncTestcaseSelectModal = ({
 
       {ulistMode === 'all' && (
         <Alert
-          message="全量模式"
+          title="全量模式"
           description="将运行全部测试用例（ulist = all）"
           type="info"
           showIcon
@@ -289,14 +289,14 @@ const FuncTestcaseSelectModal = ({
           {localFileContent.length > 0 && !validating && (
             <div style={{ marginTop: 12 }}>
               <Alert
-                message={`已导入 ${localFileContent.length} 个用例，其中 ${validCases.length} 个可运行`}
+                title={`已导入 ${localFileContent.length} 个用例，其中 ${validCases.length} 个可运行`}
                 type="success"
                 showIcon
                 style={{ marginBottom: 8 }}
               />
               {invalidCases.length > 0 && (
                 <Alert
-                  message={`${invalidCases.length} 个用例在用例库中不存在，将无法执行`}
+                  title={`${invalidCases.length} 个用例在用例库中不存在，将无法执行`}
                   description={
                     <div style={{ maxHeight: 120, overflow: 'auto' }}>
                       {invalidCases.map((c, i) => (
