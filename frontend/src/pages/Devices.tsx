@@ -693,7 +693,11 @@ function DevicesPage() {
               dataIndex: 'updatedAt',
               width: 170,
               ellipsis: true,
-              render: (val) => new Date(val as string).toLocaleString('zh-CN'),
+              render: (val) => {
+                if (!val) return '-';
+                const date = new Date(val as string);
+                return isNaN(date.getTime()) ? '-' : date.toLocaleString('zh-CN');
+              },
             },
             {
               title: '备注',
