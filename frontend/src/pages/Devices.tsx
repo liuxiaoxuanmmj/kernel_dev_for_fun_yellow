@@ -173,6 +173,24 @@ function DevicesPage() {
     fetchStatistics();
   }, []);
 
+  // 清除所有筛选
+  const clearFilters = useCallback(() => {
+    const emptyFilters: Record<string, string> = {};
+    setFilters(emptyFilters);
+    localStorage.removeItem('deviceFilters');
+    setPage(1);
+    actionRef.current?.reload();
+  }, []);
+
+  // 处理标签页切换
+  const handleTabChange = useCallback((key: string) => {
+    // 如果从详细列表切换到统计概览，清除筛选
+    if (activeTabKey === 'detail-list' && key === 'statistics') {
+      clearFilters();
+    }
+    setActiveTabKey(key);
+  }, [activeTabKey, clearFilters]);
+
   // 处理列筛选变更
   const handleColumnFilter = useCallback((key: string, value: string) => {
     const newFilters = { ...filters, [key]: value };
@@ -575,6 +593,7 @@ function DevicesPage() {
               filteredValue: filters.executor ? [filters.executor] : null,
               filterDropdown: executorFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              render: (val) => val && val !== 'unknown' ? val : '-',
             },
             {
               title: '设备状态',
@@ -616,6 +635,7 @@ function DevicesPage() {
               filteredValue: filters.deviceModel ? [filters.deviceModel] : null,
               filterDropdown: deviceModelFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              render: (val) => val && val !== 'unknown' ? val : '-',
             },
             {
               title: 'CPU',
@@ -626,6 +646,7 @@ function DevicesPage() {
               filteredValue: filters.cpu ? [filters.cpu] : null,
               filterDropdown: cpuFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              render: (val) => val && val !== 'unknown' ? val : '-',
             },
             {
               title: 'RAM',
@@ -636,6 +657,7 @@ function DevicesPage() {
               filteredValue: filters.ram ? [filters.ram] : null,
               filterDropdown: ramFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              render: (val) => val && val !== 'unknown' ? val : '-',
             },
             {
               title: 'ROM',
@@ -646,6 +668,7 @@ function DevicesPage() {
               filteredValue: filters.rom ? [filters.rom] : null,
               filterDropdown: romFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              render: (val) => val && val !== 'unknown' ? val : '-',
             },
             {
               title: '存储器件',
@@ -1137,7 +1160,7 @@ function DevicesPage() {
       <div className="devices-page">
         <Tabs
           activeKey={activeTabKey}
-          onChange={setActiveTabKey}
+          onChange={handleTabChange}
           items={tabsItems}
         />
 

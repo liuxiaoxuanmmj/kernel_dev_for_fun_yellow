@@ -172,13 +172,13 @@ export class DeviceSyncService {
           const newDevice = await this.prisma.device.create({
             data: {
               sn: deviceSn,
-              deviceModel: deviceData.device_model || 'Unknown',
+              deviceModel: deviceData.device_model || null,
               deviceName: deviceData.device_name || deviceData.device_model || `Device-${deviceSn}`,
-              executor: deviceData.forwarder_id || deviceData.executor || deviceData.worker_host || 'unknown',
+              executor: deviceData.forwarder_id || deviceData.executor || deviceData.worker_host || null,
               assetCode: deviceData.asset_code || deviceSn,
-              cpu: deviceData.cpu || 'unknown',
-              ram: deviceData.ram || 'unknown',
-              rom: deviceData.rom || 'unknown',
+              cpu: deviceData.cpu || null,
+              ram: deviceData.ram || null,
+              rom: deviceData.rom || null,
               storageDevice: deviceData.storage_device || deviceData.storageDevice,
               ohosVersion: deviceData.ohos_version || deviceData.os_version,
               internalVersion: deviceData.internal_version,

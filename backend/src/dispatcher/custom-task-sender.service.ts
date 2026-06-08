@@ -354,13 +354,13 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
           await this.prisma.device.create({
             data: {
               sn: deviceSnToUse,
-              deviceModel: deviceModel || 'Unknown',
+              deviceModel: deviceModel || null,
               deviceName: deviceModel ? `Device_${deviceModel}_${createdTaskId}` : `TempDevice_${createdTaskId}`,
-              executor: 'unknown',
+              executor: null,
               assetCode: deviceSnToUse,
-              cpu: 'unknown',
-              ram: 'unknown',
-              rom: 'unknown',
+              cpu: null,
+              ram: null,
+              rom: null,
               status: 'NORMAL',
             },
           });
@@ -584,13 +584,13 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
               const newDevice = await this.prisma.device.create({
                 data: {
                   sn: extractedDeviceSn,
-                  deviceModel: deviceModel || 'Unknown',
+                  deviceModel: deviceModel || null,
                   deviceName: deviceModel || `Device-${extractedDeviceSn}`,
-                  executor: 'unknown',
+                  executor: null,
                   assetCode: extractedDeviceSn,
-                  cpu: 'unknown',
-                  ram: 'unknown',
-                  rom: 'unknown',
+                  cpu: null,
+                  ram: null,
+                  rom: null,
                   status: 'TESTING', // 新创建的设备直接设置为测试中
                 },
               });
