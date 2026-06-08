@@ -18,9 +18,8 @@ const PermissionGuard: React.FC<PermissionGuardProps> = ({ menuKey: propMenuKey,
 
   useEffect(() => {
     const checkPermission = async () => {
+      // 用户尚未加载完成，保持 checking 状态
       if (!user?.email) {
-        setChecking(false)
-        setHasPermission(false)
         return
       }
 
@@ -52,6 +51,16 @@ const PermissionGuard: React.FC<PermissionGuardProps> = ({ menuKey: propMenuKey,
 
     checkPermission()
   }, [user?.email, user?.role, propMenuKey, location.pathname])
+
+  // 如果用户长时间未加载（5秒后），显示无权限
+  useEffect(() => {
+    if (user?.email) return
+    const timer = setTimeout(() => {
+      setChecking(false)
+      setHasPermission(false)
+    }, 5000)
+    return () => clearTimeout(timer)
+  }, [user?.email])
 
   if (checking) {
     return (
