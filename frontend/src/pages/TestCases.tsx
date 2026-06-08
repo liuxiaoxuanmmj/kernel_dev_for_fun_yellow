@@ -1,26 +1,27 @@
-import { useState, useEffect, useCallback, useMemo, type ReactNode } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { 
-  Card, 
   Button, 
-  Table, 
   Tag, 
   Modal, 
   Form, 
   Input, 
   Select, 
   message, 
-  Empty,
-  Popconfirm,
   Tooltip,
-  Spin
+  Flex,
+  Empty,
+  Popconfirm
 } from 'antd'
 import { 
   PlusOutlined, 
   ReloadOutlined, 
   EditOutlined, 
   DeleteOutlined,
-  FilterOutlined
+  UnorderedListOutlined,
+  SearchOutlined
 } from '@ant-design/icons'
+import { ProTable } from '@ant-design/pro-components'
+import type { ProColumns, ActionType } from '@ant-design/pro-components'
 import { useAuth } from '../contexts/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import testCasesService, { 
@@ -28,7 +29,6 @@ import testCasesService, {
   CreateCustomTestCaseRequest,
   TestCase,
 } from '../services/testCases.service'
-import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
 import { TextFilterDropdown } from '../components/TextFilterDropdown'
 import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown'
 
@@ -141,23 +141,6 @@ const statusOptions = [
   { value: 'deprecated', label: '已废弃' },
 ]
 
-// 生成内嵌筛选图标的列标题（与评审管理页面一致）
-function filterTitle(label: string, filter: { toggle: () => void; filterIconNode: ReactNode }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-      <span>{label}</span>
-      <span
-        role="img"
-        aria-label="filter"
-        style={{ cursor: 'pointer' }}
-        onClick={(e) => { e.stopPropagation(); filter.toggle(); }}
-      >
-        {filter.filterIconNode}
-      </span>
-    </div>
-  )
-}
-
 const priorityColors: Record<string, string> = {
   'P0': 'red',
   'P1': 'orange',
@@ -180,6 +163,17 @@ const TestCasesPage = () => {
   const [loading, setLoading] = useState<boolean>(false)
   const [syncingCIDA, setSyncingCIDA] = useState<boolean>(false)
   const [activeTab, setActiveTab] = useState<'custom' | 'cida'>('custom')
+  const actionRef = useRef<ActionType>(null)
+  
+  // 列显示状态管理
+  const [columnsStateMap, setColumnsStateMap] = useState<Record<string, { show: boolean; fixed?: 'left' | 'right' }>>({})
+  
+  const columnsState = useMemo(() => ({
+    value: columnsStateMap,
+    onChange: (map: Record<string, { show: boolean; fixed?: 'left' | 'right' }>) => {
+      setTimeout(() => setColumnsStateMap(map), 0);
+    },
+  }), [columnsStateMap]);
   
   // 筛选状态
   const [customSearchKeyword, setCustomSearchKeyword] = useState('')
@@ -329,76 +323,52 @@ const TestCasesPage = () => {
     })
   }, [cidaTestCases, cidaSearchKeyword, cidaFilterPriority, cidaFilterStatus])
 
-  // 自定义用例列筛选
-  const customNameFilter = useControlledFilterColumn({
-    filteredValue: customSearchKeyword ? [customSearchKeyword] : null,
-    filterIcon: <FilterOutlined style={{ color: customSearchKeyword ? '#2563eb' : undefined }} />,
-    renderContent: (props) => (
-      <TextFilterDropdown {...props} placeholder="搜索用例名称" minLength={1} onChange={(v) => setCustomSearchKeyword(v)} />
-    ),
-  })
-
-  const customTestTypeFilter = useControlledFilterColumn({
-    filteredValue: customFilterType.length > 0 ? customFilterType : null,
-    filterIcon: <FilterOutlined style={{ color: customFilterType.length > 0 ? '#2563eb' : undefined }} />,
-    renderContent: (props) => (
-      <MultiSelectFilterDropdown {...props} options={flatTestTypeOptions} placeholder="搜索测试类型" onChange={(v) => setCustomFilterType(v)} />
-    ),
-  })
-
-  // CIDA用例列筛选
-  const cidaNameFilter = useControlledFilterColumn({
-    filteredValue: cidaSearchKeyword ? [cidaSearchKeyword] : null,
-    filterIcon: <FilterOutlined style={{ color: cidaSearchKeyword ? '#2563eb' : undefined }} />,
-    renderContent: (props) => (
-      <TextFilterDropdown {...props} placeholder="搜索用例名称" minLength={1} onChange={(v) => setCidaSearchKeyword(v)} />
-    ),
-  })
-
-  const cidaPriorityFilter = useControlledFilterColumn({
-    filteredValue: cidaFilterPriority.length > 0 ? cidaFilterPriority : null,
-    filterIcon: <FilterOutlined style={{ color: cidaFilterPriority.length > 0 ? '#2563eb' : undefined }} />,
-    renderContent: (props) => (
-      <MultiSelectFilterDropdown {...props} options={priorityOptions} placeholder="搜索优先级" showSearch={false} onChange={(v) => setCidaFilterPriority(v)} />
-    ),
-  })
-
-  const cidaStatusFilter = useControlledFilterColumn({
-    filteredValue: cidaFilterStatus.length > 0 ? cidaFilterStatus : null,
-    filterIcon: <FilterOutlined style={{ color: cidaFilterStatus.length > 0 ? '#2563eb' : undefined }} />,
-    renderContent: (props) => (
-      <MultiSelectFilterDropdown {...props} options={statusOptions} placeholder="搜索状态" showSearch={false} onChange={(v) => setCidaFilterStatus(v)} />
-    ),
-  })
-
-  const customColumns = [
+  const customColumns: ProColumns<CustomTestCase>[] = [
     {
-      title: filterTitle('用例名称', customNameFilter),
+      title: '用例名称',
       dataIndex: 'name',
       key: 'name',
-      width: 200,
+      width: '15%',
       ellipsis: true,
-      filteredValue: customNameFilter.filteredValue,
-      filterDropdownProps: customNameFilter.filterDropdownProps,
-      filterDropdown: customNameFilter.filterDropdown,
-      filterIcon: () => null,
+      filteredValue: customSearchKeyword ? [customSearchKeyword] : null,
+      filterDropdown: (props: any) => (
+        <TextFilterDropdown
+          {...props}
+          placeholder="搜索用例名称"
+          minLength={1}
+          onChange={(v) => {
+            setCustomSearchKeyword(v)
+            setTimeout(() => actionRef.current?.reload(), 0);
+          }}
+        />
+      ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
     },
     {
       title: '套件名称',
       dataIndex: 'suite_name',
       key: 'suite_name',
-      width: 150,
+      width: '12%',
       ellipsis: true,
     },
     {
-      title: filterTitle('测试类型', customTestTypeFilter),
+      title: '测试类型',
       dataIndex: 'test_type',
       key: 'test_type',
-      width: 180,
-      filteredValue: customTestTypeFilter.filteredValue,
-      filterDropdownProps: customTestTypeFilter.filterDropdownProps,
-      filterDropdown: customTestTypeFilter.filterDropdown,
-      filterIcon: () => null,
+      width: '12%',
+      filteredValue: customFilterType.length > 0 ? customFilterType : null,
+      filterDropdown: (props: any) => (
+        <MultiSelectFilterDropdown
+          {...props}
+          options={flatTestTypeOptions}
+          placeholder="搜索测试类型"
+          onChange={(v) => {
+            setCustomFilterType(v)
+            setTimeout(() => actionRef.current?.reload(), 0);
+          }}
+        />
+      ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (test_type: string) => (
         <Tag color="blue">{getTestTypeLabel(test_type)}</Tag>
       ),
@@ -407,7 +377,7 @@ const TestCasesPage = () => {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
-      width: 180,
+      width: '15%',
       ellipsis: true,
       render: (description: string) => (
         <Tooltip title={description || '无'}>
@@ -419,106 +389,133 @@ const TestCasesPage = () => {
       title: '创建人',
       dataIndex: 'created_by',
       key: 'created_by',
-      width: 100,
+      width: '8%',
       render: (created_by: string) => created_by || '系统',
     },
     {
       title: '创建时间',
       dataIndex: 'created_at',
       key: 'created_at',
-      width: 150,
+      width: '12%',
       render: (created_at: string) => new Date(created_at).toLocaleString('zh-CN'),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 120,
-      fixed: 'right' as const,
+      width: '10%',
+      fixed: 'right',
       render: (_, record: CustomTestCase) => (
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <Button 
-            type="text" 
-            icon={<EditOutlined />} 
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <Button
+            type="link"
+            icon={<EditOutlined />}
             onClick={() => handleEditClick(record)}
             size="small"
-          >
-            编辑
-          </Button>
+            style={{ padding: '0 2px' }}
+          />
           <Popconfirm
             title="确定删除此测试用例吗？"
             onConfirm={() => handleDeleteCase(record.id)}
             okText="确定"
             cancelText="取消"
           >
-            <Button 
-              type="text" 
-              danger 
-              icon={<DeleteOutlined />} 
+            <Button
+              type="link"
+              icon={<DeleteOutlined />}
+              danger
               size="small"
-            >
-              删除
-            </Button>
+              style={{ padding: '0 2px' }}
+            />
           </Popconfirm>
         </div>
       ),
     },
   ]
 
-  const cidaColumns = [
+  const cidaColumns: ProColumns<TestCase>[] = [
     {
-      title: filterTitle('用例名称', cidaNameFilter),
+      title: '用例名称',
       dataIndex: 'test_case_name',
       key: 'test_case_name',
-      width: 250,
+      width: '18%',
       ellipsis: true,
-      filteredValue: cidaNameFilter.filteredValue,
-      filterDropdownProps: cidaNameFilter.filterDropdownProps,
-      filterDropdown: cidaNameFilter.filterDropdown,
-      filterIcon: () => null,
+      filteredValue: cidaSearchKeyword ? [cidaSearchKeyword] : null,
+      filterDropdown: (props: any) => (
+        <TextFilterDropdown
+          {...props}
+          placeholder="搜索用例名称"
+          minLength={1}
+          onChange={(v) => {
+            setCidaSearchKeyword(v)
+            setTimeout(() => actionRef.current?.reload(), 0);
+          }}
+        />
+      ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
     },
     {
       title: '简称',
       dataIndex: 'name',
       key: 'name',
-      width: 100,
+      width: '8%',
       ellipsis: true,
     },
     {
       title: '套件名称',
       dataIndex: 'suite_name',
       key: 'suite_name',
-      width: 150,
+      width: '12%',
       ellipsis: true,
     },
     {
       title: '分类',
       dataIndex: 'category',
       key: 'category',
-      width: 120,
+      width: '10%',
       render: (category: string) => <Tag color="purple">{category}</Tag>,
     },
     {
-      title: filterTitle('优先级', cidaPriorityFilter),
+      title: '优先级',
       dataIndex: 'priority',
       key: 'priority',
-      width: 80,
-      filteredValue: cidaPriorityFilter.filteredValue,
-      filterDropdownProps: cidaPriorityFilter.filterDropdownProps,
-      filterDropdown: cidaPriorityFilter.filterDropdown,
-      filterIcon: () => null,
+      width: '7%',
+      filteredValue: cidaFilterPriority.length > 0 ? cidaFilterPriority : null,
+      filterDropdown: (props: any) => (
+        <MultiSelectFilterDropdown
+          {...props}
+          options={priorityOptions}
+          placeholder="搜索优先级"
+          showSearch={false}
+          onChange={(v) => {
+            setCidaFilterPriority(v)
+            setTimeout(() => actionRef.current?.reload(), 0);
+          }}
+        />
+      ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (priority: string) => (
         <Tag color={priorityColors[priority] || 'default'}>{priority}</Tag>
       ),
     },
     {
-      title: filterTitle('状态', cidaStatusFilter),
+      title: '状态',
       dataIndex: 'status',
       key: 'status',
-      width: 80,
-      filteredValue: cidaStatusFilter.filteredValue,
-      filterDropdownProps: cidaStatusFilter.filterDropdownProps,
-      filterDropdown: cidaStatusFilter.filterDropdown,
-      filterIcon: () => null,
+      width: '7%',
+      filteredValue: cidaFilterStatus.length > 0 ? cidaFilterStatus : null,
+      filterDropdown: (props: any) => (
+        <MultiSelectFilterDropdown
+          {...props}
+          options={statusOptions}
+          placeholder="搜索状态"
+          showSearch={false}
+          onChange={(v) => {
+            setCidaFilterStatus(v)
+            setTimeout(() => actionRef.current?.reload(), 0);
+          }}
+        />
+      ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (status: string) => (
         <Tag color={statusColors[status] || 'default'}>
           {status === 'active' ? '启用' : status === 'inactive' ? '禁用' : '已废弃'}
@@ -529,7 +526,7 @@ const TestCasesPage = () => {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
-      width: 180,
+      width: '15%',
       ellipsis: true,
       render: (description: string) => (
         <Tooltip title={description || '无'}>
@@ -538,92 +535,116 @@ const TestCasesPage = () => {
       ),
     },
   ]
+  
+  // 初始化列显示状态
+  useEffect(() => {
+    if (activeTab === 'custom') {
+      setColumnsStateMap({
+        name: { show: true, fixed: 'left' },
+        suite_name: { show: true },
+        test_type: { show: true },
+        description: { show: true },
+        created_by: { show: true },
+        created_at: { show: true },
+        actions: { show: true, fixed: 'right' },
+      })
+    } else {
+      setColumnsStateMap({
+        test_case_name: { show: true, fixed: 'left' },
+        name: { show: true },
+        suite_name: { show: true },
+        category: { show: true },
+        priority: { show: true },
+        status: { show: true },
+        description: { show: true },
+      })
+    }
+  }, [activeTab])
 
   return (
-    <div className="test-cases-page" style={{ padding: '24px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-        <div>
-          <h1 style={{ fontSize: '24px', fontWeight: 'bold', marginBottom: '8px' }}>测试用例管理</h1>
-          <p style={{ color: '#666' }}>管理和维护测试用例，支持自定义用例和CIDA同步用例</p>
-        </div>
-        <div style={{ display: 'flex', gap: '12px' }}>
-          {activeTab === 'custom' ? (
-            <Button 
-              type="primary" 
-              icon={<PlusOutlined />}
-              onClick={() => setCreateModalVisible(true)}
-            >
-              添加自定义测试用例
-            </Button>
-          ) : (
-            <Button 
-              type="primary" 
-              icon={<ReloadOutlined />}
-              onClick={syncFromCIDA}
-              loading={syncingCIDA}
-            >
-              同步CIDA用例
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <Card style={{ overflow: 'hidden' }}>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
-          <div style={{ display: 'flex', background: '#f5f5f5', borderRadius: '8px', padding: '4px' }}>
-            <Button
-              type={activeTab === 'custom' ? 'primary' : 'default'}
-              onClick={() => setActiveTab('custom')}
-              style={{ borderRadius: '6px' }}
-            >
-              自定义用例
-            </Button>
-            <Button
-              type={activeTab === 'cida' ? 'primary' : 'default'}
-              onClick={() => setActiveTab('cida')}
-              style={{ borderRadius: '6px' }}
-            >
-              CIDA同步用例
-            </Button>
+    <div className="test-cases-page">
+      <ProTable
+        columns={(activeTab === 'custom' ? customColumns : cidaColumns) as any}
+        actionRef={actionRef}
+        rowKey={(activeTab === 'custom' ? 'id' : 'test_case_id') as any}
+        size="small"
+        columnsState={columnsState}
+        headerTitle={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <UnorderedListOutlined style={{ fontSize: 32, color: '#2563eb' }} />
+            <span style={{ fontSize: 28, fontWeight: 700, letterSpacing: -0.5 }}>测试用例</span>
           </div>
-        </div>
-
-        <Spin spinning={loading}>
-          {activeTab === 'custom' ? (
-            filteredCustomCases.length > 0 ? (
-              <Table
-                columns={customColumns}
-                dataSource={filteredCustomCases}
-                rowKey="id"
-                pagination={{
-                  pageSize: 100,
-                  showSizeChanger: true,
-                  showTotal: (total) => `共 ${total} 条记录`,
-                }}
-                scroll={{ x: 1100 }}
-              />
+        }
+        request={async (params) => {
+          const { current, pageSize } = params;
+          try {
+            await fetchTestCases();
+            const data = activeTab === 'custom' ? filteredCustomCases : filteredCidaCases;
+            const start = (current - 1) * pageSize;
+            const end = start + pageSize;
+            return {
+              data: data.slice(start, end),
+              total: data.length,
+              success: true,
+            } as any;
+          } catch (error) {
+            message.error('查询失败');
+            return { data: [], total: 0, success: false } as any;
+          }
+        }}
+        toolBarRender={() => [
+          <Flex key="toolbar" gap="small" wrap="wrap" align="center">
+            <div style={{ display: 'flex', background: '#f5f5f5', borderRadius: '8px', padding: '4px' }}>
+              <Button
+                type={activeTab === 'custom' ? 'primary' : 'default'}
+                onClick={() => setActiveTab('custom')}
+                style={{ borderRadius: '6px' }}
+              >
+                自定义用例
+              </Button>
+              <Button
+                type={activeTab === 'cida' ? 'primary' : 'default'}
+                onClick={() => setActiveTab('cida')}
+                style={{ borderRadius: '6px' }}
+              >
+                CIDA同步用例
+              </Button>
+            </div>
+            {activeTab === 'custom' ? (
+              <Button 
+                type="primary" 
+                icon={<PlusOutlined />}
+                onClick={() => setCreateModalVisible(true)}
+                style={{ borderRadius: 6, backgroundColor: '#1890ff' }}
+              >
+                添加自定义测试用例
+              </Button>
             ) : (
-              <Empty description="暂无自定义测试用例" />
-            )
-          ) : (
-            filteredCidaCases.length > 0 ? (
-              <Table
-                columns={cidaColumns}
-                dataSource={filteredCidaCases}
-                rowKey="test_case_id"
-                pagination={{
-                  pageSize: 100,
-                  showSizeChanger: true,
-                  showTotal: (total) => `共 ${total} 条记录`,
-                }}
-                scroll={{ x: 1200 }}
-              />
-            ) : (
-              <Empty description="暂无CIDA同步测试用例" />
-            )
-          )}
-        </Spin>
-      </Card>
+              <Button 
+                type="primary" 
+                icon={<ReloadOutlined />}
+                onClick={syncFromCIDA}
+                loading={syncingCIDA}
+                style={{ borderRadius: 6, backgroundColor: '#1890ff' }}
+              >
+                同步CIDA用例
+              </Button>
+            )}
+          </Flex>,
+        ]}
+        pagination={{
+          showSizeChanger: true,
+          showTotal: (total) => `共 ${total} 条`,
+          pageSizeOptions: ['10', '20', '50', '100'],
+          pageSize: 100,
+        }}
+        search={false}
+        options={{
+          reload: true,
+          density: true,
+          setting: true,
+        }}
+      />
 
       <Modal
         title="添加自定义测试用例"

@@ -1,25 +1,21 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { Tabs, Table, Tag, Progress, Button, Select, DatePicker, Input, message, Checkbox, Drawer, Descriptions, Spin, Alert, Dropdown, Pagination, Popover, Tooltip } from 'antd'
+import { Tabs, Tag, Progress, Button, Select, DatePicker, Input, message, Checkbox, Drawer, Descriptions, Spin, Alert, Dropdown, Pagination, Popover, Tooltip, Modal, Flex } from 'antd'
 import { ProTable, ProColumns } from '@ant-design/pro-components'
 import { formatDateTime } from '../utils/formatters'
 import { ReloadOutlined,
   EyeOutlined,
   SearchOutlined,
   FilterOutlined,
-  UnorderedListOutlined,
-  ClockCircleOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
   MinusCircleOutlined,
   LoadingOutlined,
-  CalendarOutlined,
   FileTextOutlined,
   DownloadOutlined,
-  ArrowUpOutlined,
-  ArrowDownOutlined,
   InfoCircleOutlined,
   StopOutlined,
+  UnorderedListOutlined,
 } from '@ant-design/icons'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import personalTasksService, {
@@ -34,7 +30,6 @@ import versionTasksService, {
   VersionType,
   VersionTaskStatistics,
 } from '../services/version-tasks.service'
-import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import './TaskList.css'
 
@@ -114,33 +109,47 @@ const TaskListPage = () => {
   // 测试服务显示选项
   const [visibleTestCategories, setVisibleTestCategories] = useState<string[]>(['功能', '性能', '稳定性', '兼容性', '可靠性', '安全'])
 
-  // 个人任务列宽状态
-  const [personalColumnWidths, setPersonalColumnWidths] = useState<Record<string, number>>({
-    index: 50,
-    taskId: 140,
-    taskName: 120,
-    creatorName: 80,
-    deviceSn: 150,
-    createdAt: 110,
-    currentDuration: 80,
-    testServices: 140,
-    status: 110,
-    progress: 100,
-    action: 180,
+  // 个人任务列状态管理 - 使用 ProTable 内置的 columnsState
+  const [personalColumnsStateMap, setPersonalColumnsStateMap] = useState<Record<string, { show: boolean; fixed?: 'left' | 'right' }>>({
+    index: { show: true },
+    taskId: { show: true },
+    taskName: { show: true },
+    creatorName: { show: true },
+    deviceSn: { show: true },
+    createdAt: { show: true },
+    currentDuration: { show: true },
+    testServices: { show: true },
+    status: { show: true },
+    progress: { show: true },
+    action: { show: true },
   })
 
-  // 版本任务列宽状态
-  const [versionColumnWidths, setVersionColumnWidths] = useState<Record<string, number>>({
-    index: 60,
-    taskId: 160,
-    versionAlias: 140,
-    versionType: 110,
-    createdAt: 130,
-    scheduleDate: 110,
-    status: 80,
-    testResults: 140,
-    action: 180,
+  const personalColumnsState = useMemo(() => ({
+    value: personalColumnsStateMap,
+    onChange: (map: Record<string, { show: boolean; fixed?: 'left' | 'right' }>) => {
+      setTimeout(() => setPersonalColumnsStateMap(map), 0)
+    },
+  }), [personalColumnsStateMap])
+
+  // 版本任务列状态管理 - 使用 ProTable 内置的 columnsState
+  const [versionColumnsStateMap, setVersionColumnsStateMap] = useState<Record<string, { show: boolean; fixed?: 'left' | 'right' }>>({
+    index: { show: true },
+    taskId: { show: true },
+    versionAlias: { show: true },
+    versionType: { show: true },
+    createdAt: { show: true },
+    scheduleDate: { show: true },
+    status: { show: true },
+    testResults: { show: true },
+    action: { show: true },
   })
+
+  const versionColumnsState = useMemo(() => ({
+    value: versionColumnsStateMap,
+    onChange: (map: Record<string, { show: boolean; fixed?: 'left' | 'right' }>) => {
+      setTimeout(() => setVersionColumnsStateMap(map), 0)
+    },
+  }), [versionColumnsStateMap])
 
   const searchBoxRef = useRef<HTMLDivElement>(null)
   const statusFilterRef = useRef<HTMLDivElement>(null)
@@ -247,7 +256,7 @@ const TaskListPage = () => {
   })
   const [personalPagination, setPersonalPagination] = useState({
     current: parseInt(pageFromUrl || '1', 10),
-    pageSize: parseInt(pageSizeFromUrl || '10', 10),
+    pageSize: parseInt(pageSizeFromUrl || '20', 10),
     total: 0,
   })
   const [personalFilters, setPersonalFilters] = useState({
@@ -270,7 +279,7 @@ const TaskListPage = () => {
   })
   const [versionPagination, setVersionPagination] = useState({
     current: 1,
-    pageSize: 10,
+    pageSize: 20,
     total: 0,
   })
   const [versionFilters, setVersionFilters] = useState({
@@ -468,7 +477,7 @@ const TaskListPage = () => {
   }
 
   // 获取个人任务列表
-  const fetchPersonalTasks = async (page: number = 1, pageSize: number = 10, searchValue?: string, sortOrder?: 'desc' | 'asc', statusValue?: TaskStatusEnumEnum) => {
+  const fetchPersonalTasks = async (page: number = 1, pageSize: number = 20, searchValue?: string, sortOrder?: 'desc' | 'asc', statusValue?: TaskStatusEnumEnum) => {
     fetchTasksFuncsRef.current.fetchPersonal = () => fetchPersonalTasks(page, pageSize)
     setPersonalLoading(true)
     try {
@@ -521,7 +530,7 @@ const TaskListPage = () => {
   }
 
   // 获取版本任务列表
-  const fetchVersionTasks = async (page: number = 1, pageSize: number = 10, searchValue?: string, sortOrder?: 'desc' | 'asc', versionTypeValue?: VersionType, statusValue?: TaskStatusEnumEnum) => {
+  const fetchVersionTasks = async (page: number = 1, pageSize: number = 20, searchValue?: string, sortOrder?: 'desc' | 'asc', versionTypeValue?: VersionType, statusValue?: TaskStatusEnumEnum) => {
     fetchTasksFuncsRef.current.fetchVersion = () => fetchVersionTasks(page, pageSize)
     setVersionLoading(true)
     try {
@@ -581,7 +590,7 @@ const TaskListPage = () => {
   useEffect(() => {
     if (activeTab === 'personal') {
       const initialPage = parseInt(pageFromUrl || '1', 10)
-      const initialPageSize = parseInt(pageSizeFromUrl || '10', 10)
+      const initialPageSize = parseInt(pageSizeFromUrl || '20', 10)
       fetchPersonalTasks(initialPage, initialPageSize)
       fetchPersonalStats()
     } else {
@@ -1069,7 +1078,7 @@ const TaskListPage = () => {
     {
       title: '序号',
       key: 'index',
-      width: personalColumnWidths.index,
+      width: 50,
       fixed: 'left',
       align: 'center',
       render: (_: any, __: any, index: number) => (
@@ -1095,7 +1104,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'taskId',
       key: 'taskId',
-      width: personalColumnWidths.taskId,
+      width: 140,
       fixed: 'left',
       render: (text: string) => (
         <span className="task-id-cell" style={{
@@ -1125,7 +1134,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'taskName',
       key: 'taskName',
-      width: personalColumnWidths.taskName,
+      width: 120,
       ellipsis: true,
       render: (text: string) => (
         <span>{text}</span>
@@ -1148,7 +1157,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'creatorName',
       key: 'creatorName',
-      width: personalColumnWidths.creatorName,
+      width: 80,
       render: (text: string) => (
         <span>{text || '-'}</span>
       ),
@@ -1170,7 +1179,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'deviceSn',
       key: 'deviceSn',
-      width: personalColumnWidths.deviceSn || 150,
+      width: 150,
       render: (text: string, record: PersonalTask) => {
         const deviceInfo = (record as any).forwarder || {}
         const tooltipContent = (
@@ -1236,7 +1245,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: personalColumnWidths.createdAt,
+      width: 110,
       render: (time: string) => (
         <span className="time-cell">
           {formatDateTime(time)}
@@ -1247,7 +1256,7 @@ const TaskListPage = () => {
       title: '时长',
       dataIndex: 'currentDuration',
       key: 'currentDuration',
-      width: personalColumnWidths.currentDuration,
+      width: 80,
       render: (duration: bigint) => (
         <span className="case-count-badge">{formatDuration(duration)}</span>
       ),
@@ -1281,7 +1290,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'testServices',
       key: 'testServices',
-      width: personalColumnWidths.testServices,
+      width: 140,
       render: (_: any, record: PersonalTask) => {
         const categoryStatus = getCategoryStatus(record.testServices)
         return (
@@ -1396,7 +1405,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'status',
       key: 'status',
-      width: personalColumnWidths.status,
+      width: 110,
       render: (status: TaskStatusEnumEnum, record: PersonalTask) => (
         <Tag
           className="status-tag"
@@ -1422,7 +1431,7 @@ const TaskListPage = () => {
       title: '进度',
       dataIndex: 'testServices',
       key: 'progress',
-      width: personalColumnWidths.progress,
+      width: 100,
       render: (_: any, record: PersonalTask) => {
         const [completed, total] = calculateTestCount(record.testServices)
         const percentage = calculateProgress(record.testServices)
@@ -1446,7 +1455,7 @@ const TaskListPage = () => {
     {
       title: '操作',
       key: 'action',
-      width: personalColumnWidths.action,
+      width: 180,
       fixed: 'right',
       align: 'center',
       render: (_, record) => {
@@ -1523,7 +1532,7 @@ const TaskListPage = () => {
     {
       title: '序号',
       key: 'index',
-      width: versionColumnWidths.index,
+      width: 60,
       fixed: 'left',
       align: 'center',
       render: (_: any, __: any, index: number) => (
@@ -1549,7 +1558,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'taskId',
       key: 'taskId',
-      width: versionColumnWidths.taskId,
+      width: 160,
       fixed: 'left',
       render: (text: string) => (
         <span className="task-id-cell" style={{
@@ -1579,7 +1588,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'versionAlias',
       key: 'versionAlias',
-      width: versionColumnWidths.versionAlias,
+      width: 140,
       ellipsis: true,
       render: (text: string) => (
         <span>{text}</span>
@@ -1665,7 +1674,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'versionType',
       key: 'versionType',
-      width: versionColumnWidths.versionType,
+      width: 110,
       render: (type: VersionType) => (
         <Tag className="test-type-tag" color={getVersionTypeColor(type)}>
           {getVersionTypeText(type)}
@@ -1695,7 +1704,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: versionColumnWidths.createdAt,
+      width: 130,
       render: (time: string) => (
         <span className="time-cell">
           {formatDateTime(time)}
@@ -1782,7 +1791,7 @@ const TaskListPage = () => {
       ),
       dataIndex: 'status',
       key: 'status',
-      width: versionColumnWidths.status,
+      width: 80,
       render: (status: TaskStatusEnumEnum, record: VersionTask) => (
         <Tag
           className="status-tag"
@@ -1808,7 +1817,7 @@ const TaskListPage = () => {
       title: '测试项结果',
       dataIndex: 'testResults',
       key: 'testResults',
-      width: versionColumnWidths.testResults,
+      width: 140,
       render: (_: any, record: VersionTask) => {
         if (!record.testResults) return null
         const categoryResult: Record<string, { result: VersionTestResult; total: number; success: number }> = {}
@@ -1884,7 +1893,7 @@ const TaskListPage = () => {
     {
       title: '操作',
       key: 'action',
-      width: versionColumnWidths.action,
+      width: 180,
       fixed: 'right',
       align: 'center',
       render: (_, record) => {
@@ -2013,6 +2022,15 @@ const TaskListPage = () => {
 
   return (
     <div className="extended-task-list-container">
+      <div className="task-list-header">
+        <div className="task-list-header-left">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <UnorderedListOutlined style={{ fontSize: 32, color: '#2563eb' }} />
+            <h1 className="task-list-title" style={{ fontSize: 28, fontWeight: 700, letterSpacing: -0.5, margin: 0 }}>任务列表</h1>
+          </div>
+        </div>
+      </div>
+
       <Tabs
         activeKey={activeTab}
         onChange={setActiveTab}
@@ -2022,60 +2040,86 @@ const TaskListPage = () => {
             key: 'personal',
             label: '个人任务',
             children: (
-              <>
-                {/* 个人任务表格 */}
-                <div className="task-list-table-wrapper">
-                  <ProTable
-                    columns={personalColumns}
-                    dataSource={personalTasks}
-                    rowKey="taskId"
-                    loading={personalLoading}
-                    search={false}
-                    options={false}
-                    pagination={false}
-                    scroll={{ x: 1200, y: 'calc(100vh - 380px)' }}
-                    headerTitle={false}
-                  />
-                  <Pagination
-                    {...personalPagination}
-                    size="small"
-                    showSizeChanger={true}
-                    showTotal={(total) => `共 ${total} 条`}
-                    pageSizeOptions={['10', '20', '50', '100']}
-                    onChange={(page, pageSize) => fetchPersonalTasks(page, pageSize)}
-                  />
-                </div>
-              </>
+              <ProTable
+                columns={personalColumns}
+                dataSource={personalTasks}
+                rowKey="taskId"
+                loading={personalLoading}
+                search={false}
+                className="issue-table-small"
+                toolBarRender={() => [
+                  <Flex key="toolbar" gap="small" wrap="wrap" align="center">
+                    {/* 个人任务的筛选器将放在这里 */}
+                  </Flex>,
+                ]}
+                pagination={{
+                  showSizeChanger: true,
+                  showTotal: (total) => `共 ${total} 条`,
+                  pageSizeOptions: ['10', '20', '50', '100'],
+                  defaultPageSize: 20,
+                  pageSize: personalPagination.pageSize,
+                  current: personalPagination.current,
+                  total: personalPagination.total,
+                  onChange: (page, pageSize) => {
+                    fetchPersonalTasks(page, pageSize)
+                  },
+                }}
+                options={{
+                  reload: true,
+                  density: true,
+                  setting: {
+                    draggable: true,
+                    checkable: true,
+                    checkedReset: true,
+                    listsHeight: 400,
+                  },
+                }}
+                scroll={{ x: '100%', y: 'calc(100vh - 280px)' }}
+                columnsState={personalColumnsState}
+              />
             ),
           },
           {
             key: 'version',
             label: '版本任务',
             children: (
-              <>
-                {/* 版本任务表格 */}
-                <div className="task-list-table-wrapper">
-                  <ProTable
-                    columns={versionColumns}
-                    dataSource={versionTasks}
-                    rowKey="taskId"
-                    loading={versionLoading}
-                    search={false}
-                    options={false}
-                    pagination={false}
-                    scroll={{ x: 1200, y: 'calc(100vh - 380px)' }}
-                    headerTitle={false}
-                  />
-                  <Pagination
-                    {...versionPagination}
-                    size="small"
-                    showSizeChanger={true}
-                    showTotal={(total) => `共 ${total} 条`}
-                    pageSizeOptions={['10', '20', '50', '100']}
-                    onChange={(page, pageSize) => fetchVersionTasks(page, pageSize)}
-                  />
-                </div>
-              </>
+              <ProTable
+                columns={versionColumns}
+                dataSource={versionTasks}
+                rowKey="taskId"
+                loading={versionLoading}
+                search={false}
+                className="issue-table-small"
+                toolBarRender={() => [
+                  <Flex key="toolbar" gap="small" wrap="wrap" align="center">
+                    {/* 版本任务的筛选器将放在这里 */}
+                  </Flex>,
+                ]}
+                pagination={{
+                  showSizeChanger: true,
+                  showTotal: (total) => `共 ${total} 条`,
+                  pageSizeOptions: ['10', '20', '50', '100'],
+                  defaultPageSize: 20,
+                  pageSize: versionPagination.pageSize,
+                  current: versionPagination.current,
+                  total: versionPagination.total,
+                  onChange: (page, pageSize) => {
+                    fetchVersionTasks(page, pageSize)
+                  },
+                }}
+                options={{
+                  reload: true,
+                  density: true,
+                  setting: {
+                    draggable: true,
+                    checkable: true,
+                    checkedReset: true,
+                    listsHeight: 400,
+                  },
+                }}
+                scroll={{ x: '100%', y: 'calc(100vh - 280px)' }}
+                columnsState={versionColumnsState}
+              />
             ),
           },
         ]}
