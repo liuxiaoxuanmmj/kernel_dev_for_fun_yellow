@@ -242,11 +242,11 @@ export class NodesService implements OnModuleInit {
   async getIdleNodes() {
     this.logger.log('[getIdleNodes] 获取空闲节点');
     const now = new Date();
-    const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
+    const heartbeatTimeout = new Date(now.getTime() - 15 * 60 * 1000); // 与定时心跳周期一致
     return this.prisma.node.findMany({
       where: {
         isWorkerEnabled: true,
-        lastHeartbeat: { gte: fiveMinutesAgo },
+        lastHeartbeat: { gte: heartbeatTimeout },
       },
       include: { creator: { select: { username: true, email: true } } },
     });
@@ -328,12 +328,12 @@ export class NodesService implements OnModuleInit {
     this.logger.log('[selectBestWorker] 选择最佳Worker节点');
     
     const now = new Date();
-    const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
+    const heartbeatTimeout = new Date(now.getTime() - 15 * 60 * 1000); // 与定时心跳周期一致
     
     const workers = await this.prisma.node.findMany({
       where: {
         isWorkerEnabled: true,
-        lastHeartbeat: { gte: fiveMinutesAgo },
+        lastHeartbeat: { gte: heartbeatTimeout },
         loadScore: { gt: 0 }, // 过滤掉负载已满的节点（评分为0）
       },
       orderBy: { loadScore: 'desc' },

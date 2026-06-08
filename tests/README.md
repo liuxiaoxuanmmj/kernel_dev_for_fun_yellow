@@ -50,6 +50,7 @@ tests/
 │   ├── api-syscall-support-comparison.sh # Syscall版本对比功能测试
 │   ├── api-syscall-support-crud.sh # Syscall Support CRUD完整功能测试
 │   ├── api-syscall-import-custom-fields.sh # Syscall导入Excel含自定义字段列测试
+│   ├── api-nodes.sh       # API节点管理接口测试
 │   └── test-file-export.sh # 文件分析导出功能测试
 ├── database/
      ├── database-user.ts   # 数据库用户验证测试
@@ -616,6 +617,46 @@ cd /home/gxn/kernel_dev_for_fun
 - 导出功能返回200状态码
 - 导出的Excel文件格式正确
 - 流式导出功能支持大数据量（无内存溢出）
+
+#### API节点管理接口测试 (api/api-nodes.sh)
+
+**测试内容：**
+- 登录获取Token
+- 创建节点（含hostname、ipAddress、SSH配置等）
+- 查询所有节点列表
+- 查询单个节点详情
+- 更新节点信息
+- 节点心跳
+- 查询在线节点
+- 查询空闲节点
+- 选择最佳Worker节点
+- 获取节点负载统计
+- 节点上报负载信息
+- 获取节点负载历史
+- 计算节点负载评分
+- 删除节点（清理测试数据）
+
+**使用方法：**
+```bash
+cd /home/libo/kernel_dev_for_fun
+./tests/api/api-nodes.sh
+```
+
+**预期结果：**
+- 登录成功
+- 创建节点成功
+- 查询节点列表成功
+- 查询节点详情成功，hostname正确
+- 更新节点信息成功
+- 节点心跳成功
+- 查询在线节点成功
+- 查询空闲节点成功
+- 选择Worker节点接口正常
+- 获取节点负载统计成功
+- 节点上报负载信息成功
+- 获取节点负载历史成功
+- 计算节点负载评分成功
+- 删除节点成功
 
 #### AI智能体API测试 (test_ai_agent_api.sh)
 

@@ -760,6 +760,7 @@ prepare_mr_to_approval() {
   ensure_test_branches "$token"
   local group_id=$(ensure_test_group "$token")
   local localchiefse_token=$(ensure_user_and_login "localchiefse@example.com" "test123456" "localchiefse" "LOCAL_CHIEF_SE")
+  local architect_token=$(ensure_user_and_login "architect@example.com" "test123456" "architect" "CHIEF_ARCHITECT")
   local commercial_branch_ids=$(get_branch_ids_by_type "$token" "COMMERCIAL")
   local first_comm_branch_id=$(echo "$commercial_branch_ids" | cut -d',' -f1)
   local schedule_date=$(get_dynamic_date 1)
@@ -805,8 +806,9 @@ prepare_mr_to_approval() {
   for comm_review_id in $comm_review_ids; do
     api_request "PUT" "/reviews/$comm_review_id/review" "$localchiefse_token" '{"status":"COMMERCIAL_REVIEW_APPROVED","content":"E2E测试-商分评审通过"}' > /dev/null 2>&1
   done
-  create_test_export_version "$token" "COMMERCIAL" "ALL_ALLOWED" "https://example.com/version/$(generate_unique_id)" "$mr_url" > /dev/null 2>&1
-  sleep 2
+  # 【关键步骤】商分准出通过 - 使用首席架构师创建导出版本触发审批记录创建
+  create_test_export_version "$architect_token" "COMMERCIAL" "ALL_ALLOWED" "https://example.com/version/$(generate_unique_id)" "$mr_url" > /dev/null 2>&1
+  sleep 3
   local approvals_response=$(api_request "GET" "/approvals?mrRecordIds=${mr_id}" "$token")
   local approval_id=$(echo "$approvals_response" | python3 -c "import sys,json; data=json.load(sys.stdin); items=data if isinstance(data,list) else data.get('list',[]); print(items[0].get('id','') if items else '')" 2>/dev/null)
   echo "$mr_id $approval_id"

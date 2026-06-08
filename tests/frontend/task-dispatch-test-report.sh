@@ -39,7 +39,7 @@ body=$(extract_response_body "$create_response")
 
 if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
     print_success "创建测试任务成功 (HTTP $http_code)"
-    task_id=$(echo "$body" | grep -o '"id":[0-9]*' | cut -d':' -f2)
+    task_id=$(echo "$body" | grep -o '"id":"[0-9]*"' | cut -d'"' -f4)
     echo "创建的任务ID: $task_id"
 else
     print_failure "创建测试任务失败 (HTTP $http_code)"

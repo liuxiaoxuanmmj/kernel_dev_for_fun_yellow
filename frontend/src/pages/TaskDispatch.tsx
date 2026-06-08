@@ -1188,7 +1188,7 @@ const TaskDispatchPage = () => {
 
       <div className="dispatch-content">
         <div className="dispatch-main">
-          <div className="glass-card" style={{ animationDelay: '0.1s' }}>
+          <div className="glass-card" style={{ animationDelay: '0.1s', overflowX: 'auto' }}>
             <div className="card-header">
               <h3 className="card-title">
                 <MobileOutlined className="card-title-icon" />
