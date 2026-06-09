@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Table, Button, Modal, Form, Select, message, Tag, Space, Spin, Checkbox } from 'antd'
+import { Table, Button, Modal, Form, Select, Input, message, Tag, Space, Spin, Checkbox } from 'antd'
 import { PlusOutlined, LinkOutlined, FilterOutlined } from '@ant-design/icons'
 import { buildsService } from '../services/builds.service'
 import { mrService } from '../services/mr.service'
@@ -34,6 +34,7 @@ function BuildsPage() {
   const [total, setTotal] = useState(0)
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
   const [form] = Form.useForm()
+  const [editRemarkForm] = Form.useForm()
   const { user } = useAuth()
   const { hasFeature } = useUserFeatures()
 
@@ -54,6 +55,14 @@ function BuildsPage() {
   /** 重试提交 loading 状态 */
   const [retrySubmitLoading, setRetrySubmitLoading] = useState(false)
   const optionalMRSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // ========== 编辑备注模态框状态 ==========
+  /** 编辑备注模态框显隐状态 */
+  const [editModalVisible, setEditModalVisible] = useState(false)
+  /** 编辑备注提交 loading 状态 */
+  const [editModalLoading, setEditModalLoading] = useState(false)
+  /** 当前正在编辑的构建记录 */
+  const [editingRecord, setEditingRecord] = useState<Build | null>(null)
 
   useEffect(() => {
     fetchBuilds()
@@ -153,6 +162,44 @@ function BuildsPage() {
       setPageSize(size)
     } else {
       setCurrentPage(page)
+    }
+  }
+
+  // ========== 编辑备注相关逻辑 ==========
+
+  /**
+   * 打开编辑备注模态框
+   * 初始化表单值为当前记录的备注内容
+   * @param record - 当前构建记录
+   */
+  const openEditModal = (record: Build) => {
+    setEditingRecord(record)
+    editRemarkForm.setFieldsValue({ remark: record.remark || '' })
+    setEditModalVisible(true)
+  }
+
+  /**
+   * 提交编辑备注
+   * 校验表单 → 调用专用 PATCH 接口 → 刷新表格
+   */
+  const handleEditRemarkSubmit = async () => {
+    if (!editingRecord) return
+
+    try {
+      const values = await editRemarkForm.validateFields()
+      setEditModalLoading(true)
+      await buildsService.updateRemark(editingRecord.id, values.remark)
+      message.success('备注更新成功')
+      setEditModalVisible(false)
+      fetchBuilds()
+    } catch (error: any) {
+      if (error?.response?.data?.message) {
+        message.error(error.response.data.message)
+      } else if (!error?.errorFields) {
+        message.error('更新备注失败')
+      }
+    } finally {
+      setEditModalLoading(false)
     }
   }
 
@@ -380,7 +427,14 @@ function BuildsPage() {
       key: 'remark',
       width: 200,
       ...remarkColumnFilter,
-      render: (remark: string) => remark || '-',
+      render: (remark: string) =>
+        remark ? (
+          <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {remark}
+          </span>
+        ) : (
+          '-'
+        ),
     },
     {
       title: '创建人',
@@ -401,16 +455,34 @@ function BuildsPage() {
     {
       title: '操作',
       key: 'action',
-      width: 100,
+      width: 160,
       fixed: 'right' as const,
       render: (_: any, record: Build) => {
         const canRetry = record.status === 'FAILED' || record.status === 'TERMINATED'
-        if (!canRetry) return '-'
-        if (!hasFeature('build:retry')) return '-'
+        const canEdit = hasFeature('build:edit')
+        const canShowRetry = canRetry && hasFeature('build:retry')
+
+        if (!canEdit && !canShowRetry) {
+          return '-'
+        }
+
         return (
-          <Button type="link" size="small" onClick={() => openRetryModal(record)}>
-            重试
-          </Button>
+          <Space size="small">
+            {canEdit && (
+              <Button
+                type="link"
+                size="small"
+                onClick={() => openEditModal(record)}
+              >
+                编辑
+              </Button>
+            )}
+            {canShowRetry && (
+              <Button type="link" size="small" onClick={() => openRetryModal(record)}>
+                重试
+              </Button>
+            )}
+          </Space>
         )
       },
     },
@@ -660,6 +732,34 @@ function BuildsPage() {
             </Form.Item>
           </Form>
         </Spin>
+      </Modal>
+
+      {/* 编辑备注模态框 */}
+      <Modal
+        title="编辑备注"
+        open={editModalVisible}
+        onCancel={() => setEditModalVisible(false)}
+        onOk={handleEditRemarkSubmit}
+        okText="保存"
+        cancelText="取消"
+        width={480}
+        style={{ top: 20 }}
+        confirmLoading={editModalLoading}
+      >
+        <Form form={editRemarkForm} layout="vertical">
+          <Form.Item
+            label="备注"
+            name="remark"
+            rules={[{ max: 500, message: '备注长度不能超过 500 个字符' }]}
+          >
+            <Input.TextArea
+              rows={4}
+              placeholder="请输入构建备注"
+              showCount
+              maxLength={500}
+            />
+          </Form.Item>
+        </Form>
       </Modal>
 
       {/* 重试构建模态框 */}

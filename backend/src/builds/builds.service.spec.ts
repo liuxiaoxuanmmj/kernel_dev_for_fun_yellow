@@ -426,6 +426,87 @@ describe('BuildsService', () => {
     });
   });
 
+  // ============ updateRemark ============
+
+  describe('updateRemark', () => {
+    it('should update remark successfully', async () => {
+      const existing = mockBuildTask({ id: BigInt(100), remark: 'old remark' });
+      const updated = mockBuildTask({ id: BigInt(100), remark: 'new remark' });
+
+      jest.spyOn(prisma.buildTask, 'findUnique').mockResolvedValue(existing);
+      jest.spyOn(prisma.buildTask, 'update').mockResolvedValue(updated);
+
+      const result = await service.updateRemark(BigInt(100), 'new remark');
+
+      expect(result).toEqual(updated);
+      expect(prisma.buildTask.findUnique).toHaveBeenCalledWith({
+        where: { id: BigInt(100) },
+      });
+      expect(prisma.buildTask.update).toHaveBeenCalledWith({
+        where: { id: BigInt(100) },
+        data: { remark: 'new remark' },
+      });
+    });
+
+    it('should update remark with multi-line content', async () => {
+      const existing = mockBuildTask({ id: BigInt(100), remark: null });
+      const multiLineRemark = 'line1\nline2\nline3';
+      const updated = mockBuildTask({ id: BigInt(100), remark: multiLineRemark });
+
+      jest.spyOn(prisma.buildTask, 'findUnique').mockResolvedValue(existing);
+      jest.spyOn(prisma.buildTask, 'update').mockResolvedValue(updated);
+
+      const result = await service.updateRemark(BigInt(100), multiLineRemark);
+
+      expect(result.remark).toBe(multiLineRemark);
+      expect(prisma.buildTask.update).toHaveBeenCalledWith({
+        where: { id: BigInt(100) },
+        data: { remark: multiLineRemark },
+      });
+    });
+
+    it('should clear remark when undefined', async () => {
+      const existing = mockBuildTask({ id: BigInt(100), remark: 'will be cleared' });
+      const updated = mockBuildTask({ id: BigInt(100), remark: undefined });
+
+      jest.spyOn(prisma.buildTask, 'findUnique').mockResolvedValue(existing);
+      jest.spyOn(prisma.buildTask, 'update').mockResolvedValue(updated);
+
+      const result = await service.updateRemark(BigInt(100), undefined);
+
+      expect(result).toEqual(updated);
+      expect(prisma.buildTask.update).toHaveBeenCalledWith({
+        where: { id: BigInt(100) },
+        data: { remark: undefined },
+      });
+    });
+
+    it('should clear remark when empty string', async () => {
+      const existing = mockBuildTask({ id: BigInt(100), remark: 'will be cleared' });
+      const updated = mockBuildTask({ id: BigInt(100), remark: '' });
+
+      jest.spyOn(prisma.buildTask, 'findUnique').mockResolvedValue(existing);
+      jest.spyOn(prisma.buildTask, 'update').mockResolvedValue(updated);
+
+      const result = await service.updateRemark(BigInt(100), '');
+
+      expect(result).toEqual(updated);
+      expect(prisma.buildTask.update).toHaveBeenCalledWith({
+        where: { id: BigInt(100) },
+        data: { remark: '' },
+      });
+    });
+
+    it('should throw NotFoundException when build task not found', async () => {
+      jest.spyOn(prisma.buildTask, 'findUnique').mockResolvedValue(null);
+
+      await expect(
+        service.updateRemark(BigInt(999), 'any remark'),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.buildTask.update).not.toHaveBeenCalled();
+    });
+  });
+
   // ============ remove ============
 
   describe('remove', () => {

@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -13,6 +14,7 @@ import {
 import { BuildsService } from './builds.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { FeatureProtected } from '../features/decorators/feature-protected.decorator.js';
+import { UpdateBuildRemarkDto } from './dto/update-build-remark.dto.js';
 
 @Controller('builds')
 @UseGuards(JwtAuthGuard)
@@ -132,6 +134,26 @@ export class BuildsController {
       ...updateBuildDto,
       branchId: updateBuildDto.branchId ? BigInt(updateBuildDto.branchId) : undefined,
     });
+  }
+
+  /**
+   * 更新构建备注
+   *
+   * 采用独立 PATCH 路由，遵循接口隔离原则（ISP）与单一职责原则（SRP）：
+   * 仅接受 remark 字段，从协议层面杜绝修改其他属性的可能。
+   * 权限控制：build:edit 功能点，由 FeatureGuard 自动拦截。
+   */
+  @Patch(':id/remark')
+  @FeatureProtected({
+    key: 'build:edit',
+    label: '编辑构建备注',
+    description: '编辑构建任务的备注信息',
+  })
+  updateRemark(
+    @Param('id') id: string,
+    @Body() dto: UpdateBuildRemarkDto,
+  ) {
+    return this.buildsService.updateRemark(BigInt(id), dto.remark);
   }
 
   @Put(':id/status')
