@@ -15,12 +15,14 @@ import { DevicePoolService } from './device-pool.service';
 import { ExternalServiceClient } from './external-service.client';
 import { DeviceSyncService } from './device-sync.service';
 import { DataSyncService } from './data-sync.service';
+import { DevicesService } from '../devices/devices.service';
+import { DevicesModule } from '../devices/devices.module';
 import { LogReaderService } from '../tasks/log-reader.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { RedisModule } from '../redis/redis.module';
 
 @Module({
-  imports: [PrismaModule, RedisModule],
+  imports: [PrismaModule, RedisModule, DevicesModule],
   controllers: [DispatcherController, TestcasePrefixController],
   providers: [
     DispatcherService,

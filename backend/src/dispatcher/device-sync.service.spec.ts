@@ -318,7 +318,7 @@ describe('DeviceSyncService', () => {
       expect(DeviceSyncService.isAbnormalValue('Model-A')).toBe(false);
       expect(DeviceSyncService.isAbnormalValue('8GB')).toBe(false);
       expect(DeviceSyncService.isAbnormalValue('5.0.1')).toBe(false);
-      expect(DeviceSyncService.isAbnormalValue('InternalVersion not set')).toBe(false);
+      expect(DeviceSyncService.isAbnormalValue('非转测版本')).toBe(false);
     });
   });
 
