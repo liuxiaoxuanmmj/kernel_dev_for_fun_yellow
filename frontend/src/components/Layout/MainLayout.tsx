@@ -203,7 +203,7 @@ const hasMenuPermission = (menuKey: string): boolean => {
         },
         {
           key: 'inner-issue',
-          label: '内部问题',
+          label: '一致性问题',
         },
         {
           key: 'versions',
