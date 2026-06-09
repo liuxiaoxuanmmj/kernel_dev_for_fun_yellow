@@ -28,6 +28,7 @@ import { DevicePoolService } from './device-pool.service';
 import { ExternalServiceClient } from './external-service.client';
 import { DeviceSyncService } from './device-sync.service';
 import { DataSyncService } from './data-sync.service';
+import { DevicesService } from '../devices/devices.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -49,6 +50,7 @@ export class DispatcherController {
     private readonly externalServiceClient: ExternalServiceClient,
     private readonly deviceSyncService: DeviceSyncService,
     private readonly dataSyncService: DataSyncService,
+    private readonly devicesService: DevicesService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -1346,10 +1348,13 @@ export class DispatcherController {
             const trimmed = stdout.trim();
             if (key === 'internalVersion') {
               if (trimmed && !trimmed.toLowerCase().includes('error') && trimmed !== '[empty]') {
-                info[key] = trimmed.toLowerCase().includes('no such file') ? 'InternalVersion not set' : trimmed.split('\n')[0];
+                info[key] = trimmed.toLowerCase().includes('no such file') ? '非转测版本' : trimmed.split('\n')[0];
               }
             } else if (trimmed && !trimmed.toLowerCase().includes('error') && trimmed !== '[empty]' && !trimmed.toLowerCase().includes('no such file')) {
-              if (key === 'ram' || key === 'cpu') {
+              if (key === 'ram') {
+                const raw = trimmed.split('\n')[0].replace(/[Gg]$/, '');
+                info[key] = /^\d+$/.test(raw) ? `${raw}G` : raw;
+              } else if (key === 'cpu') {
                 info[key] = trimmed.split('\n')[0];
               } else if (key === 'rom') {
                 const lines = trimmed.split('\n').filter(l => l.trim());
@@ -1361,10 +1366,23 @@ export class DispatcherController {
                     if (!isNaN(kb) && kb > maxKb) maxKb = kb;
                   }
                 }
-                info[key] = maxKb > 0 ? `${Math.round(maxKb / 1024 / 1024)}GB` : trimmed.split('\n')[0];
+                if (maxKb > 0) {
+                  const gb = Math.round(maxKb / 1024 / 1024);
+                  const normalizeRom = (g: number): string => {
+                    if (g >= 80 && g <= 130) return '128G';
+                    if (g > 130 && g <= 300) return '256G';
+                    if (g > 300 && g <= 600) return '512G';
+                    if (g >= 700 && g <= 1200) return '1T';
+                    if (g >= 1500 && g <= 2000) return '2T';
+                    return `${g}G`;
+                  };
+                  info[key] = normalizeRom(gb);
+                } else {
+                  info[key] = trimmed.split('\n')[0];
+                }
               } else if (key === 'storageDevice') {
-                const match = trimmed.match(/Model:\s*(.+)/);
-                info[key] = match ? match[1].trim() : (trimmed ? trimmed.split('\n')[0] : undefined);
+                const match = trimmed.match(/Model:\s*(\S+)/);
+                info[key] = match ? match[1] : undefined;
 
               } else if (key === 'batteryLevel') {
                 const val = parseInt(trimmed);
@@ -1378,42 +1396,34 @@ export class DispatcherController {
           }
         }
 
-        info.executor = body.clientIp;
+        const safe = (v: any): string => {
+          if (v === undefined || v === null) return '';
+          if (typeof v === 'string' && DeviceSyncService.isAbnormalValue(v)) return '';
+          if (typeof v === 'string') return v;
+          return '';
+        };
 
-        const existing = await this.prisma.device.findUnique({ where: { sn } });
+        const safeNum = (v: any): number => {
+          if (typeof v === 'number' && !DeviceSyncService.isAbnormalValue(v)) return v;
+          return 100;
+        };
 
-        if (existing) {
-          const updateData = DeviceSyncService.buildSmartUpdate(existing, info);
-          if (Object.keys(updateData).length > 0) {
-            await this.prisma.device.update({ where: { sn }, data: updateData });
-            results.push({ sn, updated: true, info: updateData });
-          } else {
-            results.push({ sn, updated: false });
-          }
-        } else {
-          const safeVal = (v: any, fallback: string) => 
-            (v !== undefined && !DeviceSyncService.isAbnormalValue(v)) ? v : fallback;
-          const safeOpt = (v: any) => 
-            (v !== undefined && !DeviceSyncService.isAbnormalValue(v)) ? v : undefined;
-          await this.prisma.device.create({
-            data: {
-              sn,
-              deviceModel: safeVal(info.deviceModel, 'Unknown'),
-              deviceName: safeVal(info.deviceName, sn),
-              executor: info.executor || 'unknown',
-              assetCode: sn,
-              cpu: safeVal(info.cpu, 'unknown'),
-              ram: safeVal(info.ram, 'unknown'),
-              rom: safeVal(info.rom, 'unknown'),
-              storageDevice: safeOpt(info.storageDevice),
-              ohosVersion: safeOpt(info.ohosVersion),
-              internalVersion: safeOpt(info.internalVersion),
-              batteryLevel: (info.batteryLevel !== undefined && !DeviceSyncService.isAbnormalValue(info.batteryLevel) && typeof info.batteryLevel === 'number') ? info.batteryLevel : 100,
-              status: 'NORMAL',
-            },
-          });
-          results.push({ sn, updated: true, info });
-        }
+        await this.devicesService.upsertBySn(sn, {
+          sn,
+          deviceModel: safe(info.deviceModel) || 'Unknown',
+          deviceName: safe(info.deviceName) || sn,
+          executor: body.clientIp,
+          assetCode: sn,
+          cpu: safe(info.cpu),
+          ram: safe(info.ram),
+          rom: safe(info.rom),
+          storageDevice: safe(info.storageDevice),
+          ohosVersion: safe(info.ohosVersion),
+          internalVersion: safe(info.internalVersion),
+          batteryLevel: safeNum(info.batteryLevel),
+          status: 'NORMAL',
+        });
+        results.push({ sn, updated: true, info });
       } catch (err) {
         this.logger.warn(`[checkDevicesInfo] 设备 ${sn} 检查失败: ${err.message}`);
         results.push({ sn, updated: false });
