@@ -11,7 +11,8 @@ BACKEND_DIR="$SCRIPT_DIR/backend"
 FRONTEND_DIR="$SCRIPT_DIR/frontend"
 TESTS_DIR="$SCRIPT_DIR/tests"
 LOG_DIR="$SCRIPT_DIR/logs"
-DEPLOY_LOG="$LOG_DIR/deploy-$(date '+%Y%m%d-%H%M%S').log"
+LOG_NAME=""
+DEPLOY_LOG=""
 
 # 颜色定义
 RED='\033[0;31m'
@@ -41,6 +42,13 @@ USE_UBUNTU_MIRROR=false
 
 # 创建日志目录
 mkdir -p "$LOG_DIR"
+
+# 设置部署日志文件名
+if [ -n "$LOG_NAME" ]; then
+    DEPLOY_LOG="$LOG_DIR/$LOG_NAME"
+else
+    DEPLOY_LOG="$LOG_DIR/deploy-$(date '+%Y%m%d-%H%M%S').log"
+fi
 
 # 日志函数
 log() {
@@ -131,6 +139,10 @@ parse_arguments() {
                 SERVER_NAME="$2"
                 shift 2
                 ;;
+            --log-name)
+                LOG_NAME="$2"
+                shift 2
+                ;;
             --help|-h)
                 show_help
                 exit 0
@@ -164,6 +176,7 @@ show_help() {
     echo "  --clean             清理编译结果（dist、node_modules等）"
     echo "  --nginx             使用 Nginx 部署（生产环境推荐）"
     echo "  --server-name       指定服务器域名或IP地址（默认: localhost）"
+    echo "  --log-name          指定日志文件名（默认: deploy-时间戳.log）"
     echo "  --ubuntu-mirror     配置 Ubuntu 清华源"
     echo "  --help, -h          显示帮助信息"
     echo ""
