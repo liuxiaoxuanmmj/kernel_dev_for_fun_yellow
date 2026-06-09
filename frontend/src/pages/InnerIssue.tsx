@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Tag, Button, Modal, Form, Input, DatePicker, Select, App, Tooltip, Tabs, Space, Checkbox, Table, Row, Col, Card, Statistic, Popover } from 'antd';
+import { Tag, Button, Modal, Form, Input, DatePicker, Select, message, Tooltip, Tabs, Space, Checkbox, Table, Row, Col, Card, Statistic, Popover } from 'antd';
 import { PlusOutlined, SearchOutlined, CloseOutlined, DatabaseOutlined, BarChartOutlined, EditOutlined, SaveOutlined, ClockCircleOutlined, SettingOutlined, DownOutlined, RightOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
 import type { FilterDropdownProps } from 'antd/es/table/interface';
@@ -46,7 +46,6 @@ const ResizableTitle: React.FC<ResizableTitleProps> = (props) => {
 const { Option } = Select;
 
 const InnerIssuePage: React.FC = () => {
-  const { message } = App.useApp();
   const { user: currentUser } = useAuth();
   const [form] = Form.useForm();
   const [createForm] = Form.useForm();
@@ -63,26 +62,6 @@ const InnerIssuePage: React.FC = () => {
   const [myPagination, setMyPagination] = useState({ current: 1, pageSize: 20, total: 0 });
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [myFilters, setMyFilters] = useState<Record<string, string>>({});
-  const [selectedIssueCategory, setSelectedIssueCategory] = useState<string | null>(null);
-  
-  const issueCategoryKeywords: Record<string, string[]> = {
-    'L1': [
-      '发现fsck问题',
-      '发现db一致性问题',
-      '发现数据一致性问题',
-      '发现fsck问题(ext4)'
-    ],
-    'L2': [
-      '发现hisi_logs异常'
-    ],
-    'L3': [
-      '环境准备异常',
-      '一般性异常',
-      '设备侧异常',
-      '主动退出类异常',
-      '功能用例执行失败'
-    ]
-  };
   
   const defaultColumnWidths: Record<string, number> = {
     'checkbox': 50,
@@ -161,7 +140,7 @@ const InnerIssuePage: React.FC = () => {
 
   useEffect(() => {
     if (activeTabKey === 'all') {
-      fetchData({});
+      fetchData();
     } else if (activeTabKey === 'related') {
       fetchMyData();
     } else if (activeTabKey === 'statistics') {
@@ -178,12 +157,11 @@ const InnerIssuePage: React.FC = () => {
     }
   };
 
-  const fetchData = async (searchFilters?: Record<string, string>, paginationParams?: { current: number; pageSize: number }, category?: string | null) => {
+  const fetchData = async (searchFilters?: Record<string, string>, paginationParams?: { current: number; pageSize: number }) => {
     setLoading(true);
     try {
       const activeFilters = searchFilters !== undefined ? searchFilters : filters;
       const activePagination = paginationParams || { current: pagination.current, pageSize: pagination.pageSize };
-      const activeCategory = category !== undefined ? category : selectedIssueCategory;
       const params: Record<string, any> = {
         page: activePagination.current,
         pageSize: activePagination.pageSize,
@@ -195,24 +173,12 @@ const InnerIssuePage: React.FC = () => {
         }
       });
 
-      let response = await innerIssueService.query(params);
-      let filteredData = response.data;
-      
-      if (activeCategory) {
-        const keywords = issueCategoryKeywords[activeCategory] || [];
-        filteredData = filteredData.filter(item => {
-          const trackings = item.innerIssueTrackings || [];
-          return trackings.some(tracking => {
-            const issueAbstract = tracking.issueAbstract || '';
-            return keywords.some(keyword => issueAbstract.includes(keyword));
-          });
-        });
-      }
-      
-      setInnerIssueData(filteredData);
-      setPagination(prev => ({ ...prev, total: filteredData.length }));
+      console.log('Fetching data with params:', params);
+      const response = await innerIssueService.query(params);
+      setInnerIssueData(response.data);
+      setPagination(prev => ({ ...prev, total: response.total }));
     } catch (error) {
-      console.error('获取一致性问题列表失败:', error);
+      console.error('获取内部问题列表失败:', error);
       setInnerIssueData([]);
     } finally {
       setLoading(false);
@@ -1095,96 +1061,55 @@ const InnerIssuePage: React.FC = () => {
       render: (_, record) => {
         const logUrl = record.log;
         if (!logUrl) return '-';
-        let clickTimer: ReturnType<typeof setTimeout> | null = null;
-
         const handleClick = () => {
-          if (clickTimer) {
-            clearTimeout(clickTimer);
-            clickTimer = null;
-            return;
-          }
-          clickTimer = setTimeout(() => {
-            const copyText = async () => {
-              if (navigator.clipboard && window.isSecureContext) {
-                try {
-                  await navigator.clipboard.writeText(logUrl);
-                  message.success('已复制到剪贴板');
-                  return true;
-                } catch {
-                  return false;
-                }
-              }
-              return false;
-            };
-
-            const fallbackCopy = () => {
-              const textarea = document.createElement('textarea');
-              textarea.value = logUrl;
-              textarea.style.position = 'fixed';
-              textarea.style.left = '-9999px';
-              document.body.appendChild(textarea);
-              textarea.select();
+          const copyText = async () => {
+            if (navigator.clipboard && window.isSecureContext) {
               try {
-                const successful = document.execCommand('copy');
-                if (successful) {
-                  message.success('已复制到剪贴板');
-                } else {
-                  message.error('复制失败');
-                }
+                await navigator.clipboard.writeText(logUrl);
+                message.success('已复制到剪贴板');
+                return true;
               } catch {
+                return false;
+              }
+            }
+            return false;
+          };
+
+          const fallbackCopy = () => {
+            const textarea = document.createElement('textarea');
+            textarea.value = logUrl;
+            textarea.style.position = 'fixed';
+            textarea.style.left = '-9999px';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+              const successful = document.execCommand('copy');
+              if (successful) {
+                message.success('已复制到剪贴板');
+              } else {
                 message.error('复制失败');
               }
-              document.body.removeChild(textarea);
-            };
+            } catch {
+              message.error('复制失败');
+            }
+            document.body.removeChild(textarea);
+          };
 
-            copyText().then((success) => {
-              if (!success) {
-                fallbackCopy();
-              }
-            });
-            clickTimer = null;
-          }, 250);
+          copyText().then((success) => {
+            if (!success) {
+              fallbackCopy();
+            }
+          });
         };
-
-        const handleDoubleClick = () => {
-          if (clickTimer) {
-            clearTimeout(clickTimer);
-            clickTimer = null;
-          }
-          let url = logUrl;
-          if (logUrl.startsWith('http')) {
-            url = logUrl;
-          } else if (logUrl.startsWith('\\\\')) {
-            // UNC path: \\server\share -> file://server/share
-            url = `file://${logUrl.replace(/\\/g, '/').replace(/^\/\/+/, '')}`;
-          } else if (logUrl.startsWith('\\')) {
-            // Local path: \path -> file:///path
-            url = `file:///${logUrl.replace(/\\/g, '/').replace(/^\/+/, '')}`;
-          } else {
-            url = `http://${logUrl}`;
-          }
-
-          const newWindow = window.open(url, '_blank');
-          
-          if (!newWindow) {
-            // window.open被浏览器阻止，复制原始路径到剪贴板
-            navigator.clipboard.writeText(logUrl).then(() => {
-              if (url.startsWith('file://')) {
-                message.info('浏览器安全策略阻止了file://链接访问，原始路径已复制到剪贴板，可在文件资源管理器中打开');
-              } else {
-                message.success('链接已复制到剪贴板');
-              }
-            }).catch(() => {
-              message.info('无法打开或复制链接，请手动复制');
-            });
-          }
-        };
-
         return (
           <span
             style={{ color: '#1890ff', cursor: 'pointer', textDecoration: 'underline' }}
             onClick={handleClick}
-            onDoubleClick={handleDoubleClick}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              const url = logUrl.startsWith('http') ? logUrl : `http://${logUrl}`;
+              window.open(url, '_blank');
+            }}
             title="单击复制，双击打开链接"
           >
             {logUrl}
@@ -1537,18 +1462,11 @@ const InnerIssuePage: React.FC = () => {
   };
 
   const hasActiveFilters = Object.keys(filters).length > 0 || 
-                          Object.keys(myFilters).length > 0 ||
-                          selectedIssueCategory !== null;
-
-  const handleIssueCategoryChange = (category: string | null) => {
-    setSelectedIssueCategory(category);
-    fetchData({}, { current: 1, pageSize: pagination.pageSize }, category);
-  };
+                          Object.keys(myFilters).length > 0;
 
   const handleClearFilters = () => {
     setFilters({});
     setMyFilters({});
-    setSelectedIssueCategory(null);
     setPagination(prev => ({ ...prev, current: 1 }));
     setMyPagination(prev => ({ ...prev, current: 1 }));
     
@@ -1696,32 +1614,6 @@ const InnerIssuePage: React.FC = () => {
           <Space>
             {activeTabKey === 'all' && (
               <>
-                <Popover
-                  title="问题类别"
-                  trigger="click"
-                  placement="bottomLeft"
-                  content={
-                    <div style={{ padding: 8, minWidth: 150 }}>
-                      <Select
-                        style={{ width: '100%' }}
-                        value={selectedIssueCategory || ''}
-                        onChange={(value) => handleIssueCategoryChange(value || null)}
-                        options={[
-                          { label: '全部', value: '' },
-                          { label: 'L1问题', value: 'L1' },
-                          { label: 'L2问题', value: 'L2' },
-                          { label: 'L3问题', value: 'L3' }
-                        ]}
-                      />
-                    </div>
-                  }
-                >
-                  <Button
-                    icon={<DatabaseOutlined />}
-                  >
-                    问题类别 {selectedIssueCategory ? `(${selectedIssueCategory})` : ''}
-                  </Button>
-                </Popover>
                 <Button
                   icon={<SearchOutlined />}
                   onClick={handleClearFilters}
