@@ -438,7 +438,7 @@ const IssueTracker: React.FC = () => {
           width={270}
           onChange={(value) => {
             setIssueNumberFilter(value ? [value] : []);
-            setTimeout(() => actionRef.current?.reload(), 0);
+            queueMicrotask(() => actionRef.current?.reset());
           }}
         />
       ),
@@ -542,6 +542,7 @@ const IssueTracker: React.FC = () => {
           width={270}
           onChange={(values) => {
             setDomainFilter(values);
+            queueMicrotask(() => actionRef.current?.reset());
           }}
         />
       ),
@@ -562,7 +563,7 @@ const IssueTracker: React.FC = () => {
           width={270}
           onChange={(values) => {
             setSeverityFilter(values[0]);
-            setTimeout(() => actionRef.current?.reload(), 0);
+            queueMicrotask(() => actionRef.current?.reset());
           }}
         />
       ),
@@ -658,7 +659,7 @@ const IssueTracker: React.FC = () => {
           width={270}
           onChange={(values) => {
             setStatusFilter(values);
-            setTimeout(() => actionRef.current?.reload(), 0);
+            queueMicrotask(() => actionRef.current?.reset());
           }}
         />
       ),
@@ -680,7 +681,7 @@ const IssueTracker: React.FC = () => {
           width={250}
           onChange={(values) => {
             setBVersionFilter(values);
-            setTimeout(() => actionRef.current?.reload(), 0);
+            queueMicrotask(() => actionRef.current?.reset());
           }}
         />
       ),
@@ -732,7 +733,7 @@ const IssueTracker: React.FC = () => {
           width={250}
           onChange={(value) => {
             setPlFilter(value ? [value] : []);
-            setTimeout(() => actionRef.current?.reload(), 0);
+            queueMicrotask(() => actionRef.current?.reset());
           }}
         />
       ),
@@ -839,7 +840,7 @@ const IssueTracker: React.FC = () => {
           width={270}
           onChange={(values) => {
             setAffectedVersionsFilter(values);
-            setTimeout(() => actionRef.current?.reload(), 0);
+            queueMicrotask(() => actionRef.current?.reset());
           }}
         />
       ),
@@ -1542,9 +1543,9 @@ const IssueTracker: React.FC = () => {
               checked={hideClosedFilter}
               onChange={(e) => {
                 setHideClosedFilter(e.target.checked);
-                setTimeout(() => {
-                  actionRef.current?.reload();
-                }, 0);
+                queueMicrotask(() => {
+                  actionRef.current?.reset();
+                });
               }}
               style={{ fontSize: 12 }}
             >
@@ -1591,8 +1592,15 @@ const IssueTracker: React.FC = () => {
               )}
               onChange={(values) => {
                 setSelectedVersion(values);
+                queueMicrotask(() => {
+                  actionRef.current?.reset();
+                });
               }}
-              options={versions.map(version => ({ label: version.name, value: version.id }))}
+              options={versions
+                .slice()
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map(version => ({ label: version.name, value: version.id }))
+              }
             />
             <Select
               placeholder="请选择XM..."
@@ -1602,7 +1610,12 @@ const IssueTracker: React.FC = () => {
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
               }}
               value={xmFilter}
-              onChange={(value) => setXMFilter(value)}
+              onChange={(value) => {
+                setXMFilter(value);
+                queueMicrotask(() => {
+                  actionRef.current?.reset();
+                });
+              }}
               options={xmOptions}
             />
             <Select
@@ -1610,7 +1623,12 @@ const IssueTracker: React.FC = () => {
               style={{ minWidth: 150 }}
               allowClear
               value={severityFilter}
-              onChange={(value) => setSeverityFilter(value)}
+              onChange={(value) => {
+                setSeverityFilter(value);
+                queueMicrotask(() => {
+                  actionRef.current?.reset();
+                });
+              }}
               options={[
                 { label: '提示', value: 'HINT' },
                 { label: '一般', value: 'GENERAL' },
@@ -1626,7 +1644,12 @@ const IssueTracker: React.FC = () => {
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
               }}
               value={criticalTypeFilter}
-              onChange={(value) => setCriticalTypeFilter(value)}
+              onChange={(value) => {
+                setCriticalTypeFilter(value);
+                queueMicrotask(() => {
+                  actionRef.current?.reset();
+                });
+              }}
               options={criticalTypeOptions}
             />
             <Select
@@ -1638,7 +1661,12 @@ const IssueTracker: React.FC = () => {
                 (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
               }}
               value={tagsFilter}
-              onChange={(value) => setTagsFilter(value)}
+              onChange={(value) => {
+                setTagsFilter(value);
+                queueMicrotask(() => {
+                  actionRef.current?.reset();
+                });
+              }}
               options={tagsOptions}
             />
             <div ref={addMenuRef} style={{ position: 'relative', display: 'inline-block' }}>
