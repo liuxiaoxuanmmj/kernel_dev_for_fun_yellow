@@ -10,16 +10,23 @@ import {
   Query,
   UseGuards,
   Request,
+  BadRequestException,
+  NotFoundException,
 } from '@nestjs/common';
 import { BuildsService } from './builds.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { FeatureProtected } from '../features/decorators/feature-protected.decorator.js';
 import { UpdateBuildRemarkDto } from './dto/update-build-remark.dto.js';
+import { ExportVersionService } from '../export-version/export-version.service.js';
+import { CreateExportVersionDto } from '../export-version/dto/create-export-version.dto.js';
 
 @Controller('builds')
 @UseGuards(JwtAuthGuard)
 export class BuildsController {
-  constructor(private readonly buildsService: BuildsService) {}
+  constructor(
+    private readonly buildsService: BuildsService,
+    private readonly exportVersionService: ExportVersionService,
+  ) {}
 
   @Post()
   @FeatureProtected({
@@ -31,6 +38,7 @@ export class BuildsController {
     @Body()
     createBuildDto: {
       mrRecordIds?: string[];
+      remark?: string;
     },
     @Request() req,
   ) {
@@ -40,6 +48,7 @@ export class BuildsController {
 
     return this.buildsService.create({
       mrRecordIds,
+      remark: createBuildDto.remark,
       createdBy: req.user.userId,
     });
   }
@@ -201,5 +210,68 @@ export class BuildsController {
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.buildsService.remove(BigInt(id));
+  }
+
+  /**
+   * 构建任务准出
+   *
+   * 基于构建任务创建准出版本，复用 export-version 的核心准出逻辑：
+   * 1. 校验构建任务存在且有关联 MR
+   * 2. 校验传入的 MR URL 均属于该构建任务（防止篡改）
+   * 3. 调用 ExportVersionService.create 执行准出，自动关联 buildTaskId
+   *
+   * 权限控制：build:export 功能点，由 FeatureGuard 自动拦截。
+   *
+   * @param id 构建任务ID
+   * @param dto 准出参数（同 CreateExportVersionDto）
+   * @param req 请求对象（获取当前用户）
+   * @returns 创建的准出版本详情
+   */
+  @Post(':id/export')
+  @FeatureProtected({
+    key: 'build:export',
+    label: '构建准出',
+    description: '基于构建任务创建准出版本',
+  })
+  async exportBuild(
+    @Param('id') id: string,
+    @Body() dto: CreateExportVersionDto,
+    @Request() req: any,
+  ) {
+    // 1. 校验构建任务存在
+    const buildTask = await this.buildsService.findOne(BigInt(id));
+    if (!buildTask) {
+      throw new NotFoundException('构建任务不存在');
+    }
+
+    // 2. 校验构建任务至少有一个关联 MR
+    const associatedMRs = buildTask.mrRecords || [];
+    if (associatedMRs.length === 0) {
+      throw new BadRequestException('该构建任务没有关联的 MR，无法准出');
+    }
+
+    // 3. 校验传入的 MR URL 均属于该构建任务（防止用户篡改请求）
+    const validMrUrls = new Set(
+      associatedMRs
+        .map((r: any) => r.MRRecord?.mrUrl)
+        .filter(Boolean),
+    );
+    const requestedUrls = [
+      ...(dto.allowedMrUrls || []),
+      ...(dto.rejectedMrUrls || []),
+    ];
+    for (const url of requestedUrls) {
+      if (!validMrUrls.has(url)) {
+        throw new BadRequestException(
+          `MR ${url} 不属于该构建任务，请刷新页面后重试`,
+        );
+      }
+    }
+
+    // 4. 复用 export-version 的 create 逻辑，传入 buildTaskId 建立关联
+    return this.exportVersionService.create(
+      { ...dto, buildTaskId: id },
+      req.user?.userId,
+    );
   }
 }
