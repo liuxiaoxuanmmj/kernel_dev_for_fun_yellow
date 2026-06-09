@@ -52,7 +52,6 @@ function NodesPage() {
   const [sshConnecting, setSshConnecting] = useState(false);
   const [sshError, setSshError] = useState<string>('');
   const [sshConnected, setSshConnected] = useState(false);
-  const [sshSessionId, setSshSessionId] = useState<string>('');
   const [editingNode, setEditingNode] = useState<Node | null>(null);
   const [form] = Form.useForm();
   const socketRef = useRef<Socket | null>(null);
@@ -149,7 +148,7 @@ function NodesPage() {
     setSshNode(node);
     setSshError('');
     setSshConnected(false);
-    setSshSessionId('');
+    sshSessionIdRef.current = '';
     setShowSshModal(true);
 
     // 延迟初始化 xterm.js，等 Modal DOM 渲染完成
@@ -199,7 +198,6 @@ function NodesPage() {
         socket.on('ssh_connected', (data: { success: boolean; sessionId: string }) => {
           if (data.success) {
             sshSessionIdRef.current = data.sessionId;
-            setSshSessionId(data.sessionId);
             setSshConnected(true);
           }
           setSshConnecting(false);
@@ -222,7 +220,6 @@ function NodesPage() {
         socket.on('ssh_close', () => {
           setSshConnected(false);
           sshSessionIdRef.current = '';
-          setSshSessionId('');
           if (termRef.current) {
             termRef.current.write('\r\n\x1b[33m连接已关闭\x1b[0m\r\n');
           }
@@ -232,13 +229,13 @@ function NodesPage() {
           console.log('WebSocket断开连接');
           setSshConnected(false);
           sshSessionIdRef.current = '';
-          setSshSessionId('');
         });
 
-        // 终端输入直接发送到 SSH
+        // 终端输入直接发送到 SSH - 使用函数避免闭包陷阱
         term.onData((data: string) => {
-          if (socketRef.current && sshSessionIdRef.current) {
-            socketRef.current.emit('input', { sessionId: sshSessionIdRef.current, data });
+          const currentSessionId = sshSessionIdRef.current;
+          if (socketRef.current && currentSessionId) {
+            socketRef.current.emit('input', { sessionId: currentSessionId, data });
           }
         });
 
@@ -264,10 +261,11 @@ function NodesPage() {
   }, []);
 
   const handleSshModalClose = useCallback(async () => {
-    // 关闭WebSocket连接
+    // 关闭WebSocket连接 - 使用ref避免闭包陷阱
     if (socketRef.current) {
-      if (sshSessionId) {
-        socketRef.current.emit('ssh_disconnect', { sessionId: sshSessionId });
+      const currentSessionId = sshSessionIdRef.current;
+      if (currentSessionId) {
+        socketRef.current.emit('ssh_disconnect', { sessionId: currentSessionId });
       }
       socketRef.current.disconnect();
       socketRef.current = null;
@@ -284,8 +282,8 @@ function NodesPage() {
     setSshNode(null);
     setSshError('');
     setSshConnected(false);
-    setSshSessionId('');
-  }, [sshSessionId]);
+    sshSessionIdRef.current = '';
+  }, []);
 
   const handleStartWorker = async () => {
     if (!sshNode || !sshNode.masterIp) {
@@ -832,25 +830,43 @@ function NodesPage() {
 
       <Modal
         title={
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', paddingRight: '32px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <CodeOutlined />
               <span>SSH远程访问 - {sshNode?.hostname}</span>
             </div>
-            <Button
-              size="small"
-              type="primary"
-              disabled={!sshConnected || !sshNode?.masterIp}
-              title={!sshNode?.masterIp ? '请先配置Master IP' : '启动Worker'}
-              onClick={() => {
-                if (socketRef.current && sshSessionIdRef.current && sshNode?.masterIp) {
-                  const cmd = `./start.sh --worker --redis-host ${sshNode.masterIp} --master-host ${sshNode.masterIp}\n`;
-                  socketRef.current.emit('input', { sessionId: sshSessionIdRef.current, data: cmd });
-                }
-              }}
-            >
-              启动Worker
-            </Button>
+            <Space style={{ marginRight: '8px' }}>
+              <Button
+                size="small"
+                type="default"
+                disabled={!sshConnected}
+                title="拉取代码到 /home/worker 目录"
+                onClick={() => {
+                  if (socketRef.current && sshSessionIdRef.current) {
+                    // 创建 /home/worker 目录并进入，然后拉取代码
+                    const cmd = `mkdir -p /home/worker && cd /home/worker && if [ -d "kernel-devflow" ]; then echo "代码已存在，跳过拉取"; else echo "开始拉取代码..."; git clone https://codehub-dg-y.huawei.com/HongMengOS/Other/kernel-devflow.git || { echo "拉取失败，请手动配置git凭证后重试："; echo "1. 配置git凭证: git config --global credential.helper store"; echo "2. 手动拉取: cd /home/worker && git clone https://codehub-dg-y.huawei.com/HongMengOS/Other/kernel-devflow.git"; }; fi\n`;
+                    socketRef.current.emit('input', { sessionId: sshSessionIdRef.current, data: cmd });
+                  }
+                }}
+              >
+                拉取代码
+              </Button>
+              <Button
+                size="small"
+                type="primary"
+                disabled={!sshConnected || !sshNode?.masterIp}
+                title={!sshNode?.masterIp ? '请先配置Master IP' : '启动Worker'}
+                onClick={() => {
+                  if (socketRef.current && sshSessionIdRef.current && sshNode?.masterIp) {
+                    // 启动Worker
+                    const cmd = `cd /home/worker/kernel-devflow/hdc_forwarder && ./start.sh --worker --redis-host ${sshNode.masterIp} --master-host ${sshNode.masterIp}\n`;
+                    socketRef.current.emit('input', { sessionId: sshSessionIdRef.current, data: cmd });
+                  }
+                }}
+              >
+                启动Worker
+              </Button>
+            </Space>
           </div>
         }
         open={showSshModal}
