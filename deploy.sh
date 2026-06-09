@@ -43,12 +43,6 @@ USE_UBUNTU_MIRROR=false
 # 创建日志目录
 mkdir -p "$LOG_DIR"
 
-# 设置部署日志文件名
-if [ -n "$LOG_NAME" ]; then
-    DEPLOY_LOG="$LOG_DIR/$LOG_NAME"
-else
-    DEPLOY_LOG="$LOG_DIR/deploy-$(date '+%Y%m%d-%H%M%S').log"
-fi
 
 # 日志函数
 log() {
@@ -1605,12 +1599,19 @@ trap cleanup EXIT
 
 # 主函数
 main() {
+    # 解析参数
+    parse_arguments "$@"
+    
+    # 设置部署日志文件名
+    if [ -n "$LOG_NAME" ]; then
+        DEPLOY_LOG="$LOG_DIR/$LOG_NAME"
+    else
+        DEPLOY_LOG="$LOG_DIR/deploy-$(date '+%Y%m%d-%H%M%S').log"
+    fi
+    
     print_header "OS内核质量服务平台 - 一键部署"
 
     log "部署开始时间: $(date '+%Y-%m-%d %H:%M:%S')"
-
-    # 解析参数
-    parse_arguments "$@"
 
     # 处理特殊操作模式
     if [ "$STATUS_ONLY" = true ]; then
