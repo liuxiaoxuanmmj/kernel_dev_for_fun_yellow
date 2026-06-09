@@ -152,6 +152,8 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
 
         if (task.status === 'COMPLETED' || task.status === 'FAILED') {
           this.logger.log(`[polling] 任务已完成, 状态: ${task.status}, 停止轮询, taskId: ${taskId}`);
+          // 任务完成时减少 worker 节点的任务数
+          await this.updateWorkerNodeOnTaskStop(taskId);
           this.stopPolling(taskId);
           return;
         }
@@ -667,6 +669,20 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
+      // 将 workerIp 保存到任务的 forwarder 中，以便任务完成时能找到对应的 worker 节点
+      if (workerIp) {
+        try {
+          const existingTask = await this.taskStatusService.findOne(createdTaskId);
+          const existingForwarder = (existingTask?.forwarder as Record<string, any>) || {};
+          await this.taskStatusService.update(createdTaskId, {
+            forwarder: { ...existingForwarder, workerIp },
+          });
+          this.logger.log(`[submitTaskToMaster] workerIp 已保存到任务 forwarder: ${workerIp}`);
+        } catch (error) {
+          this.logger.warn(`[submitTaskToMaster] 保存 workerIp 到 forwarder 失败: ${error.message}`);
+        }
+      }
+
       this.logger.log(`[submitTaskToMaster] 步骤5: 启动任务轮询`);
       this.startPolling(createdTaskId);
 
@@ -723,7 +739,8 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
     // 同时尝试通过主 task service 停止任务
     try {
       this.logger.log(`[stopTask] 发送取消请求到Master, taskId: ${taskId}`);
-      await this.externalServiceClient.forwardToTaskService('POST', `/master/task/${taskId}/cancel`);
+      const masterTaskId = String(taskId).startsWith('task_')?String(taskId):`task_${taskId}`;
+      await this.externalServiceClient.forwardToTaskService('POST', `/master/task/${masterTaskId}/cancel`);
       this.logger.log(`[stopTask] Master取消请求发送成功`);
     } catch (error) {
       this.logger.warn(`[stopTask] Master取消请求失败: ${error.message}`);
@@ -749,7 +766,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
    * 手动停止任务时更新 worker 节点状态
    */
   private async updateWorkerNodeOnTaskStop(taskId: number) {
-    this.logger.log(`[updateWorkerNodeOnTaskStop] 手动停止任务，更新 worker 节点状态, taskId: ${taskId}`);
+    this.logger.log(`[updateWorkerNodeOnTaskStop] 更新 worker 节点状态, taskId: ${taskId}`);
     
     try {
       const task = await this.taskStatusService.findOne(taskId);
@@ -758,8 +775,17 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         return;
       }
       
-      const taskData = task.data as Record<string, any>;
-      const workerIp = taskData?.workerIp || taskData?.worker_ip;
+      // 从 forwarder 中获取 workerIp 和 nodeCountDecreased 标记
+      const forwarder = task.forwarder as Record<string, any> || {};
+      
+      // 检查是否已标记节点计数已减少，避免重复减少
+      if (forwarder.nodeCountDecreased) {
+        this.logger.log(`[updateWorkerNodeOnTaskStop] 节点计数已减少过，跳过, taskId: ${taskId}`);
+        return;
+      }
+      
+      // 优先从 forwarder 中获取 workerIp，其次从 task 属性获取 deviceIp
+      const workerIp = forwarder.workerIp || forwarder.worker_ip || task.deviceIp;
       
       // 更新设备状态为NORMAL（释放设备）
       await this.releaseDeviceOnTaskStop(taskId);
@@ -787,6 +813,11 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
           currentDeviceCount: newDeviceCount,
           lastHeartbeat: new Date(),
         },
+      });
+      
+      // 标记节点计数已减少，防止重复减少（存储在 forwarder 字段中）
+      await this.taskStatusService.update(taskId, {
+        forwarder: { ...forwarder, nodeCountDecreased: true },
       });
       
       this.logger.log(`[updateWorkerNodeOnTaskStop] worker节点状态更新成功: currentDeviceCount=${newDeviceCount}`);

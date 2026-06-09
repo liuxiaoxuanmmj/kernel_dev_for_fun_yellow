@@ -345,9 +345,17 @@ export class CallbackService {
         return;
       }
       
-      // 从任务数据中获取 worker_ip
-      const taskData = task.data as Record<string, any>;
-      const workerIp = taskData?.workerIp || taskData?.worker_ip;
+      // 从 forwarder 中获取 workerIp 和 nodeCountDecreased 标记
+      const forwarder = task.forwarder as Record<string, any> || {};
+      
+      // 检查是否已标记节点计数已减少，避免重复减少
+      if (forwarder.nodeCountDecreased) {
+        this.logger.log(`[updateWorkerNodeOnTaskComplete] 节点计数已减少过，跳过, taskId: ${taskId}`);
+        return;
+      }
+      
+      // 优先从 forwarder 中获取 workerIp，其次从 task 属性获取 deviceIp
+      const workerIp = forwarder.workerIp || forwarder.worker_ip || task.deviceIp;
       
       // 更新设备状态为NORMAL（释放设备）
       await this.releaseDeviceOnTaskComplete(taskId);
@@ -377,6 +385,11 @@ export class CallbackService {
           currentDeviceCount: newDeviceCount,
           lastHeartbeat: new Date(), // 更新心跳时间
         },
+      });
+      
+      // 标记节点计数已减少，防止重复减少（存储在 forwarder 字段中）
+      await this.taskStatusService.update(taskId, {
+        forwarder: { ...forwarder, nodeCountDecreased: true },
       });
       
       this.logger.log(`[updateWorkerNodeOnTaskComplete] worker节点状态更新成功: currentDeviceCount=${newDeviceCount}`);

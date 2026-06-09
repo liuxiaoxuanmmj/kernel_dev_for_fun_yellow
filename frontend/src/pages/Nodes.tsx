@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Table, Tag, Button, Modal, Form, Input, message, Tooltip, Switch, InputNumber, Space, Select, Alert } from 'antd';
 import { 
   PlusOutlined, 
@@ -15,6 +15,10 @@ import {
   CiCircleOutlined,
   CodeOutlined
 } from '@ant-design/icons';
+import { io, type Socket } from 'socket.io-client';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import '@xterm/xterm/css/xterm.css';
 import { nodesService, type Node, type CreateNodeDto, type UpdateNodeDto } from '../services/nodes.service';
 
 function formatBytes(bytes?: bigint): string {
@@ -47,12 +51,15 @@ function NodesPage() {
   const [sshNode, setSshNode] = useState<Node | null>(null);
   const [sshConnecting, setSshConnecting] = useState(false);
   const [sshError, setSshError] = useState<string>('');
-  const [sshOutput, setSshOutput] = useState<string>('');
-  const [sshCommand, setSshCommand] = useState<string>('');
   const [sshConnected, setSshConnected] = useState(false);
+  const [sshSessionId, setSshSessionId] = useState<string>('');
   const [editingNode, setEditingNode] = useState<Node | null>(null);
   const [form] = Form.useForm();
-  const [sshPollingInterval, setSshPollingInterval] = useState<ReturnType<typeof setInterval> | null>(null);
+  const socketRef = useRef<Socket | null>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const fitAddonRef = useRef<FitAddon | null>(null);
+  const termContainerRef = useRef<HTMLDivElement | null>(null);
+  const sshSessionIdRef = useRef<string>('');
 
   const fetchNodes = async () => {
     setLoading(true);
@@ -72,6 +79,16 @@ function NodesPage() {
     fetchNodes();
     const interval = setInterval(fetchNodes, 900000);
     return () => clearInterval(interval);
+  }, []);
+
+  // 组件卸载时清理WebSocket连接
+  useEffect(() => {
+    return () => {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+    };
   }, []);
 
   const handleAdd = async (values: CreateNodeDto) => {
@@ -120,7 +137,7 @@ function NodesPage() {
     setShowEditModal(true);
   };
 
-  const openSshModal = (node: Node) => {
+  const openSshModal = useCallback(async (node: Node) => {
     if (node.osType !== 'Linux') {
       message.warning('SSH远程访问仅支持Linux主机');
       return;
@@ -131,80 +148,144 @@ function NodesPage() {
     }
     setSshNode(node);
     setSshError('');
+    setSshConnected(false);
+    setSshSessionId('');
     setShowSshModal(true);
-  };
 
-  const handleSshConnect = async () => {
-    if (!sshNode) return;
-    setSshConnecting(true);
-    setSshError('');
-    try {
-      // 创建SSH会话并获取初始shell输出
-      const result = await nodesService.createSshSession(sshNode.id);
-      if (result.success) {
-        setSshOutput(result.output || '');
-        setSshConnected(true);
-        message.success('SSH连接成功');
+    // 延迟初始化 xterm.js，等 Modal DOM 渲染完成
+    setTimeout(() => {
+      if (!termContainerRef.current) return;
+
+      // 创建 xterm.js 终端
+      const term = new Terminal({
+        cursorBlink: true,
+        fontSize: 14,
+        fontFamily: '"SF Mono", "Monaco", "Inconsolata", "Roboto Mono", "Ubuntu Mono", monospace',
+        theme: {
+          background: '#0d1117',
+          foreground: '#c9d1d9',
+          cursor: '#c9d1d9',
+          selectionBackground: '#264f78',
+        },
+        rows: 24,
+        cols: 80,
+      });
+      
+      const fitAddon = new FitAddon();
+      term.loadAddon(fitAddon);
+      term.open(termContainerRef.current);
+      fitAddon.fit();
+
+      termRef.current = term;
+      fitAddonRef.current = fitAddon;
+
+      // 自动连接SSH
+      setSshConnecting(true);
+      try {
+        const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
+        const host = window.location.host;
         
-        // 开始轮询获取会话输出
-        const interval = setInterval(async () => {
-          try {
-            const outputResult = await nodesService.getSshSessionOutput(sshNode.id);
-            if (outputResult.success && outputResult.output) {
-              setSshOutput(prev => prev + outputResult.output);
-            }
-          } catch (error) {
-            console.error('获取SSH会话输出失败:', error);
+        const socket = io(`${protocol}//${host}`, {
+          path: '/wssh',
+          transports: ['websocket'],
+        });
+        
+        socketRef.current = socket;
+        
+        socket.on('connect', () => {
+          console.log('WebSocket连接成功');
+        });
+        
+        socket.on('ssh_connected', (data: { success: boolean; sessionId: string }) => {
+          if (data.success) {
+            sshSessionIdRef.current = data.sessionId;
+            setSshSessionId(data.sessionId);
+            setSshConnected(true);
           }
-        }, 500);
+          setSshConnecting(false);
+        });
         
-        setSshPollingInterval(interval);
-      } else {
-        setSshError('SSH连接失败');
+        socket.on('output', (data: { sessionId: string; data: string }) => {
+          if (termRef.current) {
+            termRef.current.write(data.data);
+          }
+        });
+        
+        socket.on('ssh_error', (data: { message: string }) => {
+          setSshError(data.message);
+          setSshConnecting(false);
+          if (termRef.current) {
+            termRef.current.write(`\r\n\x1b[31m错误: ${data.message}\x1b[0m\r\n`);
+          }
+        });
+        
+        socket.on('ssh_close', () => {
+          setSshConnected(false);
+          sshSessionIdRef.current = '';
+          setSshSessionId('');
+          if (termRef.current) {
+            termRef.current.write('\r\n\x1b[33m连接已关闭\x1b[0m\r\n');
+          }
+        });
+        
+        socket.on('disconnect', () => {
+          console.log('WebSocket断开连接');
+          setSshConnected(false);
+          sshSessionIdRef.current = '';
+          setSshSessionId('');
+        });
+
+        // 终端输入直接发送到 SSH
+        term.onData((data: string) => {
+          if (socketRef.current && sshSessionIdRef.current) {
+            socketRef.current.emit('input', { sessionId: sshSessionIdRef.current, data });
+          }
+        });
+
+        // 终端尺寸变化通知后端
+        term.onResize(({ cols, rows }) => {
+          if (socketRef.current) {
+            socketRef.current.emit('resize', { cols, rows });
+          }
+        });
+        
+        socket.emit('ssh_connect', {
+          nodeId: node.id.toString(),
+          ipAddress: node.ipAddress,
+          port: node.sshPort || 22,
+          username: node.sshUsername || '',
+          password: node.sshPassword || '',
+        });
+      } catch (error: any) {
+        setSshError(error?.message || 'SSH连接失败');
+        setSshConnecting(false);
       }
-    } catch (error: any) {
-      setSshError(error?.message || 'SSH连接失败');
-    } finally {
-      setSshConnecting(false);
-    }
-  };
+    }, 100);
+  }, []);
 
-  const handleSshCommandSubmit = async (command: string) => {
-    if (!sshNode || !command.trim()) return;
-    setSshConnecting(true);
-    try {
-      // 在会话中执行命令 - SSH服务器会自动回显命令，所以不需要手动添加
-      await nodesService.executeInSshSession(sshNode.id, command);
-      // 不需要手动处理输出，SSH服务器会自动回显到session中
-      // 我们通过轮询或者服务端推送来获取更新的输出
-    } catch (error: any) {
-      console.error('SSH命令执行失败:', error);
-    } finally {
-      setSshConnecting(false);
-    }
-  };
-
-  const handleSshModalClose = async () => {
-    // 停止轮询
-    if (sshPollingInterval) {
-      clearInterval(sshPollingInterval);
-      setSshPollingInterval(null);
+  const handleSshModalClose = useCallback(async () => {
+    // 关闭WebSocket连接
+    if (socketRef.current) {
+      if (sshSessionId) {
+        socketRef.current.emit('ssh_disconnect', { sessionId: sshSessionId });
+      }
+      socketRef.current.disconnect();
+      socketRef.current = null;
     }
     
-    if (sshNode && sshConnected) {
-      try {
-        await nodesService.closeSshSession(sshNode.id);
-      } catch (error) {
-        console.error('关闭SSH会话失败:', error);
-      }
+    // 销毁终端
+    if (termRef.current) {
+      termRef.current.dispose();
+      termRef.current = null;
     }
+    fitAddonRef.current = null;
+    
     setShowSshModal(false);
     setSshNode(null);
     setSshError('');
-    setSshOutput('');
     setSshConnected(false);
-    setSshCommand('');
-  };
+    setSshSessionId('');
+  }, [sshSessionId]);
 
   const handleStartWorker = async () => {
     if (!sshNode || !sshNode.masterIp) {
@@ -751,111 +832,62 @@ function NodesPage() {
 
       <Modal
         title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <CodeOutlined />
-            <span>SSH远程访问 - {sshNode?.hostname}</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <CodeOutlined />
+              <span>SSH远程访问 - {sshNode?.hostname}</span>
+            </div>
+            <Button
+              size="small"
+              type="primary"
+              disabled={!sshConnected || !sshNode?.masterIp}
+              title={!sshNode?.masterIp ? '请先配置Master IP' : '启动Worker'}
+              onClick={() => {
+                if (socketRef.current && sshSessionIdRef.current && sshNode?.masterIp) {
+                  const cmd = `./start.sh --worker --redis-host ${sshNode.masterIp} --master-host ${sshNode.masterIp}\n`;
+                  socketRef.current.emit('input', { sessionId: sshSessionIdRef.current, data: cmd });
+                }
+              }}
+            >
+              启动Worker
+            </Button>
           </div>
         }
         open={showSshModal}
         onCancel={handleSshModalClose}
-        footer={[
-          <Button key="close" onClick={handleSshModalClose}>
-            关闭
-          </Button>,
-          <Button key="connect" type="primary" loading={sshConnecting} onClick={handleSshConnect} disabled={sshConnected}>
-            连接
-          </Button>,
-          <Button 
-            key="startWorker" 
-            type="primary" 
-            loading={sshConnecting} 
-            onClick={handleStartWorker}
-            disabled={!sshNode?.masterIp}
-            title="启动worker需要先配置Master IP"
-          >
-            启动Worker
-          </Button>,
-        ]}
-        width={800}
+        footer={null}
+        width={820}
+        styles={{ body: { padding: '12px' } }}
       >
         {sshNode && (
           <div>
-            <Alert
-              title="SSH连接信息"
-              description={
-                <div>
-                  <p><strong>主机:</strong> {sshNode.ipAddress}:{sshNode.sshPort}</p>
-                  <p><strong>用户:</strong> {sshNode.sshUsername}</p>
-                  <p><strong>操作系统:</strong> {sshNode.osType}</p>
-                  {sshNode.isDocker && <p><strong>Docker容器:</strong> {sshNode.dockerContainerName}</p>}
-                </div>
-              }
-              type="info"
-              showIcon
-              style={{ marginBottom: '16px' }}
-            />
             {sshError && (
               <Alert
                 title="连接错误"
                 description={sshError}
                 type="error"
                 showIcon
-                style={{ marginBottom: '16px' }}
+                style={{ marginBottom: '12px' }}
               />
             )}
-            <div style={{
-              backgroundColor: '#0d1117',
-              color: '#c9d1d9',
-              padding: '12px',
-              borderRadius: '6px',
-              fontFamily: '"SF Mono", "Monaco", "Inconsolata", "Roboto Mono", "Ubuntu Mono", monospace',
-              minHeight: '350px',
-              maxHeight: '450px',
-              overflowY: 'auto',
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-all',
-              fontSize: '14px',
-              lineHeight: '1.5',
-            }}>
-              {!sshConnected ? (
-                <div style={{ color: '#8b949e' }}>
-                  <div># 点击"连接"按钮建立SSH连接</div>
-                  <div># 安装环境：</div>
-                  <div>git clone ssh://git@codehub-dg-y.huawei.com:2222/HongmengOS/Other/kernel-devflow.git</div>
-                  <div>cd kernel-devflow</div>
-                  <div>pip install -r requirements.txt</div>
-                </div>
-              ) : (
-                <div>
-                  <div style={{ color: '#58a6ff' }}>{sshOutput}</div>
-                  {!sshConnecting && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <span style={{ color: '#3fb950' }}>$</span>
-                      <span 
-                        contentEditable
-                        suppressContentEditableWarning
-                        style={{
-                          outline: 'none',
-                          minWidth: '200px',
-                          caretColor: '#c9d1d9',
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            const target = e.target as HTMLElement;
-                            const command = target.innerText.trim();
-                            if (command) {
-                              handleSshCommandSubmit(command);
-                              target.innerText = '';
-                            }
-                          }
-                        }}
-                      />
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
+            {sshConnecting && (
+              <div style={{ 
+                color: '#8b949e', 
+                padding: '8px',
+                fontSize: '14px',
+              }}>
+                正在连接 {sshNode.ipAddress}:{sshNode.sshPort} ...
+              </div>
+            )}
+            <div 
+              ref={termContainerRef}
+              style={{ 
+                width: '100%',
+                height: '460px',
+                backgroundColor: '#0d1117',
+                borderRadius: '6px',
+              }}
+            />
           </div>
         )}
       </Modal>

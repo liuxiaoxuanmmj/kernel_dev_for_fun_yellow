@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Node } from '../../generated/prisma';
-import { Client, ClientChannel, SFTPWrapper } from 'ssh2';
+import { Client, ClientChannel } from 'ssh2';
+import iconv from 'iconv-lite';
 
 export interface NodeStats {
   hostname: string;
@@ -65,10 +66,11 @@ export class SshService {
                 resolve(data.trim());
               })
               .on('data', (chunk) => {
-                data += chunk.toString();
+                // 使用iconv-lite正确处理UTF-8字符编码，解决中文乱码问题
+                data += iconv.decode(chunk, 'utf-8');
               })
               .stderr.on('data', (chunk) => {
-                this.logger.warn(`SSH stderr: ${chunk.toString()}`);
+                this.logger.warn(`SSH stderr: ${iconv.decode(chunk, 'utf-8')}`);
               });
           });
         })
@@ -348,11 +350,12 @@ export class SshService {
 
           // 持续监听输出并累积到buffer
           channel.on('data', (data: Buffer) => {
-            session.buffer += data.toString();
+            // 使用iconv-lite正确处理UTF-8字符编码，解决中文乱码问题
+            session.buffer += iconv.decode(data, 'utf-8');
           });
 
           channel.stderr.on('data', (data: Buffer) => {
-            session.buffer += data.toString();
+            session.buffer += iconv.decode(data, 'utf-8');
           });
 
           this.sessions.set(node.id, session);
