@@ -432,6 +432,7 @@ model User {
   FileAnalyses        FileAnalysis[] // 关联的文件分析记录列表
   userDeniedMenus      UserDeniedMenu[] // 用户被禁用的菜单列表
   nodes               Node[]           // 关联的节点列表
+  userFeatures        UserFeature[]    // 用户被授予的功能权限
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -439,6 +440,46 @@ model User {
   @@index([username])   // 按用户名索引，用于快速查询特定用户
   @@index([oauthProvider, oauthId]) // OAuth联合索引
   @@index([email])      // 按邮箱索引，用于快速查询特定邮箱用户
+}
+
+// 功能点定义表 - 由代码装饰器自动扫描注册
+model Feature {
+  id          BigInt   @id @default(autoincrement())
+  featureKey  String   @unique           // 唯一标识，如 "mr:force-delete"
+  label       String                      // 显示名称，如 "强制删除MR"
+  description String?                     // 功能描述
+  moduleId    BigInt?                     // 关联意见模块（管理员在页面配置）
+  isActive    Boolean  @default(true)    // 是否在系统中生效
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // 关联关系
+  module      FeedbackModuleConfig? @relation(fields: [moduleId], references: [id], onDelete: SetNull)
+  userFeatures UserFeature[]
+
+  @@index([moduleId])
+  @@index([isActive])
+  @@map("feature")
+}
+
+// 用户功能授权表 - 记录用户被授予的细粒度功能权限
+model UserFeature {
+  id          BigInt   @id @default(autoincrement())
+  userEmail   String                        // 关联用户邮箱
+  featureKey  String
+  grantedBy   String?                       // 授权人（审计用）
+  grantedAt   DateTime @default(now())
+  expiresAt   DateTime?                     // 可选过期时间（临时授权）
+  isActive    Boolean  @default(true)      // 软开关
+
+  // 关联关系
+  user        User      @relation(fields: [userEmail], references: [email], onDelete: Cascade)
+  feature     Feature   @relation(fields: [featureKey], references: [featureKey], onDelete: Cascade)
+
+  @@unique([userEmail, featureKey])
+  @@index([userEmail])
+  @@index([featureKey])
+  @@map("user_feature")
 }
 
 // 菜单配置表 - 存储系统菜单配置
@@ -1287,6 +1328,7 @@ model FeedbackModuleConfig {
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   Owners        FeedbackModuleOwner[]
+  features      Feature[]      // 关联的功能点列表
 
   @@unique([name])
   @@index([isEnabled])

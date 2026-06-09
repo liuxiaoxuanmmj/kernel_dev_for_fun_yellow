@@ -1157,9 +1157,9 @@ const TaskListPage = () => {
       ),
       dataIndex: 'creatorName',
       key: 'creatorName',
-      width: 80,
-      render: (text: string) => (
-        <span>{text || '-'}</span>
+      width: 140,
+      render: (text: string, record: PersonalTask) => (
+        <span>{text || '-'}{record.createdBy ? ` (${record.createdBy})` : ''}</span>
       ),
     },
     {

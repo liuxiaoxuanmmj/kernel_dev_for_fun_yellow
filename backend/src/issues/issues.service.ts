@@ -152,7 +152,24 @@ export class IssuesService {
 
     // PL筛选
     if (pls && pls.length > 0) {
-      where.plId = { in: pls };
+      const plUsers = await this.prisma.user.findMany({
+        where: {
+          OR: pls.map(pl => ({
+            OR: [
+              { email: pl },
+              { username: pl },
+              { displayName: pl },
+            ],
+          })),
+        },
+        select: { email: true },
+      });
+      const plEmails = plUsers.map(u => u.email);
+      if (plEmails.length > 0) {
+        where.plId = { in: plEmails };
+      } else {
+        where.plId = { in: pls };
+      }
     }
 
     // 关键问题标记筛选

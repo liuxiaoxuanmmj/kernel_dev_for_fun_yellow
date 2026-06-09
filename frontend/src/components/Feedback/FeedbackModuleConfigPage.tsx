@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
 import { Card, Table, Button, Space, Modal, Form, Input, Switch, App, Popconfirm, Badge, Tabs, Spin, Select, Tag } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, TeamOutlined, BarChartOutlined } from '@ant-design/icons';
 import { Column } from '@ant-design/plots';
 import { feedbackService } from '../../services/feedback.service';
 import { usersService } from '../../services/users.service';
 import ModuleOwnerManageModal from './ModuleOwnerManageModal';
+import FeaturePermissionTab from './FeaturePermissionTab';
 
 interface ModuleConfig {
   id: number;
@@ -28,6 +30,8 @@ interface ModuleConfig {
 
 const FeedbackModuleConfigPage: React.FC = () => {
   const { message } = App.useApp();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMINISTRATOR';
   const [configs, setConfigs] = useState<ModuleConfig[]>([]);
   const [loading, setLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
@@ -400,6 +404,16 @@ const FeedbackModuleConfigPage: React.FC = () => {
               </div>
             ),
           },
+          // 功能权限管理 Tab：仅管理员可见
+          ...(isAdmin
+            ? [
+                {
+                  key: 'feature-permissions',
+                  label: '功能权限管理',
+                  children: <FeaturePermissionTab />,
+                },
+              ]
+            : []),
         ]}
       />
 

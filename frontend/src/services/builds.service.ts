@@ -37,6 +37,17 @@ export const buildsService = {
     return response.data
   },
 
+  /**
+   * 重试构建任务
+   * 从已有构建记录中提取 MR 列表重新触发构建
+   */
+  async retry(data: {
+    mrRecordIds: string[]
+  }) {
+    const response = await api.post<Build>('/builds/retry', data)
+    return response.data
+  },
+
   async update(id: string, data: {
     branchId?: string
     status?: string

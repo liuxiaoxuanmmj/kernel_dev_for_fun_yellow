@@ -136,13 +136,18 @@ export class DevicesService {
   // 批量创建设备（遇到重复SN则更新）
   async batchCreate(devices: Prisma.DeviceCreateInput[]) {
     const results = await Promise.all(
-      devices.map(device =>
-        this.prisma.device.upsert({
-          where: { sn: device.sn },
-          update: device,
-          create: device,
-        })
-      )
+      devices.map(device => {
+        // 移除传入的 createdAt 和 updatedAt，让 Prisma 自动管理
+        const { createdAt, updatedAt, ...deviceData } = device as any;
+        return this.prisma.device.upsert({
+          where: { sn: deviceData.sn },
+          update: {
+            ...deviceData,
+            updatedAt: new Date(), // 强制更新 updatedAt
+          },
+          create: deviceData,
+        });
+      })
     );
     return { count: results.length };
   }
@@ -245,98 +250,9 @@ export class DevicesService {
     return workbook;
   }
 
-  // 获取设备统计数据（全量，不分页）
+  // 获取设备统计数据（使用数据库聚合查询，性能优化）
   async getStatistics(): Promise<DeviceStatistics> {
-    const allDevices = await this.prisma.device.findMany({
-      orderBy: { updatedAt: 'desc' },
-    });
-
-    const totalDevices = allDevices.length;
-
-    const modelSet = new Set(allDevices.map(d => d.deviceModel).filter(Boolean));
-    const totalModels = modelSet.size;
-
-    const oneWeekAgo = new Date();
-    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-    const weekNotUpdated = allDevices.filter(d => {
-      if (!d.updatedAt) return true;
-      return new Date(d.updatedAt) < oneWeekAgo;
-    }).length;
-
-    const oneMonthAgo = new Date();
-    oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
-    const monthNotUpdated = allDevices.filter(d => {
-      if (!d.updatedAt) return true;
-      return new Date(d.updatedAt) < oneMonthAgo;
-    }).length;
-
-    const statusMap: Record<string, number> = {};
-    allDevices.forEach(d => {
-      const status = d.status || '未知';
-      statusMap[status] = (statusMap[status] || 0) + 1;
-    });
-    const statusStats = Object.entries(statusMap).map(([name, count]) => ({ name, count }));
-
-    const modelMap: Record<string, number> = {};
-    allDevices.forEach(d => {
-      const model = d.deviceModel || '未设置';
-      modelMap[model] = (modelMap[model] || 0) + 1;
-    });
-    const modelStats = Object.entries(modelMap).map(([name, count]) => ({ name, count }));
-
-    const cpuMap: Record<string, number> = {};
-    allDevices.forEach(d => {
-      const cpu = d.cpu || '未设置';
-      cpuMap[cpu] = (cpuMap[cpu] || 0) + 1;
-    });
-    const cpuStats = Object.entries(cpuMap).map(([name, count]) => ({ name, count }));
-
-    const ramMap: Record<string, number> = {};
-    allDevices.forEach(d => {
-      const ram = d.ram || '未设置';
-      ramMap[ram] = (ramMap[ram] || 0) + 1;
-    });
-    const ramStats = Object.entries(ramMap).map(([name, count]) => ({ name, count }));
-
-    const romMap: Record<string, number> = {};
-    allDevices.forEach(d => {
-      const rom = d.rom || '未设置';
-      romMap[rom] = (romMap[rom] || 0) + 1;
-    });
-    const romStats = Object.entries(romMap).map(([name, count]) => ({ name, count }));
-
-    const storageMap: Record<string, number> = {};
-    allDevices.forEach(d => {
-      const storage = d.storageDevice || '未设置';
-      storageMap[storage] = (storageMap[storage] || 0) + 1;
-    });
-    const storageDeviceStats = Object.entries(storageMap).map(([name, count]) => ({ name, count }));
-
-    const versionMap: Record<string, number> = {};
-    allDevices.forEach(d => {
-      const version = d.internalVersion || '未设置';
-      versionMap[version] = (versionMap[version] || 0) + 1;
-    });
-    const internalVersionStats = Object.entries(versionMap).map(([name, count]) => ({ name, count }));
-
-    const ohosVersionMap: Record<string, number> = {};
-    allDevices.forEach(d => {
-      const ohosVersion = d.ohosVersion || '未设置';
-      ohosVersionMap[ohosVersion] = (ohosVersionMap[ohosVersion] || 0) + 1;
-    });
-    const ohosVersionStats = Object.entries(ohosVersionMap).map(([name, count]) => ({ name, count }));
-
-    const remarkMap: Record<string, number> = { '有备注': 0, '无备注': 0 };
-    allDevices.forEach(d => {
-      if (d.remark && d.remark.trim()) {
-        remarkMap['有备注']++;
-      } else {
-        remarkMap['无备注']++;
-      }
-    });
-    const remarkStats = Object.entries(remarkMap).map(([name, count]) => ({ name, count }));
-
-    return {
+    const [
       totalDevices,
       totalModels,
       weekNotUpdated,
@@ -349,7 +265,114 @@ export class DevicesService {
       storageDeviceStats,
       ohosVersionStats,
       internalVersionStats,
-      remarkStats,
+    ] = await Promise.all([
+      // 设备总数
+      this.prisma.device.count(),
+      
+      // 设备型号总数
+      this.prisma.device.findMany({ distinct: ['deviceModel'] }).then(devices => devices.length),
+      
+      // 一周未更新数量
+      this.prisma.device.count({
+        where: {
+          updatedAt: { lt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+        },
+      }),
+      
+      // 一个月未更新数量
+      this.prisma.device.count({
+        where: {
+          updatedAt: { lt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+        },
+      }),
+      
+      // 按状态统计
+      this.prisma.device.groupBy({
+        by: ['status'],
+        _count: { status: true },
+      }),
+      
+      // 按型号统计
+      this.prisma.device.groupBy({
+        by: ['deviceModel'],
+        _count: { deviceModel: true },
+        orderBy: { _count: { deviceModel: 'desc' } },
+        take: 20,
+      }),
+      
+      // 按CPU统计
+      this.prisma.device.groupBy({
+        by: ['cpu'],
+        _count: { cpu: true },
+        orderBy: { _count: { cpu: 'desc' } },
+        take: 20,
+      }),
+      
+      // 按RAM统计
+      this.prisma.device.groupBy({
+        by: ['ram'],
+        _count: { ram: true },
+        orderBy: { _count: { ram: 'desc' } },
+        take: 20,
+      }),
+      
+      // 按ROM统计
+      this.prisma.device.groupBy({
+        by: ['rom'],
+        _count: { rom: true },
+        orderBy: { _count: { rom: 'desc' } },
+        take: 20,
+      }),
+      
+      // 按存储器件统计
+      this.prisma.device.groupBy({
+        by: ['storageDevice'],
+        _count: { storageDevice: true },
+        orderBy: { _count: { storageDevice: 'desc' } },
+        take: 20,
+      }),
+      
+      // 按OHOS版本统计
+      this.prisma.device.groupBy({
+        by: ['ohosVersion'],
+        _count: { ohosVersion: true },
+        orderBy: { _count: { ohosVersion: 'desc' } },
+        take: 20,
+      }),
+      
+      // 按内部版本统计
+      this.prisma.device.groupBy({
+        by: ['internalVersion'],
+        _count: { internalVersion: true },
+        orderBy: { _count: { internalVersion: 'desc' } },
+        take: 20,
+      }),
+    ]);
+
+    // 处理有备注/无备注统计
+    const remarkNotNull = await this.prisma.device.findMany({
+      where: { remark: { not: null } },
+      select: { remark: true },
+    });
+    const remarkWithCount = remarkNotNull.filter(d => d.remark && d.remark.trim()).length;
+
+    return {
+      totalDevices,
+      totalModels,
+      weekNotUpdated,
+      monthNotUpdated,
+      statusStats: statusStats.map(s => ({ name: s.status || '未知', count: s._count.status })),
+      modelStats: modelStats.map(s => ({ name: s.deviceModel || '未设置', count: s._count.deviceModel })),
+      cpuStats: cpuStats.map(s => ({ name: s.cpu || '未设置', count: s._count.cpu })),
+      ramStats: ramStats.map(s => ({ name: s.ram || '未设置', count: s._count.ram })),
+      romStats: romStats.map(s => ({ name: s.rom || '未设置', count: s._count.rom })),
+      storageDeviceStats: storageDeviceStats.map(s => ({ name: s.storageDevice || '未设置', count: s._count.storageDevice })),
+      ohosVersionStats: ohosVersionStats.map(s => ({ name: s.ohosVersion || '未设置', count: s._count.ohosVersion })),
+      internalVersionStats: internalVersionStats.map(s => ({ name: s.internalVersion || '未设置', count: s._count.internalVersion })),
+      remarkStats: [
+        { name: '有备注', count: remarkWithCount },
+        { name: '无备注', count: totalDevices - remarkWithCount },
+      ],
     };
   }
 

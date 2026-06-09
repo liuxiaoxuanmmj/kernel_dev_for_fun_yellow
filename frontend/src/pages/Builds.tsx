@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Table, Button, Modal, Form, Select, message, Tag, Space, Spin } from 'antd'
+import { Table, Button, Modal, Form, Select, message, Tag, Space, Spin, Checkbox } from 'antd'
 import { PlusOutlined, LinkOutlined, FilterOutlined } from '@ant-design/icons'
 import { buildsService } from '../services/builds.service'
 import { mrService } from '../services/mr.service'
@@ -15,6 +15,8 @@ import { DateRangeFilterDropdown } from '../components/DateRangeFilterDropdown'
 import { useControlledFilterColumn } from '../hooks/useControlledFilterColumn'
 import './Builds.css'
 import { useAuth } from '@/contexts/AuthContext'
+import { FeatureGuard } from '../components/FeatureGuard'
+import { useUserFeatures } from '../hooks/useUserFeatures'
 
 function BuildsPage() {
   const [builds, setBuilds] = useState<Build[]>([])
@@ -33,6 +35,7 @@ function BuildsPage() {
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
   const [form] = Form.useForm()
   const { user } = useAuth()
+  const { hasFeature } = useUserFeatures()
 
   const [fixedMRs, setFixedMRs] = useState<MR[]>([])
   const [optionalMROptions, setOptionalMROptions] = useState<MR[]>([])
@@ -40,6 +43,16 @@ function BuildsPage() {
   const [modalLoading, setModalLoading] = useState(false)
   const [submitLoading, setSubmitLoading] = useState(false)
   const [branchOptions, setBranchOptions] = useState<any[]>([])
+
+  // ========== 重试模态框状态 ==========
+  /** 重试模态框显隐状态 */
+  const [retryModalVisible, setRetryModalVisible] = useState(false)
+  /** 当前弹框要展示的 MR 列表 */
+  const [retryMRList, setRetryMRList] = useState<MR[]>([])
+  /** 用户勾选的 MRRecord id 列表（默认全选） */
+  const [retryMRIds, setRetryMRIds] = useState<string[]>([])
+  /** 重试提交 loading 状态 */
+  const [retrySubmitLoading, setRetrySubmitLoading] = useState(false)
   const optionalMRSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -128,6 +141,7 @@ function BuildsPage() {
       fetchBuilds()
     } catch (error: any) {
       message.error(error?.response?.data?.message || '操作失败')
+      throw error
     } finally {
       setSubmitLoading(false)
     }
@@ -139,6 +153,49 @@ function BuildsPage() {
       setPageSize(size)
     } else {
       setCurrentPage(page)
+    }
+  }
+
+  // ========== 重试相关逻辑 ==========
+
+  /**
+   * 打开重试模态框
+   * 从构建记录中提取关联的 MR 列表，默认全部勾选
+   * @param record - 当前构建记录
+   */
+  const openRetryModal = (record: Build) => {
+    const mrRecords = (record as any).mrRecords || []
+    const mrList: MR[] = mrRecords
+      .map((item: any) => item.MRRecord)
+      .filter(Boolean)
+
+    setRetryMRList(mrList)
+    setRetryMRIds(mrList.map((mr) => mr.id))
+    setRetryModalVisible(true)
+  }
+
+  /**
+   * 提交重试构建
+   * 与"主干小白鼠构建"共用同一个 create API，保持创建逻辑一致
+   */
+  const handleRetrySubmit = async () => {
+    // 前端非空校验：至少选择一个 MR
+    if (!retryMRIds || retryMRIds.length === 0) {
+      message.error('请至少选择一个 MR')
+      throw new Error('请至少选择一个 MR')
+    }
+
+    setRetrySubmitLoading(true)
+    try {
+      await buildsService.retry({ mrRecordIds: retryMRIds })
+      message.success('重新构建任务已创建')
+      setRetryModalVisible(false)
+      fetchBuilds()
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || '操作失败')
+      throw error
+    } finally {
+      setRetrySubmitLoading(false)
     }
   }
 
@@ -295,14 +352,14 @@ function BuildsPage() {
       render: (status: string) => <Tag color={getStatusColor(status)}>{formatBuildStatus(status)}</Tag>,
     },
     {
-      title: 'Jenkins任务',
+      title: '构建URL',
       dataIndex: 'jenkinsTaskUrl',
       key: 'jenkinsTaskUrl',
       width: 150,
       render: (url: string) => url ? <a href={url} target="_blank" rel="noopener noreferrer" className="build-link"><LinkOutlined /> 查看Jenkins</a> : '-',
     },
     {
-      title: '构建URL',
+      title: '版本归档URL',
       dataIndex: 'buildUrl',
       key: 'buildUrl',
       width: 150,
@@ -341,6 +398,22 @@ function BuildsPage() {
       ...createdAtColumnFilter,
       render: (date: string) => formatDate(date),
     },
+    {
+      title: '操作',
+      key: 'action',
+      width: 100,
+      fixed: 'right' as const,
+      render: (_: any, record: Build) => {
+        const canRetry = record.status === 'FAILED' || record.status === 'TERMINATED'
+        if (!canRetry) return '-'
+        if (!hasFeature('build:retry')) return '-'
+        return (
+          <Button type="link" size="small" onClick={() => openRetryModal(record)}>
+            重试
+          </Button>
+        )
+      },
+    },
   ]
 
   const renderSkeleton = () => (
@@ -367,10 +440,12 @@ function BuildsPage() {
       </svg>
       <h3 className="empty-state-title">暂无构建记录</h3>
       <p className="empty-state-description">系统中还没有构建记录，点击下方按钮创建第一个构建任务</p>
-      <div className="empty-state-btn" role="button" tabIndex={0} onClick={handleAdd}>
-        <PlusOutlined />
-        <span>主干小白鼠构建</span>
-      </div>
+      <FeatureGuard featureKey="build:create">
+        <div className="empty-state-btn" role="button" tabIndex={0} onClick={handleAdd}>
+          <PlusOutlined />
+          <span>主干小白鼠构建</span>
+        </div>
+      </FeatureGuard>
     </div>
   )
 
@@ -386,10 +461,12 @@ function BuildsPage() {
           <h1 className="builds-title">构建管理</h1>
         </div>
         <div className="builds-header-actions">
-          <div className="add-build-btn" role="button" tabIndex={0} onClick={handleAdd}>
-            <PlusOutlined />
-            <span>主干小白鼠构建</span>
-          </div>
+          <FeatureGuard featureKey="build:create">
+            <div className="add-build-btn" role="button" tabIndex={0} onClick={handleAdd}>
+              <PlusOutlined />
+              <span>主干小白鼠构建</span>
+            </div>
+          </FeatureGuard>
         </div>
       </div>
 
@@ -485,17 +562,23 @@ function BuildsPage() {
           />
       </div>
 
+      {/* 主干小白鼠构建模态框 */}
       <Modal
-        className="builds-modal"
         title="主干小白鼠构建"
         open={modalVisible}
         onCancel={() => setModalVisible(false)}
-        footer={null}
-        width={{ xs: '95%', sm: 560, md: 640 }}
-        style={{ top: '10vh' }}
+        onOk={async () => {
+          const values = await form.validateFields()
+          return handleSubmit(values)
+        }}
+        okText="提交构建"
+        cancelText="取消"
+        width={600}
+        style={{ top: 20 }}
+        confirmLoading={submitLoading}
       >
         <Spin spinning={modalLoading}>
-          <Form form={form} layout="vertical" onFinish={handleSubmit}>
+          <Form form={form} layout="vertical">
             {/* 固定带入MR：只读展示 */}
             <Form.Item label="固定带入MR">
               {fixedMRs.length === 0 ? (
@@ -575,14 +658,38 @@ function BuildsPage() {
                   }))}
               />
             </Form.Item>
-
-            <Form.Item>
-              <Button type="primary" htmlType="submit" block loading={submitLoading}>
-                主干小白鼠构建
-              </Button>
-            </Form.Item>
           </Form>
         </Spin>
+      </Modal>
+
+      {/* 重试构建模态框 */}
+      <Modal
+        title="重新构建"
+        open={retryModalVisible}
+        onCancel={() => setRetryModalVisible(false)}
+        onOk={handleRetrySubmit}
+        okText="提交构建"
+        cancelText="取消"
+        width={600}
+        style={{ top: 20 }}
+        confirmLoading={retrySubmitLoading}
+      >
+        <Form layout="vertical">
+          <Form.Item label="选择要带入的 MR" required>
+            <Checkbox.Group
+              value={retryMRIds}
+              onChange={(values) => setRetryMRIds(values as string[])}
+            >
+              <Space vertical style={{ width: '100%' }}>
+                {retryMRList.map((mr) => (
+                  <Checkbox key={mr.id} value={mr.id}>
+                    {mr.description || '-'} — {mr.User?.username || '-'} {mr.User?.id || ''}
+                  </Checkbox>
+                ))}
+              </Space>
+            </Checkbox.Group>
+          </Form.Item>
+        </Form>
       </Modal>
     </div>
   )

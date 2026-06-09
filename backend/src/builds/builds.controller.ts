@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { BuildsService } from './builds.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { FeatureProtected } from '../features/decorators/feature-protected.decorator.js';
 
 @Controller('builds')
 @UseGuards(JwtAuthGuard)
@@ -19,6 +20,11 @@ export class BuildsController {
   constructor(private readonly buildsService: BuildsService) {}
 
   @Post()
+  @FeatureProtected({
+    key: 'build:create',
+    label: '主干小白鼠构建',
+    description: '创建主干小白鼠构建任务',
+  })
   create(
     @Body()
     createBuildDto: {
@@ -28,6 +34,33 @@ export class BuildsController {
   ) {
     const mrRecordIds = createBuildDto.mrRecordIds
       ? createBuildDto.mrRecordIds.map((id) => BigInt(id))
+      : [];
+
+    return this.buildsService.create({
+      mrRecordIds,
+      createdBy: req.user.userId,
+    });
+  }
+
+  /**
+   * 重试构建
+   * 从已有构建记录中提取 MR 列表重新触发构建
+   */
+  @Post('retry')
+  @FeatureProtected({
+    key: 'build:retry',
+    label: '重试构建',
+    description: '对失败的构建任务进行重试',
+  })
+  retry(
+    @Body()
+    retryBuildDto: {
+      mrRecordIds?: string[];
+    },
+    @Request() req,
+  ) {
+    const mrRecordIds = retryBuildDto.mrRecordIds
+      ? retryBuildDto.mrRecordIds.map((id) => BigInt(id))
       : [];
 
     return this.buildsService.create({

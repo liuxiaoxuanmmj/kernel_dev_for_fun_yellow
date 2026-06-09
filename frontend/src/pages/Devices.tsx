@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Tabs, Card, Row, Col, Statistic, Modal } from 'antd';
 import { DatabaseOutlined, TagOutlined, ClockCircleOutlined, WarningOutlined } from '@ant-design/icons';
-import { Pagination, Button, Tag } from 'antd';
+import { Button, Tag } from 'antd';
 import { ProTable } from '@ant-design/pro-components';
 import type { ActionType } from '@ant-design/pro-components';
 import { UploadOutlined, DownloadOutlined, SearchOutlined } from '@ant-design/icons';
@@ -54,10 +54,7 @@ function DevicesPage() {
   const [loading, setLoading] = useState(false);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(() => {
-    const savedPageSize = localStorage.getItem('devicePageSize');
-    return savedPageSize ? parseInt(savedPageSize) : 20;
-  });
+  const [pageSize, setPageSize] = useState(20);
   const [totalPages, setTotalPages] = useState(0);
   
   // 需要高亮的设备SN
@@ -160,30 +157,6 @@ function DevicesPage() {
     },
   }), [columnsStateMap]);
 
-  // 获取设备列表
-  const fetchDevices = async (overrideFilters?: Record<string, string>) => {
-    setLoading(true);
-    try {
-      const queryParams = new URLSearchParams();
-      const activeFilters = overrideFilters || filters;
-      Object.entries(activeFilters).forEach(([key, value]) => {
-        if (value) queryParams.append(key, value as string);
-      });
-      queryParams.append('page', page.toString());
-      queryParams.append('pageSize', pageSize.toString());
-
-      const response = await api.get(`/devices?${queryParams.toString()}`);
-      const result: DeviceListResponse = response.data;
-      setDevices(result.data);
-      setTotal(result.total);
-      setTotalPages(result.totalPages);
-    } catch (error) {
-      console.error('获取设备列表失败:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-  
   // 获取统计数据（全量）
   const fetchStatistics = async () => {
     try {
@@ -195,11 +168,28 @@ function DevicesPage() {
     }
   };
 
-  // 加载设备列表和统计数据
+  // 加载统计数据
   useEffect(() => {
-    fetchDevices();
     fetchStatistics();
-  }, [page, pageSize]);
+  }, []);
+
+  // 清除所有筛选
+  const clearFilters = useCallback(() => {
+    const emptyFilters: Record<string, string> = {};
+    setFilters(emptyFilters);
+    localStorage.removeItem('deviceFilters');
+    setPage(1);
+    actionRef.current?.reload();
+  }, []);
+
+  // 处理标签页切换
+  const handleTabChange = useCallback((key: string) => {
+    // 如果从详细列表切换到统计概览，清除筛选
+    if (activeTabKey === 'detail-list' && key === 'statistics') {
+      clearFilters();
+    }
+    setActiveTabKey(key);
+  }, [activeTabKey, clearFilters]);
 
   // 处理列筛选变更
   const handleColumnFilter = useCallback((key: string, value: string) => {
@@ -207,9 +197,8 @@ function DevicesPage() {
     setFilters(newFilters);
     localStorage.setItem('deviceFilters', JSON.stringify(newFilters));
     setPage(1);
-    fetchDevices(newFilters);
-    fetchStatistics();
-  }, [filters, page, pageSize]);
+    actionRef.current?.reload();
+  }, [filters]);
 
   // 处理多选列筛选变更
   const handleMultiColumnFilter = useCallback((key: string, values: string[]) => {
@@ -225,7 +214,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('sn', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -238,7 +226,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('executor', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -252,7 +239,6 @@ function DevicesPage() {
       width={270}
       onChange={(values) => {
         handleMultiColumnFilter('status', values);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleMultiColumnFilter]);
@@ -265,7 +251,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('assetCode', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -434,7 +419,7 @@ function DevicesPage() {
 
       const result = response.data;
       alert(`导入成功: ${result.success} 条\n失败: ${result.errors.length} 条`);
-      fetchDevices();
+      actionRef.current?.reload();
       fetchStatistics();
     } catch (error) {
       console.error('导入失败:', error);
@@ -461,7 +446,7 @@ function DevicesPage() {
     try {
       await api.patch(`/devices/${deviceId}`, { remark: remarkValue });
       setEditingRemark(null);
-      fetchDevices();
+      actionRef.current?.reload();
       fetchStatistics();
     } catch (error) {
       console.error('保存备注失败:', error);
@@ -513,13 +498,56 @@ function DevicesPage() {
               导出
             </Button>,
           ]}
-          dataSource={devices}
+          request={async (params, sorter, filter) => {
+            try {
+              const queryParams = new URLSearchParams();
+              Object.entries(filters).forEach(([key, value]) => {
+                if (value) queryParams.append(key, value as string);
+              });
+              queryParams.append('page', params.current?.toString() || '1');
+              queryParams.append('pageSize', pageSize.toString());
+
+              const response = await api.get(`/devices?${queryParams.toString()}`);
+              const result: DeviceListResponse = response.data;
+              
+              // 更新 total 和 devices 用于其他功能
+              setTotal(result.total);
+              setDevices(result.data);
+              
+              return {
+                data: result.data,
+                total: result.total,
+                success: true,
+              };
+            } catch (error) {
+              console.error('获取设备列表失败:', error);
+              return {
+                data: [],
+                total: 0,
+                success: false,
+              };
+            }
+          }}
           rowKey="id"
-          loading={loading}
           size="small"
           className="issue-table-small"
-          scroll={{ x: 1800 }}
-          pagination={false}
+          scroll={{ x: '100%', y: 'calc(100vh - 280px)' }}
+          pagination={{
+            showSizeChanger: true,
+            showTotal: (total) => `共 ${total} 条`,
+            pageSizeOptions: ['10', '20', '50', '100'],
+            pageSize: pageSize,
+            defaultPageSize: pageSize,
+            onChange: (newPage, newPageSize) => {
+              if (newPageSize !== pageSize) {
+                setPage(1);
+                setPageSize(newPageSize);
+                localStorage.setItem('devicePageSize', newPageSize.toString());
+              } else {
+                setPage(newPage);
+              }
+            },
+          }}
           rowClassName={(record) => record.sn === highlightSn ? 'highlight-row' : ''}
           options={{
             reload: true,
@@ -551,6 +579,7 @@ function DevicesPage() {
               key: 'sn',
               dataIndex: 'sn',
               width: 160,
+              ellipsis: true,
               filteredValue: filters.sn ? [filters.sn] : null,
               filterDropdown: snFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
@@ -560,15 +589,18 @@ function DevicesPage() {
               key: 'executor',
               dataIndex: 'executor',
               width: 160,
+              ellipsis: true,
               filteredValue: filters.executor ? [filters.executor] : null,
               filterDropdown: executorFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              render: (val) => val && val !== 'unknown' ? val : '-',
             },
             {
               title: '设备状态',
               key: 'status',
               dataIndex: 'status',
               width: 100,
+              ellipsis: true,
               filteredValue: filters.status ? filters.status.split(',') : null,
               filterDropdown: statusFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
@@ -579,6 +611,7 @@ function DevicesPage() {
               key: 'assetCode',
               dataIndex: 'assetCode',
               width: 130,
+              ellipsis: true,
               filteredValue: filters.assetCode ? [filters.assetCode] : null,
               filterDropdown: assetCodeFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
@@ -588,6 +621,7 @@ function DevicesPage() {
               key: 'deviceName',
               dataIndex: 'deviceName',
               width: 160,
+              ellipsis: true,
               filteredValue: filters.deviceName ? [filters.deviceName] : null,
               filterDropdown: deviceNameFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
@@ -597,42 +631,51 @@ function DevicesPage() {
               key: 'deviceModel',
               dataIndex: 'deviceModel',
               width: 110,
+              ellipsis: true,
               filteredValue: filters.deviceModel ? [filters.deviceModel] : null,
               filterDropdown: deviceModelFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              render: (val) => val && val !== 'unknown' ? val : '-',
             },
             {
               title: 'CPU',
               key: 'cpu',
               dataIndex: 'cpu',
               width: 110,
+              ellipsis: true,
               filteredValue: filters.cpu ? [filters.cpu] : null,
               filterDropdown: cpuFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              render: (val) => val && val !== 'unknown' ? val : '-',
             },
             {
               title: 'RAM',
               key: 'ram',
               dataIndex: 'ram',
               width: 80,
+              ellipsis: true,
               filteredValue: filters.ram ? [filters.ram] : null,
               filterDropdown: ramFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              render: (val) => val && val !== 'unknown' ? val : '-',
             },
             {
               title: 'ROM',
               key: 'rom',
               dataIndex: 'rom',
               width: 80,
+              ellipsis: true,
               filteredValue: filters.rom ? [filters.rom] : null,
               filterDropdown: romFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
+              render: (val) => val && val !== 'unknown' ? val : '-',
             },
             {
               title: '存储器件',
               key: 'storageDevice',
               dataIndex: 'storageDevice',
               width: 140,
+              ellipsis: true,
               filteredValue: filters.storageDevice ? [filters.storageDevice] : null,
               filterDropdown: storageDeviceFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
@@ -643,6 +686,7 @@ function DevicesPage() {
               key: 'ohosVersion',
               dataIndex: 'ohosVersion',
               width: 180,
+              ellipsis: true,
               filteredValue: filters.ohosVersion ? [filters.ohosVersion] : null,
               filterDropdown: ohosVersionFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
@@ -653,6 +697,7 @@ function DevicesPage() {
               key: 'internalVersion',
               dataIndex: 'internalVersion',
               width: 100,
+              ellipsis: true,
               filteredValue: filters.internalVersion ? [filters.internalVersion] : null,
               filterDropdown: internalVersionFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
@@ -670,13 +715,19 @@ function DevicesPage() {
               key: 'updatedAt',
               dataIndex: 'updatedAt',
               width: 170,
-              render: (val) => new Date(val as string).toLocaleString('zh-CN'),
+              ellipsis: true,
+              render: (val) => {
+                if (!val) return '-';
+                const date = new Date(val as string);
+                return isNaN(date.getTime()) ? '-' : date.toLocaleString('zh-CN');
+              },
             },
             {
               title: '备注',
               key: 'remark',
               dataIndex: 'remark',
               width: 140,
+              ellipsis: true,
               filteredValue: filters.remark ? [filters.remark] : null,
               filterDropdown: remarkFilter,
               filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
@@ -702,26 +753,6 @@ function DevicesPage() {
               ),
             },
           ]}
-        />
-
-        <Pagination
-          current={page}
-          pageSize={pageSize}
-          total={total}
-          size="small"
-          showSizeChanger={true}
-          showTotal={(total) => `共 ${total} 条`}
-          pageSizeOptions={['10', '20', '50', '100']}
-          style={{ justifyContent: 'flex-end', padding: '16px', backgroundColor: '#fff', borderRadius: '0 0 8px 8px', boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)', marginTop: '-1px' }}
-          onChange={(newPage, newPageSize) => {
-            if (newPageSize !== pageSize) {
-              setPage(1);
-              setPageSize(newPageSize);
-              localStorage.setItem('devicePageSize', newPageSize.toString());
-            } else {
-              setPage(newPage);
-            }
-          }}
         />
       </>
     );
@@ -796,298 +827,319 @@ function DevicesPage() {
           </Col>
         </Row>
 
-        <Row gutter={[16, 16]} style={{ display: 'flex', alignItems: 'stretch', flexWrap: 'wrap' }}>
-          <Col xs={24} sm={12} md={8} lg={6} style={{ display: 'flex' }}>
-            <Card style={{ flex: 1 }} title="按设备状态分布">
-              <ReactECharts
-                option={{
-                  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                  grid: { left: '3%', right: '4%', bottom: '15%', top: '10%', containLabel: true },
-                  xAxis: {
-                    type: 'category',
-                    data: statistics.statusStats.map(item => item.name),
-                    axisLabel: { rotate: 45, fontSize: 11 },
-                  },
-                  yAxis: { type: 'value' },
-                  series: [
-                    {
-                      type: 'bar',
-                      data: statistics.statusStats.map(item => item.count),
-                      itemStyle: { color: '#1890ff' },
-                      emphasis: { itemStyle: { color: '#40a9ff' } },
+        <div style={{ 
+          overflow: 'auto', 
+          maxHeight: 'calc(100vh - 400px)', 
+          marginBottom: 16,
+          width: '100%'
+        }}>
+          <Row gutter={[16, 16]} style={{ 
+            display: 'grid', 
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            gap: '16px',
+            width: '100%'
+          }}>
+            <div style={{ display: 'flex' }}>
+              <Card style={{ flex: 1, display: 'flex', flexDirection: 'column' }} title="按设备状态分布" styles={{ body: { flex: 1, minHeight: 200, padding: 8 } }}>
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    grid: { left: '5%', right: '5%', bottom: '20%', top: '12%', containLabel: true },
+                    xAxis: {
+                      type: 'category',
+                      data: statistics.statusStats.map(item => item.name),
+                      axisLabel: { rotate: 45, fontSize: 10 },
                     },
-                  ],
-                }}
-                style={{ height: 200 }}
-                onEvents={{
-                  click: (params: any) => {
-                    const name = params.name;
-                    handleColumnFilter('status', name);
-                    setActiveTabKey('detail-list');
-                  },
-                }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} style={{ display: 'flex' }}>
-            <Card style={{ flex: 1 }} title="按设备型号分布">
-              <ReactECharts
-                option={{
-                  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                  grid: { left: '3%', right: '4%', bottom: '15%', top: '10%', containLabel: true },
-                  xAxis: {
-                    type: 'category',
-                    data: statistics.modelStats.map(item => item.name),
-                    axisLabel: { rotate: 45, fontSize: 10 },
-                  },
-                  yAxis: { type: 'value' },
-                  series: [
-                    {
-                      type: 'bar',
-                      data: statistics.modelStats.map(item => item.count),
-                      itemStyle: { color: '#52c41a' },
-                      emphasis: { itemStyle: { color: '#73d13d' } },
+                    yAxis: { type: 'value' },
+                    series: [
+                      {
+                        type: 'bar',
+                        data: statistics.statusStats.map(item => item.count),
+                        itemStyle: { color: '#1890ff' },
+                        emphasis: { itemStyle: { color: '#40a9ff' } },
+                      },
+                    ],
+                  }}
+                  style={{ width: '100%', height: '100%', minHeight: 170 }}
+                  opts={{ renderer: 'svg' }}
+                  onEvents={{
+                    click: (params: any) => {
+                      const name = params.name;
+                      handleColumnFilter('status', name);
+                      setActiveTabKey('detail-list');
                     },
-                  ],
-                }}
-                style={{ height: 200 }}
-                onEvents={{
-                  click: (params: any) => {
-                    const name = params.name;
-                    handleColumnFilter('deviceModel', name);
-                    setActiveTabKey('detail-list');
-                  },
-                }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} style={{ display: 'flex' }}>
-            <Card style={{ flex: 1 }} title="按CPU分布">
-              <ReactECharts
-                option={{
-                  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                  grid: { left: '3%', right: '4%', bottom: '15%', top: '10%', containLabel: true },
-                  xAxis: {
-                    type: 'category',
-                    data: statistics.cpuStats.map(item => item.name),
-                    axisLabel: { rotate: 45, fontSize: 11 },
-                  },
-                  yAxis: { type: 'value' },
-                  series: [
-                    {
-                      type: 'bar',
-                      data: statistics.cpuStats.map(item => item.count),
-                      itemStyle: { color: '#fa8c16' },
-                      emphasis: { itemStyle: { color: '#faad14' } },
+                  }}
+                />
+              </Card>
+            </div>
+            <div style={{ display: 'flex' }}>
+              <Card style={{ flex: 1, display: 'flex', flexDirection: 'column' }} title="按设备型号分布" styles={{ body: { flex: 1, minHeight: 200, padding: 8 } }}>
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    grid: { left: '5%', right: '5%', bottom: '20%', top: '12%', containLabel: true },
+                    xAxis: {
+                      type: 'category',
+                      data: statistics.modelStats.map(item => item.name),
+                      axisLabel: { rotate: 45, fontSize: 9 },
                     },
-                  ],
-                }}
-                style={{ height: 200 }}
-                onEvents={{
-                  click: (params: any) => {
-                    const name = params.name;
-                    handleColumnFilter('cpu', name);
-                    setActiveTabKey('detail-list');
-                  },
-                }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} style={{ display: 'flex' }}>
-            <Card style={{ flex: 1 }} title="按RAM分布">
-              <ReactECharts
-                option={{
-                  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                  grid: { left: '3%', right: '4%', bottom: '15%', top: '10%', containLabel: true },
-                  xAxis: {
-                    type: 'category',
-                    data: statistics.ramStats.map(item => item.name),
-                    axisLabel: { rotate: 45, fontSize: 11 },
-                  },
-                  yAxis: { type: 'value' },
-                  series: [
-                    {
-                      type: 'bar',
-                      data: statistics.ramStats.map(item => item.count),
-                      itemStyle: { color: '#722ed1' },
-                      emphasis: { itemStyle: { color: '#9254de' } },
+                    yAxis: { type: 'value' },
+                    series: [
+                      {
+                        type: 'bar',
+                        data: statistics.modelStats.map(item => item.count),
+                        itemStyle: { color: '#52c41a' },
+                        emphasis: { itemStyle: { color: '#73d13d' } },
+                      },
+                    ],
+                  }}
+                  style={{ width: '100%', height: '100%', minHeight: 170 }}
+                  opts={{ renderer: 'svg' }}
+                  onEvents={{
+                    click: (params: any) => {
+                      const name = params.name;
+                      handleColumnFilter('deviceModel', name);
+                      setActiveTabKey('detail-list');
                     },
-                  ],
-                }}
-                style={{ height: 200 }}
-                onEvents={{
-                  click: (params: any) => {
-                    const name = params.name;
-                    handleColumnFilter('ram', name);
-                    setActiveTabKey('detail-list');
-                  },
-                }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} style={{ display: 'flex' }}>
-            <Card style={{ flex: 1 }} title="按ROM分布">
-              <ReactECharts
-                option={{
-                  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                  grid: { left: '3%', right: '4%', bottom: '15%', top: '10%', containLabel: true },
-                  xAxis: {
-                    type: 'category',
-                    data: statistics.romStats.map(item => item.name),
-                    axisLabel: { rotate: 45, fontSize: 11 },
-                  },
-                  yAxis: { type: 'value' },
-                  series: [
-                    {
-                      type: 'bar',
-                      data: statistics.romStats.map(item => item.count),
-                      itemStyle: { color: '#eb2f96' },
-                      emphasis: { itemStyle: { color: '#f759ab' } },
+                  }}
+                />
+              </Card>
+            </div>
+            <div style={{ display: 'flex' }}>
+              <Card style={{ flex: 1, display: 'flex', flexDirection: 'column' }} title="按CPU分布" styles={{ body: { flex: 1, minHeight: 200, padding: 8 } }}>
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    grid: { left: '5%', right: '5%', bottom: '20%', top: '12%', containLabel: true },
+                    xAxis: {
+                      type: 'category',
+                      data: statistics.cpuStats.map(item => item.name),
+                      axisLabel: { rotate: 45, fontSize: 10 },
                     },
-                  ],
-                }}
-                style={{ height: 200 }}
-                onEvents={{
-                  click: (params: any) => {
-                    const name = params.name;
-                    handleColumnFilter('rom', name);
-                    setActiveTabKey('detail-list');
-                  },
-                }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} style={{ display: 'flex' }}>
-            <Card style={{ flex: 1 }} title="按存储器件分布">
-              <ReactECharts
-                option={{
-                  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                  grid: { left: '3%', right: '4%', bottom: '15%', top: '10%', containLabel: true },
-                  xAxis: {
-                    type: 'category',
-                    data: statistics.storageDeviceStats.map(item => item.name),
-                    axisLabel: { rotate: 45, fontSize: 10 },
-                  },
-                  yAxis: { type: 'value' },
-                  series: [
-                    {
-                      type: 'bar',
-                      data: statistics.storageDeviceStats.map(item => item.count),
-                      itemStyle: { color: '#13c2c2' },
-                      emphasis: { itemStyle: { color: '#36cfc9' } },
+                    yAxis: { type: 'value' },
+                    series: [
+                      {
+                        type: 'bar',
+                        data: statistics.cpuStats.map(item => item.count),
+                        itemStyle: { color: '#fa8c16' },
+                        emphasis: { itemStyle: { color: '#faad14' } },
+                      },
+                    ],
+                  }}
+                  style={{ width: '100%', height: '100%', minHeight: 170 }}
+                  opts={{ renderer: 'svg' }}
+                  onEvents={{
+                    click: (params: any) => {
+                      const name = params.name;
+                      handleColumnFilter('cpu', name);
+                      setActiveTabKey('detail-list');
                     },
-                  ],
-                }}
-                style={{ height: 200 }}
-                onEvents={{
-                  click: (params: any) => {
-                    const name = params.name;
-                    handleColumnFilter('storageDevice', name);
-                    setActiveTabKey('detail-list');
-                  },
-                }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} style={{ display: 'flex' }}>
-            <Card style={{ flex: 1 }} title="按内部版本号分布">
-              <ReactECharts
-                option={{
-                  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                  grid: { left: '3%', right: '4%', bottom: '15%', top: '10%', containLabel: true },
-                  xAxis: {
-                    type: 'category',
-                    data: statistics.internalVersionStats.map(item => item.name),
-                    axisLabel: { rotate: 45, fontSize: 10 },
-                  },
-                  yAxis: { type: 'value' },
-                  series: [
-                    {
-                      type: 'bar',
-                      data: statistics.internalVersionStats.map(item => item.count),
-                      itemStyle: { color: '#fa541c' },
-                      emphasis: { itemStyle: { color: '#ff7a45' } },
+                  }}
+                />
+              </Card>
+            </div>
+            <div style={{ display: 'flex' }}>
+              <Card style={{ flex: 1, display: 'flex', flexDirection: 'column' }} title="按RAM分布" styles={{ body: { flex: 1, minHeight: 200, padding: 8 } }}>
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    grid: { left: '5%', right: '5%', bottom: '20%', top: '12%', containLabel: true },
+                    xAxis: {
+                      type: 'category',
+                      data: statistics.ramStats.map(item => item.name),
+                      axisLabel: { rotate: 45, fontSize: 10 },
                     },
-                  ],
-                }}
-                style={{ height: 200 }}
-                onEvents={{
-                  click: (params: any) => {
-                    const name = params.name;
-                    handleColumnFilter('internalVersion', name);
-                    setActiveTabKey('detail-list');
-                  },
-                }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} style={{ display: 'flex' }}>
-            <Card style={{ flex: 1 }} title="按OHOS版本号分布">
-              <ReactECharts
-                option={{
-                  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                  grid: { left: '3%', right: '4%', bottom: '15%', top: '10%', containLabel: true },
-                  xAxis: {
-                    type: 'category',
-                    data: statistics.ohosVersionStats.map(item => item.name),
-                    axisLabel: { rotate: 45, fontSize: 10 },
-                  },
-                  yAxis: { type: 'value' },
-                  series: [
-                    {
-                      type: 'bar',
-                      data: statistics.ohosVersionStats.map(item => item.count),
-                      itemStyle: { color: '#1890ff' },
-                      emphasis: { itemStyle: { color: '#40a9ff' } },
+                    yAxis: { type: 'value' },
+                    series: [
+                      {
+                        type: 'bar',
+                        data: statistics.ramStats.map(item => item.count),
+                        itemStyle: { color: '#722ed1' },
+                        emphasis: { itemStyle: { color: '#9254de' } },
+                      },
+                    ],
+                  }}
+                  style={{ width: '100%', height: '100%', minHeight: 170 }}
+                  opts={{ renderer: 'svg' }}
+                  onEvents={{
+                    click: (params: any) => {
+                      const name = params.name;
+                      handleColumnFilter('ram', name);
+                      setActiveTabKey('detail-list');
                     },
-                  ],
-                }}
-                style={{ height: 200 }}
-                onEvents={{
-                  click: (params: any) => {
-                    const name = params.name;
-                    handleColumnFilter('ohosVersion', name);
-                    setActiveTabKey('detail-list');
-                  },
-                }}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} style={{ display: 'flex' }}>
-            <Card style={{ flex: 1 }} title="按备注分布">
-              <ReactECharts
-                option={{
-                  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                  grid: { left: '3%', right: '4%', bottom: '3%', top: '10%', containLabel: true },
-                  xAxis: {
-                    type: 'category',
-                    data: statistics.remarkStats.map(item => item.name),
-                    axisLabel: { fontSize: 11 },
-                  },
-                  yAxis: { type: 'value' },
-                  series: [
-                    {
-                      type: 'bar',
-                      data: statistics.remarkStats.map(item => item.count),
-                      itemStyle: { color: '#531dab' },
-                      emphasis: { itemStyle: { color: '#6b21a8' } },
+                  }}
+                />
+              </Card>
+            </div>
+            <div style={{ display: 'flex' }}>
+              <Card style={{ flex: 1, display: 'flex', flexDirection: 'column' }} title="按ROM分布" styles={{ body: { flex: 1, minHeight: 200, padding: 8 } }}>
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    grid: { left: '5%', right: '5%', bottom: '20%', top: '12%', containLabel: true },
+                    xAxis: {
+                      type: 'category',
+                      data: statistics.romStats.map(item => item.name),
+                      axisLabel: { rotate: 45, fontSize: 10 },
                     },
-                  ],
-                }}
-                style={{ height: 200 }}
-                onEvents={{
-                  click: (params: any) => {
-                    const name = params.name;
-                    if (name === '有备注') {
-                      handleColumnFilter('remark', '');
-                    }
-                    setActiveTabKey('detail-list');
-                  },
-                }}
-              />
-            </Card>
-          </Col>
-        </Row>
+                    yAxis: { type: 'value' },
+                    series: [
+                      {
+                        type: 'bar',
+                        data: statistics.romStats.map(item => item.count),
+                        itemStyle: { color: '#eb2f96' },
+                        emphasis: { itemStyle: { color: '#f759ab' } },
+                      },
+                    ],
+                  }}
+                  style={{ width: '100%', height: '100%', minHeight: 170 }}
+                  opts={{ renderer: 'svg' }}
+                  onEvents={{
+                    click: (params: any) => {
+                      const name = params.name;
+                      handleColumnFilter('rom', name);
+                      setActiveTabKey('detail-list');
+                    },
+                  }}
+                />
+              </Card>
+            </div>
+            <div style={{ display: 'flex' }}>
+              <Card style={{ flex: 1, display: 'flex', flexDirection: 'column' }} title="按存储器件分布" styles={{ body: { flex: 1, minHeight: 200, padding: 8 } }}>
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    grid: { left: '5%', right: '5%', bottom: '20%', top: '12%', containLabel: true },
+                    xAxis: {
+                      type: 'category',
+                      data: statistics.storageDeviceStats.map(item => item.name),
+                      axisLabel: { rotate: 45, fontSize: 9 },
+                    },
+                    yAxis: { type: 'value' },
+                    series: [
+                      {
+                        type: 'bar',
+                        data: statistics.storageDeviceStats.map(item => item.count),
+                        itemStyle: { color: '#13c2c2' },
+                        emphasis: { itemStyle: { color: '#36cfc9' } },
+                      },
+                    ],
+                  }}
+                  style={{ width: '100%', height: '100%', minHeight: 170 }}
+                  opts={{ renderer: 'svg' }}
+                  onEvents={{
+                    click: (params: any) => {
+                      const name = params.name;
+                      handleColumnFilter('storageDevice', name);
+                      setActiveTabKey('detail-list');
+                    },
+                  }}
+                />
+              </Card>
+            </div>
+            <div style={{ display: 'flex' }}>
+              <Card style={{ flex: 1, display: 'flex', flexDirection: 'column' }} title="按内部版本号分布" styles={{ body: { flex: 1, minHeight: 200, padding: 8 } }}>
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    grid: { left: '5%', right: '5%', bottom: '20%', top: '12%', containLabel: true },
+                    xAxis: {
+                      type: 'category',
+                      data: statistics.internalVersionStats.map(item => item.name),
+                      axisLabel: { rotate: 45, fontSize: 9 },
+                    },
+                    yAxis: { type: 'value' },
+                    series: [
+                      {
+                        type: 'bar',
+                        data: statistics.internalVersionStats.map(item => item.count),
+                        itemStyle: { color: '#fa541c' },
+                        emphasis: { itemStyle: { color: '#ff7a45' } },
+                      },
+                    ],
+                  }}
+                  style={{ width: '100%', height: '100%', minHeight: 170 }}
+                  opts={{ renderer: 'svg' }}
+                  onEvents={{
+                    click: (params: any) => {
+                      const name = params.name;
+                      handleColumnFilter('internalVersion', name);
+                      setActiveTabKey('detail-list');
+                    },
+                  }}
+                />
+              </Card>
+            </div>
+            <div style={{ display: 'flex' }}>
+              <Card style={{ flex: 1, display: 'flex', flexDirection: 'column' }} title="按OHOS版本号分布" styles={{ body: { flex: 1, minHeight: 200, padding: 8 } }}>
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    grid: { left: '5%', right: '5%', bottom: '20%', top: '12%', containLabel: true },
+                    xAxis: {
+                      type: 'category',
+                      data: statistics.ohosVersionStats.map(item => item.name),
+                      axisLabel: { rotate: 45, fontSize: 9 },
+                    },
+                    yAxis: { type: 'value' },
+                    series: [
+                      {
+                        type: 'bar',
+                        data: statistics.ohosVersionStats.map(item => item.count),
+                        itemStyle: { color: '#1890ff' },
+                        emphasis: { itemStyle: { color: '#40a9ff' } },
+                      },
+                    ],
+                  }}
+                  style={{ width: '100%', height: '100%', minHeight: 170 }}
+                  opts={{ renderer: 'svg' }}
+                  onEvents={{
+                    click: (params: any) => {
+                      const name = params.name;
+                      handleColumnFilter('ohosVersion', name);
+                      setActiveTabKey('detail-list');
+                    },
+                  }}
+                />
+              </Card>
+            </div>
+            <div style={{ display: 'flex' }}>
+              <Card style={{ flex: 1, display: 'flex', flexDirection: 'column' }} title="按备注分布" styles={{ body: { flex: 1, minHeight: 200, padding: 8 } }}>
+                <ReactECharts
+                  option={{
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    grid: { left: '5%', right: '5%', bottom: '5%', top: '12%', containLabel: true },
+                    xAxis: {
+                      type: 'category',
+                      data: statistics.remarkStats.map(item => item.name),
+                      axisLabel: { fontSize: 10 },
+                    },
+                    yAxis: { type: 'value' },
+                    series: [
+                      {
+                        type: 'bar',
+                        data: statistics.remarkStats.map(item => item.count),
+                        itemStyle: { color: '#531dab' },
+                        emphasis: { itemStyle: { color: '#6b21a8' } },
+                      },
+                    ],
+                  }}
+                  style={{ width: '100%', height: '100%', minHeight: 170 }}
+                  opts={{ renderer: 'svg' }}
+                  onEvents={{
+                    click: (params: any) => {
+                      const name = params.name;
+                      if (name === '有备注') {
+                        handleColumnFilter('remark', '');
+                      }
+                      setActiveTabKey('detail-list');
+                    },
+                  }}
+                />
+              </Card>
+            </div>
+          </Row>
+        </div>
       </div>
     );
     
@@ -1108,7 +1160,7 @@ function DevicesPage() {
       <div className="devices-page">
         <Tabs
           activeKey={activeTabKey}
-          onChange={setActiveTabKey}
+          onChange={handleTabChange}
           items={tabsItems}
         />
 

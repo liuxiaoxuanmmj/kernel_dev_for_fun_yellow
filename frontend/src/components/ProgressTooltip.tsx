@@ -49,7 +49,7 @@ const ProgressTooltip: React.FC<ProgressTooltipProps> = ({ issueId, children, re
         progress.map((item) => (
           <div key={item.id} style={{ marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid #f0f0f0' }}>
             <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>
-              {dayjs(item.createdAt).format('YYYY-MM-DD HH:mm')} - {item.updatedBy?.displayName || item.updatedBy?.username || '未知用户'}
+              {dayjs(item.createdAt).format('YYYY-MM-DD HH:mm')} - {(item as any).user?.displayName || (item as any).user?.username || '未知用户'}
             </div>
             <div style={{ fontSize: 13 }}>{item.content}</div>
           </div>
