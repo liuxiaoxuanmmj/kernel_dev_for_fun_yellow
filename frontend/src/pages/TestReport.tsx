@@ -436,12 +436,18 @@ const TestReport: React.FC = () => {
 
     const getStarRating = (dimKey: string): { stars: number; label: string } => {
       const score = (report!.qualityScore.dimensions as any)[dimKey] || 0
-      if (score === 0) return { stars: 0, label: '未参与' }
+      if (score === 0) {
+        // 对于稳定性维度，score=0 可能是因为问题数太多，需要检查 testQuality 中的 stabilityIssues
+        if (dimKey === 'stability' && report.testQuality?.stabilityIssues > 10) {
+          return { stars: 0, label: '无星' }
+        }
+        return { stars: 0, label: '未参与' }
+      }
       if (score >= 90) return { stars: 5, label: '五颗星' }
       if (score >= 80) return { stars: 4, label: '四颗星' }
       if (score >= 70) return { stars: 3, label: '三颗星' }
       if (score >= 60) return { stars: 2, label: '两颗星' }
-      return { stars: 1, label: '一颗星' }
+      return { stars: 0, label: '无星' }
     }
 
     const getStarRule = (dimKey: string): string => {

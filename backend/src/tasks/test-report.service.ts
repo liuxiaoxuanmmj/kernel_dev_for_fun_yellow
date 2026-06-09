@@ -531,7 +531,7 @@ export class TestReportService {
     if (count <= 3) return 80;
     if (count <= 6) return 70;
     if (count <= 10) return 60;
-    return 30;
+    return 0;
   }
 
   private calcPassRate(passed: number, total: number): number | null {

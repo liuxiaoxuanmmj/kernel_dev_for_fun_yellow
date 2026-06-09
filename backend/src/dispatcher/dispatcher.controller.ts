@@ -318,13 +318,13 @@ export class DispatcherController {
         await this.prisma.device.create({
           data: {
             sn: deviceSnToUse,
-            deviceModel: data.deviceModel || data.device_model || 'Unknown',
+            deviceModel: data.deviceModel || data.device_model || null,
             deviceName: (data.deviceModel || data.device_model) ? `Device_${data.deviceModel || data.device_model}_${result.id}` : `TempDevice_${result.id}`,
-            executor: 'unknown',
+            executor: null,
             assetCode: deviceSnToUse,
-            cpu: 'unknown',
-            ram: 'unknown',
-            rom: 'unknown',
+            cpu: null,
+            ram: null,
+            rom: null,
             status: 'NORMAL',
           },
         });
