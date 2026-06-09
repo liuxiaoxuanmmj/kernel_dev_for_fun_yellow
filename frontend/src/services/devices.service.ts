@@ -22,6 +22,7 @@ export interface LocalDevice extends Device {
   cpu?: string
   ram?: string
   rom?: string
+  storageDevice?: string
   ohosVersion?: string
   internalVersion?: string
   batteryLevel?: number
@@ -151,6 +152,19 @@ const devicesService = {
         success: false,
         message: '获取设备详情失败',
       }
+    }
+  },
+
+  checkDevicesInfo: async (clientIp: string, deviceSns: string[]): Promise<{
+    success: boolean
+    results: Array<{ sn: string; updated: boolean; info?: Record<string, any> }>
+  }> => {
+    try {
+      const response = await api.post('/dispatcher/devices/check-info', { clientIp, deviceSns })
+      return response.data
+    } catch (err) {
+      console.error('Error checking devices info:', err)
+      return { success: false, results: [] }
     }
   },
 

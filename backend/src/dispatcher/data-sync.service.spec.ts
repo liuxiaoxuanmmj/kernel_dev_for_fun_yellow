@@ -172,10 +172,10 @@ describe('DataSyncService', () => {
       expect(result).toBe(false);
     });
 
-    it('should update existing device', async () => {
+    it('should update existing device when DB field is abnormal', async () => {
       const existingDevice = {
         sn: 'ABC123',
-        deviceModel: 'OldModel',
+        deviceModel: 'unknown',
       };
 
       (prismaService.device.findUnique as jest.Mock).mockResolvedValue(existingDevice);
@@ -193,6 +193,28 @@ describe('DataSyncService', () => {
       expect(prismaService.device.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ deviceModel: 'NewModel' }),
+        })
+      );
+    });
+
+    it('should not update base field when DB value is normal', async () => {
+      const existingDevice = {
+        sn: 'ABC123',
+        deviceModel: 'OldModel',
+      };
+
+      (prismaService.device.findUnique as jest.Mock).mockResolvedValue(existingDevice);
+      (prismaService.device.update as jest.Mock).mockResolvedValue(existingDevice);
+
+      const result = await service.syncDeviceData({
+        deviceSn: 'ABC123',
+        deviceModel: 'NewModel',
+      });
+
+      expect(result).toBe(true);
+      expect(prismaService.device.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.not.objectContaining({ deviceModel: 'NewModel' }),
         })
       );
     });
