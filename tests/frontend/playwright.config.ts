@@ -1,12 +1,4 @@
 import { defineConfig, devices } from '@playwright/test'
-import { join } from 'node:path'
-import { existsSync } from 'node:fs'
-
-// 确保 Chromium 能找到共享库
-const chromeLibDir = '/tmp/chrome-libs'
-if (existsSync(chromeLibDir)) {
-  process.env.LD_LIBRARY_PATH = `${chromeLibDir}:${process.env.LD_LIBRARY_PATH || ''}`
-}
 
 export default defineConfig({
   testDir: '.',
