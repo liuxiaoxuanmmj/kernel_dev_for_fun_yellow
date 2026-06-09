@@ -13,6 +13,7 @@ describe('BuildsController', () => {
     findAll: jest.fn(),
     findOne: jest.fn(),
     update: jest.fn(),
+    updateRemark: jest.fn(),
     remove: jest.fn(),
     updateStatus: jest.fn(),
     startBuild: jest.fn(),
@@ -350,6 +351,42 @@ describe('BuildsController', () => {
       expect(service.removeMRFromBuild).toHaveBeenCalledWith(BigInt(100), BigInt(10));
     });
   });
+
+  // ============ updateRemark ============
+
+  describe('updateRemark', () => {
+    it('should update remark with string id converted to BigInt', async () => {
+      const updated = mockBuildTask({ id: BigInt(100), remark: 'updated remark' });
+      jest.spyOn(service, 'updateRemark').mockResolvedValue(updated as any);
+
+      const result = await controller.updateRemark('100', { remark: 'updated remark' });
+
+      expect(result).toEqual(updated);
+      expect(service.updateRemark).toHaveBeenCalledWith(BigInt(100), 'updated remark');
+    });
+
+    it('should handle undefined remark (clear remark)', async () => {
+      const updated = mockBuildTask({ id: BigInt(100), remark: null });
+      jest.spyOn(service, 'updateRemark').mockResolvedValue(updated as any);
+
+      const result = await controller.updateRemark('100', {});
+
+      expect(result).toEqual(updated);
+      expect(service.updateRemark).toHaveBeenCalledWith(BigInt(100), undefined);
+    });
+
+    it('should handle empty string remark', async () => {
+      const updated = mockBuildTask({ id: BigInt(100), remark: '' });
+      jest.spyOn(service, 'updateRemark').mockResolvedValue(updated as any);
+
+      const result = await controller.updateRemark('100', { remark: '' });
+
+      expect(result).toEqual(updated);
+      expect(service.updateRemark).toHaveBeenCalledWith(BigInt(100), '');
+    });
+  });
+
+  // ============ remove ============
 
   describe('remove', () => {
     it('should convert id to BigInt', async () => {

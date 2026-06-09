@@ -59,6 +59,15 @@ export const buildsService = {
     return response.data
   },
 
+  /**
+   * 更新构建备注
+   * 采用独立 PATCH 接口，职责单一，仅更新 remark 字段
+   */
+  async updateRemark(id: string, remark?: string) {
+    const response = await api.patch<Build>(`/builds/${id}/remark`, { remark })
+    return response.data
+  },
+
   async delete(id: string) {
     const response = await api.delete<ApiResponse<Build>>(`/builds/${id}`)
     return response.data
