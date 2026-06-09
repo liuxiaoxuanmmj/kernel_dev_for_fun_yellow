@@ -146,6 +146,7 @@ show_help() {
     -s, --seed            重置数据库并重新生成数据
     -b, --backup-only     仅执行备份,不进行其他操作
     -r, --restore <文件>  从备份文件恢复数据库
+    -p, --backup-path <路径> 指定备份文件输出路径（默认自动生成）
     -c, --clean-backup    清理旧备份文件
     -l, --list-logs       列出最近的操作日志
     -y, --yes             跳过确认提示,自动确认
@@ -322,7 +323,14 @@ backup_full_database() {
     
     if parse_database_url; then
         TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-        FULL_BACKUP_FILE="$BACKUP_DIR/full_backup_$TIMESTAMP.sql"
+        
+        if [ -n "$CUSTOM_BACKUP_PATH" ]; then
+            FULL_BACKUP_FILE="$CUSTOM_BACKUP_PATH"
+            local backup_dir=$(dirname "$CUSTOM_BACKUP_PATH")
+            mkdir -p "$backup_dir"
+        else
+            FULL_BACKUP_FILE="$BACKUP_DIR/full_backup_$TIMESTAMP.sql"
+        fi
         
         log_command "pg_dump -h $DB_HOST -p $DB_PORT -U $DB_USER -d $DB_NAME --clean --if-exists"
         
@@ -568,6 +576,7 @@ ENVIRONMENT=$DEFAULT_ENV
 SEED_MODE=false
 BACKUP_ONLY=false
 RESTORE_FILE=""
+CUSTOM_BACKUP_PATH=""
 CLEAN_BACKUP=false
 LIST_LOGS=false
 AUTO_CONFIRM=false
@@ -588,6 +597,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         -r|--restore)
             RESTORE_FILE="$2"
+            shift 2
+            ;;
+        -p|--backup-path)
+            CUSTOM_BACKUP_PATH="$2"
             shift 2
             ;;
         -c|--clean-backup)
@@ -774,3 +787,8 @@ fi
 
 # 完成日志
 finalize_log "成功"
+
+# 输出备份文件路径（用于脚本集成）
+if [ -n "$FULL_BACKUP_FILE" ] && [ -f "$FULL_BACKUP_FILE" ]; then
+    echo "$FULL_BACKUP_FILE"
+fi
