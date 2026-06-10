@@ -76,9 +76,6 @@ export class DTSService {
       this.logger.error('Failed to parse DTS_COLUMN_MAP, using empty map');
     }
 
-    this.logger.log(`DTS API URL: ${this.dtsApiUrl}`);
-    this.logger.log(`DTS Project ID Map: ${JSON.stringify(Array.from(this.dtsProjectIdMap.entries()))}`);
-    this.logger.log(`DTS Column Map: ${JSON.stringify(Array.from(this.dtsColumnMap.entries()))}`);
   }
 
   /**
@@ -182,7 +179,6 @@ export class DTSService {
    * @returns DTS响应数据
    */
   async fetchIssues(params: DTSQueryParams): Promise<DTSResponse> {
-    this.logger.log(`Fetching issues from DTS API: ${JSON.stringify(params)}`);
 
     if (!this.dtsApiUrl) {
       throw new Error('DTS_API_URL is not configured');
@@ -220,7 +216,7 @@ export class DTSService {
         }
       }
 
-      this.logger.log(`Fetched ${response.data?.result?.dataList?.length || 0} issue from DTS API`);
+
       return response.data;
     } catch (error) {
       this.logger.error(`Failed to fetch issues from DTS API: ${error.message}`);
@@ -337,9 +333,9 @@ export class DTSService {
    * @returns 匹配ID或null
    */
   private extractMatchId(taskLog: string): string | null {
-    // 正则匹配: "MO人员实施修改,处理人:XXX YYY,"
+    // 正则匹配: "处理人:XXX YYY,"
     // 提取YYY部分作为匹配ID
-    const pattern = /MO人员实施修改,处理人:[^,]+\s([^,]+),/;
+    const pattern = /处理人:[^,]+\s([^,]+),/;
     const match = taskLog.match(pattern);
     return match ? match[1].trim() : null;
   }
