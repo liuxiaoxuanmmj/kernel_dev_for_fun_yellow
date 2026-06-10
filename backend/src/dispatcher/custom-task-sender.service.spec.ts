@@ -413,7 +413,7 @@ describe('CustomTaskSenderService', () => {
   });
 
   describe('submitTaskToMaster - Device Auto Creation', () => {
-    it('should call device.findUnique when submitting task', async () => {
+    it('should call device.findFirst when submitting task', async () => {
       const taskData = {
         deviceModel: 'Model-A',
         testType: 'KERNEL_FUNC',
@@ -426,7 +426,7 @@ describe('CustomTaskSenderService', () => {
         device_id: 'hdc:SN123456',
       };
       
-      prismaService.device.findUnique.mockResolvedValue({
+      prismaService.device.findFirst.mockResolvedValue({
         id: BigInt(1),
         sn: 'SN123456',
       });
@@ -436,11 +436,11 @@ describe('CustomTaskSenderService', () => {
 
       await service.submitCustomTask(taskData);
 
-      // Verify that device.findUnique was called with correct SN
-      expect(prismaService.device.findUnique).toHaveBeenCalled();
+      // Verify that device.findFirst was called with correct SN
+      expect(prismaService.device.findFirst).toHaveBeenCalled();
     });
 
-    it('should create device when device not found', async () => {
+    it('should handle device not found gracefully', async () => {
       const taskData = {
         deviceModel: 'Model-A',
         testType: 'KERNEL_FUNC',
@@ -454,23 +454,20 @@ describe('CustomTaskSenderService', () => {
       };
       
       // Mock device not found
-      prismaService.device.findUnique.mockResolvedValue(null);
-      
-      // Mock device creation
-      prismaService.device.create.mockResolvedValue({
-        id: BigInt(1),
-        sn: 'SN123456',
-        deviceModel: 'Model-A',
-        status: 'NORMAL',
-      });
+      prismaService.device.findFirst.mockResolvedValue(null);
 
       taskStatusService.create.mockResolvedValue({ id: 1 });
       externalServiceClient.submitTaskToMaster.mockResolvedValue(masterResponse);
 
-      await service.submitCustomTask(taskData);
+      const result = await service.submitCustomTask(taskData);
 
-      // Verify that device.create was called
-      expect(prismaService.device.create).toHaveBeenCalled();
+      // Should return success even when device not found
+      expect(result).toEqual({
+        success: true,
+        message: '任务已创建，正在后台执行',
+        task_id: expect.any(String),
+        master_task_id: 'master_task_1',
+      });
     });
 
     it('should extract SN from Master device ID with hdc: prefix', async () => {
@@ -485,8 +482,7 @@ describe('CustomTaskSenderService', () => {
         device_id: 'hdc:SN789012',
       };
       
-      prismaService.device.findUnique.mockResolvedValue(null);
-      prismaService.device.create.mockResolvedValue({
+      prismaService.device.findFirst.mockResolvedValue({
         id: BigInt(1),
         sn: 'SN789012',
       });
@@ -497,14 +493,14 @@ describe('CustomTaskSenderService', () => {
       await service.submitCustomTask(taskData);
 
       // Verify SN extraction
-      expect(prismaService.device.findUnique).toHaveBeenCalledWith(
+      expect(prismaService.device.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { sn: 'SN789012' },
         })
       );
     });
 
-    it('should handle device creation failure gracefully', async () => {
+    it('should handle device lookup failure gracefully', async () => {
       const taskData = {
         deviceModel: 'Model-A',
         testType: 'KERNEL_FUNC',
@@ -517,15 +513,19 @@ describe('CustomTaskSenderService', () => {
         device_id: 'hdc:SN123456',
       };
       
-      prismaService.device.findUnique.mockResolvedValue(null);
-      prismaService.device.create.mockRejectedValue(new Error('Database error'));
+      prismaService.device.findFirst.mockRejectedValue(new Error('Database error'));
 
       taskStatusService.create.mockResolvedValue({ id: 1 });
       externalServiceClient.submitTaskToMaster.mockResolvedValue(masterResponse);
 
-      // Should not throw error, returns undefined when device creation fails
+      // Should not throw error, returns success even when device lookup fails
       const result = await service.submitCustomTask(taskData);
-      expect(result).toBeUndefined();
+      expect(result).toEqual({
+        success: true,
+        message: '任务已创建，正在后台执行',
+        task_id: expect.any(String),
+        master_task_id: 'master_task_1',
+      });
     });
   });
 });
