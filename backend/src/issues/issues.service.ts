@@ -88,9 +88,11 @@ export class IssuesService {
       }
     }
 
-    // 问题单号筛选
+    // 问题单号筛选（模糊匹配）
     if (issueNumbers && issueNumbers.length > 0) {
-      where.issueNumber = { in: issueNumbers };
+      where.OR = issueNumbers.map(num => ({
+        issueNumber: { contains: num, mode: 'insensitive' }
+      }));
     }
 
     // 领域筛选
@@ -120,9 +122,27 @@ export class IssuesService {
       where.bVersion = { in: bVersions };
     }
 
-    // 责任人筛选
+    // 责任人筛选（模糊匹配）
     if (assignees && assignees.length > 0) {
-      where.assignee = { in: assignees };
+      const assigneeUsers = await this.prisma.user.findMany({
+        where: {
+          OR: assignees.map(assignee => ({
+            OR: [
+              { email: { contains: assignee, mode: 'insensitive' } },
+              { username: { contains: assignee, mode: 'insensitive' } },
+              { displayName: { contains: assignee, mode: 'insensitive' } },
+            ],
+          })),
+        },
+        select: { email: true },
+      });
+      const assigneeEmails = assigneeUsers.map(u => u.email);
+      if (assigneeEmails.length > 0) {
+        where.assigneeId = { in: assigneeEmails };
+      } else {
+        // 如果没有找到匹配的用户，使用一个不存在的email确保查询结果为空
+        where.assigneeId = { in: ['__NON_EXISTENT_USER__'] };
+      }
     }
 
     // 状态筛选（需要考虑hideClosed）
@@ -150,15 +170,15 @@ export class IssuesService {
       where.xmId = { in: xms };
     }
 
-    // PL筛选
+    // PL筛选（模糊匹配）
     if (pls && pls.length > 0) {
       const plUsers = await this.prisma.user.findMany({
         where: {
           OR: pls.map(pl => ({
             OR: [
-              { email: pl },
-              { username: pl },
-              { displayName: pl },
+              { email: { contains: pl, mode: 'insensitive' } },
+              { username: { contains: pl, mode: 'insensitive' } },
+              { displayName: { contains: pl, mode: 'insensitive' } },
             ],
           })),
         },
@@ -168,7 +188,8 @@ export class IssuesService {
       if (plEmails.length > 0) {
         where.plId = { in: plEmails };
       } else {
-        where.plId = { in: pls };
+        // 如果没有找到匹配的用户，使用一个不存在的email确保查询结果为空
+        where.plId = { in: ['__NON_EXISTENT_USER__'] };
       }
     }
 

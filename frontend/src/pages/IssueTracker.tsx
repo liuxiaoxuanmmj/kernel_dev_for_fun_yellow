@@ -700,12 +700,21 @@ const IssueTracker: React.FC = () => {
       title: '责任人',
       dataIndex: 'assignee',
       key: 'assignee',
-      filteredValue: assigneeFilter.length > 0 ? assigneeFilter : null,
-      onFilter: (value: any, record: any) => {
-        return record.assignee?.email === value;
-      },
       width: '4%',
       ellipsis: true,
+      filteredValue: assigneeFilter.length > 0 ? assigneeFilter : null,
+      filterDropdown: (props: any) => (
+        <TextFilterDropdown
+          {...props}
+          placeholder="输入责任人搜索（≥2字）"
+          width={250}
+          onChange={(value) => {
+            setAssigneeFilter(value ? [value] : []);
+            queueMicrotask(() => actionRef.current?.reset());
+          }}
+        />
+      ),
+      filterIcon: (filtered: boolean) => <SearchOutlined style={{ color: filtered ? '#1890ff' : undefined }} />,
       render: (assignee: any, record: any) => {
         // 优先显示assignee关联的User信息
         if (record.assignee && record.assignee.username) {
