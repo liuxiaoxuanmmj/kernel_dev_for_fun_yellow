@@ -206,6 +206,10 @@ const hasMenuPermission = (menuKey: string): boolean => {
           label: '一致性问题',
         },
         {
+          key: 'compat-issue',
+          label: '兼容性问题',
+        },
+        {
           key: 'versions',
           label: '版本管理',
         },
