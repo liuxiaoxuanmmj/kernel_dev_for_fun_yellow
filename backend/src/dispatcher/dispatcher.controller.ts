@@ -309,36 +309,7 @@ export class DispatcherController {
     }
     
     // 检查Device表中是否存在该SN
-    const existingDevice = await this.prisma.device.findUnique({
-      where: { sn: deviceSnToUse },
-    });
-    
-    if (!existingDevice) {
-      // 如果设备不存在，创建一条新记录
-      this.logger.warn(`[createTask] 设备SN ${deviceSnToUse} 不存在于Device表，尝试创建`);
-      try {
-        await this.prisma.device.create({
-          data: {
-            sn: deviceSnToUse,
-            deviceModel: data.deviceModel || data.device_model || null,
-            deviceName: (data.deviceModel || data.device_model) ? `Device_${data.deviceModel || data.device_model}_${result.id}` : `TempDevice_${result.id}`,
-            executor: null,
-            assetCode: deviceSnToUse,
-            cpu: null,
-            ram: null,
-            rom: null,
-            status: 'NORMAL',
-          },
-        });
-        this.logger.log(`[createTask] 创建设备成功: ${deviceSnToUse}`);
-      } catch (error) {
-        this.logger.error(`[createTask] 创建设备失败: ${error.message}`);
-        this.logger.warn(`[createTask] 无法创建 BaseTestResult 记录，因为设备创建失败`);
-        return result;
-      }
-    } else {
-      this.logger.log(`[createTask] 设备SN ${deviceSnToUse} 已存在于Device表`);
-    }
+    this.logger.log(`[createTask] deviceSn: ${deviceSnToUse}`);
     
     for (const testCase of casesToCreate) {
       // 解析测试用例格式：suite_name/case_name
