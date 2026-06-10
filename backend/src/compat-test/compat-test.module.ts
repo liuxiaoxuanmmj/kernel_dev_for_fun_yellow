@@ -6,11 +6,13 @@ import { SyscallDetailController } from './controllers/syscall-detail.controller
 import { SyscallDetailService } from './services/syscall-detail.service';
 import { SyscallSupportService } from './services/syscall-support.service';
 import { SyscallCustomFieldService } from './services/syscall-custom-field.service';
+import { CompatTestResultController } from './controllers/compat-test-result.controller';
+import { CompatTestResultService } from './services/compat-test-result.service';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [CompatTestReportController, CompatTestController, SyscallDetailController],
-  providers: [CompatTestReportService, SyscallDetailService, SyscallSupportService, SyscallCustomFieldService],
-  exports: [CompatTestReportService, SyscallDetailService, SyscallSupportService, SyscallCustomFieldService],
+  controllers: [CompatTestReportController, CompatTestController, SyscallDetailController, CompatTestResultController],
+  providers: [CompatTestReportService, SyscallDetailService, SyscallSupportService, SyscallCustomFieldService, CompatTestResultService],
+  exports: [CompatTestReportService, SyscallDetailService, SyscallSupportService, SyscallCustomFieldService, CompatTestResultService],
 })
 export class CompatTestModule {}

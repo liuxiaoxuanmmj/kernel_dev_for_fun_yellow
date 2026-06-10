@@ -1,5 +1,5 @@
 import { PrismaClient, User, Project, ReviewBranch, MRRecord, ReviewRecord, ApprovalRecord, BuildTask, TestResult, AuditLog, PatchsetCheckRecord, Node } from '../generated/prisma';
-import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus, TestType, DeviceStatus } from '../generated/prisma';
+import { Role, BranchType, BranchStatus, ProjectStatus, ApprovalStatus, BuildStatus, ReviewStatus, TestStatus, TestType, DeviceStatus, TestResultType, SupportLevel } from '../generated/prisma';
 import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -2292,6 +2292,56 @@ async function main() {
   }
   console.log(`✓ 已生成 ${ldkCoverages.length} 条ldk覆盖率数据`);
 
+  // 生成 SyscallDetail 和 SyscallSupport 数据（CompatTestResult 的前置依赖）
+  console.log('📝 生成系统调用详情和支持度数据...');
+  const syscallModules = ['memory', 'storage', 'network', 'driver', 'schedule', 'power', 'dfx', 'security', 'microkernel'];
+  const syscallDetailData: any[] = [];
+  for (let i = 0; i < 20; i++) {
+    const detail = await prisma.syscallDetail.upsert({
+      where: { id: BigInt(i + 1) },
+      update: {},
+      create: {
+        module: syscallModules[i % syscallModules.length],
+        syscallName: `syscall_${syscallModules[i % syscallModules.length]}_${i + 1}`,
+        parameter: `param_${i + 1}`,
+        parameterDesc: `参数描述_${i + 1}`,
+        parameterOption: i % 2 === 0 ? 'option_a' : 'option_b',
+        moduleOwner: users[i % users.length].email,
+        testCases: [`test_case_${i + 1}`],
+      },
+    });
+    syscallDetailData.push(detail);
+  }
+  console.log(`✓ 已生成 ${syscallDetailData.length} 条系统调用详情数据`);
+
+  const versions = ['5.0.0.71', '5.1.0.51', '5.2.0.31'];
+  const architectures = ['arm64', 'x86_64', 'riscv64'];
+  const syscallSupportData: any[] = [];
+  let supportIdx = 1;
+  for (const detail of syscallDetailData) {
+    for (const version of versions) {
+      for (const arch of architectures) {
+        const support = await prisma.syscallSupport.upsert({
+          where: { id: BigInt(supportIdx) },
+          update: {},
+          create: {
+            syscallDetailId: detail.id,
+            version,
+            architecture: arch,
+            isSupported: Math.random() > 0.2,
+            supportLevel: Math.random() > 0.5 ? SupportLevel.CONSISTENT : (Math.random() > 0.5 ? SupportLevel.DIFFERENT : SupportLevel.UNSUPPORTED),
+            differenceDesc: Math.random() > 0.7 ? `差异描述_${supportIdx}` : null,
+            remark: Math.random() > 0.8 ? `备注_${supportIdx}` : null,
+            updatedBy: users[supportIdx % users.length].email,
+          },
+        });
+        syscallSupportData.push(support);
+        supportIdx++;
+      }
+    }
+  }
+  console.log(`✓ 已生成 ${syscallSupportData.length} 条系统调用支持度数据`);
+
   console.log('');
   console.log('========================================');
   console.log('🎉 测试数据生成完成！');
@@ -2881,6 +2931,38 @@ async function main() {
       testCaseIds.push(tc.id);
     }
     console.log(`  已创建 ${testCaseIds.length} 个测试用例`);
+  }
+
+  // 生成 CompatTestResult 数据（依赖 SyscallSupport、TestCase、Device）
+  console.log('📝 生成兼容性测试结果数据...');
+  const compatTestResults: any[] = [];
+  const allTestResultTypes = [TestResultType.PASS, TestResultType.FAIL, TestResultType.TIMEOUT, TestResultType.UNEXECUTED, TestResultType.PANIC, TestResultType.FSCK, TestResultType.CONSISTENCY];
+  const testCaseData = await prisma.testCase.findMany({ take: 10 });
+  const deviceData = await prisma.device.findMany({ take: 10 });
+
+  if (syscallSupportData.length > 0 && testCaseData.length > 0 && deviceData.length > 0) {
+    for (let i = 0; i < 30; i++) {
+      const support = syscallSupportData[i % syscallSupportData.length];
+      const tc = testCaseData[i % testCaseData.length];
+      const dev = deviceData[i % deviceData.length];
+      const assignee = i % 3 === 0 ? users[i % users.length].email : null;
+      const result = await prisma.compatTestResult.create({
+        data: {
+          syscallSupportId: support.id,
+          testCaseId: tc.id,
+          deviceId: dev.id,
+          assigneeId: assignee,
+          actualResult: allTestResultTypes[i % allTestResultTypes.length],
+          expectResult: i % 2 === 0 ? TestResultType.PASS : TestResultType.FAIL,
+          logContent: i % 3 === 0 ? `测试日志内容_${i + 1}\n详细执行日志行1\n详细执行日志行2` : null,
+          conclusion: i % 4 === 0 ? `分析结论_${i + 1}: 测试${allTestResultTypes[i % allTestResultTypes.length] === TestResultType.PASS ? '通过' : '未通过'}` : null,
+        },
+      });
+      compatTestResults.push(result);
+    }
+    console.log(`✓ 已生成 ${compatTestResults.length} 条兼容性测试结果数据`);
+  } else {
+    console.log('⚠ 跳过兼容性测试结果数据生成（缺少前置依赖数据：SyscallSupport/TestCase/Device）');
   }
   
   // 检查是否已有数据，如果有则清理后重新生成
@@ -3838,7 +3920,7 @@ async function main() {
 
   console.log('总计数据:', users.length + xmUsers.length + plUsers.length + seUsers.length + 1 + 1 + xmTeams.length + groups.length + projects.length + projectMemberCount + branches.length +
               problemTags.length + mrRecords.length + reviewRecords.length + approvalRecords.length +
-              buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length + totalDevices + personalTasks.length + versionTasks.length + exportVersions.length + issues.length, '条');
+              buildTasks.length + testResults.length + auditLogs.length + reviewSchedules.length + totalDevices + personalTasks.length + versionTasks.length + exportVersions.length + issues.length + syscallDetailData.length + syscallSupportData.length + compatTestResults.length, '条');
   console.log('');
   console.log('📝 注意: AIAgentTask 表数据不再由 seed 生成，运行 reset-db.sh 时会保留原有数据');
 }
