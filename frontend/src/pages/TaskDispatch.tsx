@@ -84,8 +84,6 @@ const TaskDispatchPage = () => {
     monitorList: string[]
   } | null>(null)
 
-  const [darkMode, setDarkMode] = useState(false)
-  const [syncingCIDA, setSyncingCIDA] = useState<boolean>(false)
   const [refreshing, setRefreshing] = useState<boolean>(false)
   const refreshAbortControllerRef = useRef<AbortController | null>(null)
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -96,7 +94,6 @@ const TaskDispatchPage = () => {
   const [funcTestcaseModalVisible, setFuncTestcaseModalVisible] = useState<boolean>(false)
   const [selectedFuncTestType, setSelectedFuncTestType] = useState<'kernel' | 'system' | null>(null)
   const [selectedKernelModule, setSelectedKernelModule] = useState<string>('')
-  const [selectedFuncTestCase, setSelectedFuncTestCase] = useState<string>('')
   const [funcTestConfig, setFuncTestConfig] = useState<FuncTestConfig | null>(null)
   const [funcConfigModalVisible, setFuncConfigModalVisible] = useState<boolean>(false)
   const [funcUlistMode, setFuncUlistMode] = useState<FuncUlistMode>('all')
@@ -207,17 +204,32 @@ const TaskDispatchPage = () => {
           }
           
           if (deviceDetail) {
+            const isAbnormal = (v: any): boolean => {
+              if (v === null || v === undefined || v === '') return true
+              if (typeof v === 'string') {
+                const l = v.toLowerCase()
+                if (l === 'unknown' || l === 'device not found' || l.startsWith('/bin/sh') || l.startsWith('/bin/bash')) return true
+                if (/get parameter.*fail!\s*errnum is/i.test(v)) return true
+              }
+              return false
+            }
+            const mergeBase = (dbVal: any, detectVal: any) =>
+              !isAbnormal(dbVal) ? dbVal : (isAbnormal(detectVal) ? dbVal : detectVal)
+            const mergeDynamic = (dbVal: any, detectVal: any) =>
+              !isAbnormal(detectVal) ? detectVal : dbVal
+
             updatedDevice = {
               ...updatedDevice,
-              device_name: deviceDetail.deviceName || updatedDevice.device_name,
-              device_model: deviceDetail.deviceModel || updatedDevice.device_model,
-              cpu: deviceDetail.cpu,
-              ram: deviceDetail.ram,
-              rom: deviceDetail.rom,
-              ohosVersion: deviceDetail.ohosVersion,
-              internalVersion: deviceDetail.internalVersion,
-              batteryLevel: deviceDetail.batteryLevel,
-              assetCode: deviceDetail.assetCode,
+              device_model: mergeBase(updatedDevice.device_model, deviceDetail.deviceModel),
+              device_name: mergeBase(updatedDevice.device_name, deviceDetail.deviceName),
+              cpu: mergeBase(updatedDevice.cpu, deviceDetail.cpu),
+              ram: mergeBase(updatedDevice.ram, deviceDetail.ram),
+              rom: mergeBase(updatedDevice.rom, deviceDetail.rom),
+              storageDevice: mergeBase(updatedDevice.storageDevice, deviceDetail.storageDevice),
+              assetCode: mergeBase(updatedDevice.assetCode, deviceDetail.assetCode),
+              ohosVersion: mergeDynamic(updatedDevice.ohosVersion, deviceDetail.ohosVersion),
+              internalVersion: mergeDynamic(updatedDevice.internalVersion, deviceDetail.internalVersion),
+              batteryLevel: mergeDynamic(updatedDevice.batteryLevel, deviceDetail.batteryLevel),
             }
           }
           
@@ -229,6 +241,54 @@ const TaskDispatchPage = () => {
       
       const remotePools = poolData.pools?.find(p => p.pool_type === 'remote')
       setDevicePool(remotePools?.device_pools || [])
+
+      // 异步检查设备详细信息并更新数据库（不阻塞 UI）
+      if (updatedLocalDevices.length > 0) {
+        const clientIp = updatedLocalDevices[0]?.ip_address || '127.0.0.1'
+        const sns = updatedLocalDevices.map(d => d.device_sn).filter(Boolean)
+        if (sns.length > 0) {
+          devicesService.checkDevicesInfo(clientIp, sns).then(checkResult => {
+            if (checkResult.success && checkResult.results?.some(r => r.updated)) {
+              // 有设备信息被更新，静默刷新本地设备列表中的 DB 数据
+              const snQuery = sns.join(',')
+              api.get(`/devices?sn=${encodeURIComponent(snQuery)}`).then(dbResp => {
+                if (dbResp.data?.data) {
+                  const dbBySn: Record<string, any> = {}
+                  dbResp.data.data.forEach((d: any) => { dbBySn[d.sn] = d })
+                  setLocalDevices(prev => prev.map(device => {
+                    const db = dbBySn[device.device_sn]
+                    if (!db) return device
+                    const isAbnormal = (v: any): boolean => {
+                      if (v === null || v === undefined || v === '') return true
+                      if (typeof v === 'string') {
+                        const l = v.toLowerCase()
+                        if (l === 'unknown' || l === 'device not found' || l.startsWith('/bin/sh') || l.startsWith('/bin/bash')) return true
+                if (/get parameter.*fail!\s*errnum is/i.test(v)) return true
+                      }
+                      return false
+                    }
+                    const mergeBase = (dbVal: any, detectVal: any) =>
+                      !isAbnormal(dbVal) ? dbVal : (isAbnormal(detectVal) ? dbVal : detectVal)
+                    const mergeDynamic = (dbVal: any, detectVal: any) =>
+                      !isAbnormal(detectVal) ? detectVal : dbVal
+                    return {
+                      ...device,
+                      device_model: mergeBase(device.device_model, db.deviceModel),
+                      device_name: mergeBase(device.device_name, db.deviceName),
+                      cpu: mergeBase(device.cpu, db.cpu),
+                      ram: mergeBase(device.ram, db.ram),
+                      rom: mergeBase(device.rom, db.rom),
+                      ohosVersion: mergeDynamic(device.ohosVersion, db.ohosVersion),
+                      internalVersion: mergeDynamic(device.internalVersion, db.internalVersion),
+                      batteryLevel: mergeDynamic(device.batteryLevel, db.batteryLevel),
+                    }
+                  }))
+                }
+              }).catch(() => {})
+            }
+          }).catch(() => {})
+        }
+      }
     } catch (err) {
       if (refreshAbortControllerRef.current?.signal.aborted) {
         return
@@ -795,11 +855,12 @@ const TaskDispatchPage = () => {
     }
   }
 
-  const openFuncTestcaseModal = () => {
+  const openFuncTestcaseModal = (type: string) => {
     if (!selectedDevice) {
       message.warning('请先选择设备')
       return
     }
+    setSelectedTestCaseType(type)
     setFuncTestcaseModalVisible(true)
   }
 
@@ -909,13 +970,15 @@ const TaskDispatchPage = () => {
   }
 
   const handleSelectDevicePool = async (pool: DevicePoolInfo) => {
-    // 获取设备池详情，找到一个可用的设备
     const result = await devicesService.getDevicePoolByModel(pool.device_model)
     if (result.success && result.data?.devices?.length > 0) {
-      // 选择第一个可用设备（状态为 normal/online/free）
       const availableDevice = result.data.devices.find(d => 
         d.status === 'normal' || d.status === 'online' || d.status === 'free'
-      ) || result.data.devices[0]
+      )
+      if (!availableDevice) {
+        message.warning('该设备池中所有设备均处于忙碌状态，请稍后再试')
+        return
+      }
       setSelectedDevice({
         device_id: availableDevice.device_id,
         device_sn: availableDevice.device_sn,
@@ -933,6 +996,10 @@ const TaskDispatchPage = () => {
   }
 
   const handleSelectDeviceFromPool = (device: Device) => {
+    if (!['online', 'normal', 'free'].includes(device.status)) {
+      message.warning('该设备处于忙碌状态，无法选择')
+      return
+    }
     setSelectedDevice({
       device_id: device.device_id,
       device_sn: device.device_sn,
@@ -1188,7 +1255,7 @@ const TaskDispatchPage = () => {
 
       <div className="dispatch-content">
         <div className="dispatch-main">
-          <div className="glass-card" style={{ animationDelay: '0.1s' }}>
+          <div className="glass-card" style={{ animationDelay: '0.1s', overflowX: 'auto' }}>
             <div className="card-header">
               <h3 className="card-title">
                 <MobileOutlined className="card-title-icon" />
@@ -2210,6 +2277,7 @@ const TaskDispatchPage = () => {
               type="primary" 
               onClick={() => {
                 setFuncTestModalVisible(false)
+                setSelectedTestCaseType('SYSTEM_FUNC_GENERAL')
                 setFuncTestcaseModalVisible(true)
               }}>
               下一步
@@ -2229,7 +2297,6 @@ const TaskDispatchPage = () => {
               onChange={(e) => {
                 setSelectedFuncTestType(e.target.value)
                 setSelectedKernelModule('')
-                setSelectedFuncTestCase('')
               }}
               style={{ display: 'flex', gap: 16 }}
             >
@@ -2268,10 +2335,8 @@ const TaskDispatchPage = () => {
                       className={`testcase-card ${selectedKernelModule === module.key ? 'selected' : ''}`}
                       onClick={() => {
                         setSelectedKernelModule(module.key)
-                        setSelectedFuncTestCase('')
-                        if (!prefixesByType[module.key]) {
-                          fetchPrefixesByFilter(module.key)
-                        }
+                        setFuncTestModalVisible(false)
+                        openFuncTestcaseModal(module.key)
                       }}
                     >
                       <h3 className="testcase-card-title">{module.title}</h3>
@@ -2312,11 +2377,12 @@ const TaskDispatchPage = () => {
                   checkable
                   blockNode
                   expandedKeys={expandedKeys}
-                  autoExpandParent={true}
-                  onExpand={(keys) => {
-                    const stringKeys = keys.map(k => String(k))
+                  autoExpandParent={false}
+                  onExpand={(keys: any, info: any) => {
+                    const stringKeys = (Array.isArray(keys) ? keys : []).map(k => String(k))
                     setExpandedKeys(stringKeys)
-                    stringKeys.forEach(key => {
+                    if (info.expanded) {
+                      const key = String(info.node.key)
                       if (key.startsWith('prefix::')) {
                         const prefixName = key.replace('prefix::', '')
                         if (!suitesByPrefix[`${selectedKernelModule}-${prefixName}`]) {
@@ -2330,7 +2396,7 @@ const TaskDispatchPage = () => {
                           fetchCasesForSuite(selectedKernelModule, prefixName, suiteName)
                         }
                       }
-                    })
+                    }
                   }}
                   onCheck={async (checkedKeys: any, info: any) => {
                     const checked = Array.isArray(checkedKeys) ? checkedKeys : (checkedKeys.checked || [])
@@ -2556,7 +2622,7 @@ const TaskDispatchPage = () => {
         visible={funcTestcaseModalVisible}
         onCancel={() => setFuncTestcaseModalVisible(false)}
         onConfirm={handleFuncTestcaseSelect}
-        selectedTestCaseType="KERNEL_FUNC"
+        selectedTestCaseType={selectedTestCaseType}
       />
 
       {/* 整机功能测试 - 配置 Modal */}
@@ -2565,6 +2631,7 @@ const TaskDispatchPage = () => {
         onCancel={() => setFuncConfigModalVisible(false)}
         onSave={handleFuncConfigSave}
         selectedDevice={selectedDevice}
+        deviceType={deviceType}
         ulistMode={funcUlistMode}
         ulistUrl={funcUlistUrl}
         ulistCustomCases={funcUlistCustomCases}

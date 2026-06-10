@@ -114,6 +114,7 @@ export class ExportVersionService {
           exportStatus !== ExportStatus.ALL_ALLOWED ? reviewComments : null,
         reviewedBy: reviewerEmail,
         reviewedAt: new Date(),
+        buildTaskId: dto.buildTaskId ? BigInt(dto.buildTaskId) : undefined,
       },
     });
 

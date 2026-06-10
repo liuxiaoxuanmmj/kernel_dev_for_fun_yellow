@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Modal, Radio, Input, Upload, Button, Alert, Tree, Tag, Spin, Empty, message } from 'antd'
 import { UploadOutlined } from '@ant-design/icons'
 import type { TreeDataNode } from 'antd'
@@ -39,9 +39,16 @@ const FuncTestcaseSelectModal = ({
   const [suitesByPrefix, setSuitesByPrefix] = useState<Record<string, any[]>>({})
   const [casesBySuite, setCasesBySuite] = useState<Record<string, any[]>>({})
   const [expandedKeys, setExpandedKeys] = useState<string[]>([])
-  const [selectedCases, setSelectedCases] = useState<string[]>([])
+  const [checkedKeys, setCheckedKeys] = useState<string[]>([])
   const [treeLoading, setTreeLoading] = useState<boolean>(false)
   const prefixesLoadedRef = useRef<boolean>(false)
+
+  useEffect(() => {
+    if (visible && ulistMode === 'custom') {
+      prefixesLoadedRef.current = false
+      fetchPrefixes()
+    }
+  }, [visible, selectedTestCaseType, ulistMode])
 
   const resetState = () => {
     setUlistMode('all')
@@ -52,11 +59,12 @@ const FuncTestcaseSelectModal = ({
     setValidCases([])
     setInvalidCases([])
     setValidating(false)
-    setSelectedCases([])
+    setCheckedKeys([])
     setExpandedKeys([])
     setSuitesByPrefix({})
     setCasesBySuite({})
     setBacklistTagInput('')
+    setPrefixes([])
     prefixesLoadedRef.current = false
   }
 
@@ -122,8 +130,10 @@ const FuncTestcaseSelectModal = ({
           prefix: prefixName,
         })),
       }))
+      return suites
     } catch (err) {
       console.error('Error fetching suites:', err)
+      return []
     }
   }
 
@@ -139,8 +149,10 @@ const FuncTestcaseSelectModal = ({
           suiteName,
         })),
       }))
+      return cases
     } catch (err) {
       console.error('Error fetching cases:', err)
+      return []
     }
   }
 
@@ -149,80 +161,61 @@ const FuncTestcaseSelectModal = ({
     setValidCases([])
     setInvalidCases([])
     if (mode === 'custom') {
+      prefixesLoadedRef.current = false
       fetchPrefixes()
     }
   }
 
-  const handleTreeCheck = (checkedKeys: any, info: any) => {
-    const checked = Array.isArray(checkedKeys) ? checkedKeys : (checkedKeys.checked || [])
-    const nodeKey = info.node.key as string
-    const isChecked = info.checked
-
-    let newSelectedCases = [...selectedCases]
-
-    if (nodeKey.startsWith('case-')) {
-      const caseId = nodeKey.replace('case-', '')
-      if (isChecked) {
-        if (!newSelectedCases.includes(caseId)) {
-          newSelectedCases.push(caseId)
+  const treeData: TreeDataNode[] = prefixes.map((prefix: any) => {
+    const prefixKey = `prefix::${prefix.name}`
+    const suites = suitesByPrefix[`${selectedTestCaseType}-${prefix.name}`]
+    const hasSuites = suites && suites.length > 0
+    return {
+      title: `${prefix.name} (${prefix.case_count || 0})`,
+      key: prefixKey,
+      children: hasSuites ? suites.map((suite: any) => {
+        const suiteKey = `suite::${prefix.name}::${suite.name}`
+        const cases = casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`]
+        const hasCases = cases && cases.length > 0
+        const suiteDisplayName = suite.name.startsWith(`${prefix.name}_`)
+          ? suite.name.substring(prefix.name.length + 1)
+          : suite.name.startsWith(`${prefix.name}-`)
+          ? suite.name.substring(prefix.name.length + 1)
+          : suite.name.startsWith(`${prefix.name}/`)
+          ? suite.name.substring(prefix.name.length + 1)
+          : suite.name
+        return {
+          title: `${suiteDisplayName} (${suite.case_count || 0})`,
+          key: suiteKey,
+          children: hasCases ? cases.map((tc: any, idx: number) => ({
+            title: tc.name,
+            key: `case-${tc.test_case_id || tc.id || idx}`,
+            isLeaf: true,
+          })) : [],
         }
-      } else {
-        newSelectedCases = newSelectedCases.filter(c => c !== caseId)
-      }
-    } else if (nodeKey.startsWith('suite::')) {
-      const parts = nodeKey.replace('suite::', '').split('::')
-      const prefixName = parts[0]
-      const suiteName = parts[1]
-      const cases = casesBySuite[`${selectedTestCaseType}-${prefixName}-${suiteName}`] || []
-      const caseIds = cases.map((c: any) => `${c.test_case_id || c.id}`)
-      if (isChecked) {
-        caseIds.forEach(id => {
-          if (!newSelectedCases.includes(id)) newSelectedCases.push(id)
-        })
-      } else {
-        newSelectedCases = newSelectedCases.filter(c => !caseIds.includes(c))
-      }
-    } else if (nodeKey.startsWith('prefix::')) {
-      const prefixName = nodeKey.replace('prefix::', '')
-      const suites = suitesByPrefix[`${selectedTestCaseType}-${prefixName}`] || []
-      const allCaseIds: string[] = []
-      suites.forEach((suite: any) => {
-        const cases = casesBySuite[`${selectedTestCaseType}-${prefixName}-${suite.name}`] || []
-        cases.forEach((c: any) => allCaseIds.push(`${c.test_case_id || c.id}`))
-      })
-      if (isChecked) {
-        allCaseIds.forEach(id => {
-          if (!newSelectedCases.includes(id)) newSelectedCases.push(id)
-        })
-      } else {
-        newSelectedCases = newSelectedCases.filter(c => !allCaseIds.includes(c))
-      }
+      }) : [],
     }
-
-    setSelectedCases(newSelectedCases)
-  }
-
-  const treeData: TreeDataNode[] = prefixes.map((prefix: any) => ({
-    title: `${prefix.name} (${prefix.case_count || 0})`,
-    key: `prefix::${prefix.name}`,
-    children: (suitesByPrefix[`${selectedTestCaseType}-${prefix.name}`] || []).map((suite: any) => ({
-      title: `${suite.name} (${suite.case_count || 0})`,
-      key: `suite::${prefix.name}::${suite.name}`,
-      children: (casesBySuite[`${selectedTestCaseType}-${prefix.name}-${suite.name}`] || []).map((tc: any, idx: number) => ({
-        title: tc.name,
-        key: `case-${tc.test_case_id || tc.id || idx}`,
-        isLeaf: true,
-      })),
-    })),
-  }))
+  })
 
   const handleConfirm = () => {
     if (ulistMode === 'url' && !ulistUrl) {
       message.warning('请输入用例清单 URL')
       return
     }
-    if (ulistMode === 'custom' && selectedCases.length === 0) {
-      message.warning('请选择测试用例')
+    if (ulistMode === 'custom') {
+      const caseKeys = checkedKeys.filter(k => k.startsWith('case-'))
+      if (caseKeys.length === 0) {
+        message.warning('请选择测试用例')
+        return
+      }
+
+      const data: FuncTestcaseSelectData = {
+        ulistMode,
+        ulistCustomCases: caseKeys.map(k => k.replace('case-', '')),
+        backlist: backlist.length > 0 ? backlist : undefined,
+      }
+      onConfirm(data)
+      resetState()
       return
     }
 
@@ -233,12 +226,14 @@ const FuncTestcaseSelectModal = ({
 
     if (ulistMode === 'url') {
       data.ulistUrl = ulistUrl
-    } else if (ulistMode === 'custom') {
-      data.ulistCustomCases = selectedCases
     }
 
     onConfirm(data)
     resetState()
+  }
+
+  const getSelectedCaseCount = () => {
+    return checkedKeys.filter(k => k.startsWith('case-')).length
   }
 
   return (
@@ -326,11 +321,13 @@ const FuncTestcaseSelectModal = ({
                 <Tree
                   checkable
                   blockNode
+                  checkStrictly
                   expandedKeys={expandedKeys}
-                  onExpand={async (keys: string[], info: any) => {
+                  onExpand={async (keys: any[], info: any) => {
+                    const stringKeys = (Array.isArray(keys) ? keys : []).map(k => String(k))
+                    setExpandedKeys(stringKeys)
                     if (info.expanded) {
-                      setExpandedKeys(keys as string[])
-                      const key = info.node.key as string
+                      const key = String(info.node.key)
                       if (key.startsWith('prefix::')) {
                         const prefixName = key.replace('prefix::', '')
                         if (!suitesByPrefix[`${selectedTestCaseType}-${prefixName}`]) {
@@ -344,13 +341,14 @@ const FuncTestcaseSelectModal = ({
                           await fetchCasesForSuite(prefixName, suiteName)
                         }
                       }
-                    } else {
-                      setExpandedKeys(keys as string[])
                     }
                   }}
                   autoExpandParent={false}
-                  onCheck={handleTreeCheck}
-                  checkedKeys={selectedCases.map(c => `case-${c}`)}
+                  onCheck={(checked: any) => {
+                    const keys = Array.isArray(checked) ? checked : (checked.checked || [])
+                    setCheckedKeys(keys as string[])
+                  }}
+                  checkedKeys={checkedKeys}
                   treeData={treeData}
                 />
               </div>
@@ -358,9 +356,9 @@ const FuncTestcaseSelectModal = ({
               <Empty description="暂无测试用例" />
             )}
           </Spin>
-          {selectedCases.length > 0 && (
+          {getSelectedCaseCount() > 0 && (
             <div style={{ marginTop: 8, color: '#52c41a', fontSize: 13 }}>
-              已选择 {selectedCases.length} 个用例
+              已选择 {getSelectedCaseCount()} 个用例
             </div>
           )}
         </div>

@@ -14,6 +14,7 @@ import { ExternalServiceClient } from './external-service.client';
 import { DeviceSyncService } from './device-sync.service';
 import { DataSyncService } from './data-sync.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { DevicesService } from '../devices/devices.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { TaskCallbackDto } from './dto/callback.dto';
@@ -137,6 +138,10 @@ class MockDataSyncService {
   syncTaskDataFromMaster = jest.fn().mockResolvedValue({ success: true });
 }
 
+class MockDevicesService {
+  upsertBySn = jest.fn().mockResolvedValue({ id: BigInt(1) });
+}
+
 // Mock PrismaService for dependency injection
 class MockPrismaService {
   taskStatus = {
@@ -193,6 +198,7 @@ describe('DispatcherController', () => {
         { provide: ExternalServiceClient, useClass: MockExternalServiceClient },
         { provide: DeviceSyncService, useClass: MockDeviceSyncService },
         { provide: DataSyncService, useClass: MockDataSyncService },
+        { provide: DevicesService, useClass: MockDevicesService },
         { provide: PrismaService, useClass: MockPrismaService },
       ],
     }).compile();

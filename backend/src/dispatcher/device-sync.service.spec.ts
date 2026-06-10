@@ -67,7 +67,7 @@ describe('DeviceSyncService', () => {
       });
     });
 
-    it('应该更新已存在的设备', async () => {
+    it('应该更新已存在的设备（动态字段直接更新，基础字段仅在DB异常时覆盖）', async () => {
       const deviceData = {
         device_id: 'hdc:SN123456',
         device_model: 'Model-B',
@@ -79,6 +79,39 @@ describe('DeviceSyncService', () => {
         id: BigInt(1),
         sn: 'SN123456',
         deviceModel: 'Model-A',
+        deviceName: 'Device 1',
+        status: DeviceStatus.NORMAL,
+      };
+
+      prismaService.device.findFirst.mockResolvedValue(existingDevice);
+      prismaService.device.update.mockResolvedValue({
+        ...existingDevice,
+        status: DeviceStatus.NORMAL,
+      });
+
+      const result = await service.syncDeviceFromMaster(deviceData);
+
+      expect(result).toBe(BigInt(1));
+      expect(prismaService.device.update).toHaveBeenCalledWith({
+        where: { id: BigInt(1) },
+        data: expect.objectContaining({
+          status: DeviceStatus.NORMAL,
+        }),
+      });
+    });
+
+    it('应该在DB基础字段异常时用新值覆盖', async () => {
+      const deviceData = {
+        device_id: 'hdc:SN123456',
+        device_model: 'Model-B',
+        device_name: 'Device 1 Updated',
+        status: 'busy',
+      };
+
+      const existingDevice = {
+        id: BigInt(1),
+        sn: 'SN123456',
+        deviceModel: 'unknown',
         deviceName: 'Device 1',
         status: DeviceStatus.NORMAL,
       };
@@ -98,7 +131,6 @@ describe('DeviceSyncService', () => {
         where: { id: BigInt(1) },
         data: expect.objectContaining({
           deviceModel: 'Model-B',
-          deviceName: 'Device 1 Updated',
         }),
       });
     });
@@ -256,6 +288,77 @@ describe('DeviceSyncService', () => {
       const result = await service.findDeviceIdByMasterId(masterDeviceId);
 
       expect(result).toBeNull();
+    });
+  });
+
+  describe('isAbnormalValue', () => {
+    it('应该识别null/undefined/空字符串为异常', () => {
+      expect(DeviceSyncService.isAbnormalValue(null)).toBe(true);
+      expect(DeviceSyncService.isAbnormalValue(undefined)).toBe(true);
+      expect(DeviceSyncService.isAbnormalValue('')).toBe(true);
+    });
+
+    it('应该识别unknown/device not found为异常', () => {
+      expect(DeviceSyncService.isAbnormalValue('unknown')).toBe(true);
+      expect(DeviceSyncService.isAbnormalValue('Unknown')).toBe(true);
+      expect(DeviceSyncService.isAbnormalValue('device not found')).toBe(true);
+    });
+
+    it('应该识别shell错误输出为异常', () => {
+      expect(DeviceSyncService.isAbnormalValue('/bin/sh: 1: param: not found')).toBe(true);
+      expect(DeviceSyncService.isAbnormalValue('/bin/bash: param: command not found')).toBe(true);
+    });
+
+    it('应该识别Get parameter fail为异常', () => {
+      expect(DeviceSyncService.isAbnormalValue('Get parameter fail! errNum is -3')).toBe(true);
+      expect(DeviceSyncService.isAbnormalValue('get parameter fail! errNum is 401')).toBe(true);
+    });
+
+    it('正常值不应被识别为异常', () => {
+      expect(DeviceSyncService.isAbnormalValue('Model-A')).toBe(false);
+      expect(DeviceSyncService.isAbnormalValue('8GB')).toBe(false);
+      expect(DeviceSyncService.isAbnormalValue('5.0.1')).toBe(false);
+      expect(DeviceSyncService.isAbnormalValue('非转测版本')).toBe(false);
+    });
+  });
+
+  describe('buildSmartUpdate', () => {
+    it('基础字段：DB异常时用新正常值覆盖', () => {
+      const existing = { deviceModel: 'unknown', cpu: null };
+      const newData = { deviceModel: 'Model-A', cpu: 'ARM' };
+      const result = DeviceSyncService.buildSmartUpdate(existing, newData);
+      expect(result.deviceModel).toBe('Model-A');
+      expect(result.cpu).toBe('ARM');
+    });
+
+    it('基础字段：DB正常时不覆盖', () => {
+      const existing = { deviceModel: 'Model-A', cpu: 'ARM' };
+      const newData = { deviceModel: 'Model-B', cpu: 'RISC-V' };
+      const result = DeviceSyncService.buildSmartUpdate(existing, newData);
+      expect(result.deviceModel).toBeUndefined();
+      expect(result.cpu).toBeUndefined();
+    });
+
+    it('基础字段：新值异常时不覆盖', () => {
+      const existing = { deviceModel: 'unknown' };
+      const newData = { deviceModel: 'Get parameter fail! errNum is -3' };
+      const result = DeviceSyncService.buildSmartUpdate(existing, newData);
+      expect(result.deviceModel).toBeUndefined();
+    });
+
+    it('动态字段：新正常值总是更新', () => {
+      const existing = { ohosVersion: '5.0.0', status: 'NORMAL' };
+      const newData = { ohosVersion: '5.0.1', status: 'BUSY' };
+      const result = DeviceSyncService.buildSmartUpdate(existing, newData);
+      expect(result.ohosVersion).toBe('5.0.1');
+      expect(result.status).toBe('BUSY');
+    });
+
+    it('动态字段：新值异常时不更新', () => {
+      const existing = { ohosVersion: '5.0.0' };
+      const newData = { ohosVersion: 'Get parameter fail! errNum is -3' };
+      const result = DeviceSyncService.buildSmartUpdate(existing, newData);
+      expect(result.ohosVersion).toBeUndefined();
     });
   });
 });

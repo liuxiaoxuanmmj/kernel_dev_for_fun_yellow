@@ -24,9 +24,10 @@ export class BuildsService {
    */
   async create(data: {
     mrRecordIds?: bigint[];
+    remark?: string;
     createdBy?: string;
   }) {
-    const { mrRecordIds, createdBy } = data;
+    const { mrRecordIds, remark, createdBy } = data;
 
     // 1. 自动查找 HIONE_DEV 分支
     const hioneDevBranch = await this.prisma.reviewBranch.findFirst({
@@ -46,6 +47,7 @@ export class BuildsService {
       data: {
         branchId: hioneDevBranch.id,
         status: 'PENDING' as any,
+        ...(remark ? { remark } : {}),
         ...(createdBy ? { createdBy } : {}),
         mrRecords: {
           create: mrRecordIds.map((mrId) => ({
@@ -225,6 +227,29 @@ export class BuildsService {
         ...data,
         status: data.status ? (data.status as any) : undefined,
       },
+    });
+  }
+
+  /**
+   * 仅更新构建备注
+   *
+   * 遵循单一职责原则（SRP）：与通用的 update 方法分离，
+   * 职责边界清晰，仅处理 remark 字段的更新逻辑。
+   *
+   * @param id - 构建任务 ID
+   * @param remark - 新的备注内容（undefined 表示清空）
+   * @returns 更新后的 BuildTask
+   * @throws NotFoundException - 构建任务不存在
+   */
+  async updateRemark(id: bigint, remark?: string) {
+    const build = await this.prisma.buildTask.findUnique({ where: { id } });
+    if (!build) {
+      throw new NotFoundException('Build task not found');
+    }
+
+    return this.prisma.buildTask.update({
+      where: { id },
+      data: { remark },
     });
   }
 

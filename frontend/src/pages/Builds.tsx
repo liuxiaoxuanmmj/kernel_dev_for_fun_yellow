@@ -1,10 +1,13 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { Table, Button, Modal, Form, Select, message, Tag, Space, Spin, Checkbox } from 'antd'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { Table, Button, Modal, Form, Select, Input, message, Tag, Space, Spin, Checkbox, DatePicker } from 'antd'
 import { PlusOutlined, LinkOutlined, FilterOutlined } from '@ant-design/icons'
+import dayjs from 'dayjs'
 import { buildsService } from '../services/builds.service'
 import { mrService } from '../services/mr.service'
 import { branchesService } from '../services/branches.service'
+import { getExportStatusLabel, getExportStatusColor } from '../services/export-version.service'
 import type { Build, MR } from '../types'
+import { computeExportStatus, extractChangeId, type MrTransferItem } from '../utils/buildExport.js'
 import { BUILD_STATUS_OPTIONS } from '../utils/constants'
 import { formatDate, formatDateOnly, getStatusColor, formatBuildStatus } from '../utils/formatters'
 import { MRFilterDropdown, getMRFilterIcon } from '../components/MRFilterDropdown'
@@ -34,6 +37,7 @@ function BuildsPage() {
   const [total, setTotal] = useState(0)
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>([])
   const [form] = Form.useForm()
+  const [editRemarkForm] = Form.useForm()
   const { user } = useAuth()
   const { hasFeature } = useUserFeatures()
 
@@ -54,6 +58,28 @@ function BuildsPage() {
   /** 重试提交 loading 状态 */
   const [retrySubmitLoading, setRetrySubmitLoading] = useState(false)
   const optionalMRSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // ========== 编辑备注模态框状态 ==========
+  /** 编辑备注模态框显隐状态 */
+  const [editModalVisible, setEditModalVisible] = useState(false)
+  /** 编辑备注提交 loading 状态 */
+  const [editModalLoading, setEditModalLoading] = useState(false)
+  /** 当前正在编辑的构建记录 */
+  const [editingRecord, setEditingRecord] = useState<Build | null>(null)
+
+  // ========== 准出模态框状态 ==========
+  /** 准出模态框显隐状态 */
+  const [exportModalVisible, setExportModalVisible] = useState(false)
+  /** 准出提交 loading 状态 */
+  const [exportSubmitLoading, setExportSubmitLoading] = useState(false)
+  /** 当前正在准出的构建记录 */
+  const [exportingRecord, setExportingRecord] = useState<Build | null>(null)
+  /** 准出表单 */
+  const [exportForm] = Form.useForm()
+  /** MR 穿梭框数据列表 */
+  const [mrTransferList, setMrTransferList] = useState<MrTransferItem[]>([])
+  /** 当前正在拖拽的 MR key */
+  const [draggingKey, setDraggingKey] = useState<string | null>(null)
 
   useEffect(() => {
     fetchBuilds()
@@ -156,6 +182,44 @@ function BuildsPage() {
     }
   }
 
+  // ========== 编辑备注相关逻辑 ==========
+
+  /**
+   * 打开编辑备注模态框
+   * 初始化表单值为当前记录的备注内容
+   * @param record - 当前构建记录
+   */
+  const openEditModal = (record: Build) => {
+    setEditingRecord(record)
+    editRemarkForm.setFieldsValue({ remark: record.remark || '' })
+    setEditModalVisible(true)
+  }
+
+  /**
+   * 提交编辑备注
+   * 校验表单 → 调用专用 PATCH 接口 → 刷新表格
+   */
+  const handleEditRemarkSubmit = async () => {
+    if (!editingRecord) return
+
+    try {
+      const values = await editRemarkForm.validateFields()
+      setEditModalLoading(true)
+      await buildsService.updateRemark(editingRecord.id, values.remark)
+      message.success('备注更新成功')
+      setEditModalVisible(false)
+      fetchBuilds()
+    } catch (error: any) {
+      if (error?.response?.data?.message) {
+        message.error(error.response.data.message)
+      } else if (!error?.errorFields) {
+        message.error('更新备注失败')
+      }
+    } finally {
+      setEditModalLoading(false)
+    }
+  }
+
   // ========== 重试相关逻辑 ==========
 
   /**
@@ -196,6 +260,276 @@ function BuildsPage() {
       throw error
     } finally {
       setRetrySubmitLoading(false)
+    }
+  }
+
+  // ========== 准出相关工具函数 ==========
+
+  /**
+   * 从版本归档URL解析版本日期
+   * URL 格式示例：.../20260608183256.txt → 2026-06-08
+   * @param url 版本归档URL
+   * @returns 解析成功的 dayjs 对象，失败返回 null
+   */
+  const parseVersionTimeFromUrl = (url?: string): dayjs.Dayjs | null => {
+    if (!url) return null
+    const fileName = url.split('/').pop() || ''
+    const match = fileName.match(/^(\d{8})\d*\.txt$/)
+    if (match) {
+      const d = match[1]
+      return dayjs(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, 'YYYY-MM-DD')
+    }
+    return null
+  }
+
+  /**
+   * 打开准出模态框
+   * 预填充分支类型、版本日期（从 buildUrl 解析，失败则用 createdAt）、版本链接，
+   * 并初始化 MR 三栏穿梭框数据（所有 MR 默认置于左侧未分配区域）。
+   * @param record 当前构建记录
+   */
+  const openExportModal = (record: Build) => {
+    setExportingRecord(record)
+
+    // 初始化 MR 穿梭框数据：所有 MR 默认在 left 区域
+    const allMrs = (record as any).mrRecords || []
+    const initialTransferList: MrTransferItem[] = allMrs.map((item: any) => ({
+      key: String(item.MRRecord?.id || ''),
+      description: item.MRRecord?.description || '-',
+      mrUrl: item.MRRecord?.mrUrl || '',
+      username: item.MRRecord?.User?.username || '-',
+      userId: item.MRRecord?.User?.id || '',
+      zone: 'left' as const,
+    }))
+    setMrTransferList(initialTransferList)
+    setDraggingKey(null)
+
+    const versionTime = parseVersionTimeFromUrl(record.buildUrl) || dayjs(record.createdAt)
+
+    exportForm.setFieldsValue({
+      branchType: (record as any).ReviewBranch?.type,
+      versionTime,
+      versionLink: record.buildUrl || '',
+      remark: undefined,
+      reviewComments: undefined,
+    })
+
+    setExportModalVisible(true)
+  }
+
+  /**
+   * 拖拽开始回调
+   * 记录当前被拖拽的 MR key，用于后续视觉反馈。
+   * @param e 拖拽事件
+   * @param key MR 唯一标识
+   */
+  const handleDragStart = (e: React.DragEvent, key: string) => {
+    e.dataTransfer.setData('text/plain', key)
+    e.dataTransfer.effectAllowed = 'move'
+    setDraggingKey(key)
+  }
+
+  /**
+   * 拖拽结束回调
+   * 清除拖拽状态。
+   */
+  const handleDragEnd = () => {
+    setDraggingKey(null)
+  }
+
+  /**
+   * 拖拽经过投放区域时阻止默认行为，允许投放。
+   */
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+  }
+
+  /**
+   * 投放回调
+   * 将拖拽的 MR 移动到目标区域（left / allowed / rejected）。
+   * @param e 拖拽事件
+   * @param targetZone 目标区域
+   */
+  const handleDrop = (e: React.DragEvent, targetZone: 'left' | 'allowed' | 'rejected') => {
+    e.preventDefault()
+    const key = e.dataTransfer.getData('text/plain')
+    if (!key) return
+
+    setMrTransferList((prev) =>
+      prev.map((item) => (item.key === key ? { ...item, zone: targetZone } : item)),
+    )
+    setDraggingKey(null)
+  }
+
+  /**
+   * 将指定 MR 批量移动到目标区域。
+   * @param keys 要移动的 MR key 列表
+   * @param targetZone 目标区域
+   */
+  const moveToZone = (keys: string[], targetZone: 'left' | 'allowed' | 'rejected') => {
+    setMrTransferList((prev) =>
+      prev.map((item) => (keys.includes(item.key) ? { ...item, zone: targetZone } : item)),
+    )
+  }
+
+  /**
+   * 渲染单个 MR 穿梭项
+   * @param item MR 数据
+   */
+  const renderMrTransferItem = (item: MrTransferItem) => (
+    <div
+      key={item.key}
+      draggable
+      onDragStart={(e) => handleDragStart(e, item.key)}
+      onDragEnd={handleDragEnd}
+      style={{
+        padding: '8px 12px',
+        marginBottom: 8,
+        background: draggingKey === item.key ? '#e6f7ff' : '#fff',
+        border: '1px solid #f0f0f0',
+        borderRadius: 6,
+        cursor: 'move',
+        opacity: draggingKey === item.key ? 0.7 : 1,
+        transition: 'all 0.2s',
+      }}
+      title={item.description}
+    >
+      <div
+        style={{
+          fontWeight: 500,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+          marginBottom: 4,
+        }}
+      >
+        {item.description}
+      </div>
+      <div style={{ fontSize: 12, color: '#666', display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        <a
+          href={item.mrUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          style={{ color: '#2563eb' }}
+        >
+          {extractChangeId(item.mrUrl) || (item.mrUrl.length > 40 ? item.mrUrl.slice(0, 40) + '...' : item.mrUrl)}
+        </a>
+        <span>{item.username} {item.userId}</span>
+      </div>
+    </div>
+  )
+
+  /**
+   * 渲染投放区域（Card 容器）
+   * @param title 区域标题
+   * @param zone 区域标识
+   * @param items 区域内 MR 列表
+   * @param badgeColor 统计徽章颜色
+   */
+  const renderDropZone = (
+    title: string,
+    zone: 'left' | 'allowed' | 'rejected',
+    items: MrTransferItem[],
+    badgeColor: string,
+    height: number,
+  ) => (
+    <div
+      onDragOver={handleDragOver}
+      onDrop={(e) => handleDrop(e, zone)}
+      style={{
+        flex: 1,
+        minWidth: 280,
+        display: 'flex',
+        flexDirection: 'column',
+        border: '1px solid #d9d9d9',
+        borderRadius: 8,
+        background: '#fafafa',
+        overflow: 'hidden',
+        height,
+      }}
+    >
+      <div
+        style={{
+          padding: '10px 16px',
+          borderBottom: '1px solid #f0f0f0',
+          background: '#fff',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexShrink: 0,
+        }}
+      >
+        <span style={{ fontWeight: 600 }}>{title}</span>
+        <Tag color={badgeColor}>{items.length}</Tag>
+      </div>
+      <div
+        style={{
+          flex: 1,
+          padding: 12,
+          overflowY: 'auto',
+        }}
+      >
+        {items.length === 0 ? (
+          <div style={{ textAlign: 'center', color: '#999', padding: '40px 0' }}>拖拽 MR 到此处</div>
+        ) : (
+          items.map(renderMrTransferItem)
+        )}
+      </div>
+    </div>
+  )
+
+  /**
+   * 提交准出
+   * 根据三栏穿梭框的 MR 分布自动判断准出结果，组装 allowedMrUrls / rejectedMrUrls。
+   */
+  const handleExportSubmit = async () => {
+    if (!exportingRecord) return
+
+    const exportStatus = computeExportStatus(mrTransferList)
+    if (!exportStatus) {
+      message.error('请至少将一个 MR 分配到"允许准出"或"拒绝准出"区域')
+      return
+    }
+
+    try {
+      const values = await exportForm.validateFields()
+      const record = exportingRecord
+
+      const allowedMrUrls = mrTransferList
+        .filter((m) => m.zone === 'allowed')
+        .map((m) => m.mrUrl)
+        .filter(Boolean)
+      const rejectedMrUrls = mrTransferList
+        .filter((m) => m.zone === 'rejected')
+        .map((m) => m.mrUrl)
+        .filter(Boolean)
+
+      const payload = {
+        branchType: values.branchType,
+        exportStatus,
+        versionTime: values.versionTime ? dayjs(values.versionTime).format('YYYY-MM-DD') : '',
+        versionLink: values.versionLink,
+        remark: values.remark,
+        reviewComments: exportStatus !== 'ALL_ALLOWED' ? values.reviewComments : undefined,
+        allowedMrUrls,
+        rejectedMrUrls,
+      }
+
+      setExportSubmitLoading(true)
+      await buildsService.exportBuild(record.id, payload)
+      message.success('准出提交成功')
+      setExportModalVisible(false)
+      fetchBuilds()
+    } catch (error: any) {
+      if (error?.response?.data?.message) {
+        message.error(error.response.data.message)
+      } else if (!error?.errorFields) {
+        message.error('准出提交失败')
+      }
+    } finally {
+      setExportSubmitLoading(false)
     }
   }
 
@@ -380,7 +714,14 @@ function BuildsPage() {
       key: 'remark',
       width: 200,
       ...remarkColumnFilter,
-      render: (remark: string) => remark || '-',
+      render: (remark: string) =>
+        remark ? (
+          <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {remark}
+          </span>
+        ) : (
+          '-'
+        ),
     },
     {
       title: '创建人',
@@ -401,16 +742,40 @@ function BuildsPage() {
     {
       title: '操作',
       key: 'action',
-      width: 100,
+      width: 200,
       fixed: 'right' as const,
       render: (_: any, record: Build) => {
         const canRetry = record.status === 'FAILED' || record.status === 'TERMINATED'
-        if (!canRetry) return '-'
-        if (!hasFeature('build:retry')) return '-'
+        const canEdit = hasFeature('build:edit')
+        const canShowRetry = canRetry && hasFeature('build:retry')
+        const canExport = hasFeature('build:export')
+
+        if (!canEdit && !canShowRetry && !canExport) {
+          return '-'
+        }
+
         return (
-          <Button type="link" size="small" onClick={() => openRetryModal(record)}>
-            重试
-          </Button>
+          <Space size="small">
+            {canEdit && (
+              <Button
+                type="link"
+                size="small"
+                onClick={() => openEditModal(record)}
+              >
+                编辑
+              </Button>
+            )}
+            {canExport && (
+              <Button type="link" size="small" onClick={() => openExportModal(record)}>
+                准出
+              </Button>
+            )}
+            {canShowRetry && (
+              <Button type="link" size="small" onClick={() => openRetryModal(record)}>
+                重试
+              </Button>
+            )}
+          </Space>
         )
       },
     },
@@ -573,7 +938,7 @@ function BuildsPage() {
         }}
         okText="提交构建"
         cancelText="取消"
-        width={600}
+        width={1200}
         style={{ top: 20 }}
         confirmLoading={submitLoading}
       >
@@ -662,6 +1027,34 @@ function BuildsPage() {
         </Spin>
       </Modal>
 
+      {/* 编辑备注模态框 */}
+      <Modal
+        title="编辑备注"
+        open={editModalVisible}
+        onCancel={() => setEditModalVisible(false)}
+        onOk={handleEditRemarkSubmit}
+        okText="保存"
+        cancelText="取消"
+        width={480}
+        style={{ top: 20 }}
+        confirmLoading={editModalLoading}
+      >
+        <Form form={editRemarkForm} layout="vertical">
+          <Form.Item
+            label="备注"
+            name="remark"
+            rules={[{ max: 500, message: '备注长度不能超过 500 个字符' }]}
+          >
+            <Input.TextArea
+              rows={4}
+              placeholder="请输入构建备注"
+              showCount
+              maxLength={500}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
       {/* 重试构建模态框 */}
       <Modal
         title="重新构建"
@@ -670,7 +1063,7 @@ function BuildsPage() {
         onOk={handleRetrySubmit}
         okText="提交构建"
         cancelText="取消"
-        width={600}
+        width={1200}
         style={{ top: 20 }}
         confirmLoading={retrySubmitLoading}
       >
@@ -688,6 +1081,189 @@ function BuildsPage() {
                 ))}
               </Space>
             </Checkbox.Group>
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 构建准出模态框 */}
+      <Modal
+        title="构建准出"
+        open={exportModalVisible}
+        onCancel={() => setExportModalVisible(false)}
+        onOk={handleExportSubmit}
+        okText="提交准出"
+        cancelText="取消"
+        width={1440}
+        style={{ top: 20 }}
+        confirmLoading={exportSubmitLoading}
+      >
+        <Form form={exportForm} layout="vertical">
+          {/* 第一行：分支类型 + 版本日期 + 准出结果 */}
+          <div style={{ display: 'flex', gap: 16 }}>
+            <Form.Item
+              label="分支类型"
+              name="branchType"
+              rules={[{ required: true, message: '分支类型不能为空' }]}
+              style={{ flex: 1 }}
+            >
+              <Select disabled options={[
+                { value: 'HIONE_DEV', label: 'HIONE开发分支' },
+                { value: 'HIONE_MAIN', label: 'HIONE主线分支' },
+                { value: 'COMMERCIAL', label: '商业版分支' },
+                { value: 'INTERNAL', label: '内部分支' },
+              ]} />
+            </Form.Item>
+
+            <Form.Item
+              label="版本日期"
+              name="versionTime"
+              rules={[{ required: true, message: '请选择版本日期' }]}
+              style={{ flex: 1 }}
+            >
+              <DatePicker style={{ width: '100%' }} placeholder="请选择版本日期" />
+            </Form.Item>
+
+            <Form.Item label="准出结果" style={{ flex: 1 }}>
+              {(() => {
+                const status = computeExportStatus(mrTransferList)
+                if (!status) {
+                  return <Tag color="default">请分配 MR 后自动推断</Tag>
+                }
+                return <Tag color={getExportStatusColor(status)}>{getExportStatusLabel(status)}</Tag>
+              })()}
+            </Form.Item>
+          </div>
+
+          {/* 版本链接 */}
+          <Form.Item
+            label="版本链接"
+            name="versionLink"
+            rules={[
+              { required: true, message: '请输入版本链接' },
+              { type: 'url', message: '请输入有效的URL格式' },
+            ]}
+          >
+            <Input placeholder="请输入版本归档链接" />
+          </Form.Item>
+
+          {/* 第二行：备注 + 评审意见 */}
+          <div style={{ display: 'flex', gap: 16 }}>
+            <Form.Item
+              label="备注"
+              name="remark"
+              rules={[{ max: 500, message: '备注长度不能超过 500 个字符' }]}
+              style={{ flex: 1 }}
+            >
+              <Input.TextArea
+                rows={3}
+                placeholder="请输入备注（选填）"
+                showCount
+                maxLength={500}
+              />
+            </Form.Item>
+
+            {(() => {
+              const status = computeExportStatus(mrTransferList)
+              return status && status !== 'ALL_ALLOWED' ? (
+                <Form.Item
+                  label="评审意见"
+                  name="reviewComments"
+                  rules={[{ required: true, message: '请输入评审意见' }]}
+                  style={{ flex: 1 }}
+                >
+                  <Input.TextArea
+                    rows={3}
+                    placeholder="请输入评审意见"
+                    showCount
+                    maxLength={500}
+                  />
+                </Form.Item>
+              ) : (
+                <div style={{ flex: 1 }} />
+              )
+            })()}
+          </div>
+
+          {/* 准出MR：三栏拖拽穿梭框 */}
+          <Form.Item label="准出MR" required>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', height: 520 }}>
+              {/* 左侧：未分配 MR */}
+              {renderDropZone(
+                '未分配 MR',
+                'left',
+                mrTransferList.filter((m) => m.zone === 'left'),
+                'default',
+                520,
+              )}
+
+              {/* 右侧容器：允许准出 + 拒绝准出 */}
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 280,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  height: 520,
+                }}
+              >
+                {/* 允许准出 */}
+                {renderDropZone(
+                  '允许准出',
+                  'allowed',
+                  mrTransferList.filter((m) => m.zone === 'allowed'),
+                  'success',
+                  254,
+                )}
+
+                {/* 拒绝准出 */}
+                {renderDropZone(
+                  '拒绝准出',
+                  'rejected',
+                  mrTransferList.filter((m) => m.zone === 'rejected'),
+                  'error',
+                  254,
+                )}
+              </div>
+            </div>
+
+            {/* 快捷操作按钮 */}
+            <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button
+                size="small"
+                disabled={mrTransferList.filter((m) => m.zone === 'left').length === 0}
+                onClick={() => {
+                  const keys = mrTransferList.filter((m) => m.zone === 'left').map((m) => m.key)
+                  moveToZone(keys, 'allowed')
+                }}
+              >
+                全部允许
+              </Button>
+              <Button
+                size="small"
+                disabled={mrTransferList.filter((m) => m.zone === 'left').length === 0}
+                onClick={() => {
+                  const keys = mrTransferList.filter((m) => m.zone === 'left').map((m) => m.key)
+                  moveToZone(keys, 'rejected')
+                }}
+              >
+                全部拒绝
+              </Button>
+              <Button
+                size="small"
+                disabled={mrTransferList.filter((m) => m.zone !== 'left').length === 0}
+                onClick={() => {
+                  const keys = mrTransferList.filter((m) => m.zone !== 'left').map((m) => m.key)
+                  moveToZone(keys, 'left')
+                }}
+              >
+                全部撤回
+              </Button>
+            </div>
+
+            <div style={{ marginTop: 8, color: '#999', fontSize: 12 }}>
+              提示：拖拽 MR 卡片到目标区域即可分配；留在"未分配"区域的 MR 不参与本次准出。
+            </div>
           </Form.Item>
         </Form>
       </Modal>

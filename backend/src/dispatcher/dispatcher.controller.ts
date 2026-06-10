@@ -28,6 +28,7 @@ import { DevicePoolService } from './device-pool.service';
 import { ExternalServiceClient } from './external-service.client';
 import { DeviceSyncService } from './device-sync.service';
 import { DataSyncService } from './data-sync.service';
+import { DevicesService } from '../devices/devices.service';
 import { CreateTestcaseDto } from './dto/create-testcase.dto';
 import { UpdateTestcaseDto } from './dto/update-testcase.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -49,6 +50,7 @@ export class DispatcherController {
     private readonly externalServiceClient: ExternalServiceClient,
     private readonly deviceSyncService: DeviceSyncService,
     private readonly dataSyncService: DataSyncService,
+    private readonly devicesService: DevicesService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -1221,6 +1223,14 @@ export class DispatcherController {
         ip_address: string;
         status: string;
         device_model: string;
+        cpu?: string;
+        ram?: string;
+        rom?: string;
+        storageDevice?: string;
+        ohosVersion?: string;
+        internalVersion?: string;
+        batteryLevel?: number;
+        assetCode?: string;
       }> = [];
       const lines = output.split('\n');
       this.logger.log(`解析到 ${lines.length} 行输出`);
@@ -1244,7 +1254,7 @@ export class DispatcherController {
           try {
             this.logger.debug(`获取设备 ${sn} 型号...`);
             const { stdout: modelOutput } = await execAsync(
-              `hdc -s ${clientIP}:8710 -t ${sn} shell param get const.product.model`,
+              `hdc -s ${clientIP}:8710 -t ${sn} shell "param get const.product.model"`,
               { encoding: 'utf8' },
             );
             deviceModel = modelOutput.trim();
@@ -1253,13 +1263,37 @@ export class DispatcherController {
             this.logger.warn(`获取设备 ${sn} 型号失败:`, error.message);
           }
 
+          let dbDevice: any = null;
+          try {
+            dbDevice = await this.prisma.device.findUnique({ where: { sn } });
+          } catch {}
+
+          const mergeBase = (dbVal: any, hdcVal: any) => {
+            if (!DeviceSyncService.isAbnormalValue(dbVal)) return dbVal;
+            if (!DeviceSyncService.isAbnormalValue(hdcVal)) return hdcVal;
+            return dbVal;
+          };
+          const mergeDynamic = (dbVal: any, hdcVal: any) => {
+            if (!DeviceSyncService.isAbnormalValue(hdcVal)) return hdcVal;
+            if (!DeviceSyncService.isAbnormalValue(dbVal)) return dbVal;
+            return hdcVal || dbVal;
+          };
+
           return {
             device_id: deviceId,
-            device_name: deviceName,
+            device_name: mergeBase(dbDevice?.deviceName, deviceName),
             device_sn: sn,
             ip_address: clientIP,
             status: 'online',
-            device_model: deviceModel,
+            device_model: mergeBase(dbDevice?.deviceModel, deviceModel),
+            cpu: mergeBase(dbDevice?.cpu, undefined),
+            ram: mergeBase(dbDevice?.ram, undefined),
+            rom: mergeBase(dbDevice?.rom, undefined),
+            storageDevice: mergeBase(dbDevice?.storageDevice, undefined),
+            ohosVersion: mergeDynamic(dbDevice?.ohosVersion, undefined),
+            internalVersion: mergeDynamic(dbDevice?.internalVersion, undefined),
+            batteryLevel: mergeDynamic(dbDevice?.batteryLevel, undefined),
+            assetCode: dbDevice?.assetCode || undefined,
           };
         }),
       );
@@ -1280,6 +1314,124 @@ export class DispatcherController {
         message: '检测本地HDC设备失败',
       };
     }
+  }
+
+  @Post('devices/check-info')
+  async checkDevicesInfo(@Body() body: { clientIp: string; deviceSns: string[] }) {
+    this.logger.log(`[checkDevicesInfo] 检查设备详细信息, clientIp=${body.clientIp}, count=${body.deviceSns?.length || 0}`);
+
+    if (!body.clientIp || !body.deviceSns || body.deviceSns.length === 0) {
+      return { success: true, results: [] };
+    }
+
+    const results: Array<{ sn: string; updated: boolean; info?: Record<string, any> }> = [];
+
+    for (const sn of body.deviceSns) {
+      try {
+        const info: Record<string, any> = {};
+
+        const commands: Array<{ key: string; cmd: string }> = [
+          { key: 'deviceModel', cmd: `hdc -s ${body.clientIp}:8710 -t ${sn} shell "param get const.product.model"` },
+          { key: 'deviceName', cmd: `hdc -s ${body.clientIp}:8710 -t ${sn} shell "param get const.product.name"` },
+          { key: 'ohosVersion', cmd: `hdc -s ${body.clientIp}:8710 -t ${sn} shell "param get const.ohos.fullname"` },
+          { key: 'internalVersion', cmd: `hdc -s ${body.clientIp}:8710 -t ${sn} shell "cat /data/log/version"` },
+          { key: 'cpu', cmd: `hdc -s ${body.clientIp}:8710 -t ${sn} shell "param get ohos.boot.chiptype"` },
+          { key: 'ram', cmd: `hdc -s ${body.clientIp}:8710 -t ${sn} shell "param get ohos.boot.vendor.ddrsize | sed 's/ //g'"` },
+          { key: 'rom', cmd: `hdc -s ${body.clientIp}:8710 -t ${sn} shell "df -k | grep -Ev 'Filesystem|external'"` },
+          { key: 'storageDevice', cmd: `hdc -s ${body.clientIp}:8710 -t ${sn} shell "cat /proc/scsi/scsi | grep Model:"` },
+          { key: 'batteryLevel', cmd: `hdc -s ${body.clientIp}:8710 -t ${sn} shell "cat /sys/class/power_supply/battery/capacity"` },
+        ];
+
+        for (const { key, cmd } of commands) {
+          try {
+            const { stdout } = await execAsync(cmd, { encoding: 'utf8', timeout: 5000 });
+            const trimmed = stdout.trim();
+            if (key === 'internalVersion') {
+              if (trimmed && !trimmed.toLowerCase().includes('error') && trimmed !== '[empty]') {
+                info[key] = trimmed.toLowerCase().includes('no such file') ? '非转测版本' : trimmed.split('\n')[0];
+              }
+            } else if (trimmed && !trimmed.toLowerCase().includes('error') && trimmed !== '[empty]' && !trimmed.toLowerCase().includes('no such file')) {
+              if (key === 'ram') {
+                const raw = trimmed.split('\n')[0].replace(/[Gg]$/, '');
+                info[key] = /^\d+$/.test(raw) ? `${raw}G` : raw;
+              } else if (key === 'cpu') {
+                info[key] = trimmed.split('\n')[0];
+              } else if (key === 'rom') {
+                const lines = trimmed.split('\n').filter(l => l.trim());
+                let maxKb = 0;
+                for (const line of lines) {
+                  const parts = line.split(/\s+/);
+                  if (parts.length >= 2) {
+                    const kb = parseInt(parts[1]);
+                    if (!isNaN(kb) && kb > maxKb) maxKb = kb;
+                  }
+                }
+                if (maxKb > 0) {
+                  const gb = Math.round(maxKb / 1024 / 1024);
+                  const normalizeRom = (g: number): string => {
+                    if (g >= 80 && g <= 130) return '128G';
+                    if (g > 130 && g <= 300) return '256G';
+                    if (g > 300 && g <= 600) return '512G';
+                    if (g >= 700 && g <= 1200) return '1T';
+                    if (g >= 1500 && g <= 2000) return '2T';
+                    return `${g}G`;
+                  };
+                  info[key] = normalizeRom(gb);
+                } else {
+                  info[key] = trimmed.split('\n')[0];
+                }
+              } else if (key === 'storageDevice') {
+                const match = trimmed.match(/Model:\s*(\S+)/);
+                info[key] = match ? match[1] : undefined;
+
+              } else if (key === 'batteryLevel') {
+                const val = parseInt(trimmed);
+                info[key] = !isNaN(val) && val >= 0 && val <= 100 ? val : undefined;
+              } else {
+                info[key] = trimmed;
+              }
+            }
+          } catch {
+            // command failed, skip
+          }
+        }
+
+        const safe = (v: any): string => {
+          if (v === undefined || v === null) return '';
+          if (typeof v === 'string' && DeviceSyncService.isAbnormalValue(v)) return '';
+          if (typeof v === 'string') return v;
+          return '';
+        };
+
+        const safeNum = (v: any): number => {
+          if (typeof v === 'number' && !DeviceSyncService.isAbnormalValue(v)) return v;
+          return 100;
+        };
+
+        await this.devicesService.upsertBySn(sn, {
+          sn,
+          deviceModel: safe(info.deviceModel) || 'Unknown',
+          deviceName: safe(info.deviceName) || sn,
+          executor: body.clientIp,
+          assetCode: sn,
+          cpu: safe(info.cpu),
+          ram: safe(info.ram),
+          rom: safe(info.rom),
+          storageDevice: safe(info.storageDevice),
+          ohosVersion: safe(info.ohosVersion),
+          internalVersion: safe(info.internalVersion),
+          batteryLevel: safeNum(info.batteryLevel),
+          status: 'NORMAL',
+        });
+        results.push({ sn, updated: true, info });
+      } catch (err) {
+        this.logger.warn(`[checkDevicesInfo] 设备 ${sn} 检查失败: ${err.message}`);
+        results.push({ sn, updated: false });
+      }
+    }
+
+    this.logger.log(`[checkDevicesInfo] 完成, 更新=${results.filter(r => r.updated).length}/${results.length}`);
+    return { success: true, results };
   }
 
   @Get('devices/:device_id/status')

@@ -48,6 +48,46 @@ export interface MasterDevicePoolData {
 export class DeviceSyncService {
   private readonly logger = new Logger(DeviceSyncService.name);
 
+  public static readonly BASE_FIELDS = [
+    'deviceModel', 'deviceName', 'cpu', 'ram', 'rom', 'storageDevice', 'assetCode', 'imei1', 'boardSn',
+  ] as const;
+
+  public static readonly DYNAMIC_FIELDS = [
+    'executor', 'status', 'ohosVersion', 'internalVersion', 'batteryLevel',
+  ] as const;
+
+  public static isAbnormalValue(value: any): boolean {
+    if (value === null || value === undefined || value === '') return true;
+    if (typeof value === 'string') {
+      const lower = value.toLowerCase();
+      if (lower === 'unknown') return true;
+      if (lower === 'device not found') return true;
+      if (lower.startsWith('/bin/sh') || lower.startsWith('/bin/bash')) return true;
+      if (/get parameter.*fail!\s*errnum is/i.test(value)) return true;
+    }
+    return false;
+  }
+
+  public static buildSmartUpdate(existing: any, newData: Record<string, any>): Record<string, any> {
+    const updateData: Record<string, any> = {};
+
+    for (const field of DeviceSyncService.BASE_FIELDS) {
+      if (newData[field] !== undefined && !DeviceSyncService.isAbnormalValue(newData[field])) {
+        if (DeviceSyncService.isAbnormalValue(existing[field])) {
+          updateData[field] = newData[field];
+        }
+      }
+    }
+
+    for (const field of DeviceSyncService.DYNAMIC_FIELDS) {
+      if (newData[field] !== undefined && !DeviceSyncService.isAbnormalValue(newData[field])) {
+        updateData[field] = newData[field];
+      }
+    }
+
+    return updateData;
+  }
+
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -104,55 +144,29 @@ export class DeviceSyncService {
       });
 
       if (existingDevice) {
-        // 设备已存在，更新设备信息
         this.logger.log(`[syncDeviceFromMaster] 设备已存在，更新设备: id=${existingDevice.id}, sn=${deviceSn}`);
         
-        const updateData: any = {};
-        
-        // 更新有值的字段
-        if (deviceData.device_model) {
-          updateData.deviceModel = deviceData.device_model;
-        }
-        if (deviceData.device_name) {
-          updateData.deviceName = deviceData.device_name;
-        }
-        if (deviceData.status) {
-          updateData.status = this.mapDeviceStatus(deviceData.status);
-        }
-        if (deviceData.forwarder_id || deviceData.executor) {
-          updateData.executor = deviceData.forwarder_id || deviceData.executor || deviceData.worker_host || 'unknown';
-        }
-        if (deviceData.asset_code) {
-          updateData.assetCode = deviceData.asset_code;
-        }
-        if (deviceData.cpu) {
-          updateData.cpu = deviceData.cpu;
-        }
-        if (deviceData.ram) {
-          updateData.ram = deviceData.ram;
-        }
-        if (deviceData.rom) {
-          updateData.rom = deviceData.rom;
-        }
-        if (deviceData.storage_device || deviceData.storageDevice) {
-          updateData.storageDevice = deviceData.storage_device || deviceData.storageDevice;
-        }
-        if (deviceData.ohos_version || deviceData.os_version) {
-          updateData.ohosVersion = deviceData.ohos_version || deviceData.os_version;
-        }
-        if (deviceData.internal_version) {
-          updateData.internalVersion = deviceData.internal_version;
-        }
-        // 兼容 battery_level 为空字符串的情况，使用默认值 50
+        const incoming: Record<string, any> = {};
+        if (deviceData.device_model) incoming.deviceModel = deviceData.device_model;
+        if (deviceData.device_name) incoming.deviceName = deviceData.device_name;
+        if (deviceData.status) incoming.status = this.mapDeviceStatus(deviceData.status);
+        if (deviceData.forwarder_id || deviceData.executor) incoming.executor = deviceData.forwarder_id || deviceData.executor || deviceData.worker_host || 'unknown';
+        if (deviceData.asset_code) incoming.assetCode = deviceData.asset_code;
+        if (deviceData.cpu) incoming.cpu = deviceData.cpu;
+        if (deviceData.ram) incoming.ram = deviceData.ram;
+        if (deviceData.rom) incoming.rom = deviceData.rom;
+        if (deviceData.storage_device || deviceData.storageDevice) incoming.storageDevice = deviceData.storage_device || deviceData.storageDevice;
+        if (deviceData.ohos_version || deviceData.os_version) incoming.ohosVersion = deviceData.ohos_version || deviceData.os_version;
+        if (deviceData.internal_version) incoming.internalVersion = deviceData.internal_version;
         if (deviceData.battery_level !== undefined) {
-          const batteryLevel = typeof deviceData.battery_level === 'number' && deviceData.battery_level >= 0 && deviceData.battery_level <= 100 
+          incoming.batteryLevel = typeof deviceData.battery_level === 'number' && deviceData.battery_level >= 0 && deviceData.battery_level <= 100 
             ? deviceData.battery_level 
             : 50;
-          updateData.batteryLevel = batteryLevel;
         }
-        if (deviceData.remark) {
-          updateData.remark = deviceData.remark;
-        }
+        if (deviceData.remark) incoming.remark = deviceData.remark;
+
+        const updateData = DeviceSyncService.buildSmartUpdate(existingDevice, incoming);
+        if (deviceData.remark) updateData.remark = deviceData.remark;
 
         // 如果有更新字段，执行更新
         if (Object.keys(updateData).length > 0) {
@@ -313,26 +327,15 @@ export class DeviceSyncService {
       if (existingDevice) {
         this.logger.log(`[syncDeviceFromCallback] 设备已存在，更新设备: id=${existingDevice.id}, sn=${deviceSn}`);
         
-        const updateData: any = {};
-        
-        if (deviceInfo.deviceModel) {
-          updateData.deviceModel = deviceInfo.deviceModel;
-        }
-        if (deviceInfo.status) {
-          updateData.status = this.mapDeviceStatus(deviceInfo.status);
-        }
-        if (deviceInfo.batteryLevel !== undefined) {
-          updateData.batteryLevel = deviceInfo.batteryLevel;
-        }
-        if (deviceInfo.ohosVersion) {
-          updateData.ohosVersion = deviceInfo.ohosVersion;
-        }
-        if (deviceInfo.internalVersion) {
-          updateData.internalVersion = deviceInfo.internalVersion;
-        }
-        if (deviceInfo.executor) {
-          updateData.executor = deviceInfo.executor;
-        }
+        const incoming: Record<string, any> = {};
+        if (deviceInfo.deviceModel) incoming.deviceModel = deviceInfo.deviceModel;
+        if (deviceInfo.status) incoming.status = this.mapDeviceStatus(deviceInfo.status);
+        if (deviceInfo.batteryLevel !== undefined) incoming.batteryLevel = deviceInfo.batteryLevel;
+        if (deviceInfo.ohosVersion) incoming.ohosVersion = deviceInfo.ohosVersion;
+        if (deviceInfo.internalVersion) incoming.internalVersion = deviceInfo.internalVersion;
+        if (deviceInfo.executor) incoming.executor = deviceInfo.executor;
+
+        const updateData = DeviceSyncService.buildSmartUpdate(existingDevice, incoming);
 
         if (Object.keys(updateData).length > 0) {
           await this.prisma.device.update({

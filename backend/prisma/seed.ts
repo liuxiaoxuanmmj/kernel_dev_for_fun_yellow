@@ -99,6 +99,20 @@ const generate64HexDigits = (): string => {
   return result;
 };
 
+// 【新增】生成版本归档URL中的时间戳文件名（格式：YYYYMMDDHHMMSS.txt）
+const generateBuildArchiveUrl = (baseDate?: Date): string => {
+  const d = baseDate || new Date();
+  const ts = [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+    String(d.getHours()).padStart(2, '0'),
+    String(d.getMinutes()).padStart(2, '0'),
+    String(d.getSeconds()).padStart(2, '0'),
+  ].join('');
+  return `https://build.example.com/archive/${ts}.txt`;
+};
+
 /**
  * 主函数：生成完整的测试数据
  *
@@ -1171,16 +1185,42 @@ async function main() {
   console.log('  → 阶段一：生成主干评审记录（HIONE_MAIN）...');
 
   // 主干评审可能的状态
-  const mainReviewStatuses = [
-    ReviewStatus.PENDING,
+  // 【调整】为了让构建任务关联的 MR 大部分都满足准出条件，
+  // 主干评审状态采用加权随机：
+  // - 70% 概率：MOUSE_REVIEW_APPROVED（主干评审通过）
+  // - 15% 概率：REVIEW_WITH_MOUSE_ONLY（评审仅带小白鼠）
+  // - 15% 概率：其他状态（PENDING、REJECTED、WAIT_RELEASE 等）
+  const mainReviewPassStatuses = [
     ReviewStatus.MOUSE_REVIEW_APPROVED,
-    ReviewStatus.MOUSE_REVIEW_REJECTED,
     ReviewStatus.REVIEW_WITH_MOUSE_ONLY,
+  ];
+  const mainReviewOtherStatuses = [
+    ReviewStatus.PENDING,
+    ReviewStatus.MOUSE_REVIEW_REJECTED,
     ReviewStatus.MOUSE_WAIT_RELEASE,
     ReviewStatus.MOUSE_RELEASE_REJECTED,
     ReviewStatus.MOUSE_RELEASE_APPROVED,
     ReviewStatus.MOUSE_RELEASE_PARTIAL_APPROVED,
   ];
+
+  /**
+   * 加权随机选择主干评审状态
+   * 确保大部分 MR 的主干评审结论为"通过"或"仅带小白鼠"，
+   * 以便构建任务准出功能有足够的可用 MR。
+   */
+  const pickMainReviewStatus = (): ReviewStatus => {
+    const rand = Math.random();
+    if (rand < 0.70) {
+      // 70% 概率：主干评审通过
+      return ReviewStatus.MOUSE_REVIEW_APPROVED;
+    } else if (rand < 0.85) {
+      // 15% 概率：评审仅带小白鼠
+      return ReviewStatus.REVIEW_WITH_MOUSE_ONLY;
+    } else {
+      // 15% 概率：其他状态（用于测试非通过场景）
+      return mainReviewOtherStatuses[Math.floor(Math.random() * mainReviewOtherStatuses.length)];
+    }
+  };
 
   // 获取 hione_main 分支
   const hioneMainBranch = branches.find(b => b.type === BranchType.HIONE_MAIN);
@@ -1198,16 +1238,16 @@ async function main() {
     }
     const selectedReviewers = localChiefSeEmails.map(email => ({ email }));
 
-    // 【场景判断】是否为"打回后重新评审"场景（30% 概率）
+    // 【场景判断】是否为"打回后重新评审"场景（10% 概率，降低比例以提升通过 MR 数量）
     // 该场景会生成 2 条 HIONE_MAIN ReviewRecord：
     // - 历史记录：MOUSE_REVIEW_REJECTED（之前的评审被打回）
     // - 当前记录：PENDING（重新提交后待评审）
-    const isRejectedAndResubmitted = Math.random() < 0.3;
+    const isRejectedAndResubmitted = Math.random() < 0.1;
 
     // 确定当前（最新的）ReviewRecord 状态
     const currentStatus = isRejectedAndResubmitted
       ? ReviewStatus.PENDING // 打回后重新提交，新记录状态为待评审
-      : mainReviewStatuses[Math.floor(Math.random() * mainReviewStatuses.length)];
+      : pickMainReviewStatus();
 
     // 【子场景：打回后重新评审】生成历史拒绝记录
     if (isRejectedAndResubmitted) {
@@ -1974,38 +2014,47 @@ async function main() {
   console.log('     - 商分评审通过记录数:', approvedCommercialReviews.length);
   console.log('     - 生成的审批记录总数:', approvalRecords.length);
 
-  // 10. 创建构建任务数据 (每10个MR生成1条构建任务，共200条)
-  // 现在BuildTask和MRRecord是多对多关系
+  // 10. 创建构建任务数据
+  // 【修改】构建任务固定使用 hione_main 分支，关联 MR 数量提升至 5-30 个，
+  // 且只关联主干评审结论为 MOUSE_REVIEW_APPROVED 或 REVIEW_WITH_MOUSE_ONLY 的 MR。
   console.log('📝 生成构建任务数据...');
   const buildTasks: BuildTask[] = [];
   const buildStatuses = Object.values(BuildStatus);
-  const reviewBranches = await prisma.reviewBranch.findMany();
   let buildIdCounter = 1;
 
-  for (let i = 0; i < mrRecords.length; i += 10) {
+  // 【关键】先筛选出主干评审通过或仅带小白鼠的 MR（满足构建准出条件）
+  const eligibleMRsForBuild = mrRecords.filter(mr =>
+    mr.reviewStatus === ReviewStatus.MOUSE_REVIEW_APPROVED ||
+    mr.reviewStatus === ReviewStatus.REVIEW_WITH_MOUSE_ONLY
+  );
+  console.log(`  → 符合构建准出条件的 MR 共 ${eligibleMRsForBuild.length} 个`);
+
+  // 计算构建任务数量：每 5 个符合条件的 MR 生成 1 条构建任务
+  const buildTaskCount = Math.max(20, Math.floor(eligibleMRsForBuild.length / 5));
+
+  for (let i = 0; i < buildTaskCount; i++) {
     const user = users[Math.floor(Math.random() * users.length)];
     const status = buildStatuses[Math.floor(Math.random() * buildStatuses.length)];
-    const branch = reviewBranches[Math.floor(Math.random() * reviewBranches.length)];
 
     const buildTask = await prisma.buildTask.upsert({
       where: { id: buildIdCounter },
       update: {},
       create: {
-        branchId: branch.id,
+        branchId: hioneMainBranch.id,
         status: status,
-        buildUrl: status === BuildStatus.SUCCESS ? `https://build.example.com/build/${generateRandomString(10)}` : undefined,
+        buildUrl: status === BuildStatus.SUCCESS ? generateBuildArchiveUrl() : undefined,
         createdBy: user.email,
       },
     });
     buildTasks.push(buildTask);
     buildIdCounter++;
   }
-  console.log(`✓ 已生成 ${buildTasks.length} 条构建任务数据`);
+  console.log(`✓ 已生成 ${buildTasks.length} 条构建任务数据（均为 hione_main 分支）`);
 
   // 10.1 创建BuildTask和MRRecord的多对多关联
   console.log('📝 生成构建任务-MR关联数据...');
   let buildTaskMRCount = 0;
-  
+
   // 先查询数据库中已存在的关联
   const existingBuildTaskMRRelations = await prisma.buildTaskMRRecord.findMany({
     select: { buildTaskId: true, mrRecordId: true }
@@ -2013,18 +2062,19 @@ async function main() {
   const existingRelations = new Set(
     existingBuildTaskMRRelations.map(r => `${r.buildTaskId}-${r.mrRecordId}`)
   );
-  
+
   for (let i = 0; i < buildTasks.length; i++) {
     const buildTask = buildTasks[i];
-    // 每个构建任务关联1-3个MR
-    const mrCount = Math.floor(Math.random() * 3) + 1;
-    const startIndex = i * 10;
-    
-    for (let j = 0; j < mrCount; j++) {
-      const mrIndex = (startIndex + j) % mrRecords.length;
-      const mrRecord = mrRecords[mrIndex];
+    // 【修改】每个构建任务关联 5-30 个 MR
+    const mrCount = Math.floor(Math.random() * 26) + 5;
+
+    // 从符合条件的 MR 池中随机选取（允许重复出现在不同构建任务中）
+    const shuffledEligibleMRs = [...eligibleMRsForBuild].sort(() => 0.5 - Math.random());
+    const selectedMRs = shuffledEligibleMRs.slice(0, Math.min(mrCount, shuffledEligibleMRs.length));
+
+    for (const mrRecord of selectedMRs) {
       const relationKey = `${buildTask.id}-${mrRecord.id}`;
-      
+
       // 检查是否已存在该关联
       if (!existingRelations.has(relationKey)) {
         await prisma.buildTaskMRRecord.create({
@@ -2038,7 +2088,7 @@ async function main() {
       }
     }
   }
-  console.log(`✓ 已生成 ${buildTaskMRCount} 条构建任务-MR关联数据`);
+  console.log(`✓ 已生成 ${buildTaskMRCount} 条构建任务-MR关联数据（每个构建任务 5-30 个 MR）`);
 
   // 11. 创建测试结果数据 (每10个MR生成1条测试结果，共200条)
   console.log('📝 生成测试结果数据...');

@@ -201,18 +201,46 @@ export class DataSyncService {
         where: { sn: deviceInfo.deviceSn },
       });
 
-      const updateData: any = {};
-      if (deviceInfo.deviceModel) updateData.deviceModel = deviceInfo.deviceModel;
-      if (deviceInfo.deviceName) updateData.deviceName = deviceInfo.deviceName;
-      if (deviceInfo.ohosVersion) updateData.ohosVersion = deviceInfo.ohosVersion;
-      if (deviceInfo.internalVersion) updateData.internalVersion = deviceInfo.internalVersion;
-      if (deviceInfo.executor) updateData.executor = deviceInfo.executor;
-      // 兼容 batteryLevel 为空字符串的情况，使用默认值 50
+      const incoming: Record<string, any> = {};
+      if (deviceInfo.deviceModel) incoming.deviceModel = deviceInfo.deviceModel;
+      if (deviceInfo.deviceName) incoming.deviceName = deviceInfo.deviceName;
+      if (deviceInfo.ohosVersion) incoming.ohosVersion = deviceInfo.ohosVersion;
+      if (deviceInfo.internalVersion) incoming.internalVersion = deviceInfo.internalVersion;
+      if (deviceInfo.executor) incoming.executor = deviceInfo.executor;
       const batteryLevel = typeof deviceInfo.batteryLevel === 'number' && deviceInfo.batteryLevel >= 0 && deviceInfo.batteryLevel <= 100 
         ? deviceInfo.batteryLevel 
         : 50;
-      if (deviceInfo.batteryLevel !== undefined) updateData.batteryLevel = batteryLevel;
-      if (deviceInfo.status) updateData.status = deviceInfo.status;
+      if (deviceInfo.batteryLevel !== undefined) incoming.batteryLevel = batteryLevel;
+      if (deviceInfo.status) incoming.status = deviceInfo.status;
+
+      const isAbnormal = (v: any): boolean => {
+        if (v === null || v === undefined || v === '') return true;
+        if (typeof v === 'string') {
+          const l = v.toLowerCase();
+          if (l === 'unknown' || l === 'device not found' || l.startsWith('/bin/sh') || l.startsWith('/bin/bash')) return true;
+          if (/get parameter.*fail!\s*errnum is/i.test(v)) return true;
+        }
+        return false;
+      };
+
+      const BASE_FIELDS = ['deviceModel', 'deviceName', 'cpu', 'ram', 'rom', 'storageDevice', 'assetCode'];
+      const DYNAMIC_FIELDS = ['executor', 'status', 'ohosVersion', 'internalVersion', 'batteryLevel'];
+
+      let updateData: Record<string, any> = {};
+      if (existingDevice) {
+        for (const f of BASE_FIELDS) {
+          if (incoming[f] !== undefined && isAbnormal(existingDevice[f]) && !isAbnormal(incoming[f])) {
+            updateData[f] = incoming[f];
+          }
+        }
+        for (const f of DYNAMIC_FIELDS) {
+          if (incoming[f] !== undefined && !isAbnormal(incoming[f])) {
+            updateData[f] = incoming[f];
+          }
+        }
+      } else {
+        updateData = incoming;
+      }
 
       if (existingDevice) {
         await this.prisma.device.update({

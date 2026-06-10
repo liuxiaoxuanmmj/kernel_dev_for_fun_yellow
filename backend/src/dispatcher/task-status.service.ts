@@ -159,7 +159,7 @@ export class TaskStatusService {
     try {
       const result = await this.prisma.taskStatus.create({ data: prismaData });
       this.logger.log(`[create] 任务状态创建成功, id: ${result.id}`);
-      return result;
+      return { ...result, id: Number(result.id) };
     } catch (error) {
       this.logger.error(`[create] 创建任务状态失败: ${error.message}`, error.stack);
       throw error;

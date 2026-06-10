@@ -3,16 +3,22 @@ import { BuildsController } from './builds.controller.js';
 import { BuildsService } from './builds.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Reflector } from '@nestjs/core';
+import { ExportVersionService } from '../export-version/export-version.service.js';
 
 describe('BuildsController', () => {
   let controller: BuildsController;
   let service: BuildsService;
+
+  const mockExportVersionService = {
+    create: jest.fn(),
+  };
 
   const mockBuildsService = {
     create: jest.fn(),
     findAll: jest.fn(),
     findOne: jest.fn(),
     update: jest.fn(),
+    updateRemark: jest.fn(),
     remove: jest.fn(),
     updateStatus: jest.fn(),
     startBuild: jest.fn(),
@@ -48,6 +54,10 @@ describe('BuildsController', () => {
           useValue: {
             getAllAndOverride: jest.fn(),
           },
+        },
+        {
+          provide: ExportVersionService,
+          useValue: mockExportVersionService,
         },
       ],
     }).compile();
@@ -351,6 +361,42 @@ describe('BuildsController', () => {
     });
   });
 
+  // ============ updateRemark ============
+
+  describe('updateRemark', () => {
+    it('should update remark with string id converted to BigInt', async () => {
+      const updated = mockBuildTask({ id: BigInt(100), remark: 'updated remark' });
+      jest.spyOn(service, 'updateRemark').mockResolvedValue(updated as any);
+
+      const result = await controller.updateRemark('100', { remark: 'updated remark' });
+
+      expect(result).toEqual(updated);
+      expect(service.updateRemark).toHaveBeenCalledWith(BigInt(100), 'updated remark');
+    });
+
+    it('should handle undefined remark (clear remark)', async () => {
+      const updated = mockBuildTask({ id: BigInt(100), remark: null });
+      jest.spyOn(service, 'updateRemark').mockResolvedValue(updated as any);
+
+      const result = await controller.updateRemark('100', {});
+
+      expect(result).toEqual(updated);
+      expect(service.updateRemark).toHaveBeenCalledWith(BigInt(100), undefined);
+    });
+
+    it('should handle empty string remark', async () => {
+      const updated = mockBuildTask({ id: BigInt(100), remark: '' });
+      jest.spyOn(service, 'updateRemark').mockResolvedValue(updated as any);
+
+      const result = await controller.updateRemark('100', { remark: '' });
+
+      expect(result).toEqual(updated);
+      expect(service.updateRemark).toHaveBeenCalledWith(BigInt(100), '');
+    });
+  });
+
+  // ============ remove ============
+
   describe('remove', () => {
     it('should convert id to BigInt', async () => {
       const build = mockBuildTask({ id: BigInt(100) });
@@ -359,6 +405,141 @@ describe('BuildsController', () => {
       await controller.remove('100');
 
       expect(service.remove).toHaveBeenCalledWith(BigInt(100));
+    });
+  });
+
+  // ============ exportBuild ============
+
+  describe('exportBuild', () => {
+    it('should export build with ALL_ALLOWED status', async () => {
+      const buildTask = mockBuildTask({
+        id: BigInt(100),
+        mrRecords: [
+          { MRRecord: { id: BigInt(1), mrUrl: 'http://example.com/mr/1' } },
+          { MRRecord: { id: BigInt(2), mrUrl: 'http://example.com/mr/2' } },
+        ],
+      });
+      jest.spyOn(service, 'findOne').mockResolvedValue(buildTask as any);
+      mockExportVersionService.create.mockResolvedValue({ id: BigInt(200) } as any);
+
+      const req = mockRequest();
+      const dto = {
+        branchType: 'HIONE_MAIN',
+        exportStatus: 'ALL_ALLOWED',
+        versionTime: '2026-06-09',
+        versionLink: 'http://version.link',
+        allowedMrUrls: ['http://example.com/mr/1', 'http://example.com/mr/2'],
+      };
+
+      const result = await controller.exportBuild('100', dto as any, req);
+
+      expect(service.findOne).toHaveBeenCalledWith(BigInt(100));
+      expect(mockExportVersionService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          branchType: 'HIONE_MAIN',
+          exportStatus: 'ALL_ALLOWED',
+          allowedMrUrls: ['http://example.com/mr/1', 'http://example.com/mr/2'],
+          buildTaskId: '100',
+        }),
+        'test@example.com',
+      );
+      expect(result).toEqual({ id: BigInt(200) });
+    });
+
+    it('should export build with PARTIAL_ALLOWED status', async () => {
+      const buildTask = mockBuildTask({
+        id: BigInt(100),
+        mrRecords: [
+          { MRRecord: { id: BigInt(1), mrUrl: 'http://example.com/mr/1' } },
+          { MRRecord: { id: BigInt(2), mrUrl: 'http://example.com/mr/2' } },
+        ],
+      });
+      jest.spyOn(service, 'findOne').mockResolvedValue(buildTask as any);
+      mockExportVersionService.create.mockResolvedValue({ id: BigInt(200) } as any);
+
+      const req = mockRequest();
+      const dto = {
+        branchType: 'HIONE_MAIN',
+        exportStatus: 'PARTIAL_ALLOWED',
+        versionTime: '2026-06-09',
+        versionLink: 'http://version.link',
+        reviewComments: '部分MR存在问题',
+        allowedMrUrls: ['http://example.com/mr/1'],
+        rejectedMrUrls: ['http://example.com/mr/2'],
+      };
+
+      const result = await controller.exportBuild('100', dto as any, req);
+
+      expect(mockExportVersionService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          exportStatus: 'PARTIAL_ALLOWED',
+          allowedMrUrls: ['http://example.com/mr/1'],
+          rejectedMrUrls: ['http://example.com/mr/2'],
+          reviewComments: '部分MR存在问题',
+          buildTaskId: '100',
+        }),
+        'test@example.com',
+      );
+      expect(result).toEqual({ id: BigInt(200) });
+    });
+
+    it('should throw NotFoundException when build task does not exist', async () => {
+      jest.spyOn(service, 'findOne').mockResolvedValue(null as any);
+
+      const req = mockRequest();
+      const dto = {
+        branchType: 'HIONE_MAIN',
+        exportStatus: 'ALL_ALLOWED',
+        versionTime: '2026-06-09',
+        versionLink: 'http://version.link',
+      };
+
+      await expect(
+        controller.exportBuild('999', dto as any, req),
+      ).rejects.toThrow('构建任务不存在');
+    });
+
+    it('should throw BadRequestException when MR does not belong to build task', async () => {
+      const buildTask = mockBuildTask({
+        id: BigInt(100),
+        mrRecords: [
+          { MRRecord: { id: BigInt(1), mrUrl: 'http://example.com/mr/1' } },
+        ],
+      });
+      jest.spyOn(service, 'findOne').mockResolvedValue(buildTask as any);
+
+      const req = mockRequest();
+      const dto = {
+        branchType: 'HIONE_MAIN',
+        exportStatus: 'ALL_ALLOWED',
+        versionTime: '2026-06-09',
+        versionLink: 'http://version.link',
+        allowedMrUrls: ['http://example.com/mr/foreign'],
+      };
+
+      await expect(
+        controller.exportBuild('100', dto as any, req),
+      ).rejects.toThrow('不属于该构建任务');
+    });
+
+    it('should throw BadRequestException when build task has no associated MRs', async () => {
+      const buildTask = mockBuildTask({
+        id: BigInt(100),
+        mrRecords: [],
+      });
+      jest.spyOn(service, 'findOne').mockResolvedValue(buildTask as any);
+
+      const req = mockRequest();
+      const dto = {
+        branchType: 'HIONE_MAIN',
+        exportStatus: 'ALL_ALLOWED',
+        versionTime: '2026-06-09',
+        versionLink: 'http://version.link',
+      };
+
+      await expect(
+        controller.exportBuild('100', dto as any, req),
+      ).rejects.toThrow('没有关联的 MR');
     });
   });
 });

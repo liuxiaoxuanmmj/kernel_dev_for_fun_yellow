@@ -1,16 +1,25 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Tabs, Card, Row, Col, Statistic, Modal } from 'antd';
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import { Tabs, Card, Row, Col, Statistic, Modal, Spin } from 'antd';
 import { DatabaseOutlined, TagOutlined, ClockCircleOutlined, WarningOutlined } from '@ant-design/icons';
 import { Button, Tag } from 'antd';
 import { ProTable } from '@ant-design/pro-components';
 import type { ActionType } from '@ant-design/pro-components';
 import { UploadOutlined, DownloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useAuth } from '../contexts/AuthContext';
-import ReactECharts from 'echarts-for-react';
 import api from '../services/api';
 import { TextFilterDropdown } from '../components/TextFilterDropdown';
 import { MultiSelectFilterDropdown } from '../components/MultiSelectFilterDropdown';
 import './Devices.css';
+
+// 性能优化：懒加载ECharts（减少2.9MB初始加载）
+const ReactECharts = lazy(() => import('echarts-for-react'));
+
+// ECharts包装组件，带Suspense
+const EChartsWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <Suspense fallback={<Spin size="small" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 170 }} />}>
+    {children}
+  </Suspense>
+);
 
 interface Device {
   id: string;
@@ -110,9 +119,8 @@ function DevicesPage() {
       remark: '',
     };
     
-    // 如果URL中有sn参数，优先使用URL参数
+    // 如果URL中有sn参数，优先使用URL参数（不在这里调用setHighlightSn）
     if (urlSn) {
-      setHighlightSn(urlSn);
       return { ...defaultFilters, sn: urlSn };
     }
     
@@ -128,6 +136,15 @@ function DevicesPage() {
   // 备注编辑状态
   const [editingRemark, setEditingRemark] = useState<string | null>(null);
   const [remarkValue, setRemarkValue] = useState('');
+
+  // 处理URL参数中的高亮SN
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlSn = urlParams.get('sn');
+    if (urlSn) {
+      setHighlightSn(urlSn);
+    }
+  }, []);
 
   // 列状态管理 - 使用 ProTable 内置的 columnsState
   const [columnsStateMap, setColumnsStateMap] = useState<Record<string, { show: boolean; fixed?: 'left' | 'right' }>>({
@@ -153,7 +170,8 @@ function DevicesPage() {
   const columnsState = useMemo(() => ({
     value: columnsStateMap,
     onChange: (map: Record<string, { show: boolean; fixed?: 'left' | 'right' }>) => {
-      setTimeout(() => setColumnsStateMap(map), 0);
+      // 使用queueMicrotask避免在渲染期间更新状态
+      queueMicrotask(() => setColumnsStateMap(map));
     },
   }), [columnsStateMap]);
 
@@ -168,9 +186,13 @@ function DevicesPage() {
     }
   };
 
-  // 加载统计数据
+  // 加载统计数据（延迟加载，不阻塞表格）
   useEffect(() => {
-    fetchStatistics();
+    // 延迟加载统计数据，优先显示表格
+    const timer = setTimeout(() => {
+      fetchStatistics();
+    }, 100);
+    return () => clearTimeout(timer);
   }, []);
 
   // 清除所有筛选
@@ -263,7 +285,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('deviceName', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -276,7 +297,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('deviceModel', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -289,7 +309,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('cpu', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -302,7 +321,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('ram', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -315,7 +333,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('rom', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -328,7 +345,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('storageDevice', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -341,7 +357,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('internalVersion', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -354,7 +369,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('ohosVersion', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -367,7 +381,6 @@ function DevicesPage() {
       width={270}
       onChange={(value) => {
         handleColumnFilter('remark', value);
-        setTimeout(() => actionRef.current?.reload(), 0);
       }}
     />
   ), [handleColumnFilter]);
@@ -510,9 +523,11 @@ function DevicesPage() {
               const response = await api.get(`/devices?${queryParams.toString()}`);
               const result: DeviceListResponse = response.data;
               
-              // 更新 total 和 devices 用于其他功能
-              setTotal(result.total);
-              setDevices(result.data);
+              // 批量更新状态，减少重渲染
+              queueMicrotask(() => {
+                setTotal(result.total);
+                setDevices(result.data);
+              });
               
               return {
                 data: result.data,
@@ -528,6 +543,7 @@ function DevicesPage() {
               };
             }
           }}
+          debounceTime={300}
           rowKey="id"
           size="small"
           className="issue-table-small"
@@ -539,13 +555,15 @@ function DevicesPage() {
             pageSize: pageSize,
             defaultPageSize: pageSize,
             onChange: (newPage, newPageSize) => {
-              if (newPageSize !== pageSize) {
-                setPage(1);
-                setPageSize(newPageSize);
-                localStorage.setItem('devicePageSize', newPageSize.toString());
-              } else {
-                setPage(newPage);
-              }
+              queueMicrotask(() => {
+                if (newPageSize !== pageSize) {
+                  setPage(1);
+                  setPageSize(newPageSize);
+                  localStorage.setItem('devicePageSize', newPageSize.toString());
+                } else {
+                  setPage(newPage);
+                }
+              });
             },
           }}
           rowClassName={(record) => record.sn === highlightSn ? 'highlight-row' : ''}
@@ -716,9 +734,10 @@ function DevicesPage() {
               dataIndex: 'updatedAt',
               width: 170,
               ellipsis: true,
-              render: (val) => {
+              render: (_, record) => {
+                const val = record.updatedAt;
                 if (!val) return '-';
-                const date = new Date(val as string);
+                const date = new Date(val);
                 return isNaN(date.getTime()) ? '-' : date.toLocaleString('zh-CN');
               },
             },
@@ -831,8 +850,8 @@ function DevicesPage() {
           overflow: 'auto', 
           maxHeight: 'calc(100vh - 400px)', 
           marginBottom: 16,
-          width: '100%'
         }}>
+          <Suspense fallback={<div style={{ textAlign: 'center', padding: 40 }}><Spin size="large" /></div>}>
           <Row gutter={[16, 16]} style={{ 
             display: 'grid', 
             gridTemplateColumns: 'repeat(4, 1fr)',
@@ -1139,6 +1158,7 @@ function DevicesPage() {
               </Card>
             </div>
           </Row>
+          </Suspense>
         </div>
       </div>
     );
