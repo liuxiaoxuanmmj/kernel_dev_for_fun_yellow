@@ -24,9 +24,10 @@ export class BuildsService {
    */
   async create(data: {
     mrRecordIds?: bigint[];
+    remark?: string;
     createdBy?: string;
   }) {
-    const { mrRecordIds, createdBy } = data;
+    const { mrRecordIds, remark, createdBy } = data;
 
     // 1. 自动查找 HIONE_DEV 分支
     const hioneDevBranch = await this.prisma.reviewBranch.findFirst({
@@ -46,6 +47,7 @@ export class BuildsService {
       data: {
         branchId: hioneDevBranch.id,
         status: 'PENDING' as any,
+        ...(remark ? { remark } : {}),
         ...(createdBy ? { createdBy } : {}),
         mrRecords: {
           create: mrRecordIds.map((mrId) => ({

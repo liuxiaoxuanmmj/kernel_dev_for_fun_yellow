@@ -321,6 +321,85 @@ describe('ExportVersionService', () => {
   });
 
   // ============================================================
+  // buildTaskId 关联测试
+  // ============================================================
+  describe('create - buildTaskId association', () => {
+    const mockMR = {
+      id: BigInt(1),
+      mrUrl: 'http://example.com/mr/1',
+      reviewStatus: ReviewStatus.MOUSE_REVIEW_APPROVED,
+    };
+
+    beforeEach(() => {
+      mockPrismaService.mRRecord.findMany.mockResolvedValue([mockMR]);
+      mockPrismaService.exportVersion.create.mockResolvedValue({
+        id: BigInt(100),
+        branchType: BranchType.HIONE_MAIN,
+        exportStatus: ExportStatus.ALL_ALLOWED,
+        buildTaskId: BigInt(50),
+      });
+      mockPrismaService.exportVersionMRRecord.createMany.mockResolvedValue({ count: 1 });
+      mockPrismaService.exportVersion.findUnique.mockResolvedValue({
+        id: BigInt(100),
+        branchType: BranchType.HIONE_MAIN,
+        exportStatus: ExportStatus.ALL_ALLOWED,
+        buildTaskId: BigInt(50),
+        mrRecords: [{ mrRecord: mockMR, allowExport: true }],
+      });
+      mockPrismaService.exportVersionMRRecord.findMany.mockResolvedValue([]);
+      mockPrismaService.mRRecord.update.mockResolvedValue({});
+      // 提供主干评审记录，使 validateMRReviewStatus 通过
+      mockPrismaService.reviewRecord.findMany.mockResolvedValue([
+        { mrRecordId: BigInt(1), status: ReviewStatus.MOUSE_REVIEW_APPROVED, createdAt: new Date() },
+      ]);
+      mockPrismaService.reviewRecord.findFirst.mockResolvedValue(null);
+    });
+
+    it('传入 buildTaskId 时应将其转为 BigInt 并写入数据库', async () => {
+      await service.create(
+        {
+          branchType: BranchType.HIONE_MAIN,
+          exportStatus: ExportStatus.ALL_ALLOWED,
+          versionLink: 'http://version.link',
+          remark: 'remark',
+          allowedMrUrls: ['http://example.com/mr/1'],
+          buildTaskId: '50',
+        } as any,
+        'reviewer@example.com',
+      );
+
+      expect(mockPrismaService.exportVersion.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            buildTaskId: BigInt(50),
+          }),
+        }),
+      );
+    });
+
+    it('未传入 buildTaskId 时不应写入该字段', async () => {
+      await service.create(
+        {
+          branchType: BranchType.HIONE_MAIN,
+          exportStatus: ExportStatus.ALL_ALLOWED,
+          versionLink: 'http://version.link',
+          remark: 'remark',
+          allowedMrUrls: ['http://example.com/mr/1'],
+        } as any,
+        'reviewer@example.com',
+      );
+
+      expect(mockPrismaService.exportVersion.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.not.objectContaining({
+            buildTaskId: expect.anything(),
+          }),
+        }),
+      );
+    });
+  });
+
+  // ============================================================
   // 商分准出端到端测试（create 方法）
   // ============================================================
   describe('create - 商分准出', () => {

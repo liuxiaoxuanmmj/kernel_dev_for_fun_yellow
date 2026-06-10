@@ -93,4 +93,12 @@ export class CreateExportVersionDto {
       o.exportStatus === ExportStatus.ALL_REJECTED,
   )
   rejectedMrUrls?: string[];
+
+  /**
+   * 关联的构建任务ID
+   * 从构建任务页面准出时传入，用于建立准出版本与构建任务的关联
+   */
+  @IsString()
+  @IsOptional()
+  buildTaskId?: string;
 }

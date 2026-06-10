@@ -1407,3 +1407,58 @@ export async function prepareMRToMainReleaseApprovedNoCommercial(): Promise<{
 
   return { mrId, mrUrl, testuserToken, devToken }
 }
+
+// ==================== 构建任务辅助函数 ====================
+
+/**
+ * 通过 API 创建构建任务
+ *
+ * @param token 用户 token
+ * @param options 创建参数
+ * @returns 构建任务 ID
+ */
+export async function createBuildTaskViaAPI(
+  token: string,
+  options: {
+    mrRecordIds: string[]
+    remark?: string
+  },
+): Promise<string> {
+  const resp = await fetchWithRetry(`${API_URL}/builds`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      mrRecordIds: options.mrRecordIds,
+      remark: options.remark || '',
+    }),
+  })
+  const data = await resp.json()
+  const buildTaskId = String(data.id || data.data?.id)
+  if (!buildTaskId || buildTaskId === 'undefined') {
+    throw new Error(`API 创建构建任务失败: ${JSON.stringify(data)}`)
+  }
+  return buildTaskId
+}
+
+/**
+ * 通过 API 删除构建任务
+ *
+ * 清理用：尽力而为，不因删除失败影响测试结果。
+ *
+ * @param buildTaskId 构建任务 ID
+ * @param token 用户 token
+ */
+export async function deleteBuildTask(buildTaskId: string, token: string): Promise<void> {
+  try {
+    await fetchWithRetry(`${API_URL}/builds/${buildTaskId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch (e) {
+    // 清理失败不影响测试结果，仅打印日志
+    console.log(`[清理] 删除构建任务 ${buildTaskId} 失败:`, e)
+  }
+}
