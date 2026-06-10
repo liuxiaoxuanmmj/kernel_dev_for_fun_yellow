@@ -335,7 +335,6 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
       
       this.logger.log(`[submitTaskToMaster] 为任务 ${createdTaskId} 创建 ${casesToCreate.length} 个 BaseTestResult 记录`);
       
-      // 确保设备SN存在于Device表中
       let deviceSnToUse = deviceSn;
       
       if (!deviceSnToUse) {
@@ -344,37 +343,7 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
         this.logger.warn(`[submitTaskToMaster] 设备SN为空，使用临时SN: ${deviceSnToUse}`);
       }
       
-      // 检查Device表中是否存在该SN
-      const existingDevice = await this.prisma.device.findUnique({
-        where: { sn: deviceSnToUse },
-      });
-      
-      if (!existingDevice) {
-        // 如果设备不存在，创建一条新记录
-        this.logger.warn(`[submitTaskToMaster] 设备SN ${deviceSnToUse} 不存在于Device表，尝试创建`);
-        try {
-          await this.prisma.device.create({
-            data: {
-              sn: deviceSnToUse,
-              deviceModel: deviceModel || null,
-              deviceName: deviceModel ? `Device_${deviceModel}_${createdTaskId}` : `TempDevice_${createdTaskId}`,
-              executor: null,
-              assetCode: deviceSnToUse,
-              cpu: null,
-              ram: null,
-              rom: null,
-              status: 'NORMAL',
-            },
-          });
-          this.logger.log(`[submitTaskToMaster] 创建设备成功: ${deviceSnToUse}`);
-        } catch (error) {
-          this.logger.error(`[submitTaskToMaster] 创建设备失败: ${error.message}`);
-          this.logger.warn(`[submitTaskToMaster] 无法创建 BaseTestResult 记录，因为设备创建失败`);
-          return;
-        }
-      } else {
-        this.logger.log(`[submitTaskToMaster] 设备SN ${deviceSnToUse} 已存在于Device表`);
-      }
+      this.logger.log(`[submitTaskToMaster] deviceSn: ${deviceSnToUse}`);
       
       for (const testCase of casesToCreate) {
         const parts = testCase.split('/');
@@ -572,36 +541,13 @@ export class CustomTaskSenderService implements OnModuleInit, OnModuleDestroy {
             this.logger.log(`[submitTaskToMaster] 在数据库中找到设备: id=${device.id}, sn=${device.sn}`);
             deviceIdArray.push(device.id);
             
-            // 更新设备状态为"测试中"
             await this.prisma.device.update({
               where: { id: device.id },
               data: { status: 'TESTING' },
             });
             this.logger.log(`[submitTaskToMaster] 设备状态更新为测试中: id=${device.id}`);
           } else {
-            this.logger.warn(`[submitTaskToMaster] 在数据库中未找到SN为 ${extractedDeviceSn} 的设备，自动创建新设备`);
-            
-            // 设备不存在，自动创建新设备
-            try {
-              const newDevice = await this.prisma.device.create({
-                data: {
-                  sn: extractedDeviceSn,
-                  deviceModel: deviceModel || null,
-                  deviceName: deviceModel || `Device-${extractedDeviceSn}`,
-                  executor: null,
-                  assetCode: extractedDeviceSn,
-                  cpu: null,
-                  ram: null,
-                  rom: null,
-                  status: 'TESTING', // 新创建的设备直接设置为测试中
-                },
-              });
-              
-              this.logger.log(`[submitTaskToMaster] 设备创建成功: id=${newDevice.id}, sn=${extractedDeviceSn}`);
-              deviceIdArray.push(newDevice.id);
-            } catch (createError) {
-              this.logger.error(`[submitTaskToMaster] 创建设备失败: ${createError.message}`);
-            }
+            this.logger.warn(`[submitTaskToMaster] 在数据库中未找到SN为 ${extractedDeviceSn} 的设备，跳过（等待异步刷新）`);
           }
         } catch (error) {
           this.logger.error(`[submitTaskToMaster] 查询设备失败: ${error.message}`);
