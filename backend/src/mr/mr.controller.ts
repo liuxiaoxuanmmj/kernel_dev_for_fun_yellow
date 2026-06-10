@@ -169,6 +169,17 @@ export class MRController {
     return this.mrService.findBuildAvailableMRs(keyword);
   }
 
+  /**
+   * 获取 MR URL 校验配置
+   *
+   * 供前端动态获取 URL 校验规则，实现前后端配置同步。
+   * 注意：必须放在 @Get(':id') 之前，避免被动态路由拦截。
+   */
+  @Get('url-config')
+  getUrlConfig() {
+    return this.mrService.getUrlConfig();
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.mrService.findOne(BigInt(id));
@@ -252,13 +263,4 @@ export class MRController {
     return this.mrService.remove(BigInt(id), req.user.userId, req.user.role);
   }
 
-  /**
-   * 获取 MR URL 校验配置
-   *
-   * 供前端动态获取 URL 校验规则，实现前后端配置同步
-   */
-  @Get('url-config')
-  getUrlConfig() {
-    return this.mrService.getUrlConfig();
-  }
 }
