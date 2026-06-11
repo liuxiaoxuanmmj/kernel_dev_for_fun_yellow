@@ -433,6 +433,7 @@ model User {
   userDeniedMenus      UserDeniedMenu[] // 用户被禁用的菜单列表
   nodes               Node[]           // 关联的节点列表
   userFeatures        UserFeature[]    // 用户被授予的功能权限
+  compatTestResults   CompatTestResult[] // 关联的兼容性测试结果列表（作为处理人）
 
   // 索引定义
   @@index([id]) // 按员工ID索引，用于快速查询特定员工
@@ -583,6 +584,7 @@ model Device {
 
   baseResult    BaseTestResult[]
   performanceTestResult PerformanceTestResult[]
+  compatTestResults CompatTestResult[] // 关联的兼容性测试结果列表
 
   // 索引定义
   @@index([sn])              // 按SN索引，用于快速查询特定设备
@@ -962,6 +964,7 @@ model TestCase {
 
   basetestResult    BaseTestResult[]
   performanceTestResult PerformanceTestResult[]
+  compatTestResults CompatTestResult[] // 关联的兼容性测试结果列表
 
   // 索引定义
   @@unique([name, suiteName])  
@@ -1794,6 +1797,7 @@ model SyscallSupport {
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
   syscallDetail   SyscallDetail @relation(fields: [syscallDetailId], references: [id], onDelete: Cascade)
+  compatTestResults CompatTestResult[] // 关联的兼容性测试结果列表
 
   @@unique([syscallDetailId, version, architecture])
   @@index([version])
@@ -1835,6 +1839,43 @@ model SyscallCustomFieldValue {
   @@index([version])
   @@index([architecture])
   @@map("syscall_custom_field_value")
+}
+
+// 兼容性测试结果表 - 承载兼容性测试页面信息，支撑测试结果展示及开发人员分析定位
+model CompatTestResult {
+  id              BigInt           @id @default(autoincrement()) // 记录ID，自增主键
+
+  // 外键字段
+  syscallSupportId BigInt          @map("syscall_support_id") // 关联SyscallSupport的ID（包含版本和架构）
+  testCaseId      BigInt           @map("test_case_id")      // 关联TestCase的ID
+  deviceId        BigInt           @map("device_id")         // 关联Device的ID
+  assigneeId      String?          @map("assignee_id")       // 处理人邮箱，关联User
+
+  // 测试结果字段
+  actualResult    TestResultType?  @map("actual_result")    // 实际测试结果
+  expectResult    TestResultType?  @map("expect_result")    // 预期测试结果
+  logContent      String?          @map("log_content") @db.Text // 用例执行日志
+  conclusion      String?          @map("conclusion")       // 分析结论
+
+  // 时间戳字段
+  createdAt       DateTime         @default(now()) @map("created_at") // 创建时间
+  updatedAt       DateTime         @updatedAt @map("updated_at")     // 更新时间
+
+  // 关联关系
+  syscallSupport  SyscallSupport   @relation(fields: [syscallSupportId], references: [id], onDelete: Cascade)
+  testCase        TestCase         @relation(fields: [testCaseId], references: [id], onDelete: Cascade)
+  device          Device           @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  assignee        User?            @relation(fields: [assigneeId], references: [email], onDelete: SetNull)
+
+  // 索引定义
+  @@unique([syscallSupportId, testCaseId]) // 复合唯一约束：同一配置只记录一次
+  @@index([syscallSupportId]) // 按SyscallSupportID索引（关联版本和架构）
+  @@index([testCaseId])       // 按测试用例ID索引
+  @@index([deviceId])         // 按设备ID索引
+  @@index([assigneeId])       // 按处理人索引
+  @@index([createdAt])        // 按创建时间索引
+
+  @@map("compat_test_result")
 }
 
 // 节点表 - 管理测试节点信息（类似Jenkins节点管理）

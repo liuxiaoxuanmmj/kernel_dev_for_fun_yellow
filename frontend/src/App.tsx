@@ -25,6 +25,7 @@ import PersonalTaskDetailPage from './pages/PersonalTaskDetail'
 import VersionReleasePage from './pages/VersionRelease'
 import IssueTrackerPage from './pages/IssueTracker'
 import InnerIssuePage from './pages/InnerIssue'
+import { CompatTestIssuePage } from './pages/CompatTest/CompatTestIssue'
 import XMTeamPage from './pages/XMTeam'
 import GroupPage from './pages/Group'
 import ProblemTagsPage from './pages/ProblemTags'
@@ -87,6 +88,7 @@ function App() {
                   <Route path="nodes" element={<PermissionGuard><NodesPage /></PermissionGuard>} />
                   <Route path="issues" element={<PermissionGuard><IssueTrackerPage /></PermissionGuard>} />
                   <Route path="inner-issue" element={<PermissionGuard><InnerIssuePage /></PermissionGuard>} />
+                  <Route path="compat-issue" element={<PermissionGuard><CompatTestIssuePage /></PermissionGuard>} />
                   <Route path="task-detail/:taskId" element={<PermissionGuard><TaskDetailPage /></PermissionGuard>} />
                   <Route path="personal-task-detail/:taskId" element={<PermissionGuard><PersonalTaskDetailPage /></PermissionGuard>} />
                   <Route path="test-detail/:taskId/:testItem" element={<PermissionGuard><TestDetailPage /></PermissionGuard>} />

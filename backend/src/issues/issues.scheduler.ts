@@ -266,7 +266,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
     try {
       if (existingIssue) {
         // issueNumber已存在，根据DTS_COLUMN_MAP动态更新字段
-        this.logger.debug(`  Assignee: ${userValidation.assigneeId || userValidation.assigneeName}, PL: ${userValidation.plId}, XM: ${userValidation.xmId}`);
 
         // 解析DTS_COLUMN_MAP，根据keys动态构建更新数据
         const columnMapStr = this.configService.get<string>('DTS_COLUMN_MAP') || '{}';
@@ -320,7 +319,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
           data: updateData,
         });
 
-        this.logger.debug(`  Updated fields: ${Object.keys(updateData).join(', ')}`);
 
         // 维护IssueGroup分组关系（更新时也检查）
         await this.maintainIssueGroup(issue.issueNumber, issue.parentNo || null, versionId);
@@ -329,7 +327,6 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       }
 
       // issueNumber不存在，插入新记录
-      this.logger.debug(`  Assignee: ${userValidation.assigneeId || userValidation.assigneeName}, PL: ${userValidation.plId}, XM: ${userValidation.xmId}`);
 
       await this.prisma.issue.create({
         data: issue,
@@ -579,7 +576,7 @@ export class IssuesScheduler implements OnModuleInit, OnModuleDestroy {
       currentStart = currentEnd;
     }
     
-    this.logger.debug(`Split time range into ${intervals.length} intervals of ${intervalDays} days`);
+
     return intervals;
   }
 
