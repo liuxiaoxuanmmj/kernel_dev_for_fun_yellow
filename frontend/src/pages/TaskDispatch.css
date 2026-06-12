@@ -403,6 +403,7 @@
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   border: 2px solid;
+  position: relative;
   background: rgba(240, 242, 245, 0.8);
   border-color: #d9d9d9;
 }
@@ -1164,4 +1165,38 @@
   color: #94a3b8;
   font-size: 13px;
   padding: 8px 0;
+}
+
+/* 自定义设备按钮样式 */
+.custom-device-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 14px;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 2px solid #2563eb;
+  cursor: pointer;
+  background: rgba(230, 247, 255, 0.9);
+  color: #2563eb;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.15);
+}
+
+.custom-device-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.35);
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  color: #ffffff;
+  border-color: #2563eb;
+}
+
+.custom-device-btn:active {
+  transform: translateY(0);
+}
+
+.custom-device-hint {
+  animation: fadeInUp 0.4s ease-out;
 }

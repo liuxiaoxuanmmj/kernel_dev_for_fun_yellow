@@ -15,7 +15,7 @@ interface FuncTestConfigModalProps {
   onCancel: () => void
   onSave: (config: FuncTestConfig) => void
   selectedDevice: any
-  deviceType: 'local' | 'remote' | 'virtual'
+  deviceType: 'local' | 'remote' | 'virtual' | 'custom'
   ulistMode: FuncUlistMode
   ulistUrl?: string
   ulistCustomCases?: string[]
@@ -69,7 +69,7 @@ const FuncTestConfigModal = ({
       return
     }
 
-    const isRemote = deviceType === 'remote' || deviceType === 'virtual'
+    const isRemote = deviceType === 'remote' || deviceType === 'virtual' || deviceType === 'custom'
 
     const config: FuncTestConfig = {
       taskType: 'SYSTEM_FUNC_GENERAL',

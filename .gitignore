@@ -65,3 +65,11 @@ results/
 test-results/
 .playwright-mcp/
 .auth
+
+docs/images/
+
+*.xlsx
+.superpowers/
+.claude/
+
+docs/

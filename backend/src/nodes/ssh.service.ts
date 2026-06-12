@@ -48,9 +48,10 @@ export class SshService {
 
       conn
         .on('ready', () => {
-          // 如果使用docker exec，包装命令
-          const actualCommand = useDocker 
-            ? `docker exec -i ${containerName} ${command}`
+          // 如果使用docker exec，包装命令（对容器名做 shell 单引号转义防止注入）
+          const escapedContainerName = containerName.replace(/'/g, "'\\''");
+          const actualCommand = useDocker
+            ? `docker exec -i '${escapedContainerName}' ${command}`
             : command;
 
           conn.exec(actualCommand, (err, stream) => {
@@ -82,7 +83,7 @@ export class SshService {
           port: node.sshPort || 22,
           username: node.sshUsername || undefined,
           password: node.sshPassword || undefined,
-          readyTimeout: 5000,
+          readyTimeout: 15000,
         });
     });
   }
@@ -372,7 +373,7 @@ export class SshService {
         port: node.sshPort || 22,
         username: node.sshUsername || undefined,
         password: node.sshPassword || undefined,
-        readyTimeout: 5000,
+        readyTimeout: 15000,
       });
     });
   }

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { Card, Button, Spin, Alert, Table, Tag, Tree, Modal, Radio, Badge, Empty, List, Divider, Checkbox, Input, message, Form, Select, InputNumber, Collapse } from 'antd'
 import { DownOutlined, RightOutlined } from '@ant-design/icons'
 import type { TreeDataNode } from 'antd'
-import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined } from '@ant-design/icons'
+import { ReloadOutlined, SendOutlined, CheckCircleFilled, MobileOutlined, CloudServerOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, UnorderedListOutlined, DesktopOutlined, PlusOutlined, SafetyOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import api from '../services/api'
@@ -11,6 +11,7 @@ import testCasesService, { SelectionScope } from '../services/testCases.service'
 import tasksService, { TaskSubmitRequest, Task } from '../services/tasks.service'
 import robotService, { STABILITY_TEST_TYPES, LONGRUN_TEST_TYPES, STRESS_TEST_TYPES, MONITORS, getDefaultMonitors, RobotTaskSubmitRequest, FuncTestConfig, FuncUlistMode } from '../services/robot.service'
 import { nodesService, type Node } from '../services/nodes.service'
+import securityTestService, { SecurityTestSubmitRequest } from '../services/security-test.service'
 import DevicePoolList from '../components/DevicePoolList'
 import DeviceDetailModal from '../components/DeviceDetailModal'
 import FuncTestcaseSelectModal, { FuncTestcaseSelectData } from '../components/FuncTestcaseSelectModal'
@@ -23,7 +24,7 @@ const TaskDispatchPage = () => {
   const navigate = useNavigate()
   const { user } = useAuth()
   
-  const [deviceType, setDeviceType] = useState<'local' | 'remote' | 'virtual'>('local')
+  const [deviceType, setDeviceType] = useState<'local' | 'remote' | 'virtual' | 'custom'>('local')
   const [localDevices, setLocalDevices] = useState<LocalDevice[]>([])
   const [devicePool, setDevicePool] = useState<DevicePoolInfo[]>([])
   const [loading, setLoading] = useState<boolean>(false)
@@ -106,6 +107,40 @@ const TaskDispatchPage = () => {
   // 最优worker节点
   const [bestWorker, setBestWorker] = useState<Node | null>(null)
   const [bestWorkerLoading, setBestWorkerLoading] = useState<boolean>(false)
+
+  // ============ 自定义设备（节点选择器）相关状态 ============
+  const [nodeSelectorModalVisible, setNodeSelectorModalVisible] = useState<boolean>(false)
+  const [nodesList, setNodesList] = useState<Node[]>([])
+  const [nodesListLoading, setNodesListLoading] = useState<boolean>(false)
+  const [customDevices, setCustomDevices] = useState<{ device_id: string; device_name: string; device_model: string; ip_address: string; status: string; nodeId: number }[]>([])
+
+  // ============ 安全测试相关状态 ============
+  const [securityTestConfigVisible, setSecurityTestConfigVisible] = useState<boolean>(false)
+  const [selectedSecurityTestType, setSelectedSecurityTestType] = useState<'brainafk' | null>(null)
+  const [securityBrainafkEnabled, setSecurityBrainafkEnabled] = useState<boolean>(false)
+  const [securityApiKey, setSecurityApiKey] = useState<string>('')
+  const [securityApiBaseUrl, setSecurityApiBaseUrl] = useState<string>('')
+  const [securityScanMode, setSecurityScanMode] = useState<string>('')
+  const [securityScanModules, setSecurityScanModules] = useState<string>('')
+  const [securityDockerContainerName, setSecurityDockerContainerName] = useState<string>('')
+  const [securityScanModulePath, setSecurityScanModulePath] = useState<string>('')
+  const [securityDescription, setSecurityDescription] = useState<string>('')
+  const [securityPhases, setSecurityPhases] = useState<string>('10,22,30,40,50,60,70')
+  const [securityCustomPhases, setSecurityCustomPhases] = useState<string>('')
+  const [securityLogFile, setSecurityLogFile] = useState<string>('')
+  const [savedSecurityConfig, setSavedSecurityConfig] = useState<{
+    brainafkEnabled: boolean
+    apiKey: string
+    apiBaseUrl: string
+    scanMode: string
+    scanModules: string
+    dockerContainerName: string
+    scanModulePath: string
+    description: string
+    phases: string
+    logFile: string
+  } | null>(null)
+  const [securitySubmitting, setSecuritySubmitting] = useState<boolean>(false)
 
   // 虚拟设备列表
   const virtualDevices = [
@@ -585,8 +620,8 @@ const TaskDispatchPage = () => {
       message.destroy('loadingCases')
       
       // 根据用户选择的页签判断设备类型
-      const isRemote = deviceType === 'remote' || deviceType === 'virtual'
-      const isVirtual = deviceType === 'virtual'
+      const isRemote = deviceType === 'remote' || deviceType === 'virtual' || deviceType === 'custom'
+      const isVirtual = deviceType === 'virtual' || deviceType === 'custom'
       const finalDeviceType: 'local' | 'remote' = isRemote ? 'remote' : 'local'
 
       console.log('[TaskDispatch submitTask] selectedDevice:', selectedDevice);
@@ -772,7 +807,7 @@ const TaskDispatchPage = () => {
       return
     }
 
-    const isRemote = deviceType === 'remote' || deviceType === 'virtual'
+    const isRemote = deviceType === 'remote' || deviceType === 'virtual' || deviceType === 'custom'
 
     const config: {
       taskType: string
@@ -883,6 +918,184 @@ const TaskDispatchPage = () => {
     setStabilityTestType(null)
     setStabilityTestSubType('')
     setStabilityTestModalVisible(true)
+  }
+
+  const openSecurityTestConfig = () => {
+    if (!selectedDevice) {
+      message.warning('请先选择设备')
+      return
+    }
+    if (!(selectedDevice as any)?.nodeId) {
+      message.warning('安全测试需要通过"自定义设备"→"从节点列表选择"来选择带有节点信息的设备')
+      return
+    }
+    // 重置安全测试配置状态（从已保存配置回填）
+    setSelectedSecurityTestType(savedSecurityConfig?.brainafkEnabled ? 'brainafk' : null)
+    setSecurityBrainafkEnabled(savedSecurityConfig?.brainafkEnabled ?? false)
+    setSecurityApiKey(savedSecurityConfig?.apiKey ?? '')
+    setSecurityApiBaseUrl(savedSecurityConfig?.apiBaseUrl ?? '')
+    setSecurityScanMode(savedSecurityConfig?.scanMode ?? '')
+    setSecurityScanModules(savedSecurityConfig?.scanModules ?? '')
+    setSecurityDockerContainerName(savedSecurityConfig?.dockerContainerName ?? '')
+    setSecurityScanModulePath(savedSecurityConfig?.scanModulePath ?? '')
+    setSecurityDescription(savedSecurityConfig?.description ?? '')
+    const presetPhases = ['10,22,30,40,50,60,70', '10,22,40,60', '10,22,30,40,60,70', '10,20,22,30,40,50,60,70']
+    const savedPhases = savedSecurityConfig?.phases ?? '10,22,30,40,50,60,70'
+    if (presetPhases.includes(savedPhases)) {
+      setSecurityPhases(savedPhases)
+      setSecurityCustomPhases('')
+    } else {
+      setSecurityPhases('custom')
+      setSecurityCustomPhases(savedPhases)
+    }
+    setSecurityLogFile(savedSecurityConfig?.logFile ?? '')
+    setSecurityTestConfigVisible(true)
+  }
+
+  const handleSecurityConfigSave = () => {
+    if (securityBrainafkEnabled) {
+      if (!securityApiKey.trim()) {
+        message.warning('启用 brainafk 时，API Key 为必填项')
+        return
+      }
+      if (!securityApiBaseUrl.trim()) {
+        message.warning('API Base URL 必须与 API Key 同时填写')
+        return
+      }
+    }
+
+    if (!securityDockerContainerName.trim()) {
+      message.warning('Docker 容器名称为必填项')
+      return
+    }
+
+    if (!securityScanModulePath.trim()) {
+      message.warning('扫描模块路径为必填项')
+      return
+    }
+
+    if (securityPhases === 'custom' && !securityCustomPhases.trim()) {
+      message.warning('自定义扫描阶段为必填项')
+      return
+    }
+
+    const resolvedPhases = securityPhases === 'custom' ? securityCustomPhases : securityPhases
+
+    setSavedSecurityConfig({
+      brainafkEnabled: securityBrainafkEnabled,
+      apiKey: securityApiKey,
+      apiBaseUrl: securityApiBaseUrl,
+      scanMode: securityScanMode,
+      scanModules: securityScanModules,
+      dockerContainerName: securityDockerContainerName,
+      scanModulePath: securityScanModulePath,
+      description: securityDescription,
+      phases: resolvedPhases,
+      logFile: securityLogFile || `brainafk_scan_${Date.now()}.log`,
+    })
+    setSecurityTestConfigVisible(false)
+    message.success('安全测试配置已保存')
+  }
+
+  const handleSecurityTestSubmit = async () => {
+    if (!savedSecurityConfig) {
+      message.warning('请先保存配置')
+      return
+    }
+
+    if (!selectedDevice) {
+      message.warning('请先选择设备')
+      return
+    }
+
+    const nodeId = (selectedDevice as any)?.nodeId
+    if (!nodeId) {
+      message.warning('安全测试需要通过节点选择器选择设备（当前设备没有关联节点）')
+      return
+    }
+
+    const taskData: SecurityTestSubmitRequest = {
+      brainafkEnabled: savedSecurityConfig.brainafkEnabled,
+      apiKey: savedSecurityConfig.apiKey,
+      apiBaseUrl: savedSecurityConfig.apiBaseUrl,
+      scanMode: savedSecurityConfig.scanMode,
+      scanModules: savedSecurityConfig.scanModules,
+      dockerContainerName: savedSecurityConfig.dockerContainerName || 'robot',
+      scanModulePath: savedSecurityConfig.scanModulePath,
+      description: savedSecurityConfig.description,
+      phases: savedSecurityConfig.phases,
+      logFile: savedSecurityConfig.logFile,
+      nodeId,
+      deviceIp: selectedDevice?.ip_address,
+      device_type: (deviceType === 'remote' || deviceType === 'virtual' || deviceType === 'custom') ? 'remote' : 'local',
+    }
+
+    setSecuritySubmitting(true)
+    try {
+      message.loading({ content: '正在提交安全测试任务...', key: 'securitySubmit' })
+      const result = await securityTestService.submitSecurityTest(taskData)
+      message.destroy('securitySubmit')
+
+      if (result.success) {
+        message.success(`安全测试任务已提交 (任务ID: ${result.task_id})`)
+        setSavedSecurityConfig(null)
+        setSelectedDevice(null)
+        setSelectedScopes([])
+        setSelectedTestCaseType('')
+      } else {
+        // 前置验证失败等错误情况
+        const errMsg = result.message || '安全测试任务提交失败'
+        const step = result.step || ''
+        message.error(`安全测试任务提交失败: ${errMsg}${step ? ` (${step})` : ''}`)
+      }
+    } catch (err) {
+      console.error('Error submitting security test:', err)
+      message.destroy('securitySubmit')
+      message.error('安全测试任务提交失败：网络错误或服务不可用')
+    } finally {
+      setSecuritySubmitting(false)
+    }
+  }
+
+  // 加载节点列表
+  const fetchNodesList = async () => {
+    setNodesListLoading(true)
+    try {
+      const nodes = await nodesService.findAll()
+      setNodesList(nodes)
+    } catch (err) {
+      console.error('Error fetching nodes:', err)
+      message.error('获取节点列表失败')
+    } finally {
+      setNodesListLoading(false)
+    }
+  }
+
+  // 从节点列表中选择节点作为自定义设备
+  const handleSelectNode = (node: Node) => {
+    const newCustomDevice = {
+      device_id: `node-${node.id}`,
+      device_name: node.hostname || node.ipAddress,
+      device_model: node.isDocker ? 'Docker Node' : 'SSH Node',
+      ip_address: node.ipAddress,
+      status: 'online',
+      nodeId: node.id,
+    }
+    // 避免重复添加
+    if (!customDevices.find(d => d.nodeId === node.id)) {
+      setCustomDevices(prev => [...prev, newCustomDevice])
+      // 自动选中新添加的设备
+      setSelectedDevice(newCustomDevice as any)
+    }
+    setNodeSelectorModalVisible(false)
+    message.success(`已添加节点 ${node.hostname || node.ipAddress}`)
+  }
+
+  const handleCustomDeviceRemove = (device: { device_id: string; nodeId: number }) => {
+    setCustomDevices(prev => prev.filter(d => d.device_id !== device.device_id))
+    if (selectedDevice?.device_id === device.device_id) {
+      setSelectedDevice(null)
+    }
   }
 
   const handleFuncTestcaseSelect = async (data: FuncTestcaseSelectData) => {
@@ -1014,14 +1227,15 @@ const TaskDispatchPage = () => {
     if (!selectedDevice) return null
     
     // 根据页签选择判断设备类型
-    const deviceTypeName = deviceType === 'remote' ? '远程设备' : 
-                          deviceType === 'virtual' ? '虚拟设备' : '本地设备'
-    
+    const deviceTypeName = deviceType === 'remote' ? '远程设备' :
+                          deviceType === 'virtual' ? '虚拟设备' :
+                          deviceType === 'custom' ? '自定义设备' : '本地设备'
+
     return {
       name: selectedDevice.device_name || selectedDevice.device_sn || selectedDevice.device_id,
       sn: selectedDevice.device_sn || selectedDevice.device_id,
       model: selectedDevice.device_model || 'Unknown',
-      ip: deviceType === 'virtual' ? '虚拟设备' : (selectedDevice.ip_address || '-'),
+      ip: deviceType === 'virtual' ? '虚拟设备' : (deviceType === 'custom' ? selectedDevice.ip_address : (selectedDevice.ip_address || '-')),
       type: deviceTypeName
     }
   }
@@ -1275,6 +1489,7 @@ const TaskDispatchPage = () => {
               <Radio.Button value="local"><MobileOutlined /> 本地设备</Radio.Button>
               <Radio.Button value="remote"><CloudServerOutlined /> 远程设备</Radio.Button>
               <Radio.Button value="virtual"><DesktopOutlined /> 虚拟设备</Radio.Button>
+              <Radio.Button value="custom"><PlusOutlined /> 自定义设备</Radio.Button>
             </Radio.Group>
 
             {error && <Alert title={error} type="error" showIcon style={{ marginBottom: 16 }} />}
@@ -1308,14 +1523,14 @@ const TaskDispatchPage = () => {
                   />
                 )
               ) : deviceType === 'remote' ? (
-                <DevicePoolList 
+                <DevicePoolList
                   pools={devicePool}
                   onSelectPool={handleSelectDevicePool}
                   onViewPoolDetail={handleViewDevicePoolDetail}
                   selectedModel={selectedDevicePool?.device_model}
                   loading={loading}
                 />
-              ) : (
+              ) : deviceType === 'virtual' ? (
                 <div className="device-grid">
                   {virtualDevices.map(device => (
                     <div
@@ -1327,6 +1542,47 @@ const TaskDispatchPage = () => {
                       <p className="device-card-status">虚拟设备</p>
                     </div>
                   ))}
+                </div>
+              ) : (
+                /* 自定义设备 Tab — 节点选择器 */
+                <div>
+                  <div className="device-grid">
+                    {customDevices.map(device => (
+                      <div
+                        key={device.device_id}
+                        className={`device-card ${selectedDevice?.device_id === device.device_id ? 'selected' : ''}`}
+                        onClick={() => setSelectedDevice(device as any)}
+                      >
+                        <h3 className="device-card-ip">{device.device_name}</h3>
+                        <p className="device-card-status">
+                          {device.device_model} · {device.ip_address}
+                          {device.nodeId && <span style={{ color: '#2563eb', marginLeft: 4 }}>Node #{device.nodeId}</span>}
+                        </p>
+                        <button
+                          className="cancel-select-btn"
+                          style={{ top: 4, right: 4, fontSize: 10, padding: '2px 6px' }}
+                          onClick={(e) => { e.stopPropagation(); handleCustomDeviceRemove(device) }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    {customDevices.length === 0 && (
+                      <Empty description="暂未添加节点，点击下方按钮从节点列表中选择" />
+                    )}
+                  </div>
+                  <div style={{ marginTop: 16, display: 'flex', justifyContent: 'center' }}>
+                    <button
+                      className="custom-device-btn"
+                      onClick={() => {
+                        fetchNodesList()
+                        setNodeSelectorModalVisible(true)
+                      }}
+                    >
+                      <CloudServerOutlined />
+                      <span>从节点列表选择</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </Spin>
@@ -1384,13 +1640,12 @@ const TaskDispatchPage = () => {
                 <div className="unsupported-overlay">暂不支持</div>
               </div>
               
-              <div className="test-service-card unsupported">
+              <div className="test-service-card available" onClick={() => openSecurityTestConfig()}>
                 <div className="test-service-card-icon">
-                  <ClockCircleOutlined />
+                  <SafetyOutlined />
                 </div>
                 <h3 className="test-service-card-title">安全测试</h3>
                 <p className="test-service-card-desc">安全漏洞检测</p>
-                <div className="unsupported-overlay">暂不支持</div>
               </div>
             </div>
           </div>
@@ -1461,6 +1716,45 @@ const TaskDispatchPage = () => {
                             className="testcase-item-delete"
                             onClick={() => {
                               setFuncTestConfig(null)
+                              message.info('已清除配置')
+                            }}
+                          >
+                            清除
+                          </button>
+                        </div>
+                      </div>
+                    )
+
+                  // 安全测试配置
+                  case savedSecurityConfig !== null:
+                    return (
+                      <div className="selected-device-info">
+                        <div className="selected-device-name">安全测试</div>
+                        <div className="selected-device-detail">brainafk: {savedSecurityConfig.brainafkEnabled ? '启用' : '禁用'}</div>
+                        {savedSecurityConfig.brainafkEnabled && (
+                          <>
+                            <div className="selected-device-detail">API Key: {savedSecurityConfig.apiKey ? savedSecurityConfig.apiKey.substring(0, 8) + '...' : '-'}</div>
+                            <div className="selected-device-detail">API Base URL: {savedSecurityConfig.apiBaseUrl || '-'}</div>
+                            <div className="selected-device-detail">扫描模式: {savedSecurityConfig.scanMode || '-'}</div>
+                            <div className="selected-device-detail">扫描模块: {savedSecurityConfig.scanModules || '-'}</div>
+                            <div className="selected-device-detail">容器名: {savedSecurityConfig.dockerContainerName}</div>
+                            <div className="selected-device-detail">扫描路径: {savedSecurityConfig.scanModulePath || '-'}</div>
+                            <div className="selected-device-detail">描述: {savedSecurityConfig.description || '-'}</div>
+                            <div className="selected-device-detail">扫描阶段: {savedSecurityConfig.phases || '-'}</div>
+                            <div className="selected-device-detail">日志文件: {savedSecurityConfig.logFile || '-'}</div>
+                          </>
+                        )}
+                        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                          <button
+                            className="cancel-select-btn"
+                            onClick={() => openSecurityTestConfig()}
+                          >
+                            编辑配置
+                          </button>
+                          <button
+                            className="testcase-item-delete"
+                            onClick={() => {
+                              setSavedSecurityConfig(null)
                               message.info('已清除配置')
                             }}
                           >
@@ -1616,6 +1910,8 @@ const TaskDispatchPage = () => {
                 switch (true) {
                   case funcTestConfig !== null:
                     return handleFuncTestSubmit()
+                  case savedSecurityConfig !== null:
+                    return handleSecurityTestSubmit()
                   case savedStressConfig !== null:
                     return handleStressTestSubmit()
                   // 后续可扩展其他任务类型
@@ -1627,6 +1923,8 @@ const TaskDispatchPage = () => {
                 switch (true) {
                   case funcTestConfig !== null:
                     return funcSubmitting
+                  case savedSecurityConfig !== null:
+                    return securitySubmitting
                   case savedStressConfig !== null:
                     return stressSubmitting
                   default:
@@ -1637,6 +1935,8 @@ const TaskDispatchPage = () => {
               {(() => {
                 switch (true) {
                   case funcTestConfig !== null && funcSubmitting:
+                    return <><LoadingOutlined spin /><span>提交中...</span></>
+                  case savedSecurityConfig !== null && securitySubmitting:
                     return <><LoadingOutlined spin /><span>提交中...</span></>
                   case savedStressConfig !== null && stressSubmitting:
                     return <><LoadingOutlined spin /><span>提交中...</span></>
@@ -2846,6 +3146,267 @@ const TaskDispatchPage = () => {
           )}
 
 
+        </div>
+      </Modal>
+
+      {/* 节点选择器 Modal */}
+      <Modal
+        className="dispatch-modal"
+        title="从节点列表选择"
+        open={nodeSelectorModalVisible}
+        onCancel={() => setNodeSelectorModalVisible(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setNodeSelectorModalVisible(false)}>
+            取消
+          </Button>,
+        ]}
+        width={900}
+      >
+        <Spin spinning={nodesListLoading}>
+          {nodesList.length > 0 ? (
+            <Table
+              columns={[
+                { title: '主机名', dataIndex: 'hostname', key: 'hostname', render: (val: string) => val || '-' },
+                { title: 'IP地址', dataIndex: 'ipAddress', key: 'ipAddress' },
+                {
+                  title: 'Docker',
+                  dataIndex: 'isDocker',
+                  key: 'isDocker',
+                  render: (val: boolean) => val ? <Tag color="blue">Docker</Tag> : <Tag>SSH</Tag>,
+                },
+                {
+                  title: '容器名',
+                  dataIndex: 'dockerContainerName',
+                  key: 'dockerContainerName',
+                  render: (val: string) => val || '-',
+                },
+                {
+                  title: '负载评分',
+                  dataIndex: 'loadScore',
+                  key: 'loadScore',
+                  render: (val: number) => val !== undefined ? (
+                    <span className={`score-value ${val < 60 ? 'low' : val < 80 ? 'medium' : 'high'}`}>{val}</span>
+                  ) : '-',
+                },
+                {
+                  title: '操作',
+                  key: 'action',
+                  render: (_: any, record: Node) => {
+                    const isAlreadyAdded = customDevices.find(d => d.nodeId === record.id)
+                    return isAlreadyAdded ? (
+                      <Tag color="green">已添加</Tag>
+                    ) : (
+                      <button className="select-btn" onClick={() => handleSelectNode(record)}>
+                        选择
+                      </button>
+                    )
+                  },
+                },
+              ]}
+              dataSource={nodesList}
+              rowKey="id"
+              pagination={false}
+              size="small"
+            />
+          ) : (
+            <Empty description="暂无可用节点" />
+          )}
+        </Spin>
+      </Modal>
+
+      {/* 安全测试配置 Modal */}
+      <Modal
+        className="dispatch-modal"
+        title="安全测试配置"
+        open={securityTestConfigVisible}
+        onCancel={() => {
+          setSecurityTestConfigVisible(false)
+          setSelectedSecurityTestType(null)
+        }}
+        closeIcon={<span style={{ fontSize: '18px', lineHeight: '18px', display: 'inline-block', width: '18px', height: '18px', textAlign: 'center' }}>×</span>}
+        footer={[
+          <Button key="cancel" onClick={() => {
+            setSecurityTestConfigVisible(false)
+            setSelectedSecurityTestType(null)
+          }}>
+            取消
+          </Button>,
+          selectedSecurityTestType === 'brainafk' && (
+            <Button key="submit" type="primary" onClick={handleSecurityConfigSave}>
+              保存配置
+            </Button>
+          ),
+        ].filter(Boolean)}
+        width={1100}
+        style={{ top: 10 }}
+        styles={{ body: { padding: 24 } }}
+      >
+        <div style={{ minHeight: 400 }}>
+          {/* 第一步：选择测试类型 */}
+          <div style={{ marginBottom: 28 }}>
+            <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>测试类型</div>
+            <Radio.Group
+              value={selectedSecurityTestType}
+              onChange={(e) => {
+                setSelectedSecurityTestType(e.target.value)
+                // 选择 brainafk 时自动启用
+                if (e.target.value === 'brainafk') {
+                  setSecurityBrainafkEnabled(true)
+                }
+              }}
+              style={{ display: 'flex', gap: 16 }}
+            >
+              <Radio.Button value="brainafk" style={{ height: 70, width: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>brainafk扫描</div>
+                <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>使用brainafk扫描代码</div>
+              </Radio.Button>
+            </Radio.Group>
+          </div>
+
+          {/* 第二步：brainafk 配置 */}
+          {selectedSecurityTestType === 'brainafk' && (
+            <div>
+              <div style={{ marginBottom: 12, fontWeight: 600, fontSize: 14 }}>
+                brainafk 配置
+              </div>
+
+              {/* API Key */}
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 8, fontWeight: 500 }}>
+                  API Key <span style={{ color: '#ff4d4f' }}>*</span>
+                  <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>用于安全扫描服务的认证密钥，必须与 API Base URL 配对填写</span>
+                </div>
+                <Input
+                  placeholder="请输入API Key"
+                  value={securityApiKey}
+                  onChange={(e) => setSecurityApiKey(e.target.value)}
+                />
+              </div>
+
+              {/* API Base URL */}
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 8, fontWeight: 500 }}>
+                  API Base URL <span style={{ color: '#ff4d4f' }}>*</span>
+                  <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>必须与 API Key 配对，用于注入 brainafk.toml 的 claude_base_url</span>
+                </div>
+                <Input
+                  placeholder="请输入API Base URL（如 https://api.example.com/v1）"
+                  value={securityApiBaseUrl}
+                  onChange={(e) => setSecurityApiBaseUrl(e.target.value)}
+                />
+              </div>
+
+              {/* 扫描模块/接口 — 文本输入 */}
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 8, fontWeight: 500 }}>
+                  扫描模块/接口 <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>可选，对应 --modules-json 参数</span>
+                </div>
+                <Input
+                  placeholder={"请输入扫描模块JSON（如 [{'name':'syzkaller','scope':'...'}]）"}
+                  value={securityScanModules}
+                  onChange={(e) => setSecurityScanModules(e.target.value)}
+                />
+              </div>
+
+              {/* Docker 容器名称 */}
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 8, fontWeight: 500 }}>
+                  Docker 容器名称 <span style={{ color: '#ff4d4f' }}>*</span>
+                </div>
+                <Input
+                  placeholder="请输入 Docker 容器名称（如 robot）"
+                  value={securityDockerContainerName}
+                  onChange={(e) => setSecurityDockerContainerName(e.target.value)}
+                />
+              </div>
+
+              {/* 扫描模块路径 */}
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 8, fontWeight: 500 }}>
+                  扫描模块路径 <span style={{ color: '#ff4d4f' }}>*</span>
+                  <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>目标项目在容器中的绝对路径，对应 scan 的 PROJECT_PATH 参数</span>
+                </div>
+                <Input
+                  placeholder="请输入目标项目在容器中的路径（如 /workspace/target-project）"
+                  value={securityScanModulePath}
+                  onChange={(e) => setSecurityScanModulePath(e.target.value)}
+                />
+              </div>
+
+              {/* 描述 */}
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 8, fontWeight: 500 }}>
+                  描述 <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>可选，对应 --description 参数</span>
+                </div>
+                <Input.TextArea
+                  placeholder="请输入扫描任务描述"
+                  value={securityDescription}
+                  onChange={(e) => setSecurityDescription(e.target.value)}
+                  rows={2}
+                />
+              </div>
+
+              {/* 扫描阶段 */}
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 8, fontWeight: 500 }}>
+                  扫描阶段 <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>对应 --phases 参数</span>
+                </div>
+                <Select
+                  placeholder="请选择扫描阶段"
+                  value={securityPhases}
+                  onChange={(value) => setSecurityPhases(value)}
+                  style={{ width: '100%' }}
+                  options={[
+                    { value: '10,22,30,40,50,60,70', label: '全量扫描 (10,22,30,40,50,60,70)' },
+                    { value: '10,22,40,60', label: '快速扫描 (10,22,40,60)' },
+                    { value: '10,22,30,40,60,70', label: '标准扫描 (10,22,30,40,60,70)' },
+                    { value: '10,20,22,30,40,50,60,70', label: '深度扫描 (10,20,22,30,40,50,60,70)' },
+                    { value: 'custom', label: '自定义' },
+                  ]}
+                />
+                {securityPhases === 'custom' && (
+                  <Input
+                    style={{ marginTop: 8 }}
+                    placeholder="请输入自定义阶段编号（如 10,22,30,40）"
+                    value={securityCustomPhases}
+                    onChange={(e) => setSecurityCustomPhases(e.target.value)}
+                  />
+                )}
+              </div>
+
+              {/* 日志文件 */}
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 8, fontWeight: 500 }}>
+                  日志文件 <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>可选，默认自动生成 {'brainafk_scan_<timestamp>.log'}</span>
+                </div>
+                <Input
+                  placeholder="请输入日志文件名（如 brainafk_scan_myproject.log）"
+                  value={securityLogFile}
+                  onChange={(e) => setSecurityLogFile(e.target.value)}
+                />
+              </div>
+
+              {/* 扫描模式选择 */}
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 8, fontWeight: 500 }}>
+                  扫描模式 <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>可选</span>
+                  <span style={{ color: '#888', fontSize: 12, marginLeft: 4 }}>选择安全扫描的深度和范围（暂不映射到 TOML）</span>
+                </div>
+                <Select
+                  placeholder="请选择扫描模式"
+                  value={securityScanMode || undefined}
+                  onChange={(value) => setSecurityScanMode(value)}
+                  style={{ width: '100%' }}
+                  options={[
+                    { value: 'quick', label: '快速扫描' },
+                    { value: 'standard', label: '标准扫描' },
+                    { value: 'deep', label: '深度扫描' },
+                    { value: 'custom', label: '自定义扫描' },
+                  ]}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
     </div>

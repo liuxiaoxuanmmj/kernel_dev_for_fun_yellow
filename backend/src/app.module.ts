@@ -43,6 +43,7 @@ import { IssueGroupModule } from './issue-group/issue-group.module.js';
 import { IssueTrackingModule } from './issue-tracking/issue-tracking.module.js';
 import { InnerIssueModule } from './inner-issue/inner-issue.module.js';
 import { NodesModule } from './nodes/nodes.module.js';
+import { SecurityModule } from './security/security.module.js';
 
 @Module({
   imports: [
@@ -90,6 +91,7 @@ import { NodesModule } from './nodes/nodes.module.js';
     IssueTrackingModule,
     InnerIssueModule,
     NodesModule,
+    SecurityModule,
   ],
   controllers: [AppController],
   providers: [AppService],

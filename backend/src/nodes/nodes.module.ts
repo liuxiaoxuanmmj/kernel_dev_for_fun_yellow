@@ -9,5 +9,6 @@ import { PrismaModule } from '../prisma/prisma.module.js';
   imports: [PrismaModule],
   controllers: [NodesController],
   providers: [NodesService, SshService, WsshGateway],
+  exports: [NodesService, SshService],
 })
 export class NodesModule {}
